@@ -78,7 +78,7 @@ const Page = () => {
           <span className="block bg-gradient-to-b from-emerald-300 to-green-600 bg-clip-text text-transparent">
             AI Data Analyst Copilot
           </span>
-          <span>Just chat plainly with your data</span>
+          <span>Chat plainly with your data</span>
         </h1>
         <p className="mx-auto mt-6 max-w-md text-base whitespace-pre-line text-zinc-400">
           Go beyond dashboards and find the more meaningful insights in the
