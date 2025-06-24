@@ -9,7 +9,7 @@ const Layout = (props: LayoutProps) => {
   return (
     <>
       <Header />
-      <main>{props.children}</main>
+      <main className="contained-page text-center">{props.children}</main>
       <Footer />
     </>
   );

@@ -18,7 +18,6 @@
   "dependencies": {
     "@repo/db": "workspace:^",
     "@trpc/server": "catalog:",
-    "stripe": "^18.2.1",
     "superjson": "catalog:",
     "zod": "catalog:"
   },

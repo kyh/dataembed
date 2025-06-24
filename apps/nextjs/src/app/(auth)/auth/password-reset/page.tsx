@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 
 import { RequestPasswordResetForm } from "@/app/(auth)/_components/auth-form";
 
-export const metadata: Metadata = {
-  title: "Reset Password",
+export const generateMetadata = () => {
+  return {
+    title: "Reset Password",
+  };
 };
 
 const Page = () => (
@@ -13,7 +14,7 @@ const Page = () => (
       <h1 className="text-lg font-light">Reset your Password</h1>
     </div>
     <RequestPasswordResetForm />
-    <p className="text-muted-foreground px-8 text-center text-sm">
+    <p className="px-8 text-center text-sm text-muted-foreground">
       Back to{" "}
       <Link href="/auth/sign-in" className="underline">
         sign in

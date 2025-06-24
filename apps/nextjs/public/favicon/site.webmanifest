@@ -1,6 +1,6 @@
 {
-  "name": "Init",
-  "short_name": "Init",
+  "name": "DataEmbed",
+  "short_name": "DataEmbed",
   "icons": [
     {
       "src": "/favicon/web-app-manifest-192x192.png",

@@ -1,42 +1,63 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@repo/ui/button";
 import { Logo } from "@repo/ui/logo";
 import { cn } from "@repo/ui/utils";
 import { useQuery } from "@tanstack/react-query";
+import { useScroll } from "motion/react";
 
+import { NavLink } from "@/components/nav";
 import { useTRPC } from "@/trpc/react";
 
+const baseContainerClassName = "sticky top-0 z-40 w-full bg-transparent";
+
 export const Header = () => {
+  const [containerClassName, setContainerClassName] = useState(
+    baseContainerClassName,
+  );
   const trpc = useTRPC();
   const { data, isLoading } = useQuery(trpc.auth.workspace.queryOptions());
 
   const user = data?.user;
   const metaData = data?.userMetadata;
 
+  const { scrollY } = useScroll();
+
+  useEffect(() => {
+    const subscription = scrollY.on("change", () => {
+      if (scrollY.get() > 100) {
+        setContainerClassName(cn(baseContainerClassName, "backdrop-blur"));
+      } else {
+        setContainerClassName(baseContainerClassName);
+      }
+    });
+    return () => subscription();
+  }, [scrollY]);
+
   return (
-    <div className="mx-auto w-full justify-center">
-      <div className="border-t-none border-border mx-auto flex w-full max-w-7xl items-center justify-between border px-8 py-4 md:p-8">
-        <div className="text-secondary-foreground flex items-center justify-between">
-          <Link className="-ml-2" href="/">
-            <Logo className="size-10" />
+    <header className={containerClassName}>
+      <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-4 px-5">
+        <div className="flex-1">
+          <Link href="/">
+            <Logo />
           </Link>
         </div>
-        <nav className="ml-auto flex items-center text-sm">
-          <Link
-            className="text-muted-foreground hover:text-secondary-foreground px-4 py-2 transition"
-            href="/docs"
-          >
-            Documentation
-          </Link>
-          <Link
-            className="text-muted-foreground hover:text-secondary-foreground px-4 py-2 transition"
-            href="https://github.com/kyh/init"
-            target="_blank"
-          >
-            Github
-          </Link>
+        <nav className="flex flex-1 justify-center">
+          <ul className="flex gap-3 md:gap-8">
+            <li>
+              <NavLink href="/">Home</NavLink>
+            </li>
+            <li>
+              <NavLink href="/docs">Documentation</NavLink>
+            </li>
+            <li>
+              <NavLink href="/pricing">Pricing</NavLink>
+            </li>
+          </ul>
+        </nav>
+        <div className="flex flex-1 justify-end">
           {isLoading ? (
             <span
               className={cn(
@@ -65,8 +86,8 @@ export const Header = () => {
               Login
             </Link>
           )}
-        </nav>
+        </div>
       </div>
-    </div>
+    </header>
   );
 };
