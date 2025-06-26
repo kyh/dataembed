@@ -12,7 +12,9 @@ import {
   BracesIcon,
   CheckIcon,
   ClipboardCheckIcon,
+  DatabaseIcon,
   EyeIcon,
+  FileSpreadsheetIcon,
   GithubIcon,
   GlobeIcon,
   KeyIcon,
@@ -147,9 +149,9 @@ const Page = () => {
               }}
             >
               <div className="grid grid-cols-4 items-center justify-center gap-4">
-                <SourceIcon id="notion" />
+                <SourceIcon Icon={DatabaseIcon} />
+                <SourceIcon Icon={FileSpreadsheetIcon} />
                 <SourceIcon id="drive" />
-                <SourceIcon id="dropbox" />
                 <SourceIcon id="linear" />
                 <SourceIcon Icon={GlobeIcon} />
                 <SourceIcon Icon={GithubIcon} />
@@ -169,7 +171,7 @@ const Page = () => {
                 </div>
                 <div className="flex justify-center">
                   <div className="shadow-highlight rounded-full p-3 text-white">
-                    <Logo className="h-5 w-5" />
+                    <Logo className="size-5" />
                   </div>
                 </div>
                 <Lines
@@ -428,14 +430,14 @@ const SourceIcon = ({
         className,
       )}
     >
-      {Icon && <Icon className="h-5 w-5" />}
+      {Icon && <Icon className="size-5" />}
       {id && (
         <Image
           alt={id}
           width={20}
           height={20}
-          className="h-5 w-5"
-          src={`/assets/icons/${id}.svg`}
+          className="size-5"
+          src={`/icons/${id}.svg`}
         />
       )}
     </div>
