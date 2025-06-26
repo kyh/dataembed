@@ -52,9 +52,6 @@ export const Header = () => {
             <li>
               <NavLink href="/docs">Documentation</NavLink>
             </li>
-            <li>
-              <NavLink href="/pricing">Pricing</NavLink>
-            </li>
           </ul>
         </nav>
         <div className="flex flex-1 justify-end">

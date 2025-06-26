@@ -76,7 +76,7 @@ const Page = () => {
       <section className="px-5 pt-[70px] sm:pt-[100px]">
         <h1 className="mx-auto mt-3 max-w-xl text-3xl font-semibold sm:text-4xl">
           <span className="block bg-gradient-to-b from-emerald-300 to-green-600 bg-clip-text text-transparent">
-            AI Data Analyst Copilot
+            Data Analyst Copilot
           </span>
           <span>Chat plainly with your data</span>
         </h1>
@@ -104,7 +104,7 @@ const Page = () => {
       </div>
       <section className="px-5 pt-20 sm:pt-24">
         <h2 className="mx-auto mt-3 max-w-xl text-3xl font-semibold sm:text-4xl">
-          You bring the knowledge base and we&apos;ll handle everything else.
+          You bring the data and we&apos;ll handle everything else.
         </h2>
         <HomeCard
           className="mt-14"
@@ -112,7 +112,7 @@ const Page = () => {
           description={
             <ol className="ml-5 flex list-decimal flex-col gap-1">
               {[
-                "Connect your knowledge base",
+                "Connect your data source",
                 "Train your custom model",
                 "Integrate with your workflow",
               ].map((item, index) => {
@@ -193,12 +193,13 @@ const Page = () => {
         </HomeCard>
         <div className="mt-8 flex flex-col gap-8 lg:flex-row">
           <HomeCard
-            title="Ultra relevant results"
+            title="Personalized deep dives"
             description={
               <HomeCardDescriptionList
                 points={[
-                  "References are provided which link back to the source",
-                  "Fully customizable settings to tweak the output results",
+                  "Deep dives into your data",
+                  "Everything is linked back to the source",
+                  "Customizable system prompt",
                 ]}
               />
             }

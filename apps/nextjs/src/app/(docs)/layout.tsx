@@ -28,11 +28,7 @@ const Sidebar = () => {
     (acc, doc) => {
       const group = doc._meta.path.split("/")[0];
       if (!group) return acc;
-
-      if (!acc[group]) {
-        acc[group] = [];
-      }
-
+      acc[group] ??= [];
       acc[group].push(doc);
       return acc;
     },
@@ -43,7 +39,7 @@ const Sidebar = () => {
     <aside className="border-border sticky top-0 max-h-dvh w-64 overflow-y-auto border-r">
       <div className="p-5">
         <NavLink href="/">
-          <Logo className="size-10" />
+          <Logo className="size-8" />
         </NavLink>
       </div>
       <nav className="pb-5 text-sm">
