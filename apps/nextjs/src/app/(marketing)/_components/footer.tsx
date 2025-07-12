@@ -23,7 +23,7 @@ import { useTRPC } from "@/trpc/react";
 export const Footer = () => {
   return (
     <footer className="mt-20 border-t border-white/10 sm:mt-24">
-      <div className="mx-auto max-w-5xl px-5 py-10 md:pb-12 md:pt-16">
+      <div className="mx-auto max-w-5xl px-5 py-10 md:pt-16 md:pb-12">
         <div className="flex w-full justify-between pb-10 md:pb-12">
           <div className="hidden md:block">
             <Logo />
@@ -140,6 +140,7 @@ const WaitlistForm = () => {
     schema: joinWaitlistInput,
     defaultValues: {
       email: "",
+      source: window.location.href,
     },
   });
 
@@ -172,7 +173,7 @@ const WaitlistForm = () => {
               <FormLabel className="sr-only">Email</FormLabel>
               <FormControl>
                 <input
-                  className="focus:outline-hidden w-full border-none bg-transparent py-2 pl-4 text-sm placeholder-white/50 focus:placeholder-white/75 focus:ring-0"
+                  className="w-full border-none bg-transparent py-2 pl-4 text-sm placeholder-white/50 focus:placeholder-white/75 focus:ring-0 focus:outline-hidden"
                   required
                   type="email"
                   placeholder="name@example.com"
