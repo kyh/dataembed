@@ -78,17 +78,20 @@ const Page = () => {
       <section className="px-5 pt-[70px] sm:pt-[100px]">
         <h1 className="mx-auto mt-3 max-w-xl text-3xl font-semibold sm:text-4xl">
           <span className="block bg-gradient-to-b from-emerald-300 to-green-600 bg-clip-text text-transparent">
-            Data Analyst Copilot
+            Write compelling one-pagers
           </span>
-          <span>Chat plainly with your data</span>
+          <span>from your proprietary data</span>
         </h1>
         <p className="mx-auto mt-6 max-w-md text-base whitespace-pre-line text-zinc-400">
-          Go beyond dashboards and find the more meaningful insights in the
-          data. Scheduled one pager reports to help you find the insights you
-          need.
+          An intelligent block-based editor that connects with your proprietary
+          data and helps you generate content, charts, summaries, and insights
+          from your existing sources.
         </p>
-        <div className="mt-8 grid items-start justify-center">
+        <div className="mt-8 grid items-start justify-center gap-3">
           <PrimaryButton>Request Early Access &rarr;</PrimaryButton>
+          <span className="text-muted-foreground text-sm">
+            See sample one-pagers
+          </span>
         </div>
       </section>
       <div className="full-bleed relative">
