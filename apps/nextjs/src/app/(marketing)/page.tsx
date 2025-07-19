@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { GridPattern } from "@repo/ui/grid-pattern";
 import { HighlightCard } from "@repo/ui/highlight-card";
 import { Logo } from "@repo/ui/logo";
@@ -29,7 +30,6 @@ import { motion } from "motion/react";
 import colors from "tailwindcss/colors";
 
 import { HeroExample } from "./_components/hero-example";
-import { PrimaryButton } from "./_components/home-button";
 import { InfiniteLooper } from "./_components/infinite-loop";
 
 const hightlightedTransform = {
@@ -78,20 +78,22 @@ const Page = () => {
       <section className="px-5 pt-[70px] sm:pt-[100px]">
         <h1 className="mx-auto mt-3 max-w-xl text-3xl font-semibold sm:text-4xl">
           <span className="block bg-gradient-to-b from-emerald-300 to-green-600 bg-clip-text text-transparent">
-            Write compelling one-pagers
+            Write compelling deep dives
           </span>
-          <span>from your proprietary data</span>
+          <span>with your proprietary data</span>
         </h1>
         <p className="mx-auto mt-6 max-w-md text-base whitespace-pre-line text-zinc-400">
           An intelligent block-based editor that connects with your proprietary
-          data and helps you generate content, charts, summaries, and insights
-          from your existing sources.
+          data and helps you generate content, charts, summaries, and insights.
         </p>
-        <div className="mt-8 grid items-start justify-center gap-3">
-          <PrimaryButton>Request Early Access &rarr;</PrimaryButton>
-          <span className="text-muted-foreground text-sm">
-            See sample one-pagers
-          </span>
+        <div className="mt-8 grid items-start justify-center gap-4">
+          <Link className="group relative text-xs" href="/auth/sign-in">
+            <div className="animate-tilt absolute inset-0 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 opacity-75 blur transition group-hover:opacity-100" />
+            <div className="relative flex items-center rounded-full bg-black bg-gradient-to-t from-zinc-900 px-7 py-2.5 text-emerald-400 transition group-hover:text-zinc-100">
+              Start Writing &rarr;
+            </div>
+          </Link>
+          <span className="text-muted-foreground text-sm">See samples</span>
         </div>
       </section>
       <div className="full-bleed relative">
@@ -109,7 +111,7 @@ const Page = () => {
       </div>
       <section className="px-5 pt-20 sm:pt-24">
         <h2 className="mx-auto mt-3 max-w-xl text-3xl font-semibold sm:text-4xl">
-          You bring the data and we&apos;ll handle everything else.
+          Go beyond text and images
         </h2>
         <HomeCard
           className="mt-14"
