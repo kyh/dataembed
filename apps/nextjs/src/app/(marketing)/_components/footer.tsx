@@ -5,7 +5,7 @@ import { WaitlistForm } from "./waitlist-form";
 
 export const Footer = () => {
   return (
-    <footer className="mt-20 border-t border-white/10 sm:mt-24">
+    <footer className="mt-20 border-t border-white/10 text-sm sm:mt-24">
       <div className="mx-auto max-w-5xl px-5 py-10 md:pt-16 md:pb-12">
         <div className="flex w-full justify-between pb-10 md:pb-12">
           <div className="hidden md:block">

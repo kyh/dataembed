@@ -45,7 +45,7 @@ export const Header = () => {
           </Link>
         </div>
         <nav className="flex flex-1 justify-center">
-          <ul className="flex gap-3 md:gap-8">
+          <ul className="flex gap-3 text-sm md:gap-8">
             <li>
               <NavLink href="/">Home</NavLink>
             </li>
@@ -59,7 +59,7 @@ export const Header = () => {
             <span
               className={cn(
                 buttonVariants({ variant: "secondary", size: "sm" }),
-                "ml-4 w-24 animate-pulse rounded-full px-5",
+                "pointer-events-none ml-4 w-24 animate-pulse rounded-full px-5",
               )}
             />
           ) : user ? (
