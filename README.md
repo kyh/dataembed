@@ -1,3 +1,3 @@
 # Dataembed
 
-Your team’s shortcut to custom software
+Self‑serve software development on your organization data

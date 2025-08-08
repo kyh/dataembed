@@ -1,7 +1,7 @@
 export const siteConfig = {
-  name: "DataEmbed",
-  shortName: "DataEmbed",
-  description: "Write compelling deep dives from your proprietary data",
+  name: "Dataembed",
+  shortName: "Dataembed",
+  description: "Self‑serve software development on your organization data",
   url:
     process.env.NODE_ENV === "development"
       ? "http://localhost:3000"

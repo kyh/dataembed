@@ -70,7 +70,7 @@ export const HeroExample = () => {
 const samples = [
   {
     input:
-      "Can you provide a changelog of everything shipped in DataEmbed this week?",
+      "Can you provide a changelog of everything shipped in Dataembed this week?",
     output: {
       text: `
 According to Asana and Github commits, the following things were completed this week:

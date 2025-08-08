@@ -78,19 +78,19 @@ const Page = () => {
       <section className="px-5 pt-[70px] sm:pt-[100px]">
         <h1 className="mx-auto mt-3 max-w-xl text-3xl font-semibold sm:text-4xl">
           <span className="block bg-gradient-to-b from-emerald-300 to-green-600 bg-clip-text text-transparent">
-            Write compelling deep dives
+            Self‑serve software development
           </span>
-          <span>with your proprietary data</span>
+          <span>on your organization data</span>
         </h1>
         <p className="mx-auto mt-6 max-w-md text-base whitespace-pre-line text-zinc-400">
-          An intelligent block-based editor that connects with your proprietary
-          data and helps you generate content, charts, summaries, and insights.
+          Everyone on your team should be able to build software to automate
+          their own day to day workflows
         </p>
         <div className="mt-8 grid items-start justify-center gap-4">
           <Link className="group relative text-xs" href="/auth/sign-in">
             <div className="animate-tilt absolute inset-0 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 opacity-75 blur transition group-hover:opacity-100" />
             <div className="relative flex items-center rounded-full bg-black bg-gradient-to-t from-zinc-900 px-7 py-2.5 text-emerald-400 transition group-hover:text-zinc-100">
-              Start Writing &rarr;
+              Start Building &rarr;
             </div>
           </Link>
           <span className="text-muted-foreground text-sm">See samples</span>
@@ -111,17 +111,17 @@ const Page = () => {
       </div>
       <section className="px-5 pt-20 sm:pt-24">
         <h2 className="mx-auto mt-3 max-w-xl text-3xl font-semibold sm:text-4xl">
-          Go beyond text and images
+          Simple prompt based workflow
         </h2>
         <HomeCard
-          className="mt-14"
+          className="mt-14 lg:pl-10"
           title="Plug 'n Play"
           description={
             <ol className="ml-5 flex list-decimal flex-col gap-1">
               {[
                 "Connect your data source",
-                "Train your custom model",
-                "Integrate with your workflow",
+                "Build your app",
+                "One click deploy",
               ].map((item, index) => {
                 return (
                   <li
@@ -200,13 +200,13 @@ const Page = () => {
         </HomeCard>
         <div className="mt-8 flex flex-col gap-8 lg:flex-row">
           <HomeCard
-            title="Personalized deep dives"
+            title="Prebuilt templates"
             description={
               <HomeCardDescriptionList
                 points={[
-                  "Deep dives into your data",
-                  "Everything is linked back to the source",
-                  "Customizable system prompt",
+                  "Created by top operators",
+                  "Customize them to fit your needs",
+                  "Share them with your team",
                 ]}
               />
             }
@@ -216,7 +216,7 @@ const Page = () => {
               <SearchIcon className="absolute top-4 left-6 h-4 w-4 text-zinc-700" />
               <XIcon className="absolute top-4 right-6 h-4 w-4 text-zinc-700" />
               <p className="absolute top-[14px] left-12 text-sm text-zinc-700">
-                Ask me anything...
+                Build a churn analysis dashboard
               </p>
               <div className="absolute inset-x-4 inset-y-0 z-10 border-x border-dashed border-zinc-700" />
               <div className="absolute inset-x-0 top-0 h-12 border-b border-dashed border-zinc-700" />
@@ -284,7 +284,7 @@ const Page = () => {
           </HomeCard>
         </div>
         <HomeCard
-          className="mt-8"
+          className="mt-8 lg:pl-10"
           title="We'll go where you go"
           description={
             <HomeCardDescriptionList
