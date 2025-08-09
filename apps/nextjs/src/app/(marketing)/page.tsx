@@ -78,7 +78,7 @@ const Page = () => {
       <section className="px-5 pt-[70px] sm:pt-[100px]">
         <h1 className="mx-auto mt-3 max-w-xl text-3xl font-semibold sm:text-4xl">
           <span className="block bg-gradient-to-b from-emerald-300 to-green-600 bg-clip-text text-transparent">
-            Self‑serve software development
+            Build software products
           </span>
           <span>on your organization data</span>
         </h1>
