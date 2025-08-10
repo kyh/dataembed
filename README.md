@@ -1,3 +1,3 @@
 # Dataembed
 
-> Build software products on your organization data
+> Generate software products on your organization data
