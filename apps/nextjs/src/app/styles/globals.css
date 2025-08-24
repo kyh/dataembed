@@ -2,7 +2,7 @@
 @import "fumadocs-ui/css/black.css";
 @import "fumadocs-ui/css/preset.css";
 
-@import "./animations.css";
+@import "tw-animate-css";
 
 :root {
   --background: hsl(240 10% 3.9%);
@@ -59,6 +59,25 @@
   --radius-radius: var(--radius);
 }
 
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border, currentColor);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
 .contained-page {
   --viewport-padding: 16px;
 
@@ -77,16 +96,6 @@
 .full-bleed {
   width: 100%;
   grid-column: 1 / 4;
-}
-
-@layer base {
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--border, currentColor);
-  }
 }
 
 @keyframes tilt {
