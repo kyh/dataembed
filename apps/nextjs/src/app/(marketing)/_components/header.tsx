@@ -5,23 +5,18 @@ import Link from "next/link";
 import { buttonVariants } from "@repo/ui/button";
 import { Logo } from "@repo/ui/logo";
 import { cn } from "@repo/ui/utils";
-import { useQuery } from "@tanstack/react-query";
 import { useScroll } from "motion/react";
 
+import { authClient } from "@/auth/auth-client";
 import { NavLink } from "@/components/nav";
-import { useTRPC } from "@/trpc/react";
 
 const baseContainerClassName = "sticky top-0 z-40 w-full bg-transparent";
 
 export const Header = () => {
+  const { data: organization, isPending } = authClient.useActiveOrganization();
   const [containerClassName, setContainerClassName] = useState(
     baseContainerClassName,
   );
-  const trpc = useTRPC();
-  const { data, isLoading } = useQuery(trpc.auth.workspace.queryOptions());
-
-  const user = data?.user;
-  const metaData = data?.userMetadata;
 
   const { scrollY } = useScroll();
 
@@ -55,20 +50,20 @@ export const Header = () => {
           </ul>
         </nav>
         <div className="flex flex-1 justify-end">
-          {isLoading ? (
+          {isPending ? (
             <span
               className={cn(
                 buttonVariants({ variant: "secondary", size: "sm" }),
                 "pointer-events-none ml-4 w-24 animate-pulse rounded-full px-5",
               )}
             />
-          ) : user ? (
+          ) : organization ? (
             <Link
               className={cn(
                 buttonVariants({ variant: "secondary", size: "sm" }),
                 "ml-4 w-24 rounded-full px-5",
               )}
-              href={`/dashboard/${metaData?.defaultTeamSlug}`}
+              href={`/dashboard/${organization.slug}`}
             >
               Dashboard
             </Link>
