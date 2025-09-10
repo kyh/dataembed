@@ -1,3 +1,3 @@
 # Dataembed
 
-> Generate software products on your organization data
+> Search the web like a database
