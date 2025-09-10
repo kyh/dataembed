@@ -78,18 +78,19 @@ const Page = () => {
       <section className="px-5 pt-[70px] sm:pt-[100px]">
         <h1 className="mx-auto mt-3 max-w-xl text-3xl font-semibold sm:text-4xl">
           <span className="block bg-gradient-to-b from-emerald-300 to-green-600 bg-clip-text text-transparent">
-            Search the web like a database
+            Generate software products
           </span>
-          <span>like a database</span>
+          <span>on your organization data</span>
         </h1>
         <p className="mx-auto mt-6 max-w-md text-base whitespace-pre-line text-zinc-400">
-          Query and transform scattered web information into structured datasets
+          Everyone on your team should be able to build software to automate
+          their own day to day workflows
         </p>
         <div className="mt-8 grid items-start justify-center gap-4">
           <Link className="group relative text-xs" href="/auth/login">
             <div className="animate-tilt absolute inset-0 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 opacity-75 blur transition group-hover:opacity-100" />
             <div className="relative flex items-center rounded-full bg-black bg-gradient-to-t from-zinc-900 px-7 py-2.5 text-emerald-400 transition group-hover:text-zinc-100">
-              Start Searching &rarr;
+              Start Building &rarr;
             </div>
           </Link>
           <span className="text-muted-foreground text-sm">See samples</span>
