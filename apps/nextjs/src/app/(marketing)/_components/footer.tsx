@@ -10,11 +10,11 @@ const footerLinks = [
   {
     heading: "Lorem ipsum",
     links: [
-      { label: "Dolor sit amet", href: "/system/overview" },
-      { label: "Consectetur adipiscing", href: "/system/buttons" },
-      { label: "Elit sed do eiusmod", href: "/system/links" },
-      { label: "Tempor incididunt", href: "/system/colors" },
-      { label: "Ut labore et dolore", href: "/system/typography" },
+      { label: "Dolor sit amet", href: "" },
+      { label: "Consectetur adipiscing", href: "" },
+      { label: "Elit sed do eiusmod", href: "" },
+      { label: "Tempor incididunt", href: "" },
+      { label: "Ut labore et dolore", href: "" },
     ],
   },
   {
@@ -22,11 +22,11 @@ const footerLinks = [
     links: [
       {
         label: "Veniam quis nostrud",
-        href: "https://www.lexingtonthemes.com/legal/license",
+        href: "",
       },
       {
         label: "Exercitation ullamco",
-        href: "https://www.lexingtonthemes.com/documentation",
+        href: "",
       },
     ],
   },
@@ -35,11 +35,11 @@ const footerLinks = [
     links: [
       {
         label: "@aliquip_ex_ea",
-        href: "https://twitter.com/lexingtonthemes",
+        href: "",
       },
       {
         label: "@commodo_consequat",
-        href: "https://twitter.com/Mike_Andreuzza",
+        href: "",
       },
     ],
   },
@@ -48,7 +48,7 @@ const footerLinks = [
     links: [
       {
         label: "Dolor in reprehenderit",
-        href: "https://lexingtonthemes.com/",
+        href: "",
       },
     ],
   },
