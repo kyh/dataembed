@@ -10,9 +10,7 @@ export const Hero = () => {
   return (
     <section>
       <Wrapper variant="standard" className="relative pt-32 pb-12">
-        {/* Top Right Plus */}
         <Cross className="-top-[0.6rem] -right-[0.65rem] z-51" />
-        {/* Top left Plus */}
         <Cross className="-top-[0.6rem] -left-[0.65rem] z-51" />
         <StripesBG
           variant="base"
@@ -24,15 +22,15 @@ export const Hero = () => {
             variant="displayXL"
             className="font-display tracking-tight text-white"
           >
-            Because you're too smart for slow, Fake-Sounding AI
+            Search the web like a database.
           </Text>
           <Text
             tag="p"
             variant="textBase"
             className="text-base-400 mx-auto mt-4 max-w-xl"
           >
-            Runs on brain-melting math you’ll never have to touch. Built for
-            devs who ship, not just talk.
+            Query and transform scattered web information into structured
+            datasets. The open source alternative to exa websets.
           </Text>
           <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
             <Button href="#_" isLink={true} size="xs" variant="alternative">
