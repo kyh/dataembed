@@ -8,26 +8,27 @@ import { Wrapper } from "./wrapper";
 const features = [
   {
     bgClass: "bg-accent-horizontal-stripes",
-    title: "Poop Mode (aka Smelly Chaos)",
+    title: "Lorem ipsum dolor sit amet",
     description:
-      "Blow things up without consequences. Simulate everything, send nothing.",
+      "Consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
   },
   {
     bgClass: "bg-base-horizontal-stripes",
-    title: "Webhooks That Actually Work",
+    title: "Ut enim ad minim veniam quis",
     description:
-      "We ping your server the second something happens — delivery, open, click, bounce, interpretive dance.",
+      "Nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat duis aute irure dolor.",
   },
   {
     bgClass: "bg-light-horizontal-stripes",
-    title: "Blink-and-yo'll-miss-it speed",
-    description: "Responds faster than you can regret your last input. ",
+    title: "In reprehenderit in voluptate",
+    description:
+      "Velit esse cillum dolore eu fugiat nulla pariatur excepteur sint occaecat cupidatat.",
   },
   {
     bgClass: "bg-meshPurple",
-    title: "Doesn't butcher your address",
+    title: "Non proident sunt in culpa",
     description:
-      'From "4B Elm St." to international phone numbers, it nails the details like it\'s been stalking your mailbox.',
+      "Qui officia deserunt mollit anim id est laborum sed ut perspiciatis unde omnis iste natus error.",
   },
 ];
 
@@ -52,14 +53,12 @@ export const Feature1 = () => {
             variant="displayMD"
             className="font-display text-white"
           >
-            Actually understands you in real time, no awkward pauses, no blank
-            stares
+            Lorem ipsum dolor sit amet consectetur adipiscing elit sed do
+            eiusmod
           </Text>
           <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-            It doesn’t just keep up — it dominates. Complex addresses? Weird
-            phone numbers? Random acronyms no one should be saying out loud? All
-            handled without flinching. You talk, it listens, and responds like
-            it actually paid attention.
+            Ut enim ad minim veniam quis nostrud exercitation ullamco laboris
+            nisi ut aliquip ex ea commodo consequat duis aute irure dolor in
           </Text>
         </div>
         <div className="relative mt-12 grid grid-cols-1 gap-px md:grid-cols-2 lg:grid-cols-4">

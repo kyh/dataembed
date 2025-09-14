@@ -67,12 +67,11 @@ export const Feature2 = () => {
             variant="displayMD"
             className="font-display text-white"
           >
-            Clones your voice so well it’s borderline unsettling
+            Lorem ipsum dolor sit amet
           </Text>
           <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-            We’re talking high-fidelity, freakishly accurate voice cloning that
-            sounds like you — or whoever you want — down to the weird little
-            inflections.
+            Ut enim ad minim veniam quis nostrud exercitation ullamco laboris
+            nisi ut aliquip ex
           </Text>
         </div>
         <div className="relative mt-12 flex flex-col gap-4">
@@ -81,14 +80,15 @@ export const Feature2 = () => {
             <div className="flex items-center justify-between">
               <div>
                 <Text tag="h3" variant="textBase" className="text-white">
-                  Normal
+                  Lorem ipsum
                 </Text>
                 <Text
                   tag="p"
                   variant="textXS"
                   className="text-base-400 mt-2 text-balance"
                 >
-                  The original voice — clean, clear, and disturbingly accurate.
+                  Dolor sit amet consectetur adipiscing elit sed do eiusmod
+                  tempor incididunt ut labore et dolore magna aliqua.
                 </Text>
               </div>
             </div>
@@ -99,15 +99,15 @@ export const Feature2 = () => {
             <div className="flex items-center justify-between">
               <div>
                 <Text tag="h3" variant="textBase" className="text-white">
-                  Chipmunk
+                  Ut enim ad
                 </Text>
                 <Text
                   tag="p"
                   variant="textXS"
                   className="text-base-400 mt-2 text-balance"
                 >
-                  A helium-fueled voice that sounds like it just inhaled a
-                  balloon.
+                  Minim veniam quis nostrud exercitation ullamco laboris nisi ut
+                  aliquip ex ea commodo consequat duis aute irure dolor.
                 </Text>
               </div>
             </div>
@@ -118,15 +118,15 @@ export const Feature2 = () => {
             <div className="flex items-center justify-between">
               <div>
                 <Text tag="h3" variant="textBase" className="text-white">
-                  Deep
+                  Reprehenderit
                 </Text>
                 <Text
                   tag="p"
                   variant="textXS"
                   className="text-base-400 mt-2 text-balance"
                 >
-                  Sounds like it belongs in a movie trailer. Gritty, bold, and
-                  over it.
+                  In voluptate velit esse cillum dolore eu fugiat nulla pariatur
+                  excepteur sint occaecat cupidatat non proident.
                 </Text>
               </div>
             </div>

@@ -43,7 +43,7 @@ export const Integrations = () => {
             variant="displayMD"
             className="font-display max-w-md text-white"
           >
-            Integration, minus the headache
+            Lorem ipsum dolor sit amet consectetur adipiscing elit
           </Text>
 
           <Button
@@ -53,7 +53,7 @@ export const Integrations = () => {
             href="/integrations/home"
             className="mt-8 w-fit"
           >
-            See all integrations
+            Lorem ipsum dolor sit
           </Button>
         </div>
         <div className="grid grid-cols-3 gap-4 p-8">

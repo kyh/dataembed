@@ -15,18 +15,19 @@ const pricingOptions = [
     primaryTextColor: "text-white",
     secondaryTextColor: "text-base-500",
     featuresBorderColor: "bg-meshLightBlue",
-    title: "Play",
+    title: "Lorem ipsum",
     monthly: "$0",
     annual: "$0",
-    description: "For testing. Or trolling. Up to you.",
+    description:
+      "Dolor sit amet consectetur adipiscing elit sed do eiusmod tempor.",
     button: {
-      text: "Try it free",
+      text: "Lorem ipsum",
       variant: "muted",
     },
     features: [
-      { text: "500 voice runs" },
-      { text: "1 sample voice" },
-      { text: "No support" },
+      { text: "Lorem ipsum dolor sit" },
+      { text: "Amet consectetur adipiscing" },
+      { text: "Elit sed do eiusmod" },
     ],
   },
   {
@@ -35,20 +36,21 @@ const pricingOptions = [
     primaryTextColor: "text-white",
     secondaryTextColor: "text-base-400",
     featuresBorderColor: "bg-meshYellow",
-    title: "Studio",
+    title: "Ut enim ad",
     monthly: "$99.00",
     annual: "$79.00",
-    description: "For teams building legit voice apps.",
+    description:
+      "Minim veniam quis nostrud exercitation ullamco laboris nisi ut.",
     button: {
-      text: "Start building",
+      text: "Ut enim ad",
       variant: "alternative",
     },
     features: [
-      { text: "100,000+ runs" },
-      { text: "Unlimited voices" },
-      { text: "Team access" },
-      { text: "Multi-region" },
-      { text: "SSO & audit logs" },
+      { text: "Aliquip ex ea commodo" },
+      { text: "Consequat duis aute" },
+      { text: "Irire dolor in reprehenderit" },
+      { text: "In voluptate velit esse" },
+      { text: "Cillum dolore eu fugiat" },
     ],
   },
   {
@@ -57,20 +59,21 @@ const pricingOptions = [
     primaryTextColor: "text-white",
     secondaryTextColor: "text-base-400",
     featuresBorderColor: "bg-meshMagenta",
-    title: "Blackbox",
+    title: "Reprehenderit",
     monthly: "Custom",
     annual: "Custom",
-    description: "For teams too big to fail. Or explain.",
+    description:
+      "In voluptate velit esse cillum dolore eu fugiat nulla pariatur.",
     button: {
-      text: "Contact sales",
+      text: "Reprehenderit",
       variant: "muted",
     },
     features: [
-      { text: "Private infra" },
-      { text: "Custom models" },
-      { text: "Guaranteed latency" },
-      { text: "Dedicated support" },
-      { text: "Confidential onboarding" },
+      { text: "Excepteur sint occaecat" },
+      { text: "Cupidatat non proident" },
+      { text: "Sunt in culpa qui" },
+      { text: "Officia deserunt mollit" },
+      { text: "Anim id est laborum" },
     ],
   },
 ];
@@ -199,11 +202,11 @@ export const Pricing = () => {
             variant="displayMD"
             className="font-display text-white"
           >
-            Pricing for whatever stage you're pretending to be at
+            Lorem ipsum dolor sit amet consectetur adipiscing
           </Text>
           <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-            Free if you're just tinkering. Paid when things get accidentally
-            serious.
+            Ut enim ad minim veniam quis nostrud exercitation ullamco laboris
+            nisi ut aliquip ex ea commodo consequat duis aute irure dolor
           </Text>
           <div
             aria-labelledby="pricing-toggle"
@@ -219,7 +222,7 @@ export const Pricing = () => {
               type="button"
               aria-pressed="true"
             >
-              Monthly
+              Lorem
             </button>
             <button
               id="annual-btn"
@@ -227,7 +230,7 @@ export const Pricing = () => {
               type="button"
               aria-pressed="false"
             >
-              Annual
+              Dolor
             </button>
           </div>
         </div>
@@ -287,7 +290,7 @@ export const Pricing = () => {
                   variant="textXS"
                   className={`font-mono uppercase ${tier.secondaryTextColor}`}
                 >
-                  This plan includes
+                  Lorem ipsum dolor sit
                 </Text>
                 <ul
                   className={`mt-4 flex flex-col gap-y-3 text-sm ${tier.primaryTextColor}`}

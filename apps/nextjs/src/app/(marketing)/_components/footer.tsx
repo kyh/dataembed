@@ -8,46 +8,46 @@ import { Wrapper } from "./wrapper";
 
 const footerLinks = [
   {
-    heading: "Navigation",
+    heading: "Lorem ipsum",
     links: [
-      { label: "Overview", href: "/system/overview" },
-      { label: "Buttons", href: "/system/buttons" },
-      { label: "Links", href: "/system/links" },
-      { label: "Colors", href: "/system/colors" },
-      { label: "Typography", href: "/system/typography" },
+      { label: "Dolor sit amet", href: "/system/overview" },
+      { label: "Consectetur adipiscing", href: "/system/buttons" },
+      { label: "Elit sed do eiusmod", href: "/system/links" },
+      { label: "Tempor incididunt", href: "/system/colors" },
+      { label: "Ut labore et dolore", href: "/system/typography" },
     ],
   },
   {
-    heading: "Stay updated",
+    heading: "Ut enim ad minim",
     links: [
       {
-        label: "License",
+        label: "Veniam quis nostrud",
         href: "https://www.lexingtonthemes.com/legal/license",
       },
       {
-        label: "Documentation",
+        label: "Exercitation ullamco",
         href: "https://www.lexingtonthemes.com/documentation",
       },
     ],
   },
   {
-    heading: "Socials",
+    heading: "Laboris nisi ut",
     links: [
       {
-        label: "@lexingtonthemes",
+        label: "@aliquip_ex_ea",
         href: "https://twitter.com/lexingtonthemes",
       },
       {
-        label: "@Mike_Andreuzza",
+        label: "@commodo_consequat",
         href: "https://twitter.com/Mike_Andreuzza",
       },
     ],
   },
   {
-    heading: "More Themes",
+    heading: "Duis aute irure",
     links: [
       {
-        label: "Lexington Themes",
+        label: "Dolor in reprehenderit",
         href: "https://lexingtonthemes.com/",
       },
     ],
@@ -72,7 +72,7 @@ export const Footer = () => {
               variant="textSM"
               className="text-base-500 mt-1 text-balance"
             >
-              Premium multipage themes crafted with Next.js and Tailwind CSS
+              Lorem ipsum dolor sit amet consectetur adipiscing elit sed
             </Text>
           </div>
           <div className="grid grid-cols-2 gap-8 xl:col-span-2 xl:col-start-3">

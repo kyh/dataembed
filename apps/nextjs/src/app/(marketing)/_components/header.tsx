@@ -7,18 +7,18 @@ import { Logo } from "@repo/ui/logo";
 import { Button } from "./button";
 import { Wrapper } from "./wrapper";
 
-const navigationLinks = [
+const headerLinks = [
   {
-    title: "Overview",
-    href: "/system/overview",
+    title: "Home",
+    href: "/",
   },
   {
-    title: "Blog",
-    href: "/blog",
+    title: "Documentation",
+    href: "/docs",
   },
 ];
 
-export const Navigation = () => {
+export const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const toggleMenu = (open: boolean) => {
@@ -31,14 +31,10 @@ export const Navigation = () => {
       className="bg-base-950 fixed inset-x-0 top-0 z-51 mx-auto w-full"
     >
       <Wrapper
-        id="second-wrapper"
         variant="paddinglessDesktop"
         className="border-base-800 border-b py-4 lg:py-8"
       >
-        <div
-          id="navigation-wrapper"
-          className="relative flex flex-col md:flex-row md:items-center md:justify-start md:gap-12"
-        >
+        <div className="relative flex flex-col md:flex-row md:items-center md:justify-start md:gap-12">
           <div className="flex flex-row items-center justify-between">
             <Link
               href="/"
@@ -81,7 +77,7 @@ export const Navigation = () => {
             </Button>
           </div>
           <nav
-            id="navigation-menu"
+            id="header-menu"
             className={`fixed inset-0 flex h-full transform flex-col justify-between bg-black py-12 transition-all duration-300 ease-in-out md:relative md:inset-auto md:w-full md:bg-transparent md:bg-none md:p-0 lg:p-0 ${
               isMenuOpen
                 ? "pointer-events-auto translate-y-0 opacity-100"
@@ -110,7 +106,7 @@ export const Navigation = () => {
                 <Logo className="h-12 text-white" />
               </Link>
               <div className="relative flex flex-col gap-2 md:mr-auto md:flex-row md:gap-4">
-                {navigationLinks.map((link, index) => (
+                {headerLinks.map((link, index) => (
                   <Link
                     key={index}
                     href={link.href}
@@ -127,7 +123,7 @@ export const Navigation = () => {
                   variant="muted"
                   href="/forms/sign-in"
                 >
-                  Get started
+                  Lorem ipsum
                 </Button>
               </div>
             </div>

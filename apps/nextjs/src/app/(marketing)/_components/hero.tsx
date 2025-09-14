@@ -33,10 +33,10 @@ export const Hero = () => {
             datasets. The open source alternative to exa websets.
           </Text>
           <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
-            <Button href="#_" isLink={true} size="xs" variant="alternative">
+            <Button href="#_" isLink size="xs" variant="alternative">
               Get started
             </Button>
-            <Button size="xs" variant="muted" isLink={true} href="#_">
+            <Button size="xs" variant="muted" isLink href="/docs">
               Read the docs
             </Button>
           </div>
@@ -48,18 +48,18 @@ export const Hero = () => {
               id="message"
               name="message"
               rows={4}
-              placeholder="Type something... or don’t. I’m not your boss."
+              placeholder="Lorem ipsum dolor sit amet consectetur adipiscing elit..."
               className="placeholder-base-400 scrollbar-hide block w-full resize-none rounded-md border border-transparent bg-transparent px-4 py-2 align-middle font-mono text-sm leading-tight text-white transition duration-300 ease-in-out focus:z-10 focus:border-transparent focus:ring-0 focus:outline-none"
             ></textarea>
             <div className="grid grid-cols-1 gap-1 md:flex md:items-center">
               <Button size="xs" variant="muted" className="w-full md:w-fit">
-                Say something smart
+                Lorem ipsum dolor
               </Button>
               <Button size="xs" variant="muted" className="w-full md:w-fit">
-                Try to be funny
+                Sit amet consectetur
               </Button>
               <Button size="xs" variant="muted" className="w-full md:w-fit">
-                Fake a meeting
+                Adipiscing elit sed
               </Button>
             </div>
           </div>
