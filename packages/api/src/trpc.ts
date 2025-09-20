@@ -26,9 +26,10 @@ import { auth } from "./auth/auth";
  * @see https://trpc.io/docs/server/context
  */
 export const createTRPCContext = async (opts: { headers: Headers }) => {
-  const session = await auth.api.getSession({
-    headers: opts.headers,
-  });
+  const session: Awaited<ReturnType<typeof auth.api.getSession>> | null =
+    await auth.api.getSession({
+      headers: opts.headers,
+    });
 
   return {
     session,
@@ -92,13 +93,17 @@ export const publicProcedure = t.procedure;
  * @see https://trpc.io/docs/procedures
  */
 export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
-  if (!ctx.session?.user) {
+  const session = ctx.session;
+
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  if (session == null) {
     throw new TRPCError({ code: "UNAUTHORIZED" });
   }
+
   return next({
     ctx: {
       // infers the `session` as non-nullable
-      session: { ...ctx.session, user: ctx.session.user },
+      session: { ...session, user: session.user },
     },
   });
 });
