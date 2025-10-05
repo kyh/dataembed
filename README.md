@@ -2,7 +2,7 @@
 
 > Search the web like a database
 
-Dataembed is an open source alternative to [Exa Websets](https://exa.ai/websets) that allows you to search the web using natural language queries and extract structured data. Similar to [Juicebox.ai](https://juicebox.ai/) but focused on general web search rather than people search.
+Dataembed is an open source alternative to [Exa Websets](https://exa.ai/websets) that allows you to search the web using natural language queries and extract structured data
 
 ## Features
 
@@ -25,14 +25,6 @@ pnpm install
 # Start the development server
 pnpm dev
 ```
-
-## Deployment
-
-### Self-hosted
-Deploy on your own infrastructure with full control over your data and costs.
-
-### Managed Cloud
-Use our managed cloud service with guaranteed uptime and support.
 
 ## License
 
