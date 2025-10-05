@@ -22,11 +22,11 @@ const footerLinks = [
     links: [
       {
         label: "GitHub",
-        href: "https://github.com/websearch/websearch",
+        href: "https://github.com/dataembed/dataembed",
       },
       {
         label: "Discord",
-        href: "https://discord.gg/websearch",
+        href: "https://discord.gg/dataembed",
       },
     ],
   },
@@ -80,8 +80,7 @@ export const Footer = () => {
               variant="textSM"
               className="text-base-500 mt-1 text-balance"
             >
-              Open source alternative to Exa Websets. Search the web like a
-              database with natural language queries.
+              Search the web like a database. Open source alternative to Exa Websets.
             </Text>
           </div>
           <div className="grid grid-cols-2 gap-8 xl:col-span-2 xl:col-start-3">

@@ -1,8 +1,8 @@
-# WebSearch
+# Dataembed
 
-> Open source alternative to Exa Websets - Search the web like a database
+> Search the web like a database
 
-WebSearch is an open source alternative to [Exa Websets](https://exa.ai/websets) that allows you to search the web using natural language queries and extract structured data. Similar to [Juicebox.ai](https://juicebox.ai/) but focused on general web search rather than people search.
+Dataembed is an open source alternative to [Exa Websets](https://exa.ai/websets) that allows you to search the web using natural language queries and extract structured data. Similar to [Juicebox.ai](https://juicebox.ai/) but focused on general web search rather than people search.
 
 ## Features
 
@@ -16,8 +16,8 @@ WebSearch is an open source alternative to [Exa Websets](https://exa.ai/websets)
 
 ```bash
 # Clone the repository
-git clone https://github.com/websearch/websearch.git
-cd websearch
+git clone https://github.com/dataembed/dataembed.git
+cd dataembed
 
 # Install dependencies
 pnpm install
