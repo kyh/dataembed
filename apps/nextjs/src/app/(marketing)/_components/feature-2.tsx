@@ -67,66 +67,66 @@ export const Feature2 = () => {
             variant="displayMD"
             className="font-display text-white"
           >
-            Lorem ipsum dolor sit amet
+            Search examples that work
           </Text>
           <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-            Ut enim ad minim veniam quis nostrud exercitation ullamco laboris
-            nisi ut aliquip ex
+            See how easy it is to find and extract structured data from the web
+            using natural language queries.
           </Text>
         </div>
         <div className="relative mt-12 flex flex-col gap-4">
-          {/* Normal */}
+          {/* Company Search */}
           <div className="bg-base-900 border-b border-white p-4">
             <div className="flex items-center justify-between">
               <div>
                 <Text tag="h3" variant="textBase" className="text-white">
-                  Lorem ipsum
+                  "AI startups in San Francisco with Series A funding"
                 </Text>
                 <Text
                   tag="p"
                   variant="textXS"
                   className="text-base-400 mt-2 text-balance"
                 >
-                  Dolor sit amet consectetur adipiscing elit sed do eiusmod
-                  tempor incididunt ut labore et dolore magna aliqua.
+                  Returns structured data with company names, funding amounts,
+                  and contact information in CSV format.
                 </Text>
               </div>
             </div>
           </div>
 
-          {/* Chipmunk */}
+          {/* Product Search */}
           <div className="bg-base-900 border-b border-white p-4">
             <div className="flex items-center justify-between">
               <div>
                 <Text tag="h3" variant="textBase" className="text-white">
-                  Ut enim ad
+                  "Best project management tools for remote teams"
                 </Text>
                 <Text
                   tag="p"
                   variant="textXS"
                   className="text-base-400 mt-2 text-balance"
                 >
-                  Minim veniam quis nostrud exercitation ullamco laboris nisi ut
-                  aliquip ex ea commodo consequat duis aute irure dolor.
+                  Finds and compares tools with pricing, features, and user
+                  reviews from across the web.
                 </Text>
               </div>
             </div>
           </div>
 
-          {/* Deep */}
+          {/* Research Query */}
           <div className="bg-base-900 border-b border-white p-4">
             <div className="flex items-center justify-between">
               <div>
                 <Text tag="h3" variant="textBase" className="text-white">
-                  Reprehenderit
+                  "Latest research papers on machine learning in healthcare"
                 </Text>
                 <Text
                   tag="p"
                   variant="textXS"
                   className="text-base-400 mt-2 text-balance"
                 >
-                  In voluptate velit esse cillum dolore eu fugiat nulla pariatur
-                  excepteur sint occaecat cupidatat non proident.
+                  Extracts paper titles, authors, abstracts, and publication
+                  dates from academic databases and journals.
                 </Text>
               </div>
             </div>

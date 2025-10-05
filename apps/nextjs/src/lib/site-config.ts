@@ -1,10 +1,10 @@
 export const siteConfig = {
-  name: "Dataembed",
-  shortName: "Dataembed",
-  description: "Search the web like a database",
+  name: "WebSearch",
+  shortName: "WebSearch",
+  description: "Open source alternative to Exa Websets - Search the web like a database",
   url:
     process.env.NODE_ENV === "development"
       ? "http://localhost:3000"
-      : "https://dataembed.com",
-  twitter: "@kaiyuhsu",
+      : "https://websearch.dev",
+  twitter: "@websearch_dev",
 };

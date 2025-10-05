@@ -10,70 +10,71 @@ import { Wrapper } from "./wrapper";
 
 const pricingOptions = [
   {
-    id: "Play",
+    id: "Open Source",
     cardClass: "bg-base-900",
     primaryTextColor: "text-white",
     secondaryTextColor: "text-base-500",
     featuresBorderColor: "bg-meshLightBlue",
-    title: "Lorem ipsum",
-    monthly: "$0",
-    annual: "$0",
+    title: "Self-hosted",
+    monthly: "Free",
+    annual: "Free",
     description:
-      "Dolor sit amet consectetur adipiscing elit sed do eiusmod tempor.",
+      "Deploy on your own infrastructure with full control over your data.",
     button: {
-      text: "Lorem ipsum",
+      text: "Get started",
       variant: "muted",
     },
     features: [
-      { text: "Lorem ipsum dolor sit" },
-      { text: "Amet consectetur adipiscing" },
-      { text: "Elit sed do eiusmod" },
+      { text: "Unlimited searches" },
+      { text: "Full source code access" },
+      { text: "Self-hosted deployment" },
+      { text: "Community support" },
     ],
   },
   {
-    id: "Studio",
+    id: "Cloud",
     cardClass: "bg-base-800",
     primaryTextColor: "text-white",
     secondaryTextColor: "text-base-400",
     featuresBorderColor: "bg-meshYellow",
-    title: "Ut enim ad",
-    monthly: "$99.00",
-    annual: "$79.00",
+    title: "Managed Cloud",
+    monthly: "$29",
+    annual: "$24",
     description:
-      "Minim veniam quis nostrud exercitation ullamco laboris nisi ut.",
+      "Use our managed cloud service with guaranteed uptime and support.",
     button: {
-      text: "Ut enim ad",
+      text: "Start free trial",
       variant: "alternative",
     },
     features: [
-      { text: "Aliquip ex ea commodo" },
-      { text: "Consequat duis aute" },
-      { text: "Irire dolor in reprehenderit" },
-      { text: "In voluptate velit esse" },
-      { text: "Cillum dolore eu fugiat" },
+      { text: "10,000 searches/month" },
+      { text: "API access" },
+      { text: "CSV/JSON export" },
+      { text: "Email support" },
+      { text: "99.9% uptime SLA" },
     ],
   },
   {
-    id: "Blackbox",
+    id: "Enterprise",
     cardClass: "bg-base-900 text-white",
     primaryTextColor: "text-white",
     secondaryTextColor: "text-base-400",
     featuresBorderColor: "bg-meshMagenta",
-    title: "Reprehenderit",
+    title: "Enterprise",
     monthly: "Custom",
     annual: "Custom",
     description:
-      "In voluptate velit esse cillum dolore eu fugiat nulla pariatur.",
+      "Custom deployment with dedicated support and enterprise features.",
     button: {
-      text: "Reprehenderit",
+      text: "Contact sales",
       variant: "muted",
     },
     features: [
-      { text: "Excepteur sint occaecat" },
-      { text: "Cupidatat non proident" },
-      { text: "Sunt in culpa qui" },
-      { text: "Officia deserunt mollit" },
-      { text: "Anim id est laborum" },
+      { text: "Unlimited searches" },
+      { text: "Dedicated infrastructure" },
+      { text: "24/7 phone support" },
+      { text: "Custom integrations" },
+      { text: "SLA guarantees" },
     ],
   },
 ];
@@ -202,11 +203,11 @@ export const Pricing = () => {
             variant="displayMD"
             className="font-display text-white"
           >
-            Lorem ipsum dolor sit amet consectetur adipiscing
+            Choose your deployment option
           </Text>
           <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-            Ut enim ad minim veniam quis nostrud exercitation ullamco laboris
-            nisi ut aliquip ex ea commodo consequat duis aute irure dolor
+            Start with our free open source version or use our managed cloud
+            service. Enterprise options available for custom deployments.
           </Text>
           <div
             aria-labelledby="pricing-toggle"
@@ -222,7 +223,7 @@ export const Pricing = () => {
               type="button"
               aria-pressed="true"
             >
-              Lorem
+              Monthly
             </button>
             <button
               id="annual-btn"
@@ -230,7 +231,7 @@ export const Pricing = () => {
               type="button"
               aria-pressed="false"
             >
-              Dolor
+              Annual
             </button>
           </div>
         </div>

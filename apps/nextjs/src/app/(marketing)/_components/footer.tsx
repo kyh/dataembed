@@ -8,47 +8,55 @@ import { Wrapper } from "./wrapper";
 
 const footerLinks = [
   {
-    heading: "Lorem ipsum",
+    heading: "Product",
     links: [
-      { label: "Dolor sit amet", href: "" },
-      { label: "Consectetur adipiscing", href: "" },
-      { label: "Elit sed do eiusmod", href: "" },
-      { label: "Tempor incididunt", href: "" },
-      { label: "Ut labore et dolore", href: "" },
+      { label: "Features", href: "#features" },
+      { label: "Pricing", href: "#pricing" },
+      { label: "API Documentation", href: "/docs" },
+      { label: "Self-hosted Guide", href: "/docs/deployment" },
+      { label: "Changelog", href: "/changelog" },
     ],
   },
   {
-    heading: "Ut enim ad minim",
+    heading: "Community",
     links: [
       {
-        label: "Veniam quis nostrud",
-        href: "",
+        label: "GitHub",
+        href: "https://github.com/websearch/websearch",
       },
       {
-        label: "Exercitation ullamco",
-        href: "",
-      },
-    ],
-  },
-  {
-    heading: "Laboris nisi ut",
-    links: [
-      {
-        label: "@aliquip_ex_ea",
-        href: "",
-      },
-      {
-        label: "@commodo_consequat",
-        href: "",
+        label: "Discord",
+        href: "https://discord.gg/websearch",
       },
     ],
   },
   {
-    heading: "Duis aute irure",
+    heading: "Support",
     links: [
       {
-        label: "Dolor in reprehenderit",
-        href: "",
+        label: "Documentation",
+        href: "/docs",
+      },
+      {
+        label: "Help Center",
+        href: "/help",
+      },
+      {
+        label: "Contact Us",
+        href: "/contact",
+      },
+    ],
+  },
+  {
+    heading: "Legal",
+    links: [
+      {
+        label: "Privacy Policy",
+        href: "/privacy",
+      },
+      {
+        label: "Terms of Service",
+        href: "/terms",
       },
     ],
   },
@@ -72,7 +80,8 @@ export const Footer = () => {
               variant="textSM"
               className="text-base-500 mt-1 text-balance"
             >
-              Lorem ipsum dolor sit amet consectetur adipiscing elit sed
+              Open source alternative to Exa Websets. Search the web like a
+              database with natural language queries.
             </Text>
           </div>
           <div className="grid grid-cols-2 gap-8 xl:col-span-2 xl:col-start-3">
