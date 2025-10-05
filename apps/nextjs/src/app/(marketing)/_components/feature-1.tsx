@@ -8,27 +8,27 @@ import { Wrapper } from "./wrapper";
 const features = [
   {
     bgClass: "bg-accent-horizontal-stripes",
-    title: "Lorem ipsum dolor sit amet",
+    title: "Natural Language Queries",
     description:
-      "Consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+      "Search the web using plain English. Ask complex questions and get structured data back instantly.",
   },
   {
     bgClass: "bg-base-horizontal-stripes",
-    title: "Ut enim ad minim veniam quis",
+    title: "Structured Data Export",
     description:
-      "Nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat duis aute irure dolor.",
+      "Export your search results to CSV, JSON, or integrate directly with your applications via API.",
   },
   {
     bgClass: "bg-light-horizontal-stripes",
-    title: "In reprehenderit in voluptate",
+    title: "Real-time Web Search",
     description:
-      "Velit esse cillum dolore eu fugiat nulla pariatur excepteur sint occaecat cupidatat.",
+      "Access the most current information from across the web with our powerful search infrastructure.",
   },
   {
     bgClass: "bg-meshPurple",
-    title: "Non proident sunt in culpa",
+    title: "Open Source & Self-hosted",
     description:
-      "Qui officia deserunt mollit anim id est laborum sed ut perspiciatis unde omnis iste natus error.",
+      "Full control over your data and infrastructure. Deploy on your own servers or use our cloud service.",
   },
 ];
 
@@ -53,12 +53,11 @@ export const Feature1 = () => {
             variant="displayMD"
             className="font-display text-white"
           >
-            Lorem ipsum dolor sit amet consectetur adipiscing elit sed do
-            eiusmod
+            Powerful web search made simple
           </Text>
           <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-            Ut enim ad minim veniam quis nostrud exercitation ullamco laboris
-            nisi ut aliquip ex ea commodo consequat duis aute irure dolor in
+            Transform how you search and extract data from the web with our
+            open source alternative to Exa Websets. No more manual data collection.
           </Text>
         </div>
         <div className="relative mt-12 grid grid-cols-1 gap-px md:grid-cols-2 lg:grid-cols-4">

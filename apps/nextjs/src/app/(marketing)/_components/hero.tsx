@@ -30,7 +30,7 @@ export const Hero = () => {
             className="text-base-400 mx-auto mt-4 max-w-xl"
           >
             Query and transform scattered web information into structured
-            datasets. The open source alternative to exa websets.
+            datasets. The open source alternative to Exa Websets.
           </Text>
           <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
             <Button href="#_" isLink size="xs" variant="alternative">
@@ -48,18 +48,18 @@ export const Hero = () => {
               id="message"
               name="message"
               rows={4}
-              placeholder="Lorem ipsum dolor sit amet consectetur adipiscing elit..."
+              placeholder="Find all AI companies founded in 2023 with more than $10M funding..."
               className="placeholder-base-400 scrollbar-hide block w-full resize-none rounded-md border border-transparent bg-transparent px-4 py-2 align-middle font-mono text-sm leading-tight text-white transition duration-300 ease-in-out focus:z-10 focus:border-transparent focus:ring-0 focus:outline-none"
             ></textarea>
             <div className="grid grid-cols-1 gap-1 md:flex md:items-center">
               <Button size="xs" variant="muted" className="w-full md:w-fit">
-                Lorem ipsum dolor
+                AI startups 2023
               </Button>
               <Button size="xs" variant="muted" className="w-full md:w-fit">
-                Sit amet consectetur
+                $10M+ funding
               </Button>
               <Button size="xs" variant="muted" className="w-full md:w-fit">
-                Adipiscing elit sed
+                Export to CSV
               </Button>
             </div>
           </div>
