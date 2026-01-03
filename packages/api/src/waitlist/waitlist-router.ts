@@ -7,16 +7,12 @@ export const waitlistRouter = createTRPCRouter({
   join: publicProcedure
     .input(joinWaitlistInput)
     .mutation(async ({ ctx, input }) => {
-      const sessionUserId =
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-        ctx.session?.user?.id ?? null;
-
       const [created] = await ctx.db
         .insert(waitlist)
         .values({
           ...input,
           source: process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "",
-          userId: sessionUserId,
+          userId: ctx.session?.user.id,
         })
         .returning();
 
