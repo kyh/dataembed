@@ -3,24 +3,28 @@ packages:
   - packages/*
 
 catalog:
-  "@kyh/eslint-config": ^1.1.8
-  "@kyh/prettier-config": ^1.1.8
-  "@kyh/tsconfig": ^1.1.8
-  "@tanstack/react-query": ^5.90.2
-  "@trpc/client": ^11.6.0
-  "@trpc/server": ^11.6.0
-  "@trpc/tanstack-react-query": ^11.6.0
-  "@types/node": ^24.6.2
-  "@types/react": ^19.2.0
-  "@types/react-dom": ^19.2.0
-  eslint: ^9.37.0
-  next: ^15.5.4
-  prettier: ^3.6.2
-  react: ^19.2.0
-  react-dom: ^19.2.0
-  superjson: ^2.2.2
+  "@kyh/eslint-config": ^1.1.13
+  "@kyh/prettier-config": ^1.1.13
+  "@kyh/tsconfig": ^1.1.13
+  "@tanstack/react-query": ^5.90.19
+  "@trpc/client": ^11.8.1
+  "@trpc/server": ^11.8.1
+  "@trpc/tanstack-react-query": ^11.8.1
+  "@types/node": ^25.0.10
+  "@types/react": ^19.2.9
+  "@types/react-dom": ^19.2.3
+  eslint: ^9.39.2
+  next: ^16.1.4
+  prettier: ^3.8.1
+  react: ^19.2.3
+  react-dom: ^19.2.3
+  superjson: ^2.2.6
   typescript: ^5.9.3
-  zod: ^4.1.11
+  zod: ^4.3.5
 
-nodeLinker: hoisted
 linkWorkspacePackages: true
+
+publicHoistPattern:
+  - "@ianvs/prettier-plugin-sort-imports"
+  - "@radix-ui/*"
+  - prettier-plugin-tailwindcss

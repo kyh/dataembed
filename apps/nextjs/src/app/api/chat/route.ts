@@ -11,8 +11,8 @@ export async function POST(request: Request) {
     teamSlug: string;
   };
 
-  // Ensure the team exists and the user has access to it
-  await caller.team.getTeam({ slug: teamSlug });
+  // Ensure the organization exists and the user has access to it
+  await caller.organization.get({ slug: teamSlug });
 
   const result = streamText({
     model: "gpt-4o-mini",
