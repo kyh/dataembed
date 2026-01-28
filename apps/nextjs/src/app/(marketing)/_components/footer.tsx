@@ -80,7 +80,8 @@ export const Footer = () => {
               variant="textSM"
               className="text-base-500 mt-1 text-balance"
             >
-              Search the web like a database. Open source alternative to Exa Websets.
+              Search the web like a database. Open source alternative to Exa
+              Websets.
             </Text>
           </div>
           <div className="grid grid-cols-2 gap-8 xl:col-span-2 xl:col-start-3">

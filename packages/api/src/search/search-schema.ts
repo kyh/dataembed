@@ -5,10 +5,7 @@ import {
 } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-const metadataSchema = z
-  .record(z.string(), z.unknown())
-  .default({})
-  .catch({});
+const metadataSchema = z.record(z.string(), z.unknown()).default({}).catch({});
 
 const subqueryInput = z.union([
   z.string().min(1, "A search query must include at least one character"),
@@ -20,11 +17,22 @@ const subqueryInput = z.union([
   }),
 ]);
 
+export const categoryEnum = z.enum([
+  "people",
+  "companies",
+  "research",
+  "articles",
+  "posts",
+]);
+
+export type Category = z.infer<typeof categoryEnum>;
+
 export const createSearchSessionInput = z.object({
   originalQuery: z.string().min(1, "Original query is required"),
   normalizedQuery: z.string().min(1).optional(),
   notes: z.string().optional(),
   status: z.enum(searchSessionStatusEnum.enumValues).optional(),
+  category: categoryEnum.optional(),
   metadata: metadataSchema,
   criteria: z
     .array(

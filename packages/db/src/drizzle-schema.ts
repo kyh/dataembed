@@ -142,7 +142,9 @@ export const searchResults = pgTable(
     title: text("title"),
     snippet: text("snippet"),
     rank: integer("rank"),
-    matchVerdict: matchVerdictEnum("match_verdict").default("unknown").notNull(),
+    matchVerdict: matchVerdictEnum("match_verdict")
+      .default("unknown")
+      .notNull(),
     metadata: jsonb("metadata")
       .$type<Record<string, unknown>>()
       .default({})
@@ -204,38 +206,50 @@ export const waitlistRelations = relations(waitlist, ({ one }) => ({
   }),
 }));
 
-export const searchSessionRelations = relations(searchSessions, ({ many, one }) => ({
-  user: one(user, {
-    fields: [searchSessions.userId],
-    references: [user.id],
+export const searchSessionRelations = relations(
+  searchSessions,
+  ({ many, one }) => ({
+    user: one(user, {
+      fields: [searchSessions.userId],
+      references: [user.id],
+    }),
+    queries: many(searchQueries),
+    criteria: many(searchCriteria),
   }),
-  queries: many(searchQueries),
-  criteria: many(searchCriteria),
-}));
+);
 
-export const searchQueryRelations = relations(searchQueries, ({ many, one }) => ({
-  session: one(searchSessions, {
-    fields: [searchQueries.sessionId],
-    references: [searchSessions.id],
+export const searchQueryRelations = relations(
+  searchQueries,
+  ({ many, one }) => ({
+    session: one(searchSessions, {
+      fields: [searchQueries.sessionId],
+      references: [searchSessions.id],
+    }),
+    results: many(searchResults),
   }),
-  results: many(searchResults),
-}));
+);
 
-export const searchCriteriaRelations = relations(searchCriteria, ({ many, one }) => ({
-  session: one(searchSessions, {
-    fields: [searchCriteria.sessionId],
-    references: [searchSessions.id],
+export const searchCriteriaRelations = relations(
+  searchCriteria,
+  ({ many, one }) => ({
+    session: one(searchSessions, {
+      fields: [searchCriteria.sessionId],
+      references: [searchSessions.id],
+    }),
+    evaluations: many(searchResultEvaluations),
   }),
-  evaluations: many(searchResultEvaluations),
-}));
+);
 
-export const searchResultRelations = relations(searchResults, ({ many, one }) => ({
-  query: one(searchQueries, {
-    fields: [searchResults.queryId],
-    references: [searchQueries.id],
+export const searchResultRelations = relations(
+  searchResults,
+  ({ many, one }) => ({
+    query: one(searchQueries, {
+      fields: [searchResults.queryId],
+      references: [searchQueries.id],
+    }),
+    evaluations: many(searchResultEvaluations),
   }),
-  evaluations: many(searchResultEvaluations),
-}));
+);
 
 export const searchResultEvaluationRelations = relations(
   searchResultEvaluations,

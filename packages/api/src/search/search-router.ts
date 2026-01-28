@@ -5,17 +5,13 @@ import {
   searchResults,
   searchSessions,
 } from "@repo/db/drizzle-schema";
-import type { SearchQueryStatus } from "@repo/db/drizzle-schema";
-import type { Db } from "@repo/db/drizzle-client";
-import { and, eq, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
+import { and, eq, sql } from "drizzle-orm";
 
 import type { TRPCContext } from "../trpc";
-import {
-  createTRPCRouter,
-  publicProcedure,
-  protectedProcedure,
-} from "../trpc";
+import type { Db } from "@repo/db/drizzle-client";
+import type { SearchQueryStatus } from "@repo/db/drizzle-schema";
+import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
 import {
   createSearchSessionInput,
   getSearchSessionInput,
@@ -24,10 +20,14 @@ import {
   updateSearchSessionStatusInput,
   upsertResultEvaluationInput,
 } from "./search-schema";
-import { generateSubqueries, normalizeUrl } from "./search-utils";
+import {
+  generateCriteriaFromPrompt,
+  generateSubqueries,
+  normalizeUrl,
+} from "./search-utils";
 
-const DEFAULT_SESSION_STATUS = "pending" satisfies
-  (typeof searchSessions.$inferSelect)["status"];
+const DEFAULT_SESSION_STATUS =
+  "pending" satisfies (typeof searchSessions.$inferSelect)["status"];
 
 const getSessionUserId = (session: TRPCContext["session"]) =>
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
@@ -39,7 +39,10 @@ const assertQueryBelongsToSession = async (
   sessionId: string,
 ) => {
   const queryRecord = await db.query.searchQueries.findFirst({
-    where: and(eq(searchQueries.id, queryId), eq(searchQueries.sessionId, sessionId)),
+    where: and(
+      eq(searchQueries.id, queryId),
+      eq(searchQueries.sessionId, sessionId),
+    ),
   });
 
   if (!queryRecord) {
@@ -105,7 +108,8 @@ export const searchRouter = createTRPCRouter({
     .input(createSearchSessionInput)
     .mutation(async ({ ctx, input }) => {
       const now = new Date();
-      const normalizedQuery = input.normalizedQuery ?? input.originalQuery.trim();
+      const normalizedQuery =
+        input.normalizedQuery ?? input.originalQuery.trim();
       const sessionUserId = getSessionUserId(ctx.session);
       const subqueries = input.subqueries
         ? mapSubqueryInput(input.subqueries)
@@ -116,12 +120,25 @@ export const searchRouter = createTRPCRouter({
             metadata: {},
           }));
 
-      const criteria = input.criteria?.map((criterion, index) => ({
-        label: criterion.label,
-        description: criterion.description,
-        orderIndex: criterion.order ?? index,
-        metadata: criterion.metadata,
-      }));
+      // Generate criteria from prompt if not provided and category is set
+      const generatedCriteria =
+        !input.criteria && input.category
+          ? generateCriteriaFromPrompt(normalizedQuery, input.category)
+          : null;
+
+      const criteria =
+        input.criteria?.map((criterion, index) => ({
+          label: criterion.label,
+          description: criterion.description,
+          orderIndex: criterion.order ?? index,
+          metadata: criterion.metadata,
+        })) ??
+        generatedCriteria?.map((criterion, index) => ({
+          label: criterion.label,
+          description: criterion.description,
+          orderIndex: index,
+          metadata: { color: criterion.color },
+        }));
 
       const inserted = await ctx.db.transaction(async (tx) => {
         const [session] = await tx
@@ -203,7 +220,7 @@ export const searchRouter = createTRPCRouter({
 
       const now = new Date();
 
-      let insertedResults: typeof searchResults.$inferSelect[] = [];
+      let insertedResults: (typeof searchResults.$inferSelect)[] = [];
 
       if (input.results.length > 0) {
         insertedResults = await ctx.db
@@ -239,9 +256,7 @@ export const searchRouter = createTRPCRouter({
           .returning();
       }
 
-      const updatePayload: Partial<
-        typeof searchQueries.$inferInsert
-      > = {
+      const updatePayload: Partial<typeof searchQueries.$inferInsert> = {
         updatedAt: now,
       };
 
@@ -323,13 +338,19 @@ export const searchRouter = createTRPCRouter({
         where: eq(searchSessions.id, input.sessionId),
         with: {
           criteria: {
-            orderBy: (criteria, { asc: orderAsc }) => [orderAsc(criteria.orderIndex)],
+            orderBy: (criteria, { asc: orderAsc }) => [
+              orderAsc(criteria.orderIndex),
+            ],
           },
           queries: {
-            orderBy: (queries, { asc: orderAsc }) => [orderAsc(queries.orderIndex)],
+            orderBy: (queries, { asc: orderAsc }) => [
+              orderAsc(queries.orderIndex),
+            ],
             with: {
               results: {
-                orderBy: (results, { asc: orderAsc }) => [orderAsc(results.rank)],
+                orderBy: (results, { asc: orderAsc }) => [
+                  orderAsc(results.rank),
+                ],
                 with: {
                   evaluations: {
                     with: {

@@ -1,9 +1,10 @@
-import type { inferRouterOutputs } from "@trpc/server";
-
 import type { searchRouter } from "./search-router";
+import type { inferRouterOutputs } from "@trpc/server";
 import { verdictToBoolean } from "./search-utils";
 
-export type MockSession = inferRouterOutputs<typeof searchRouter>["getSession"]["session"];
+export type MockSession = inferRouterOutputs<
+  typeof searchRouter
+>["getSession"]["session"];
 
 export const mockSearchSession = (): MockSession => {
   const now = new Date();
@@ -77,7 +78,8 @@ export const mockSearchSession = (): MockSession => {
         id: "30000000-0000-0000-0000-000000000000",
         sessionId: "00000000-0000-0000-0000-000000000000",
         label: "Supports autonomous agents",
-        description: "Whether the platform provides primitives for background jobs",
+        description:
+          "Whether the platform provides primitives for background jobs",
         orderIndex: 0,
         metadata: {},
         createdAt: now,
@@ -95,7 +97,9 @@ export type SpreadsheetRow = {
   criteria: Record<string, ReturnType<typeof verdictToBoolean>>;
 };
 
-export const sessionToSpreadsheetRows = (session: MockSession): SpreadsheetRow[] => {
+export const sessionToSpreadsheetRows = (
+  session: MockSession,
+): SpreadsheetRow[] => {
   const criterionById = new Map(
     session.criteria.map((criterion) => [criterion.id, criterion]),
   );

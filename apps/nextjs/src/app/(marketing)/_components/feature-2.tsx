@@ -21,9 +21,11 @@ export const Feature2 = () => {
     }
 
     // Create new AudioContext
-    const context = new (window.AudioContext ||
+    const context = new (
+      window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext)();
+        .webkitAudioContext
+    )();
     currentContextRef.current = context;
 
     try {
