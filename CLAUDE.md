@@ -6,7 +6,7 @@ Turborepo monorepo with pnpm. Next.js app with tRPC, Supabase, Drizzle ORM.
 
 ## Structure
 
-- `apps/nextjs` - Next.js app (fumadocs for docs, ai-sdk, motion)
+- `apps/web/` - Next.js app (fumadocs for docs, ai-sdk, motion)
 - `packages/api` - tRPC routers, better-auth, Stripe
 - `packages/db` - Drizzle schema, Supabase client
 - `packages/ui` - shadcn/ui components (radix, react-hook-form, sonner)
@@ -15,7 +15,7 @@ Turborepo monorepo with pnpm. Next.js app with tRPC, Supabase, Drizzle ORM.
 
 ```bash
 pnpm dev              # start all
-pnpm dev-nextjs       # nextjs only
+pnpm dev-web          # web only
 pnpm build            # build all
 pnpm lint             # eslint
 pnpm typecheck        # tsc
