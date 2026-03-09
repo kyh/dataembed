@@ -15,9 +15,7 @@ import { Wrapper } from "./wrapper";
 export const Hero = () => {
   const router = useRouter();
   const trpcClient = useTRPCClient();
-  const [query, setQuery] = useState(
-    "Best frameworks for building AI-powered research tools",
-  );
+  const [query, setQuery] = useState("Best frameworks for building AI-powered research tools");
   const [category, setCategory] = useState<Category>("articles");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -58,20 +56,12 @@ export const Hero = () => {
           className="border-base-800 absolute inset-0 -mx-px mt-auto h-24 border-t p-20"
         />
         <div className="relative text-center text-balance">
-          <Text
-            tag="h1"
-            variant="displayXL"
-            className="font-display tracking-tight text-white"
-          >
+          <Text tag="h1" variant="displayXL" className="font-display tracking-tight text-white">
             Search the web like a database.
           </Text>
-          <Text
-            tag="p"
-            variant="textBase"
-            className="text-base-400 mx-auto mt-4 max-w-xl"
-          >
-            Query and transform scattered web information into structured
-            datasets. The open source alternative to exa websets.
+          <Text tag="p" variant="textBase" className="text-base-400 mx-auto mt-4 max-w-xl">
+            Query and transform scattered web information into structured datasets. The open source
+            alternative to exa websets.
           </Text>
           <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
             <Button href="#_" isLink size="xs" variant="alternative">
@@ -93,9 +83,7 @@ export const Hero = () => {
                 <CategoryChips value={category} onChange={setCategory} />
               </div>
               <label className="flex flex-col gap-2 text-left">
-                <span className="text-base-300 text-sm font-medium">
-                  Describe your search
-                </span>
+                <span className="text-base-300 text-sm font-medium">Describe your search</span>
                 <textarea
                   id="query"
                   name="query"

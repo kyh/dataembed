@@ -18,8 +18,7 @@ const pricingOptions = [
     title: "Self-hosted",
     monthly: "Free",
     annual: "Free",
-    description:
-      "Deploy on your own infrastructure with full control over your data.",
+    description: "Deploy on your own infrastructure with full control over your data.",
     button: {
       text: "Get started",
       variant: "muted",
@@ -40,8 +39,7 @@ const pricingOptions = [
     title: "Managed Cloud",
     monthly: "$29",
     annual: "$24",
-    description:
-      "Use our managed cloud service with guaranteed uptime and support.",
+    description: "Use our managed cloud service with guaranteed uptime and support.",
     button: {
       text: "Start free trial",
       variant: "alternative",
@@ -63,8 +61,7 @@ const pricingOptions = [
     title: "Enterprise",
     monthly: "Custom",
     annual: "Custom",
-    description:
-      "Custom deployment with dedicated support and enterprise features.",
+    description: "Custom deployment with dedicated support and enterprise features.",
     button: {
       text: "Contact sales",
       variant: "muted",
@@ -101,19 +98,12 @@ export const Pricing = () => {
         }
         if (monthlyBtn) {
           monthlyBtn.classList.add("text-white");
-          monthlyBtn.classList.remove(
-            "focus:text-base-200",
-            "hover:text-base-200",
-          );
+          monthlyBtn.classList.remove("focus:text-base-200", "hover:text-base-200");
           monthlyBtn.setAttribute("aria-pressed", "true");
         }
         if (annualBtn) {
           annualBtn.classList.remove("text-white");
-          annualBtn.classList.add(
-            "text-base-200",
-            "hover:text-white",
-            "focus:text-white",
-          );
+          annualBtn.classList.add("text-base-200", "hover:text-white", "focus:text-white");
           annualBtn.setAttribute("aria-pressed", "false");
         }
       } else {
@@ -122,19 +112,12 @@ export const Pricing = () => {
         }
         if (annualBtn) {
           annualBtn.classList.add("text-white");
-          annualBtn.classList.remove(
-            "focus:text-base-200",
-            "hover:text-base-200",
-          );
+          annualBtn.classList.remove("focus:text-base-200", "hover:text-base-200");
           annualBtn.setAttribute("aria-pressed", "true");
         }
         if (monthlyBtn) {
           monthlyBtn.classList.remove("text-white");
-          monthlyBtn.classList.add(
-            "text-base-200",
-            "hover:text-white",
-            "focus:text-white",
-          );
+          monthlyBtn.classList.add("text-base-200", "hover:text-white", "focus:text-white");
           monthlyBtn.setAttribute("aria-pressed", "false");
         }
       }
@@ -142,8 +125,7 @@ export const Pricing = () => {
       // Update pricing text
       pricingAmounts.forEach((amount) => {
         const element = amount as HTMLElement;
-        element.textContent =
-          element.dataset[duration as keyof DOMStringMap] || "";
+        element.textContent = element.dataset[duration as keyof DOMStringMap] || "";
       });
 
       // Show/hide appropriate text
@@ -189,25 +171,18 @@ export const Pricing = () => {
 
   return (
     <section>
-      <Wrapper
-        variant="standard"
-        className="border-base-800 relative border-t pt-24 pb-8 lg:pt-32"
-      >
+      <Wrapper variant="standard" className="border-base-800 relative border-t pt-24 pb-8 lg:pt-32">
         <StripesBG
           variant="accent"
           className="clip-rect-inset absolute inset-0 -mx-px mt-auto hidden h-full p-20 lg:ml-auto lg:block lg:w-1/2"
         />
         <div className="max-w-md text-balance">
-          <Text
-            tag="h2"
-            variant="displayMD"
-            className="font-display text-white"
-          >
+          <Text tag="h2" variant="displayMD" className="font-display text-white">
             Choose your deployment option
           </Text>
           <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-            Start with our free open source version or use our managed cloud
-            service. Enterprise options available for custom deployments.
+            Start with our free open source version or use our managed cloud service. Enterprise
+            options available for custom deployments.
           </Text>
           <div
             aria-labelledby="pricing-toggle"
@@ -299,9 +274,7 @@ export const Pricing = () => {
                 >
                   {tier.features.map((feature, index) => (
                     <li key={index} className="flex items-start gap-2">
-                      <Check
-                        className={`size-5 shrink-0 ${tier.secondaryTextColor}`}
-                      />
+                      <Check className={`size-5 shrink-0 ${tier.secondaryTextColor}`} />
                       <span>{feature.text}</span>
                     </li>
                   ))}

@@ -30,15 +30,11 @@ export const CriteriaPanel = ({
       </div>
 
       <div className="mb-4 flex-1">
-        <h2 className="text-base-300 text-sm font-medium">
-          Criteria ({criteria.length})
-        </h2>
+        <h2 className="text-base-300 text-sm font-medium">Criteria ({criteria.length})</h2>
         <div className="mt-2 space-y-2">
           {criteria.map((criterion) => {
             const color =
-              typeof criterion.metadata.color === "string"
-                ? criterion.metadata.color
-                : "#3B82F6";
+              typeof criterion.metadata.color === "string" ? criterion.metadata.color : "#3B82F6";
             return (
               <div
                 key={criterion.id}
@@ -49,13 +45,9 @@ export const CriteriaPanel = ({
                   style={{ backgroundColor: color }}
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-white">
-                    {criterion.label}
-                  </p>
+                  <p className="text-sm font-medium text-white">{criterion.label}</p>
                   {criterion.description ? (
-                    <p className="text-base-400 text-xs">
-                      {criterion.description}
-                    </p>
+                    <p className="text-base-400 text-xs">{criterion.description}</p>
                   ) : null}
                 </div>
               </div>

@@ -35,10 +35,7 @@ const features = [
 export const Feature1 = () => {
   return (
     <section>
-      <Wrapper
-        variant="standard"
-        className="border-base-800 relative border-t pt-24 pb-8 lg:pt-32"
-      >
+      <Wrapper variant="standard" className="border-base-800 relative border-t pt-24 pb-8 lg:pt-32">
         {/* Top Right Plus */}
         <Cross className="-top-[0.6rem] -right-[0.65rem]" />
         {/* Top left Plus */}
@@ -48,16 +45,12 @@ export const Feature1 = () => {
           className="border-base-800 absolute inset-0 -mx-px mt-auto h-1/5 border-t"
         />
         <div className="relative mx-auto max-w-2xl text-center text-balance">
-          <Text
-            tag="h2"
-            variant="displayMD"
-            className="font-display text-white"
-          >
+          <Text tag="h2" variant="displayMD" className="font-display text-white">
             Powerful web search made simple
           </Text>
           <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-            Transform how you search and extract data from the web with our open
-            source alternative to Exa Websets. No more manual data collection.
+            Transform how you search and extract data from the web with our open source alternative
+            to Exa Websets. No more manual data collection.
           </Text>
         </div>
         <div className="relative mt-12 grid grid-cols-1 gap-px md:grid-cols-2 lg:grid-cols-4">

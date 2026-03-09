@@ -95,9 +95,7 @@ const ResultsPage = ({ params }: PageProps) => {
           />
           <div className="relative flex min-h-[60vh] items-center justify-center">
             <div className="text-center">
-              <p className="mb-4 text-sm text-rose-300">
-                {error ?? "Session not found"}
-              </p>
+              <p className="mb-4 text-sm text-rose-300">{error ?? "Session not found"}</p>
               <Button href="/" isLink size="xs" variant="muted">
                 Back to search
               </Button>
@@ -123,12 +121,7 @@ const ResultsPage = ({ params }: PageProps) => {
               href={`/preview/${sessionId}`}
               className="text-base-400 flex items-center gap-2 text-sm transition-colors hover:text-white"
             >
-              <svg
-                className="size-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
+              <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -142,18 +135,10 @@ const ResultsPage = ({ params }: PageProps) => {
           </div>
 
           <div className="mx-auto max-w-2xl text-center">
-            <Text
-              tag="h1"
-              variant="displayMD"
-              className="font-display tracking-tight text-white"
-            >
+            <Text tag="h1" variant="displayMD" className="font-display tracking-tight text-white">
               Results
             </Text>
-            <Text
-              tag="p"
-              variant="textBase"
-              className="text-base-400 mx-auto mt-4 max-w-xl"
-            >
+            <Text tag="p" variant="textBase" className="text-base-400 mx-auto mt-4 max-w-xl">
               {session.originalQuery}
             </Text>
 
@@ -176,9 +161,7 @@ const ResultsPage = ({ params }: PageProps) => {
                 </code>
               </div>
               <div className="mt-6 space-y-2 text-left">
-                <p className="text-base-500 text-xs">
-                  Criteria ({session.criteria.length})
-                </p>
+                <p className="text-base-500 text-xs">Criteria ({session.criteria.length})</p>
                 <div className="flex flex-wrap gap-2">
                   {session.criteria.map((c) => (
                     <span

@@ -23,8 +23,7 @@ export const Feature2 = () => {
     // Create new AudioContext
     const context = new (
       window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
     )();
     currentContextRef.current = context;
 
@@ -51,10 +50,7 @@ export const Feature2 = () => {
 
   return (
     <section>
-      <Wrapper
-        variant="standard"
-        className="border-base-800 relative border-t pt-24 pb-8 lg:pt-32"
-      >
+      <Wrapper variant="standard" className="border-base-800 relative border-t pt-24 pb-8 lg:pt-32">
         {/* Top Right Plus */}
         <Cross className="-top-[0.6rem] -right-[0.65rem]" />
         {/* Top left Plus */}
@@ -64,16 +60,12 @@ export const Feature2 = () => {
           className="border-base-800 absolute inset-0 -mx-px mt-auto h-1/4 border-t"
         />
         <div className="relative max-w-2xl text-balance">
-          <Text
-            tag="h2"
-            variant="displayMD"
-            className="font-display text-white"
-          >
+          <Text tag="h2" variant="displayMD" className="font-display text-white">
             Search examples that work
           </Text>
           <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-            See how easy it is to find and extract structured data from the web
-            using natural language queries.
+            See how easy it is to find and extract structured data from the web using natural
+            language queries.
           </Text>
         </div>
         <div className="relative mt-12 flex flex-col gap-4">
@@ -84,13 +76,9 @@ export const Feature2 = () => {
                 <Text tag="h3" variant="textBase" className="text-white">
                   "AI startups in San Francisco with Series A funding"
                 </Text>
-                <Text
-                  tag="p"
-                  variant="textXS"
-                  className="text-base-400 mt-2 text-balance"
-                >
-                  Returns structured data with company names, funding amounts,
-                  and contact information in CSV format.
+                <Text tag="p" variant="textXS" className="text-base-400 mt-2 text-balance">
+                  Returns structured data with company names, funding amounts, and contact
+                  information in CSV format.
                 </Text>
               </div>
             </div>
@@ -103,13 +91,9 @@ export const Feature2 = () => {
                 <Text tag="h3" variant="textBase" className="text-white">
                   "Best project management tools for remote teams"
                 </Text>
-                <Text
-                  tag="p"
-                  variant="textXS"
-                  className="text-base-400 mt-2 text-balance"
-                >
-                  Finds and compares tools with pricing, features, and user
-                  reviews from across the web.
+                <Text tag="p" variant="textXS" className="text-base-400 mt-2 text-balance">
+                  Finds and compares tools with pricing, features, and user reviews from across the
+                  web.
                 </Text>
               </div>
             </div>
@@ -122,13 +106,9 @@ export const Feature2 = () => {
                 <Text tag="h3" variant="textBase" className="text-white">
                   "Latest research papers on machine learning in healthcare"
                 </Text>
-                <Text
-                  tag="p"
-                  variant="textXS"
-                  className="text-base-400 mt-2 text-balance"
-                >
-                  Extracts paper titles, authors, abstracts, and publication
-                  dates from academic databases and journals.
+                <Text tag="p" variant="textXS" className="text-base-400 mt-2 text-balance">
+                  Extracts paper titles, authors, abstracts, and publication dates from academic
+                  databases and journals.
                 </Text>
               </div>
             </div>

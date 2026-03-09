@@ -157,9 +157,7 @@ const PreviewPage = ({ params }: PageProps) => {
           />
           <div className="relative flex min-h-[60vh] items-center justify-center">
             <div className="text-center">
-              <p className="mb-4 text-sm text-rose-300">
-                {error ?? "Session not found"}
-              </p>
+              <p className="mb-4 text-sm text-rose-300">{error ?? "Session not found"}</p>
               <Button href="/" isLink size="xs" variant="muted">
                 Back to search
               </Button>
@@ -185,12 +183,7 @@ const PreviewPage = ({ params }: PageProps) => {
               href="/"
               className="text-base-400 flex items-center gap-2 text-sm transition-colors hover:text-white"
             >
-              <svg
-                className="size-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
+              <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"

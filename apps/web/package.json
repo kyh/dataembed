@@ -12,7 +12,6 @@
     "typecheck": "tsc --noEmit",
     "with-env": "dotenv -e ../../.env --"
   },
-  "prettier": "@kyh/prettier-config",
   "dependencies": {
     "@ai-sdk/react": "^3.0.118",
     "@hookform/resolvers": "^5.2.2",
@@ -49,5 +48,6 @@
     "postcss": "^8.5.8",
     "tailwindcss": "^4.2.1",
     "typescript": "catalog:"
-  }
+  },
+  "prettier": "@kyh/prettier-config"
 }

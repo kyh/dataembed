@@ -21,10 +21,7 @@ const integrations = [
 
 export const Integrations = () => {
   return (
-    <Wrapper
-      variant="paddinglessDesktop"
-      className="border-base-800 relative border-t"
-    >
+    <Wrapper variant="paddinglessDesktop" className="border-base-800 relative border-t">
       {/* Top Right Plus */}
       <Cross className="-top-[0.7rem] -right-[0.65rem]" />
       {/* Top left Plus */}
@@ -38,11 +35,7 @@ export const Integrations = () => {
 
       <div className="relative grid grid-cols-1 items-center lg:grid-cols-2">
         <div className="p-8 text-balance">
-          <Text
-            tag="h2"
-            variant="displayMD"
-            className="font-display max-w-md text-white"
-          >
+          <Text tag="h2" variant="displayMD" className="font-display max-w-md text-white">
             Lorem ipsum dolor sit amet consectetur adipiscing elit
           </Text>
 

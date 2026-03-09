@@ -105,13 +105,7 @@ type LayoutProps = {
 const RootLayout = (props: LayoutProps) => {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body
-        className={cn(
-          "bg-background text-foreground font-sans antialiased",
-          inter,
-          geistMono,
-        )}
-      >
+      <body className={cn("bg-background text-foreground font-sans antialiased", inter, geistMono)}>
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           <TooltipProvider>
             <TRPCReactProvider>{props.children}</TRPCReactProvider>

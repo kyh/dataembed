@@ -26,20 +26,11 @@ export const Header = () => {
   };
 
   return (
-    <div
-      id="nav-wrapper"
-      className="bg-base-950 fixed inset-x-0 top-0 z-51 mx-auto w-full"
-    >
-      <Wrapper
-        variant="paddinglessDesktop"
-        className="border-base-800 border-b py-4 lg:py-8"
-      >
+    <div id="nav-wrapper" className="bg-base-950 fixed inset-x-0 top-0 z-51 mx-auto w-full">
+      <Wrapper variant="paddinglessDesktop" className="border-base-800 border-b py-4 lg:py-8">
         <div className="relative flex flex-col md:flex-row md:items-center md:justify-start md:gap-12">
           <div className="flex flex-row items-center justify-between">
-            <Link
-              href="/"
-              className="flex items-center gap-2 text-xs text-white"
-            >
+            <Link href="/" className="flex items-center gap-2 text-xs text-white">
               <span className="sr-only">Go to homepage</span>
               <Logo className="h-8" />
             </Link>
@@ -51,12 +42,7 @@ export const Header = () => {
               className="md:hidden"
               onClick={() => toggleMenu(true)}
             >
-              <svg
-                className="size-4"
-                stroke="currentColor"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
+              <svg className="size-4" stroke="currentColor" fill="none" viewBox="0 0 24 24">
                 <path
                   id="menu-icon"
                   className={isMenuOpen ? "hidden" : "inline-flex"}
@@ -117,12 +103,7 @@ export const Header = () => {
                 ))}
               </div>
               <div className="mt-auto flex flex-wrap items-center gap-2">
-                <Button
-                  isLink={true}
-                  size="xs"
-                  variant="muted"
-                  href="/forms/sign-in"
-                >
+                <Button isLink={true} size="xs" variant="muted" href="/forms/sign-in">
                   Lorem ipsum
                 </Button>
               </div>

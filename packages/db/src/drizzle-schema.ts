@@ -38,10 +38,8 @@ export const matchVerdictEnum = pgEnum("match_verdict", [
   "needs_review",
 ]);
 
-export type SearchSessionStatus =
-  (typeof searchSessionStatusEnum.enumValues)[number];
-export type SearchQueryStatus =
-  (typeof searchQueryStatusEnum.enumValues)[number];
+export type SearchSessionStatus = (typeof searchSessionStatusEnum.enumValues)[number];
+export type SearchQueryStatus = (typeof searchQueryStatusEnum.enumValues)[number];
 export type MatchVerdict = (typeof matchVerdictEnum.enumValues)[number];
 
 export const waitlist = pgTable("waitlist", {
@@ -58,13 +56,8 @@ export const searchSessions = pgTable("search_sessions", {
   normalizedQuery: text("normalized_query"),
   notes: text("notes"),
   status: searchSessionStatusEnum("status").default("pending").notNull(),
-  metadata: jsonb("metadata")
-    .$type<Record<string, unknown>>()
-    .default({})
-    .notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .$onUpdate(() => new Date())
@@ -82,13 +75,8 @@ export const searchQueries = pgTable(
     reasoning: text("reasoning"),
     status: searchQueryStatusEnum("status").default("pending").notNull(),
     orderIndex: integer("order_index").default(0).notNull(),
-    metadata: jsonb("metadata")
-      .$type<Record<string, unknown>>()
-      .default({})
-      .notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .$onUpdate(() => new Date())
@@ -110,13 +98,8 @@ export const searchCriteria = pgTable(
     label: text("label").notNull(),
     description: text("description"),
     orderIndex: integer("order_index").default(0).notNull(),
-    metadata: jsonb("metadata")
-      .$type<Record<string, unknown>>()
-      .default({})
-      .notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .$onUpdate(() => new Date())
@@ -142,17 +125,10 @@ export const searchResults = pgTable(
     title: text("title"),
     snippet: text("snippet"),
     rank: integer("rank"),
-    matchVerdict: matchVerdictEnum("match_verdict")
-      .default("unknown")
-      .notNull(),
-    metadata: jsonb("metadata")
-      .$type<Record<string, unknown>>()
-      .default({})
-      .notNull(),
+    matchVerdict: matchVerdictEnum("match_verdict").default("unknown").notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
     rawData: jsonb("raw_data").$type<unknown>(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .$onUpdate(() => new Date())
@@ -160,10 +136,7 @@ export const searchResults = pgTable(
   },
   (table) => ({
     queryIdx: index("search_results_query_idx").on(table.queryId),
-    uniqueUrlPerQuery: uniqueIndex("search_results_query_url_idx").on(
-      table.queryId,
-      table.url,
-    ),
+    uniqueUrlPerQuery: uniqueIndex("search_results_query_url_idx").on(table.queryId, table.url),
   }),
 );
 
@@ -179,13 +152,8 @@ export const searchResultEvaluations = pgTable(
       .references(() => searchCriteria.id, { onDelete: "cascade" }),
     status: matchVerdictEnum("status").default("unknown").notNull(),
     evidence: text("evidence"),
-    metadata: jsonb("metadata")
-      .$type<Record<string, unknown>>()
-      .default({})
-      .notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .$onUpdate(() => new Date())
@@ -206,61 +174,46 @@ export const waitlistRelations = relations(waitlist, ({ one }) => ({
   }),
 }));
 
-export const searchSessionRelations = relations(
-  searchSessions,
-  ({ many, one }) => ({
-    user: one(user, {
-      fields: [searchSessions.userId],
-      references: [user.id],
-    }),
-    queries: many(searchQueries),
-    criteria: many(searchCriteria),
+export const searchSessionRelations = relations(searchSessions, ({ many, one }) => ({
+  user: one(user, {
+    fields: [searchSessions.userId],
+    references: [user.id],
   }),
-);
+  queries: many(searchQueries),
+  criteria: many(searchCriteria),
+}));
 
-export const searchQueryRelations = relations(
-  searchQueries,
-  ({ many, one }) => ({
-    session: one(searchSessions, {
-      fields: [searchQueries.sessionId],
-      references: [searchSessions.id],
-    }),
-    results: many(searchResults),
+export const searchQueryRelations = relations(searchQueries, ({ many, one }) => ({
+  session: one(searchSessions, {
+    fields: [searchQueries.sessionId],
+    references: [searchSessions.id],
   }),
-);
+  results: many(searchResults),
+}));
 
-export const searchCriteriaRelations = relations(
-  searchCriteria,
-  ({ many, one }) => ({
-    session: one(searchSessions, {
-      fields: [searchCriteria.sessionId],
-      references: [searchSessions.id],
-    }),
-    evaluations: many(searchResultEvaluations),
+export const searchCriteriaRelations = relations(searchCriteria, ({ many, one }) => ({
+  session: one(searchSessions, {
+    fields: [searchCriteria.sessionId],
+    references: [searchSessions.id],
   }),
-);
+  evaluations: many(searchResultEvaluations),
+}));
 
-export const searchResultRelations = relations(
-  searchResults,
-  ({ many, one }) => ({
-    query: one(searchQueries, {
-      fields: [searchResults.queryId],
-      references: [searchQueries.id],
-    }),
-    evaluations: many(searchResultEvaluations),
+export const searchResultRelations = relations(searchResults, ({ many, one }) => ({
+  query: one(searchQueries, {
+    fields: [searchResults.queryId],
+    references: [searchQueries.id],
   }),
-);
+  evaluations: many(searchResultEvaluations),
+}));
 
-export const searchResultEvaluationRelations = relations(
-  searchResultEvaluations,
-  ({ one }) => ({
-    result: one(searchResults, {
-      fields: [searchResultEvaluations.resultId],
-      references: [searchResults.id],
-    }),
-    criterion: one(searchCriteria, {
-      fields: [searchResultEvaluations.criterionId],
-      references: [searchCriteria.id],
-    }),
+export const searchResultEvaluationRelations = relations(searchResultEvaluations, ({ one }) => ({
+  result: one(searchResults, {
+    fields: [searchResultEvaluations.resultId],
+    references: [searchResults.id],
   }),
-);
+  criterion: one(searchCriteria, {
+    fields: [searchResultEvaluations.criterionId],
+    references: [searchCriteria.id],
+  }),
+}));

@@ -17,13 +17,7 @@ const subqueryInput = z.union([
   }),
 ]);
 
-export const categoryEnum = z.enum([
-  "people",
-  "companies",
-  "research",
-  "articles",
-  "posts",
-]);
+export const categoryEnum = z.enum(["people", "companies", "research", "articles", "posts"]);
 
 export type Category = z.infer<typeof categoryEnum>;
 
@@ -79,9 +73,7 @@ export const upsertResultEvaluationInput = z.object({
   metadata: metadataSchema,
 });
 
-export type UpsertResultEvaluationInput = z.infer<
-  typeof upsertResultEvaluationInput
->;
+export type UpsertResultEvaluationInput = z.infer<typeof upsertResultEvaluationInput>;
 
 export const getSearchSessionInput = z.object({
   sessionId: z.string().uuid(),
@@ -101,6 +93,4 @@ export const updateSearchSessionStatusInput = z.object({
   status: z.enum(searchSessionStatusEnum.enumValues),
 });
 
-export type UpdateSearchSessionStatusInput = z.infer<
-  typeof updateSearchSessionStatusInput
->;
+export type UpdateSearchSessionStatusInput = z.infer<typeof updateSearchSessionStatusInput>;

@@ -2,9 +2,7 @@ import type { searchRouter } from "./search-router";
 import type { inferRouterOutputs } from "@trpc/server";
 import { verdictToBoolean } from "./search-utils";
 
-export type MockSession = inferRouterOutputs<
-  typeof searchRouter
->["getSession"]["session"];
+export type MockSession = inferRouterOutputs<typeof searchRouter>["getSession"]["session"];
 
 export const mockSearchSession = (): MockSession => {
   const now = new Date();
@@ -38,8 +36,7 @@ export const mockSearchSession = (): MockSession => {
             url: "https://example.com/platform-a",
             normalizedUrl: "https://example.com/platform-a",
             title: "Platform A",
-            snippet:
-              "Platform A is tailored for researchers building agent workflows.",
+            snippet: "Platform A is tailored for researchers building agent workflows.",
             rank: 1,
             matchVerdict: "match",
             metadata: {},
@@ -60,8 +57,7 @@ export const mockSearchSession = (): MockSession => {
                   id: "30000000-0000-0000-0000-000000000000",
                   sessionId: "00000000-0000-0000-0000-000000000000",
                   label: "Supports autonomous agents",
-                  description:
-                    "Whether the platform provides primitives for background jobs",
+                  description: "Whether the platform provides primitives for background jobs",
                   orderIndex: 0,
                   metadata: {},
                   createdAt: now,
@@ -78,8 +74,7 @@ export const mockSearchSession = (): MockSession => {
         id: "30000000-0000-0000-0000-000000000000",
         sessionId: "00000000-0000-0000-0000-000000000000",
         label: "Supports autonomous agents",
-        description:
-          "Whether the platform provides primitives for background jobs",
+        description: "Whether the platform provides primitives for background jobs",
         orderIndex: 0,
         metadata: {},
         createdAt: now,
@@ -97,12 +92,8 @@ export type SpreadsheetRow = {
   criteria: Record<string, ReturnType<typeof verdictToBoolean>>;
 };
 
-export const sessionToSpreadsheetRows = (
-  session: MockSession,
-): SpreadsheetRow[] => {
-  const criterionById = new Map(
-    session.criteria.map((criterion) => [criterion.id, criterion]),
-  );
+export const sessionToSpreadsheetRows = (session: MockSession): SpreadsheetRow[] => {
+  const criterionById = new Map(session.criteria.map((criterion) => [criterion.id, criterion]));
 
   return session.queries.flatMap((query) =>
     query.results.map((result) => {
@@ -125,5 +116,4 @@ export const sessionToSpreadsheetRows = (
   );
 };
 
-export const mockSpreadsheetRows = () =>
-  sessionToSpreadsheetRows(mockSearchSession());
+export const mockSpreadsheetRows = () => sessionToSpreadsheetRows(mockSearchSession());

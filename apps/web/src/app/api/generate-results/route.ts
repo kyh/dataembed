@@ -65,9 +65,7 @@ Return ONLY the JSON array, no other text.`;
 
         // Stream results one by one with a small delay for effect
         for (const result of results) {
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify(result)}\n\n`),
-          );
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(result)}\n\n`));
           // Small delay between results
           await new Promise((resolve) => setTimeout(resolve, 200));
         }
@@ -77,9 +75,7 @@ Return ONLY the JSON array, no other text.`;
       } catch (error) {
         console.error("Generate results error:", error);
         controller.enqueue(
-          encoder.encode(
-            `data: ${JSON.stringify({ error: "Failed to generate results" })}\n\n`,
-          ),
+          encoder.encode(`data: ${JSON.stringify({ error: "Failed to generate results" })}\n\n`),
         );
         controller.close();
       }

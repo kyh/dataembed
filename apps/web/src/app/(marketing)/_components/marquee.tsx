@@ -22,10 +22,7 @@ export const Marquee = () => {
   return (
     <section>
       <div className="relative overflow-hidden">
-        <StripesBG
-          variant="base"
-          className="absolute inset-0 -mx-px mt-auto p-20"
-        />
+        <StripesBG variant="base" className="absolute inset-0 -mx-px mt-auto p-20" />
         <div className="animate-marquee space-nowrap pause-on-hover relative flex items-center gap-12 py-8 lg:gap-24">
           {logos.map((logo, index) => (
             <Image

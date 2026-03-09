@@ -18,11 +18,7 @@ type PreviewTableProps = {
   isLoading: boolean;
 };
 
-export const PreviewTable = ({
-  criteria,
-  results,
-  isLoading,
-}: PreviewTableProps) => {
+export const PreviewTable = ({ criteria, results, isLoading }: PreviewTableProps) => {
   const hasResults = results.length > 0;
 
   return (
@@ -57,10 +53,7 @@ export const PreviewTable = ({
             {isLoading ? (
               // Skeleton rows
               Array.from({ length: 5 }).map((_, rowIndex) => (
-                <tr
-                  key={`skeleton-${rowIndex}`}
-                  className="border-base-800/50 border-b"
-                >
+                <tr key={`skeleton-${rowIndex}`} className="border-base-800/50 border-b">
                   {criteria.map((criterion) => (
                     <td key={criterion.id} className="px-4 py-3">
                       <div className="bg-base-800 h-4 w-full animate-pulse rounded" />
@@ -70,15 +63,9 @@ export const PreviewTable = ({
               ))
             ) : hasResults ? (
               results.map((result) => (
-                <tr
-                  key={result.id}
-                  className="border-base-800/50 hover:bg-base-800/20 border-b"
-                >
+                <tr key={result.id} className="border-base-800/50 hover:bg-base-800/20 border-b">
                   {criteria.map((criterion) => (
-                    <td
-                      key={criterion.id}
-                      className="px-4 py-3 text-sm text-white"
-                    >
+                    <td key={criterion.id} className="px-4 py-3 text-sm text-white">
                       {result.values[criterion.label] ?? "-"}
                     </td>
                   ))}
@@ -87,13 +74,8 @@ export const PreviewTable = ({
             ) : (
               // Empty state
               <tr>
-                <td
-                  colSpan={criteria.length}
-                  className="px-4 py-12 text-center"
-                >
-                  <p className="text-base-400 text-sm">
-                    Click "Start search" to generate results
-                  </p>
+                <td colSpan={criteria.length} className="px-4 py-12 text-center">
+                  <p className="text-base-400 text-sm">Click "Start search" to generate results</p>
                   <p className="text-base-500 mt-1 text-xs">
                     Results will appear here based on your criteria
                   </p>

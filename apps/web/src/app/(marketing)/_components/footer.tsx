@@ -75,29 +75,17 @@ export const Footer = () => {
               <span className="sr-only">Go to homepage</span>
               <Logo className="h-6" />
             </Link>
-            <Text
-              tag="p"
-              variant="textSM"
-              className="text-base-500 mt-1 text-balance"
-            >
-              Search the web like a database. Open source alternative to Exa
-              Websets.
+            <Text tag="p" variant="textSM" className="text-base-500 mt-1 text-balance">
+              Search the web like a database. Open source alternative to Exa Websets.
             </Text>
           </div>
           <div className="grid grid-cols-2 gap-8 xl:col-span-2 xl:col-start-3">
             {footerLinks.map((section, index) => (
               <div key={index}>
-                <Text
-                  tag="h3"
-                  variant="textBase"
-                  className="font-display text-white"
-                >
+                <Text tag="h3" variant="textBase" className="font-display text-white">
                   {section.heading}
                 </Text>
-                <ul
-                  role="list"
-                  className="text-base-600 mt-2 space-y-1 text-sm"
-                >
+                <ul role="list" className="text-base-600 mt-2 space-y-1 text-sm">
                   {section.links.map((link, linkIndex) => (
                     <li key={linkIndex}>
                       <a
@@ -115,10 +103,7 @@ export const Footer = () => {
             ))}
           </div>
         </div>
-        <StripesBG
-          variant="light"
-          className="clip-rect-inset mt-auto aspect-12/4 p-20 lg:-mx-px"
-        />
+        <StripesBG variant="light" className="clip-rect-inset mt-auto aspect-12/4 p-20 lg:-mx-px" />
       </Wrapper>
     </footer>
   );

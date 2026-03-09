@@ -76,11 +76,5 @@ export const StripesBG = ({
 }: StripesBGProps) => {
   const bgClass = stripesBGVariants({ variant, direction });
 
-  return (
-    <div
-      {...rest}
-      aria-hidden="true"
-      className={`${bgClass} ${className}`}
-    ></div>
-  );
+  return <div {...rest} aria-hidden="true" className={`${bgClass} ${className}`}></div>;
 };

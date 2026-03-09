@@ -8,14 +8,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          "text-base-900 hover:bg-base-200 focus:outline-base-200 bg-white",
-        accent:
-          "bg-accent-600 hover:bg-accent-700 focus:outline-accent-700 text-white",
-        muted:
-          "bg-base-800 hover:bg-base-700 focus:outline-base-700 text-white",
-        alternative:
-          "bg-meshLightBlue hover:bg-meshYellow text-black focus:outline-white",
+        default: "text-base-900 hover:bg-base-200 focus:outline-base-200 bg-white",
+        accent: "bg-accent-600 hover:bg-accent-700 focus:outline-accent-700 text-white",
+        muted: "bg-base-800 hover:bg-base-700 focus:outline-base-700 text-white",
+        alternative: "bg-meshLightBlue hover:bg-meshYellow text-black focus:outline-white",
         none: "",
       },
       size: {
