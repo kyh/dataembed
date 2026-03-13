@@ -4,7 +4,6 @@ const IS_PRODUCTION = process.env.NODE_ENV === "production";
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
 const getRemotePatterns = () => {
-  /** @type {import('next').NextConfig['remotePatterns']} */
   const remotePatterns = [];
 
   if (SUPABASE_URL) {
@@ -31,17 +30,27 @@ const getRemotePatterns = () => {
   return remotePatterns;
 };
 
+const getLocalPatterns = () => {
+  const localPatterns = [
+    {
+      pathname: "/assets/**",
+    },
+  ];
+
+  return localPatterns;
+};
+
 const transpilePackages = ["@repo/api", "@repo/db", "@repo/ui"];
 
 const withMDX = createMDX();
 
 /** @type {import("next").NextConfig} */
 const config = {
-  reactStrictMode: true,
   pageExtensions: ["js", "jsx", "md", "mdx", "ts", "tsx"],
   transpilePackages,
   images: {
     remotePatterns: getRemotePatterns(),
+    localPatterns: getLocalPatterns(),
   },
   /** We already do typechecking as a separate task in CI */
   typescript: { ignoreBuildErrors: true },
