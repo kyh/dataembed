@@ -15,21 +15,18 @@ Turborepo monorepo with pnpm. Next.js app with tRPC, Supabase, Drizzle ORM.
 
 ```bash
 pnpm dev              # start all
-pnpm dev-web          # web only
+pnpm dev:web          # web only
 pnpm build            # build all
 pnpm lint             # oxlint
 pnpm typecheck        # tsc
-pnpm format-fix       # oxfmt --write
+pnpm format:fix       # oxfmt --write
 
 # DB
-pnpm db-start         # start local supabase
-pnpm db-stop          # stop supabase
-pnpm db-push          # push schema to local
-pnpm db-push-remote   # push schema to prod
+pnpm db:start         # start local supabase
+pnpm db:stop          # stop supabase
+pnpm db:push          # push schema to local
+pnpm db:push-remote   # push schema to prod
 pnpm -F db studio     # drizzle studio
-
-# UI
-pnpm gen-ui           # add shadcn components
 ```
 
 ## Env
