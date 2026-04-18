@@ -177,17 +177,13 @@ function FieldError({
       return children;
     }
 
-    const definedErrors = errors?.filter((error) => error?.message) ?? [];
-
-    if (!definedErrors.length) {
+    if (!errors?.length) {
       return null;
     }
 
-    const uniqueErrors = [
-      ...new Map(definedErrors.map((error) => [error?.message, error])).values(),
-    ];
+    const uniqueErrors = [...new Map(errors.map((error) => [error?.message, error])).values()];
 
-    if (uniqueErrors.length === 1) {
+    if (uniqueErrors?.length == 1) {
       return uniqueErrors[0]?.message;
     }
 
