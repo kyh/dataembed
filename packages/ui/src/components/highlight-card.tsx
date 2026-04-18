@@ -4,7 +4,7 @@ import { motion, useMotionTemplate, useMotionValue } from "motion/react";
 import type { GridPatternProps } from "./grid-pattern";
 import { Card } from "./card";
 import { GridPattern } from "./grid-pattern";
-import { cn } from "./utils";
+import { cn } from "@repo/ui/lib/utils";
 
 const Pattern = ({
   mouseX,

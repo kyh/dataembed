@@ -1,16 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
-import { GlobalAlertDialog } from "@repo/ui/alert-dialog";
-import { ThemeProvider } from "@repo/ui/theme";
-import { GlobalToaster } from "@repo/ui/toast";
-import { TooltipProvider } from "@repo/ui/tooltip";
+import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
+import { Toaster } from "@repo/ui/components/sonner";
+import { ThemeProvider } from "@repo/ui/components/theme";
+import { TooltipProvider } from "@repo/ui/components/tooltip";
 
 import { siteConfig } from "@/lib/site-config";
 import { TRPCReactProvider } from "@/trpc/react";
 
 import "./styles/globals.css";
 
-import { cn } from "@repo/ui/utils";
+import { cn } from "@repo/ui/lib/utils";
 
 // If loading a variable font, you don't need to specify the font weight
 const inter = Inter({
@@ -109,7 +109,7 @@ const RootLayout = (props: LayoutProps) => {
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           <TooltipProvider>
             <TRPCReactProvider>{props.children}</TRPCReactProvider>
-            <GlobalToaster />
+            <Toaster />
             <GlobalAlertDialog />
           </TooltipProvider>
         </ThemeProvider>
