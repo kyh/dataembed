@@ -10,7 +10,7 @@ Turborepo monorepo with pnpm. Next.js app with tRPC, Supabase, Drizzle ORM.
 - `packages/api` - tRPC routers, better-auth, Stripe
 - `packages/db` - Drizzle schema, Supabase client
 - `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner)
-  - `src/components/*` — primitives, `src/lib/*` — utils, `src/styles/globals.css` — tokens, `src/hooks/*` — hooks
+  - `src/components/*` — primitives, `src/lib/*` — utils, `src/styles/globals.css` — tokens
   - Add components: `cd packages/ui && pnpm dlx shadcn@latest add <name>`
 
 ## Commands
