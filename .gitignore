@@ -57,3 +57,4 @@ yarn-error.log*
 
 # claude
 .claude/scheduled_tasks.lock
+.playwright-mcp/
