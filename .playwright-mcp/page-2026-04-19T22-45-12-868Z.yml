@@ -1,0 +1,33 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - generic [ref=e3]:
+      - link [ref=e5] [cursor=pointer]:
+        - /url: /
+        - img [ref=e6]
+      - blockquote [ref=e9]:
+        - paragraph [ref=e10]: “Aenean consectetur a enim ac posuere. Pellentesque vehicula semper blandit. Aliquam maximus ligula quis risus porta, sit amet pulvinar mi elementum. Lorem ipsum dolor sit amet, consectetur adipiscing elit.”
+        - contentinfo [ref=e11]: Lorem Ipsum
+    - generic [ref=e13]:
+      - heading "Welcome back" [level=1] [ref=e15]
+      - generic [ref=e16]:
+        - button "Continue with Github" [ref=e17]
+        - generic [ref=e22]: Or
+        - generic [ref=e23]:
+          - generic [ref=e24]:
+            - group [ref=e25]:
+              - generic [ref=e26]: Email
+              - textbox "Email" [ref=e28]:
+                - /placeholder: name@example.com
+            - group [ref=e29]:
+              - generic [ref=e30]: Password
+              - textbox "Password" [ref=e32]:
+                - /placeholder: "******"
+          - button "Login" [ref=e33]
+      - paragraph [ref=e34]:
+        - text: Don't have an account?
+        - link "Register" [ref=e35] [cursor=pointer]:
+          - /url: /auth/register
+  - region "Notifications alt+T"
+  - button "Open Next.js Dev Tools" [ref=e41] [cursor=pointer]:
+    - img [ref=e42]
+  - alert [ref=e45]

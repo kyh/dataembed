@@ -1,0 +1,37 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - complementary [ref=e3]:
+      - generic [ref=e4]:
+        - generic [ref=e5]:
+          - link [ref=e6] [cursor=pointer]:
+            - /url: /
+            - img [ref=e7]
+          - button "Collapse Sidebar" [ref=e9]:
+            - img [ref=e10]
+        - button "Search ⌘ K" [ref=e12]:
+          - img [ref=e13]
+          - text: Search
+          - generic [ref=e16]:
+            - generic [ref=e17]: ⌘
+            - generic [ref=e18]: K
+      - link "Hello World" [ref=e22] [cursor=pointer]:
+        - /url: /docs
+      - generic [ref=e24]:
+        - link "GitHub" [ref=e25] [cursor=pointer]:
+          - /url: https://github.com/kyh/dataembed
+          - img [ref=e26]
+        - button "Toggle Theme" [ref=e28]:
+          - img [ref=e29]
+          - img [ref=e35]
+    - generic:
+      - button "Collapse Sidebar":
+        - img
+      - button "Open Search":
+        - img
+    - article [ref=e37]:
+      - heading "Hello World" [level=1] [ref=e38]
+      - paragraph [ref=e39]: Your first document
+      - paragraph [ref=e41]: Welcome to the docs!
+  - region "Notifications alt+T"
+  - button "Open Next.js Dev Tools" [ref=e47] [cursor=pointer]:
+    - img [ref=e48]

@@ -51,7 +51,10 @@ export const Integrations = () => {
         </div>
         <div className="grid grid-cols-3 gap-4 p-8">
           {integrations.slice(0, 6).map((integration) => (
-            <div className="bg-base-900 group bg-stripes relative flex aspect-square flex-col items-center justify-center p-8">
+            <div
+              key={integration.name}
+              className="bg-base-900 group bg-stripes relative flex aspect-square flex-col items-center justify-center p-8"
+            >
               <Image
                 src={integration.logo}
                 alt={integration.name}
