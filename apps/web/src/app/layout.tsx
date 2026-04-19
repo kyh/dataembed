@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
+import { ThemeProvider } from "next-themes";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { Toaster } from "@repo/ui/components/sonner";
-import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@repo/ui/components/tooltip";
 
 import { siteConfig } from "@/lib/site-config";
@@ -10,9 +10,6 @@ import { TRPCReactProvider } from "@/trpc/react";
 
 import "./styles/globals.css";
 
-import { cn } from "@repo/ui/lib/utils";
-
-// If loading a variable font, you don't need to specify the font weight
 const inter = Inter({
   subsets: ["latin"],
   display: "swap",
@@ -104,9 +101,9 @@ type LayoutProps = {
 
 const RootLayout = (props: LayoutProps) => {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={cn("bg-background text-foreground font-sans antialiased", inter, geistMono)}>
-        <ThemeProvider>
+    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${geistMono.variable}`}>
+      <body className="bg-background text-foreground font-sans antialiased">
+        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           <TooltipProvider>
             <TRPCReactProvider>{props.children}</TRPCReactProvider>
             <Toaster />
