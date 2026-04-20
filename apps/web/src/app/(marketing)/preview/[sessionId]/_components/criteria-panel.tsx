@@ -57,11 +57,10 @@ export const CriteriaPanel = ({
       </div>
 
       <div className="border-base-800 space-y-2 border-t pt-4">
-        <Button size="xs" variant="muted" className="w-full" disabled>
+        <Button variant="muted" className="w-full" disabled>
           Add Criteria
         </Button>
         <Button
-          size="xs"
           variant="alternative"
           className="w-full"
           onClick={onStartSearch}

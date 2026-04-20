@@ -98,7 +98,6 @@ const ResultsPage = ({ params }: PageProps) => {
             <div className="text-center">
               <p className="mb-4 text-sm text-rose-300">{error ?? "Session not found"}</p>
               <Button
-                size="xs"
                 variant="muted"
                 render={<Link href="/" />}
                 nativeButton={false}
@@ -183,7 +182,6 @@ const ResultsPage = ({ params }: PageProps) => {
 
             <div className="mt-8">
               <Button
-                size="xs"
                 variant="muted"
                 render={<Link href="/" />}
                 nativeButton={false}

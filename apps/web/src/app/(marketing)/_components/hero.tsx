@@ -67,7 +67,6 @@ export const Hero = () => {
           </Text>
           <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
             <Button
-              size="xs"
               variant="alternative"
               render={<Link href="#_" />}
               nativeButton={false}
@@ -75,7 +74,6 @@ export const Hero = () => {
               Get started
             </Button>
             <Button
-              size="xs"
               variant="muted"
               render={<Link href="/docs" />}
               nativeButton={false}
@@ -112,7 +110,6 @@ export const Hero = () => {
                   We will generate structured results based on your criteria.
                 </p>
                 <Button
-                  size="xs"
                   variant="muted"
                   className="min-w-32"
                   type="submit"

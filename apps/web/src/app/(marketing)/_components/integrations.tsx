@@ -40,7 +40,6 @@ export const Integrations = () => {
           </Text>
 
           <Button
-            size="xs"
             variant="accent"
             className="mt-8 w-fit"
             render={<Link href="/integrations/home" />}

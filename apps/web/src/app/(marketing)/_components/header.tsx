@@ -36,7 +36,7 @@ export const Header = () => {
             </Link>
             <Button
               id="menu-toggle"
-              size="icon-xs"
+              size="icon"
               variant="muted"
               className="md:hidden"
               onClick={() => toggleMenu(true)}
@@ -71,7 +71,7 @@ export const Header = () => {
           >
             <Button
               variant="muted"
-              size="icon-xs"
+              size="icon"
               id="menu-close"
               className="absolute top-4 right-4 md:hidden"
               aria-label="Close menu"
@@ -102,7 +102,6 @@ export const Header = () => {
               </div>
               <div className="mt-auto flex flex-wrap items-center gap-2">
                 <Button
-                  size="xs"
                   variant="muted"
                   render={<Link href="/forms/sign-in" />}
                   nativeButton={false}
