@@ -1,45 +1,14 @@
 import { createMDX } from "fumadocs-mdx/next";
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
 /** @returns {import("next").NextConfig["images"] extends infer T ? (T extends { remotePatterns?: infer R } ? NonNullable<R> : never) : never} */
 const getRemotePatterns = () => {
-  /** @type {import("next").NextConfig["images"] extends infer T ? (T extends { remotePatterns?: infer R } ? NonNullable<R> : never) : never} */
-  const remotePatterns = [];
-
-  if (SUPABASE_URL) {
-    const hostname = new URL(SUPABASE_URL).hostname;
-
-    remotePatterns.push({
-      protocol: "https",
-      hostname,
-    });
-  }
-
-  if (!IS_PRODUCTION) {
-    remotePatterns.push({
-      protocol: "http",
-      hostname: "127.0.0.1",
-    });
-
-    remotePatterns.push({
-      protocol: "http",
-      hostname: "localhost",
-    });
-  }
-
-  return remotePatterns;
-};
-
-const getLocalPatterns = () => {
-  const localPatterns = [
-    {
-      pathname: "/assets/**",
-    },
+  if (IS_PRODUCTION) return [];
+  return [
+    { protocol: "http", hostname: "127.0.0.1" },
+    { protocol: "http", hostname: "localhost" },
   ];
-
-  return localPatterns;
 };
 
 const transpilePackages = ["@repo/api", "@repo/db", "@repo/ui"];
@@ -52,7 +21,7 @@ const config = {
   transpilePackages,
   images: {
     remotePatterns: getRemotePatterns(),
-    localPatterns: getLocalPatterns(),
+    localPatterns: [{ pathname: "/assets/**" }],
   },
   /** We already do typechecking as a separate task in CI */
   typescript: { ignoreBuildErrors: true },

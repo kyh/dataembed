@@ -50,11 +50,6 @@ yarn-error.log*
 # turbo
 .turbo
 
-# Supabase
-.branches
-.temp
-.superset
-
 # claude
 .claude/scheduled_tasks.lock
 .playwright-mcp/
