@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@/app/(marketing)/_components/button";
+import { Button } from "@repo/ui/components/button";
 
 type Criterion = {
   id: string;

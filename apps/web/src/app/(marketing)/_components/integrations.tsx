@@ -1,8 +1,8 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { Button } from "@repo/ui/components/button";
 
-import { Button } from "./button";
 import { Cross } from "./cross";
 import { StripesBG } from "./stripes-bg";
 import { Text } from "./text";
@@ -40,11 +40,11 @@ export const Integrations = () => {
           </Text>
 
           <Button
-            isLink={true}
             size="xs"
             variant="accent"
-            href="/integrations/home"
             className="mt-8 w-fit"
+            render={<Link href="/integrations/home" />}
+            nativeButton={false}
           >
             Lorem ipsum dolor sit
           </Button>

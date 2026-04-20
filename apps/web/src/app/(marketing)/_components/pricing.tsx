@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useEffect } from "react";
+import { Button } from "@repo/ui/components/button";
 import { Check } from "lucide-react";
 
-import { Button } from "./button";
 import { StripesBG } from "./stripes-bg";
 import { Text } from "./text";
 import { Wrapper } from "./wrapper";

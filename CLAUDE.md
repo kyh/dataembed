@@ -7,7 +7,7 @@ Turborepo monorepo with pnpm. Next.js app with tRPC, Supabase, Drizzle ORM.
 ## Structure
 
 - `apps/web/` - Next.js app (fumadocs for docs, ai-sdk, motion)
-- `packages/api` - tRPC routers, better-auth, Stripe
+- `packages/api` - tRPC routers, better-auth
 - `packages/db` - Drizzle schema, Supabase client
 - `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner)
   - `src/components/*` — primitives, `src/lib/*` — utils, `src/styles/globals.css` — tokens
@@ -37,4 +37,4 @@ Uses `.env` at root. Apps load via `dotenv -e ../../.env`.
 
 Required: `POSTGRES_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
 
-Optional: `STRIPE_*`, `GITHUB_*` for auth/payments
+Optional: `GITHUB_*` for OAuth

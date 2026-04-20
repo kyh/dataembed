@@ -4,8 +4,10 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import type { Category } from "./category-chips";
+import Link from "next/link";
+import { Button } from "@repo/ui/components/button";
+
 import { useTRPCClient } from "@/trpc/react";
-import { Button } from "./button";
 import { CategoryChips } from "./category-chips";
 import { Cross } from "./cross";
 import { StripesBG } from "./stripes-bg";
@@ -64,10 +66,20 @@ export const Hero = () => {
             alternative to exa websets.
           </Text>
           <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
-            <Button href="#_" isLink size="xs" variant="alternative">
+            <Button
+              size="xs"
+              variant="alternative"
+              render={<Link href="#_" />}
+              nativeButton={false}
+            >
               Get started
             </Button>
-            <Button size="xs" variant="muted" isLink href="/docs">
+            <Button
+              size="xs"
+              variant="muted"
+              render={<Link href="/docs" />}
+              nativeButton={false}
+            >
               Read the docs
             </Button>
           </div>

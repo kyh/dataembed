@@ -21,7 +21,6 @@
     "drizzle-orm": "^0.45.2",
     "next": "catalog:",
     "react": "catalog:",
-    "stripe": "^21.0.1",
     "superjson": "catalog:",
     "zod": "catalog:"
   },
