@@ -3,7 +3,8 @@
 import { use, useState } from "react";
 import Link from "next/link";
 
-import { Button } from "@/app/(marketing)/_components/button";
+import { Button } from "@repo/ui/components/button";
+
 import { Cross } from "@/app/(marketing)/_components/cross";
 import { StripesBG } from "@/app/(marketing)/_components/stripes-bg";
 import { Text } from "@/app/(marketing)/_components/text";
@@ -96,7 +97,11 @@ const ResultsPage = ({ params }: PageProps) => {
           <div className="relative flex min-h-[60vh] items-center justify-center">
             <div className="text-center">
               <p className="mb-4 text-sm text-rose-300">{error ?? "Session not found"}</p>
-              <Button href="/" isLink size="xs" variant="muted">
+              <Button
+                variant="muted"
+                render={<Link href="/" />}
+                nativeButton={false}
+              >
                 Back to search
               </Button>
             </div>
@@ -176,7 +181,11 @@ const ResultsPage = ({ params }: PageProps) => {
             </div>
 
             <div className="mt-8">
-              <Button href="/" isLink size="xs" variant="muted">
+              <Button
+                variant="muted"
+                render={<Link href="/" />}
+                nativeButton={false}
+              >
                 Start new search
               </Button>
             </div>

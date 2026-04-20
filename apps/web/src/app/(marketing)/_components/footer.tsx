@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { Logo } from "@repo/ui/logo";
+import { Logo } from "@repo/ui/components/logo";
 
 import { StripesBG } from "./stripes-bg";
 import { Text } from "./text";

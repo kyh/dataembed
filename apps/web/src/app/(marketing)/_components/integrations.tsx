@@ -1,8 +1,8 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { Button } from "@repo/ui/components/button";
 
-import { Button } from "./button";
 import { Cross } from "./cross";
 import { StripesBG } from "./stripes-bg";
 import { Text } from "./text";
@@ -40,18 +40,20 @@ export const Integrations = () => {
           </Text>
 
           <Button
-            isLink={true}
-            size="xs"
             variant="accent"
-            href="/integrations/home"
             className="mt-8 w-fit"
+            render={<Link href="/integrations/home" />}
+            nativeButton={false}
           >
             Lorem ipsum dolor sit
           </Button>
         </div>
         <div className="grid grid-cols-3 gap-4 p-8">
           {integrations.slice(0, 6).map((integration) => (
-            <div className="bg-base-900 group bg-stripes relative flex aspect-square flex-col items-center justify-center p-8">
+            <div
+              key={integration.name}
+              className="bg-base-900 group bg-stripes relative flex aspect-square flex-col items-center justify-center p-8"
+            >
               <Image
                 src={integration.logo}
                 alt={integration.name}

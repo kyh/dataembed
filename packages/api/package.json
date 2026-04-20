@@ -18,11 +18,9 @@
     "@repo/db": "workspace:^",
     "@trpc/server": "catalog:",
     "better-auth": "catalog:",
-    "drizzle-orm": "^0.45.1",
-    "drizzle-zod": "^0.8.3",
+    "drizzle-orm": "^0.45.2",
     "next": "catalog:",
     "react": "catalog:",
-    "stripe": "^20.4.1",
     "superjson": "catalog:",
     "zod": "catalog:"
   },

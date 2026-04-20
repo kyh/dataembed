@@ -2,9 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Logo } from "@repo/ui/logo";
+import { Button } from "@repo/ui/components/button";
+import { Logo } from "@repo/ui/components/logo";
 
-import { Button } from "./button";
 import { Wrapper } from "./wrapper";
 
 const headerLinks = [
@@ -35,9 +35,8 @@ export const Header = () => {
               <Logo className="h-8" />
             </Link>
             <Button
-              iconOnly
               id="menu-toggle"
-              size="xs"
+              size="icon"
               variant="muted"
               className="md:hidden"
               onClick={() => toggleMenu(true)}
@@ -71,9 +70,8 @@ export const Header = () => {
             }`}
           >
             <Button
-              iconOnly
               variant="muted"
-              size="xs"
+              size="icon"
               id="menu-close"
               className="absolute top-4 right-4 md:hidden"
               aria-label="Close menu"
@@ -103,7 +101,11 @@ export const Header = () => {
                 ))}
               </div>
               <div className="mt-auto flex flex-wrap items-center gap-2">
-                <Button isLink={true} size="xs" variant="muted" href="/forms/sign-in">
+                <Button
+                  variant="muted"
+                  render={<Link href="/forms/sign-in" />}
+                  nativeButton={false}
+                >
                   Lorem ipsum
                 </Button>
               </div>

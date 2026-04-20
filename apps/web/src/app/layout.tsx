@@ -1,18 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
-import { GlobalAlertDialog } from "@repo/ui/alert-dialog";
-import { ThemeProvider } from "@repo/ui/theme";
-import { GlobalToaster } from "@repo/ui/toast";
-import { TooltipProvider } from "@repo/ui/tooltip";
+import { ThemeProvider } from "next-themes";
+import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
+import { Toaster } from "@repo/ui/components/sonner";
+import { TooltipProvider } from "@repo/ui/components/tooltip";
 
 import { siteConfig } from "@/lib/site-config";
 import { TRPCReactProvider } from "@/trpc/react";
 
 import "./styles/globals.css";
 
-import { cn } from "@repo/ui/utils";
-
-// If loading a variable font, you don't need to specify the font weight
 const inter = Inter({
   subsets: ["latin"],
   display: "swap",
@@ -65,25 +62,25 @@ export const metadata: Metadata = {
       rel: "icon",
       type: "image/png",
       sizes: "96x96",
-      url: `${siteConfig.url}/favicon/favicon-96x96.png`,
+      url: `/favicon/favicon-96x96.png`,
     },
     {
       rel: "icon",
       type: "image/svg+xml",
-      url: `${siteConfig.url}/favicon/favicon.svg`,
+      url: `/favicon/favicon.svg`,
     },
     {
       rel: "shortcut icon",
-      url: `${siteConfig.url}/favicon/favicon.ico`,
+      url: `/favicon/favicon.ico`,
     },
     {
       rel: "apple-touch-icon",
       sizes: "180x180",
-      url: `${siteConfig.url}/favicon/apple-touch-icon.png`,
+      url: `/favicon/apple-touch-icon.png`,
     },
     {
       rel: "manifest",
-      url: `${siteConfig.url}/favicon/site.webmanifest`,
+      url: `/favicon/site.webmanifest`,
     },
   ],
   other: {
@@ -104,12 +101,12 @@ type LayoutProps = {
 
 const RootLayout = (props: LayoutProps) => {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={cn("bg-background text-foreground font-sans antialiased", inter, geistMono)}>
+    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${geistMono.variable}`}>
+      <body className="bg-background text-foreground font-sans antialiased">
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           <TooltipProvider>
             <TRPCReactProvider>{props.children}</TRPCReactProvider>
-            <GlobalToaster />
+            <Toaster />
             <GlobalAlertDialog />
           </TooltipProvider>
         </ThemeProvider>
