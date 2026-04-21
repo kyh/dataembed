@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
-import { ThemeProvider } from "next-themes";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
 import { Toaster } from "@repo/ui/components/sonner";
 import { TooltipProvider } from "@repo/ui/components/tooltip";
@@ -89,10 +88,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "white" },
-    { media: "(prefers-color-scheme: dark)", color: "black" },
-  ],
+  themeColor: "black",
 };
 
 type LayoutProps = {
@@ -101,15 +97,13 @@ type LayoutProps = {
 
 const RootLayout = (props: LayoutProps) => {
   return (
-    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`dark ${inter.variable} ${geistMono.variable}`}>
       <body className="bg-background text-foreground font-sans antialiased">
-        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
-          <TooltipProvider>
-            <TRPCReactProvider>{props.children}</TRPCReactProvider>
-            <Toaster />
-            <GlobalAlertDialog />
-          </TooltipProvider>
-        </ThemeProvider>
+        <TooltipProvider>
+          <TRPCReactProvider>{props.children}</TRPCReactProvider>
+          <Toaster />
+          <GlobalAlertDialog />
+        </TooltipProvider>
       </body>
     </html>
   );

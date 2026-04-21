@@ -24,9 +24,7 @@ import { generateCriteriaFromPrompt, generateSubqueries, normalizeUrl } from "./
 
 const DEFAULT_SESSION_STATUS = "pending" satisfies (typeof searchSessions.$inferSelect)["status"];
 
-const getSessionUserId = (session: TRPCContext["session"]) =>
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  session?.user?.id ?? null;
+const getSessionUserId = (session: TRPCContext["session"]) => session?.user?.id ?? null;
 
 const assertQueryBelongsToSession = async (db: Db, queryId: string, sessionId: string) => {
   const queryRecord = await db.query.searchQueries.findFirst({
