@@ -13,7 +13,7 @@
     "with-env": "dotenv -e ../../.env --"
   },
   "dependencies": {
-    "@ai-sdk/react": "^3.0.143",
+    "@ai-sdk/react": "^3.0.176",
     "@repo/api": "workspace:*",
     "@repo/db": "workspace:*",
     "@repo/ui": "workspace:*",
@@ -22,13 +22,13 @@
     "@trpc/client": "catalog:",
     "@trpc/server": "catalog:",
     "@trpc/tanstack-react-query": "catalog:",
-    "ai": "^6.0.141",
+    "ai": "^6.0.174",
     "better-auth": "catalog:",
     "class-variance-authority": "^0.7.1",
-    "fumadocs-core": "^16.7.7",
-    "fumadocs-mdx": "^14.2.11",
-    "fumadocs-ui": "^16.7.7",
-    "lucide-react": "^1.7.0",
+    "fumadocs-core": "^16.8.5",
+    "fumadocs-mdx": "^14.3.2",
+    "fumadocs-ui": "^16.8.5",
+    "lucide-react": "^1.14.0",
     "motion": "^12.38.0",
     "next": "catalog:",
     "react": "catalog:",
@@ -44,7 +44,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "postcss": "^8.5.8",
+    "postcss": "^8.5.13",
     "tailwindcss": "catalog:",
     "typescript": "catalog:"
   }
