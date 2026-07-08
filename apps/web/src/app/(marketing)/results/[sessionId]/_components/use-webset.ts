@@ -6,7 +6,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTRPC } from "@/trpc/react";
 
 const POLL_INTERVAL_MS = 1500;
-const RUN_STALE_MS = 90_000;
 
 /**
  * Source of truth for a webset build: polls tRPC getSession while the run
@@ -48,10 +47,9 @@ export const useWebset = (sessionId: string) => {
     startRun.mutate({ sessionId });
   }, [session, sessionId, startRun]);
 
-  const lastRunAt = session?.lastRunAt ? new Date(session.lastRunAt).getTime() : null;
-  const isStale =
-    session?.status === "processing" &&
-    (lastRunAt === null || Date.now() - lastRunAt > RUN_STALE_MS);
+  // Run liveness is computed server-side (shared lease in search-state.ts)
+  // and refreshed by the poll while the session is processing.
+  const isStale = session?.status === "processing" && !session.runAlive;
 
   const canResume = session?.status === "failed" || isStale;
 

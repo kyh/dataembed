@@ -9,7 +9,6 @@ import { SEARCH_QUERY_MODEL } from "../pipeline/models";
  * cited sources — never from generated text — so URLs are real.
  */
 export const gatewayProvider: SearchProvider = {
-  id: "gateway",
   async search(query: string, options: SearchOptions): Promise<SearchCandidate[]> {
     const result = await generateText({
       model: SEARCH_QUERY_MODEL,

@@ -63,40 +63,62 @@ export default defineTool({
           signal: ctx.abortSignal,
         });
 
-        let stored = 0;
-        for (const [rank, candidate] of candidates.entries()) {
-          if ((await countResults()) >= caps.maxResults) break;
+        // Dedupe within the batch (a multi-row upsert cannot touch the same
+        // row twice) and respect remaining capacity with one count query.
+        const seen = new Set<string>();
+        const deduped = candidates
+          .map((candidate, rank) => ({
+            candidate,
+            rank,
+            normalizedUrl: normalizeUrl(candidate.url),
+          }))
+          .filter(({ normalizedUrl }) => {
+            if (seen.has(normalizedUrl)) return false;
+            seen.add(normalizedUrl);
+            return true;
+          });
 
-          const [result] = await db
+        const slots = caps.maxResults - (await countResults());
+        const kept = deduped.slice(0, Math.max(0, slots));
+
+        let stored = 0;
+        if (kept.length > 0) {
+          const inserted = await db
             .insert(searchResults)
-            .values({
-              sessionId: websetId,
-              url: candidate.url,
-              normalizedUrl: normalizeUrl(candidate.url),
-              title: candidate.title,
-              snippet: candidate.snippet,
-              rank,
-              pageContent: candidate.content,
-              contentFetchedAt: candidate.content ? new Date() : null,
-            })
+            .values(
+              kept.map(({ candidate, rank, normalizedUrl }) => ({
+                sessionId: websetId,
+                url: candidate.url,
+                normalizedUrl,
+                title: candidate.title,
+                rank,
+                pageContent: candidate.content,
+                contentFetchedAt: candidate.content ? new Date() : null,
+              })),
+            )
             .onConflictDoUpdate({
               target: [searchResults.sessionId, searchResults.normalizedUrl],
               set: {
                 title: sql`coalesce(${searchResults.title}, excluded.title)`,
-                snippet: sql`coalesce(${searchResults.snippet}, excluded.snippet)`,
                 pageContent: sql`coalesce(${searchResults.pageContent}, excluded.page_content)`,
                 updatedAt: new Date(),
               },
             })
             .returning({ id: searchResults.id });
 
-          if (result) {
+          if (inserted.length > 0) {
             await db
               .insert(searchResultSources)
-              .values({ resultId: result.id, queryId: query.id, rank })
+              .values(
+                inserted.map((result, index) => ({
+                  resultId: result.id,
+                  queryId: query.id,
+                  rank: kept[index]?.rank,
+                })),
+              )
               .onConflictDoNothing();
-            stored += 1;
           }
+          stored = inserted.length;
         }
 
         await db

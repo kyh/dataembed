@@ -3,9 +3,9 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@repo/db/drizzle-client";
-import { searchCriteria, searchEnrichments, searchQueries } from "@repo/db/drizzle-schema";
+import { searchQueries } from "@repo/db/drizzle-schema";
 import { getCaps } from "@repo/api/search/search-limits";
-import { criterionColor } from "@repo/api/search/search-utils";
+import { insertCriteria, insertEnrichments } from "@repo/api/search/search-state";
 
 import { requireBoundWebset } from "../lib/webset";
 
@@ -58,10 +58,8 @@ export default defineTool({
 
     const caps = getCaps(webset.userId !== null);
     const cappedQueries = queries.slice(0, caps.maxQueries);
-    const cappedCriteria = criteria.slice(0, caps.maxCriteria);
-    const cappedEnrichments = enrichments.slice(0, caps.maxEnrichments);
 
-    await db.transaction(async (tx) => {
+    const { savedCriteria, savedEnrichments } = await db.transaction(async (tx) => {
       await tx.insert(searchQueries).values(
         cappedQueries.map((query, index) => ({
           sessionId: websetId,
@@ -70,36 +68,26 @@ export default defineTool({
           orderIndex: index,
         })),
       );
-      await tx.insert(searchCriteria).values(
-        cappedCriteria.map((criterion, index) => ({
-          sessionId: websetId,
-          label: criterion.label,
-          description: criterion.description,
-          orderIndex: index,
-          metadata: { color: criterionColor(index) },
-        })),
-      );
-      await tx.insert(searchEnrichments).values(
-        cappedEnrichments.map((enrichment, index) => ({
-          sessionId: websetId,
-          label: enrichment.label,
-          description: enrichment.description,
-          format: enrichment.format,
-          orderIndex: index,
-          metadata: { color: criterionColor(index) },
-        })),
-      );
+      const savedCriteria = await insertCriteria(tx, websetId, criteria, {
+        cap: caps.maxCriteria,
+        onLimit: "truncate",
+      });
+      const savedEnrichments = await insertEnrichments(tx, websetId, enrichments, {
+        cap: caps.maxEnrichments,
+        onLimit: "truncate",
+      });
+      return { savedCriteria, savedEnrichments };
     });
 
     return {
       saved: true,
       queries: cappedQueries.length,
-      criteria: cappedCriteria.length,
-      enrichments: cappedEnrichments.length,
+      criteria: savedCriteria.inserted.length,
+      enrichments: savedEnrichments.inserted.length,
       dropped: {
         queries: queries.length - cappedQueries.length,
-        criteria: criteria.length - cappedCriteria.length,
-        enrichments: enrichments.length - cappedEnrichments.length,
+        criteria: savedCriteria.dropped,
+        enrichments: savedEnrichments.dropped,
       },
     };
   },

@@ -5,13 +5,11 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import { getCellKey } from "@repo/datagrid/lib/data-grid";
-import { useDataGridStore } from "@repo/datagrid/stores/data-grid-store";
 
 import type { WebsetSession } from "./webset-types";
 
 type WebsetRow = Record<string, unknown> & {
   id: string;
-  __incomplete: boolean;
 };
 
 const enrichmentVariant = (format: string): "short-text" | "url" =>
@@ -23,8 +21,6 @@ type WebsetTableProps = {
 };
 
 export const WebsetTable = ({ session, height = 560 }: WebsetTableProps) => {
-  const setGeneratingCells = useDataGridStore((state) => state.setGeneratingCells);
-
   const columns = React.useMemo<ColumnDef<WebsetRow>[]>(() => {
     const enrichmentColumns = session.enrichments.map(
       (enrichment): ColumnDef<WebsetRow> => ({
@@ -78,7 +74,6 @@ export const WebsetTable = ({ session, height = 560 }: WebsetTableProps) => {
         const row: WebsetRow = {
           id: result.id,
           url: result.url,
-          __incomplete: result.status === "pending" || result.status === "verifying",
         };
 
         for (const enrichment of session.enrichments) {
@@ -106,21 +101,22 @@ export const WebsetTable = ({ session, height = 560 }: WebsetTableProps) => {
     [session.criteria, session.enrichments, session.results],
   );
 
-  React.useEffect(() => {
-    const generating = new Set<string>();
-    data.forEach((row, rowIndex) => {
-      if (!row.__incomplete) return;
+  // Cells of not-yet-verified results shimmer; keyed by result id so the
+  // mapping survives sorting inside the grid.
+  const pendingCells = React.useMemo(() => {
+    const pending = new Set<string>();
+    for (const result of session.results) {
+      if (result.status !== "pending" && result.status !== "verifying") continue;
       for (const column of columns) {
         if (column.id && column.id !== "url") {
-          generating.add(getCellKey(rowIndex, column.id));
+          pending.add(getCellKey(result.id, column.id));
         }
       }
-    });
-    setGeneratingCells(generating);
-    return () => setGeneratingCells(new Set<string>());
-  }, [columns, data, setGeneratingCells]);
+    }
+    return pending;
+  }, [columns, session.results]);
 
-  const { table, tableMeta, hasSelection, ...dataGridProps } = useDataGrid<WebsetRow>({
+  const grid = useDataGrid<WebsetRow>({
     data,
     columns,
     getRowId: (row) => row.id,
@@ -128,16 +124,8 @@ export const WebsetTable = ({ session, height = 560 }: WebsetTableProps) => {
     enableSearch: true,
     enablePaste: false,
     enableColumnSelection: false,
+    pendingCells,
   });
 
-  return (
-    <DataGrid
-      {...dataGridProps}
-      table={table}
-      tableMeta={tableMeta}
-      hasSelection={hasSelection}
-      height={height}
-      stretchColumns
-    />
-  );
+  return <DataGrid {...grid} height={height} stretchColumns />;
 };

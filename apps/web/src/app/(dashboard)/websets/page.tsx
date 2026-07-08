@@ -6,13 +6,7 @@ import { Button } from "@repo/ui/components/button";
 import { Spinner } from "@repo/ui/components/spinner";
 
 import { useTRPC } from "@/trpc/react";
-
-const statusLabel: Record<string, string> = {
-  pending: "Pending",
-  processing: "Building…",
-  completed: "Completed",
-  failed: "Failed",
-};
+import { SESSION_STATUS_LABELS } from "../../(marketing)/results/[sessionId]/_components/webset-types";
 
 const WebsetsPage = () => {
   const trpc = useTRPC();
@@ -59,7 +53,7 @@ const WebsetsPage = () => {
                   {session.originalQuery}
                 </Link>
                 <p className="text-muted-foreground text-xs">
-                  {statusLabel[session.status] ?? session.status} · {session.resultCount} results ·{" "}
+                  {SESSION_STATUS_LABELS[session.status]} · {session.resultCount} results ·{" "}
                   {new Date(session.createdAt).toLocaleDateString()}
                 </p>
               </div>

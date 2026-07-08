@@ -1,6 +1,4 @@
-import type { MatchVerdict } from "@repo/db/drizzle-schema";
-
-export const CRITERIA_COLORS = [
+const CRITERIA_COLORS = [
   "#3B82F6", // blue
   "#F97316", // orange
   "#10B981", // green
@@ -23,16 +21,5 @@ export const normalizeUrl = (url: string) => {
     return parsed.toString();
   } catch {
     return url;
-  }
-};
-
-export const verdictToBoolean = (verdict: MatchVerdict) => {
-  switch (verdict) {
-    case "match":
-      return true;
-    case "no_match":
-      return false;
-    default:
-      return undefined;
   }
 };

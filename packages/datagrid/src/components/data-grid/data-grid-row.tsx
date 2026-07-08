@@ -246,7 +246,8 @@ function DataGridRowImpl<TData>({
 
         const isSearchMatch = searchMatchColumns?.has(columnId) ?? false;
         const isActiveSearchMatch = activeSearchMatch?.columnId === columnId;
-        const isGenerating = generatingCells.has(getCellKey(virtualRowIndex, columnId));
+        // Pending cells are keyed by row id so they survive sorting/filtering.
+        const isGenerating = generatingCells.has(getCellKey(row.id, columnId));
 
         const nextCell = visibleCells[colIndex + 1];
         const isLastColumn = colIndex === visibleCells.length - 1;

@@ -1,51 +1,29 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 
 import type { Category } from "./category-chips";
 import Link from "next/link";
 import { Button } from "@repo/ui/components/button";
 
-import { useTRPCClient } from "@/trpc/react";
 import { CategoryChips } from "./category-chips";
 import { Cross } from "./cross";
 import { StripesBG } from "./stripes-bg";
 import { Text } from "./text";
+import { useCreateWebset } from "./use-create-webset";
 import { Wrapper } from "./wrapper";
 
 export const Hero = () => {
-  const router = useRouter();
-  const trpcClient = useTRPCClient();
   const [query, setQuery] = useState("Best frameworks for building AI-powered research tools");
   const [category, setCategory] = useState<Category>("articles");
-  const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { submit, error, isSubmitting } = useCreateWebset({
+    empty: "Enter a query to begin.",
+    failure: "We couldn't process that query. Please try again.",
+  });
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setError("Enter a query to begin.");
-      return;
-    }
-
-    setError(null);
-    setIsSubmitting(true);
-
-    try {
-      const createdSession = await trpcClient.search.createSession.mutate({
-        originalQuery: trimmed,
-        category,
-      });
-
-      router.push(`/results/${createdSession.session.id}`);
-    } catch (cause) {
-      console.error(cause);
-      setError("We couldn't process that query. Please try again.");
-      setIsSubmitting(false);
-    }
+    await submit(query, category);
   };
 
   return (

@@ -1,7 +1,7 @@
 /**
  * Application schema
  */
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -65,23 +65,34 @@ export const waitlist = pgTable("waitlist", {
   email: text("email"),
 });
 
-export const searchSessions = pgTable("search_sessions", {
-  id: uuid("id").defaultRandom().notNull().primaryKey(),
-  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-  originalQuery: text("original_query").notNull(),
-  normalizedQuery: text("normalized_query"),
-  category: text("category"),
-  notes: text("notes"),
-  status: searchSessionStatusEnum("status").default("pending").notNull(),
-  eveSessionId: text("eve_session_id"),
-  lastRunAt: timestamp("last_run_at", { withTimezone: true }),
-  metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
+export const searchSessions = pgTable(
+  "search_sessions",
+  {
+    id: uuid("id").defaultRandom().notNull().primaryKey(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    originalQuery: text("original_query").notNull(),
+    normalizedQuery: text("normalized_query"),
+    category: text("category"),
+    notes: text("notes"),
+    status: searchSessionStatusEnum("status").default("pending").notNull(),
+    eveSessionId: text("eve_session_id"),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => ({
+    // listSessions: filter by owner, newest first.
+    userCreatedIdx: index("search_sessions_user_created_idx").on(table.userId, table.createdAt),
+    // Anonymous create rate limit: recent sessions by hashed IP.
+    anonIpIdx: index("search_sessions_anon_ip_idx")
+      .on(sql`(${table.metadata} ->> 'ipHash')`, table.createdAt)
+      .where(sql`${table.userId} is null`),
+  }),
+);
 
 export const searchQueries = pgTable(
   "search_queries",

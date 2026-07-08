@@ -2,7 +2,7 @@ import type { SearchProvider } from "./types";
 import { createExaProvider } from "./exa-provider";
 import { gatewayProvider } from "./gateway-provider";
 
-export type { SearchCandidate, SearchOptions, SearchProvider, SearchProviderId } from "./types";
+export type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
 
 /**
  * Exa when EXA_API_KEY is set (better entity recall, inline page text),

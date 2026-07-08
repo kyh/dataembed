@@ -1,10 +1,9 @@
 import { TRPCError } from "@trpc/server";
-import { eq } from "drizzle-orm";
 
 import { auth } from "@repo/api/auth/auth";
-import { assertSessionAccess } from "@repo/api/search/search-access";
+import { assertRowAccess } from "@repo/api/search/search-access";
+import { loadSessionWithRelations } from "@repo/api/search/search-state";
 import { db } from "@repo/db/drizzle-client";
-import { searchSessions } from "@repo/db/drizzle-schema";
 
 const csvEscape = (value: string): string =>
   /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
@@ -31,27 +30,15 @@ export async function GET(
     return Response.json({ error: "format must be csv or json" }, { status: 400 });
   }
 
+  let session;
   try {
     const authSession = await auth.api.getSession({ headers: request.headers });
-    await assertSessionAccess(db, sessionId, authSession?.user?.id ?? null);
+    session = assertRowAccess(
+      await loadSessionWithRelations(db, sessionId),
+      authSession?.user?.id ?? null,
+    );
   } catch (error) {
     return errorResponse(error);
-  }
-
-  const session = await db.query.searchSessions.findFirst({
-    where: eq(searchSessions.id, sessionId),
-    with: {
-      criteria: { orderBy: (table, { asc }) => [asc(table.orderIndex)] },
-      enrichments: { orderBy: (table, { asc }) => [asc(table.orderIndex)] },
-      results: {
-        orderBy: (table, { asc }) => [asc(table.createdAt)],
-        with: { evaluations: true, enrichmentValues: true },
-      },
-    },
-  });
-
-  if (!session) {
-    return Response.json({ error: "Session not found" }, { status: 404 });
   }
 
   const filename = `webset-${session.id.slice(0, 8)}`;

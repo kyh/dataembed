@@ -1,46 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
 import { Label } from "@repo/ui/components/label";
 
 import type { Category } from "../../(marketing)/_components/category-chips";
 import { CategoryChips } from "../../(marketing)/_components/category-chips";
-import { useTRPCClient } from "@/trpc/react";
+import { useCreateWebset } from "../../(marketing)/_components/use-create-webset";
 
 const NewWebsetPage = () => {
-  const router = useRouter();
-  const trpcClient = useTRPCClient();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category>("companies");
-  const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { submit, error, isSubmitting } = useCreateWebset({
+    empty: "Describe what you want to find.",
+    failure: "Could not create the webset. Please try again.",
+  });
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setError("Describe what you want to find.");
-      return;
-    }
-
-    setError(null);
-    setIsSubmitting(true);
-
-    try {
-      const created = await trpcClient.search.createSession.mutate({
-        originalQuery: trimmed,
-        category,
-      });
-      router.push(`/results/${created.session.id}`);
-    } catch (cause) {
-      console.error(cause);
-      setError("Could not create the webset. Please try again.");
-      setIsSubmitting(false);
-    }
+    await submit(query, category);
   };
 
   return (

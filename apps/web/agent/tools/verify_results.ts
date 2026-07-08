@@ -1,5 +1,5 @@
 import { defineTool } from "eve/tools";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { MatchVerdict } from "@repo/db/drizzle-schema";
@@ -51,6 +51,9 @@ export default defineTool({
           eq(searchResults.sessionId, websetId),
           inArray(searchResults.status, ["pending", "verifying", "completed"]),
         ),
+        // pageContent (≤15k chars/row) is fetched per batch item below, not
+        // for the whole incompleteness scan.
+        columns: { pageContent: false, rawData: false },
         with: { evaluations: true, enrichmentValues: true },
         orderBy: (table, { asc }) => [asc(table.createdAt)],
       }),
@@ -74,7 +77,11 @@ export default defineTool({
           .set({ status: "verifying" })
           .where(eq(searchResults.id, result.id));
 
-        let pageContent = result.pageContent;
+        const stored = await db.query.searchResults.findFirst({
+          where: eq(searchResults.id, result.id),
+          columns: { pageContent: true },
+        });
+        let pageContent = stored?.pageContent ?? null;
         if (!pageContent) {
           pageContent = await fetchPageContent(result.url);
           if (pageContent) {
@@ -107,55 +114,62 @@ export default defineTool({
           webset.originalQuery,
         );
 
+        // Missing criteria are disjoint from existing evaluations, so the
+        // overall verdict is computable in memory — no re-query needed.
+        const allVerdicts = [
+          ...result.evaluations.map((evaluation) => evaluation.status),
+          ...outcome.verdicts.map((verdict) => verdict.verdict),
+        ];
+
         await db.transaction(async (tx) => {
-          for (const verdict of outcome.verdicts) {
+          if (outcome.verdicts.length > 0) {
             await tx
               .insert(searchResultEvaluations)
-              .values({
-                resultId: result.id,
-                criterionId: verdict.criterionId,
-                status: verdict.verdict,
-                evidence: verdict.evidence,
-              })
+              .values(
+                outcome.verdicts.map((verdict) => ({
+                  resultId: result.id,
+                  criterionId: verdict.criterionId,
+                  status: verdict.verdict,
+                  evidence: verdict.evidence,
+                })),
+              )
               .onConflictDoUpdate({
                 target: [searchResultEvaluations.resultId, searchResultEvaluations.criterionId],
                 set: {
-                  status: verdict.verdict,
-                  evidence: verdict.evidence,
+                  status: sql`excluded.status`,
+                  evidence: sql`excluded.evidence`,
                   updatedAt: new Date(),
                 },
               });
           }
-          for (const value of outcome.values) {
+          if (outcome.values.length > 0) {
             await tx
               .insert(searchResultEnrichmentValues)
-              .values({
-                resultId: result.id,
-                enrichmentId: value.enrichmentId,
-                value: value.value,
-              })
+              .values(
+                outcome.values.map((value) => ({
+                  resultId: result.id,
+                  enrichmentId: value.enrichmentId,
+                  value: value.value,
+                })),
+              )
               .onConflictDoUpdate({
                 target: [
                   searchResultEnrichmentValues.resultId,
                   searchResultEnrichmentValues.enrichmentId,
                 ],
-                set: { value: value.value, updatedAt: new Date() },
+                set: { value: sql`excluded.value`, updatedAt: new Date() },
               });
           }
 
-          const allEvaluations = await tx.query.searchResultEvaluations.findMany({
-            where: eq(searchResultEvaluations.resultId, result.id),
-          });
           await tx
             .update(searchResults)
             .set({
               status: "completed",
-              matchVerdict: overallVerdict(allEvaluations.map((evaluation) => evaluation.status)),
+              matchVerdict: overallVerdict(allVerdicts),
             })
             .where(eq(searchResults.id, result.id));
         });
 
-        await touchWebset(db, websetId);
         return { url: result.url, status: "completed" };
       } catch (error) {
         await db
@@ -166,6 +180,10 @@ export default defineTool({
         return { url: result.url, status: "failed", error: message };
       }
     });
+
+    if (batch.length > 0) {
+      await touchWebset(db, websetId);
+    }
 
     const remaining = incomplete.length - batch.length;
 

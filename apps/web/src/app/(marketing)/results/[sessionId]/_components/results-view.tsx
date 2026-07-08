@@ -7,13 +7,7 @@ import { Spinner } from "@repo/ui/components/spinner";
 import { AddColumnDialog } from "./add-column-dialog";
 import { useWebset } from "./use-webset";
 import { WebsetTable } from "./webset-table";
-
-const STATUS_LABELS: Record<string, string> = {
-  pending: "Starting…",
-  processing: "Building",
-  completed: "Completed",
-  failed: "Failed",
-};
+import { SESSION_STATUS_LABELS } from "./webset-types";
 
 type ResultsViewProps = {
   sessionId: string;
@@ -56,7 +50,7 @@ export const ResultsView = ({ sessionId }: ResultsViewProps) => {
           <p className="text-muted-foreground mt-1 flex items-center gap-2 text-sm">
             {isRunning ? <Spinner className="size-3.5" /> : null}
             <span>
-              {STATUS_LABELS[session.status] ?? session.status}
+              {SESSION_STATUS_LABELS[session.status]}
               {session.results.length > 0
                 ? ` · ${verified}/${session.results.length} verified`
                 : null}

@@ -60,8 +60,8 @@ export function matchSelectOption(
   )?.value;
 }
 
-export function getCellKey(rowIndex: number, columnId: string) {
-  return `${rowIndex}:${columnId}`;
+export function getCellKey(rowKey: number | string, columnId: string) {
+  return `${rowKey}:${columnId}`;
 }
 
 export function parseCellKey(cellKey: string): Required<CellPosition> {

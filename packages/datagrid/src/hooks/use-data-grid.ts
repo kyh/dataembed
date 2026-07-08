@@ -92,6 +92,12 @@ interface UseDataGridProps<TData> extends Omit<
     }>,
   ) => void;
   onColumnDelete?: (columnId: string) => void;
+  /**
+   * Cells to render in the generating/shimmer state, keyed by
+   * `${rowId}:${columnId}` (see getCellKey). Keyed by row id — not row
+   * index — so the mapping survives sorting and filtering.
+   */
+  pendingCells?: Set<string>;
   rowHeight?: RowHeightValue;
   onRowHeightChange?: (rowHeight: RowHeightValue) => void;
   overscan?: number;
@@ -111,6 +117,7 @@ function useDataGrid<TData>({
   overscan = OVERSCAN,
   dir: dirProp,
   initialState,
+  pendingCells,
   ...props
 }: UseDataGridProps<TData>) {
   const contextDir = useDirection();
@@ -157,6 +164,12 @@ function useDataGrid<TData>({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Sync declaratively-provided pending cells into the store.
+  React.useEffect(() => {
+    useDataGridStore.getState().setGeneratingCells(pendingCells ?? new Set<string>());
+    return () => useDataGridStore.getState().setGeneratingCells(new Set<string>());
+  }, [pendingCells]);
 
   // Store adapter wrapping Zustand with microtask-batched updates
   // This prevents multiple synchronous state changes from causing multiple re-renders

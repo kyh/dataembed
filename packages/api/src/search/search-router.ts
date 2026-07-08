@@ -1,25 +1,26 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq } from "drizzle-orm";
+import { desc, eq, getTableColumns } from "drizzle-orm";
 
-import { searchCriteria, searchEnrichments, searchSessions } from "@repo/db/drizzle-schema";
+import { searchResults, searchSessions } from "@repo/db/drizzle-schema";
 
 import type { TRPCContext } from "../trpc";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
 import { resolveEveOrigin, startEveRun } from "./eve-run";
-import { assertSessionAccess } from "./search-access";
+import { assertRowAccess, assertSessionAccess } from "./search-access";
 import { getCaps, hashClientIp, isAnonymousCreateAllowed } from "./search-limits";
 import {
   addCriterionInput,
   addEnrichmentInput,
   createSearchSessionInput,
-  deleteSessionInput,
-  getSearchSessionInput,
   listSearchSessionsInput,
-  startRunInput,
+  sessionIdInput,
 } from "./search-schema";
-import { criterionColor } from "./search-utils";
-
-const RUN_LEASE_MS = 60_000;
+import {
+  insertCriteria,
+  insertEnrichments,
+  isRunAlive,
+  loadSessionWithRelations,
+} from "./search-state";
 
 const getSessionUserId = (session: TRPCContext["session"]) => session?.user?.id ?? null;
 
@@ -67,19 +68,14 @@ export const searchRouter = createTRPCRouter({
       return { session };
     }),
 
-  startRun: publicProcedure.input(startRunInput).mutation(async ({ ctx, input }) => {
+  startRun: publicProcedure.input(sessionIdInput).mutation(async ({ ctx, input }) => {
     const session = await assertSessionAccess(
       ctx.db,
       input.sessionId,
       getSessionUserId(ctx.session),
     );
 
-    const now = Date.now();
-    if (
-      session.status === "processing" &&
-      session.lastRunAt &&
-      now - session.lastRunAt.getTime() < RUN_LEASE_MS
-    ) {
+    if (isRunAlive(session)) {
       throw new TRPCError({ code: "CONFLICT", message: "A run is already in progress" });
     }
 
@@ -98,112 +94,44 @@ export const searchRouter = createTRPCRouter({
     return { session: updated ?? session };
   }),
 
-  getSession: publicProcedure.input(getSearchSessionInput).query(async ({ ctx, input }) => {
-    await assertSessionAccess(ctx.db, input.sessionId, getSessionUserId(ctx.session));
+  getSession: publicProcedure.input(sessionIdInput).query(async ({ ctx, input }) => {
+    const session = assertRowAccess(
+      await loadSessionWithRelations(ctx.db, input.sessionId),
+      getSessionUserId(ctx.session),
+    );
 
-    const session = await ctx.db.query.searchSessions.findFirst({
-      where: eq(searchSessions.id, input.sessionId),
-      with: {
-        criteria: {
-          orderBy: (criteria, { asc }) => [asc(criteria.orderIndex), asc(criteria.createdAt)],
-        },
-        enrichments: {
-          orderBy: (enrichments, { asc }) => [
-            asc(enrichments.orderIndex),
-            asc(enrichments.createdAt),
-          ],
-        },
-        queries: {
-          orderBy: (queries, { asc }) => [asc(queries.orderIndex)],
-        },
-        results: {
-          orderBy: (results, { asc }) => [asc(results.createdAt)],
-          with: {
-            evaluations: true,
-            enrichmentValues: true,
-            sources: true,
-          },
-        },
-      },
-    });
-
-    if (!session) {
-      throw new TRPCError({ code: "NOT_FOUND", message: "Search session not found" });
-    }
-
-    return { session };
+    return { session: { ...session, runAlive: isRunAlive(session) } };
   }),
 
   addCriterion: publicProcedure.input(addCriterionInput).mutation(async ({ ctx, input }) => {
     const userId = getSessionUserId(ctx.session);
     await assertSessionAccess(ctx.db, input.sessionId, userId);
 
-    const existing = await ctx.db.query.searchCriteria.findMany({
-      where: eq(searchCriteria.sessionId, input.sessionId),
-    });
+    const { inserted } = await insertCriteria(
+      ctx.db,
+      input.sessionId,
+      [{ label: input.label, description: input.description }],
+      { cap: getCaps(userId !== null).maxCriteria, onLimit: "strict" },
+    );
 
-    const caps = getCaps(userId !== null);
-    if (existing.length >= caps.maxCriteria) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: `Sessions are limited to ${caps.maxCriteria} criteria`,
-      });
-    }
-
-    if (existing.some((criterion) => criterion.label === input.label)) {
-      throw new TRPCError({ code: "CONFLICT", message: "A criterion with this label exists" });
-    }
-
-    const [criterion] = await ctx.db
-      .insert(searchCriteria)
-      .values({
-        sessionId: input.sessionId,
-        label: input.label,
-        description: input.description,
-        orderIndex: existing.length,
-        metadata: { color: criterionColor(existing.length) },
-      })
-      .returning();
-
-    return { criterion };
+    return { criterion: inserted[0] };
   }),
 
   addEnrichment: publicProcedure.input(addEnrichmentInput).mutation(async ({ ctx, input }) => {
     const userId = getSessionUserId(ctx.session);
     await assertSessionAccess(ctx.db, input.sessionId, userId);
 
-    const existing = await ctx.db.query.searchEnrichments.findMany({
-      where: eq(searchEnrichments.sessionId, input.sessionId),
-    });
+    const { inserted } = await insertEnrichments(
+      ctx.db,
+      input.sessionId,
+      [{ label: input.label, description: input.description, format: input.format }],
+      { cap: getCaps(userId !== null).maxEnrichments, onLimit: "strict" },
+    );
 
-    const caps = getCaps(userId !== null);
-    if (existing.length >= caps.maxEnrichments) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: `Sessions are limited to ${caps.maxEnrichments} enrichments`,
-      });
-    }
-
-    if (existing.some((enrichment) => enrichment.label === input.label)) {
-      throw new TRPCError({ code: "CONFLICT", message: "An enrichment with this label exists" });
-    }
-
-    const [enrichment] = await ctx.db
-      .insert(searchEnrichments)
-      .values({
-        sessionId: input.sessionId,
-        label: input.label,
-        description: input.description,
-        format: input.format,
-        orderIndex: existing.length,
-        metadata: { color: criterionColor(existing.length) },
-      })
-      .returning();
-
-    return { enrichment };
+    return { enrichment: inserted[0] };
   }),
 
-  deleteSession: publicProcedure.input(deleteSessionInput).mutation(async ({ ctx, input }) => {
+  deleteSession: publicProcedure.input(sessionIdInput).mutation(async ({ ctx, input }) => {
     await assertSessionAccess(ctx.db, input.sessionId, getSessionUserId(ctx.session));
 
     await ctx.db.delete(searchSessions).where(eq(searchSessions.id, input.sessionId));
@@ -212,24 +140,16 @@ export const searchRouter = createTRPCRouter({
   }),
 
   listSessions: protectedProcedure.input(listSearchSessionsInput).query(async ({ ctx, input }) => {
-    const userId = ctx.session.user.id;
+    const sessions = await ctx.db
+      .select({
+        ...getTableColumns(searchSessions),
+        resultCount: ctx.db.$count(searchResults, eq(searchResults.sessionId, searchSessions.id)),
+      })
+      .from(searchSessions)
+      .where(eq(searchSessions.userId, ctx.session.user.id))
+      .orderBy(desc(searchSessions.createdAt))
+      .limit(input.limit);
 
-    const sessions = await ctx.db.query.searchSessions.findMany({
-      where: input.status
-        ? and(eq(searchSessions.userId, userId), eq(searchSessions.status, input.status))
-        : eq(searchSessions.userId, userId),
-      orderBy: (sessions, { desc }) => [desc(sessions.createdAt)],
-      limit: input.limit,
-      with: {
-        results: { columns: { id: true } },
-      },
-    });
-
-    return {
-      sessions: sessions.map(({ results, ...session }) => ({
-        ...session,
-        resultCount: results.length,
-      })),
-    };
+    return { sessions };
   }),
 });

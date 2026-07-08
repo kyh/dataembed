@@ -12,15 +12,10 @@ export type SessionRow = typeof searchSessions.$inferSelect;
  * owner-only. Mutations use the same rule — anonymous sessions are
  * intentionally open to the link holder (self-hosted demo semantics).
  */
-export const assertSessionAccess = async (
-  db: Db,
-  sessionId: string,
+export const assertRowAccess = <T extends { userId: string | null }>(
+  session: T | undefined,
   userId: string | null,
-): Promise<SessionRow> => {
-  const session = await db.query.searchSessions.findFirst({
-    where: eq(searchSessions.id, sessionId),
-  });
-
+): T => {
   if (!session) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Search session not found" });
   }
@@ -30,4 +25,17 @@ export const assertSessionAccess = async (
   }
 
   return session;
+};
+
+/** Load-then-check variant for callers that don't already hold the row. */
+export const assertSessionAccess = async (
+  db: Db,
+  sessionId: string,
+  userId: string | null,
+): Promise<SessionRow> => {
+  const session = await db.query.searchSessions.findFirst({
+    where: eq(searchSessions.id, sessionId),
+  });
+
+  return assertRowAccess(session, userId);
 };
