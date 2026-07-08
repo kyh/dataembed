@@ -17,6 +17,7 @@
     "@better-auth/expo": "catalog:",
     "@repo/db": "workspace:^",
     "@trpc/server": "catalog:",
+    "ai": "^7.0.16",
     "better-auth": "catalog:",
     "drizzle-orm": "^0.45.2",
     "next": "catalog:",

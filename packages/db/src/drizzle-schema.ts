@@ -30,6 +30,13 @@ export const searchQueryStatusEnum = pgEnum("search_query_status", [
   "failed",
 ]);
 
+export const searchResultStatusEnum = pgEnum("search_result_status", [
+  "pending",
+  "verifying",
+  "completed",
+  "failed",
+]);
+
 export const matchVerdictEnum = pgEnum("match_verdict", [
   "unknown",
   "match",
@@ -38,9 +45,18 @@ export const matchVerdictEnum = pgEnum("match_verdict", [
   "needs_review",
 ]);
 
+export const searchEnrichmentFormatEnum = pgEnum("search_enrichment_format", [
+  "text",
+  "url",
+  "number",
+  "date",
+]);
+
 export type SearchSessionStatus = (typeof searchSessionStatusEnum.enumValues)[number];
 export type SearchQueryStatus = (typeof searchQueryStatusEnum.enumValues)[number];
+export type SearchResultStatus = (typeof searchResultStatusEnum.enumValues)[number];
 export type MatchVerdict = (typeof matchVerdictEnum.enumValues)[number];
+export type SearchEnrichmentFormat = (typeof searchEnrichmentFormatEnum.enumValues)[number];
 
 export const waitlist = pgTable("waitlist", {
   id: uuid("id").defaultRandom().notNull().primaryKey(),
@@ -54,8 +70,11 @@ export const searchSessions = pgTable("search_sessions", {
   userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   originalQuery: text("original_query").notNull(),
   normalizedQuery: text("normalized_query"),
+  category: text("category"),
   notes: text("notes"),
   status: searchSessionStatusEnum("status").default("pending").notNull(),
+  eveSessionId: text("eve_session_id"),
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }),
   metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -113,19 +132,48 @@ export const searchCriteria = pgTable(
   }),
 );
 
+export const searchEnrichments = pgTable(
+  "search_enrichments",
+  {
+    id: uuid("id").defaultRandom().notNull().primaryKey(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => searchSessions.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    description: text("description"),
+    format: searchEnrichmentFormatEnum("format").default("text").notNull(),
+    orderIndex: integer("order_index").default(0).notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => ({
+    uniqueLabelPerSession: uniqueIndex("search_enrichments_session_label_idx").on(
+      table.sessionId,
+      table.label,
+    ),
+  }),
+);
+
 export const searchResults = pgTable(
   "search_results",
   {
     id: uuid("id").defaultRandom().notNull().primaryKey(),
-    queryId: uuid("query_id")
+    sessionId: uuid("session_id")
       .notNull()
-      .references(() => searchQueries.id, { onDelete: "cascade" }),
+      .references(() => searchSessions.id, { onDelete: "cascade" }),
     url: text("url").notNull(),
-    normalizedUrl: text("normalized_url"),
+    normalizedUrl: text("normalized_url").notNull(),
     title: text("title"),
     snippet: text("snippet"),
     rank: integer("rank"),
+    status: searchResultStatusEnum("status").default("pending").notNull(),
     matchVerdict: matchVerdictEnum("match_verdict").default("unknown").notNull(),
+    pageContent: text("page_content"),
+    contentFetchedAt: timestamp("content_fetched_at", { withTimezone: true }),
     metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
     rawData: jsonb("raw_data").$type<unknown>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -135,8 +183,29 @@ export const searchResults = pgTable(
       .notNull(),
   },
   (table) => ({
-    queryIdx: index("search_results_query_idx").on(table.queryId),
-    uniqueUrlPerQuery: uniqueIndex("search_results_query_url_idx").on(table.queryId, table.url),
+    sessionIdx: index("search_results_session_idx").on(table.sessionId),
+    uniqueUrlPerSession: uniqueIndex("search_results_session_url_idx").on(
+      table.sessionId,
+      table.normalizedUrl,
+    ),
+  }),
+);
+
+export const searchResultSources = pgTable(
+  "search_result_sources",
+  {
+    id: uuid("id").defaultRandom().notNull().primaryKey(),
+    resultId: uuid("result_id")
+      .notNull()
+      .references(() => searchResults.id, { onDelete: "cascade" }),
+    queryId: uuid("query_id")
+      .notNull()
+      .references(() => searchQueries.id, { onDelete: "cascade" }),
+    rank: integer("rank"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => ({
+    uniqueSource: uniqueIndex("search_result_sources_unique_idx").on(table.resultId, table.queryId),
   }),
 );
 
@@ -167,6 +236,32 @@ export const searchResultEvaluations = pgTable(
   }),
 );
 
+export const searchResultEnrichmentValues = pgTable(
+  "search_result_enrichment_values",
+  {
+    id: uuid("id").defaultRandom().notNull().primaryKey(),
+    resultId: uuid("result_id")
+      .notNull()
+      .references(() => searchResults.id, { onDelete: "cascade" }),
+    enrichmentId: uuid("enrichment_id")
+      .notNull()
+      .references(() => searchEnrichments.id, { onDelete: "cascade" }),
+    value: text("value"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => ({
+    uniqueValue: uniqueIndex("search_result_enrichment_values_unique_idx").on(
+      table.resultId,
+      table.enrichmentId,
+    ),
+  }),
+);
+
 export const waitlistRelations = relations(waitlist, ({ one }) => ({
   user: one(user, {
     fields: [waitlist.userId],
@@ -181,6 +276,8 @@ export const searchSessionRelations = relations(searchSessions, ({ many, one }) 
   }),
   queries: many(searchQueries),
   criteria: many(searchCriteria),
+  enrichments: many(searchEnrichments),
+  results: many(searchResults),
 }));
 
 export const searchQueryRelations = relations(searchQueries, ({ many, one }) => ({
@@ -188,7 +285,7 @@ export const searchQueryRelations = relations(searchQueries, ({ many, one }) => 
     fields: [searchQueries.sessionId],
     references: [searchSessions.id],
   }),
-  results: many(searchResults),
+  sources: many(searchResultSources),
 }));
 
 export const searchCriteriaRelations = relations(searchCriteria, ({ many, one }) => ({
@@ -199,12 +296,33 @@ export const searchCriteriaRelations = relations(searchCriteria, ({ many, one })
   evaluations: many(searchResultEvaluations),
 }));
 
+export const searchEnrichmentRelations = relations(searchEnrichments, ({ many, one }) => ({
+  session: one(searchSessions, {
+    fields: [searchEnrichments.sessionId],
+    references: [searchSessions.id],
+  }),
+  values: many(searchResultEnrichmentValues),
+}));
+
 export const searchResultRelations = relations(searchResults, ({ many, one }) => ({
+  session: one(searchSessions, {
+    fields: [searchResults.sessionId],
+    references: [searchSessions.id],
+  }),
+  sources: many(searchResultSources),
+  evaluations: many(searchResultEvaluations),
+  enrichmentValues: many(searchResultEnrichmentValues),
+}));
+
+export const searchResultSourceRelations = relations(searchResultSources, ({ one }) => ({
+  result: one(searchResults, {
+    fields: [searchResultSources.resultId],
+    references: [searchResults.id],
+  }),
   query: one(searchQueries, {
-    fields: [searchResults.queryId],
+    fields: [searchResultSources.queryId],
     references: [searchQueries.id],
   }),
-  evaluations: many(searchResultEvaluations),
 }));
 
 export const searchResultEvaluationRelations = relations(searchResultEvaluations, ({ one }) => ({
@@ -217,3 +335,17 @@ export const searchResultEvaluationRelations = relations(searchResultEvaluations
     references: [searchCriteria.id],
   }),
 }));
+
+export const searchResultEnrichmentValueRelations = relations(
+  searchResultEnrichmentValues,
+  ({ one }) => ({
+    result: one(searchResults, {
+      fields: [searchResultEnrichmentValues.resultId],
+      references: [searchResults.id],
+    }),
+    enrichment: one(searchEnrichments, {
+      fields: [searchResultEnrichmentValues.enrichmentId],
+      references: [searchEnrichments.id],
+    }),
+  }),
+);

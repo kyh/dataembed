@@ -1,375 +1,235 @@
-import {
-  searchCriteria,
-  searchQueries,
-  searchResultEvaluations,
-  searchResults,
-  searchSessions,
-} from "@repo/db/drizzle-schema";
 import { TRPCError } from "@trpc/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+
+import { searchCriteria, searchEnrichments, searchSessions } from "@repo/db/drizzle-schema";
 
 import type { TRPCContext } from "../trpc";
-import type { Db } from "@repo/db/drizzle-client";
-import type { SearchQueryStatus } from "@repo/db/drizzle-schema";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../trpc";
+import { resolveEveOrigin, startEveRun } from "./eve-run";
+import { assertSessionAccess } from "./search-access";
+import { getCaps, hashClientIp, isAnonymousCreateAllowed } from "./search-limits";
 import {
+  addCriterionInput,
+  addEnrichmentInput,
   createSearchSessionInput,
+  deleteSessionInput,
   getSearchSessionInput,
   listSearchSessionsInput,
-  recordQueryResultsInput,
-  updateSearchSessionStatusInput,
-  upsertResultEvaluationInput,
+  startRunInput,
 } from "./search-schema";
-import { generateCriteriaFromPrompt, generateSubqueries, normalizeUrl } from "./search-utils";
+import { criterionColor } from "./search-utils";
 
-const DEFAULT_SESSION_STATUS = "pending" satisfies (typeof searchSessions.$inferSelect)["status"];
+const RUN_LEASE_MS = 60_000;
 
 const getSessionUserId = (session: TRPCContext["session"]) => session?.user?.id ?? null;
 
-const assertQueryBelongsToSession = async (db: Db, queryId: string, sessionId: string) => {
-  const queryRecord = await db.query.searchQueries.findFirst({
-    where: and(eq(searchQueries.id, queryId), eq(searchQueries.sessionId, sessionId)),
-  });
-
-  if (!queryRecord) {
-    throw new TRPCError({
-      code: "NOT_FOUND",
-      message: "Search query not found for the given session",
-    });
-  }
-
-  return queryRecord;
-};
-
-const assertCriterionBelongsToSession = async (db: Db, criterionId: string, sessionId: string) => {
-  const criterionRecord = await db.query.searchCriteria.findFirst({
-    where: and(eq(searchCriteria.id, criterionId), eq(searchCriteria.sessionId, sessionId)),
-  });
-
-  if (!criterionRecord) {
-    throw new TRPCError({
-      code: "NOT_FOUND",
-      message: "Search criterion not found for the given session",
-    });
-  }
-
-  return criterionRecord;
-};
-
-const mapSubqueryInput = (subqueries: unknown[]) =>
-  subqueries.map((item, index) => {
-    if (typeof item === "string") {
-      return {
-        query: item,
-        order: index,
-        metadata: {},
-        reasoning: undefined,
-      };
-    }
-
-    const { query, order, metadata, reasoning } = item as {
-      query: string;
-      order?: number;
-      metadata?: Record<string, unknown>;
-      reasoning?: string;
-    };
-
-    return {
-      query,
-      order: order ?? index,
-      metadata: metadata ?? {},
-      reasoning,
-    };
-  });
+const getClientIp = (headers: Headers): string =>
+  headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? headers.get("x-real-ip") ?? "unknown";
 
 export const searchRouter = createTRPCRouter({
   createSession: publicProcedure
     .input(createSearchSessionInput)
     .mutation(async ({ ctx, input }) => {
-      const now = new Date();
-      const normalizedQuery = input.normalizedQuery ?? input.originalQuery.trim();
-      const sessionUserId = getSessionUserId(ctx.session);
-      const subqueries = input.subqueries
-        ? mapSubqueryInput(input.subqueries)
-        : generateSubqueries(normalizedQuery).map((item, index) => ({
-            query: item.query,
-            reasoning: item.reasoning,
-            order: index,
-            metadata: {},
-          }));
+      const userId = getSessionUserId(ctx.session);
+      const metadata: Record<string, unknown> = {};
 
-      // Generate criteria from prompt if not provided and category is set
-      const generatedCriteria =
-        !input.criteria && input.category
-          ? generateCriteriaFromPrompt(normalizedQuery, input.category)
-          : null;
-
-      const criteria =
-        input.criteria?.map((criterion, index) => ({
-          label: criterion.label,
-          description: criterion.description,
-          orderIndex: criterion.order ?? index,
-          metadata: criterion.metadata,
-        })) ??
-        generatedCriteria?.map((criterion, index) => ({
-          label: criterion.label,
-          description: criterion.description,
-          orderIndex: index,
-          metadata: { color: criterion.color },
-        }));
-
-      const inserted = await ctx.db.transaction(async (tx) => {
-        const [session] = await tx
-          .insert(searchSessions)
-          .values({
-            userId: sessionUserId,
-            originalQuery: input.originalQuery,
-            normalizedQuery,
-            notes: input.notes,
-            status: input.status ?? DEFAULT_SESSION_STATUS,
-            metadata: input.metadata,
-            createdAt: now,
-            updatedAt: now,
-          })
-          .returning();
-
-        if (!session) {
+      if (!userId) {
+        const ipHash = hashClientIp(getClientIp(ctx.headers));
+        const allowed = await isAnonymousCreateAllowed(ctx.db, ipHash);
+        if (!allowed) {
           throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message: "Failed to create search session",
+            code: "TOO_MANY_REQUESTS",
+            message: "Anonymous session limit reached — sign in to create more websets",
           });
         }
+        metadata.ipHash = ipHash;
+      }
 
-        const queryRecords = subqueries.length
-          ? await tx
-              .insert(searchQueries)
-              .values(
-                subqueries.map((subquery) => ({
-                  sessionId: session.id,
-                  query: subquery.query,
-                  reasoning: subquery.reasoning,
-                  orderIndex: subquery.order,
-                  metadata: subquery.metadata,
-                  createdAt: now,
-                  updatedAt: now,
-                })),
-              )
-              .returning()
-          : [];
-
-        const criteriaRecords = criteria?.length
-          ? await tx
-              .insert(searchCriteria)
-              .values(
-                criteria.map((criterion) => ({
-                  sessionId: session.id,
-                  label: criterion.label,
-                  description: criterion.description,
-                  orderIndex: criterion.orderIndex,
-                  metadata: criterion.metadata,
-                  createdAt: now,
-                  updatedAt: now,
-                })),
-              )
-              .returning()
-          : [];
-
-        return {
-          session,
-          queries: queryRecords,
-          criteria: criteriaRecords,
-        };
-      });
-
-      return inserted;
-    }),
-  recordResults: publicProcedure.input(recordQueryResultsInput).mutation(async ({ ctx, input }) => {
-    const queryRecord = await assertQueryBelongsToSession(ctx.db, input.queryId, input.sessionId);
-
-    if (input.results.length === 0 && !input.status) {
-      return { results: [] };
-    }
-
-    const now = new Date();
-
-    let insertedResults: (typeof searchResults.$inferSelect)[] = [];
-
-    if (input.results.length > 0) {
-      insertedResults = await ctx.db
-        .insert(searchResults)
-        .values(
-          input.results.map((result, index) => ({
-            queryId: queryRecord.id,
-            url: result.url,
-            normalizedUrl: normalizeUrl(result.url),
-            title: result.title,
-            snippet: result.snippet,
-            rank: result.rank ?? index + 1,
-            matchVerdict: result.matchVerdict ?? "unknown",
-            metadata: result.metadata,
-            rawData: result.rawData,
-            createdAt: now,
-            updatedAt: now,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [searchResults.queryId, searchResults.url],
-          set: {
-            normalizedUrl: sql`excluded.normalized_url`,
-            title: sql`excluded.title`,
-            snippet: sql`excluded.snippet`,
-            rank: sql`excluded.rank`,
-            matchVerdict: sql`excluded.match_verdict`,
-            metadata: sql`excluded.metadata`,
-            rawData: sql`excluded.raw_data`,
-            updatedAt: now,
-          },
+      const [session] = await ctx.db
+        .insert(searchSessions)
+        .values({
+          userId,
+          originalQuery: input.originalQuery,
+          normalizedQuery: input.originalQuery.trim(),
+          category: input.category,
+          notes: input.notes,
+          metadata,
         })
         .returning();
-    }
 
-    const updatePayload: Partial<typeof searchQueries.$inferInsert> = {
-      updatedAt: now,
-    };
-
-    if (input.status) {
-      updatePayload.status = input.status;
-    } else if (queryRecord.status === "pending") {
-      updatePayload.status = "processing" as SearchQueryStatus;
-    }
-
-    if (input.results.length > 0) {
-      updatePayload.executedAt = now;
-    }
-
-    await ctx.db
-      .update(searchQueries)
-      .set(updatePayload)
-      .where(eq(searchQueries.id, queryRecord.id));
-
-    return {
-      results: insertedResults,
-    };
-  }),
-  upsertEvaluation: publicProcedure
-    .input(upsertResultEvaluationInput)
-    .mutation(async ({ ctx, input }) => {
-      const resultRecord = await ctx.db.query.searchResults.findFirst({
-        where: eq(searchResults.id, input.resultId),
-        with: {
-          query: true,
-        },
-      });
-
-      if (!resultRecord) {
+      if (!session) {
         throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Search result not found",
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Failed to create search session",
         });
       }
 
-      await assertCriterionBelongsToSession(
-        ctx.db,
-        input.criterionId,
-        resultRecord.query.sessionId,
-      );
-
-      const now = new Date();
-
-      const [evaluation] = await ctx.db
-        .insert(searchResultEvaluations)
-        .values({
-          resultId: input.resultId,
-          criterionId: input.criterionId,
-          status: input.status,
-          evidence: input.evidence,
-          metadata: input.metadata,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .onConflictDoUpdate({
-          target: [searchResultEvaluations.resultId, searchResultEvaluations.criterionId],
-          set: {
-            status: sql`excluded.status`,
-            evidence: sql`excluded.evidence`,
-            metadata: sql`excluded.metadata`,
-            updatedAt: now,
-          },
-        })
-        .returning();
-
-      return { evaluation };
+      return { session };
     }),
+
+  startRun: publicProcedure.input(startRunInput).mutation(async ({ ctx, input }) => {
+    const session = await assertSessionAccess(
+      ctx.db,
+      input.sessionId,
+      getSessionUserId(ctx.session),
+    );
+
+    const now = Date.now();
+    if (
+      session.status === "processing" &&
+      session.lastRunAt &&
+      now - session.lastRunAt.getTime() < RUN_LEASE_MS
+    ) {
+      throw new TRPCError({ code: "CONFLICT", message: "A run is already in progress" });
+    }
+
+    const eveSessionId = await startEveRun(resolveEveOrigin(ctx.headers), session.id);
+
+    const [updated] = await ctx.db
+      .update(searchSessions)
+      .set({
+        eveSessionId,
+        status: "processing",
+        lastRunAt: new Date(),
+      })
+      .where(eq(searchSessions.id, session.id))
+      .returning();
+
+    return { session: updated ?? session };
+  }),
+
   getSession: publicProcedure.input(getSearchSessionInput).query(async ({ ctx, input }) => {
+    await assertSessionAccess(ctx.db, input.sessionId, getSessionUserId(ctx.session));
+
     const session = await ctx.db.query.searchSessions.findFirst({
       where: eq(searchSessions.id, input.sessionId),
       with: {
         criteria: {
-          orderBy: (criteria, { asc: orderAsc }) => [orderAsc(criteria.orderIndex)],
+          orderBy: (criteria, { asc }) => [asc(criteria.orderIndex), asc(criteria.createdAt)],
+        },
+        enrichments: {
+          orderBy: (enrichments, { asc }) => [
+            asc(enrichments.orderIndex),
+            asc(enrichments.createdAt),
+          ],
         },
         queries: {
-          orderBy: (queries, { asc: orderAsc }) => [orderAsc(queries.orderIndex)],
+          orderBy: (queries, { asc }) => [asc(queries.orderIndex)],
+        },
+        results: {
+          orderBy: (results, { asc }) => [asc(results.createdAt)],
           with: {
-            results: {
-              orderBy: (results, { asc: orderAsc }) => [orderAsc(results.rank)],
-              with: {
-                evaluations: {
-                  with: {
-                    criterion: true,
-                  },
-                },
-              },
-            },
+            evaluations: true,
+            enrichmentValues: true,
+            sources: true,
           },
         },
       },
     });
 
     if (!session) {
-      throw new TRPCError({
-        code: "NOT_FOUND",
-        message: "Search session not found",
-      });
+      throw new TRPCError({ code: "NOT_FOUND", message: "Search session not found" });
     }
 
     return { session };
   }),
+
+  addCriterion: publicProcedure.input(addCriterionInput).mutation(async ({ ctx, input }) => {
+    const userId = getSessionUserId(ctx.session);
+    await assertSessionAccess(ctx.db, input.sessionId, userId);
+
+    const existing = await ctx.db.query.searchCriteria.findMany({
+      where: eq(searchCriteria.sessionId, input.sessionId),
+    });
+
+    const caps = getCaps(userId !== null);
+    if (existing.length >= caps.maxCriteria) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Sessions are limited to ${caps.maxCriteria} criteria`,
+      });
+    }
+
+    if (existing.some((criterion) => criterion.label === input.label)) {
+      throw new TRPCError({ code: "CONFLICT", message: "A criterion with this label exists" });
+    }
+
+    const [criterion] = await ctx.db
+      .insert(searchCriteria)
+      .values({
+        sessionId: input.sessionId,
+        label: input.label,
+        description: input.description,
+        orderIndex: existing.length,
+        metadata: { color: criterionColor(existing.length) },
+      })
+      .returning();
+
+    return { criterion };
+  }),
+
+  addEnrichment: publicProcedure.input(addEnrichmentInput).mutation(async ({ ctx, input }) => {
+    const userId = getSessionUserId(ctx.session);
+    await assertSessionAccess(ctx.db, input.sessionId, userId);
+
+    const existing = await ctx.db.query.searchEnrichments.findMany({
+      where: eq(searchEnrichments.sessionId, input.sessionId),
+    });
+
+    const caps = getCaps(userId !== null);
+    if (existing.length >= caps.maxEnrichments) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Sessions are limited to ${caps.maxEnrichments} enrichments`,
+      });
+    }
+
+    if (existing.some((enrichment) => enrichment.label === input.label)) {
+      throw new TRPCError({ code: "CONFLICT", message: "An enrichment with this label exists" });
+    }
+
+    const [enrichment] = await ctx.db
+      .insert(searchEnrichments)
+      .values({
+        sessionId: input.sessionId,
+        label: input.label,
+        description: input.description,
+        format: input.format,
+        orderIndex: existing.length,
+        metadata: { color: criterionColor(existing.length) },
+      })
+      .returning();
+
+    return { enrichment };
+  }),
+
+  deleteSession: publicProcedure.input(deleteSessionInput).mutation(async ({ ctx, input }) => {
+    await assertSessionAccess(ctx.db, input.sessionId, getSessionUserId(ctx.session));
+
+    await ctx.db.delete(searchSessions).where(eq(searchSessions.id, input.sessionId));
+
+    return { deleted: true };
+  }),
+
   listSessions: protectedProcedure.input(listSearchSessionsInput).query(async ({ ctx, input }) => {
     const userId = ctx.session.user.id;
 
     const sessions = await ctx.db.query.searchSessions.findMany({
-      where: (sessions, { eq: eqFn, and: andFn }) => {
-        const filters = [eqFn(sessions.userId, userId)];
-        if (input.status) {
-          filters.push(eqFn(sessions.status, input.status));
-        }
-        return andFn(...filters);
-      },
+      where: input.status
+        ? and(eq(searchSessions.userId, userId), eq(searchSessions.status, input.status))
+        : eq(searchSessions.userId, userId),
       orderBy: (sessions, { desc }) => [desc(sessions.createdAt)],
       limit: input.limit,
+      with: {
+        results: { columns: { id: true } },
+      },
     });
 
-    return { sessions };
+    return {
+      sessions: sessions.map(({ results, ...session }) => ({
+        ...session,
+        resultCount: results.length,
+      })),
+    };
   }),
-  updateSessionStatus: publicProcedure
-    .input(updateSearchSessionStatusInput)
-    .mutation(async ({ ctx, input }) => {
-      const [updated] = await ctx.db
-        .update(searchSessions)
-        .set({
-          status: input.status,
-          updatedAt: new Date(),
-        })
-        .where(eq(searchSessions.id, input.sessionId))
-        .returning();
-
-      if (!updated) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Search session not found",
-        });
-      }
-
-      return { session: updated };
-    }),
 });
