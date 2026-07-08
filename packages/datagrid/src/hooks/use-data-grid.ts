@@ -89,17 +89,9 @@ interface UseDataGridProps<TData> extends Omit<
     updates: Partial<{
       label: string;
       variant: import("../lib/data-grid-types").CellOpts["variant"];
-      prompt: string;
     }>,
   ) => void;
   onColumnDelete?: (columnId: string) => void;
-  onEnrichColumn?: (columnId: string, prompt: string) => void;
-  onColumnAdd?: (config: {
-    label: string;
-    variant: import("../lib/data-grid-types").CellOpts["variant"];
-    prompt: string;
-    insertAfterColumnId?: string;
-  }) => void;
   rowHeight?: RowHeightValue;
   onRowHeightChange?: (rowHeight: RowHeightValue) => void;
   overscan?: number;
@@ -1998,8 +1990,6 @@ function useDataGrid<TData>({
       onPasteDialogOpenChange,
       onColumnUpdate: propsRef.current.onColumnUpdate,
       onColumnDelete: propsRef.current.onColumnDelete,
-      onEnrichColumn: propsRef.current.onEnrichColumn,
-      onColumnAdd: propsRef.current.onColumnAdd,
     };
   }, [
     propsRef,

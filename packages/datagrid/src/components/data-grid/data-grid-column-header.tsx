@@ -52,7 +52,6 @@ export function DataGridColumnHeader<TData, TValue>({
       ? column.columnDef.header
       : column.id;
 
-  const currentPrompt = column.columnDef.meta?.prompt ?? "";
   const currentOptions: CellSelectOption[] =
     (column.columnDef.meta?.cell as { options?: CellSelectOption[] } | undefined)?.options ?? [];
 
@@ -112,7 +111,6 @@ export function DataGridColumnHeader<TData, TValue>({
       // The onColumnUpdate handler will handle the update appropriately
       table.options.meta?.onColumnUpdate?.(column.id, {
         label: values.label,
-        prompt: values.prompt,
         options: isSelectType ? values.options : undefined,
       });
       setPopoverOpen(false);
@@ -165,7 +163,6 @@ export function DataGridColumnHeader<TData, TValue>({
                   label,
                   variant: currentType,
                   options: currentOptions,
-                  prompt: currentPrompt,
                 }}
                 onSubmit={handleSave}
                 submitLabel="Save"

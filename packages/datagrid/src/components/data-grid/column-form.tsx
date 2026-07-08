@@ -7,7 +7,6 @@ import { useForm, useFieldArray } from "react-hook-form";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
-import { Textarea } from "../ui/textarea";
 import { getColumnVariant } from "../../lib/data-grid";
 import type { CellOpts, CellSelectOption } from "../../lib/data-grid-types";
 
@@ -29,7 +28,6 @@ export interface ColumnFormValues {
   label: string;
   variant: CellOpts["variant"];
   options: CellSelectOption[];
-  prompt: string;
 }
 
 export interface ColumnFormRef {
@@ -54,7 +52,6 @@ export const ColumnForm = React.forwardRef<ColumnFormRef, ColumnFormProps>(funct
       label: defaultValues?.label ?? "",
       variant: defaultValues?.variant ?? "short-text",
       options: defaultValues?.options ?? [],
-      prompt: defaultValues?.prompt ?? "",
     },
   });
 
@@ -119,7 +116,6 @@ export const ColumnForm = React.forwardRef<ColumnFormRef, ColumnFormProps>(funct
       ...values,
       options: finalOptions,
       label: values.label.trim(),
-      prompt: values.prompt.trim(),
     });
   });
 
@@ -273,18 +269,6 @@ export const ColumnForm = React.forwardRef<ColumnFormRef, ColumnFormProps>(funct
           </div>
         </div>
       )}
-
-      <div className="space-y-1">
-        <label htmlFor="column-prompt" className="text-xs text-muted-foreground">
-          Prompt
-        </label>
-        <Textarea
-          id="column-prompt"
-          {...form.register("prompt")}
-          placeholder="Instructions for AI enrichment"
-          className="min-h-16 resize-none text-sm"
-        />
-      </div>
 
       {submitLabel && (
         <Button type="submit" size="sm" className="w-full" disabled={!form.watch("label").trim()}>
