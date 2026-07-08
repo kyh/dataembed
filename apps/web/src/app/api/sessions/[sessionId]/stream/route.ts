@@ -1,0 +1,61 @@
+import { eq } from "drizzle-orm";
+
+import { auth } from "@repo/api/auth/auth";
+import { resolveEveOrigin } from "@repo/api/search/eve-run";
+import { assertRowAccess } from "@repo/api/search/search-access";
+import { db } from "@repo/db/drizzle-client";
+import { searchSessions } from "@repo/db/drizzle-schema";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+/**
+ * Authenticated proxy for the eve session event stream (NDJSON). The eve
+ * channel only trusts server principals (OIDC / shared secret), so the
+ * browser connects here instead; access is gated by the same rule as the
+ * tRPC procedures. The client treats each event as a doorbell to refetch
+ * getSession — the stream carries no webset data itself.
+ */
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ sessionId: string }> },
+) {
+  const { sessionId } = await params;
+
+  let eveSessionId: string | null;
+  try {
+    const authSession = await auth.api.getSession({ headers: request.headers });
+    const session = assertRowAccess(
+      await db.query.searchSessions.findFirst({ where: eq(searchSessions.id, sessionId) }),
+      authSession?.user?.id ?? null,
+    );
+    eveSessionId = session.eveSessionId;
+  } catch {
+    return new Response(null, { status: 404 });
+  }
+
+  if (!eveSessionId) {
+    return new Response(null, { status: 404 });
+  }
+
+  const secret = process.env.EVE_CHANNEL_SECRET;
+  const upstream = await fetch(
+    `${resolveEveOrigin(request.headers)}/eve/v1/session/${eveSessionId}/stream`,
+    {
+      headers: secret ? { authorization: `Bearer ${secret}` } : {},
+      // Client disconnect propagates upstream so eve stops streaming.
+      signal: request.signal,
+    },
+  );
+
+  if (!upstream.ok || !upstream.body) {
+    return new Response(null, { status: 502 });
+  }
+
+  return new Response(upstream.body, {
+    headers: {
+      "content-type": "application/x-ndjson; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+    },
+  });
+}
