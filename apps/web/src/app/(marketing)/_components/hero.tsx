@@ -40,7 +40,7 @@ export const Hero = () => {
         category,
       });
 
-      router.push(`/preview/${createdSession.session.id}`);
+      router.push(`/results/${createdSession.session.id}`);
     } catch (cause) {
       console.error(cause);
       setError("We couldn't process that query. Please try again.");
@@ -68,16 +68,12 @@ export const Hero = () => {
           <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
             <Button
               variant="alternative"
-              render={<Link href="#_" />}
+              render={<Link href="/auth/register" />}
               nativeButton={false}
             >
               Get started
             </Button>
-            <Button
-              variant="muted"
-              render={<Link href="/docs" />}
-              nativeButton={false}
-            >
+            <Button variant="muted" render={<Link href="/docs" />} nativeButton={false}>
               Read the docs
             </Button>
           </div>
@@ -109,12 +105,7 @@ export const Hero = () => {
                 <p className="text-base-400 text-xs">
                   We will generate structured results based on your criteria.
                 </p>
-                <Button
-                  variant="muted"
-                  className="min-w-32"
-                  type="submit"
-                  disabled={isSubmitting}
-                >
+                <Button variant="muted" className="min-w-32" type="submit" disabled={isSubmitting}>
                   {isSubmitting ? "Creating..." : "Generate webset"}
                 </Button>
               </div>
