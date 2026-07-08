@@ -1,4 +1,5 @@
 import { createMDX } from "fumadocs-mdx/next";
+import { withEve } from "eve/next";
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
 
@@ -11,7 +12,7 @@ const getRemotePatterns = () => {
   ];
 };
 
-const transpilePackages = ["@repo/api", "@repo/db", "@repo/ui"];
+const transpilePackages = ["@repo/api", "@repo/db", "@repo/ui", "@repo/datagrid"];
 
 const withMDX = createMDX();
 
@@ -27,4 +28,4 @@ const config = {
   typescript: { ignoreBuildErrors: true },
 };
 
-export default withMDX(config);
+export default withEve(withMDX(config));
