@@ -5,9 +5,8 @@ import { z } from "zod";
 import { db } from "@repo/db/drizzle-client";
 import { searchQueries, searchResults, searchResultSources } from "@repo/db/drizzle-schema";
 import { mapWithConcurrency } from "@repo/api/search/pipeline/concurrency";
-import { getSearchProvider } from "@repo/api/search/providers/index";
+import { searchAllProviders } from "@repo/api/search/providers/index";
 import { getCaps } from "@repo/api/search/search-limits";
-import { normalizeUrl } from "@repo/api/search/search-utils";
 
 import { requireBoundWebset, touchWebset } from "../lib/webset";
 
@@ -15,14 +14,13 @@ const QUERY_CONCURRENCY = 2;
 
 export default defineTool({
   description:
-    "Execute all pending search queries against the web search provider and store deduplicated candidate results. Call once after the plan exists.",
+    "Execute all pending search queries against every configured web search provider (semantic, agent-ranked, keyword+scrape, search-grounded), merge the ranked lists, and store deduplicated candidate results. Call once after the plan exists.",
   inputSchema: z.object({
     websetId: z.string().uuid(),
   }),
   async execute({ websetId }, ctx) {
     const webset = await requireBoundWebset(db, websetId, ctx.session.id);
     const caps = getCaps(webset.userId !== null);
-    const provider = getSearchProvider();
 
     const queries = await db.query.searchQueries.findMany({
       where: and(
@@ -58,38 +56,34 @@ export default defineTool({
           return { query: query.query, status: "skipped_capacity", candidates: 0 };
         }
 
-        const candidates = await provider.search(query.query, {
+        // Fan the query out across every configured provider; candidates
+        // come back deduplicated and RRF-ranked (cross-provider agreement
+        // outranks any single provider's top hit).
+        const { candidates, failures } = await searchAllProviders(query.query, {
           limit: Math.min(10, caps.maxResults),
           signal: ctx.abortSignal,
         });
 
-        // Dedupe within the batch (a multi-row upsert cannot touch the same
-        // row twice) and respect remaining capacity with one count query.
-        const seen = new Set<string>();
-        const deduped = candidates
-          .map((candidate, rank) => ({
-            candidate,
-            rank,
-            normalizedUrl: normalizeUrl(candidate.url),
-          }))
-          .filter(({ normalizedUrl }) => {
-            if (seen.has(normalizedUrl)) return false;
-            seen.add(normalizedUrl);
-            return true;
-          });
+        if (candidates.length === 0 && failures.length > 0) {
+          throw new Error(
+            `All providers failed: ${failures
+              .map(({ provider, error }) => `${provider}: ${error}`)
+              .join("; ")}`,
+          );
+        }
 
         const slots = caps.maxResults - (await countResults());
-        const kept = deduped.slice(0, Math.max(0, slots));
+        const kept = candidates.slice(0, Math.max(0, slots));
 
         let stored = 0;
         if (kept.length > 0) {
           const inserted = await db
             .insert(searchResults)
             .values(
-              kept.map(({ candidate, rank, normalizedUrl }) => ({
+              kept.map((candidate, rank) => ({
                 sessionId: websetId,
                 url: candidate.url,
-                normalizedUrl,
+                normalizedUrl: candidate.normalizedUrl,
                 title: candidate.title,
                 rank,
                 pageContent: candidate.content,
@@ -110,11 +104,14 @@ export default defineTool({
             await db
               .insert(searchResultSources)
               .values(
-                inserted.map((result, index) => ({
-                  resultId: result.id,
-                  queryId: query.id,
-                  rank: kept[index]?.rank,
-                })),
+                inserted.flatMap((result, index) =>
+                  (kept[index]?.sources ?? []).map((source) => ({
+                    resultId: result.id,
+                    queryId: query.id,
+                    provider: source.provider,
+                    rank: source.rank,
+                  })),
+                ),
               )
               .onConflictDoNothing();
           }
@@ -127,7 +124,16 @@ export default defineTool({
           .where(eq(searchQueries.id, query.id));
         await touchWebset(db, websetId);
 
-        return { query: query.query, status: "completed", candidates: stored };
+        return {
+          query: query.query,
+          status: "completed",
+          candidates: stored,
+          ...(failures.length > 0
+            ? {
+                providerFailures: failures.map(({ provider, error }) => `${provider}: ${error}`),
+              }
+            : {}),
+        };
       } catch (error) {
         await db
           .update(searchQueries)

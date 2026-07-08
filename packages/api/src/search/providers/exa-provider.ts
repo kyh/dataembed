@@ -17,6 +17,7 @@ const exaResponseSchema = z.object({
  * Returns page text inline so verification can skip the page fetch.
  */
 export const createExaProvider = (apiKey: string): SearchProvider => ({
+  id: "exa",
   async search(query: string, options: SearchOptions): Promise<SearchCandidate[]> {
     const response = await fetch("https://api.exa.ai/search", {
       method: "POST",

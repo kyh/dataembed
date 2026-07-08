@@ -1,14 +1,110 @@
-import type { SearchProvider } from "./types";
+import type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
+import { normalizeUrl } from "../search-utils";
 import { createExaProvider } from "./exa-provider";
+import { createFirecrawlProvider } from "./firecrawl-provider";
 import { gatewayProvider } from "./gateway-provider";
+import { createParallelProvider } from "./parallel-provider";
 
 export type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
 
 /**
- * Exa when EXA_API_KEY is set (better entity recall, inline page text),
- * otherwise search-grounded models via the AI Gateway (zero extra keys).
+ * Every provider with a configured key participates — different modalities
+ * (semantic, agent-ranked, keyword+scrape, search-grounded LLM) surface
+ * disjoint slices of the web. Gateway is always included: it needs only
+ * AI_GATEWAY_API_KEY, which verification already requires.
  */
-export const getSearchProvider = (): SearchProvider => {
+export const getSearchProviders = (): SearchProvider[] => {
+  const providers: SearchProvider[] = [];
+
   const exaApiKey = process.env.EXA_API_KEY;
-  return exaApiKey ? createExaProvider(exaApiKey) : gatewayProvider;
+  if (exaApiKey) providers.push(createExaProvider(exaApiKey));
+
+  const parallelApiKey = process.env.PARALLEL_API_KEY;
+  if (parallelApiKey) providers.push(createParallelProvider(parallelApiKey));
+
+  const firecrawlApiKey = process.env.FIRECRAWL_API_KEY;
+  if (firecrawlApiKey) providers.push(createFirecrawlProvider(firecrawlApiKey));
+
+  providers.push(gatewayProvider);
+
+  return providers;
+};
+
+export type FusedCandidate = {
+  url: string;
+  normalizedUrl: string;
+  title?: string;
+  /** Longest page text any provider returned inline. */
+  content?: string;
+  /** Which providers surfaced this URL, with their per-provider rank. */
+  sources: { provider: string; rank: number }[];
+  score: number;
+};
+
+export type FanOutOutcome = {
+  candidates: FusedCandidate[];
+  failures: { provider: string; error: string }[];
+};
+
+/** Standard RRF constant — dampens the gap between top ranks. */
+const RRF_K = 60;
+
+/**
+ * Run one query against every configured provider concurrently and merge
+ * the ranked lists with reciprocal rank fusion: score(url) = Σ 1/(k+rank).
+ * A URL surfaced by several modalities outranks a single provider's top
+ * hit, which is exactly the agreement signal we want when slots are capped.
+ */
+export const searchAllProviders = async (
+  query: string,
+  options: SearchOptions,
+): Promise<FanOutOutcome> => {
+  const providers = getSearchProviders();
+
+  const settled = await Promise.allSettled(
+    providers.map((provider) => provider.search(query, options)),
+  );
+
+  const failures: FanOutOutcome["failures"] = [];
+  const merged = new Map<string, FusedCandidate>();
+
+  settled.forEach((outcome, providerIndex) => {
+    const provider = providers[providerIndex];
+    if (!provider) return;
+
+    if (outcome.status === "rejected") {
+      const error =
+        outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
+      failures.push({ provider: provider.id, error });
+      return;
+    }
+
+    outcome.value.forEach((candidate: SearchCandidate, rank) => {
+      const normalizedUrl = normalizeUrl(candidate.url);
+      const existing = merged.get(normalizedUrl);
+
+      if (existing) {
+        existing.score += 1 / (RRF_K + rank);
+        existing.sources.push({ provider: provider.id, rank });
+        existing.title ??= candidate.title;
+        if ((candidate.content?.length ?? 0) > (existing.content?.length ?? 0)) {
+          existing.content = candidate.content;
+        }
+        return;
+      }
+
+      merged.set(normalizedUrl, {
+        url: candidate.url,
+        normalizedUrl,
+        title: candidate.title,
+        content: candidate.content,
+        sources: [{ provider: provider.id, rank }],
+        score: 1 / (RRF_K + rank),
+      });
+    });
+  });
+
+  const candidates = [...merged.values()].sort((a, b) => b.score - a.score);
+
+  return { candidates, failures };
 };

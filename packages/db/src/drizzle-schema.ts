@@ -212,11 +212,18 @@ export const searchResultSources = pgTable(
     queryId: uuid("query_id")
       .notNull()
       .references(() => searchQueries.id, { onDelete: "cascade" }),
+    /** Search provider that surfaced this result (exa, parallel, firecrawl, gateway). */
+    provider: text("provider"),
+    /** Rank within that provider's result list for the query. */
     rank: integer("rank"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => ({
-    uniqueSource: uniqueIndex("search_result_sources_unique_idx").on(table.resultId, table.queryId),
+    uniqueSource: uniqueIndex("search_result_sources_unique_idx").on(
+      table.resultId,
+      table.queryId,
+      table.provider,
+    ),
   }),
 );
 

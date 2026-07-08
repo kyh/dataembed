@@ -11,5 +11,7 @@ export type SearchOptions = {
 };
 
 export interface SearchProvider {
+  /** Stable identifier stored on searchResultSources for attribution. */
+  readonly id: string;
   search(query: string, options: SearchOptions): Promise<SearchCandidate[]>;
 }
