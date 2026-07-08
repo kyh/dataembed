@@ -2,10 +2,10 @@
 
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import * as React from "react";
-import { Button } from "../ui/button";
-import { Input } from "../ui/input";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
 import { useAsRef } from "../../hooks/use-as-ref";
-import { useDebouncedCallback } from "../ui/utils";
+import { useDebouncedCallback } from "../../hooks/use-debounced-callback";
 import type { SearchState } from "../../lib/data-grid-types";
 
 interface DataGridSearchProps extends SearchState {}

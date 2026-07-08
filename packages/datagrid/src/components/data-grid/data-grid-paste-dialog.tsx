@@ -2,7 +2,7 @@
 
 import type { TableMeta } from "@tanstack/react-table";
 import * as React from "react";
-import { Button } from "../ui/button";
+import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
   DialogContent,

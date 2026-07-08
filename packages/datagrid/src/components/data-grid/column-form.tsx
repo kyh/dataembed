@@ -4,8 +4,8 @@ import { PlusIcon, XIcon } from "lucide-react";
 import * as React from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 
-import { Button } from "../ui/button";
-import { Input } from "../ui/input";
+import { Button } from "@repo/ui/components/button";
+import { Input } from "@repo/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { getColumnVariant } from "../../lib/data-grid";
 import type { CellOpts, CellSelectOption } from "../../lib/data-grid-types";

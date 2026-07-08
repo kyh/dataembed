@@ -5,7 +5,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { DataGridCellWrapper } from "./data-grid-cell-wrapper";
 import { Badge } from "../ui/badge";
-import { Button } from "../ui/button";
+import { Button } from "@repo/ui/components/button";
 import { Calendar } from "../ui/calendar";
 import { Checkbox } from "../ui/checkbox";
 import {
