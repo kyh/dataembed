@@ -24,6 +24,9 @@
     "turbo": "^2.9.14",
     "typescript": "catalog:"
   },
+  "engines": {
+    "node": ">=24"
+  },
   "packageManager": "pnpm@10.33.0",
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -31,8 +34,5 @@
       "esbuild",
       "sharp"
     ]
-  },
-  "engines": {
-    "node": ">=24"
   }
 }
