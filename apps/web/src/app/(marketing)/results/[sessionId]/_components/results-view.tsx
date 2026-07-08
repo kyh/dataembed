@@ -9,13 +9,29 @@ import { useWebset } from "./use-webset";
 import { WebsetTable } from "./webset-table";
 import { SESSION_STATUS_LABELS } from "./webset-types";
 
+/** Friendly labels for the agent's tools shown in the live activity line. */
+const TOOL_LABELS: Record<string, string> = {
+  get_webset: "Reading the webset",
+  save_plan: "Saving the research plan",
+  run_searches: "Searching the web",
+  verify_results: "Verifying results & extracting data",
+};
+
 type ResultsViewProps = {
   sessionId: string;
 };
 
 export const ResultsView = ({ sessionId }: ResultsViewProps) => {
-  const { sessionQuery, session, isRunning, canResume, resume, isStartingRun, startRunError } =
-    useWebset(sessionId);
+  const {
+    sessionQuery,
+    session,
+    activity,
+    isRunning,
+    canResume,
+    resume,
+    isStartingRun,
+    startRunError,
+  } = useWebset(sessionId);
 
   if (sessionQuery.isPending) {
     return (
@@ -82,6 +98,18 @@ export const ResultsView = ({ sessionId }: ResultsViewProps) => {
       </div>
 
       {startRunError ? <p className="text-destructive text-sm">{startRunError.message}</p> : null}
+
+      {isRunning && activity.tools.length > 0 ? (
+        <p className="text-muted-foreground animate-pulse text-sm font-medium">
+          {activity.tools.map((tool) => TOOL_LABELS[tool] ?? tool).join(" · ")}…
+        </p>
+      ) : null}
+
+      {activity.message ? (
+        <p className="text-muted-foreground line-clamp-3 max-w-3xl text-sm whitespace-pre-line">
+          {activity.message}
+        </p>
+      ) : null}
 
       {planReady ? (
         <div className="text-muted-foreground flex flex-wrap gap-2 text-xs">

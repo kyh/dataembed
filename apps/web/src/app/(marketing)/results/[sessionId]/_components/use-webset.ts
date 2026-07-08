@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 
 import { useTRPC } from "@/trpc/react";
 
@@ -12,22 +13,75 @@ import { useTRPC } from "@/trpc/react";
  */
 const FALLBACK_POLL_MS = 15_000;
 
-/** Collapse bursts of stream events into one refetch. */
+/**
+ * Tool execution is opaque to the event stream (events fire at tool
+ * boundaries), but the tools write rows continuously — per-query inserts,
+ * per-result verifications. While a tool is running, poll at this rate so
+ * that mid-tool progress lands; the stream still delivers boundaries and
+ * narration instantly.
+ */
+const TOOL_RUNNING_POLL_MS = 2_000;
+
+/** Collapse bursts of data-bearing stream events into one refetch. */
 const INVALIDATE_THROTTLE_MS = 400;
 
 /** Delay before reconnecting a dropped stream while the run is active. */
 const RECONNECT_DELAY_MS = 2_000;
 
+/** Live agent narration derived from the eve session event stream. */
+export type AgentActivity = {
+  /** Cumulative assistant text of the current message block (token stream). */
+  message: string;
+  /** Tools the agent is currently executing. */
+  tools: string[];
+};
+
+const IDLE_ACTIVITY: AgentActivity = { message: "", tools: [] };
+
+// Minimal shapes of the eve stream events we render — everything else is
+// treated as an opaque doorbell. See eve docs: concepts/sessions-runs-and-streaming.
+const streamEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("message.appended"),
+    data: z.object({ messageSoFar: z.string() }),
+  }),
+  z.object({
+    type: z.literal("actions.requested"),
+    data: z.object({
+      actions: z.array(z.object({ kind: z.string(), toolName: z.string().optional() }).loose()),
+    }),
+  }),
+  z.object({ type: z.literal("action.result") }).loose(),
+  z.object({ type: z.literal("turn.completed") }).loose(),
+]);
+
+/**
+ * Which events indicate the agent wrote something to the DB (worth a
+ * refetch) versus pure narration (message/reasoning deltas).
+ */
+const DATA_EVENT_TYPES = new Set([
+  "action.result",
+  "turn.completed",
+  "turn.failed",
+  "session.waiting",
+  "session.completed",
+  "session.failed",
+]);
+
 /**
  * Source of truth for a webset build. Data always comes from tRPC
  * getSession; while a run is active the eve session's NDJSON event stream
- * (proxied by /api/sessions/:id/stream) acts as a doorbell that triggers
- * refetches, so progress lands in the UI as the agent writes it.
+ * (proxied by /api/sessions/:id/stream) streams agent narration
+ * (token-level text + running tools) and triggers refetches whenever the
+ * agent finishes a step that wrote to the DB.
  */
 export const useWebset = (sessionId: string) => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const autoStartedRef = useRef(false);
+  const [activity, setActivity] = useState<AgentActivity>(IDLE_ACTIVITY);
+
+  const toolRunning = activity.tools.length > 0;
 
   const sessionQuery = useQuery(
     trpc.search.getSession.queryOptions(
@@ -35,7 +89,8 @@ export const useWebset = (sessionId: string) => {
       {
         refetchInterval: (query) => {
           const status = query.state.data?.session.status;
-          return status === "processing" || status === "pending" ? FALLBACK_POLL_MS : false;
+          if (status !== "processing" && status !== "pending") return false;
+          return toolRunning ? TOOL_RUNNING_POLL_MS : FALLBACK_POLL_MS;
         },
       },
     ),
@@ -69,6 +124,9 @@ export const useWebset = (sessionId: string) => {
     const controller = new AbortController();
     let lastInvalidatedAt = 0;
     let trailingTimer: ReturnType<typeof setTimeout> | null = null;
+    // Reconnect cursor: events consumed so far. Prevents replaying (and
+    // re-rendering) history after a dropped connection.
+    let eventCount = 0;
 
     const invalidate = () => {
       lastInvalidatedAt = Date.now();
@@ -77,10 +135,10 @@ export const useWebset = (sessionId: string) => {
       });
     };
 
-    // Events arrive in bursts (message deltas, tool steps); refetch at most
-    // every INVALIDATE_THROTTLE_MS with a trailing call so the last write
-    // of a burst always lands.
-    const onEvent = () => {
+    // Data-bearing events arrive in bursts; refetch at most every
+    // INVALIDATE_THROTTLE_MS with a trailing call so the last write of a
+    // burst always lands.
+    const requestInvalidate = () => {
       const elapsed = Date.now() - lastInvalidatedAt;
       if (elapsed >= INVALIDATE_THROTTLE_MS) {
         invalidate();
@@ -92,6 +150,45 @@ export const useWebset = (sessionId: string) => {
       }, INVALIDATE_THROTTLE_MS - elapsed);
     };
 
+    const onLine = (line: string) => {
+      eventCount += 1;
+
+      let raw: unknown;
+      try {
+        raw = JSON.parse(line);
+      } catch {
+        return;
+      }
+
+      const typed = z.object({ type: z.string() }).loose().safeParse(raw);
+      if (!typed.success) return;
+      if (DATA_EVENT_TYPES.has(typed.data.type)) requestInvalidate();
+
+      const parsed = streamEventSchema.safeParse(raw);
+      if (!parsed.success) return;
+      const event = parsed.data;
+
+      switch (event.type) {
+        case "message.appended": {
+          const message = event.data.messageSoFar;
+          setActivity((prev) => ({ ...prev, message }));
+          break;
+        }
+        case "actions.requested": {
+          const tools = event.data.actions
+            .filter((action) => action.kind === "tool-call")
+            .map((action) => action.toolName)
+            .filter((name): name is string => typeof name === "string");
+          if (tools.length > 0) setActivity((prev) => ({ ...prev, tools }));
+          break;
+        }
+        case "action.result":
+        case "turn.completed":
+          setActivity((prev) => (prev.tools.length > 0 ? { ...prev, tools: [] } : prev));
+          break;
+      }
+    };
+
     const sleep = (ms: number) =>
       new Promise<void>((resolve) => {
         setTimeout(resolve, ms);
@@ -100,9 +197,10 @@ export const useWebset = (sessionId: string) => {
     const consume = async () => {
       while (!controller.signal.aborted) {
         try {
-          const response = await fetch(`/api/sessions/${sessionId}/stream`, {
-            signal: controller.signal,
-          });
+          const response = await fetch(
+            `/api/sessions/${sessionId}/stream?startIndex=${eventCount}`,
+            { signal: controller.signal },
+          );
           if (!response.ok || !response.body) throw new Error(`stream ${response.status}`);
 
           const reader = response.body.getReader();
@@ -115,9 +213,9 @@ export const useWebset = (sessionId: string) => {
             buffer += decoder.decode(value, { stream: true });
             const lines = buffer.split("\n");
             buffer = lines.pop() ?? "";
-            // Each NDJSON line is a session event — the doorbell. The
-            // payload is irrelevant; the refetch carries the data.
-            if (lines.some((line) => line.trim().length > 0)) onEvent();
+            for (const line of lines) {
+              if (line.trim().length > 0) onLine(line);
+            }
           }
         } catch {
           // Aborted (cleanup) or transient failure — fall through.
@@ -137,6 +235,8 @@ export const useWebset = (sessionId: string) => {
       controller.abort();
       if (trailingTimer !== null) clearTimeout(trailingTimer);
     };
+    // The agent's final message intentionally survives stream close — it is
+    // the run summary shown above the table until the page unmounts.
   }, [queryClient, sessionId, streamActive, trpc]);
 
   // Run liveness is computed server-side (shared lease in search-state.ts)
@@ -148,6 +248,7 @@ export const useWebset = (sessionId: string) => {
   return {
     sessionQuery,
     session,
+    activity,
     isRunning: session?.status === "processing" && !isStale,
     canResume,
     resume: () => startRun.mutate({ sessionId }),

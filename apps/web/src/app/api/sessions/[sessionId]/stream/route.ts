@@ -38,15 +38,20 @@ export async function GET(
     return new Response(null, { status: 404 });
   }
 
-  const secret = process.env.EVE_CHANNEL_SECRET;
-  const upstream = await fetch(
+  // Forward the reconnect cursor so clients can resume without replaying
+  // events they already consumed.
+  const startIndex = new URL(request.url).searchParams.get("startIndex");
+  const upstreamUrl = new URL(
     `${resolveEveOrigin(request.headers)}/eve/v1/session/${eveSessionId}/stream`,
-    {
-      headers: secret ? { authorization: `Bearer ${secret}` } : {},
-      // Client disconnect propagates upstream so eve stops streaming.
-      signal: request.signal,
-    },
   );
+  if (startIndex) upstreamUrl.searchParams.set("startIndex", startIndex);
+
+  const secret = process.env.EVE_CHANNEL_SECRET;
+  const upstream = await fetch(upstreamUrl, {
+    headers: secret ? { authorization: `Bearer ${secret}` } : {},
+    // Client disconnect propagates upstream so eve stops streaming.
+    signal: request.signal,
+  });
 
   if (!upstream.ok || !upstream.body) {
     return new Response(null, { status: 502 });
