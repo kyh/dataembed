@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { Logo } from "@repo/ui/components/logo";
 
 import { auth } from "@repo/api/auth/auth";
@@ -13,15 +12,11 @@ type LayoutProps = {
   children: React.ReactNode;
 };
 
+// Auth gating lives in each page via requireUser (layouts can't know the
+// current pathname, and middleware doesn't deploy alongside eve's services
+// config) — every page added under (dashboard) must call requireUser itself.
 const Layout = async (props: LayoutProps) => {
-  const requestHeaders = await headers();
-  const session = await auth.api.getSession({ headers: requestHeaders });
-
-  if (!session?.user) {
-    const pathname = requestHeaders.get("x-pathname");
-    const next = pathname ? `?next=${encodeURIComponent(pathname)}` : "";
-    redirect(`/auth/login${next}`);
-  }
+  const session = await auth.api.getSession({ headers: await headers() });
 
   return (
     <div className="min-h-dvh">
@@ -41,7 +36,7 @@ const Layout = async (props: LayoutProps) => {
               </Link>
             </nav>
           </div>
-          <UserMenu email={session.user.email} />
+          {session?.user ? <UserMenu email={session.user.email} /> : null}
         </div>
       </header>
       <main className="container py-8">{props.children}</main>
