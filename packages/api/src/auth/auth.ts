@@ -20,11 +20,6 @@ const baseUrl =
       ? `https://${process.env.VERCEL_URL}`
       : `http://localhost:${process.env.PORT ?? "3000"}`);
 
-const secret = process.env.BETTER_AUTH_SECRET;
-if (!secret) {
-  throw new Error("BETTER_AUTH_SECRET must be set — refusing to run auth with an empty secret");
-}
-
 // Only proxy OAuth callbacks on Vercel deployments that know their
 // production URL — never fall back to a foreign domain.
 const oAuthProxyProductionUrl =
@@ -40,7 +35,6 @@ export const auth = betterAuth({
     provider: "pg",
   }),
   baseURL: baseUrl,
-  secret,
   plugins: [
     ...(oAuthProxyProductionUrl
       ? [oAuthProxy({ currentURL: baseUrl, productionURL: oAuthProxyProductionUrl })]
