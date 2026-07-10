@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useState } from "react";
+import Link from "next/link";
 import { Button } from "@repo/ui/components/button";
 import { Check } from "lucide-react";
 
@@ -8,7 +9,28 @@ import { StripesBG } from "./stripes-bg";
 import { Text } from "./text";
 import { Wrapper } from "./wrapper";
 
-const pricingOptions = [
+type BillingDuration = "monthly" | "annual";
+
+type PricingTier = {
+  id: string;
+  cardClass: string;
+  primaryTextColor: string;
+  secondaryTextColor: string;
+  featuresBorderColor: string;
+  title: string;
+  price: Record<BillingDuration, string>;
+  suffix: Record<BillingDuration, string> | null;
+  description: string;
+  button: {
+    text: string;
+    variant: "muted" | "alternative";
+    href: string;
+    external?: boolean;
+  };
+  features: { text: string }[];
+};
+
+const pricingOptions: PricingTier[] = [
   {
     id: "Open Source",
     cardClass: "bg-base-900",
@@ -16,12 +38,13 @@ const pricingOptions = [
     secondaryTextColor: "text-base-500",
     featuresBorderColor: "bg-meshLightBlue",
     title: "Self-hosted",
-    monthly: "Free",
-    annual: "Free",
+    price: { monthly: "Free", annual: "Free" },
+    suffix: null,
     description: "Deploy on your own infrastructure with full control over your data.",
     button: {
       text: "Get started",
       variant: "muted",
+      href: "/docs/self-hosting",
     },
     features: [
       { text: "Unlimited searches" },
@@ -37,19 +60,19 @@ const pricingOptions = [
     secondaryTextColor: "text-base-400",
     featuresBorderColor: "bg-meshYellow",
     title: "Managed Cloud",
-    monthly: "$29",
-    annual: "$24",
-    description: "Use our managed cloud service with guaranteed uptime and support.",
+    price: { monthly: "$29", annual: "$24" },
+    suffix: { monthly: "/month", annual: "/month, billed annually" },
+    description: "Hosted for you, with higher limits and saved websets. Nothing to run yourself.",
     button: {
-      text: "Start free trial",
+      text: "Get started",
       variant: "alternative",
+      href: "/auth/register",
     },
     features: [
-      { text: "10,000 searches/month" },
-      { text: "API access" },
-      { text: "CSV/JSON export" },
+      { text: "Higher search limits" },
+      { text: "Websets saved to your account" },
+      { text: "CSV & JSON export" },
       { text: "Email support" },
-      { text: "99.9% uptime SLA" },
     ],
   },
   {
@@ -59,118 +82,35 @@ const pricingOptions = [
     secondaryTextColor: "text-base-400",
     featuresBorderColor: "bg-meshMagenta",
     title: "Enterprise",
-    monthly: "Custom",
-    annual: "Custom",
+    price: { monthly: "Custom", annual: "Custom" },
+    suffix: null,
     description: "Custom deployment with dedicated support and enterprise features.",
     button: {
       text: "Contact sales",
       variant: "muted",
+      href: "https://x.com/kaiyuhsu",
+      external: true,
     },
     features: [
       { text: "Unlimited searches" },
       { text: "Dedicated infrastructure" },
-      { text: "24/7 phone support" },
-      { text: "Custom integrations" },
-      { text: "SLA guarantees" },
+      { text: "SSO & audit logs" },
+      { text: "Custom limits & terms" },
+      { text: "Priority support & SLA" },
     ],
   },
 ];
 
+const durations: { value: BillingDuration; label: string }[] = [
+  { value: "monthly", label: "Monthly" },
+  { value: "annual", label: "Annual" },
+];
+
 export const Pricing = () => {
-  useEffect(() => {
-    // Initialize vanilla JS pricing toggle functionality
-    const monthlyBtn = document.getElementById("monthly-btn");
-    const annualBtn = document.getElementById("annual-btn");
-    const toggleSlider = document.getElementById("toggle-slider");
-    const pricingAmounts = document.querySelectorAll(".pricing-amount");
-    const monthlyTexts = document.querySelectorAll(".monthly-text");
-    const annualTexts = document.querySelectorAll(".annual-text");
-
-    // accent state is monthly
-    let currentDuration = "monthly";
-
-    // Function to update UI based on selected duration
-    function updatePricingUI(duration: string) {
-      // Update toggle slider position
-      if (duration === "monthly") {
-        if (toggleSlider) {
-          toggleSlider.style.transform = "translateX(0)";
-        }
-        if (monthlyBtn) {
-          monthlyBtn.classList.add("text-white");
-          monthlyBtn.classList.remove("focus:text-base-200", "hover:text-base-200");
-          monthlyBtn.setAttribute("aria-pressed", "true");
-        }
-        if (annualBtn) {
-          annualBtn.classList.remove("text-white");
-          annualBtn.classList.add("text-base-200", "hover:text-white", "focus:text-white");
-          annualBtn.setAttribute("aria-pressed", "false");
-        }
-      } else {
-        if (toggleSlider) {
-          toggleSlider.style.transform = "translateX(100%)";
-        }
-        if (annualBtn) {
-          annualBtn.classList.add("text-white");
-          annualBtn.classList.remove("focus:text-base-200", "hover:text-base-200");
-          annualBtn.setAttribute("aria-pressed", "true");
-        }
-        if (monthlyBtn) {
-          monthlyBtn.classList.remove("text-white");
-          monthlyBtn.classList.add("text-base-200", "hover:text-white", "focus:text-white");
-          monthlyBtn.setAttribute("aria-pressed", "false");
-        }
-      }
-
-      // Update pricing text
-      pricingAmounts.forEach((amount) => {
-        const element = amount as HTMLElement;
-        element.textContent = element.dataset[duration as keyof DOMStringMap] || "";
-      });
-
-      // Show/hide appropriate text
-      if (duration === "monthly") {
-        monthlyTexts.forEach((text) => {
-          const element = text as HTMLElement;
-          element.style.display = "inline";
-        });
-        annualTexts.forEach((text) => {
-          const element = text as HTMLElement;
-          element.style.display = "none";
-        });
-      } else {
-        monthlyTexts.forEach((text) => {
-          const element = text as HTMLElement;
-          element.style.display = "none";
-        });
-        annualTexts.forEach((text) => {
-          const element = text as HTMLElement;
-          element.style.display = "inline";
-        });
-      }
-
-      // Update current duration
-      currentDuration = duration;
-    }
-
-    // Add event listeners to buttons
-    if (monthlyBtn) {
-      monthlyBtn.addEventListener("click", function () {
-        updatePricingUI("monthly");
-      });
-    }
-    if (annualBtn) {
-      annualBtn.addEventListener("click", function () {
-        updatePricingUI("annual");
-      });
-    }
-
-    // Initialize UI
-    updatePricingUI(currentDuration);
-  }, []);
+  const [duration, setDuration] = useState<BillingDuration>("monthly");
 
   return (
-    <section>
+    <section id="pricing" className="scroll-mt-24">
       <Wrapper variant="standard" className="border-base-800 relative border-t pt-24 pb-8 lg:pt-32">
         <StripesBG
           variant="accent"
@@ -184,30 +124,28 @@ export const Pricing = () => {
             Start with our free open source version or use our managed cloud service. Enterprise
             options available for custom deployments.
           </Text>
-          <div
-            aria-labelledby="pricing-toggle"
-            className="ring-base-800 bg-base-800 relative z-0 mx-auto mt-8 inline-flex w-fit justify-center gap-4 overflow-hidden rounded-full p-1.5 ring lg:mx-0"
-          >
+          <div className="ring-base-800 bg-base-800 relative z-0 mx-auto mt-8 inline-flex w-fit justify-center gap-4 overflow-hidden rounded-full p-1.5 ring lg:mx-0">
             <div
-              id="toggle-slider"
-              className="bg-base-900 absolute inset-0 w-1/2 rounded-full transition-transform duration-200 ease-in-out"
+              aria-hidden="true"
+              className={`bg-base-900 absolute inset-0 w-1/2 rounded-full transition-transform duration-200 ease-in-out ${
+                duration === "monthly" ? "translate-x-0" : "translate-x-full"
+              }`}
             ></div>
-            <button
-              id="monthly-btn"
-              className="relative z-10 flex h-6 w-full items-center justify-center px-2 text-xs font-medium text-white transition-colors duration-300 focus:outline-none"
-              type="button"
-              aria-pressed="true"
-            >
-              Monthly
-            </button>
-            <button
-              id="annual-btn"
-              className="text-base-200 relative z-10 flex h-6 w-full items-center justify-center px-2 text-xs font-medium transition-colors duration-300 hover:text-white focus:text-white focus:outline-none"
-              type="button"
-              aria-pressed="false"
-            >
-              Annual
-            </button>
+            {durations.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={duration === option.value}
+                onClick={() => setDuration(option.value)}
+                className={`relative z-10 flex h-6 w-full items-center justify-center px-2 text-xs font-medium transition-colors duration-300 focus:outline-none ${
+                  duration === option.value
+                    ? "text-white"
+                    : "text-base-200 hover:text-white focus:text-white"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
         </div>
       </Wrapper>
@@ -227,21 +165,14 @@ export const Pricing = () => {
                 variant="textXL"
                 className={`mt-8 flex items-baseline font-medium tracking-tighter ${tier.primaryTextColor}`}
               >
-                <span
-                  className="pricing-amount"
-                  data-monthly={tier.monthly}
-                  data-annual={tier.annual}
-                >
-                  {tier.monthly}
-                </span>
-                <span
-                  className={`ml-1 text-sm font-normal tracking-normal ${tier.secondaryTextColor}`}
-                >
-                  <span className="monthly-text">/month</span>
-                  <span className="annual-text" style={{ display: "none" }}>
-                    /annually
+                <span>{tier.price[duration]}</span>
+                {tier.suffix ? (
+                  <span
+                    className={`ml-1 text-sm font-normal tracking-normal ${tier.secondaryTextColor}`}
+                  >
+                    {tier.suffix[duration]}
                   </span>
-                </span>
+                ) : null}
               </Text>
               <Text
                 tag="p"
@@ -253,8 +184,16 @@ export const Pricing = () => {
               <div className={`-mx-4 mt-4 h-1 ${tier.featuresBorderColor}`} />
               <Button
                 className="mt-8 w-full"
-                variant={tier.button.variant as "default" | "accent" | "muted"}
+                variant={tier.button.variant}
                 size="sm"
+                render={
+                  tier.button.external ? (
+                    <a href={tier.button.href} target="_blank" rel="noreferrer" />
+                  ) : (
+                    <Link href={tier.button.href} />
+                  )
+                }
+                nativeButton={false}
               >
                 {tier.button.text}
               </Button>
@@ -266,7 +205,7 @@ export const Pricing = () => {
                   variant="textXS"
                   className={`font-mono uppercase ${tier.secondaryTextColor}`}
                 >
-                  Lorem ipsum dolor sit
+                  What's included
                 </Text>
                 <ul
                   className={`mt-4 flex flex-col gap-y-3 text-sm ${tier.primaryTextColor}`}

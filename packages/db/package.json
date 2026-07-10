@@ -13,7 +13,6 @@
     "dev": "tsc",
     "typecheck": "tsc --noEmit --emitDeclarationOnly false",
     "drizzle:kit": "pnpm with-env drizzle-kit",
-    "seed": "pnpm with-env tsx src/seed/initial.ts",
     "push": "pnpm with-env drizzle-kit push",
     "push:remote": "dotenv -e ../../.env.production.local -- drizzle-kit push",
     "studio": "pnpm with-env drizzle-kit studio",
@@ -22,15 +21,11 @@
   },
   "dependencies": {
     "drizzle-orm": "^0.45.2",
-    "next": "catalog:",
-    "postgres": "^3.4.9",
-    "react": "catalog:",
-    "zod": "catalog:"
+    "postgres": "^3.4.9"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
     "@types/node": "catalog:",
-    "@types/react": "catalog:",
     "drizzle-kit": "^0.31.10",
     "typescript": "catalog:"
   }

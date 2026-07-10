@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
+import { withTimeout } from "./abort-signal";
 
 const parallelResultSchema = z.object({
   url: z.string(),
@@ -38,7 +39,7 @@ export const createParallelProvider = (apiKey: string): SearchProvider => ({
         search_queries: [query],
         max_results: options.limit,
       }),
-      signal: options.signal ?? AbortSignal.timeout(30_000),
+      signal: withTimeout(options.signal, 30_000),
     });
 
     if (!response.ok) {

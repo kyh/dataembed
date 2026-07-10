@@ -2,19 +2,30 @@ import React from "react";
 import Link from "next/link";
 import { Logo } from "@repo/ui/components/logo";
 
+import { siteConfig } from "@/lib/site-config";
 import { StripesBG } from "./stripes-bg";
 import { Text } from "./text";
 import { Wrapper } from "./wrapper";
 
-const footerLinks = [
+type FooterLink = {
+  label: string;
+  href: string;
+  external?: boolean;
+};
+
+type FooterSection = {
+  heading: string;
+  links: FooterLink[];
+};
+
+const footerLinks: FooterSection[] = [
   {
     heading: "Product",
     links: [
-      { label: "Features", href: "#features" },
-      { label: "Pricing", href: "#pricing" },
-      { label: "API Documentation", href: "/docs" },
-      { label: "Self-hosted Guide", href: "/docs/deployment" },
-      { label: "Changelog", href: "/changelog" },
+      { label: "Features", href: "/#features" },
+      { label: "Pricing", href: "/#pricing" },
+      { label: "Docs", href: "/docs" },
+      { label: "Self-hosted Guide", href: "/docs/self-hosting" },
     ],
   },
   {
@@ -22,11 +33,13 @@ const footerLinks = [
     links: [
       {
         label: "GitHub",
-        href: "https://github.com/dataembed/dataembed",
+        href: siteConfig.github,
+        external: true,
       },
       {
-        label: "Discord",
-        href: "https://discord.gg/dataembed",
+        label: "X",
+        href: siteConfig.x,
+        external: true,
       },
     ],
   },
@@ -34,16 +47,13 @@ const footerLinks = [
     heading: "Support",
     links: [
       {
-        label: "Documentation",
+        label: "Docs",
         href: "/docs",
       },
       {
-        label: "Help Center",
-        href: "/help",
-      },
-      {
-        label: "Contact Us",
-        href: "/contact",
+        label: "Contact",
+        href: `${siteConfig.github}/issues`,
+        external: true,
       },
     ],
   },
@@ -67,7 +77,7 @@ export const Footer = () => {
     <footer>
       <Wrapper
         variant="paddinglessDesktop"
-        className="borderb relative overflow-hidden border-white py-12"
+        className="relative overflow-hidden border-b border-white py-12"
       >
         <div className="relative grid grid-cols-1 gap-8 pb-24 lg:grid-cols-3">
           <div className="flex flex-col gap-2 text-white">
@@ -76,26 +86,32 @@ export const Footer = () => {
               <Logo className="h-6" />
             </Link>
             <Text tag="p" variant="textSM" className="text-base-500 mt-1 text-balance">
-              Search the web like a database. Open source alternative to Exa Websets.
+              Search the web like a database. The open source alternative to Exa Websets.
             </Text>
           </div>
           <div className="grid grid-cols-2 gap-8 xl:col-span-2 xl:col-start-3">
-            {footerLinks.map((section, index) => (
-              <div key={index}>
+            {footerLinks.map((section) => (
+              <div key={section.heading}>
                 <Text tag="h3" variant="textBase" className="font-display text-white">
                   {section.heading}
                 </Text>
                 <ul role="list" className="text-base-600 mt-2 space-y-1 text-sm">
-                  {section.links.map((link, linkIndex) => (
-                    <li key={linkIndex}>
-                      <a
-                        title="Button to your page"
-                        aria-label="your label"
-                        href={link.href}
-                        className="hover:text-white"
-                      >
-                        {link.label}
-                      </a>
+                  {section.links.map((link) => (
+                    <li key={link.label}>
+                      {link.external ? (
+                        <a
+                          href={link.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="hover:text-white"
+                        >
+                          {link.label}
+                        </a>
+                      ) : (
+                        <Link href={link.href} className="hover:text-white">
+                          {link.label}
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>

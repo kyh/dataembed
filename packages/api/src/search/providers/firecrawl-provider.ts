@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
+import { withTimeout } from "./abort-signal";
 
 const firecrawlResultSchema = z.object({
   url: z.string(),
@@ -38,7 +39,7 @@ export const createFirecrawlProvider = (apiKey: string): SearchProvider => ({
         limit: options.limit,
         scrapeOptions: { formats: ["markdown"] },
       }),
-      signal: options.signal ?? AbortSignal.timeout(60_000),
+      signal: withTimeout(options.signal, 60_000),
     });
 
     if (!response.ok) {

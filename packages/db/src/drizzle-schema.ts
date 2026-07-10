@@ -58,18 +58,13 @@ export type SearchResultStatus = (typeof searchResultStatusEnum.enumValues)[numb
 export type MatchVerdict = (typeof matchVerdictEnum.enumValues)[number];
 export type SearchEnrichmentFormat = (typeof searchEnrichmentFormatEnum.enumValues)[number];
 
-export const waitlist = pgTable("waitlist", {
-  id: uuid("id").defaultRandom().notNull().primaryKey(),
-  userId: text("user_id").references(() => user.id),
-  source: text("source"),
-  email: text("email"),
-});
-
 export const searchSessions = pgTable(
   "search_sessions",
   {
     id: uuid("id").defaultRandom().notNull().primaryKey(),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    /** User-provided display name; UI falls back to originalQuery when null. */
+    title: text("title"),
     originalQuery: text("original_query").notNull(),
     normalizedQuery: text("normalized_query"),
     category: text("category"),
@@ -224,6 +219,8 @@ export const searchResultSources = pgTable(
       table.queryId,
       table.provider,
     ),
+    // Cascade path: deleting a query scans sources by queryId.
+    queryIdx: index("search_result_sources_query_idx").on(table.queryId),
   }),
 );
 
@@ -251,6 +248,8 @@ export const searchResultEvaluations = pgTable(
       table.resultId,
       table.criterionId,
     ),
+    // Cascade path: deleting a criterion scans evaluations by criterionId.
+    criterionIdx: index("search_result_evaluations_criterion_idx").on(table.criterionId),
   }),
 );
 
@@ -277,15 +276,10 @@ export const searchResultEnrichmentValues = pgTable(
       table.resultId,
       table.enrichmentId,
     ),
+    // Cascade path: deleting an enrichment scans values by enrichmentId.
+    enrichmentIdx: index("search_result_enrichment_values_enrichment_idx").on(table.enrichmentId),
   }),
 );
-
-export const waitlistRelations = relations(waitlist, ({ one }) => ({
-  user: one(user, {
-    fields: [waitlist.userId],
-    references: [user.id],
-  }),
-}));
 
 export const searchSessionRelations = relations(searchSessions, ({ many, one }) => ({
   user: one(user, {

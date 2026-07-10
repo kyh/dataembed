@@ -15,10 +15,19 @@ import { mapWithConcurrency } from "@repo/api/search/pipeline/concurrency";
 import { fetchPageContent } from "@repo/api/search/pipeline/page-content";
 import { verifyAndExtract } from "@repo/api/search/pipeline/verify";
 
-import { requireBoundWebset, touchWebset } from "../lib/webset";
+import { isRunCancelled, requireBoundWebset, touchWebset } from "../lib/webset";
 
 const VERIFY_CONCURRENCY = 4;
 const BATCH_SIZE = 8;
+// Cap re-verification of a row that keeps throwing (e.g. gateway outage) so a
+// run with persistently failing candidates still converges instead of looping
+// forever. Transient failures within the cap still retry across batches.
+const MAX_VERIFY_ATTEMPTS = 3;
+
+const verifyAttemptsOf = (metadata: Record<string, unknown>): number => {
+  const attempts = metadata.verifyAttempts;
+  return typeof attempts === "number" ? attempts : 0;
+};
 
 const overallVerdict = (verdicts: MatchVerdict[]): MatchVerdict => {
   if (verdicts.length === 0) return "unknown";
@@ -37,7 +46,7 @@ export default defineTool({
   async execute({ websetId }, ctx) {
     const webset = await requireBoundWebset(db, websetId, ctx.session.id);
 
-    const [criteria, enrichments, results] = await Promise.all([
+    const [criteria, enrichments, results, queryCount] = await Promise.all([
       db.query.searchCriteria.findMany({
         where: (table) => eq(table.sessionId, websetId),
         orderBy: (table, { asc }) => [asc(table.orderIndex)],
@@ -47,9 +56,11 @@ export default defineTool({
         orderBy: (table, { asc }) => [asc(table.orderIndex)],
       }),
       db.query.searchResults.findMany({
+        // "failed" is included so transient fetch/LLM failures re-verify on
+        // the next call — verification is idempotent upserts.
         where: and(
           eq(searchResults.sessionId, websetId),
-          inArray(searchResults.status, ["pending", "verifying", "completed"]),
+          inArray(searchResults.status, ["pending", "verifying", "completed", "failed"]),
         ),
         // pageContent (≤15k chars/row) is fetched per batch item below, not
         // for the whole incompleteness scan.
@@ -57,9 +68,20 @@ export default defineTool({
         with: { evaluations: true, enrichmentValues: true },
         orderBy: (table, { asc }) => [asc(table.createdAt)],
       }),
+      db.$count(searchQueries, eq(searchQueries.sessionId, websetId)),
     ]);
 
+    if (criteria.length === 0 && queryCount === 0) {
+      throw new Error(
+        "This webset has no plan yet — call save_plan to define queries and criteria before verifying results.",
+      );
+    }
+
     const incomplete = results.filter((result) => {
+      // Give up on a row that has burned its retry budget so it stops
+      // occupying the batch — this is what lets `remaining` reach 0 when some
+      // candidates fail every time.
+      if (verifyAttemptsOf(result.metadata) >= MAX_VERIFY_ATTEMPTS) return false;
       const evaluated = new Set(result.evaluations.map((evaluation) => evaluation.criterionId));
       const valued = new Set(result.enrichmentValues.map((value) => value.enrichmentId));
       return (
@@ -71,6 +93,13 @@ export default defineTool({
     const batch = incomplete.slice(0, BATCH_SIZE);
 
     const outcomes = await mapWithConcurrency(batch, VERIFY_CONCURRENCY, async (result) => {
+      // Skip the page fetch + verification LLM call (the run's main cost) if the
+      // run was cancelled or deleted mid-batch. Placed before the try so a
+      // cancelled candidate does not heartbeat the lease.
+      if (await isRunCancelled(db, websetId, ctx.session.id)) {
+        return { url: result.url, status: "cancelled" };
+      }
+
       try {
         await db
           .update(searchResults)
@@ -174,15 +203,33 @@ export default defineTool({
       } catch (error) {
         await db
           .update(searchResults)
-          .set({ status: "failed" })
+          .set({
+            status: "failed",
+            metadata: {
+              ...result.metadata,
+              verifyAttempts: verifyAttemptsOf(result.metadata) + 1,
+            },
+          })
           .where(eq(searchResults.id, result.id));
         const message = error instanceof Error ? error.message : "unknown error";
         return { url: result.url, status: "failed", error: message };
+      } finally {
+        // Per-candidate heartbeat — a batch (page fetch + LLM call per
+        // candidate) can outlive the run lease between batch-end touches.
+        await touchWebset(db, websetId);
       }
     });
 
     if (batch.length > 0) {
       await touchWebset(db, websetId);
+    }
+
+    // Stop immediately if the run was cancelled or deleted mid-batch instead of
+    // reporting remaining work and inviting another verify pass.
+    if (await isRunCancelled(db, websetId, ctx.session.id)) {
+      throw new Error(
+        `The run for webset ${websetId} was cancelled or deleted. Stop working on it and end your session.`,
+      );
     }
 
     const remaining = incomplete.length - batch.length;
@@ -201,10 +248,13 @@ export default defineTool({
       ]);
 
       const failed = completedResults === 0 && failedQueries === allQueries;
+      // Only finalize while we still hold the lease. If the run was canceled
+      // mid-batch (status flipped to "failed"), this no-ops instead of
+      // resurrecting the webset as completed.
       await db
         .update(searchSessions)
         .set({ status: failed ? "failed" : "completed", lastRunAt: new Date() })
-        .where(eq(searchSessions.id, websetId));
+        .where(and(eq(searchSessions.id, websetId), eq(searchSessions.status, "processing")));
 
       return {
         verified: outcomes,

@@ -14,8 +14,8 @@ import { useCreateWebset } from "./use-create-webset";
 import { Wrapper } from "./wrapper";
 
 export const Hero = () => {
-  const [query, setQuery] = useState("Best frameworks for building AI-powered research tools");
-  const [category, setCategory] = useState<Category>("articles");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<Category>("companies");
   const { submit, error, isSubmitting } = useCreateWebset({
     empty: "Enter a query to begin.",
     failure: "We couldn't process that query. Please try again.",
@@ -41,7 +41,7 @@ export const Hero = () => {
           </Text>
           <Text tag="p" variant="textBase" className="text-base-400 mx-auto mt-4 max-w-xl">
             Query and transform scattered web information into structured datasets. The open source
-            alternative to exa websets.
+            alternative to Exa Websets.
           </Text>
           <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
             <Button
@@ -58,7 +58,7 @@ export const Hero = () => {
         </div>
         <div className="relative">
           <div className="absolute inset-0 mx-auto max-w-2xl animate-pulse bg-white/30 blur"></div>
-          <div className="shadow-dimensional bg-base-900 relative mx-auto mt-8 max-w-2xl rounded-lg p-4 text-white">
+          <div className="bg-base-900 relative mx-auto mt-8 max-w-2xl rounded-lg p-4 text-white">
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div className="space-y-3">
                 <label className="text-base-300 block text-left text-sm font-medium">
@@ -74,14 +74,14 @@ export const Hero = () => {
                   rows={4}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="What are the best frameworks for orchestrating AI research workflows?"
-                  className="placeholder-base-500 scrollbar-hide border-base-700/60 bg-base-900 focus:border-accent-500 block w-full resize-none rounded-md border px-4 py-3 align-middle font-mono text-sm leading-tight text-white transition duration-300 ease-in-out focus:outline-none"
+                  placeholder="AI startups in San Francisco that raised a Series A in the last year"
+                  className="placeholder-base-500 border-base-700/60 bg-base-900 focus:border-accent-500 block w-full resize-none rounded-md border px-4 py-3 align-middle font-mono text-sm leading-tight text-white transition duration-300 ease-in-out focus:outline-none"
                 />
               </label>
               {error ? <p className="text-sm text-rose-300">{error}</p> : null}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-base-400 text-xs">
-                  We will generate structured results based on your criteria.
+                  Every row is verified against your criteria, with cited evidence.
                 </p>
                 <Button variant="muted" className="min-w-32" type="submit" disabled={isSubmitting}>
                   {isSubmitting ? "Creating..." : "Generate webset"}

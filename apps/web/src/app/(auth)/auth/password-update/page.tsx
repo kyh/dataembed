@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { UpdatePasswordForm } from "@/app/(auth)/_components/auth-form";
 
@@ -11,7 +12,9 @@ const Page = () => (
     <div className="flex flex-col gap-2 text-center">
       <h1 className="text-lg font-light">Update your Password</h1>
     </div>
-    <UpdatePasswordForm />
+    <Suspense fallback={null}>
+      <UpdatePasswordForm />
+    </Suspense>
   </div>
 );
 

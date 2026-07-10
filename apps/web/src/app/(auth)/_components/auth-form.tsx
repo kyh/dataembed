@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldContent, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
@@ -11,15 +12,65 @@ import { useForm } from "@tanstack/react-form";
 import { z } from "zod";
 
 import { authClient } from "@/auth/auth-client";
+import { useTRPCClient } from "@/trpc/react";
+
+const ANON_SESSIONS_KEY = "dataembed:anon-sessions";
+
+const anonSessionIdsSchema = z.array(z.string().uuid());
+
+// Only same-origin paths are safe post-auth targets. Resolving against a
+// dummy origin catches protocol-relative ("//evil.com") and backslash
+// ("/\\evil.com", which WHATWG normalizes to "//evil.com") payloads that a
+// naive startsWith("/") check lets through.
+const SAME_ORIGIN = "http://localhost";
+
+const safeNextPath = (next: string | null): string => {
+  if (!next || !next.startsWith("/")) return "/websets";
+  try {
+    const url = new URL(next, SAME_ORIGIN);
+    if (url.origin !== SAME_ORIGIN) return "/websets";
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return "/websets";
+  }
+};
+
+const useNextPath = () => {
+  const searchParams = useSearchParams();
+  return safeNextPath(searchParams.get("next"));
+}
 
 type AuthFormProps = {
   type: "login" | "register";
+  githubEnabled: boolean;
 } & React.HTMLAttributes<HTMLDivElement>;
 
-export const AuthForm = ({ className, type, ...props }: AuthFormProps) => {
+export const AuthForm = ({ className, type, githubEnabled, ...props }: AuthFormProps) => {
   const router = useRouter();
-  const params = useParams<{ nextPath?: string }>();
+  const nextPath = useNextPath();
+  const trpcClient = useTRPCClient();
   const [submittingGithub, setSubmittingGithub] = useState(false);
+
+  const claimAnonSessions = async () => {
+    try {
+      const raw = window.localStorage.getItem(ANON_SESSIONS_KEY);
+      if (!raw) return;
+      const parsed = anonSessionIdsSchema.safeParse(JSON.parse(raw));
+      if (parsed.success && parsed.data.length > 0) {
+        await trpcClient.search.claimSessions.mutate({
+          sessionIds: parsed.data.slice(0, 20),
+        });
+      }
+      window.localStorage.removeItem(ANON_SESSIONS_KEY);
+    } catch {
+      // Claiming is best-effort; never block the post-auth redirect.
+    }
+  };
+
+  const handleAuthSuccess = async () => {
+    await claimAnonSessions();
+    router.replace(nextPath);
+  };
 
   const form = useForm({
     defaultValues: {
@@ -40,9 +91,7 @@ export const AuthForm = ({ className, type, ...props }: AuthFormProps) => {
           password: value.password,
           name: emailPrefix ?? "User",
           fetchOptions: {
-            onSuccess: () => {
-              router.replace(params.nextPath ?? "/dashboard");
-            },
+            onSuccess: handleAuthSuccess,
             onError: (ctx) => {
               toast.error(ctx.error.message);
             },
@@ -55,9 +104,7 @@ export const AuthForm = ({ className, type, ...props }: AuthFormProps) => {
           email: value.email,
           password: value.password,
           fetchOptions: {
-            onSuccess: () => {
-              router.replace(params.nextPath ?? "/dashboard");
-            },
+            onSuccess: handleAuthSuccess,
             onError: (ctx) => {
               toast.error(ctx.error.message);
             },
@@ -71,14 +118,10 @@ export const AuthForm = ({ className, type, ...props }: AuthFormProps) => {
     setSubmittingGithub(true);
     await authClient.signIn.social({
       provider: "github",
+      callbackURL: nextPath,
       fetchOptions: {
-        onSuccess: () => {
-          router.replace(params.nextPath ?? "/dashboard");
-        },
         onError: (ctx) => {
           toast.error(ctx.error.message);
-        },
-        onResponse: () => {
           setSubmittingGithub(false);
         },
       },
@@ -87,22 +130,26 @@ export const AuthForm = ({ className, type, ...props }: AuthFormProps) => {
 
   return (
     <div className={cn("grid gap-6", className)} {...props}>
-      <Button
-        variant="outline"
-        type="button"
-        loading={submittingGithub}
-        onClick={handleAuthWithGithub}
-      >
-        Continue with Github
-      </Button>
-      <div className="relative">
-        <div className="absolute inset-0 flex items-center">
-          <span className="w-full border-t" />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-background text-muted-foreground px-2">Or</span>
-        </div>
-      </div>
+      {githubEnabled && (
+        <>
+          <Button
+            variant="outline"
+            type="button"
+            loading={submittingGithub}
+            onClick={handleAuthWithGithub}
+          >
+            Continue with GitHub
+          </Button>
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t" />
+            </div>
+            <div className="relative flex justify-center text-xs uppercase">
+              <span className="bg-background text-muted-foreground px-2">Or</span>
+            </div>
+          </div>
+        </>
+      )}
       <form
         className="grid gap-2"
         onSubmit={(event) => {
@@ -191,6 +238,8 @@ export const AuthForm = ({ className, type, ...props }: AuthFormProps) => {
 };
 
 export const RequestPasswordResetForm = () => {
+  const [emailSent, setEmailSent] = useState(false);
+
   const form = useForm({
     defaultValues: {
       email: "",
@@ -203,9 +252,10 @@ export const RequestPasswordResetForm = () => {
     onSubmit: async ({ value }) => {
       await authClient.requestPasswordReset({
         email: value.email,
+        redirectTo: "/auth/password-update",
         fetchOptions: {
           onSuccess: () => {
-            toast.success("Password reset email sent successfully!");
+            setEmailSent(true);
           },
           onError: (ctx) => {
             toast.error(ctx.error.message);
@@ -215,13 +265,13 @@ export const RequestPasswordResetForm = () => {
     },
   });
 
-  if (form.state.isSubmitSuccessful) {
+  if (emailSent) {
     return (
       <div className="space-y-4 text-center">
         <div className="rounded-md bg-green-900/20 p-4">
           <p className="text-sm text-green-200">
-            Password reset email sent! Check your inbox and follow the instructions to reset your
-            password.
+            If an account exists for that email, a password reset link is on its way. Check your
+            inbox and follow the instructions.
           </p>
         </div>
       </div>
@@ -280,6 +330,8 @@ export const RequestPasswordResetForm = () => {
 
 export const UpdatePasswordForm = () => {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const token = searchParams.get("token");
 
   const form = useForm({
     defaultValues: {
@@ -298,12 +350,14 @@ export const UpdatePasswordForm = () => {
         }),
     },
     onSubmit: async ({ value }) => {
+      if (!token) return;
       await authClient.resetPassword({
         newPassword: value.password,
+        token,
         fetchOptions: {
           onSuccess: () => {
-            toast.success("Password updated successfully!");
-            router.push("/dashboard");
+            toast.success("Password updated. Log in with your new password.");
+            router.replace("/auth/login");
           },
           onError: (ctx) => {
             toast.error(ctx.error.message);
@@ -312,6 +366,21 @@ export const UpdatePasswordForm = () => {
       });
     },
   });
+
+  if (!token) {
+    return (
+      <div className="space-y-4 text-center">
+        <div className="bg-destructive/10 rounded-md p-4">
+          <p className="text-destructive text-sm">
+            This password reset link is invalid or has expired. Request a new one to continue.
+          </p>
+        </div>
+        <Button variant="outline" render={<Link href="/auth/password-reset" />}>
+          Request a new link
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <form

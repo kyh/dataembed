@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@repo/db/drizzle-client";
 import { searchSessions } from "@repo/db/drizzle-schema";
 import { getCaps } from "@repo/api/search/search-limits";
+import { isRunAlive } from "@repo/api/search/search-state";
 
 export default defineTool({
   description:
@@ -25,6 +26,25 @@ export default defineTool({
 
     if (!row) {
       throw new Error(`Webset ${websetId} does not exist. Check the id in your task message.`);
+    }
+
+    // Zombie-run guard: a stale run waking up must not steal the binding
+    // from a live run. Rebind only when the lease is dead or unset.
+    if (row.eveSessionId !== null && row.eveSessionId !== ctx.session.id && isRunAlive(row)) {
+      throw new Error(
+        `Another run owns webset ${websetId}. Stop working on this webset and end your session.`,
+      );
+    }
+
+    // Cancel guard: startRun flips a wanted run to "processing" before the
+    // agent starts, so a webset that is not processing when a foreign session
+    // reaches get_webset was canceled or already finished. Refuse to rebind —
+    // otherwise a Stop click (which clears eveSessionId) would let the still
+    // running agent resurrect the run.
+    if (row.status !== "processing" && row.eveSessionId !== ctx.session.id) {
+      throw new Error(
+        `The run for webset ${websetId} was canceled or has already finished. Stop working on it and end your session.`,
+      );
     }
 
     await db

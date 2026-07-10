@@ -8,7 +8,7 @@ import { mapWithConcurrency } from "@repo/api/search/pipeline/concurrency";
 import { searchAllProviders } from "@repo/api/search/providers/index";
 import { getCaps } from "@repo/api/search/search-limits";
 
-import { requireBoundWebset, touchWebset } from "../lib/webset";
+import { isRunCancelled, requireBoundWebset, touchWebset } from "../lib/webset";
 
 const QUERY_CONCURRENCY = 2;
 
@@ -42,6 +42,12 @@ export default defineTool({
     const countResults = () => db.$count(searchResults, eq(searchResults.sessionId, websetId));
 
     const outcomes = await mapWithConcurrency(queries, QUERY_CONCURRENCY, async (query) => {
+      // Skip the provider fan-out (and its cost) if the run was cancelled or
+      // deleted while an earlier query was in flight.
+      if (await isRunCancelled(db, websetId, ctx.session.id)) {
+        return { query: query.query, status: "cancelled", candidates: 0 };
+      }
+
       await db
         .update(searchQueries)
         .set({ status: "processing" })

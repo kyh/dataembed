@@ -5,21 +5,39 @@ import Link from "next/link";
 import { Button } from "@repo/ui/components/button";
 import { Logo } from "@repo/ui/components/logo";
 
+import { authClient } from "@/auth/auth-client";
+import { siteConfig } from "@/lib/site-config";
 import { Wrapper } from "./wrapper";
 
-const headerLinks = [
+type HeaderLink = {
+  title: string;
+  href: string;
+  external?: boolean;
+};
+
+const headerLinks: HeaderLink[] = [
   {
-    title: "Home",
-    href: "/",
+    title: "Features",
+    href: "/#features",
   },
   {
-    title: "Documentation",
+    title: "Pricing",
+    href: "/#pricing",
+  },
+  {
+    title: "Docs",
     href: "/docs",
+  },
+  {
+    title: "GitHub",
+    href: siteConfig.github,
+    external: true,
   },
 ];
 
 export const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { data: session } = authClient.useSession();
 
   const toggleMenu = (open: boolean) => {
     setIsMenuOpen(open);
@@ -90,23 +108,41 @@ export const Header = () => {
                 <Logo className="h-12 text-white" />
               </Link>
               <div className="relative flex flex-col gap-2 md:mr-auto md:flex-row md:gap-4">
-                {headerLinks.map((link, index) => (
-                  <Link
-                    key={index}
-                    href={link.href}
-                    className="hover:text-base-600 text-2xl text-white md:text-xs"
-                  >
-                    {link.title}
-                  </Link>
-                ))}
+                {headerLinks.map((link) =>
+                  link.external ? (
+                    <a
+                      key={link.title}
+                      href={link.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="hover:text-base-600 text-2xl text-white md:text-xs"
+                    >
+                      {link.title}
+                    </a>
+                  ) : (
+                    <Link
+                      key={link.title}
+                      href={link.href}
+                      onClick={() => toggleMenu(false)}
+                      className="hover:text-base-600 text-2xl text-white md:text-xs"
+                    >
+                      {link.title}
+                    </Link>
+                  ),
+                )}
               </div>
               <div className="mt-auto flex flex-wrap items-center gap-2">
                 <Button
                   variant="muted"
-                  render={<Link href="/forms/sign-in" />}
+                  render={
+                    <Link
+                      href={session ? "/websets" : "/auth/login"}
+                      onClick={() => toggleMenu(false)}
+                    />
+                  }
                   nativeButton={false}
                 >
-                  Lorem ipsum
+                  {session ? "Your websets" : "Sign in"}
                 </Button>
               </div>
             </div>

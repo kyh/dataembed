@@ -37,3 +37,25 @@ export const touchWebset = async (db: Db, websetId: string): Promise<void> => {
     .set({ lastRunAt: new Date() })
     .where(eq(searchSessions.id, websetId));
 };
+
+/**
+ * Cooperative cancellation check for long-running tools. eve exposes no
+ * session-abort endpoint, so the money-spending tools (search fan-out,
+ * verification) poll this between work units and bail early. Returns true when
+ * the run should stop: the webset was deleted, cancelled (Stop clears
+ * eveSessionId), superseded by a resumed run (eveSessionId changed), or already
+ * finalized (status no longer processing).
+ */
+export const isRunCancelled = async (
+  db: Db,
+  websetId: string,
+  eveSessionId: string,
+): Promise<boolean> => {
+  const row = await db.query.searchSessions.findFirst({
+    where: eq(searchSessions.id, websetId),
+    columns: { status: true, eveSessionId: true },
+  });
+  if (!row) return true;
+  if (row.eveSessionId !== eveSessionId) return true;
+  return row.status !== "processing";
+};

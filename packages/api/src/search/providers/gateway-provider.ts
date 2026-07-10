@@ -2,6 +2,7 @@ import { generateText } from "ai";
 
 import type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
 import { SEARCH_QUERY_MODEL } from "../pipeline/models";
+import { withTimeout } from "./abort-signal";
 
 /**
  * Search via a search-grounded model on the AI Gateway (default
@@ -14,7 +15,7 @@ export const gatewayProvider: SearchProvider = {
     const result = await generateText({
       model: SEARCH_QUERY_MODEL,
       prompt: `Find distinct, authoritative web pages relevant to this search. Strongly prefer pages dedicated to a single entity (official homepages, product pages, project repositories, profile pages) over listicles, comparison articles, or roundups. Cite every relevant source you find, up to ${options.limit}.\n\nSearch: ${query}`,
-      abortSignal: options.signal,
+      abortSignal: withTimeout(options.signal, 60_000),
     });
 
     const seen = new Set<string>();

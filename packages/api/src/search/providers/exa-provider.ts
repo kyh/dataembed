@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
+import { withTimeout } from "./abort-signal";
 
 const exaResultSchema = z.object({
   url: z.string(),
@@ -30,7 +31,7 @@ export const createExaProvider = (apiKey: string): SearchProvider => ({
         numResults: options.limit,
         contents: { text: { maxCharacters: 8_000 } },
       }),
-      signal: options.signal ?? AbortSignal.timeout(30_000),
+      signal: withTimeout(options.signal, 30_000),
     });
 
     if (!response.ok) {

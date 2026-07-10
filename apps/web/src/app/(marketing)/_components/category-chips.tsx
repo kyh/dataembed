@@ -38,11 +38,3 @@ export const CategoryChips = ({ value, onChange }: CategoryChipsProps) => {
     </div>
   );
 };
-
-export const CATEGORY_COLUMNS: Record<Category, string[]> = {
-  people: ["Name", "Position", "Company", "URL"],
-  companies: ["Name", "Description", "URL", "Industry"],
-  research: ["Title", "Authors", "Abstract", "URL"],
-  articles: ["Title", "Source", "Summary", "URL"],
-  posts: ["Author", "Content", "URL", "Date"],
-};

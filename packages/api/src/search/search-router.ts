@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { desc, eq, getTableColumns } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNull } from "drizzle-orm";
 
 import { searchResults, searchSessions } from "@repo/db/drizzle-schema";
 
@@ -11,15 +11,20 @@ import { getCaps, hashClientIp, isAnonymousCreateAllowed } from "./search-limits
 import {
   addCriterionInput,
   addEnrichmentInput,
+  claimSessionsInput,
   createSearchSessionInput,
   listSearchSessionsInput,
+  renameSessionInput,
   sessionIdInput,
 } from "./search-schema";
 import {
+  abortRun,
+  acquireRunLease,
   insertCriteria,
   insertEnrichments,
   isRunAlive,
   loadSessionWithRelations,
+  markRunFailed,
 } from "./search-state";
 
 const getSessionUserId = (session: TRPCContext["session"]) => session?.user?.id ?? null;
@@ -75,23 +80,81 @@ export const searchRouter = createTRPCRouter({
       getSessionUserId(ctx.session),
     );
 
-    if (isRunAlive(session)) {
+    const leased = await acquireRunLease(ctx.db, session.id);
+    if (!leased) {
       throw new TRPCError({ code: "CONFLICT", message: "A run is already in progress" });
     }
 
-    const eveSessionId = await startEveRun(resolveEveOrigin(ctx.headers), session.id);
+    let eveSessionId: string;
+    try {
+      eveSessionId = await startEveRun(resolveEveOrigin(ctx.headers), session.id);
+    } catch (err) {
+      // Roll back the lease. A webset that had already completed (e.g. resume
+      // from add-column) is restored to its finished state rather than
+      // downgraded to failed when the agent service is briefly unreachable.
+      if (session.status === "completed") {
+        await ctx.db
+          .update(searchSessions)
+          .set({
+            status: "completed",
+            eveSessionId: session.eveSessionId,
+            lastRunAt: session.lastRunAt,
+          })
+          .where(eq(searchSessions.id, session.id));
+      } else {
+        await markRunFailed(ctx.db, session.id);
+      }
+      throw err;
+    }
+
+    // Bind the eve session only while we still hold the lease. A cancel that
+    // landed during startEveRun leaves status !== "processing", so this
+    // no-ops and the freshly-started run self-terminates on its first
+    // get_webset (which refuses to bind a non-processing webset).
+    const [updated] = await ctx.db
+      .update(searchSessions)
+      .set({ eveSessionId })
+      .where(and(eq(searchSessions.id, session.id), eq(searchSessions.status, "processing")))
+      .returning();
+
+    return { session: updated ?? leased };
+  }),
+
+  cancelRun: publicProcedure.input(sessionIdInput).mutation(async ({ ctx, input }) => {
+    await assertSessionAccess(ctx.db, input.sessionId, getSessionUserId(ctx.session));
+
+    await abortRun(ctx.db, input.sessionId);
+
+    return { ok: true };
+  }),
+
+  renameSession: publicProcedure.input(renameSessionInput).mutation(async ({ ctx, input }) => {
+    await assertSessionAccess(ctx.db, input.sessionId, getSessionUserId(ctx.session));
 
     const [updated] = await ctx.db
       .update(searchSessions)
-      .set({
-        eveSessionId,
-        status: "processing",
-        lastRunAt: new Date(),
-      })
-      .where(eq(searchSessions.id, session.id))
-      .returning();
+      .set({ title: input.title })
+      .where(eq(searchSessions.id, input.sessionId))
+      .returning({ id: searchSessions.id, title: searchSessions.title });
 
-    return { session: updated ?? session };
+    if (!updated) {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Failed to rename session",
+      });
+    }
+
+    return updated;
+  }),
+
+  claimSessions: protectedProcedure.input(claimSessionsInput).mutation(async ({ ctx, input }) => {
+    const claimed = await ctx.db
+      .update(searchSessions)
+      .set({ userId: ctx.session.user.id })
+      .where(and(inArray(searchSessions.id, input.sessionIds), isNull(searchSessions.userId)))
+      .returning({ id: searchSessions.id });
+
+    return { claimed: claimed.length };
   }),
 
   getSession: publicProcedure.input(sessionIdInput).query(async ({ ctx, input }) => {
@@ -114,7 +177,15 @@ export const searchRouter = createTRPCRouter({
       { cap: getCaps(userId !== null).maxCriteria, onLimit: "strict" },
     );
 
-    return { criterion: inserted[0] };
+    const criterion = inserted[0];
+    if (!criterion) {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Failed to add criterion",
+      });
+    }
+
+    return { criterion };
   }),
 
   addEnrichment: publicProcedure.input(addEnrichmentInput).mutation(async ({ ctx, input }) => {
@@ -128,7 +199,15 @@ export const searchRouter = createTRPCRouter({
       { cap: getCaps(userId !== null).maxEnrichments, onLimit: "strict" },
     );
 
-    return { enrichment: inserted[0] };
+    const enrichment = inserted[0];
+    if (!enrichment) {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Failed to add enrichment",
+      });
+    }
+
+    return { enrichment };
   }),
 
   deleteSession: publicProcedure.input(sessionIdInput).mutation(async ({ ctx, input }) => {

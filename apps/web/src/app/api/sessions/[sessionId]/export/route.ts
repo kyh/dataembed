@@ -5,8 +5,14 @@ import { assertRowAccess } from "@repo/api/search/search-access";
 import { loadSessionWithRelations } from "@repo/api/search/search-state";
 import { db } from "@repo/db/drizzle-client";
 
-const csvEscape = (value: string): string =>
-  /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+const csvEscape = (value: string): string => {
+  // Values are LLM-extracted from arbitrary pages — neutralize spreadsheet
+  // formula injection before quoting. A leading tab or carriage return is a
+  // formula trigger too (Sheets trims it, then evaluates), and it also slips
+  // past the quoting test below, so prefix on any of =, +, -, @, tab, CR.
+  const sanitized = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\n\r]/.test(sanitized) ? `"${sanitized.replaceAll('"', '""')}"` : sanitized;
+};
 
 const toCsv = (rows: string[][]): string =>
   rows.map((row) => row.map(csvEscape).join(",")).join("\r\n");
@@ -116,7 +122,8 @@ export async function GET(
     result.matchVerdict,
   ]);
 
-  return new Response(toCsv([header, ...rows]), {
+  // BOM so Excel detects UTF-8.
+  return new Response("\uFEFF" + toCsv([header, ...rows]), {
     headers: {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": `attachment; filename="${filename}.csv"`,

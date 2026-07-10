@@ -35,25 +35,11 @@ export const metadata: Metadata = {
     title: siteConfig.name,
     description: siteConfig.description,
     siteName: siteConfig.name,
-    images: [
-      {
-        url: `${siteConfig.url}/og.jpg`,
-        width: 1920,
-        height: 1080,
-      },
-    ],
   },
   twitter: {
     card: "summary_large_image",
     title: siteConfig.name,
     description: siteConfig.description,
-    images: [
-      {
-        url: `${siteConfig.url}/og.jpg`,
-        width: 1920,
-        height: 1080,
-      },
-    ],
     creator: siteConfig.twitter,
   },
   icons: [

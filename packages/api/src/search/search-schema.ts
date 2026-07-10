@@ -19,6 +19,18 @@ export const sessionIdInput = z.object({
 
 export type SessionIdInput = z.infer<typeof sessionIdInput>;
 
+export const renameSessionInput = sessionIdInput.extend({
+  title: z.string().trim().min(1, "Title is required").max(120),
+});
+
+export type RenameSessionInput = z.infer<typeof renameSessionInput>;
+
+export const claimSessionsInput = z.object({
+  sessionIds: z.array(z.string().uuid()).min(1).max(20),
+});
+
+export type ClaimSessionsInput = z.infer<typeof claimSessionsInput>;
+
 export const addCriterionInput = sessionIdInput.extend({
   label: z.string().min(1, "Label is required").max(80),
   description: z.string().max(500).optional(),

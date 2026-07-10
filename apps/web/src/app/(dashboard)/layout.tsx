@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -6,24 +5,27 @@ import { Logo } from "@repo/ui/components/logo";
 
 import { auth } from "@repo/api/auth/auth";
 
-export const metadata: Metadata = {
-  title: "Websets",
-  description: "Your websets",
-};
+import { ClaimAnonSessions } from "@/auth/claim-anon-sessions";
+
+import { UserMenu } from "./_components/user-menu";
 
 type LayoutProps = {
   children: React.ReactNode;
 };
 
 const Layout = async (props: LayoutProps) => {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const requestHeaders = await headers();
+  const session = await auth.api.getSession({ headers: requestHeaders });
 
   if (!session?.user) {
-    redirect("/auth/login");
+    const pathname = requestHeaders.get("x-pathname");
+    const next = pathname ? `?next=${encodeURIComponent(pathname)}` : "";
+    redirect(`/auth/login${next}`);
   }
 
   return (
     <div className="min-h-dvh">
+      <ClaimAnonSessions />
       <header className="border-b">
         <div className="container flex h-14 items-center justify-between">
           <div className="flex items-center gap-6">
@@ -39,7 +41,7 @@ const Layout = async (props: LayoutProps) => {
               </Link>
             </nav>
           </div>
-          <span className="text-muted-foreground text-sm">{session.user.email}</span>
+          <UserMenu email={session.user.email} />
         </div>
       </header>
       <main className="container py-8">{props.children}</main>

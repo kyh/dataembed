@@ -1,7 +1,6 @@
 import type { User } from "better-auth";
 import { cache } from "react";
 import { headers } from "next/headers";
-import { expo } from "@better-auth/expo";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { user as userSchema } from "@repo/db/drizzle-schema-auth";
@@ -10,35 +9,67 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { admin, oAuthProxy, organization } from "better-auth/plugins";
 
+import { sendEmail } from "./send-email";
 import { slugify } from "./utils";
 
 const baseUrl =
-  process.env.VERCEL_ENV === "production"
+  process.env.BETTER_AUTH_URL ??
+  (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : process.env.VERCEL_ENV === "preview"
+    : process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
       ? `https://${process.env.VERCEL_URL}`
-      : "http://localhost:3000";
+      : `http://localhost:${process.env.PORT ?? "3000"}`);
+
+const secret = process.env.BETTER_AUTH_SECRET;
+if (!secret) {
+  throw new Error("BETTER_AUTH_SECRET must be set — refusing to run auth with an empty secret");
+}
+
+// Only proxy OAuth callbacks on Vercel deployments that know their
+// production URL — never fall back to a foreign domain.
+const oAuthProxyProductionUrl =
+  process.env.VERCEL && process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : null;
+
+const githubClientId = process.env.GITHUB_CLIENT_ID;
+const githubClientSecret = process.env.GITHUB_CLIENT_SECRET;
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: "pg",
   }),
   baseURL: baseUrl,
-  secret: process.env.BETTER_AUTH_SECRET ?? "",
+  secret,
   plugins: [
-    oAuthProxy({
-      currentURL: baseUrl,
-      productionURL: `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "init.kyh.io"}`,
-    }),
-    expo(),
+    ...(oAuthProxyProductionUrl
+      ? [oAuthProxy({ currentURL: baseUrl, productionURL: oAuthProxyProductionUrl })]
+      : []),
     organization(),
     admin(),
     nextCookies(),
   ],
+  ...(githubClientId && githubClientSecret
+    ? {
+        socialProviders: {
+          github: {
+            clientId: githubClientId,
+            clientSecret: githubClientSecret,
+          },
+        },
+      }
+    : {}),
   emailAndPassword: {
     enabled: true,
+    sendResetPassword: async ({ user, url }) => {
+      await sendEmail({
+        to: user.email,
+        subject: "Reset your Dataembed password",
+        text: `Click the link below to reset your Dataembed password:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
+      });
+    },
   },
-  trustedOrigins: ["expo://"],
+  trustedOrigins: [baseUrl],
   databaseHooks: {
     user: {
       create: {

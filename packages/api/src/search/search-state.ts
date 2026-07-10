@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, lt, ne, or } from "drizzle-orm";
 
 import type { Db } from "@repo/db/drizzle-client";
 import type { SearchEnrichmentFormat } from "@repo/db/drizzle-schema";
@@ -25,6 +25,54 @@ export const isRunAlive = (
   session.status === "processing" &&
   session.lastRunAt !== null &&
   now - session.lastRunAt.getTime() < RUN_LEASE_MS;
+
+/**
+ * Atomically acquire the run lease: flip the session to processing in a
+ * single conditional UPDATE (no check-then-act gap) — succeeds only when no
+ * live run holds the lease per isRunAlive. Returns the updated row, or
+ * undefined when another run is already in progress.
+ */
+export const acquireRunLease = async (conn: DbConn, sessionId: string) => {
+  const [updated] = await conn
+    .update(searchSessions)
+    .set({ status: "processing", lastRunAt: new Date() })
+    .where(
+      and(
+        eq(searchSessions.id, sessionId),
+        or(
+          ne(searchSessions.status, "processing"),
+          isNull(searchSessions.lastRunAt),
+          lt(searchSessions.lastRunAt, new Date(Date.now() - RUN_LEASE_MS)),
+        ),
+      ),
+    )
+    .returning();
+
+  return updated;
+};
+
+/**
+ * Mark a run failed and clear its lease. Used to roll back an acquired lease
+ * when kicking off the agent throws.
+ */
+export const markRunFailed = async (conn: DbConn, sessionId: string) => {
+  await conn
+    .update(searchSessions)
+    .set({ status: "failed", eveSessionId: null, lastRunAt: null })
+    .where(eq(searchSessions.id, sessionId));
+};
+
+/**
+ * Cancel a run only while it is actually processing. Guarding on status keeps
+ * a stale Stop click (or a duplicate cancel) from downgrading an already
+ * completed webset to failed.
+ */
+export const abortRun = async (conn: DbConn, sessionId: string) => {
+  await conn
+    .update(searchSessions)
+    .set({ status: "failed", eveSessionId: null, lastRunAt: null })
+    .where(and(eq(searchSessions.id, sessionId), eq(searchSessions.status, "processing")));
+};
 
 /**
  * Session graph shared by the results UI and exports. Result columns are

@@ -37,7 +37,10 @@ export const getCaps = (isAuthenticated: boolean): SearchCaps =>
 const ANON_SESSIONS_PER_HOUR = intFromEnv("SEARCH_ANON_SESSIONS_PER_HOUR", 3);
 
 export const hashClientIp = (ip: string): string => {
-  const secret = process.env.BETTER_AUTH_SECRET ?? "";
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret) {
+    throw new Error("BETTER_AUTH_SECRET must be set to hash client IPs");
+  }
   return createHash("sha256").update(`${ip}:${secret}`).digest("hex");
 };
 

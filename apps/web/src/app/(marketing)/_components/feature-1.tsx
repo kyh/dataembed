@@ -8,34 +8,38 @@ import { Wrapper } from "./wrapper";
 const features = [
   {
     bgClass: "bg-accent-horizontal-stripes",
-    title: "Natural Language Queries",
+    title: "Plan from plain English",
     description:
-      "Search the web using plain English. Ask complex questions and get structured data back instantly.",
+      "Describe a webset in natural language. An agent turns it into verifiable criteria and enrichment columns before it searches.",
   },
   {
     bgClass: "bg-base-horizontal-stripes",
-    title: "Structured Data Export",
+    title: "Verified with cited evidence",
     description:
-      "Export your search results to CSV, JSON, or integrate directly with your applications via API.",
+      "Each candidate page is visited and checked against your criteria. Every claim links back to the evidence that supports it.",
   },
   {
     bgClass: "bg-light-horizontal-stripes",
-    title: "Real-time Web Search",
+    title: "Live results, easy export",
     description:
-      "Access the most current information from across the web with our powerful search infrastructure.",
+      "Rows stream into the data grid as they're verified. Export the finished webset as CSV or JSON.",
   },
   {
     bgClass: "bg-meshPurple",
-    title: "Open Source & Self-hosted",
+    title: "Open source & self-hosted",
     description:
-      "Full control over your data and infrastructure. Deploy on your own servers or use our cloud service.",
+      "Full control over your data and infrastructure. Deploy on your own servers or use the hosted version.",
   },
 ];
 
 export const Feature1 = () => {
   return (
     <section>
-      <Wrapper variant="standard" className="border-base-800 relative border-t pt-24 pb-8 lg:pt-32">
+      <Wrapper
+        id="features"
+        variant="standard"
+        className="border-base-800 relative scroll-mt-24 border-t pt-24 pb-8 lg:pt-32"
+      >
         {/* Top Right Plus */}
         <Cross className="-top-[0.6rem] -right-[0.65rem]" />
         {/* Top left Plus */}
@@ -46,11 +50,11 @@ export const Feature1 = () => {
         />
         <div className="relative mx-auto max-w-2xl text-center text-balance">
           <Text tag="h2" variant="displayMD" className="font-display text-white">
-            Powerful web search made simple
+            From plain English to structured data
           </Text>
           <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-            Transform how you search and extract data from the web with our open source alternative
-            to Exa Websets. No more manual data collection.
+            Dataembed turns a description of what you want into a verified, structured dataset. The
+            open source alternative to Exa Websets.
           </Text>
         </div>
         <div className="relative mt-12 grid grid-cols-1 gap-px md:grid-cols-2 lg:grid-cols-4">
