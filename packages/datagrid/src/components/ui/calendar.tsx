@@ -141,7 +141,7 @@ function Calendar({
 
 function CalendarDayButton({
   className,
-  day,
+  day: _day,
   modifiers,
   ...props
 }: React.ComponentProps<typeof DayButton>) {
@@ -157,7 +157,6 @@ function CalendarDayButton({
       ref={ref}
       variant="ghost"
       size="icon"
-      data-day={day.date.toLocaleDateString()}
       data-selected-single={
         modifiers.selected &&
         !modifiers.range_start &&

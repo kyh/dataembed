@@ -23,6 +23,7 @@ import { Skeleton } from "../ui/skeleton";
 import { Textarea } from "../ui/textarea";
 import { useBadgeOverflow } from "../../hooks/use-badge-overflow";
 import { useDebouncedCallback } from "../../hooks/use-debounced-callback";
+import { useIsomorphicLayoutEffect } from "../../hooks/use-isomorphic-layout-effect";
 import {
   formatDateForDisplay,
   formatDateToString,
@@ -34,7 +35,9 @@ import {
   parseLocalDate,
 } from "../../lib/data-grid";
 import { cn } from "../ui/utils";
-import type { DataGridCellProps, FileCellData } from "../../lib/data-grid-types";
+import type { CellSelectOption, DataGridCellProps, FileCellData } from "../../lib/data-grid-types";
+
+const EMPTY_SELECT_OPTIONS: CellSelectOption[] = [];
 
 export function ShortTextCell<TData>({
   cell,
@@ -47,7 +50,6 @@ export function ShortTextCell<TData>({
   isSelected,
   isSearchMatch,
   isActiveSearchMatch,
-  isGenerating,
   readOnly,
 }: DataGridCellProps<TData>) {
   const initialValue = cell.getValue() as string;
@@ -55,14 +57,12 @@ export function ShortTextCell<TData>({
   const cellRef = React.useRef<HTMLDivElement>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
 
-  const prevInitialValueRef = React.useRef(initialValue);
-  if (initialValue !== prevInitialValueRef.current) {
-    prevInitialValueRef.current = initialValue;
+  useIsomorphicLayoutEffect(() => {
     setValue(initialValue);
-    if (cellRef.current && !isEditing) {
+    if (cellRef.current && !cellRef.current.isContentEditable) {
       cellRef.current.textContent = initialValue;
     }
-  }
+  }, [initialValue]);
 
   const onBlur = React.useCallback(() => {
     // Read the current value directly from the DOM to avoid stale state
@@ -197,7 +197,6 @@ export function LongTextCell<TData>({
   isSelected,
   isSearchMatch,
   isActiveSearchMatch,
-  isGenerating,
   readOnly,
 }: DataGridCellProps<TData>) {
   const initialValue = cell.getValue() as string;
@@ -207,11 +206,9 @@ export function LongTextCell<TData>({
   const pendingCharRef = React.useRef<string | null>(null);
   const sideOffset = -(containerRef.current?.clientHeight ?? 0);
 
-  const prevInitialValueRef = React.useRef(initialValue);
-  if (initialValue !== prevInitialValueRef.current) {
-    prevInitialValueRef.current = initialValue;
+  useIsomorphicLayoutEffect(() => {
     setValue(initialValue ?? "");
-  }
+  }, [initialValue]);
 
   const debouncedSave = useDebouncedCallback((newValue: string) => {
     if (!readOnly) {
@@ -387,7 +384,6 @@ export function NumberCell<TData>({
   isSelected,
   isSearchMatch,
   isActiveSearchMatch,
-  isGenerating,
   readOnly,
 }: DataGridCellProps<TData>) {
   const initialValue = cell.getValue() as number;
@@ -403,11 +399,9 @@ export function NumberCell<TData>({
 
   const prevIsEditingRef = React.useRef(isEditing);
 
-  const prevInitialValueRef = React.useRef(initialValue);
-  if (initialValue !== prevInitialValueRef.current) {
-    prevInitialValueRef.current = initialValue;
+  useIsomorphicLayoutEffect(() => {
     setValue(String(initialValue ?? ""));
-  }
+  }, [initialValue]);
 
   const onBlur = React.useCallback(() => {
     const numValue = value === "" ? null : Number(value);
@@ -487,6 +481,7 @@ export function NumberCell<TData>({
       {isEditing ? (
         <input
           type="number"
+          aria-label={cell.column.columnDef.meta?.label ?? columnId}
           ref={inputRef}
           value={value}
           min={min}
@@ -514,7 +509,6 @@ export function UrlCell<TData>({
   isSelected,
   isSearchMatch,
   isActiveSearchMatch,
-  isGenerating,
   readOnly,
 }: DataGridCellProps<TData>) {
   const initialValue = cell.getValue() as string;
@@ -522,14 +516,12 @@ export function UrlCell<TData>({
   const cellRef = React.useRef<HTMLDivElement>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
 
-  const prevInitialValueRef = React.useRef(initialValue);
-  if (initialValue !== prevInitialValueRef.current) {
-    prevInitialValueRef.current = initialValue;
+  useIsomorphicLayoutEffect(() => {
     setValue(initialValue ?? "");
-    if (cellRef.current && !isEditing) {
+    if (cellRef.current && !cellRef.current.isContentEditable) {
       cellRef.current.textContent = initialValue ?? "";
     }
-  }
+  }, [initialValue]);
 
   const onBlur = React.useCallback(() => {
     const currentValue = cellRef.current?.textContent?.trim() ?? "";
@@ -715,18 +707,15 @@ export function CheckboxCell<TData>({
   isSelected,
   isSearchMatch,
   isActiveSearchMatch,
-  isGenerating,
   readOnly,
 }: Omit<DataGridCellProps<TData>, "isEditing">) {
   const initialValue = cell.getValue() as boolean;
   const [value, setValue] = React.useState(Boolean(initialValue));
   const containerRef = React.useRef<HTMLDivElement>(null);
 
-  const prevInitialValueRef = React.useRef(initialValue);
-  if (initialValue !== prevInitialValueRef.current) {
-    prevInitialValueRef.current = initialValue;
+  useIsomorphicLayoutEffect(() => {
     setValue(Boolean(initialValue));
-  }
+  }, [initialValue]);
 
   const onCheckedChange = React.useCallback(
     (checked: boolean) => {
@@ -818,20 +807,17 @@ export function SelectCell<TData>({
   isSelected,
   isSearchMatch,
   isActiveSearchMatch,
-  isGenerating,
   readOnly,
 }: DataGridCellProps<TData>) {
   const initialValue = cell.getValue() as string;
   const [value, setValue] = React.useState(initialValue);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const cellOpts = cell.column.columnDef.meta?.cell;
-  const options = cellOpts?.variant === "select" ? cellOpts.options : [];
+  const options = cellOpts?.variant === "select" ? cellOpts.options : EMPTY_SELECT_OPTIONS;
 
-  const prevInitialValueRef = React.useRef(initialValue);
-  if (initialValue !== prevInitialValueRef.current) {
-    prevInitialValueRef.current = initialValue;
+  useIsomorphicLayoutEffect(() => {
     setValue(initialValue);
-  }
+  }, [initialValue]);
 
   const onValueChange = React.useCallback(
     (newValue: string) => {
@@ -948,7 +934,6 @@ export function MultiSelectCell<TData>({
   isSelected,
   isSearchMatch,
   isActiveSearchMatch,
-  isGenerating,
   readOnly,
 }: DataGridCellProps<TData>) {
   const cellValue = React.useMemo(() => {
@@ -957,26 +942,27 @@ export function MultiSelectCell<TData>({
   }, [cell]);
 
   const cellKey = getCellKey(rowIndex, columnId);
-  const prevCellKeyRef = React.useRef(cellKey);
 
   const [selectedValues, setSelectedValues] = React.useState<string[]>(cellValue);
   const [searchValue, setSearchValue] = React.useState("");
   const containerRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const cellOpts = cell.column.columnDef.meta?.cell;
-  const options = cellOpts?.variant === "multi-select" ? cellOpts.options : [];
+  const options = cellOpts?.variant === "multi-select" ? cellOpts.options : EMPTY_SELECT_OPTIONS;
   const sideOffset = -(containerRef.current?.clientHeight ?? 0);
+  const optionLabelsByValue = React.useMemo(
+    () => new Map(options.map((option) => [option.value, option.label])),
+    [options],
+  );
+  const selectedValueSet = React.useMemo(() => new Set(selectedValues), [selectedValues]);
 
-  const prevCellValueRef = React.useRef(cellValue);
-  if (cellValue !== prevCellValueRef.current) {
-    prevCellValueRef.current = cellValue;
+  useIsomorphicLayoutEffect(() => {
     setSelectedValues(cellValue);
-  }
+  }, [cellValue]);
 
-  if (prevCellKeyRef.current !== cellKey) {
-    prevCellKeyRef.current = cellKey;
+  useIsomorphicLayoutEffect(() => {
     setSearchValue("");
-  }
+  }, [cellKey]);
 
   const onValueChange = React.useCallback(
     (value: string) => {
@@ -1067,9 +1053,10 @@ export function MultiSelectCell<TData>({
     [searchValue, selectedValues, removeValue],
   );
 
-  const displayLabels = selectedValues
-    .map((val) => options.find((opt) => opt.value === val)?.label ?? val)
-    .filter(Boolean);
+  const displayLabels = selectedValues.flatMap((value) => {
+    const label = optionLabelsByValue.get(value) ?? value;
+    return label ? [label] : [];
+  });
 
   const lineCount = getLineCount(rowHeight);
 
@@ -1117,6 +1104,7 @@ export function MultiSelectCell<TData>({
                       {label}
                       <button
                         type="button"
+                        aria-label={`Remove ${label}`}
                         onClick={(event) => removeValue(value, event)}
                         onPointerDown={(event) => {
                           event.preventDefault();
@@ -1141,7 +1129,7 @@ export function MultiSelectCell<TData>({
                 <CommandEmpty>No options found.</CommandEmpty>
                 <CommandGroup className="max-h-[300px] scroll-py-1 overflow-y-auto overflow-x-hidden">
                   {options.map((option) => {
-                    const isSelected = selectedValues.includes(option.value);
+                    const isSelected = selectedValueSet.has(option.value);
 
                     return (
                       <CommandItem
@@ -1211,18 +1199,15 @@ export function DateCell<TData>({
   isSelected,
   isSearchMatch,
   isActiveSearchMatch,
-  isGenerating,
   readOnly,
 }: DataGridCellProps<TData>) {
   const initialValue = cell.getValue() as string;
   const [value, setValue] = React.useState(initialValue ?? "");
   const containerRef = React.useRef<HTMLDivElement>(null);
 
-  const prevInitialValueRef = React.useRef(initialValue);
-  if (initialValue !== prevInitialValueRef.current) {
-    prevInitialValueRef.current = initialValue;
+  useIsomorphicLayoutEffect(() => {
     setValue(initialValue ?? "");
-  }
+  }, [initialValue]);
 
   // Parse date as local time to avoid timezone shifts
   const selectedDate = value ? (parseLocalDate(value) ?? undefined) : undefined;
@@ -1320,16 +1305,15 @@ export function FileCell<TData>({
   isSelected,
   isSearchMatch,
   isActiveSearchMatch,
-  isGenerating,
   readOnly,
 }: DataGridCellProps<TData>) {
   const cellValue = React.useMemo(() => (cell.getValue() as FileCellData[]) ?? [], [cell]);
 
   const cellKey = getCellKey(rowIndex, columnId);
-  const prevCellKeyRef = React.useRef(cellKey);
 
   const labelId = React.useId();
   const descriptionId = React.useId();
+  const errorId = React.useId();
 
   const [files, setFiles] = React.useState<FileCellData[]>(cellValue);
   const [uploadingFiles, setUploadingFiles] = React.useState<Set<string>>(new Set());
@@ -1341,6 +1325,7 @@ export function FileCell<TData>({
   const isUploading = uploadingFiles.size > 0;
   const isDeleting = deletingFiles.size > 0;
   const isPending = isUploading || isDeleting;
+  const describedBy = error ? `${descriptionId} ${errorId}` : descriptionId;
   const containerRef = React.useRef<HTMLDivElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const dropzoneRef = React.useRef<HTMLDivElement>(null);
@@ -1358,22 +1343,14 @@ export function FileCell<TData>({
     [accept],
   );
 
-  const prevCellValueRef = React.useRef(cellValue);
-  if (cellValue !== prevCellValueRef.current) {
-    prevCellValueRef.current = cellValue;
-    for (const file of files) {
-      if (file.url) {
-        URL.revokeObjectURL(file.url);
-      }
-    }
+  useIsomorphicLayoutEffect(() => {
     setFiles(cellValue);
     setError(null);
-  }
+  }, [cellValue]);
 
-  if (prevCellKeyRef.current !== cellKey) {
-    prevCellKeyRef.current = cellKey;
+  useIsomorphicLayoutEffect(() => {
     setError(null);
-  }
+  }, [cellKey]);
 
   const validateFile = React.useCallback(
     (file: File): string | null => {
@@ -1819,10 +1796,9 @@ export function FileCell<TData>({
                 File upload
               </span>
               <div
-                role="region"
+                role="button"
                 aria-labelledby={labelId}
-                aria-describedby={descriptionId}
-                aria-invalid={!!error}
+                aria-describedby={describedBy}
                 aria-disabled={isPending}
                 data-dragging={isDragging ? "" : undefined}
                 data-invalid={error ? "" : undefined}
@@ -1857,13 +1833,19 @@ export function FileCell<TData>({
               <input
                 type="file"
                 aria-labelledby={labelId}
-                aria-describedby={descriptionId}
+                aria-describedby={describedBy}
+                aria-invalid={Boolean(error)}
                 multiple={multiple}
                 accept={accept}
                 className="sr-only"
                 ref={fileInputRef}
                 onChange={onFileInputChange}
               />
+              {error ? (
+                <p id={errorId} role="alert" className="text-destructive text-xs">
+                  {error}
+                </p>
+              ) : null}
               {files.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between">
@@ -1909,6 +1891,7 @@ export function FileCell<TData>({
                           </div>
                           <Button
                             type="button"
+                            aria-label={`Remove ${file.name}`}
                             variant="ghost"
                             size="icon"
                             className="size-5 rounded-sm"
