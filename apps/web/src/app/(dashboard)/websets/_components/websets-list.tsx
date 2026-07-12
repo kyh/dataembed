@@ -111,7 +111,7 @@ export const WebsetsList = () => {
                   </Link>
                   <p className="text-muted-foreground text-xs">
                     {SESSION_STATUS_LABELS[session.status]} · {session.resultCount} results ·{" "}
-                    {new Date(session.createdAt).toLocaleDateString()}
+                    {new Date(session.createdAt).toLocaleDateString("en-US", { timeZone: "UTC" })}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">

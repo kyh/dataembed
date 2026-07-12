@@ -21,7 +21,10 @@ const getQueryClient = () => {
   }
 };
 
-export const { useTRPC, TRPCProvider, useTRPCClient } = createTRPCContext<AppRouter>();
+const trpcContext = createTRPCContext<AppRouter>();
+const { TRPCProvider } = trpcContext;
+
+export const { useTRPC, useTRPCClient } = trpcContext;
 
 export const TRPCReactProvider = (props: { children: React.ReactNode }) => {
   const queryClient = getQueryClient();

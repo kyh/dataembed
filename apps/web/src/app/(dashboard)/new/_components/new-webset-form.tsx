@@ -35,7 +35,7 @@ export const NewWebsetForm = () => {
             placeholder="AI research-agent startups founded since 2023 in Europe"
           />
         </div>
-        <CategoryChips value={category} onChange={setCategory} />
+        <CategoryChips label="Category" value={category} onChange={setCategory} />
         {error ? <p className="text-destructive text-sm">{error}</p> : null}
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting ? "Creating…" : "Create webset"}

@@ -16,7 +16,7 @@ export default defineTool({
   description:
     "Execute all pending search queries against every configured web search provider (semantic, agent-ranked, keyword+scrape, search-grounded), merge the ranked lists, and store deduplicated candidate results. Call once after the plan exists.",
   inputSchema: z.object({
-    websetId: z.string().uuid(),
+    websetId: z.uuid(),
   }),
   async execute({ websetId }, ctx) {
     const webset = await requireBoundWebset(db, websetId, ctx.session.id);

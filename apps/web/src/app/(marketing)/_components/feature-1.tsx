@@ -58,8 +58,8 @@ export const Feature1 = () => {
           </Text>
         </div>
         <div className="relative mt-12 grid grid-cols-1 gap-px md:grid-cols-2 lg:grid-cols-4">
-          {features.map((feature, index) => (
-            <div key={index} className="flex h-full flex-col justify-between">
+          {features.map((feature) => (
+            <div key={feature.title} className="flex h-full flex-col justify-between">
               <div className={`aspect-12/8 ${feature.bgClass}`} />
               <div className="bg-base-900 h-full p-4 pb-24">
                 <Text tag="h3" variant="textBase" className="text-white">

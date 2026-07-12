@@ -16,7 +16,7 @@ import { useTRPCClient } from "@/trpc/react";
 
 const ANON_SESSIONS_KEY = "dataembed:anon-sessions";
 
-const anonSessionIdsSchema = z.array(z.string().uuid());
+const anonSessionIdsSchema = z.array(z.uuid());
 
 // Only same-origin paths are safe post-auth targets. Resolving against a
 // dummy origin catches protocol-relative ("//evil.com") and backslash
@@ -38,7 +38,7 @@ const safeNextPath = (next: string | null): string => {
 const useNextPath = () => {
   const searchParams = useSearchParams();
   return safeNextPath(searchParams.get("next"));
-}
+};
 
 type AuthFormProps = {
   type: "login" | "register";

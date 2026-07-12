@@ -14,7 +14,7 @@ export const createSearchSessionInput = z.object({
 export type CreateSearchSessionInput = z.infer<typeof createSearchSessionInput>;
 
 export const sessionIdInput = z.object({
-  sessionId: z.string().uuid(),
+  sessionId: z.uuid(),
 });
 
 export type SessionIdInput = z.infer<typeof sessionIdInput>;
@@ -26,7 +26,7 @@ export const renameSessionInput = sessionIdInput.extend({
 export type RenameSessionInput = z.infer<typeof renameSessionInput>;
 
 export const claimSessionsInput = z.object({
-  sessionIds: z.array(z.string().uuid()).min(1).max(20),
+  sessionIds: z.array(z.uuid()).min(1).max(20),
 });
 
 export type ClaimSessionsInput = z.infer<typeof claimSessionsInput>;

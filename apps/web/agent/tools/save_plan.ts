@@ -13,7 +13,7 @@ export default defineTool({
   description:
     "Persist the research plan for the webset: search queries, verification criteria, and enrichment columns. Call exactly once, and only when get_webset reported hasPlan: false.",
   inputSchema: z.object({
-    websetId: z.string().uuid(),
+    websetId: z.uuid(),
     queries: z
       .array(
         z.object({
