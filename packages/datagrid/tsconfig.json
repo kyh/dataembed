@@ -1,17 +1,9 @@
 {
-  "extends": "@kyh/tsconfig/internal-package.json",
+  "extends": "@kyh/tsconfig/base.json",
   "compilerOptions": {
     "lib": ["ES2023", "dom", "dom.iterable"],
     "jsx": "preserve",
-    "rootDir": ".",
-    // Vendored verbatim from ai-datagrid, whose own tsconfig doesn't set
-    // this. Left off here rather than touching vendored logic to satisfy
-    // the repo's stricter default.
     "noUncheckedIndexedAccess": false,
-    // ai-datagrid is a Next.js app, so its next-env.d.ts triple-slash
-    // reference pulls in @types/node's ambient globals (e.g. NodeJS.Timeout
-    // in use-window-size.ts). This package has no next-env.d.ts, so it's
-    // spelled out explicitly instead.
     "types": ["node"]
   },
   "include": ["src"],

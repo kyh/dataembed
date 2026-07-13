@@ -8,10 +8,8 @@
     "./*": "./src/*.ts"
   },
   "scripts": {
-    "build": "tsc",
     "clean": "git clean -xdf .cache .turbo dist node_modules",
-    "dev": "tsc",
-    "typecheck": "tsc --noEmit --emitDeclarationOnly false",
+    "typecheck": "tsc --noEmit",
     "drizzle:kit": "pnpm with-env drizzle-kit",
     "push": "pnpm with-env drizzle-kit push",
     "push:remote": "dotenv -e ../../.env.production.local -- drizzle-kit push",
