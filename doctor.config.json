@@ -1,0 +1,16 @@
+{
+  "ignore": {
+    "files": [".output/**"],
+    "overrides": [
+      {
+        "files": [
+          "agent/agent.ts",
+          "agent/channels/**/*.ts",
+          "agent/lib/webset.ts",
+          "agent/tools/**/*.ts"
+        ],
+        "rules": ["deslop/unused-file"]
+      }
+    ]
+  }
+}

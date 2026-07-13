@@ -61,10 +61,14 @@ export const Hero = () => {
           <div className="bg-base-900 relative mx-auto mt-8 max-w-2xl rounded-lg p-4 text-white">
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div className="space-y-3">
-                <label className="text-base-300 block text-left text-sm font-medium">
+                <p className="text-base-300 block text-left text-sm font-medium">
                   What are you looking for?
-                </label>
-                <CategoryChips value={category} onChange={setCategory} />
+                </p>
+                <CategoryChips
+                  label="What are you looking for?"
+                  value={category}
+                  onChange={setCategory}
+                />
               </div>
               <label className="flex flex-col gap-2 text-left">
                 <span className="text-base-300 text-sm font-medium">Describe your search</span>

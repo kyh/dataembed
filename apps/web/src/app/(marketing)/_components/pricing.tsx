@@ -211,8 +211,8 @@ export const Pricing = () => {
                   className={`mt-4 flex flex-col gap-y-3 text-sm ${tier.primaryTextColor}`}
                   role="list"
                 >
-                  {tier.features.map((feature, index) => (
-                    <li key={index} className="flex items-start gap-2">
+                  {tier.features.map((feature) => (
+                    <li key={feature.text} className="flex items-start gap-2">
                       <Check className={`size-5 shrink-0 ${tier.secondaryTextColor}`} />
                       <span>{feature.text}</span>
                     </li>

@@ -7,7 +7,7 @@ import { authClient } from "@/auth/auth-client";
 import { useTRPCClient } from "@/trpc/react";
 
 const ANON_SESSIONS_KEY = "dataembed:anon-sessions";
-const anonSessionIdsSchema = z.array(z.string().uuid());
+const anonSessionIdsSchema = z.array(z.uuid());
 
 /**
  * Attaches any websets created anonymously (ids in localStorage) to the signed

@@ -71,21 +71,23 @@ export const WebsetTable = ({ session, height = 560 }: WebsetTableProps) => {
   const data = React.useMemo<WebsetRow[]>(
     () =>
       session.results.map((result) => {
+        const enrichmentValuesById = new Map(
+          result.enrichmentValues.map((value) => [value.enrichmentId, value.value]),
+        );
+        const evaluationsByCriterionId = new Map(
+          result.evaluations.map((evaluation) => [evaluation.criterionId, evaluation]),
+        );
         const row: WebsetRow = {
           id: result.id,
           url: result.url,
         };
 
         for (const enrichment of session.enrichments) {
-          row[enrichment.id] =
-            result.enrichmentValues.find((value) => value.enrichmentId === enrichment.id)?.value ??
-            null;
+          row[enrichment.id] = enrichmentValuesById.get(enrichment.id) ?? null;
         }
 
         for (const criterion of session.criteria) {
-          const evaluation = result.evaluations.find(
-            (candidate) => candidate.criterionId === criterion.id,
-          );
+          const evaluation = evaluationsByCriterionId.get(criterion.id);
           row[criterion.id] = evaluation
             ? {
                 verdict: evaluation.status,

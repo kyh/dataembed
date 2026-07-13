@@ -28,6 +28,14 @@ const INVALIDATE_THROTTLE_MS = 400;
 /** Delay before reconnecting a dropped stream while the run is active. */
 const RECONNECT_DELAY_MS = 2_000;
 
+const waitForReconnect = (signal: AbortSignal) => {
+  if (signal.aborted) return Promise.resolve();
+  const waitSignal = AbortSignal.any([signal, AbortSignal.timeout(RECONNECT_DELAY_MS)]);
+  return new Promise<void>((resolve) => {
+    waitSignal.addEventListener("abort", () => resolve(), { once: true });
+  });
+};
+
 /** Live agent narration derived from the eve session event stream. */
 export type AgentActivity = {
   /** Cumulative assistant text of the current message block (token stream). */
@@ -184,10 +192,11 @@ export const useWebset = (sessionId: string) => {
           break;
         }
         case "actions.requested": {
-          const tools = event.data.actions
-            .filter((action) => action.kind === "tool-call")
-            .map((action) => action.toolName)
-            .filter((name): name is string => typeof name === "string");
+          const tools = event.data.actions.flatMap((action) =>
+            action.kind === "tool-call" && typeof action.toolName === "string"
+              ? [action.toolName]
+              : [],
+          );
           if (tools.length > 0) setActivity((prev) => ({ ...prev, tools }));
           break;
         }
@@ -197,11 +206,6 @@ export const useWebset = (sessionId: string) => {
           break;
       }
     };
-
-    const sleep = (ms: number) =>
-      new Promise<void>((resolve) => {
-        setTimeout(resolve, ms);
-      });
 
     const consume = async () => {
       while (!controller.signal.aborted) {
@@ -234,7 +238,7 @@ export const useWebset = (sessionId: string) => {
         // Stream ended: either the run finished (refetch flips status and
         // the effect cleans up) or the connection dropped (reconnect).
         invalidate();
-        await sleep(RECONNECT_DELAY_MS);
+        await waitForReconnect(controller.signal);
       }
     };
 

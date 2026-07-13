@@ -2083,9 +2083,9 @@ function useDataGrid<TData>({
 
   const table = useReactTable(tableOptions);
 
-  if (!tableRef.current) {
+  useIsomorphicLayoutEffect(() => {
     tableRef.current = table;
-  }
+  }, [table]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: columnSizingInfo, columnSizing, and columns are used for calculating the column size vars
   const columnSizeVars = React.useMemo(() => {
@@ -2113,9 +2113,9 @@ function useDataGrid<TData>({
     measureElement: !isFirefox ? (element) => element?.getBoundingClientRect().height : undefined,
   });
 
-  if (!rowVirtualizerRef.current) {
+  useIsomorphicLayoutEffect(() => {
     rowVirtualizerRef.current = rowVirtualizer;
-  }
+  }, [rowVirtualizer]);
 
   const onScrollToRow = React.useCallback(
     async (opts: Partial<CellPosition>) => {
@@ -2830,7 +2830,7 @@ function useDataGrid<TData>({
       ) {
         const isInInput = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
         const isInDataGrid = dataGridElement.contains(target);
-        const isInSearchInput = target.closest('[role="search"]') !== null;
+        const isInSearchInput = target.closest('[data-slot="grid-search"]') !== null;
 
         if (isInDataGrid || isInSearchInput || !isInInput) {
           event.preventDefault();

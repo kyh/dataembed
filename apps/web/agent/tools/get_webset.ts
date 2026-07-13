@@ -11,7 +11,7 @@ export default defineTool({
   description:
     "Load the webset you were asked to build: the user's request, caps, the plan so far, and progress. Call this first — it binds the webset to your session.",
   inputSchema: z.object({
-    websetId: z.string().uuid().describe("The webset id from your task message"),
+    websetId: z.uuid().describe("The webset id from your task message"),
   }),
   async execute({ websetId }, ctx) {
     const row = await db.query.searchSessions.findFirst({

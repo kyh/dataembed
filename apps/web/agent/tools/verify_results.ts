@@ -41,7 +41,7 @@ export default defineTool({
   description:
     "Verify stored candidate results against the criteria and extract enrichment values. Processes a batch per call — keep calling until remaining is 0. Finalizes the webset when done.",
   inputSchema: z.object({
-    websetId: z.string().uuid(),
+    websetId: z.uuid(),
   }),
   async execute({ websetId }, ctx) {
     const webset = await requireBoundWebset(db, websetId, ctx.session.id);
