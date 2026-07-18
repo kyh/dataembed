@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { Logo } from "@repo/ui/components/logo";
 
-import { auth } from "@repo/api/auth/auth";
+import { getSession } from "@/lib/auth-server";
 
 import { ClaimAnonSessions } from "@/auth/claim-anon-sessions";
 
@@ -16,7 +15,7 @@ type LayoutProps = {
 // current pathname, and middleware doesn't deploy alongside eve's services
 // config) — every page added under (dashboard) must call requireUser itself.
 const Layout = async (props: LayoutProps) => {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getSession();
 
   return (
     <div className="min-h-dvh">
