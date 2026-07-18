@@ -1,6 +1,4 @@
 import type { User } from "better-auth";
-import { cache } from "react";
-import { headers } from "next/headers";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { user as userSchema } from "@repo/db/drizzle-schema-auth";
@@ -10,7 +8,7 @@ import { nextCookies } from "better-auth/next-js";
 import { admin, oAuthProxy, organization } from "better-auth/plugins";
 
 import { sendEmail } from "./send-email";
-import { slugify } from "./utils";
+import { FALLBACK_ORGANIZATION_SLUG, isSlugCollision, slugify } from "./utils";
 
 const baseUrl =
   process.env.BETTER_AUTH_URL ??
@@ -29,6 +27,10 @@ const oAuthProxyProductionUrl =
 
 const githubClientId = process.env.GITHUB_CLIENT_ID;
 const githubClientSecret = process.env.GITHUB_CLIENT_SECRET;
+
+// Origins allowed to drive authenticated requests. Consumed by better-auth's
+// own Origin checks and by the tRPC mutation guard (see packages/api/src/trpc.ts).
+export const trustedOrigins = [baseUrl];
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -63,7 +65,17 @@ export const auth = betterAuth({
       });
     },
   },
-  trustedOrigins: [baseUrl],
+  trustedOrigins,
+  // Persist rate-limit counters in Postgres. The default in-memory store keeps
+  // per-instance counters, so on serverless (Vercel) the effective limit
+  // multiplies across cold-started instances and resets on every deploy. 10
+  // requests/60s per IP throttles credential-stuffing against the auth routes.
+  rateLimit: {
+    enabled: true,
+    storage: "database",
+    window: 60,
+    max: 10,
+  },
   databaseHooks: {
     user: {
       create: {
@@ -86,64 +98,59 @@ export type Auth = typeof auth;
 export type Session = Auth["$Infer"]["Session"];
 
 /**
- * Cached function to get the current user session
- * Uses React cache to avoid unnecessary re-fetching
- * @returns Promise<Session | null> - The current user session or null if not authenticated
+ * Appends an incrementing suffix to the base slug until no organization claims
+ * it. Availability is checked before the insert, so a concurrent signup can
+ * still win the slug between check and insert — callers retry on collision.
  */
-export const getSession = cache(async () => auth.api.getSession({ headers: await headers() }));
+const generateAvailableSlug = async (baseSlug: string, attempt = 0): Promise<string> => {
+  const slug = attempt === 0 ? baseSlug : `${baseSlug}-${attempt}`;
+  const org = await db.query.organization.findFirst({
+    where: (organization, { eq }) => eq(organization.slug, slug),
+  });
+  return org ? generateAvailableSlug(baseSlug, attempt + 1) : slug;
+};
 
-export const getOrganization = cache(
-  async (query: {
-    organizationId?: string | undefined;
-    organizationSlug?: string | undefined;
-    membersLimit?: string | number | undefined;
-  }) =>
-    auth.api.getFullOrganization({
-      query,
-      headers: await headers(),
-    }),
-);
+const MAX_SLUG_ATTEMPTS = 3;
 
 /**
- * Creates a default personal organization for a new user
- * Generates a unique slug and creates the organization
- * If organization creation fails, the user is deleted to maintain data consistency
- * @param user - The user object for whom to create the organization
- * @throws Error if organization creation fails
+ * Creates the personal org, retrying on a slug collision. generateAvailableSlug
+ * checks availability then inserts, so two concurrent signups can compute the
+ * same slug and one loses the unique constraint — a fresh slug on retry clears
+ * it. Bounded so a genuinely stuck slug can't loop forever.
  */
-const createDefaultOrganization = async (user: User) => {
-  /**
-   * Generates an available organization slug by checking for conflicts
-   * Recursively adds numbers to the slug until a unique one is found
-   * @param slug - The base slug to check
-   * @param attempt - The current attempt number for uniqueness
-   * @returns Promise<string> - A unique, available slug
-   */
-  const generateAvailableSlug = async (slug: string, attempt = 0) => {
-    const org = await db.query.organization.findFirst({
-      where: (organization, { eq }) => eq(organization.slug, slug),
-    });
-    if (org) {
-      return generateAvailableSlug(slug + `-${attempt + 1}`, attempt + 1);
-    }
-    return slug;
-  };
+const createPersonalOrganization = async (user: User) => {
+  // A name in a script with no ASCII base ("李明") slugifies to "", which would
+  // create an organization at the unroutable /dashboard/. Signup has no user to
+  // prompt, so fall back to a generic base and let them rename it later.
+  const baseSlug = slugify(user.name) || FALLBACK_ORGANIZATION_SLUG;
 
-  const slug = await generateAvailableSlug(slugify(user.name));
-
-  try {
-    await auth.api.createOrganization({
-      body: {
-        userId: user.id,
-        name: "Personal Organization",
-        slug,
-        metadata: {
-          personal: true,
+  for (let attempt = 1; ; attempt++) {
+    const slug = await generateAvailableSlug(baseSlug);
+    try {
+      return await auth.api.createOrganization({
+        body: {
+          userId: user.id,
+          name: "Personal Organization",
+          slug,
+          metadata: {
+            personal: true,
+          },
         },
-      },
-    });
+      });
+    } catch (err) {
+      if (attempt < MAX_SLUG_ATTEMPTS && isSlugCollision(err)) {
+        continue;
+      }
+      throw err;
+    }
+  }
+};
+
+const createDefaultOrganization = async (user: User) => {
+  try {
+    await createPersonalOrganization(user);
   } catch (err) {
-    // If organization creation fails, delete the user to maintain data consistency
+    // Keep data consistent: a user with no organization can't use the app.
     await db.delete(userSchema).where(eq(userSchema.id, user.id));
     throw err;
   }
