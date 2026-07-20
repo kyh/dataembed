@@ -142,14 +142,16 @@ There is no mobile, desktop or extension app here. The agent is driven through
 - **`pnpm db:push` is destructive on a dirty database** — the schema has five enums and eight
   tables with cascading FKs. `pnpm db:push-remote` targets production; never run it from an
   agent session.
-- Dates rendered in the app go through `apps/web/src/lib/format.ts`, which pins locale and zone
-  so server and client renders can't disagree.
+- Dates rendered in `apps/web` go through `apps/web/src/lib/format.ts`, which pins locale and
+  zone so server and client renders can't disagree. The vendored `packages/datagrid` keeps its
+  own formatters, pinned to a locale but not a zone — its dates are built from local calendar
+  parts, so forcing UTC there would shift the displayed day.
 
 ## Map
 
 ```
 apps/web/src/app/
-  (marketing)/     landing, pricing, privacy, terms
+  (marketing)/     landing, privacy, terms
   (auth)/auth/     login · register · password-reset · password-update
   (dashboard)/     websets (list) · new (create)
   results/[id]/    the grid, run controls, eve stream consumer

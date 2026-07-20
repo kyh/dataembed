@@ -4,6 +4,8 @@
   "permissions": {
     "allow": [
       "Bash(pnpm verify:*)",
+      "Bash(pnpm typecheck:*)",
+      "Bash(pnpm lint:*)",
       "Bash(pnpm dev:web:*)",
       "Bash(pnpm db:push:*)",
       "Bash(pnpm db:studio:*)",

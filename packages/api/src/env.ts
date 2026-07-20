@@ -48,8 +48,12 @@ const envSchema = z.object({
   EVE_ORIGIN: z.string().optional(),
   EVE_CHANNEL_SECRET: z.string().optional(),
 
-  // Gateway model ids for the pipeline. (The agent model is read inside the eve
-  // bundle — see apps/web/agent/agent.ts — which can't import this package.)
+  // Gateway model ids for the pipeline. `SEARCH_AGENT_MODEL` is deliberately
+  // not here: it is read in `defineAgent()`'s config object
+  // (apps/web/agent/agent.ts), which eve evaluates when it builds the bundle,
+  // and that module is kept free of workspace imports so agent discovery never
+  // depends on this package parsing. The tools inside the bundle *do* import
+  // @repo/api, so folding it in later is a mechanical change, not a blocked one.
   SEARCH_VERIFICATION_MODEL: z.string().default("openai/gpt-5.4-mini"),
   SEARCH_QUERY_MODEL: z.string().default("perplexity/sonar"),
 

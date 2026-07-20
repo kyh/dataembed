@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { AuthForm } from "@/app/(auth)/_components/auth-form";
+import type { SearchParamValue } from "@/app/(auth)/_components/next-path";
 import { safeNextPath } from "@/app/(auth)/_components/next-path";
 
 export const metadata: Metadata = {
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 type PageProps = {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: SearchParamValue }>;
 };
 
 const Page = async ({ searchParams }: PageProps) => {
