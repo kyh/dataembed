@@ -1,5 +1,5 @@
 {
-  "name": "init",
+  "name": "dataembed",
   "private": true,
   "scripts": {
     "build": "turbo run build",
@@ -10,11 +10,13 @@
     "db:studio": "pnpm -F db studio",
     "dev": "turbo watch dev --continue",
     "dev:web": "turbo watch dev -F @repo/web...",
-    "lint": "oxlint --report-unused-disable-directives",
+    "lint": "oxlint --report-unused-disable-directives --deny-warnings",
     "lint:fix": "oxlint --fix",
-    "format": "oxfmt",
+    "format": "oxfmt --check",
     "format:fix": "oxfmt --write",
-    "typecheck": "turbo run typecheck"
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "verify": "pnpm typecheck && pnpm lint && pnpm format && pnpm test"
   },
   "devDependencies": {
     "dotenv-cli": "^11.0.0",

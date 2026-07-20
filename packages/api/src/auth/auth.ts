@@ -7,11 +7,12 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { admin, oAuthProxy, organization } from "better-auth/plugins";
 
+import { env } from "../env";
 import { sendEmail } from "./send-email";
 import { FALLBACK_ORGANIZATION_SLUG, isSlugCollision, slugify } from "./utils";
 
 const baseUrl =
-  process.env.BETTER_AUTH_URL ??
+  env.BETTER_AUTH_URL ??
   (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
     : process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
@@ -25,8 +26,8 @@ const oAuthProxyProductionUrl =
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
     : null;
 
-const githubClientId = process.env.GITHUB_CLIENT_ID;
-const githubClientSecret = process.env.GITHUB_CLIENT_SECRET;
+const githubClientId = env.GITHUB_CLIENT_ID;
+const githubClientSecret = env.GITHUB_CLIENT_SECRET;
 
 // Origins allowed to drive authenticated requests. Consumed by better-auth's
 // own Origin checks and by the tRPC mutation guard (see packages/api/src/trpc.ts).

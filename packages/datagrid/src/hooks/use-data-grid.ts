@@ -36,14 +36,11 @@ import {
 import type {
   CellPosition,
   CellUpdate,
-  ContextMenuState,
   Direction,
   FileCellData,
   NavigationDirection,
-  PasteDialogState,
   RowHeightValue,
   SearchState,
-  SelectionState,
 } from "../lib/data-grid-types";
 import { useDataGridStore, type DataGridStore } from "../stores/data-grid-store";
 import { useShallow } from "zustand/react/shallow";
@@ -162,7 +159,6 @@ function useDataGrid<TData>({
       rowHeight: rowHeightProp,
       rowSelection: initialState?.rowSelection ?? {},
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Sync declaratively-provided pending cells into the store.

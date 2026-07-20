@@ -315,11 +315,19 @@ export function formatDateToString(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+// Locale is pinned so server and client render the same string — an
+// unqualified toLocaleDateString() follows the runtime locale and mismatches on
+// hydration — and the formatter is module-level so it isn't rebuilt per cell in
+// a virtualised grid. The zone is deliberately left to the runtime:
+// parseLocalDate builds the Date from local calendar parts, so formatting it in
+// a fixed zone would shift the displayed day.
+const displayDateFormatter = new Intl.DateTimeFormat("en-US");
+
 export function formatDateForDisplay(dateStr: unknown): string {
   if (!dateStr) return "";
   const date = parseLocalDate(dateStr);
   if (!date) return typeof dateStr === "string" ? dateStr : "";
-  return date.toLocaleDateString();
+  return displayDateFormatter.format(date);
 }
 
 export function formatFileSize(bytes: number): string {

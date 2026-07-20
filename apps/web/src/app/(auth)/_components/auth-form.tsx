@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldContent, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
@@ -18,36 +18,15 @@ const ANON_SESSIONS_KEY = "dataembed:anon-sessions";
 
 const anonSessionIdsSchema = z.array(z.uuid());
 
-// Only same-origin paths are safe post-auth targets. Resolving against a
-// dummy origin catches protocol-relative ("//evil.com") and backslash
-// ("/\\evil.com", which WHATWG normalizes to "//evil.com") payloads that a
-// naive startsWith("/") check lets through.
-const SAME_ORIGIN = "http://localhost";
-
-const safeNextPath = (next: string | null): string => {
-  if (!next || !next.startsWith("/")) return "/websets";
-  try {
-    const url = new URL(next, SAME_ORIGIN);
-    if (url.origin !== SAME_ORIGIN) return "/websets";
-    return `${url.pathname}${url.search}${url.hash}`;
-  } catch {
-    return "/websets";
-  }
-};
-
-const useNextPath = () => {
-  const searchParams = useSearchParams();
-  return safeNextPath(searchParams.get("next"));
-};
-
 type AuthFormProps = {
   type: "login" | "register";
   githubEnabled: boolean;
+  /** Resolved server-side by the page from `?next=` — see next-path.ts. */
+  nextPath: string;
 } & React.HTMLAttributes<HTMLDivElement>;
 
-export const AuthForm = ({ className, type, githubEnabled, ...props }: AuthFormProps) => {
+export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }: AuthFormProps) => {
   const router = useRouter();
-  const nextPath = useNextPath();
   const trpcClient = useTRPCClient();
   const [submittingGithub, setSubmittingGithub] = useState(false);
 
@@ -328,10 +307,13 @@ export const RequestPasswordResetForm = () => {
   );
 };
 
-export const UpdatePasswordForm = () => {
+type UpdatePasswordFormProps = {
+  /** Read server-side by the page from `?token=`. */
+  token?: string;
+};
+
+export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const token = searchParams.get("token");
 
   const form = useForm({
     defaultValues: {

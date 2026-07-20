@@ -10,6 +10,8 @@
     ".expo",
     ".wxt",
     ".output",
+    ".eve",
+    ".workflow-data",
     "out"
   ],
   "plugins": ["eslint", "typescript", "unicorn", "react", "nextjs", "oxc", "node", "promise"],
@@ -21,6 +23,24 @@
   "rules": {
     "react/react-in-jsx-scope": "off",
     "eslint/no-shadow": "off",
-    "eslint/no-await-in-loop": "off"
-  }
+    "eslint/no-await-in-loop": "off",
+    "eslint/no-underscore-dangle": ["warn", { "allow": ["__dirname", "_exhaustive"] }],
+    "react/no-unstable-nested-components": ["warn", { "allowAsProps": true }]
+  },
+  "overrides": [
+    {
+      "files": ["packages/datagrid/**"],
+      "rules": {
+        "eslint/no-new": "off",
+        "eslint/no-underscore-dangle": "off",
+        "promise/always-return": "off",
+        "react-hooks/exhaustive-deps": "off",
+        "unicorn/no-array-sort": "off",
+        "unicorn/no-new-array": "off",
+        "unicorn/prefer-array-find": "off",
+        "unicorn/prefer-set-has": "off",
+        "unicorn/require-module-specifiers": "off"
+      }
+    }
+  ]
 }

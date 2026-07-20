@@ -1,4 +1,5 @@
 import type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
+import { env } from "../../env";
 import { normalizeUrl } from "../search-utils";
 import { createExaProvider } from "./exa-provider";
 import { createFirecrawlProvider } from "./firecrawl-provider";
@@ -16,14 +17,11 @@ export type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
 export const getSearchProviders = (): SearchProvider[] => {
   const providers: SearchProvider[] = [];
 
-  const exaApiKey = process.env.EXA_API_KEY;
-  if (exaApiKey) providers.push(createExaProvider(exaApiKey));
+  const { EXA_API_KEY, PARALLEL_API_KEY, FIRECRAWL_API_KEY } = env;
 
-  const parallelApiKey = process.env.PARALLEL_API_KEY;
-  if (parallelApiKey) providers.push(createParallelProvider(parallelApiKey));
-
-  const firecrawlApiKey = process.env.FIRECRAWL_API_KEY;
-  if (firecrawlApiKey) providers.push(createFirecrawlProvider(firecrawlApiKey));
+  if (EXA_API_KEY) providers.push(createExaProvider(EXA_API_KEY));
+  if (PARALLEL_API_KEY) providers.push(createParallelProvider(PARALLEL_API_KEY));
+  if (FIRECRAWL_API_KEY) providers.push(createFirecrawlProvider(FIRECRAWL_API_KEY));
 
   providers.push(gatewayProvider);
 
@@ -104,6 +102,9 @@ export const searchAllProviders = async (
     });
   });
 
+  // Sorting the spread copy in place is safe (nothing else holds it) and
+  // toSorted is out of reach — the shared tsconfig targets ES2022.
+  // eslint-disable-next-line unicorn/no-array-sort
   const candidates = [...merged.values()].sort((a, b) => b.score - a.score);
 
   return { candidates, failures };

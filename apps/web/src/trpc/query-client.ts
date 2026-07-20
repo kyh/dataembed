@@ -1,19 +1,19 @@
 import { defaultShouldDehydrateQuery, QueryClient } from "@tanstack/react-query";
 import SuperJSON from "superjson";
 
-export const createQueryClient = () => {
-  const queryClient = new QueryClient({
+// No global mutation onSuccess: every mutation invalidates the specific query
+// keys it affects (see add-column-dialog, websets-list, use-webset,
+// use-create-webset, claim-anon-sessions). A blanket invalidateQueries() also
+// only ever fired for mutations that declared no onSuccess of their own —
+// react-query replaces the default rather than composing with it — so it was a
+// net with holes in it.
+export const createQueryClient = () =>
+  new QueryClient({
     defaultOptions: {
       queries: {
         // With SSR, we usually want to set some default staleTime
         // above 0 to avoid refetching immediately on the client
         staleTime: 30 * 1000,
-      },
-      mutations: {
-        onSuccess: async () => {
-          // Invalidate all queries in the react-query cache:
-          await queryClient.invalidateQueries();
-        },
       },
       dehydrate: {
         serializeData: SuperJSON.serialize,
@@ -33,6 +33,3 @@ export const createQueryClient = () => {
       },
     },
   });
-
-  return queryClient;
-};

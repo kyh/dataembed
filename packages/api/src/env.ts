@@ -1,0 +1,64 @@
+import { z } from "zod";
+
+/**
+ * The API package's server environment, parsed once at load. Every key is
+ * optional or defaulted, so the app still boots with an empty `.env` — a
+ * missing key disables its feature (GitHub OAuth, transactional email, a search
+ * provider) rather than crashing boot. Parsing routes every read through one
+ * typed boundary instead of scattering `process.env.X ?? "…"` across the
+ * package.
+ *
+ * Platform-provided runtime vars (`NODE_ENV`, `PORT`, `VERCEL_*`) are
+ * deliberately absent — they aren't app configuration, so they stay raw at
+ * their read sites.
+ */
+
+/**
+ * A numeric cap. `.catch` keeps a typo'd value from taking the server down:
+ * anything non-positive or unparseable falls back, matching how these were read
+ * before. The parsed value is a positive integer, so callers can't be handed
+ * `NaN` or a negative cap.
+ */
+const cap = (fallback: number) => z.coerce.number().int().positive().catch(fallback);
+
+const envSchema = z.object({
+  // Secret behind the hashed-IP anonymous rate limit; also better-auth's own
+  // signing key. Unset, anonymous session creation refuses to run.
+  BETTER_AUTH_SECRET: z.string().optional(),
+  // Explicit auth origin. Unset, it's derived from the Vercel/localhost URL.
+  BETTER_AUTH_URL: z.string().optional(),
+
+  // "Continue with GitHub". Either half empty leaves the provider unregistered
+  // and the button hidden.
+  GITHUB_CLIENT_ID: z.string().default(""),
+  GITHUB_CLIENT_SECRET: z.string().default(""),
+
+  // Transactional email (Resend). Absent outside production, emails log to the
+  // console instead.
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().default("Dataembed <onboarding@resend.dev>"),
+
+  // Search providers. Each key that is set joins the fusion; none are required.
+  EXA_API_KEY: z.string().optional(),
+  PARALLEL_API_KEY: z.string().optional(),
+  FIRECRAWL_API_KEY: z.string().optional(),
+
+  // eve. The app proxies /eve/* to the service, so the origin is only needed
+  // for split deployments; the secret only for self-hosted server→eve auth.
+  EVE_ORIGIN: z.string().optional(),
+  EVE_CHANNEL_SECRET: z.string().optional(),
+
+  // Gateway model ids for the pipeline. (The agent model is read inside the eve
+  // bundle — see apps/web/agent/agent.ts — which can't import this package.)
+  SEARCH_VERIFICATION_MODEL: z.string().default("openai/gpt-5.4-mini"),
+  SEARCH_QUERY_MODEL: z.string().default("perplexity/sonar"),
+
+  // Per-run caps, lower for anonymous callers.
+  SEARCH_MAX_QUERIES: cap(6),
+  SEARCH_MAX_RESULTS: cap(25),
+  SEARCH_ANON_MAX_QUERIES: cap(3),
+  SEARCH_ANON_MAX_RESULTS: cap(10),
+  SEARCH_ANON_SESSIONS_PER_HOUR: cap(3),
+});
+
+export const env = envSchema.parse(process.env);

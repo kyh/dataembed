@@ -38,8 +38,13 @@ export const AddColumnDialog = ({ sessionId, onAdded }: AddColumnDialogProps) =>
       queryKey: trpc.search.getSession.queryKey({ sessionId }),
     });
 
-  const addCriterion = useMutation(trpc.search.addCriterion.mutationOptions());
-  const addEnrichment = useMutation(trpc.search.addEnrichment.mutationOptions());
+  // Both add a column to this session, so both refetch exactly that session.
+  const addCriterion = useMutation(
+    trpc.search.addCriterion.mutationOptions({ onSuccess: invalidate }),
+  );
+  const addEnrichment = useMutation(
+    trpc.search.addEnrichment.mutationOptions({ onSuccess: invalidate }),
+  );
 
   const isPending = addCriterion.isPending || addEnrichment.isPending;
 
@@ -69,7 +74,6 @@ export const AddColumnDialog = ({ sessionId, onAdded }: AddColumnDialogProps) =>
           format: "text",
         });
       }
-      await invalidate();
       setOpen(false);
       setLabel("");
       setDescription("");

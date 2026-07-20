@@ -1,14 +1,22 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import Link from "next/link";
 
 import { AuthForm } from "@/app/(auth)/_components/auth-form";
+import { safeNextPath } from "@/app/(auth)/_components/next-path";
 
 export const metadata: Metadata = {
   title: "Login",
 };
 
-const Page = () => {
+// `?next=` is resolved here rather than with useSearchParams inside the form: a
+// client hook needs a Suspense boundary, and that boundary kept "Continue with
+// GitHub" out of the first paint.
+type PageProps = {
+  searchParams: Promise<{ next?: string }>;
+};
+
+const Page = async ({ searchParams }: PageProps) => {
+  const { next } = await searchParams;
   const githubEnabled = Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET);
 
   return (
@@ -16,9 +24,7 @@ const Page = () => {
       <div className="flex flex-col text-center">
         <h1 className="text-lg font-light">Welcome back</h1>
       </div>
-      <Suspense fallback={null}>
-        <AuthForm type="login" githubEnabled={githubEnabled} />
-      </Suspense>
+      <AuthForm type="login" githubEnabled={githubEnabled} nextPath={safeNextPath(next)} />
       <p className="text-muted-foreground px-8 text-center text-sm">
         <Link href="/auth/password-reset" className="underline">
           Forgot password?
