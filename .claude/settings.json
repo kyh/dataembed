@@ -7,9 +7,10 @@
       "Bash(pnpm typecheck:*)",
       "Bash(pnpm lint:*)",
       "Bash(pnpm dev:web:*)",
-      "Bash(pnpm db:push:*)",
-      "Bash(pnpm db:studio:*)",
+      "Bash(pnpm db:push)",
+      "Bash(pnpm db:studio)",
       "Bash(agent-browser:*)"
-    ]
+    ],
+    "deny": ["Bash(pnpm db:push-remote:*)"]
   }
 }
