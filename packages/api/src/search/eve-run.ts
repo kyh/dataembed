@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { env } from "../env";
+
 const createSessionResponseSchema = z.object({
   sessionId: z.string(),
   continuationToken: z.string().optional(),
@@ -12,8 +14,7 @@ const createSessionResponseSchema = z.object({
  * client-controlled outside Vercel, so they are only trusted there.
  */
 export const resolveEveOrigin = (headers: Headers): string => {
-  const fromEnv = process.env.EVE_ORIGIN;
-  if (fromEnv) return fromEnv;
+  if (env.EVE_ORIGIN) return env.EVE_ORIGIN;
 
   if (process.env.VERCEL) {
     const host = headers.get("x-forwarded-host") ?? headers.get("host");
@@ -32,7 +33,7 @@ export const resolveEveOrigin = (headers: Headers): string => {
  * the run continues durably server-side.
  */
 export const startEveRun = async (origin: string, websetId: string): Promise<string> => {
-  const secret = process.env.EVE_CHANNEL_SECRET;
+  const secret = env.EVE_CHANNEL_SECRET;
 
   const response = await fetch(`${origin}/eve/v1/session`, {
     method: "POST",

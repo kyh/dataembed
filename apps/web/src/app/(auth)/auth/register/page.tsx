@@ -1,14 +1,20 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import Link from "next/link";
 
 import { AuthForm } from "@/app/(auth)/_components/auth-form";
+import type { SearchParamValue } from "@/app/(auth)/_components/next-path";
+import { safeNextPath } from "@/app/(auth)/_components/next-path";
 
 export const metadata: Metadata = {
   title: "Register",
 };
 
-const Page = () => {
+type PageProps = {
+  searchParams: Promise<{ next?: SearchParamValue }>;
+};
+
+const Page = async ({ searchParams }: PageProps) => {
+  const { next } = await searchParams;
   const githubEnabled = Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET);
 
   return (
@@ -16,9 +22,7 @@ const Page = () => {
       <div className="flex flex-col text-center">
         <h1 className="text-lg font-light">Create an account</h1>
       </div>
-      <Suspense fallback={null}>
-        <AuthForm type="register" githubEnabled={githubEnabled} />
-      </Suspense>
+      <AuthForm type="register" githubEnabled={githubEnabled} nextPath={safeNextPath(next)} />
       <p className="text-muted-foreground px-8 text-center text-sm">
         Already have an account?{" "}
         <Link href="/auth/login" className="underline">

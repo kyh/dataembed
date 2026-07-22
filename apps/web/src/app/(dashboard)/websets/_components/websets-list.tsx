@@ -18,6 +18,7 @@ import { Label } from "@repo/ui/components/label";
 import { toast } from "@repo/ui/components/sonner";
 import { Spinner } from "@repo/ui/components/spinner";
 
+import { formatDate } from "@/lib/format";
 import { useTRPC } from "@/trpc/react";
 import { SESSION_STATUS_LABELS } from "@/app/results/[sessionId]/_components/webset-types";
 
@@ -111,7 +112,7 @@ export const WebsetsList = () => {
                   </Link>
                   <p className="text-muted-foreground text-xs">
                     {SESSION_STATUS_LABELS[session.status]} · {session.resultCount} results ·{" "}
-                    {new Date(session.createdAt).toLocaleDateString("en-US", { timeZone: "UTC" })}
+                    {formatDate(session.createdAt)}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">

@@ -7,6 +7,10 @@ import { DayButton, DayPicker, getDefaultClassNames } from "react-day-picker";
 import { cn } from "./utils";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 
+// Pinned locale: "default" follows the runtime locale, so the server and client
+// can render different month labels and mismatch on hydration.
+const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "short" });
+
 function Calendar({
   className,
   classNames,
@@ -32,7 +36,7 @@ function Calendar({
       )}
       captionLayout={captionLayout}
       formatters={{
-        formatMonthDropdown: (date) => date.toLocaleString("default", { month: "short" }),
+        formatMonthDropdown: (date) => monthFormatter.format(date),
         ...formatters,
       }}
       classNames={{

@@ -1,3 +1,5 @@
+import { env } from "../env";
+
 type SendEmailInput = {
   to: string;
   subject: string;
@@ -12,7 +14,7 @@ type SendEmailInput = {
  * live reset token, so it must never be written to logs there.
  */
 export const sendEmail = async ({ to, subject, text }: SendEmailInput): Promise<void> => {
-  const apiKey = process.env.RESEND_API_KEY;
+  const apiKey = env.RESEND_API_KEY;
 
   if (!apiKey) {
     if (process.env.NODE_ENV === "production") {
@@ -34,7 +36,7 @@ export const sendEmail = async ({ to, subject, text }: SendEmailInput): Promise<
       authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      from: process.env.EMAIL_FROM ?? "Dataembed <onboarding@resend.dev>",
+      from: env.EMAIL_FROM,
       to,
       subject,
       text,

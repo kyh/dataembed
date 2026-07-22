@@ -5,6 +5,8 @@ import { and, gte, isNull, sql } from "drizzle-orm";
 import type { Db } from "@repo/db/drizzle-client";
 import { searchSessions } from "@repo/db/drizzle-schema";
 
+import { env } from "../env";
+
 export type SearchCaps = {
   maxQueries: number;
   maxResults: number;
@@ -12,32 +14,23 @@ export type SearchCaps = {
   maxEnrichments: number;
 };
 
-const intFromEnv = (name: string, fallback: number): number => {
-  const raw = process.env[name];
-  if (!raw) return fallback;
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-};
-
 export const getCaps = (isAuthenticated: boolean): SearchCaps =>
   isAuthenticated
     ? {
-        maxQueries: intFromEnv("SEARCH_MAX_QUERIES", 6),
-        maxResults: intFromEnv("SEARCH_MAX_RESULTS", 25),
+        maxQueries: env.SEARCH_MAX_QUERIES,
+        maxResults: env.SEARCH_MAX_RESULTS,
         maxCriteria: 5,
         maxEnrichments: 6,
       }
     : {
-        maxQueries: intFromEnv("SEARCH_ANON_MAX_QUERIES", 3),
-        maxResults: intFromEnv("SEARCH_ANON_MAX_RESULTS", 10),
+        maxQueries: env.SEARCH_ANON_MAX_QUERIES,
+        maxResults: env.SEARCH_ANON_MAX_RESULTS,
         maxCriteria: 5,
         maxEnrichments: 6,
       };
 
-const ANON_SESSIONS_PER_HOUR = intFromEnv("SEARCH_ANON_SESSIONS_PER_HOUR", 3);
-
 export const hashClientIp = (ip: string): string => {
-  const secret = process.env.BETTER_AUTH_SECRET;
+  const secret = env.BETTER_AUTH_SECRET;
   if (!secret) {
     throw new Error("BETTER_AUTH_SECRET must be set to hash client IPs");
   }
@@ -63,5 +56,5 @@ export const isAnonymousCreateAllowed = async (db: Db, ipHash: string): Promise<
     );
 
   const count = rows[0]?.count ?? 0;
-  return count < ANON_SESSIONS_PER_HOUR;
+  return count < env.SEARCH_ANON_SESSIONS_PER_HOUR;
 };

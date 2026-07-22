@@ -107,20 +107,24 @@ export async function GET(
     "Overall",
   ];
 
-  const rows = session.results.map((result) => [
-    result.url,
-    result.title ?? "",
-    ...session.enrichments.map(
-      (enrichment) =>
+  // Built with push rather than spreads so each row allocates once — a webset
+  // can carry thousands of results across a dozen columns.
+  const rows = session.results.map((result) => {
+    const row = [result.url, result.title ?? ""];
+    for (const enrichment of session.enrichments) {
+      row.push(
         result.enrichmentValues.find((value) => value.enrichmentId === enrichment.id)?.value ?? "",
-    ),
-    ...session.criteria.map(
-      (criterion) =>
+      );
+    }
+    for (const criterion of session.criteria) {
+      row.push(
         result.evaluations.find((evaluation) => evaluation.criterionId === criterion.id)?.status ??
-        "",
-    ),
-    result.matchVerdict,
-  ]);
+          "",
+      );
+    }
+    row.push(result.matchVerdict);
+    return row;
+  });
 
   // BOM so Excel detects UTF-8.
   return new Response("\uFEFF" + toCsv([header, ...rows]), {
