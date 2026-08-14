@@ -1,5 +1,6 @@
 "use client";
 
+import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
 import type { DataGridCellProps } from "../../lib/data-grid-types";
@@ -38,7 +39,7 @@ const isVerdictValue = (value: unknown): value is VerdictCellValue =>
  * Read-only verdict chip for webset criteria columns. Click opens the
  * criterion's evidence quote in a popover.
  */
-export function VerdictCell<TData>({ cell }: DataGridCellProps<TData>) {
+export function VerdictCell<TData extends RowData>({ cell }: DataGridCellProps<TData>) {
   const raw: unknown = cell.getValue();
 
   if (!isVerdictValue(raw)) {

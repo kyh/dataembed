@@ -1,6 +1,7 @@
 "use client";
 
-import type { ColumnDef, TableMeta } from "@tanstack/react-table";
+import type { DataGridFeatures } from "../../lib/data-grid-features";
+import type { ColumnDef, TableMeta, RowData } from "@tanstack/react-table";
 import { CopyIcon, EraserIcon, ScissorsIcon, Trash2Icon } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
@@ -15,13 +16,13 @@ import { useAsRef } from "../../hooks/use-as-ref";
 import { parseCellKey } from "../../lib/data-grid";
 import type { CellUpdate, ContextMenuState } from "../../lib/data-grid-types";
 
-interface DataGridContextMenuProps<TData> {
-  tableMeta: TableMeta<TData>;
-  columns: Array<ColumnDef<TData>>;
+interface DataGridContextMenuProps<TData extends RowData> {
+  tableMeta: TableMeta<DataGridFeatures, TData>;
+  columns: ReadonlyArray<ColumnDef<DataGridFeatures, TData>>;
   contextMenu: ContextMenuState;
 }
 
-export function DataGridContextMenu<TData>({
+export function DataGridContextMenu<TData extends RowData>({
   tableMeta,
   columns,
   contextMenu,
@@ -52,10 +53,10 @@ export function DataGridContextMenu<TData>({
   );
 }
 
-interface ContextMenuProps<TData>
+interface ContextMenuProps<TData extends RowData>
   extends
     Pick<
-      TableMeta<TData>,
+      TableMeta<DataGridFeatures, TData>,
       | "dataGridRef"
       | "onContextMenuOpenChange"
       | "selectionState"
@@ -65,9 +66,9 @@ interface ContextMenuProps<TData>
       | "onCellsCut"
       | "readOnly"
     >,
-    Required<Pick<TableMeta<TData>, "contextMenu">> {
-  tableMeta: TableMeta<TData>;
-  columns: Array<ColumnDef<TData>>;
+    Required<Pick<TableMeta<DataGridFeatures, TData>, "contextMenu">> {
+  tableMeta: TableMeta<DataGridFeatures, TData>;
+  columns: ReadonlyArray<ColumnDef<DataGridFeatures, TData>>;
 }
 
 const ContextMenu = React.memo(ContextMenuImpl, (prev, next) => {
@@ -83,7 +84,7 @@ const ContextMenu = React.memo(ContextMenuImpl, (prev, next) => {
   return true;
 }) as typeof ContextMenuImpl;
 
-function ContextMenuImpl<TData>({
+function ContextMenuImpl<TData extends RowData>({
   tableMeta,
   columns,
   dataGridRef,

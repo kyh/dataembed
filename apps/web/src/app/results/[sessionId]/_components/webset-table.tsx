@@ -4,6 +4,7 @@ import * as React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
+import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { getCellKey } from "@repo/datagrid/lib/data-grid";
 
 import type { WebsetSession } from "./webset-types";
@@ -21,9 +22,9 @@ type WebsetTableProps = {
 };
 
 export const WebsetTable = ({ session, height = 560 }: WebsetTableProps) => {
-  const columns = React.useMemo<ColumnDef<WebsetRow>[]>(() => {
+  const columns = React.useMemo<ColumnDef<DataGridFeatures, WebsetRow>[]>(() => {
     const enrichmentColumns = session.enrichments.map(
-      (enrichment): ColumnDef<WebsetRow> => ({
+      (enrichment): ColumnDef<DataGridFeatures, WebsetRow> => ({
         id: enrichment.id,
         accessorKey: enrichment.id,
         header: enrichment.label,
@@ -36,7 +37,7 @@ export const WebsetTable = ({ session, height = 560 }: WebsetTableProps) => {
     );
 
     const criteriaColumns = session.criteria.map(
-      (criterion): ColumnDef<WebsetRow> => ({
+      (criterion): ColumnDef<DataGridFeatures, WebsetRow> => ({
         id: criterion.id,
         accessorKey: criterion.id,
         header: criterion.label,

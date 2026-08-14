@@ -1,4 +1,6 @@
-import type { Cell, RowData, TableMeta } from "@tanstack/react-table";
+import type { Cell, RowData, TableFeatures, TableMeta } from "@tanstack/react-table";
+
+import type { DataGridFeatures } from "./data-grid-features";
 
 export type Direction = "ltr" | "rtl";
 
@@ -129,13 +131,13 @@ export function validateCellValue(variant: CellOpts["variant"], value: unknown):
 
 declare module "@tanstack/react-table" {
   // biome-ignore lint/correctness/noUnusedVariables: TData and TValue are used in the ColumnMeta interface
-  interface ColumnMeta<TData extends RowData, TValue> {
+  interface ColumnMeta<TFeatures extends TableFeatures, TData extends RowData, TValue> {
     label?: string;
     cell?: CellOpts;
   }
 
   // biome-ignore lint/correctness/noUnusedVariables: TData is used in the TableMeta interface
-  interface TableMeta<TData extends RowData> {
+  interface TableMeta<TFeatures extends TableFeatures, TData extends RowData> {
     dataGridRef?: React.RefObject<HTMLElement | null>;
     cellMapRef?: React.RefObject<Map<string, HTMLDivElement>>;
     focusedCell?: CellPosition | null;
@@ -250,9 +252,9 @@ export interface SearchState {
   onNavigateToPrevMatch: () => void;
 }
 
-export interface DataGridCellProps<TData> {
-  cell: Cell<TData, unknown>;
-  tableMeta: TableMeta<TData>;
+export interface DataGridCellProps<TData extends RowData> {
+  cell: Cell<DataGridFeatures, TData, unknown>;
+  tableMeta: TableMeta<DataGridFeatures, TData>;
   rowIndex: number;
   columnId: string;
   rowHeight: RowHeightValue;

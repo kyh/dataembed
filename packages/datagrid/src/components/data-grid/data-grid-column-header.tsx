@@ -1,6 +1,13 @@
 "use client";
 
-import type { ColumnSort, Header, SortDirection, SortingState, Table } from "@tanstack/react-table";
+import type { DataGridFeatures, DataGridTable } from "../../lib/data-grid-features";
+import type {
+  ColumnSort,
+  Header,
+  RowData,
+  SortDirection,
+  SortingState,
+} from "@tanstack/react-table";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -36,13 +43,16 @@ import type { CellSelectOption } from "../../lib/data-grid-types";
 import { cn } from "../ui/utils";
 import { ColumnForm, type ColumnFormValues } from "./column-form";
 
-interface DataGridColumnHeaderProps<TData, TValue> extends React.HTMLAttributes<HTMLDivElement> {
-  header: Header<TData, TValue>;
-  table: Table<TData>;
+interface DataGridColumnHeaderProps<
+  TData extends RowData,
+  TValue,
+> extends React.HTMLAttributes<HTMLDivElement> {
+  header: Header<DataGridFeatures, TData, TValue>;
+  table: DataGridTable<TData>;
   onColumnInsert?: (columnId: string, position: "left" | "right") => void;
 }
 
-export function DataGridColumnHeader<TData, TValue>({
+export function DataGridColumnHeader<TData extends RowData, TValue>({
   header,
   table,
   className,
@@ -60,7 +70,7 @@ export function DataGridColumnHeader<TData, TValue>({
   const currentOptions: CellSelectOption[] =
     (column.columnDef.meta?.cell as { options?: CellSelectOption[] } | undefined)?.options ?? [];
 
-  const isAnyColumnResizing = table.getState().columnSizingInfo.isResizingColumn;
+  const isAnyColumnResizing = table.state.columnResizing.isResizingColumn;
 
   const cellVariant = column.columnDef.meta?.cell;
   const currentType = cellVariant?.variant ?? "short-text";
@@ -70,8 +80,8 @@ export function DataGridColumnHeader<TData, TValue>({
   const [popoverOpen, setPopoverOpen] = React.useState(false);
 
   const pinnedPosition = column.getIsPinned();
-  const isPinnedLeft = pinnedPosition === "left";
-  const isPinnedRight = pinnedPosition === "right";
+  const isPinnedLeft = pinnedPosition === "start";
+  const isPinnedRight = pinnedPosition === "end";
 
   const onSortingChange = React.useCallback(
     (direction: SortDirection) => {
@@ -99,11 +109,11 @@ export function DataGridColumnHeader<TData, TValue>({
   }, [column.id, table]);
 
   const onLeftPin = React.useCallback(() => {
-    column.pin("left");
+    column.pin("start");
   }, [column]);
 
   const onRightPin = React.useCallback(() => {
-    column.pin("right");
+    column.pin("end");
   }, [column]);
 
   const onUnpin = React.useCallback(() => {
@@ -322,18 +332,18 @@ const DataGridColumnResizer = React.memo(DataGridColumnResizerImpl, (prev, next)
   return true;
 }) as typeof DataGridColumnResizerImpl;
 
-interface DataGridColumnResizerProps<TData, TValue> {
-  header: Header<TData, TValue>;
-  table: Table<TData>;
+interface DataGridColumnResizerProps<TData extends RowData, TValue> {
+  header: Header<DataGridFeatures, TData, TValue>;
+  table: DataGridTable<TData>;
   label: string;
 }
 
-function DataGridColumnResizerImpl<TData, TValue>({
+function DataGridColumnResizerImpl<TData extends RowData, TValue>({
   header,
   table,
   label,
 }: DataGridColumnResizerProps<TData, TValue>) {
-  const defaultColumnDef = table._getDefaultColumnDef();
+  const defaultColumnDef = table.getDefaultColumnDef();
 
   const onDoubleClick = React.useCallback(() => {
     header.column.resetSize();

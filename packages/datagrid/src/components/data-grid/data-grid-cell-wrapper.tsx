@@ -1,15 +1,16 @@
 "use client";
 
+import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 import { useComposedRefs } from "../ui/utils";
 import { getCellKey } from "../../lib/data-grid";
 import { cn } from "../ui/utils";
 import type { DataGridCellProps } from "../../lib/data-grid-types";
 
-interface DataGridCellWrapperProps<TData>
+interface DataGridCellWrapperProps<TData extends RowData>
   extends Omit<DataGridCellProps<TData>, "isGenerating">, React.ComponentProps<"div"> {}
 
-export function DataGridCellWrapper<TData>({
+export function DataGridCellWrapper<TData extends RowData>({
   tableMeta,
   rowIndex,
   columnId,
