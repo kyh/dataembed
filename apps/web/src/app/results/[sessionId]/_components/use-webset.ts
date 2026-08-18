@@ -193,9 +193,7 @@ export const useWebset = (sessionId: string) => {
         }
         case "actions.requested": {
           const tools = event.data.actions.flatMap((action) =>
-            action.kind === "tool-call" && typeof action.toolName === "string"
-              ? [action.toolName]
-              : [],
+            action.kind === "tool-call" && action.toolName !== undefined ? [action.toolName] : [],
           );
           if (tools.length > 0) setActivity((prev) => ({ ...prev, tools }));
           break;

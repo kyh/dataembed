@@ -20,9 +20,11 @@ import {
   TextInitialIcon,
 } from "lucide-react";
 import type * as React from "react";
+import { z } from "zod";
 import type {
   CellOpts,
   CellPosition,
+  CellValue,
   Direction,
   FileCellData,
   RowHeightValue,
@@ -32,21 +34,53 @@ export function flexRender<TProps extends object>(
   Comp: ((props: TProps) => React.ReactNode) | string | undefined,
   props: TProps,
 ): React.ReactNode {
-  if (typeof Comp === "string") {
-    return Comp;
+  if (Comp instanceof Function) {
+    return Comp(props);
   }
-  return Comp?.(props);
+  return Comp;
 }
 
-export function getIsFileCellData(item: unknown): item is FileCellData {
-  return (
-    !!item &&
-    typeof item === "object" &&
-    "id" in item &&
-    "name" in item &&
-    "size" in item &&
-    "type" in item
-  );
+export const fileCellDataSchema: z.ZodType<FileCellData> = z.object({
+  id: z.string(),
+  name: z.string(),
+  size: z.number(),
+  type: z.string(),
+  url: z.string().optional(),
+});
+
+export const cellVariantSchema: z.ZodType<CellOpts["variant"]> = z.enum([
+  "short-text",
+  "long-text",
+  "number",
+  "select",
+  "multi-select",
+  "checkbox",
+  "date",
+  "url",
+  "verdict",
+  "file",
+]);
+
+/**
+ * Boundary parsers from a row's raw cell value to each variant's working
+ * value. Well-formed values pass through unchanged; malformed ones fall back
+ * to the variant's empty value instead of flowing through mistyped.
+ */
+export const textCellValue = z.string().catch("");
+export const numberCellValue = z.number().nullable().catch(null);
+export const booleanCellValue = z.boolean().catch(false);
+export const multiSelectCellValue = z.array(z.string()).catch([]);
+export const dateCellValue = z.union([z.string(), z.date()]).catch("");
+export const fileCellValue = z.array(fileCellDataSchema).catch([]);
+
+/**
+ * Reads a cell's raw value straight off the row object — stable across
+ * renders, unlike `cell.getValue()`, so memo comparators can rely on identity.
+ */
+export function getRowCellValue<TData extends RowData>(row: TData, columnId: string): CellValue {
+  // SAFETY: grid rows are objects keyed by column id holding cell values —
+  // the same contract accessorKey-based columns read from.
+  return (row as Record<string, CellValue>)[columnId];
 }
 
 export function matchSelectOption(
@@ -79,23 +113,23 @@ export function parseCellKey(cellKey: string): Required<CellPosition> {
 }
 
 export function getRowHeightValue(rowHeight: RowHeightValue): number {
-  const rowHeightMap: Record<RowHeightValue, number> = {
+  const rowHeightMap = {
     short: 36,
     medium: 56,
     tall: 76,
     "extra-tall": 96,
-  };
+  } satisfies Record<RowHeightValue, number>;
 
   return rowHeightMap[rowHeight];
 }
 
 export function getLineCount(rowHeight: RowHeightValue): number {
-  const lineCountMap: Record<RowHeightValue, number> = {
+  const lineCountMap = {
     short: 1,
     medium: 2,
     tall: 3,
     "extra-tall": 4,
-  };
+  } satisfies Record<RowHeightValue, number>;
 
   return lineCountMap[rowHeight];
 }
@@ -104,10 +138,7 @@ export function getColumnBorderVisibility<TData extends RowData>(params: {
   column: Column<DataGridFeatures, TData>;
   nextColumn?: Column<DataGridFeatures, TData>;
   isLastColumn: boolean;
-}): {
-  showEndBorder: boolean;
-  showStartBorder: boolean;
-} {
+}) {
   const { column, nextColumn, isLastColumn } = params;
 
   const isPinned = column.getIsPinned();
@@ -174,7 +205,7 @@ export function getScrollDirection(
     direction === "home" ||
     direction === "end"
   ) {
-    return direction as "left" | "right" | "home" | "end";
+    return direction;
   }
   if (direction === "pageleft") return "left";
   if (direction === "pageright") return "right";
@@ -241,7 +272,7 @@ export function scrollCellIntoView<TData extends RowData>(params: {
   container.scrollLeft += scrollDelta;
 }
 
-export function getIsInPopover(element: unknown): boolean {
+export function getIsInPopover(element: EventTarget | null): boolean {
   return (
     element instanceof Element &&
     (element.closest("[data-grid-cell-editor]") ||
@@ -295,10 +326,9 @@ export function getUrlHref(urlString: string): string {
   return `http://${trimmed}`;
 }
 
-export function parseLocalDate(dateStr: unknown): Date | null {
+export function parseLocalDate(dateStr: string | Date | null | undefined): Date | null {
   if (!dateStr) return null;
   if (dateStr instanceof Date) return dateStr;
-  if (typeof dateStr !== "string") return null;
   const [year, month, day] = dateStr.split("-").map(Number);
   if (!year || !month || !day) return null;
   const date = new Date(year, month - 1, day);
@@ -324,10 +354,10 @@ export function formatDateToString(date: Date): string {
 // a fixed zone would shift the displayed day.
 const displayDateFormatter = new Intl.DateTimeFormat("en-US");
 
-export function formatDateForDisplay(dateStr: unknown): string {
+export function formatDateForDisplay(dateStr: string | Date | null | undefined): string {
   if (!dateStr) return "";
   const date = parseLocalDate(dateStr);
-  if (!date) return typeof dateStr === "string" ? dateStr : "";
+  if (!date) return dateStr instanceof Date ? "" : dateStr;
   return displayDateFormatter.format(date);
 }
 

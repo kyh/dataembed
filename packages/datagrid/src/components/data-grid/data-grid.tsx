@@ -166,8 +166,8 @@ export function DataGrid<TData extends RowData>({
                       width: `calc(var(--header-${header.id}-size) * 1px)`,
                     }}
                   >
-                    {header.isPlaceholder ? null : typeof header.column.columnDef.header ===
-                      "function" ? (
+                    {header.isPlaceholder ? null : header.column.columnDef.header instanceof
+                      Function ? (
                       <div className="size-full px-3 py-1.5">
                         {flexRender(header.column.columnDef.header, header.getContext())}
                       </div>

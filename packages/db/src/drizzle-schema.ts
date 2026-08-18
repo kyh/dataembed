@@ -58,6 +58,18 @@ export type SearchResultStatus = (typeof searchResultStatusEnum.enumValues)[numb
 export type MatchVerdict = (typeof matchVerdictEnum.enumValues)[number];
 export type SearchEnrichmentFormat = (typeof searchEnrichmentFormatEnum.enumValues)[number];
 
+/** Set only on anonymous sessions; the anon rate-limit index queries it via `->> 'ipHash'`. */
+export type SearchSessionMetadata = { ipHash?: string };
+export type SearchQueryMetadata = Record<string, never>;
+/** UI accent color assigned when the criterion is created. */
+export type SearchCriterionMetadata = { color?: string };
+/** UI accent color assigned when the enrichment is created. */
+export type SearchEnrichmentMetadata = { color?: string };
+/** verifyAttempts caps re-verification of rows that keep failing. */
+export type SearchResultMetadata = { verifyAttempts?: number };
+export type SearchResultEvaluationMetadata = Record<string, never>;
+export type SearchResultEnrichmentValueMetadata = Record<string, never>;
+
 export const searchSessions = pgTable(
   "search_sessions",
   {
@@ -72,7 +84,7 @@ export const searchSessions = pgTable(
     status: searchSessionStatusEnum("status").default("pending").notNull(),
     eveSessionId: text("eve_session_id"),
     lastRunAt: timestamp("last_run_at", { withTimezone: true }),
-    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    metadata: jsonb("metadata").$type<SearchSessionMetadata>().default({}).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -100,7 +112,7 @@ export const searchQueries = pgTable(
     reasoning: text("reasoning"),
     status: searchQueryStatusEnum("status").default("pending").notNull(),
     orderIndex: integer("order_index").default(0).notNull(),
-    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    metadata: jsonb("metadata").$type<SearchQueryMetadata>().default({}).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -123,7 +135,7 @@ export const searchCriteria = pgTable(
     label: text("label").notNull(),
     description: text("description"),
     orderIndex: integer("order_index").default(0).notNull(),
-    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    metadata: jsonb("metadata").$type<SearchCriterionMetadata>().default({}).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -149,7 +161,7 @@ export const searchEnrichments = pgTable(
     description: text("description"),
     format: searchEnrichmentFormatEnum("format").default("text").notNull(),
     orderIndex: integer("order_index").default(0).notNull(),
-    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    metadata: jsonb("metadata").$type<SearchEnrichmentMetadata>().default({}).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -180,7 +192,7 @@ export const searchResults = pgTable(
     matchVerdict: matchVerdictEnum("match_verdict").default("unknown").notNull(),
     pageContent: text("page_content"),
     contentFetchedAt: timestamp("content_fetched_at", { withTimezone: true }),
-    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    metadata: jsonb("metadata").$type<SearchResultMetadata>().default({}).notNull(),
     rawData: jsonb("raw_data").$type<unknown>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -236,7 +248,7 @@ export const searchResultEvaluations = pgTable(
       .references(() => searchCriteria.id, { onDelete: "cascade" }),
     status: matchVerdictEnum("status").default("unknown").notNull(),
     evidence: text("evidence"),
-    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    metadata: jsonb("metadata").$type<SearchResultEvaluationMetadata>().default({}).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -264,7 +276,7 @@ export const searchResultEnrichmentValues = pgTable(
       .notNull()
       .references(() => searchEnrichments.id, { onDelete: "cascade" }),
     value: text("value"),
-    metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
+    metadata: jsonb("metadata").$type<SearchResultEnrichmentValueMetadata>().default({}).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()

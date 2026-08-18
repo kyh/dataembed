@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, getTableColumns, inArray, isNull } from "drizzle-orm";
 
+import type { SearchSessionMetadata } from "@repo/db/drizzle-schema";
 import { searchResults, searchSessions } from "@repo/db/drizzle-schema";
 
 import type { TRPCContext } from "../trpc";
@@ -37,7 +38,7 @@ export const searchRouter = createTRPCRouter({
     .input(createSearchSessionInput)
     .mutation(async ({ ctx, input }) => {
       const userId = getSessionUserId(ctx.session);
-      const metadata: Record<string, unknown> = {};
+      const metadata: SearchSessionMetadata = {};
 
       if (!userId) {
         const ipHash = hashClientIp(getClientIp(ctx.headers));

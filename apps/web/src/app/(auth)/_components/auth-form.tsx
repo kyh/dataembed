@@ -18,6 +18,13 @@ const ANON_SESSIONS_KEY = "dataembed:anon-sessions";
 
 const anonSessionIdsSchema = z.array(z.uuid());
 
+// TanStack validators return either a raw string or a `{ message }` issue;
+// FieldError reads `.message`, so normalize both shapes to it.
+const fieldError = z.union([
+  z.string().transform((message) => ({ message })),
+  z.object({ message: z.string() }),
+]);
+
 type AuthFormProps = {
   type: "login" | "register";
   githubEnabled: boolean;
@@ -449,9 +456,10 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
                 </FieldContent>
                 {isInvalid && (
                   <FieldError
-                    errors={field.state.meta.errors.map((error) =>
-                      typeof error === "string" ? { message: error } : error,
-                    )}
+                    errors={field.state.meta.errors.map((error) => {
+                      const parsed = fieldError.safeParse(error);
+                      return parsed.success ? parsed.data : {};
+                    })}
                   />
                 )}
               </Field>

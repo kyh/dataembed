@@ -17,14 +17,15 @@ import {
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import * as React from "react";
 import { toast } from "sonner";
+import { z } from "zod";
 
 import { dataGridFeatures, type DataGridFeatures } from "../lib/data-grid-features";
 import { useAsRef } from "./use-as-ref";
 import { useIsomorphicLayoutEffect } from "./use-isomorphic-layout-effect";
 import { useLazyRef } from "./use-lazy-ref";
 import {
+  fileCellDataSchema,
   getCellKey,
-  getIsFileCellData,
   getIsInPopover,
   getRowHeightValue,
   getScrollDirection,
@@ -35,6 +36,7 @@ import {
 import type {
   CellPosition,
   CellUpdate,
+  CellValue,
   Direction,
   FileCellData,
   NavigationDirection,
@@ -172,22 +174,21 @@ function useDataGrid<TData extends RowData>({
   // This prevents multiple synchronous state changes from causing multiple re-renders
   const store = React.useMemo(() => {
     const zustandStore = useDataGridStore;
-    const pendingUpdates: Partial<DataGridStore> = {};
+    let pendingUpdates: Partial<DataGridStore> = {};
     let isBatching = false;
     let pendingMicrotask = false;
 
     const flushUpdates = () => {
       pendingMicrotask = false;
       if (Object.keys(pendingUpdates).length > 0) {
-        zustandStore.getState().batch({ ...pendingUpdates });
-        for (const key of Object.keys(pendingUpdates)) {
-          delete pendingUpdates[key as keyof typeof pendingUpdates];
-        }
+        const updates = pendingUpdates;
+        pendingUpdates = {};
+        zustandStore.getState().batch(updates);
       }
     };
 
     const setStateImpl = <K extends keyof DataGridStore>(key: K, value: DataGridStore[K]) => {
-      (pendingUpdates as Record<K, DataGridStore[K]>)[key] = value;
+      pendingUpdates[key] = value;
 
       if (isBatching) {
         return; // Will be flushed when batch ends
@@ -296,7 +297,7 @@ function useDataGrid<TData extends RowData>({
     return columns
       .map((c) => {
         if (c.id) return c.id;
-        if ("accessorKey" in c) return c.accessorKey as string;
+        if ("accessorKey" in c) return String(c.accessorKey);
         return undefined;
       })
       .filter((id): id is string => Boolean(id));
@@ -349,20 +350,26 @@ function useDataGrid<TData extends RowData>({
       const tableRowCount = rows?.length ?? currentData.length;
       const newData: TData[] = new Array(tableRowCount);
 
+      // SAFETY: a row index past the current data snapshot has no source row;
+      // an empty object stands in for the missing TData row.
+      const emptyRow = {} as TData;
+
       for (let i = 0; i < tableRowCount; i++) {
         const updates = rowUpdatesMap.get(i);
         const existingRow = currentData[i];
         const tableRow = rows?.[i];
+        const baseRow = existingRow ?? tableRow?.original ?? emptyRow;
 
         if (updates) {
-          const baseRow = existingRow ?? tableRow?.original ?? ({} as TData);
-          const updatedRow = { ...baseRow } as Record<string, unknown>;
+          const merged: Record<string, CellValue> = {};
           for (const { columnId, value } of updates) {
-            updatedRow[columnId] = value;
+            merged[columnId] = value;
           }
-          newData[i] = updatedRow as TData;
+          // SAFETY: grid rows key their cells by column id, so overwriting
+          // only cell fields keeps the merged object a TData row.
+          newData[i] = { ...baseRow, ...merged } as TData;
         } else {
-          newData[i] = existingRow ?? tableRow?.original ?? ({} as TData);
+          newData[i] = baseRow;
         }
       }
 
@@ -787,7 +794,7 @@ function useDataGrid<TData extends RowData>({
             const cellOpts = column?.columnDef?.meta?.cell;
             const cellVariant = cellOpts?.variant;
 
-            let processedValue: unknown = pastedValue;
+            let processedValue: CellValue = pastedValue;
             let shouldSkip = false;
 
             switch (cellVariant) {
@@ -843,17 +850,21 @@ function useDataGrid<TData extends RowData>({
                 const options = cellOpts?.options ?? [];
                 let values: string[] = [];
                 try {
-                  const parsed = JSON.parse(pastedValue);
+                  const parsed: unknown = JSON.parse(pastedValue);
                   if (Array.isArray(parsed)) {
-                    values = parsed.filter((v): v is string => typeof v === "string");
+                    values = parsed.flatMap((v) => {
+                      const item = z.string().safeParse(v);
+                      return item.success ? [item.data] : [];
+                    });
                   }
                 } catch {
                   values = pastedValue ? pastedValue.split(",").map((v) => v.trim()) : [];
                 }
 
-                const validated = values
-                  .map((v) => matchSelectOption(v, options))
-                  .filter(Boolean) as string[];
+                const validated = values.flatMap((v) => {
+                  const matched = matchSelectOption(v, options);
+                  return matched ? [matched] : [];
+                });
 
                 if (values.length > 0 && validated.length === 0) {
                   shouldSkip = true;
@@ -868,11 +879,14 @@ function useDataGrid<TData extends RowData>({
                   processedValue = [];
                 } else {
                   try {
-                    const parsed = JSON.parse(pastedValue);
+                    const parsed: unknown = JSON.parse(pastedValue);
                     if (!Array.isArray(parsed)) {
                       shouldSkip = true;
                     } else {
-                      const validFiles = parsed.filter(getIsFileCellData);
+                      const validFiles = parsed.flatMap((item) => {
+                        const file = fileCellDataSchema.safeParse(item);
+                        return file.success ? [file.data] : [];
+                      });
                       if (parsed.length > 0 && validFiles.length === 0) {
                         shouldSkip = true;
                       } else {
@@ -931,16 +945,17 @@ function useDataGrid<TData extends RowData>({
                   firstChar === "f"
                 ) {
                   try {
-                    const parsed = JSON.parse(pastedValue);
+                    const parsed: unknown = JSON.parse(pastedValue);
 
-                    if (Array.isArray(parsed)) {
-                      if (parsed.length > 0 && parsed.every(getIsFileCellData)) {
-                        processedValue = parsed.map((f) => f.name).join(", ");
-                      } else if (parsed.every((v) => typeof v === "string")) {
-                        processedValue = (parsed as string[]).join(", ");
-                      }
-                    } else if (typeof parsed === "boolean") {
-                      processedValue = parsed ? "Checked" : "Unchecked";
+                    const fileList = z.array(fileCellDataSchema).min(1).safeParse(parsed);
+                    const stringList = z.array(z.string()).safeParse(parsed);
+                    const booleanValue = z.boolean().safeParse(parsed);
+                    if (fileList.success) {
+                      processedValue = fileList.data.map((f) => f.name).join(", ");
+                    } else if (stringList.success) {
+                      processedValue = stringList.data.join(", ");
+                    } else if (booleanValue.success) {
+                      processedValue = booleanValue.data ? "Checked" : "Unchecked";
                     }
                   } catch {
                     const lower = pastedValue.toLowerCase();
@@ -985,7 +1000,7 @@ function useDataGrid<TData extends RowData>({
               const column = tableColumns.find((c) => c.id === columnId);
               const cellVariant = column?.columnDef?.meta?.cell?.variant;
 
-              let emptyValue: unknown = "";
+              let emptyValue: CellValue = "";
               if (cellVariant === "multi-select" || cellVariant === "file") {
                 emptyValue = [];
               } else if (cellVariant === "number" || cellVariant === "date") {
@@ -1808,7 +1823,7 @@ function useDataGrid<TData extends RowData>({
   const onSortingChange = React.useCallback(
     (updater: Updater<SortingState>) => {
       const currentState = store.getState();
-      const newSorting = typeof updater === "function" ? updater(currentState.sorting) : updater;
+      const newSorting = updater instanceof Function ? updater(currentState.sorting) : updater;
       store.setState("sorting", newSorting);
 
       propsRef.current.onSortingChange?.(newSorting);
@@ -1820,7 +1835,7 @@ function useDataGrid<TData extends RowData>({
     (updater: Updater<ColumnFiltersState>) => {
       const currentState = store.getState();
       const newColumnFilters =
-        typeof updater === "function" ? updater(currentState.columnFilters) : updater;
+        updater instanceof Function ? updater(currentState.columnFilters) : updater;
       store.setState("columnFilters", newColumnFilters);
 
       propsRef.current.onColumnFiltersChange?.(newColumnFilters);
@@ -1832,7 +1847,7 @@ function useDataGrid<TData extends RowData>({
     (updater: Updater<RowSelectionState>) => {
       const currentState = store.getState();
       const newRowSelection =
-        typeof updater === "function" ? updater(currentState.rowSelection) : updater;
+        updater instanceof Function ? updater(currentState.rowSelection) : updater;
 
       const selectedRows = Object.keys(newRowSelection).filter((key) => newRowSelection[key]);
 
@@ -1912,8 +1927,7 @@ function useDataGrid<TData extends RowData>({
   const onRowHeightChange = React.useCallback(
     (updater: Updater<RowHeightValue>) => {
       const currentState = store.getState();
-      const newRowHeight =
-        typeof updater === "function" ? updater(currentState.rowHeight) : updater;
+      const newRowHeight = updater instanceof Function ? updater(currentState.rowHeight) : updater;
       store.setState("rowHeight", newRowHeight);
       propsRef.current.onRowHeightChange?.(newRowHeight);
     },
@@ -2127,7 +2141,7 @@ function useDataGrid<TData extends RowData>({
       const navigableIds = propsRef.current.columns
         .map((c) => {
           if (c.id) return c.id;
-          if ("accessorKey" in c) return c.accessorKey as string;
+          if ("accessorKey" in c) return String(c.accessorKey);
           return undefined;
         })
         .filter((id): id is string => Boolean(id))
@@ -2366,11 +2380,7 @@ function useDataGrid<TData extends RowData>({
         if (cellsToClear.length > 0) {
           event.preventDefault();
 
-          const updates: Array<{
-            rowIndex: number;
-            columnId: string;
-            value: unknown;
-          }> = [];
+          const updates: Array<CellUpdate> = [];
 
           const currentTable = tableRef.current;
           const tableColumns = currentTable?.getAllColumns() ?? [];
@@ -2381,7 +2391,7 @@ function useDataGrid<TData extends RowData>({
             const column = tableColumns.find((c) => c.id === columnId);
             const cellVariant = column?.columnDef?.meta?.cell?.variant;
 
-            let emptyValue: unknown = "";
+            let emptyValue: CellValue = "";
             if (cellVariant === "multi-select" || cellVariant === "file") {
               emptyValue = [];
             } else if (cellVariant === "number" || cellVariant === "date") {
@@ -2878,7 +2888,7 @@ function useDataGrid<TData extends RowData>({
     if (autoFocus && data.length > 0 && columns.length > 0 && !currentState.focusedCell) {
       if (navigableColumnIds.length > 0) {
         const rafId = requestAnimationFrame(() => {
-          if (typeof autoFocus === "object") {
+          if (autoFocus !== true) {
             const { rowIndex, columnId } = autoFocus;
             if (columnId) {
               focusCell(rowIndex ?? 0, columnId);
@@ -2914,7 +2924,7 @@ function useDataGrid<TData extends RowData>({
       const relatedTarget = event.relatedTarget;
 
       const isFocusMovingOutsideGrid =
-        !relatedTarget || !currentContainer.contains(relatedTarget as Node);
+        !(relatedTarget instanceof Node) || !currentContainer.contains(relatedTarget);
 
       const isFocusMovingToPopover = getIsInPopover(relatedTarget);
 
@@ -2948,7 +2958,10 @@ function useDataGrid<TData extends RowData>({
         return;
       }
 
-      if (dataGridRef.current && !dataGridRef.current.contains(event.target as Node)) {
+      if (
+        dataGridRef.current &&
+        (!(event.target instanceof Node) || !dataGridRef.current.contains(event.target))
+      ) {
         const elements = document.elementsFromPoint(event.clientX, event.clientY);
 
         // Compensate for event.target bubbling up

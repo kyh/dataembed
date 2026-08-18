@@ -35,12 +35,14 @@ export const resolveEveOrigin = (headers: Headers): string => {
 export const startEveRun = async (origin: string, websetId: string): Promise<string> => {
   const secret = env.EVE_CHANNEL_SECRET;
 
+  const headers = new Headers({ "content-type": "application/json" });
+  if (secret) {
+    headers.set("authorization", `Bearer ${secret}`);
+  }
+
   const response = await fetch(`${origin}/eve/v1/session`, {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...(secret ? { authorization: `Bearer ${secret}` } : {}),
-    },
+    headers,
     body: JSON.stringify({
       mode: "task",
       message: `Build webset ${websetId}.`,

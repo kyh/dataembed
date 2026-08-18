@@ -7,7 +7,7 @@ import { useForm, useFieldArray } from "react-hook-form";
 import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
-import { getColumnVariant } from "../../lib/data-grid";
+import { cellVariantSchema, getColumnVariant } from "../../lib/data-grid";
 import type { CellOpts, CellSelectOption } from "../../lib/data-grid-types";
 
 const CELL_VARIANTS: Array<{ value: CellOpts["variant"]; label: string }> = [
@@ -157,8 +157,9 @@ export const ColumnForm = React.forwardRef<ColumnFormRef, ColumnFormProps>(funct
 
   const handleVariantChange = React.useCallback(
     (newVariant: string | null) => {
-      if (newVariant === null) return;
-      const v = newVariant as CellOpts["variant"];
+      const parsed = cellVariantSchema.safeParse(newVariant);
+      if (!parsed.success) return;
+      const v = parsed.data;
       form.setValue("variant", v);
       // Clear options when changing away from select types
       if (v !== "select" && v !== "multi-select") {

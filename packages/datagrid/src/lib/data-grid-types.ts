@@ -54,79 +54,34 @@ export type CellOpts =
       multiple?: boolean;
     };
 
-export interface CellUpdate {
-  rowIndex: number;
-  columnId: string;
-  value: unknown;
+/** A verdict cell as written by the host app: overall or per-criterion match state. */
+export interface VerdictCellValue {
+  verdict: "unknown" | "match" | "partial" | "no_match" | "needs_review";
+  evidence: string | null;
+  description?: string | null;
 }
 
 /**
- * Discriminated union for type-safe cell values.
- * Use this for internal operations where type safety is needed.
- * CellUpdate keeps `value: unknown` for runtime boundaries.
+ * Every value a grid cell can hold across the supported variants: strings
+ * (text/url/select/date), numbers, booleans (checkbox), Date (paste parses
+ * dates before formatting), string[] (multi-select), FileCellData[] (file),
+ * VerdictCellValue (verdict), and null/undefined for empty cells.
  */
-export type TypedCellValue =
-  | { variant: "short-text"; value: string }
-  | { variant: "long-text"; value: string }
-  | { variant: "number"; value: number }
-  | { variant: "date"; value: string }
-  | { variant: "checkbox"; value: boolean }
-  | { variant: "select"; value: string }
-  | { variant: "multi-select"; value: string[] }
-  | { variant: "url"; value: string }
-  | { variant: "file"; value: FileCellData[] };
+export type CellValue =
+  | string
+  | number
+  | boolean
+  | Date
+  | string[]
+  | FileCellData[]
+  | VerdictCellValue
+  | null
+  | undefined;
 
-/**
- * Validates that a value matches the expected type for a given cell variant.
- * Returns true if the value is valid for the variant, false otherwise.
- */
-export function validateCellValue(variant: CellOpts["variant"], value: unknown): boolean {
-  if (value === null || value === undefined) {
-    return true; // Allow null/undefined for all variants
-  }
-
-  switch (variant) {
-    case "short-text":
-    case "long-text":
-    case "date":
-    case "url":
-      return typeof value === "string";
-
-    case "number":
-      return typeof value === "number" && !Number.isNaN(value);
-
-    case "verdict":
-      // Read-only variant: { verdict, evidence } objects written by the app.
-      return typeof value === "object" && value !== null && "verdict" in value;
-
-    case "checkbox":
-      return typeof value === "boolean";
-
-    case "select":
-      return typeof value === "string";
-
-    case "multi-select":
-      return Array.isArray(value) && value.every((item) => typeof item === "string");
-
-    case "file":
-      return (
-        Array.isArray(value) &&
-        value.every(
-          (item) =>
-            typeof item === "object" &&
-            item !== null &&
-            typeof item.id === "string" &&
-            typeof item.name === "string" &&
-            typeof item.size === "number" &&
-            typeof item.type === "string",
-        )
-      );
-
-    default: {
-      const _exhaustive: never = variant;
-      return false;
-    }
-  }
+export interface CellUpdate {
+  rowIndex: number;
+  columnId: string;
+  value: CellValue;
 }
 
 declare module "@tanstack/react-table" {

@@ -14,41 +14,45 @@ import {
   ShortTextCell,
   UrlCell,
 } from "./data-grid-cell-variants";
+import { getRowCellValue } from "../../lib/data-grid";
 import type { DataGridCellProps } from "../../lib/data-grid-types";
 import { VerdictCell } from "./data-grid-cell-verdict";
 
-export const DataGridCell = React.memo(DataGridCellImpl, (prev, next) => {
-  // Fast path: check stable primitive props first
-  if (prev.isFocused !== next.isFocused) return false;
-  if (prev.isEditing !== next.isEditing) return false;
-  if (prev.isSelected !== next.isSelected) return false;
-  if (prev.isSearchMatch !== next.isSearchMatch) return false;
-  if (prev.isActiveSearchMatch !== next.isActiveSearchMatch) return false;
-  if (prev.isGenerating !== next.isGenerating) return false;
-  if (prev.readOnly !== next.readOnly) return false;
-  if (prev.rowIndex !== next.rowIndex) return false;
-  if (prev.columnId !== next.columnId) return false;
-  if (prev.rowHeight !== next.rowHeight) return false;
+export const DataGridCell =
+  // SAFETY: React.memo erases the generic signature; the memoized component
+  // renders DataGridCellImpl unchanged, so its call signature is DataGridCellImpl's.
+  React.memo(DataGridCellImpl, (prev, next) => {
+    // Fast path: check stable primitive props first
+    if (prev.isFocused !== next.isFocused) return false;
+    if (prev.isEditing !== next.isEditing) return false;
+    if (prev.isSelected !== next.isSelected) return false;
+    if (prev.isSearchMatch !== next.isSearchMatch) return false;
+    if (prev.isActiveSearchMatch !== next.isActiveSearchMatch) return false;
+    if (prev.isGenerating !== next.isGenerating) return false;
+    if (prev.readOnly !== next.readOnly) return false;
+    if (prev.rowIndex !== next.rowIndex) return false;
+    if (prev.columnId !== next.columnId) return false;
+    if (prev.rowHeight !== next.rowHeight) return false;
 
-  // Check cell value using row.original instead of getValue() for stability
-  // getValue() is unstable and recreates on every render, breaking memoization
-  const prevValue = (prev.cell.row.original as Record<string, unknown>)[prev.columnId];
-  const nextValue = (next.cell.row.original as Record<string, unknown>)[next.columnId];
-  if (prevValue !== nextValue) {
-    return false;
-  }
+    // Check cell value using row.original instead of getValue() for stability
+    // getValue() is unstable and recreates on every render, breaking memoization
+    const prevValue = getRowCellValue(prev.cell.row.original, prev.columnId);
+    const nextValue = getRowCellValue(next.cell.row.original, next.columnId);
+    if (prevValue !== nextValue) {
+      return false;
+    }
 
-  // Check cell/row identity
-  if (prev.cell.row.id !== next.cell.row.id) return false;
+    // Check cell/row identity
+    if (prev.cell.row.id !== next.cell.row.id) return false;
 
-  // Check if column metadata has changed (e.g., options for select columns)
-  // This ensures cells re-render when column options are updated
-  if (prev.cell.column.columnDef.meta?.cell !== next.cell.column.columnDef.meta?.cell) {
-    return false;
-  }
+    // Check if column metadata has changed (e.g., options for select columns)
+    // This ensures cells re-render when column options are updated
+    if (prev.cell.column.columnDef.meta?.cell !== next.cell.column.columnDef.meta?.cell) {
+      return false;
+    }
 
-  return true;
-}) as typeof DataGridCellImpl;
+    return true;
+  }) as typeof DataGridCellImpl;
 
 function DataGridCellImpl<TData extends RowData>({
   cell,

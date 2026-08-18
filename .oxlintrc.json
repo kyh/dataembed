@@ -12,8 +12,12 @@
     ".output",
     ".eve",
     ".workflow-data",
-    "out"
+    "out",
+    ".claude",
+    ".codex",
+    "tools/oxlint/anti-slop"
   ],
+  "jsPlugins": [{ "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" }],
   "plugins": ["eslint", "typescript", "unicorn", "react", "nextjs", "oxc", "node", "promise"],
   "categories": {
     "correctness": "warn",
@@ -25,7 +29,23 @@
     "eslint/no-shadow": "off",
     "eslint/no-await-in-loop": "off",
     "eslint/no-underscore-dangle": ["warn", { "allow": ["__dirname", "_exhaustive"] }],
-    "react/no-unstable-nested-components": ["warn", { "allowAsProps": true }]
+    "react/no-unstable-nested-components": ["warn", { "allowAsProps": true }],
+    "unicorn/no-instanceof-builtins": ["warn", { "exclude": ["Function"] }],
+    "anti-slop/no-chained-type-assertions": "error",
+    "anti-slop/no-conditional-empty-object-spread": "error",
+    "anti-slop/no-known-value-widening": "error",
+    "anti-slop/no-module-mocking": "error",
+    "anti-slop/no-object-parameters": "error",
+    "anti-slop/no-reflect-apply": "error",
+    "anti-slop/no-reflect-get": "error",
+    "anti-slop/no-runtime-typeof": "error",
+    "anti-slop/no-shape-in-symbol-names": "error",
+    "anti-slop/no-unknown-parameters": "error",
+    "anti-slop/no-unknown-returns": "error",
+    "anti-slop/no-unknown-type-aliases": "error",
+    "anti-slop/no-unsafe-dictionary-type": "error",
+    "anti-slop/no-widen-then-assert": "error",
+    "anti-slop/require-safety-comment-for-type-assertion": "error"
   },
   "overrides": [
     {

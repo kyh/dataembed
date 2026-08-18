@@ -17,10 +17,10 @@ const csvEscape = (value: string): string => {
 const toCsv = (rows: string[][]): string =>
   rows.map((row) => row.map(csvEscape).join(",")).join("\r\n");
 
-const errorResponse = (error: unknown): Response => {
-  if (error instanceof TRPCError) {
-    const status = error.code === "NOT_FOUND" ? 404 : error.code === "FORBIDDEN" ? 403 : 500;
-    return Response.json({ error: error.message }, { status });
+const errorResponse = (cause: unknown): Response => {
+  if (cause instanceof TRPCError) {
+    const status = cause.code === "NOT_FOUND" ? 404 : cause.code === "FORBIDDEN" ? 403 : 500;
+    return Response.json({ error: cause.message }, { status });
   }
   return Response.json({ error: "Export failed" }, { status: 500 });
 };

@@ -26,6 +26,9 @@ import { useBadgeOverflow } from "../../hooks/use-badge-overflow";
 import { useDebouncedCallback } from "../../hooks/use-debounced-callback";
 import { useIsomorphicLayoutEffect } from "../../hooks/use-isomorphic-layout-effect";
 import {
+  booleanCellValue,
+  dateCellValue,
+  fileCellValue,
   formatDateForDisplay,
   formatDateToString,
   formatFileSize,
@@ -33,7 +36,10 @@ import {
   getFileIcon,
   getLineCount,
   getUrlHref,
+  multiSelectCellValue,
+  numberCellValue,
   parseLocalDate,
+  textCellValue,
 } from "../../lib/data-grid";
 import { cn } from "../ui/utils";
 import type { CellSelectOption, DataGridCellProps, FileCellData } from "../../lib/data-grid-types";
@@ -53,7 +59,7 @@ export function ShortTextCell<TData extends RowData>({
   isActiveSearchMatch,
   readOnly,
 }: DataGridCellProps<TData>) {
-  const initialValue = cell.getValue() as string;
+  const initialValue = textCellValue.parse(cell.getValue());
   const [value, setValue] = React.useState(initialValue);
   const cellRef = React.useRef<HTMLDivElement>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -200,8 +206,8 @@ export function LongTextCell<TData extends RowData>({
   isActiveSearchMatch,
   readOnly,
 }: DataGridCellProps<TData>) {
-  const initialValue = cell.getValue() as string;
-  const [value, setValue] = React.useState(initialValue ?? "");
+  const initialValue = textCellValue.parse(cell.getValue());
+  const [value, setValue] = React.useState(initialValue);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const pendingCharRef = React.useRef<string | null>(null);
@@ -387,7 +393,7 @@ export function NumberCell<TData extends RowData>({
   isActiveSearchMatch,
   readOnly,
 }: DataGridCellProps<TData>) {
-  const initialValue = cell.getValue() as number;
+  const initialValue = numberCellValue.parse(cell.getValue());
   const [value, setValue] = React.useState(String(initialValue ?? ""));
   const inputRef = React.useRef<HTMLInputElement>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -512,8 +518,8 @@ export function UrlCell<TData extends RowData>({
   isActiveSearchMatch,
   readOnly,
 }: DataGridCellProps<TData>) {
-  const initialValue = cell.getValue() as string;
-  const [value, setValue] = React.useState(initialValue ?? "");
+  const initialValue = textCellValue.parse(cell.getValue());
+  const [value, setValue] = React.useState(initialValue);
   const cellRef = React.useRef<HTMLDivElement>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
 
@@ -710,7 +716,7 @@ export function CheckboxCell<TData extends RowData>({
   isActiveSearchMatch,
   readOnly,
 }: Omit<DataGridCellProps<TData>, "isEditing">) {
-  const initialValue = cell.getValue() as boolean;
+  const initialValue = booleanCellValue.parse(cell.getValue());
   const [value, setValue] = React.useState(Boolean(initialValue));
   const containerRef = React.useRef<HTMLDivElement>(null);
 
@@ -810,7 +816,7 @@ export function SelectCell<TData extends RowData>({
   isActiveSearchMatch,
   readOnly,
 }: DataGridCellProps<TData>) {
-  const initialValue = cell.getValue() as string;
+  const initialValue = textCellValue.parse(cell.getValue());
   const [value, setValue] = React.useState(initialValue);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const cellOpts = cell.column.columnDef.meta?.cell;
@@ -938,8 +944,7 @@ export function MultiSelectCell<TData extends RowData>({
   readOnly,
 }: DataGridCellProps<TData>) {
   const cellValue = React.useMemo(() => {
-    const value = cell.getValue() as string[];
-    return value ?? [];
+    return multiSelectCellValue.parse(cell.getValue());
   }, [cell]);
 
   const cellKey = getCellKey(rowIndex, columnId);
@@ -1202,8 +1207,8 @@ export function DateCell<TData extends RowData>({
   isActiveSearchMatch,
   readOnly,
 }: DataGridCellProps<TData>) {
-  const initialValue = cell.getValue() as string;
-  const [value, setValue] = React.useState(initialValue ?? "");
+  const initialValue = dateCellValue.parse(cell.getValue());
+  const [value, setValue] = React.useState(initialValue);
   const containerRef = React.useRef<HTMLDivElement>(null);
 
   useIsomorphicLayoutEffect(() => {
@@ -1308,7 +1313,7 @@ export function FileCell<TData extends RowData>({
   isActiveSearchMatch,
   readOnly,
 }: DataGridCellProps<TData>) {
-  const cellValue = React.useMemo(() => (cell.getValue() as FileCellData[]) ?? [], [cell]);
+  const cellValue = React.useMemo(() => fileCellValue.parse(cell.getValue()), [cell]);
 
   const cellKey = getCellKey(rowIndex, columnId);
 

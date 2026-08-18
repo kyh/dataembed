@@ -14,7 +14,7 @@ import {
 } from "../ui/dropdown-menu";
 import { useAsRef } from "../../hooks/use-as-ref";
 import { parseCellKey } from "../../lib/data-grid";
-import type { CellUpdate, ContextMenuState } from "../../lib/data-grid-types";
+import type { CellUpdate, CellValue, ContextMenuState } from "../../lib/data-grid-types";
 
 interface DataGridContextMenuProps<TData extends RowData> {
   tableMeta: TableMeta<DataGridFeatures, TData>;
@@ -71,6 +71,8 @@ interface ContextMenuProps<TData extends RowData>
   columns: ReadonlyArray<ColumnDef<DataGridFeatures, TData>>;
 }
 
+// SAFETY: React.memo erases the generic signature; the memoized component
+// renders ContextMenuImpl unchanged, so its call signature is ContextMenuImpl's.
 const ContextMenu = React.memo(ContextMenuImpl, (prev, next) => {
   if (prev.contextMenu.open !== next.contextMenu.open) return false;
   if (!next.contextMenu.open) return true;
@@ -153,7 +155,7 @@ function ContextMenuImpl<TData extends RowData>({
       });
       const cellVariant = column?.meta?.cell?.variant;
 
-      let emptyValue: unknown = "";
+      let emptyValue: CellValue = "";
       if (cellVariant === "multi-select" || cellVariant === "file") {
         emptyValue = [];
       } else if (cellVariant === "number" || cellVariant === "date") {

@@ -43,6 +43,9 @@ export const HydrateClient = (props: { children: React.ReactNode }) => {
 export function prefetch<T extends ReturnType<TRPCQueryOptions<any>>>(queryOptions: T) {
   const queryClient = getQueryClient();
   if (queryOptions.queryKey[1]?.type === "infinite") {
+    // SAFETY: the tRPC query key tags infinite queries with `type: "infinite"`,
+    // so these options are infinite-query options; the type system can't
+    // narrow on that runtime tag.
     void queryClient.prefetchInfiniteQuery(queryOptions as any);
   } else {
     void queryClient.prefetchQuery(queryOptions);

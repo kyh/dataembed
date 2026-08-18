@@ -10,12 +10,12 @@ import { WebsetTable } from "./webset-table";
 import { SESSION_STATUS_LABELS } from "./webset-types";
 
 /** Friendly labels for the agent's tools shown in the live activity line. */
-const TOOL_LABELS: Record<string, string> = {
-  get_webset: "Reading the webset",
-  save_plan: "Saving the research plan",
-  run_searches: "Searching the web",
-  verify_results: "Verifying results & extracting data",
-};
+const TOOL_LABELS = new Map<string, string>([
+  ["get_webset", "Reading the webset"],
+  ["save_plan", "Saving the research plan"],
+  ["run_searches", "Searching the web"],
+  ["verify_results", "Verifying results & extracting data"],
+]);
 
 type ResultsViewProps = {
   sessionId: string;
@@ -119,7 +119,7 @@ export const ResultsView = ({ sessionId }: ResultsViewProps) => {
 
       {isRunning && activity.tools.length > 0 ? (
         <p className="text-muted-foreground animate-pulse text-sm font-medium">
-          {activity.tools.map((tool) => TOOL_LABELS[tool] ?? tool).join(" · ")}…
+          {activity.tools.map((tool) => TOOL_LABELS.get(tool) ?? tool).join(" · ")}…
         </p>
       ) : null}
 

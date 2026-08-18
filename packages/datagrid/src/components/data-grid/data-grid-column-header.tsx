@@ -50,6 +50,9 @@ interface DataGridColumnHeaderProps<
   header: Header<DataGridFeatures, TData, TValue>;
   table: DataGridTable<TData>;
   onColumnInsert?: (columnId: string, position: "left" | "right") => void;
+  // Broader than the inherited div handler: the popover trigger that forwards
+  // to it is a button, so the handler must accept any element's pointer event.
+  onPointerDown?: (event: React.PointerEvent<HTMLElement>) => void;
 }
 
 export function DataGridColumnHeader<TData extends RowData, TValue>({
@@ -61,18 +64,21 @@ export function DataGridColumnHeader<TData extends RowData, TValue>({
   ...props
 }: DataGridColumnHeaderProps<TData, TValue>) {
   const column = header.column;
+  const headerDef = column.columnDef.header;
   const label = column.columnDef.meta?.label
     ? column.columnDef.meta.label
-    : typeof column.columnDef.header === "string"
-      ? column.columnDef.header
-      : column.id;
-
-  const currentOptions: CellSelectOption[] =
-    (column.columnDef.meta?.cell as { options?: CellSelectOption[] } | undefined)?.options ?? [];
-
-  const isAnyColumnResizing = table.state.columnResizing.isResizingColumn;
+    : headerDef === undefined || headerDef instanceof Function
+      ? column.id
+      : headerDef;
 
   const cellVariant = column.columnDef.meta?.cell;
+
+  const currentOptions: CellSelectOption[] =
+    cellVariant?.variant === "select" || cellVariant?.variant === "multi-select"
+      ? cellVariant.options
+      : [];
+
+  const isAnyColumnResizing = table.state.columnResizing.isResizingColumn;
   const currentType = cellVariant?.variant ?? "short-text";
   const columnVariant = getColumnVariant(currentType);
   const isSelectType = currentType === "select" || currentType === "multi-select";
@@ -148,7 +154,7 @@ export function DataGridColumnHeader<TData extends RowData, TValue>({
           <PopoverTrigger
             className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-2 hover:bg-accent/40 data-[state=open]:bg-accent/40"
             onPointerDown={(e) => {
-              onPointerDown?.(e as unknown as React.PointerEvent<HTMLDivElement>);
+              onPointerDown?.(e);
               if (e.defaultPrevented) return;
               if (e.button !== 0) return;
               table.options.meta?.onColumnClick?.(column.id);
@@ -248,10 +254,7 @@ export function DataGridColumnHeader<TData extends RowData, TValue>({
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {isPinnedLeft ? (
-                      <DropdownMenuItem
-                        className="[&_svg]:text-muted-foreground"
-                        onClick={onUnpin}
-                      >
+                      <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onUnpin}>
                         <PinOffIcon />
                         Unpin from left
                       </DropdownMenuItem>
@@ -265,10 +268,7 @@ export function DataGridColumnHeader<TData extends RowData, TValue>({
                       </DropdownMenuItem>
                     )}
                     {isPinnedRight ? (
-                      <DropdownMenuItem
-                        className="[&_svg]:text-muted-foreground"
-                        onClick={onUnpin}
-                      >
+                      <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onUnpin}>
                         <PinOffIcon />
                         Unpin from right
                       </DropdownMenuItem>
@@ -316,6 +316,9 @@ export function DataGridColumnHeader<TData extends RowData, TValue>({
   );
 }
 
+// SAFETY: React.memo erases the generic signature; the memoized component
+// renders DataGridColumnResizerImpl unchanged, so its call signature is
+// DataGridColumnResizerImpl's.
 const DataGridColumnResizer = React.memo(DataGridColumnResizerImpl, (prev, next) => {
   const prevColumn = prev.header.column;
   const nextColumn = next.header.column;

@@ -41,11 +41,8 @@ export function DataGridPasteDialog<TData extends RowData>({
 
 interface PasteDialogProps
   extends
-    Pick<
-      TableMeta<DataGridFeatures, Record<string, unknown>>,
-      "onPasteDialogOpenChange" | "onCellsPaste"
-    >,
-    Required<Pick<TableMeta<DataGridFeatures, Record<string, unknown>>, "pasteDialog">> {}
+    Pick<TableMeta<DataGridFeatures, RowData>, "onPasteDialogOpenChange" | "onCellsPaste">,
+    Required<Pick<TableMeta<DataGridFeatures, RowData>, "pasteDialog">> {}
 
 const PasteDialog = React.memo(PasteDialogImpl, (prev, next) => {
   if (prev.pasteDialog.open !== next.pasteDialog.open) return false;

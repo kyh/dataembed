@@ -130,15 +130,18 @@ export default defineTool({
           .where(eq(searchQueries.id, query.id));
         await touchWebset(db, websetId);
 
+        if (failures.length > 0) {
+          return {
+            query: query.query,
+            status: "completed",
+            candidates: stored,
+            providerFailures: failures.map(({ provider, error }) => `${provider}: ${error}`),
+          };
+        }
         return {
           query: query.query,
           status: "completed",
           candidates: stored,
-          ...(failures.length > 0
-            ? {
-                providerFailures: failures.map(({ provider, error }) => `${provider}: ${error}`),
-              }
-            : {}),
         };
       } catch (error) {
         await db

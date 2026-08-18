@@ -2,7 +2,7 @@ import { defineTool } from "eve/tools";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import type { MatchVerdict } from "@repo/db/drizzle-schema";
+import type { MatchVerdict, SearchResultMetadata } from "@repo/db/drizzle-schema";
 import { db } from "@repo/db/drizzle-client";
 import {
   searchQueries,
@@ -24,10 +24,7 @@ const BATCH_SIZE = 8;
 // forever. Transient failures within the cap still retry across batches.
 const MAX_VERIFY_ATTEMPTS = 3;
 
-const verifyAttemptsOf = (metadata: Record<string, unknown>): number => {
-  const attempts = metadata.verifyAttempts;
-  return typeof attempts === "number" ? attempts : 0;
-};
+const verifyAttemptsOf = (metadata: SearchResultMetadata): number => metadata.verifyAttempts ?? 0;
 
 const overallVerdict = (verdicts: MatchVerdict[]): MatchVerdict => {
   if (verdicts.length === 0) return "unknown";

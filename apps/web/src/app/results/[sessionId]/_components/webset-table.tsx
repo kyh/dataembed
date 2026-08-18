@@ -5,11 +5,15 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import type { VerdictCellValue } from "@repo/datagrid/lib/data-grid-types";
 import { getCellKey } from "@repo/datagrid/lib/data-grid";
 
 import type { WebsetSession } from "./webset-types";
 
-type WebsetRow = Record<string, unknown> & {
+/** URL/enrichment text cells, verdict chips, or null for not-yet-extracted values. */
+type WebsetCellValue = string | VerdictCellValue | null;
+
+type WebsetRow = Record<string, WebsetCellValue> & {
   id: string;
 };
 

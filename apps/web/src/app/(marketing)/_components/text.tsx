@@ -43,17 +43,13 @@ type TextProps = {
     | "h4"
     | "h5"
     | "h6";
-  id?: string;
   rel?: string;
-  style?: React.CSSProperties;
   target?: string;
   href?: string;
-  title?: string;
-  className?: string;
   ariaLabel?: string;
   children: React.ReactNode;
-  [key: string]: unknown; // For other HTML attributes
-} & VariantProps<typeof textVariants>;
+} & VariantProps<typeof textVariants> &
+  React.HTMLAttributes<HTMLElement>;
 
 export const Text = ({
   tag: Tag = "p",

@@ -2,49 +2,48 @@
 
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
+import { z } from "zod";
 
-import type { DataGridCellProps } from "../../lib/data-grid-types";
+import type { DataGridCellProps, VerdictCellValue } from "../../lib/data-grid-types";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { cn } from "../ui/utils";
 
-export type VerdictCellValue = {
-  verdict: "unknown" | "match" | "partial" | "no_match" | "needs_review";
-  evidence: string | null;
-  description?: string | null;
-};
+export type { VerdictCellValue };
 
-const VERDICT_STYLES: Record<VerdictCellValue["verdict"], string> = {
+const VERDICT_STYLES = {
   match: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
   no_match: "bg-red-500/15 text-red-700 dark:text-red-400",
   partial: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   needs_review: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
   unknown: "bg-muted text-muted-foreground",
-};
+} satisfies Record<VerdictCellValue["verdict"], string>;
 
-const VERDICT_LABELS: Record<VerdictCellValue["verdict"], string> = {
+const VERDICT_LABELS = {
   match: "Match",
   no_match: "No match",
   partial: "Partial",
   needs_review: "Review",
   unknown: "—",
-};
+} satisfies Record<VerdictCellValue["verdict"], string>;
 
-const isVerdictValue = (value: unknown): value is VerdictCellValue =>
-  typeof value === "object" &&
-  value !== null &&
-  "verdict" in value &&
-  typeof (value as { verdict: unknown }).verdict === "string";
+const verdictCellValue: z.ZodType<VerdictCellValue> = z.object({
+  verdict: z.enum(["unknown", "match", "partial", "no_match", "needs_review"]),
+  evidence: z.string().nullable().catch(null),
+  description: z.string().nullable().optional(),
+});
 
 /**
  * Read-only verdict chip for webset criteria columns. Click opens the
  * criterion's evidence quote in a popover.
  */
 export function VerdictCell<TData extends RowData>({ cell }: DataGridCellProps<TData>) {
-  const raw: unknown = cell.getValue();
+  const parsed = verdictCellValue.safeParse(cell.getValue());
 
-  if (!isVerdictValue(raw)) {
+  if (!parsed.success) {
     return <span className="text-muted-foreground block px-2 py-1.5 text-sm">—</span>;
   }
+
+  const raw = parsed.data;
 
   const chip = (
     <span

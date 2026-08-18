@@ -29,6 +29,18 @@ const oAuthProxyProductionUrl =
 const githubClientId = env.GITHUB_CLIENT_ID;
 const githubClientSecret = env.GITHUB_CLIENT_SECRET;
 
+// GitHub sign-in is optional: without credentials the provider map stays
+// undefined so better-auth doesn't advertise the provider at all.
+const socialProviders =
+  githubClientId && githubClientSecret
+    ? {
+        github: {
+          clientId: githubClientId,
+          clientSecret: githubClientSecret,
+        },
+      }
+    : undefined;
+
 // Origins allowed to drive authenticated requests. Consumed by better-auth's
 // own Origin checks and by the tRPC mutation guard (see packages/api/src/trpc.ts).
 export const trustedOrigins = [baseUrl];
@@ -46,16 +58,7 @@ export const auth = betterAuth({
     admin(),
     nextCookies(),
   ],
-  ...(githubClientId && githubClientSecret
-    ? {
-        socialProviders: {
-          github: {
-            clientId: githubClientId,
-            clientSecret: githubClientSecret,
-          },
-        },
-      }
-    : {}),
+  socialProviders,
   emailAndPassword: {
     enabled: true,
     sendResetPassword: async ({ user, url }) => {
