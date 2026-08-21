@@ -2119,6 +2119,7 @@ function useDataGrid<TData extends RowData>({
     );
   }, [isFirefox, table.state.columnPinning]);
 
+  // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual has no React Compiler safe API; remove once @tanstack/react-virtual ships one.
   const rowVirtualizer = useVirtualizer({
     count: table.getRowModel().rows.length,
     getScrollElement: () => dataGridRef.current,

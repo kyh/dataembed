@@ -225,7 +225,7 @@ export function DataGrid<TData extends RowData>({
             );
           })}
         </div>
-        {!readOnly && onRowAdd && (
+        {!readOnly && onRowAddProp && (
           <div
             role="rowgroup"
             data-slot="grid-footer"

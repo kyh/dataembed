@@ -15,7 +15,7 @@
   "dependencies": {
     "@repo/db": "workspace:^",
     "@trpc/server": "catalog:",
-    "ai": "^7.0.66",
+    "ai": "^7.0.71",
     "better-auth": "catalog:",
     "drizzle-orm": "^0.45.2",
     "next": "catalog:",
@@ -26,6 +26,6 @@
     "@kyh/tsconfig": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.11"
   }
 }

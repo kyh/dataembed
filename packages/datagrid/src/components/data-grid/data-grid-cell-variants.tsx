@@ -46,6 +46,10 @@ import type { CellSelectOption, DataGridCellProps, FileCellData } from "../../li
 
 const EMPTY_SELECT_OPTIONS: CellSelectOption[] = [];
 
+/** Pulls the editor popup back up over its anchor cell so it replaces the cell rather than hanging below it. */
+const overlayAnchorSideOffset: React.ComponentProps<typeof PopoverContent>["sideOffset"] = (data) =>
+  -data.anchor.height;
+
 export function ShortTextCell<TData extends RowData>({
   cell,
   tableMeta,
@@ -211,7 +215,6 @@ export function LongTextCell<TData extends RowData>({
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const pendingCharRef = React.useRef<string | null>(null);
-  const sideOffset = -(containerRef.current?.clientHeight ?? 0);
 
   useIsomorphicLayoutEffect(() => {
     setValue(initialValue ?? "");
@@ -362,7 +365,7 @@ export function LongTextCell<TData extends RowData>({
         data-grid-cell-editor=""
         align="start"
         side="bottom"
-        sideOffset={sideOffset}
+        sideOffset={overlayAnchorSideOffset}
         className="w-[400px] rounded-none p-0"
         initialFocus={onInitialFocus}
       >
@@ -955,7 +958,6 @@ export function MultiSelectCell<TData extends RowData>({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const cellOpts = cell.column.columnDef.meta?.cell;
   const options = cellOpts?.variant === "multi-select" ? cellOpts.options : EMPTY_SELECT_OPTIONS;
-  const sideOffset = -(containerRef.current?.clientHeight ?? 0);
   const optionLabelsByValue = React.useMemo(
     () => new Map(options.map((option) => [option.value, option.label])),
     [options],
@@ -1095,7 +1097,7 @@ export function MultiSelectCell<TData extends RowData>({
           <PopoverContent
             data-grid-cell-editor=""
             align="start"
-            sideOffset={sideOffset}
+            sideOffset={overlayAnchorSideOffset}
             className="w-[300px] rounded-none p-0"
             initialFocus={onInitialFocus}
           >
@@ -1336,7 +1338,6 @@ export function FileCell<TData extends RowData>({
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const dropzoneRef = React.useRef<HTMLDivElement>(null);
   const cellOpts = cell.column.columnDef.meta?.cell;
-  const sideOffset = -(containerRef.current?.clientHeight ?? 0);
 
   const fileCellOpts = cellOpts?.variant === "file" ? cellOpts : null;
   const maxFileSize = fileCellOpts?.maxFileSize ?? 10 * 1024 * 1024;
@@ -1792,7 +1793,7 @@ export function FileCell<TData extends RowData>({
           <PopoverContent
             data-grid-cell-editor=""
             align="start"
-            sideOffset={sideOffset}
+            sideOffset={overlayAnchorSideOffset}
             className="w-[400px] rounded-none p-0"
             onKeyDown={onContentKeyDown}
             initialFocus={onInitialFocus}

@@ -28,9 +28,15 @@ export function composeRefs<T>(...refs: PossibleRef<T>[]) {
 }
 
 /**
- * A custom hook that composes multiple refs
+ * A custom hook that composes two refs
  * Accepts callback refs and RefObject(s)
  */
-export function useComposedRefs<T>(...refs: PossibleRef<T>[]) {
-  return React.useCallback(composeRefs(...refs), refs);
+export function useComposedRefs<T>(refA: PossibleRef<T>, refB: PossibleRef<T>) {
+  return React.useCallback(
+    (node: T) => {
+      setRef(refA, node);
+      setRef(refB, node);
+    },
+    [refA, refB],
+  );
 }

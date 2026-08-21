@@ -14,13 +14,16 @@ catalog:
   "@types/node": ^26.2.0
   "@types/react": ^19.2.18
   "@types/react-dom": ^19.2.4
-  better-auth: ^1.6.29
+  # Held at 1.6: 1.7 scopes account identity on a new `account.issuer` column and
+  # a (issuer, accountId) unique index, which needs a Supabase migration plus a
+  # backfill. @better-auth/cli is still on 1.4 and cannot generate that schema.
+  better-auth: ~1.6.29
   next: ^16.3.1
   react: ^19.2.8
   react-dom: ^19.2.8
   superjson: ^2.2.6
   tailwindcss: ^4.3.3
-  typescript: ^6.0.3
+  typescript: ^7.0.2
   zod: ^4.4.3
 
 linkWorkspacePackages: true
