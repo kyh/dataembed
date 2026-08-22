@@ -9,7 +9,7 @@
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo dist node_modules",
-    "test": "vitest run",
+    "test": "POSTGRES_URL=postgresql://placeholder@127.0.0.1:5432/placeholder node --import tsx --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -25,7 +25,7 @@
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
     "@types/node": "catalog:",
-    "typescript": "catalog:",
-    "vitest": "^4.1.11"
+    "tsx": "^4.23.12",
+    "typescript": "catalog:"
   }
 }

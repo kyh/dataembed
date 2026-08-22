@@ -41,7 +41,7 @@ pnpm build            # build all
 pnpm verify           # typecheck · lint · format · test (the gate)
 pnpm lint             # oxlint --deny-warnings
 pnpm typecheck        # tsc
-pnpm test             # vitest
+pnpm test             # node:test — do not add vitest or jest
 pnpm format:fix       # oxfmt --write
 
 # DB (requires POSTGRES_URL pointing at a running Postgres — run your own)

@@ -91,8 +91,9 @@ Two things to know about it:
   `pnpm verify` is the gate — nothing downstream will catch what you skip.
 - **`pnpm build` is not a typecheck.** `apps/web/next.config.ts` sets
   `typescript.ignoreBuildErrors: true`, so type errors reach Vercel unless `pnpm typecheck` ran.
-- `pnpm test` is one vitest file (`packages/api/src/auth/utils.test.ts`, slug helpers). The
-  search pipeline has no coverage. Treat a green `test` as "nothing obvious broke", not a net.
+- `pnpm test` is two `node:test` files under `packages/api/src/auth/` — slug helpers and the
+  better-auth/Drizzle schema-agreement guard. The search pipeline has no coverage. Treat a green
+  `test` as "nothing obvious broke", not a net.
 
 Runtime — drive the real UI with [agent-browser](https://github.com/vercel-labs/agent-browser).
 `apps/web` on :3000 is the only runtime surface:
