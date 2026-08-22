@@ -3,7 +3,7 @@ packages:
   - packages/*
 
 catalog:
-  "@better-auth/expo": ^1.6.23
+  "@better-auth/expo": ^1.7.1
   "@kyh/tsconfig": ^1.2.0
   "@tailwindcss/postcss": ^4.3.3
   "@tanstack/react-form": ^1.33.5
@@ -14,10 +14,7 @@ catalog:
   "@types/node": ^26.2.0
   "@types/react": ^19.2.18
   "@types/react-dom": ^19.2.4
-  # Held at 1.6: 1.7 scopes account identity on a new `account.issuer` column and
-  # a (issuer, accountId) unique index, which needs a Supabase migration plus a
-  # backfill. @better-auth/cli is still on 1.4 and cannot generate that schema.
-  better-auth: ~1.6.29
+  better-auth: ^1.7.1
   next: ^16.3.1
   react: ^19.2.8
   react-dom: ^19.2.8
