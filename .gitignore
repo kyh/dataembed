@@ -60,4 +60,3 @@ yarn-error.log*
 .eve/
 .workflow-data/
 .output/
-.vscode
