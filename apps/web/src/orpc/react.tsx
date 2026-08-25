@@ -33,9 +33,9 @@ const link = new RPCLink({
 });
 
 /**
- * Raw typed client, for the imperative call sites (claim-anon-sessions,
- * auth-form, use-create-webset) that fire outside react-query. Those calls
- * bypass the cache, so they invalidate the keys they affect by hand.
+ * Raw typed client for the imperative call sites that fire outside
+ * react-query. Those calls bypass the cache, so they invalidate the keys they
+ * affect by hand.
  */
 export const client: RouterClient<AppRouter> = createORPCClient(link);
 

@@ -16,6 +16,7 @@ import { Input } from "@repo/ui/components/input";
 import { Label } from "@repo/ui/components/label";
 
 import { orpc } from "@/orpc/react";
+import { invalidateWebset } from "./use-webset";
 
 type ColumnKind = "criterion" | "enrichment";
 
@@ -32,10 +33,7 @@ export const AddColumnDialog = ({ sessionId, onAdded }: AddColumnDialogProps) =>
   const [description, setDescription] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
 
-  const invalidate = () =>
-    queryClient.invalidateQueries({
-      queryKey: orpc.search.getSession.queryKey({ input: { sessionId } }),
-    });
+  const invalidate = () => invalidateWebset(queryClient, sessionId);
 
   // Both add a column to this session, so both refetch exactly that session.
   const addCriterion = useMutation(

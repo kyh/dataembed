@@ -4,7 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
+import type { QueryClient } from "@tanstack/react-query";
 import { orpc } from "@/orpc/react";
+
+/**
+ * Refetch the webset this hook owns. Partial-match key, so it keeps matching
+ * if the query's input ever grows a field. Exported for the sibling
+ * components that write to the same session.
+ */
+export const invalidateWebset = (queryClient: QueryClient, sessionId: string) =>
+  queryClient.invalidateQueries({
+    queryKey: orpc.search.getSession.key({ input: { sessionId } }),
+  });
 
 /**
  * Slow safety net only — live updates come from the eve event stream. This
@@ -103,19 +114,13 @@ export const useWebset = (sessionId: string) => {
 
   const startRun = useMutation(
     orpc.search.startRun.mutationOptions({
-      onSuccess: () =>
-        queryClient.invalidateQueries({
-          queryKey: orpc.search.getSession.queryKey({ input: { sessionId } }),
-        }),
+      onSuccess: () => invalidateWebset(queryClient, sessionId),
     }),
   );
 
   const cancelRun = useMutation(
     orpc.search.cancelRun.mutationOptions({
-      onSuccess: () =>
-        queryClient.invalidateQueries({
-          queryKey: orpc.search.getSession.queryKey({ input: { sessionId } }),
-        }),
+      onSuccess: () => invalidateWebset(queryClient, sessionId),
     }),
   );
 
@@ -144,9 +149,7 @@ export const useWebset = (sessionId: string) => {
 
     const invalidate = () => {
       lastInvalidatedAt = Date.now();
-      void queryClient.invalidateQueries({
-        queryKey: orpc.search.getSession.queryKey({ input: { sessionId } }),
-      });
+      void invalidateWebset(queryClient, sessionId);
     };
 
     // Data-bearing events arrive in bursts; refetch at most every

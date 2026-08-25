@@ -5,12 +5,7 @@ import { defaultShouldDehydrateQuery, hashKey, QueryClient } from "@tanstack/rea
 // protocol supports (Date, Map, Set, BigInt, URL, RegExp).
 const serializer = new StandardRPCJsonSerializer();
 
-// No global mutation onSuccess: every mutation invalidates the specific query
-// keys it affects (see add-column-dialog, websets-list, use-webset,
-// use-create-webset, claim-anon-sessions). A blanket invalidateQueries() also
-// only ever fired for mutations that declared no onSuccess of their own —
-// react-query replaces the default rather than composing with it — so it was a
-// net with holes in it.
+// No global mutation onSuccess — each mutation invalidates the keys it affects.
 export const createQueryClient = () =>
   new QueryClient({
     defaultOptions: {

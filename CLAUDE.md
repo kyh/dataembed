@@ -28,10 +28,11 @@ an eve agent that builds websets.
 
 Mutations go through oRPC or the better-auth client — never Next Server Actions. Each mutation
 invalidates the specific query keys it affects in its own `onSuccess` (e.g.
-`queryClient.invalidateQueries({ queryKey: orpc.search.listSessions.key() })` — `.key()` is a
-partial match, `queryKey({ input })` must repeat the exact input the query ran with); there is no
-global invalidate-everything cache in `apps/web/src/orpc/query-client.ts`. Raw `client.search.*()`
-calls bypass react-query entirely, so they must invalidate by hand.
+`queryClient.invalidateQueries({ queryKey: orpc.search.listSessions.key() })`). Always the
+partial-match `.key()`, never `queryKey({ input })` — the latter matches only a query registered
+with that exact input. There is no global invalidate-everything cache in
+`apps/web/src/orpc/query-client.ts`. Raw `client.search.*()` calls bypass react-query entirely, so
+they must invalidate by hand.
 
 ## Commands
 

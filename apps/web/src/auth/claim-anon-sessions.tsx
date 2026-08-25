@@ -2,13 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { z } from "zod";
 
+import { claimAnonSessions } from "@/auth/anon-sessions";
 import { authClient } from "@/auth/auth-client";
-import { client, orpc } from "@/orpc/react";
-
-const ANON_SESSIONS_KEY = "dataembed:anon-sessions";
-const anonSessionIdsSchema = z.array(z.uuid());
+import { orpc } from "@/orpc/react";
 
 /**
  * Attaches any websets created anonymously (ids in localStorage) to the signed
@@ -27,11 +24,8 @@ export const ClaimAnonSessions = () => {
     claimed.current = true;
     void (async () => {
       try {
-        const raw = window.localStorage.getItem(ANON_SESSIONS_KEY);
-        if (!raw) return;
-        const parsed = anonSessionIdsSchema.safeParse(JSON.parse(raw));
-        if (parsed.success && parsed.data.length > 0) {
-          await client.search.claimSessions({ sessionIds: parsed.data.slice(0, 20) });
+        const count = await claimAnonSessions();
+        if (count > 0) {
           // Ownership just changed, so the list this user sees did too. This
           // component mounts alongside /websets, which may already have
           // rendered the pre-claim list.
@@ -39,7 +33,6 @@ export const ClaimAnonSessions = () => {
             queryKey: orpc.search.listSessions.key(),
           });
         }
-        window.localStorage.removeItem(ANON_SESSIONS_KEY);
       } catch {
         // Claiming is best-effort — never surface an error here.
         claimed.current = false;

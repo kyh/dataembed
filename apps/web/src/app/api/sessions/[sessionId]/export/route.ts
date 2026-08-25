@@ -19,8 +19,7 @@ const toCsv = (rows: string[][]): string =>
 
 const errorResponse = (cause: unknown): Response => {
   if (cause instanceof ORPCError) {
-    const status = cause.code === "NOT_FOUND" ? 404 : cause.code === "FORBIDDEN" ? 403 : 500;
-    return Response.json({ error: cause.message }, { status });
+    return Response.json({ error: cause.message }, { status: cause.status });
   }
   return Response.json({ error: "Export failed" }, { status: 500 });
 };
