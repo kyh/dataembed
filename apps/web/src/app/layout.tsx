@@ -5,7 +5,7 @@ import { Toaster } from "@repo/ui/components/sonner";
 import { TooltipProvider } from "@repo/ui/components/tooltip";
 
 import { siteConfig } from "@/lib/site-config";
-import { TRPCReactProvider } from "@/trpc/react";
+import { ORPCReactProvider } from "@/orpc/react";
 
 import "./styles/globals.css";
 
@@ -86,7 +86,7 @@ const RootLayout = (props: LayoutProps) => {
     <html lang="en" className={`dark ${inter.variable} ${geistMono.variable}`}>
       <body className="bg-background text-foreground font-sans antialiased">
         <TooltipProvider>
-          <TRPCReactProvider>{props.children}</TRPCReactProvider>
+          <ORPCReactProvider>{props.children}</ORPCReactProvider>
           <Toaster />
           <GlobalAlertDialog />
         </TooltipProvider>

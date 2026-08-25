@@ -12,7 +12,7 @@ import { useForm } from "@tanstack/react-form";
 import { z } from "zod";
 
 import { authClient } from "@/auth/auth-client";
-import { useTRPCClient } from "@/trpc/react";
+import { client } from "@/orpc/react";
 
 const ANON_SESSIONS_KEY = "dataembed:anon-sessions";
 
@@ -34,7 +34,6 @@ type AuthFormProps = {
 
 export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }: AuthFormProps) => {
   const router = useRouter();
-  const trpcClient = useTRPCClient();
   const [submittingGithub, setSubmittingGithub] = useState(false);
 
   const claimAnonSessions = async () => {
@@ -43,7 +42,7 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
       if (!raw) return;
       const parsed = anonSessionIdsSchema.safeParse(JSON.parse(raw));
       if (parsed.success && parsed.data.length > 0) {
-        await trpcClient.search.claimSessions.mutate({
+        await client.search.claimSessions({
           sessionIds: parsed.data.slice(0, 20),
         });
       }

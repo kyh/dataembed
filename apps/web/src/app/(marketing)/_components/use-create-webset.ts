@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { TRPCClientError } from "@trpc/client";
+import { ORPCError } from "@orpc/client";
 import { z } from "zod";
 
-import { useTRPC, useTRPCClient } from "@/trpc/react";
+import { client, orpc } from "@/orpc/react";
 import type { Category } from "./category-chips";
 
 type Messages = {
@@ -38,8 +38,6 @@ const rememberAnonSession = (sessionId: string) => {
 /** Shared create-session → redirect flow for the hero and dashboard forms. */
 export const useCreateWebset = (messages: Messages) => {
   const router = useRouter();
-  const trpc = useTRPC();
-  const trpcClient = useTRPCClient();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -55,7 +53,7 @@ export const useCreateWebset = (messages: Messages) => {
     setIsSubmitting(true);
 
     try {
-      const created = await trpcClient.search.createSession.mutate({
+      const created = await client.search.createSession({
         originalQuery: trimmed,
         category,
       });
@@ -63,13 +61,13 @@ export const useCreateWebset = (messages: Messages) => {
       // A cached /websets list is now a session short — refetch it before the
       // user can navigate back to it (queries default to a 30s staleTime).
       await queryClient.invalidateQueries({
-        queryKey: trpc.search.listSessions.queryKey(),
+        queryKey: orpc.search.listSessions.key(),
       });
       router.push(`/results/${created.session.id}`);
     } catch (cause) {
       console.error(cause);
       // Server messages (e.g. the anonymous rate limit) are user-facing.
-      setError(cause instanceof TRPCClientError ? cause.message : messages.failure);
+      setError(cause instanceof ORPCError ? cause.message : messages.failure);
       setIsSubmitting(false);
     }
   };

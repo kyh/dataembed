@@ -42,7 +42,8 @@ const socialProviders =
     : undefined;
 
 // Origins allowed to drive authenticated requests. Consumed by better-auth's
-// own Origin checks and by the tRPC mutation guard (see packages/api/src/trpc.ts).
+// own Origin checks; the RPC route relies on the CSRF plugin pair instead
+// (see apps/web/src/app/api/orpc/[[...rest]]/route.ts).
 export const trustedOrigins = [baseUrl];
 
 export const auth = betterAuth({

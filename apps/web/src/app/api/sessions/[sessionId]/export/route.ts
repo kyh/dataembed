@@ -1,4 +1,4 @@
-import { TRPCError } from "@trpc/server";
+import { ORPCError } from "@orpc/server";
 
 import { auth } from "@repo/api/auth/auth";
 import { assertRowAccess } from "@repo/api/search/search-access";
@@ -18,7 +18,7 @@ const toCsv = (rows: string[][]): string =>
   rows.map((row) => row.map(csvEscape).join(",")).join("\r\n");
 
 const errorResponse = (cause: unknown): Response => {
-  if (cause instanceof TRPCError) {
+  if (cause instanceof ORPCError) {
     const status = cause.code === "NOT_FOUND" ? 404 : cause.code === "FORBIDDEN" ? 403 : 500;
     return Response.json({ error: cause.message }, { status });
   }

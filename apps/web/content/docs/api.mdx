@@ -65,7 +65,7 @@ GET /api/sessions/{sessionId}/stream?startIndex={n}
 
 An authenticated NDJSON proxy of the webset's [eve](https://eve.dev) session event stream (`content-type: application/x-ndjson`) — one JSON event per line, covering the agent's lifecycle, tool calls, and narration text as the [run](./how-it-works.mdx) progresses.
 
-Treat events as **doorbells, not data**: the stream carries no webset rows, and the event shape is eve-internal rather than a stable contract. The app's own client refetches the session over tRPC whenever an event arrives.
+Treat events as **doorbells, not data**: the stream carries no webset rows, and the event shape is eve-internal rather than a stable contract. The app's own client refetches the session over oRPC whenever an event arrives.
 
 - `startIndex` is a reconnect cursor. Events are indexed; on reconnect, pass the index after the last event you consumed to resume without replaying.
 - Responses stream for up to 5 minutes per connection; reconnect with `startIndex` to continue following a long run.

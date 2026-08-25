@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
-import { useTRPC } from "@/trpc/react";
+import { orpc } from "@/orpc/react";
 
 /**
  * Slow safety net only — live updates come from the eve event stream. This
@@ -77,14 +77,13 @@ const DATA_EVENT_TYPES = new Set([
 ]);
 
 /**
- * Source of truth for a webset build. Data always comes from tRPC
+ * Source of truth for a webset build. Data always comes from oRPC
  * getSession; while a run is active the eve session's NDJSON event stream
  * (proxied by /api/sessions/:id/stream) streams agent narration
  * (token-level text + running tools) and triggers refetches whenever the
  * agent finishes a step that wrote to the DB.
  */
 export const useWebset = (sessionId: string) => {
-  const trpc = useTRPC();
   const queryClient = useQueryClient();
   const autoStartedRef = useRef(false);
   const [activity, setActivity] = useState<AgentActivity>(IDLE_ACTIVITY);
@@ -92,32 +91,30 @@ export const useWebset = (sessionId: string) => {
   const toolRunning = activity.tools.length > 0;
 
   const sessionQuery = useQuery(
-    trpc.search.getSession.queryOptions(
-      { sessionId },
-      {
-        refetchInterval: (query) => {
-          const status = query.state.data?.session.status;
-          if (status !== "processing" && status !== "pending") return false;
-          return toolRunning ? TOOL_RUNNING_POLL_MS : FALLBACK_POLL_MS;
-        },
+    orpc.search.getSession.queryOptions({
+      input: { sessionId },
+      refetchInterval: (query) => {
+        const status = query.state.data?.session.status;
+        if (status !== "processing" && status !== "pending") return false;
+        return toolRunning ? TOOL_RUNNING_POLL_MS : FALLBACK_POLL_MS;
       },
-    ),
+    }),
   );
 
   const startRun = useMutation(
-    trpc.search.startRun.mutationOptions({
+    orpc.search.startRun.mutationOptions({
       onSuccess: () =>
         queryClient.invalidateQueries({
-          queryKey: trpc.search.getSession.queryKey({ sessionId }),
+          queryKey: orpc.search.getSession.queryKey({ input: { sessionId } }),
         }),
     }),
   );
 
   const cancelRun = useMutation(
-    trpc.search.cancelRun.mutationOptions({
+    orpc.search.cancelRun.mutationOptions({
       onSuccess: () =>
         queryClient.invalidateQueries({
-          queryKey: trpc.search.getSession.queryKey({ sessionId }),
+          queryKey: orpc.search.getSession.queryKey({ input: { sessionId } }),
         }),
     }),
   );
@@ -148,7 +145,7 @@ export const useWebset = (sessionId: string) => {
     const invalidate = () => {
       lastInvalidatedAt = Date.now();
       void queryClient.invalidateQueries({
-        queryKey: trpc.search.getSession.queryKey({ sessionId }),
+        queryKey: orpc.search.getSession.queryKey({ input: { sessionId } }),
       });
     };
 
@@ -248,7 +245,7 @@ export const useWebset = (sessionId: string) => {
     };
     // The agent's final message intentionally survives stream close — it is
     // the run summary shown above the table until the page unmounts.
-  }, [queryClient, sessionId, streamActive, trpc]);
+  }, [queryClient, sessionId, streamActive]);
 
   // Run liveness is computed server-side (shared lease in search-state.ts)
   // and refreshed by stream-driven refetches while the run is active.
