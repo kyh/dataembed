@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { COMMON_ERROR_STATUS_MAP, ORPCError } from "@orpc/server";
 
 import { auth } from "@repo/api/auth/auth";
 import { assertRowAccess } from "@repo/api/search/search-access";
@@ -17,9 +17,12 @@ const csvEscape = (value: string): string => {
 const toCsv = (rows: string[][]): string =>
   rows.map((row) => row.map(csvEscape).join(",")).join("\r\n");
 
+// An ORPCError code is an open string union, so a custom code has no mapping.
+const statuses: Record<string, number> = COMMON_ERROR_STATUS_MAP;
+
 const errorResponse = (cause: unknown): Response => {
   if (cause instanceof ORPCError) {
-    return Response.json({ error: cause.message }, { status: cause.status });
+    return Response.json({ error: cause.message }, { status: statuses[cause.code] ?? 500 });
   }
   return Response.json({ error: "Export failed" }, { status: 500 });
 };

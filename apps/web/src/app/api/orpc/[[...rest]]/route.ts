@@ -2,41 +2,22 @@ import type { NextRequest } from "next/server";
 import { appRouter, createORPCContext } from "@repo/api";
 import { onError, ORPCError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
-import { SimpleCsrfProtectionHandlerPlugin } from "@orpc/server/plugins";
 
-// No CORS headers: the web app is the only client, and it reaches this route
-// same-origin. SimpleCsrfProtection requires an `x-csrf-token` header, which
-// the paired link plugin sends and an HTML form cannot set — and a cross-origin
-// fetch that tries to set it needs a preflight this route never answers. Auth
-// cookies here are SameSite=Lax and anonymous mutations are gated by an
-// unguessable session UUID, so the plugin is parity with the client plus
-// defence-in-depth rather than the sole barrier. Adding permissive CORS
-// headers would still undo it.
-
-/**
- * Codes this app throws as normal control flow, not incidents: UNAUTHORIZED /
- * FORBIDDEN (protectedProcedure and row access), NOT_FOUND and BAD_REQUEST
- * (session lookups, input validation), CONFLICT (a run already holds the
- * lease), TOO_MANY_REQUESTS (the anonymous create cap), and the transport
- * rejections (header-less CSRF probes, GETs on POST-only procedures). The UI
- * renders the app codes, so logging them only buries the errors that matter.
- */
-const EXPECTED_ERROR_CODES = new Set([
-  "UNAUTHORIZED",
-  "FORBIDDEN",
-  "NOT_FOUND",
-  "BAD_REQUEST",
-  "CONFLICT",
-  "TOO_MANY_REQUESTS",
-  "CSRF_TOKEN_MISMATCH",
-  "METHOD_NOT_SUPPORTED",
-]);
-
+// No CORS headers, and none belong here: the web app is the only client and it
+// reaches this route same-origin. Cross-site protection is the session cookie's
+// SameSite=Lax — a forged cross-site POST arrives with no session, and the
+// anonymous procedures it could still reach need an unguessable session UUID a
+// foreign page does not have. Credentialed CORS headers would hand a
+// cross-origin page authenticated access and undo that. GET, the one method a
+// cookie-bearing navigation can reach, is refused by the handler's default
+// `allowMethods`.
 const handler = new RPCHandler(appRouter, {
-  plugins: [new SimpleCsrfProtectionHandlerPlugin()],
-  interceptors: [
+  clientInterceptors: [
     onError((error) => {
-      if (error instanceof ORPCError && EXPECTED_ERROR_CODES.has(error.code)) return;
+      // An ORPCError is a procedure answering deliberately — rejected input, a
+      // missing row, a caller without access, a run that already holds the
+      // lease. The UI renders those codes; everything else is a real fault.
+      if (error instanceof ORPCError) return;
       console.error(">>> oRPC Error", error);
     }),
   ],
