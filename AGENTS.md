@@ -2,7 +2,7 @@
 
 **dataembed** turns a plain-English query into a verified, structured dataset: multi-provider
 web search, criteria the pipeline checks with cited evidence, enrichment columns, CSV/JSON
-export. One Next.js app, one typed backend (tRPC · better-auth · Drizzle · Postgres), and a
+export. One Next.js app, one typed backend (oRPC · better-auth · Drizzle · Postgres), and a
 durable [eve](https://www.npmjs.com/package/eve) agent that runs the build. This is the
 tool-agnostic guide for coding agents — meant to be run, not just read. Claude also reads
 `CLAUDE.md`; both point back here.
@@ -132,9 +132,9 @@ There is no mobile, desktop or extension app here. The agent is driven through
 
 ## Rules that matter
 
-- **Mutations go through tRPC or the better-auth client — never Next Server Actions.** Each
+- **Mutations go through oRPC or the better-auth client — never Next Server Actions.** Each
   mutation invalidates the specific query keys it affects in its own `onSuccess`; there is no
-  global invalidate-everything cache (see `apps/web/src/trpc/query-client.ts`).
+  global invalidate-everything cache (see `apps/web/src/orpc/query-client.ts`).
 - **Auth gating is per-page, on purpose.** Vercel can't map Next middleware while eve's services
   config is present, so every page under `(dashboard)` calls `requireUser("/literal-path")`
   itself and the layout renders defensively. Don't "fix" this into middleware.
@@ -157,9 +157,9 @@ apps/web/src/app/
   (dashboard)/     websets (list) · new (create)
   results/[id]/    the grid, run controls, eve stream consumer
   (docs)/docs/     fumadocs, content in apps/web/content/docs
-  api/             auth · trpc · sessions/:id/{stream,export} · search (docs index)
+  api/             auth · orpc · sessions/:id/{stream,export} · search (docs index)
 apps/web/agent/    the eve agent: instructions, tools, channels
-packages/api/      tRPC routers, better-auth, env, the whole search pipeline (src/search)
+packages/api/      oRPC routers, better-auth, env, the whole search pipeline (src/search)
 packages/db/       Drizzle schema + client (src/drizzle-schema.ts is the app's tables)
 packages/ui/       shadcn base-vega components (Base UI)
 packages/datagrid/ vendored TanStack-table grid — see the lint override in .oxlintrc.json

@@ -13,13 +13,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@orpc/server": "catalog:",
     "@repo/db": "workspace:^",
-    "@trpc/server": "catalog:",
     "ai": "^7.0.71",
     "better-auth": "catalog:",
     "drizzle-orm": "^0.45.2",
     "next": "catalog:",
-    "superjson": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

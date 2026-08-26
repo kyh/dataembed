@@ -13,7 +13,7 @@ export const maxDuration = 300;
  * Authenticated proxy for the eve session event stream (NDJSON). The eve
  * channel only trusts server principals (OIDC / shared secret), so the
  * browser connects here instead; access is gated by the same rule as the
- * tRPC procedures. The client treats each event as a doorbell to refetch
+ * oRPC procedures. The client treats each event as a doorbell to refetch
  * getSession — the stream carries no webset data itself.
  */
 export async function GET(

@@ -1,4 +1,4 @@
-import { HydrateClient, prefetch, trpc } from "@/trpc/server";
+import { HydrateClient, orpc, prefetch } from "@/orpc/server";
 import { ResultsView } from "./_components/results-view";
 
 type PageProps = {
@@ -8,7 +8,7 @@ type PageProps = {
 const ResultsPage = async ({ params }: PageProps) => {
   const { sessionId } = await params;
 
-  prefetch(trpc.search.getSession.queryOptions({ sessionId }));
+  prefetch(orpc.search.getSession.queryOptions({ input: { sessionId } }));
 
   return (
     <HydrateClient>

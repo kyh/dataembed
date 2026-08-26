@@ -11,13 +11,13 @@ Gate every change with `pnpm verify` (typecheck · lint · format · test). Noth
 
 ## Project Overview
 
-Turborepo monorepo with pnpm. Next.js app with tRPC, Drizzle ORM on Postgres, better-auth, and
+Turborepo monorepo with pnpm. Next.js app with oRPC, Drizzle ORM on Postgres, better-auth, and
 an eve agent that builds websets.
 
 ## Structure
 
 - `apps/web/` - Next.js app (fumadocs for docs, eve agent under `agent/`)
-- `packages/api` - tRPC routers, better-auth, parsed `env.ts`, the search pipeline (`src/search`)
+- `packages/api` - oRPC routers, better-auth, parsed `env.ts`, the search pipeline (`src/search`)
 - `packages/db` - Drizzle schema + client
 - `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner)
   - `src/components/*` — primitives, `src/lib/*` — utils, `src/styles/globals.css` — tokens
@@ -26,11 +26,13 @@ an eve agent that builds websets.
 
 ### Mutation path
 
-Mutations go through tRPC or the better-auth client — never Next Server Actions. Each mutation
+Mutations go through oRPC or the better-auth client — never Next Server Actions. Each mutation
 invalidates the specific query keys it affects in its own `onSuccess` (e.g.
-`queryClient.invalidateQueries({ queryKey: trpc.search.listSessions.queryKey() })`); there is no
-global invalidate-everything cache in `apps/web/src/trpc/query-client.ts`. Raw
-`trpcClient.*.mutate()` calls bypass react-query entirely, so they must invalidate by hand.
+`queryClient.invalidateQueries({ queryKey: orpc.search.listSessions.key() })`). Always the
+partial-match `.key()`, never `queryKey({ input })` — the latter matches only a query registered
+with that exact input. There is no global invalidate-everything cache in
+`apps/web/src/orpc/query-client.ts`. Raw `client.search.*()` calls bypass react-query entirely, so
+they must invalidate by hand.
 
 ## Commands
 

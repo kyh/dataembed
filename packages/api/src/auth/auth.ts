@@ -42,7 +42,8 @@ const socialProviders =
     : undefined;
 
 // Origins allowed to drive authenticated requests. Consumed by better-auth's
-// own Origin checks and by the tRPC mutation guard (see packages/api/src/trpc.ts).
+// own Origin checks; the RPC route runs the equivalent check itself against its
+// own origin (see `apps/web/src/app/api/orpc/[[...rest]]/route.ts`).
 export const trustedOrigins = [baseUrl];
 
 export const auth = betterAuth({
@@ -70,6 +71,18 @@ export const auth = betterAuth({
     },
   },
   trustedOrigins,
+  advanced: {
+    defaultCookieAttributes: {
+      // Stated rather than left to better-auth's default because it is half of
+      // the RPC endpoint's cross-site defense: a forged cross-SITE POST arrives
+      // with no session and does nothing, and the origin check on the RPC route
+      // covers the same-site cross-origin case `SameSite` keys past. Loosening
+      // this to "none" re-opens CSRF for every mutation in the app. `secure`
+      // stays unset so better-auth can keep deriving it from baseURL — pinning
+      // it true would stop the cookie being set over http://localhost.
+      sameSite: "lax",
+    },
+  },
   // Persist rate-limit counters in Postgres. The default in-memory store keeps
   // per-instance counters, so on serverless (Vercel) the effective limit
   // multiplies across cold-started instances and resets on every deploy. 10

@@ -1,12 +1,12 @@
+import { RPCSerializer } from "@orpc/client";
 import { defaultShouldDehydrateQuery, QueryClient } from "@tanstack/react-query";
-import SuperJSON from "superjson";
 
-// No global mutation onSuccess: every mutation invalidates the specific query
-// keys it affects (see add-column-dialog, websets-list, use-webset,
-// use-create-webset, claim-anon-sessions). A blanket invalidateQueries() also
-// only ever fired for mutations that declared no onSuccess of their own —
-// react-query replaces the default rather than composing with it — so it was a
-// net with holes in it.
+// oRPC's own serializer, so dehydrated data round-trips every type the RPC
+// protocol supports (Date, Map, Set, BigInt, URL, RegExp) — plain JSON would
+// hand the client a string where the server had a Date.
+const serializer = new RPCSerializer();
+
+// No global mutation onSuccess — each mutation invalidates the keys it affects.
 export const createQueryClient = () =>
   new QueryClient({
     defaultOptions: {
@@ -16,7 +16,9 @@ export const createQueryClient = () =>
         staleTime: 30 * 1000,
       },
       dehydrate: {
-        serializeData: SuperJSON.serialize,
+        // FormData cannot ride the hydration payload into the browser, so keep
+        // blobs inline in the JSON.
+        serializeData: (data) => serializer.serialize(data, { useFormDataForBlobFields: false }),
         shouldDehydrateQuery: (query) =>
           defaultShouldDehydrateQuery(query) || query.state.status === "pending",
         shouldRedactErrors: () => {
@@ -29,7 +31,7 @@ export const createQueryClient = () =>
         },
       },
       hydrate: {
-        deserializeData: SuperJSON.deserialize,
+        deserializeData: (data) => serializer.deserialize(data),
       },
     },
   });

@@ -19,7 +19,7 @@ import { toast } from "@repo/ui/components/sonner";
 import { Spinner } from "@repo/ui/components/spinner";
 
 import { formatDate } from "@/lib/format";
-import { useTRPC } from "@/trpc/react";
+import { orpc } from "@/orpc/react";
 import { SESSION_STATUS_LABELS } from "@/app/results/[sessionId]/_components/webset-types";
 
 type SessionTarget = {
@@ -28,25 +28,26 @@ type SessionTarget = {
 };
 
 export const WebsetsList = () => {
-  const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [renameTarget, setRenameTarget] = useState<SessionTarget | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<SessionTarget | null>(null);
 
-  const sessionsQuery = useQuery(trpc.search.listSessions.queryOptions({ limit: 50 }));
+  const sessionsQuery = useQuery(orpc.search.listSessions.queryOptions({ input: { limit: 50 } }));
 
+  // Partial-match key: the live query's input is { limit: 50 }, and a full
+  // queryKey() with no input would match nothing.
   const invalidateSessions = () =>
-    queryClient.invalidateQueries({ queryKey: trpc.search.listSessions.queryKey() });
+    queryClient.invalidateQueries({ queryKey: orpc.search.listSessions.key() });
 
   const deleteMutation = useMutation(
-    trpc.search.deleteSession.mutationOptions({
+    orpc.search.deleteSession.mutationOptions({
       onSuccess: invalidateSessions,
       onError: (error) => toast.error(error.message || "Couldn't delete this webset."),
     }),
   );
   const renameMutation = useMutation(
-    trpc.search.renameSession.mutationOptions({
+    orpc.search.renameSession.mutationOptions({
       onSuccess: invalidateSessions,
       onError: (error) => toast.error(error.message || "Couldn't rename this webset."),
     }),

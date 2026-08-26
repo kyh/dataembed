@@ -1,4 +1,4 @@
-import { TRPCError } from "@trpc/server";
+import { ORPCError } from "@orpc/server";
 import { and, eq, isNull, lt, ne, or } from "drizzle-orm";
 
 import type { Db } from "@repo/db/drizzle-client";
@@ -125,7 +125,7 @@ type InsertMode = {
 
 /**
  * Filter drafts against existing labels (and each other), enforce the cap,
- * and compute contiguous orderIndex/color. Shared by the tRPC add mutations
+ * and compute contiguous orderIndex/color. Shared by the oRPC add mutations
  * (strict) and the agent's save_plan tool (truncate) so the two paths cannot
  * drift on validation or ordering semantics.
  */
@@ -141,10 +141,7 @@ const prepareDrafts = <T extends ColumnDraft>(
   for (const draft of drafts) {
     if (labels.has(draft.label)) {
       if (onLimit === "strict") {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: `A ${noun} with this label exists`,
-        });
+        throw new ORPCError("CONFLICT", { message: `A ${noun} with this label exists` });
       }
       continue;
     }
@@ -154,10 +151,7 @@ const prepareDrafts = <T extends ColumnDraft>(
 
   const slots = Math.max(0, cap - existing.length);
   if (fresh.length > slots && onLimit === "strict") {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: `Sessions are limited to ${cap} ${noun}s`,
-    });
+    throw new ORPCError("BAD_REQUEST", { message: `Sessions are limited to ${cap} ${noun}s` });
   }
 
   return fresh.slice(0, slots);

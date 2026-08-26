@@ -15,7 +15,8 @@ import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
 import { Label } from "@repo/ui/components/label";
 
-import { useTRPC } from "@/trpc/react";
+import { orpc } from "@/orpc/react";
+import { invalidateWebset } from "./use-webset";
 
 type ColumnKind = "criterion" | "enrichment";
 
@@ -25,7 +26,6 @@ type AddColumnDialogProps = {
 };
 
 export const AddColumnDialog = ({ sessionId, onAdded }: AddColumnDialogProps) => {
-  const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [open, setOpen] = React.useState(false);
   const [kind, setKind] = React.useState<ColumnKind>("criterion");
@@ -33,17 +33,14 @@ export const AddColumnDialog = ({ sessionId, onAdded }: AddColumnDialogProps) =>
   const [description, setDescription] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
 
-  const invalidate = () =>
-    queryClient.invalidateQueries({
-      queryKey: trpc.search.getSession.queryKey({ sessionId }),
-    });
+  const invalidate = () => invalidateWebset(queryClient, sessionId);
 
   // Both add a column to this session, so both refetch exactly that session.
   const addCriterion = useMutation(
-    trpc.search.addCriterion.mutationOptions({ onSuccess: invalidate }),
+    orpc.search.addCriterion.mutationOptions({ onSuccess: invalidate }),
   );
   const addEnrichment = useMutation(
-    trpc.search.addEnrichment.mutationOptions({ onSuccess: invalidate }),
+    orpc.search.addEnrichment.mutationOptions({ onSuccess: invalidate }),
   );
 
   const isPending = addCriterion.isPending || addEnrichment.isPending;

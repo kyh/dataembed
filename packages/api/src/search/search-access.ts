@@ -1,4 +1,4 @@
-import { TRPCError } from "@trpc/server";
+import { ORPCError } from "@orpc/server";
 import { eq } from "drizzle-orm";
 
 import type { Db } from "@repo/db/drizzle-client";
@@ -17,11 +17,11 @@ export const assertRowAccess = <T extends { userId: string | null }>(
   userId: string | null,
 ): T => {
   if (!session) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Search session not found" });
+    throw new ORPCError("NOT_FOUND", { message: "Search session not found" });
   }
 
   if (session.userId !== null && session.userId !== userId) {
-    throw new TRPCError({ code: "FORBIDDEN", message: "You do not have access to this session" });
+    throw new ORPCError("FORBIDDEN", { message: "You do not have access to this session" });
   }
 
   return session;

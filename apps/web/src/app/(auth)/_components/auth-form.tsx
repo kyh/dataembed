@@ -11,12 +11,8 @@ import { cn } from "@repo/ui/lib/utils";
 import { useForm } from "@tanstack/react-form";
 import { z } from "zod";
 
+import { claimAnonSessions } from "@/auth/anon-sessions";
 import { authClient } from "@/auth/auth-client";
-import { useTRPCClient } from "@/trpc/react";
-
-const ANON_SESSIONS_KEY = "dataembed:anon-sessions";
-
-const anonSessionIdsSchema = z.array(z.uuid());
 
 // TanStack validators return either a raw string or a `{ message }` issue;
 // FieldError reads `.message`, so normalize both shapes to it.
@@ -34,27 +30,14 @@ type AuthFormProps = {
 
 export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }: AuthFormProps) => {
   const router = useRouter();
-  const trpcClient = useTRPCClient();
   const [submittingGithub, setSubmittingGithub] = useState(false);
 
-  const claimAnonSessions = async () => {
+  const handleAuthSuccess = async () => {
     try {
-      const raw = window.localStorage.getItem(ANON_SESSIONS_KEY);
-      if (!raw) return;
-      const parsed = anonSessionIdsSchema.safeParse(JSON.parse(raw));
-      if (parsed.success && parsed.data.length > 0) {
-        await trpcClient.search.claimSessions.mutate({
-          sessionIds: parsed.data.slice(0, 20),
-        });
-      }
-      window.localStorage.removeItem(ANON_SESSIONS_KEY);
+      await claimAnonSessions();
     } catch {
       // Claiming is best-effort; never block the post-auth redirect.
     }
-  };
-
-  const handleAuthSuccess = async () => {
-    await claimAnonSessions();
     router.replace(nextPath);
   };
 
