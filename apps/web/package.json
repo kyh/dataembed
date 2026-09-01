@@ -32,7 +32,7 @@
     "fumadocs-core": "^16.15.4",
     "fumadocs-mdx": "^15.4.0",
     "fumadocs-ui": "^16.15.4",
-    "lucide-react": "^1.37.0",
+    "lucide-react": "^1.38.0",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
