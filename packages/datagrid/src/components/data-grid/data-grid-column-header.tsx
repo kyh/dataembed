@@ -40,7 +40,7 @@ import {
 } from "@repo/ui/components/tooltip";
 import { getColumnVariant } from "../../lib/data-grid";
 import type { CellSelectOption } from "../../lib/data-grid-types";
-import { cn } from "../ui/utils";
+import { cn } from "cn";
 import { ColumnForm, type ColumnFormValues } from "./column-form";
 
 interface DataGridColumnHeaderProps<

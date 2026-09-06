@@ -41,7 +41,7 @@ import {
   parseLocalDate,
   textCellValue,
 } from "../../lib/data-grid";
-import { cn } from "../ui/utils";
+import { cn } from "cn";
 import type { CellSelectOption, DataGridCellProps, FileCellData } from "../../lib/data-grid-types";
 
 const EMPTY_SELECT_OPTIONS: CellSelectOption[] = [];

@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import type { DataGridCellProps, VerdictCellValue } from "../../lib/data-grid-types";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
-import { cn } from "../ui/utils";
+import { cn } from "cn";
 
 export type { VerdictCellValue };
 

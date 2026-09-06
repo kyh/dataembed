@@ -4,7 +4,7 @@ import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 import { useComposedRefs } from "../ui/utils";
 import { getCellKey } from "../../lib/data-grid";
-import { cn } from "../ui/utils";
+import { cn } from "cn";
 import type { DataGridCellProps } from "../../lib/data-grid-types";
 
 interface DataGridCellWrapperProps<TData extends RowData>
