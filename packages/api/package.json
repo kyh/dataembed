@@ -15,7 +15,7 @@
   "dependencies": {
     "@orpc/server": "catalog:",
     "@repo/db": "workspace:^",
-    "ai": "^7.0.85",
+    "ai": "^7.0.93",
     "better-auth": "catalog:",
     "drizzle-orm": "^0.45.2",
     "next": "catalog:",
