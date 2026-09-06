@@ -1,7 +1,5 @@
 import * as React from "react";
 
-export { cn } from "@repo/ui/lib/utils";
-
 /**
  * @see https://github.com/radix-ui/primitives/blob/main/packages/react/compose-refs/src/composeRefs.tsx
  */

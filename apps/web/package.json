@@ -27,6 +27,7 @@
     "ai": "^7.0.84",
     "better-auth": "catalog:",
     "class-variance-authority": "^0.7.1",
+    "cn": "catalog:",
     "drizzle-orm": "^0.45.2",
     "eve": "0.47.3",
     "fumadocs-core": "^16.15.4",

@@ -4,7 +4,7 @@ import * as React from "react";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { DayButton, DayPicker, getDefaultClassNames } from "react-day-picker";
 
-import { cn } from "./utils";
+import { cn } from "cn";
 import { Button, buttonVariants } from "@repo/ui/components/button";
 
 // Pinned locale: "default" follows the runtime locale, so the server and client

@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { useAsRef } from "../../hooks/use-as-ref";
-import { cn } from "../ui/utils";
+import { cn } from "cn";
 import type { PasteDialogState } from "../../lib/data-grid-types";
 
 interface DataGridPasteDialogProps<TData extends RowData> {

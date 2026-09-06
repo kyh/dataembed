@@ -11,7 +11,7 @@ import { DataGridSearch } from "./data-grid-search";
 import { useAsRef } from "../../hooks/use-as-ref";
 import type { useDataGrid } from "../../hooks/use-data-grid";
 import { flexRender, getColumnBorderVisibility, getColumnPinningStyle } from "../../lib/data-grid";
-import { cn } from "../ui/utils";
+import { cn } from "cn";
 import type { Direction } from "../../lib/data-grid-types";
 
 const EMPTY_CELL_SELECTION_SET = new Set<string>();

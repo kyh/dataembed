@@ -20,7 +20,7 @@ import {
   getColumnPinningStyle,
   getRowHeightValue,
 } from "../../lib/data-grid";
-import { cn } from "../ui/utils";
+import { cn } from "cn";
 import type { CellPosition, Direction, RowHeightValue } from "../../lib/data-grid-types";
 
 interface DataGridRowProps<TData extends RowData> extends React.ComponentProps<"div"> {
