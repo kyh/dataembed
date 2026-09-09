@@ -30,8 +30,6 @@ const config: NextConfig = {
   },
   pageExtensions: ["js", "jsx", "md", "mdx", "ts", "tsx"],
   transpilePackages,
-  /** We already do typechecking as a separate task in CI */
-  typescript: { ignoreBuildErrors: true },
 };
 
 export default withEve(withMDX(config));
