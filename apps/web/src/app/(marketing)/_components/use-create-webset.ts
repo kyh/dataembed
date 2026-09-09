@@ -9,10 +9,10 @@ import { rememberAnonSession } from "@/auth/anon-sessions";
 import { client, orpc } from "@/orpc/react";
 import type { Category } from "./category-chips";
 
-type Messages = {
+interface Messages {
   empty: string;
   failure: string;
-};
+}
 
 /** Shared create-session → redirect flow for the hero and dashboard forms. */
 export const useCreateWebset = (messages: Messages) => {
@@ -33,8 +33,8 @@ export const useCreateWebset = (messages: Messages) => {
 
     try {
       const created = await client.search.createSession({
-        originalQuery: trimmed,
         category,
+        originalQuery: trimmed,
       });
       rememberAnonSession(created.session.id);
       // A cached /websets list is now a session short — refetch it before the
@@ -43,13 +43,13 @@ export const useCreateWebset = (messages: Messages) => {
         queryKey: orpc.search.listSessions.key(),
       });
       router.push(`/results/${created.session.id}`);
-    } catch (cause) {
-      console.error(cause);
+    } catch (submitError) {
+      console.error(submitError);
       // Server messages (e.g. the anonymous rate limit) are user-facing.
-      setError(cause instanceof ORPCError ? cause.message : messages.failure);
+      setError(submitError instanceof ORPCError ? submitError.message : messages.failure);
       setIsSubmitting(false);
     }
   };
 
-  return { submit, error, isSubmitting };
+  return { error, isSubmitting, submit };
 };

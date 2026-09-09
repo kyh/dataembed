@@ -12,9 +12,9 @@ export const metadata: Metadata = {
 // `?next=` is resolved here rather than with useSearchParams inside the form: a
 // client hook needs a Suspense boundary, and that boundary kept "Continue with
 // GitHub" out of the first paint.
-type PageProps = {
+interface PageProps {
   searchParams: Promise<{ next?: SearchParamValue }>;
-};
+}
 
 const Page = async ({ searchParams }: PageProps) => {
   const { next } = await searchParams;
@@ -32,7 +32,7 @@ const Page = async ({ searchParams }: PageProps) => {
         </Link>
       </p>
       <p className="text-muted-foreground px-8 text-center text-sm">
-        Don't have an account?{" "}
+        Don&apos;t have an account?{" "}
         <Link href="/auth/register" className="underline">
           Register
         </Link>

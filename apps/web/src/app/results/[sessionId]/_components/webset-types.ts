@@ -6,8 +6,8 @@ export type WebsetCriterion = WebsetSession["criteria"][number];
 export type WebsetEnrichment = WebsetSession["enrichments"][number];
 
 export const SESSION_STATUS_LABELS = {
-  pending: "Starting…",
-  processing: "Building",
   completed: "Completed",
   failed: "Failed",
+  pending: "Starting…",
+  processing: "Building",
 } satisfies Record<WebsetSession["status"], string>;

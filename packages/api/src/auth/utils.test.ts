@@ -69,6 +69,7 @@ describe("isSlugCollision", () => {
     assert.strictEqual(isSlugCollision(new Error("network down")), false);
     assert.strictEqual(isSlugCollision({ code: "08006" }), false);
     assert.strictEqual(isSlugCollision(null), false);
+    // oxlint-disable-next-line unicorn/no-useless-undefined -- the parameter is required; undefined is the case under test
     assert.strictEqual(isSlugCollision(undefined), false);
   });
 });

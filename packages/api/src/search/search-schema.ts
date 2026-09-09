@@ -6,9 +6,9 @@ export const categoryEnum = z.enum(["people", "companies", "research", "articles
 export type Category = z.infer<typeof categoryEnum>;
 
 export const createSearchSessionInput = z.object({
-  originalQuery: z.string().min(1, "Original query is required"),
   category: categoryEnum.optional(),
   notes: z.string().optional(),
+  originalQuery: z.string().min(1, "Original query is required"),
 });
 
 export type CreateSearchSessionInput = z.infer<typeof createSearchSessionInput>;
@@ -32,16 +32,16 @@ export const claimSessionsInput = z.object({
 export type ClaimSessionsInput = z.infer<typeof claimSessionsInput>;
 
 export const addCriterionInput = sessionIdInput.extend({
-  label: z.string().min(1, "Label is required").max(80),
   description: z.string().max(500).optional(),
+  label: z.string().min(1, "Label is required").max(80),
 });
 
 export type AddCriterionInput = z.infer<typeof addCriterionInput>;
 
 export const addEnrichmentInput = sessionIdInput.extend({
-  label: z.string().min(1, "Label is required").max(80),
   description: z.string().max(500).optional(),
   format: z.enum(searchEnrichmentFormatEnum.enumValues).default("text"),
+  label: z.string().min(1, "Label is required").max(80),
 });
 
 export type AddEnrichmentInput = z.infer<typeof addEnrichmentInput>;

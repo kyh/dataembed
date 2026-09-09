@@ -7,26 +7,26 @@ import { searchSessions } from "@repo/db/drizzle-schema";
 
 import { env } from "../env";
 
-export type SearchCaps = {
+export interface SearchCaps {
   maxQueries: number;
   maxResults: number;
   maxCriteria: number;
   maxEnrichments: number;
-};
+}
 
 export const getCaps = (isAuthenticated: boolean): SearchCaps =>
   isAuthenticated
     ? {
+        maxCriteria: 5,
+        maxEnrichments: 6,
         maxQueries: env.SEARCH_MAX_QUERIES,
         maxResults: env.SEARCH_MAX_RESULTS,
-        maxCriteria: 5,
-        maxEnrichments: 6,
       }
     : {
-        maxQueries: env.SEARCH_ANON_MAX_QUERIES,
-        maxResults: env.SEARCH_ANON_MAX_RESULTS,
         maxCriteria: 5,
         maxEnrichments: 6,
+        maxQueries: env.SEARCH_ANON_MAX_QUERIES,
+        maxResults: env.SEARCH_ANON_MAX_RESULTS,
       };
 
 export const hashClientIp = (ip: string): string => {

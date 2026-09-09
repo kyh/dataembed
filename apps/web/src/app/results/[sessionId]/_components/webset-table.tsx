@@ -20,55 +20,55 @@ type WebsetRow = Record<string, WebsetCellValue> & {
 const enrichmentVariant = (format: string): "short-text" | "url" =>
   format === "url" ? "url" : "short-text";
 
-type WebsetTableProps = {
+interface WebsetTableProps {
   session: WebsetSession;
   height?: number;
-};
+}
 
 export const WebsetTable = ({ session, height = 560 }: WebsetTableProps) => {
   const columns = React.useMemo<ColumnDef<DataGridFeatures, WebsetRow>[]>(() => {
     const enrichmentColumns = session.enrichments.map(
       (enrichment): ColumnDef<DataGridFeatures, WebsetRow> => ({
-        id: enrichment.id,
         accessorKey: enrichment.id,
         header: enrichment.label,
-        size: 180,
+        id: enrichment.id,
         meta: {
-          label: enrichment.label,
           cell: { variant: enrichmentVariant(enrichment.format) },
+          label: enrichment.label,
         },
+        size: 180,
       }),
     );
 
     const criteriaColumns = session.criteria.map(
       (criterion): ColumnDef<DataGridFeatures, WebsetRow> => ({
-        id: criterion.id,
         accessorKey: criterion.id,
         header: criterion.label,
-        size: 140,
+        id: criterion.id,
         meta: {
-          label: criterion.label,
           cell: { variant: "verdict" },
+          label: criterion.label,
         },
+        size: 140,
       }),
     );
 
     return [
       {
-        id: "url",
         accessorKey: "url",
         header: "Source",
+        id: "url",
+        meta: { cell: { variant: "url" }, label: "Source" },
         size: 220,
-        meta: { label: "Source", cell: { variant: "url" } },
       },
       ...enrichmentColumns,
       ...criteriaColumns,
       {
-        id: "overall",
         accessorKey: "overall",
         header: "Overall",
+        id: "overall",
+        meta: { cell: { variant: "verdict" }, label: "Overall" },
         size: 110,
-        meta: { label: "Overall", cell: { variant: "verdict" } },
       },
     ];
   }, [session.criteria, session.enrichments]);
@@ -95,14 +95,14 @@ export const WebsetTable = ({ session, height = 560 }: WebsetTableProps) => {
           const evaluation = evaluationsByCriterionId.get(criterion.id);
           row[criterion.id] = evaluation
             ? {
-                verdict: evaluation.status,
-                evidence: evaluation.evidence,
                 description: criterion.description,
+                evidence: evaluation.evidence,
+                verdict: evaluation.status,
               }
             : null;
         }
 
-        row.overall = { verdict: result.matchVerdict, evidence: null };
+        row.overall = { evidence: null, verdict: result.matchVerdict };
         return row;
       }),
     [session.criteria, session.enrichments, session.results],
@@ -113,7 +113,9 @@ export const WebsetTable = ({ session, height = 560 }: WebsetTableProps) => {
   const pendingCells = React.useMemo(() => {
     const pending = new Set<string>();
     for (const result of session.results) {
-      if (result.status !== "pending" && result.status !== "verifying") continue;
+      if (result.status !== "pending" && result.status !== "verifying") {
+        continue;
+      }
       for (const column of columns) {
         if (column.id && column.id !== "url") {
           pending.add(getCellKey(result.id, column.id));
@@ -124,14 +126,14 @@ export const WebsetTable = ({ session, height = 560 }: WebsetTableProps) => {
   }, [columns, session.results]);
 
   const grid = useDataGrid<WebsetRow>({
-    data,
     columns,
-    getRowId: (row) => row.id,
-    readOnly: true,
-    enableSearch: true,
-    enablePaste: false,
+    data,
     enableColumnSelection: false,
+    enablePaste: false,
+    enableSearch: true,
+    getRowId: (row) => row.id,
     pendingCells,
+    readOnly: true,
   });
 
   return <DataGrid {...grid} height={height} stretchColumns />;

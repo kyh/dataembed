@@ -13,7 +13,9 @@ const storedIds = z.array(z.uuid());
 const read = (): string[] => {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
+    if (!raw) {
+      return [];
+    }
     const parsed = storedIds.safeParse(JSON.parse(raw));
     return parsed.success ? parsed.data : [];
   } catch {
@@ -22,7 +24,9 @@ const read = (): string[] => {
 };
 
 export const rememberAnonSession = (sessionId: string) => {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined") {
+    return;
+  }
   try {
     const next = [...read().filter((id) => id !== sessionId), sessionId].slice(-CAP);
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -38,7 +42,9 @@ export const rememberAnonSession = (sessionId: string) => {
  */
 export const claimAnonSessions = async (): Promise<number> => {
   const sessionIds = read();
-  if (sessionIds.length > 0) await client.search.claimSessions({ sessionIds });
+  if (sessionIds.length > 0) {
+    await client.search.claimSessions({ sessionIds });
+  }
   try {
     window.localStorage.removeItem(STORAGE_KEY);
   } catch {

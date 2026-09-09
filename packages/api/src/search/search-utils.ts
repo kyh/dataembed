@@ -1,10 +1,4 @@
-const CRITERIA_COLORS = [
-  "#3B82F6", // blue
-  "#F97316", // orange
-  "#10B981", // green
-  "#8B5CF6", // purple
-  "#EC4899", // pink
-];
+const CRITERIA_COLORS = ["#3B82F6", "#F97316", "#10B981", "#8B5CF6", "#EC4899"];
 
 export const criterionColor = (index: number): string => {
   const color = CRITERIA_COLORS[index % CRITERIA_COLORS.length];

@@ -11,17 +11,25 @@ import { extractBearerToken, localDev, vercelOidc } from "eve/channels/auth";
  * - shared secret: self-hosted deployments set EVE_CHANNEL_SECRET on both
  *   sides; the oRPC startRun mutation sends it as a bearer token.
  */
-const sharedSecret = (): AuthFn<Request> => (request) => {
+const sharedSecret: AuthFn<Request> = (request) => {
   const secret = process.env.EVE_CHANNEL_SECRET;
-  if (!secret) return null;
+  if (!secret) {
+    return null;
+  }
 
   const token = extractBearerToken(request.headers.get("authorization"));
-  if (!token) return null;
+  if (!token) {
+    return null;
+  }
 
   const tokenBuffer = Buffer.from(token);
   const secretBuffer = Buffer.from(secret);
-  if (tokenBuffer.length !== secretBuffer.length) return null;
-  if (!timingSafeEqual(tokenBuffer, secretBuffer)) return null;
+  if (tokenBuffer.length !== secretBuffer.length) {
+    return null;
+  }
+  if (!timingSafeEqual(tokenBuffer, secretBuffer)) {
+    return null;
+  }
 
   return {
     attributes: {},
@@ -32,5 +40,5 @@ const sharedSecret = (): AuthFn<Request> => (request) => {
 };
 
 export default eveChannel({
-  auth: [vercelOidc(), localDev(), sharedSecret()],
+  auth: [vercelOidc(), localDev(), sharedSecret],
 });

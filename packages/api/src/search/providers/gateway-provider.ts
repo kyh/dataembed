@@ -13,20 +13,26 @@ export const gatewayProvider: SearchProvider = {
   id: "gateway",
   async search(query: string, options: SearchOptions): Promise<SearchCandidate[]> {
     const result = await generateText({
+      abortSignal: withTimeout(options.signal, 60_000),
       model: SEARCH_QUERY_MODEL,
       prompt: `Find distinct, authoritative web pages relevant to this search. Strongly prefer pages dedicated to a single entity (official homepages, product pages, project repositories, profile pages) over listicles, comparison articles, or roundups. Cite every relevant source you find, up to ${options.limit}.\n\nSearch: ${query}`,
-      abortSignal: withTimeout(options.signal, 60_000),
     });
 
     const seen = new Set<string>();
     const candidates: SearchCandidate[] = [];
 
     for (const source of result.sources) {
-      if (source.sourceType !== "url") continue;
-      if (seen.has(source.url)) continue;
+      if (source.sourceType !== "url") {
+        continue;
+      }
+      if (seen.has(source.url)) {
+        continue;
+      }
       seen.add(source.url);
-      candidates.push({ url: source.url, title: source.title });
-      if (candidates.length >= options.limit) break;
+      candidates.push({ title: source.title, url: source.url });
+      if (candidates.length >= options.limit) {
+        break;
+      }
     }
 
     return candidates;

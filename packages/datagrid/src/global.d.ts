@@ -5,10 +5,7 @@
 // widening is replicated here rather than touching the vendored call sites
 // in data-grid-cell-variants.tsx that rely on it (e.g. comparing
 // `crypto.randomUUID()` ids against plain `string` ids).
-export type {};
-
-declare global {
-  interface Crypto {
-    randomUUID(): string;
-  }
+interface Crypto {
+  // oxlint-disable-next-line typescript/method-signature-style -- must stay a method to overload-merge with lib.dom's method signature
+  randomUUID(): string;
 }

@@ -10,8 +10,8 @@ const csvEscape = (value: string): string => {
   // formula injection before quoting. A leading tab or carriage return is a
   // formula trigger too (Sheets trims it, then evaluates), and it also slips
   // past the quoting test below, so prefix on any of =, +, -, @, tab, CR.
-  const sanitized = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[",\n\r]/.test(sanitized) ? `"${sanitized.replaceAll('"', '""')}"` : sanitized;
+  const sanitized = /^[=+\-@\t\r]/u.test(value) ? `'${value}` : value;
+  return /[",\n\r]/u.test(sanitized) ? `"${sanitized.replaceAll('"', '""')}"` : sanitized;
 };
 
 const toCsv = (rows: string[][]): string =>
@@ -27,10 +27,10 @@ const errorResponse = (cause: unknown): Response => {
   return Response.json({ error: "Export failed" }, { status: 500 });
 };
 
-export async function GET(
+export const GET = async (
   request: Request,
   { params }: { params: Promise<{ sessionId: string }> },
-) {
+) => {
   const { sessionId } = await params;
   const format = new URL(request.url).searchParams.get("format") ?? "csv";
 
@@ -53,32 +53,20 @@ export async function GET(
 
   if (format === "json") {
     const payload = {
-      id: session.id,
-      query: session.originalQuery,
       category: session.category,
-      status: session.status,
       createdAt: session.createdAt,
       criteria: session.criteria.map((criterion) => ({
-        label: criterion.label,
         description: criterion.description,
+        label: criterion.label,
       })),
       enrichments: session.enrichments.map((enrichment) => ({
-        label: enrichment.label,
         description: enrichment.description,
         format: enrichment.format,
+        label: enrichment.label,
       })),
+      id: session.id,
+      query: session.originalQuery,
       results: session.results.map((result) => ({
-        url: result.url,
-        title: result.title,
-        status: result.status,
-        matchVerdict: result.matchVerdict,
-        enrichments: Object.fromEntries(
-          session.enrichments.map((enrichment) => [
-            enrichment.label,
-            result.enrichmentValues.find((value) => value.enrichmentId === enrichment.id)?.value ??
-              null,
-          ]),
-        ),
         criteria: Object.fromEntries(
           session.criteria.map((criterion) => {
             const evaluation = result.evaluations.find(
@@ -86,17 +74,29 @@ export async function GET(
             );
             return [
               criterion.label,
-              evaluation ? { verdict: evaluation.status, evidence: evaluation.evidence } : null,
+              evaluation ? { evidence: evaluation.evidence, verdict: evaluation.status } : null,
             ];
           }),
         ),
+        enrichments: Object.fromEntries(
+          session.enrichments.map((enrichment) => [
+            enrichment.label,
+            result.enrichmentValues.find((value) => value.enrichmentId === enrichment.id)?.value ??
+              null,
+          ]),
+        ),
+        matchVerdict: result.matchVerdict,
+        status: result.status,
+        title: result.title,
+        url: result.url,
       })),
+      status: session.status,
     };
 
     return new Response(JSON.stringify(payload, null, 2), {
       headers: {
-        "content-type": "application/json",
         "content-disposition": `attachment; filename="${filename}.json"`,
+        "content-type": "application/json",
       },
     });
   }
@@ -129,10 +129,10 @@ export async function GET(
   });
 
   // BOM so Excel detects UTF-8.
-  return new Response("\uFEFF" + toCsv([header, ...rows]), {
+  return new Response(`\uFEFF${toCsv([header, ...rows])}`, {
     headers: {
-      "content-type": "text/csv; charset=utf-8",
       "content-disposition": `attachment; filename="${filename}.csv"`,
+      "content-type": "text/csv; charset=utf-8",
     },
   });
-}
+};

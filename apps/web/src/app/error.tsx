@@ -4,10 +4,10 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { Button } from "@repo/ui/components/button";
 
-type ErrorProps = {
+interface ErrorProps {
   error: Error & { digest?: string };
   reset: () => void;
-};
+}
 
 const Error = ({ error, reset }: ErrorProps) => {
   useEffect(() => {
@@ -20,7 +20,7 @@ const Error = ({ error, reset }: ErrorProps) => {
       <p className="text-base-500 font-mono text-sm">Error</p>
       <h1 className="font-display text-3xl text-white sm:text-4xl">Something went wrong.</h1>
       <p className="text-base-400 max-w-md text-sm text-balance">
-        An unexpected error occurred. It's been logged — trying again usually fixes it.
+        An unexpected error occurred. It&apos;s been logged — trying again usually fixes it.
       </p>
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
         <Button variant="alternative" onClick={() => reset()}>

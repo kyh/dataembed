@@ -9,6 +9,10 @@ UI. This file only adds the Claude-specific conventions below.
 Gate every change with `pnpm verify` (typecheck · lint · format · test). Nothing in CI runs it —
 `.github/workflows/` holds only the @claude mention bot.
 
+**`pnpm lint` is a clean gate.** `oxlint.config.ts` extends the ultracite presets (core, react,
+next, anti-slop); every rule is an error. Fix the code, don't add config overrides; a
+`// oxlint-disable-next-line rule -- why` needs a stated reason.
+
 ## Project Overview
 
 Turborepo monorepo with pnpm. Next.js app with oRPC, Drizzle ORM on Postgres, better-auth, and
@@ -22,7 +26,7 @@ an eve agent that builds websets.
 - `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner)
   - `src/components/*` — primitives, `src/lib/*` — utils, `src/styles/globals.css` — tokens
   - Add components: `cd packages/ui && pnpm dlx shadcn@latest add <name>`
-- `packages/datagrid` - vendored TanStack-table grid; `.oxlintrc.json` relaxes a few rules for it
+- `packages/datagrid` - vendored TanStack-table grid
 
 ### Mutation path
 
@@ -41,7 +45,7 @@ pnpm dev              # start all
 pnpm dev:web          # web only
 pnpm build            # build all
 pnpm verify           # typecheck · lint · format · test (the gate)
-pnpm lint             # oxlint --deny-warnings
+pnpm lint             # oxlint (ultracite presets, every rule an error)
 pnpm typecheck        # tsc
 pnpm test             # node:test — do not add vitest or jest
 pnpm format:fix       # oxfmt --write

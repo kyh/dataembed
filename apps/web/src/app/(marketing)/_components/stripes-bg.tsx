@@ -3,63 +3,63 @@ import React from "react";
 import { cva } from "class-variance-authority";
 
 const stripesBGVariants = cva("pointer-events-none", {
-  variants: {
-    variant: {
-      base: "",
-      accent: "",
-      pink: "",
-      light: "",
-    },
-    direction: {
-      vertical: "",
-      horizontal: "",
-    },
-  },
   compoundVariants: [
     {
-      variant: "base",
-      direction: "vertical",
       className: "bg-base-vertical-stripes",
-    },
-    {
+      direction: "vertical",
       variant: "base",
-      direction: "horizontal",
+    },
+    {
       className: "bg-base-horizontal-stripes",
+      direction: "horizontal",
+      variant: "base",
     },
     {
-      variant: "accent",
-      direction: "vertical",
       className: "bg-accent-vertical-stripes",
-    },
-    {
+      direction: "vertical",
       variant: "accent",
-      direction: "horizontal",
+    },
+    {
       className: "bg-accent-horizontal-stripes",
+      direction: "horizontal",
+      variant: "accent",
     },
     {
-      variant: "pink",
-      direction: "vertical",
       className: "bg-pink-vertical-stripes",
-    },
-    {
-      variant: "pink",
-      direction: "horizontal",
-      className: "bg-pink-horizontal-stripes",
-    },
-    {
-      variant: "light",
       direction: "vertical",
-      className: "bg-light-vertical-stripes",
+      variant: "pink",
     },
     {
-      variant: "light",
+      className: "bg-pink-horizontal-stripes",
       direction: "horizontal",
+      variant: "pink",
+    },
+    {
+      className: "bg-light-vertical-stripes",
+      direction: "vertical",
+      variant: "light",
+    },
+    {
       className: "bg-light-horizontal-stripes",
+      direction: "horizontal",
+      variant: "light",
     },
   ],
   defaultVariants: {
-    variant: "base",
     direction: "vertical",
+    variant: "base",
+  },
+  variants: {
+    direction: {
+      horizontal: "",
+      vertical: "",
+    },
+    variant: {
+      accent: "",
+      base: "",
+      light: "",
+      pink: "",
+    },
   },
 });
 
@@ -74,7 +74,7 @@ export const StripesBG = ({
   direction = "vertical",
   ...rest
 }: StripesBGProps) => {
-  const bgClass = stripesBGVariants({ variant, direction });
+  const bgClass = stripesBGVariants({ direction, variant });
 
-  return <div {...rest} aria-hidden="true" className={`${bgClass} ${className}`}></div>;
+  return <div {...rest} aria-hidden="true" className={`${bgClass} ${className}`} />;
 };

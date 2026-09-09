@@ -7,7 +7,6 @@ import { defineAgent } from "eve";
  * is disabled (see tools/*.ts disableTool files), so no sandbox is needed.
  */
 export default defineAgent({
-  model: process.env.SEARCH_AGENT_MODEL ?? "anthropic/claude-sonnet-5",
   build: {
     // The AI SDK uses dynamic imports internally, which breaks eve's
     // single-chunk authored-module bundling. Keep it external — Nitro
@@ -20,4 +19,5 @@ export default defineAgent({
     maxInputTokensPerSession: 2_000_000,
     maxOutputTokensPerSession: 100_000,
   },
+  model: process.env.SEARCH_AGENT_MODEL ?? "anthropic/claude-sonnet-5",
 });

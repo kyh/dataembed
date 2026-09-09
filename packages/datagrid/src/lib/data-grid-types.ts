@@ -106,7 +106,7 @@ declare module "@tanstack/react-table" {
     rowHeight?: RowHeightValue;
     onRowHeightChange?: (value: RowHeightValue) => void;
     onRowSelect?: (rowIndex: number, checked: boolean, shiftKey: boolean) => void;
-    onDataUpdate?: (params: CellUpdate | Array<CellUpdate>) => void;
+    onDataUpdate?: (params: CellUpdate | CellUpdate[]) => void;
     onRowsDelete?: (rowIndices: number[]) => void | Promise<void>;
     onColumnClick?: (columnId: string) => void;
     onCellClick?: (rowIndex: number, columnId: string, event?: React.MouseEvent) => void;

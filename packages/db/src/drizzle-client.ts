@@ -10,15 +10,15 @@ if (!connectionString) {
 }
 
 const client = postgres(connectionString, {
+  max: 10,
   // Supabase's transaction pooler doesn't support prepared statements.
   prepare: false,
-  max: 10,
 });
 
 export const db = drizzle({
+  casing: "snake_case",
   client,
   schema: { ...schemaAuth, ...schema },
-  casing: "snake_case",
 });
 
 export type Db = typeof db;

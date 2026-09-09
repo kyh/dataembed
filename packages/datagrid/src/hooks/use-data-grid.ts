@@ -1,28 +1,30 @@
 "use client";
 
-import type { RowData } from "@tanstack/react-table";
-import { useDirection } from "@base-ui/react/direction-provider";
-import {
-  type ColumnDef,
-  type ColumnFiltersState,
-  type Row,
-  type RowSelectionState,
-  type SortingState,
-  type TableMeta,
-  type TableOptions,
-  type TableState,
-  type Updater,
-  useTable,
+import { functionalUpdate, useTable } from "@tanstack/react-table";
+import type {
+  RowData,
+  Column,
+  ColumnDef,
+  ColumnFiltersState,
+  Row,
+  RowSelectionState,
+  SortingState,
+  TableMeta,
+  TableOptions,
+  TableState,
+  Updater,
 } from "@tanstack/react-table";
-import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
+import { useDirection } from "@base-ui/react/direction-provider";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import type { Virtualizer } from "@tanstack/react-virtual";
 import * as React from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
-import { dataGridFeatures, type DataGridFeatures } from "../lib/data-grid-features";
+import { dataGridFeatures } from "../lib/data-grid-features";
+import type { DataGridFeatures } from "../lib/data-grid-features";
 import { useAsRef } from "./use-as-ref";
 import { useIsomorphicLayoutEffect } from "./use-isomorphic-layout-effect";
-import { useLazyRef } from "./use-lazy-ref";
 import {
   fileCellDataSchema,
   getCellKey,
@@ -34,7 +36,9 @@ import {
   scrollCellIntoView,
 } from "../lib/data-grid";
 import type {
+  CellOpts,
   CellPosition,
+  CellSelectOption,
   CellUpdate,
   CellValue,
   Direction,
@@ -43,7 +47,8 @@ import type {
   RowHeightValue,
   SearchState,
 } from "../lib/data-grid-types";
-import { useDataGridStore, type DataGridStore } from "../stores/data-grid-store";
+import { useDataGridStore } from "../stores/data-grid-store";
+import type { DataGridStore } from "../stores/data-grid-store";
 import { useShallow } from "zustand/react/shallow";
 
 const DEFAULT_ROW_HEIGHT = "short";
@@ -51,13 +56,29 @@ const OVERSCAN = 6;
 const VIEWPORT_OFFSET = 1;
 const HORIZONTAL_PAGE_SIZE = 5;
 const SCROLL_SYNC_RETRY_COUNT = 16;
+const SCROLL_SYNC_RETRY_MS = 50;
+const ROW_SYNC_ATTEMPTS = 50;
+const ROW_SYNC_INTERVAL_MS = 100;
+const DEFAULT_PAGE_SIZE = 10;
 const MIN_COLUMN_SIZE = 60;
 const MAX_COLUMN_SIZE = 800;
 const SEARCH_SHORTCUT_KEY = "f";
-const NON_NAVIGABLE_COLUMN_IDS = ["select", "actions"];
+const NON_NAVIGABLE_COLUMN_IDS = new Set(["select", "actions"]);
 
-const DOMAIN_REGEX = /^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i;
-const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}.*)?$/;
+const DOMAIN_REGEX = /^[\w.-]+\.[a-z]{2,}(?:\/\S*)?$/iu;
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}.*)?$/u;
+type ArrowKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
+const ARROW_KEYS = new Set<string>(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+const isArrowKey = (key: string): key is ArrowKey => ARROW_KEYS.has(key);
+// Shift extends the selection by one cell or to the row's edge; paging keys re-select in place.
+const SHIFT_EXTENDABLE_DIRECTIONS = new Set<NavigationDirection>([
+  "up",
+  "down",
+  "left",
+  "right",
+  "home",
+  "end",
+]);
 const TRUTHY_BOOLEANS = new Set(["true", "1", "yes", "checked"]);
 const VALID_BOOLEANS = new Set(["true", "false", "1", "0", "yes", "no", "checked", "unchecked"]);
 
@@ -73,7 +94,7 @@ interface UseDataGridProps<TData extends RowData> extends Omit<
   ) => Partial<CellPosition> | Promise<Partial<CellPosition> | null> | null;
   onRowsAdd?: (count: number) => void | Promise<void>;
   onRowsDelete?: (rows: TData[], rowIndices: number[]) => void | Promise<void>;
-  onPaste?: (updates: Array<CellUpdate>) => void | Promise<void>;
+  onPaste?: (updates: CellUpdate[]) => void | Promise<void>;
   onFilesUpload?: (params: {
     files: File[];
     rowIndex: number;
@@ -88,7 +109,7 @@ interface UseDataGridProps<TData extends RowData> extends Omit<
     columnId: string,
     updates: Partial<{
       label: string;
-      variant: import("../lib/data-grid-types").CellOpts["variant"];
+      variant: CellOpts["variant"];
     }>,
   ) => void;
   onColumnDelete?: (columnId: string) => void;
@@ -110,7 +131,696 @@ interface UseDataGridProps<TData extends RowData> extends Omit<
   readOnly?: boolean;
 }
 
-function useDataGrid<TData extends RowData>({
+const countCells = (count: number): string => `${count} cell${count === 1 ? "" : "s"}`;
+
+const sleep = (ms: number): Promise<void> =>
+  // oxlint-disable-next-line promise/avoid-new -- the browser has no promise-returning timer; this is the one wrapper.
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+const nextFrame = (): Promise<void> =>
+  // oxlint-disable-next-line promise/avoid-new -- requestAnimationFrame is callback-only; this is the one wrapper.
+  new Promise((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+
+const getColumnIds = <TData extends RowData>(
+  columns: UseDataGridProps<TData>["columns"],
+): string[] =>
+  columns.flatMap((c) => {
+    if (c.id) {
+      return [c.id];
+    }
+    if ("accessorKey" in c) {
+      const key = String(c.accessorKey);
+      return key ? [key] : [];
+    }
+    return [];
+  });
+
+const getEmptyCellValue = (variant: CellOpts["variant"] | undefined): CellValue => {
+  if (variant === "multi-select" || variant === "file") {
+    return [];
+  }
+  if (variant === "number" || variant === "date") {
+    return null;
+  }
+  if (variant === "checkbox") {
+    return false;
+  }
+  return "";
+};
+
+const getClearUpdates = <TData extends RowData>(
+  cellKeys: Iterable<string>,
+  tableColumns: Column<DataGridFeatures, TData, unknown>[],
+): CellUpdate[] => {
+  const updates: CellUpdate[] = [];
+  for (const cellKey of cellKeys) {
+    const { rowIndex, columnId } = parseCellKey(cellKey);
+    const column = tableColumns.find((c) => c.id === columnId);
+    updates.push({
+      columnId,
+      rowIndex,
+      value: getEmptyCellValue(column?.columnDef.meta?.cell?.variant),
+    });
+  }
+  return updates;
+};
+
+const getSelectedCellKeys = ({
+  focusedCell,
+  selectionState,
+}: Pick<DataGridStore, "focusedCell" | "selectionState">): string[] | undefined => {
+  if (selectionState.selectedCells.size) {
+    return [...selectionState.selectedCells];
+  }
+  if (!focusedCell) {
+    return;
+  }
+  return [getCellKey(focusedCell.rowIndex, focusedCell.columnId)];
+};
+
+const serializeCellsToTsv = <TData extends RowData>(
+  cellKeys: string[],
+  rows: Row<DataGridFeatures, TData>[],
+): string => {
+  const selectedColumnIds: string[] = [];
+  for (const cellKey of cellKeys) {
+    const { columnId } = parseCellKey(cellKey);
+    if (columnId && !selectedColumnIds.includes(columnId)) {
+      selectedColumnIds.push(columnId);
+    }
+  }
+
+  const cellData = new Map<string, string>();
+  const rowIndices = new Set<number>();
+  const colIndices = new Set<number>();
+  for (const cellKey of cellKeys) {
+    const { rowIndex, columnId } = parseCellKey(cellKey);
+    rowIndices.add(rowIndex);
+    const colIndex = selectedColumnIds.indexOf(columnId);
+    if (colIndex !== -1) {
+      colIndices.add(colIndex);
+    }
+
+    const row = rows[rowIndex];
+    const cell = row?.getVisibleCells().find((c) => c.column.id === columnId);
+    if (!cell) {
+      continue;
+    }
+    const value = cell.getValue();
+    const cellVariant = cell.column.columnDef.meta?.cell?.variant;
+    let serializedValue = "";
+    if (cellVariant === "file" || cellVariant === "multi-select") {
+      serializedValue = value ? JSON.stringify(value) : "";
+    } else if (value instanceof Date) {
+      serializedValue = value.toISOString();
+    } else {
+      serializedValue = String(value ?? "");
+    }
+    cellData.set(cellKey, serializedValue);
+  }
+
+  const sortedRowIndices = [...rowIndices].toSorted((a, b) => a - b);
+  const sortedColumnIds = [...colIndices]
+    .toSorted((a, b) => a - b)
+    .map((i) => selectedColumnIds[i]);
+
+  return sortedRowIndices
+    .map((rowIndex) =>
+      sortedColumnIds.map((columnId) => cellData.get(`${rowIndex}:${columnId}`) ?? "").join("\t"),
+    )
+    .join("\n");
+};
+
+type PastedCell = { kind: "skip" } | { kind: "value"; value: CellValue };
+
+const SKIP_CELL: PastedCell = { kind: "skip" };
+const pasted = (value: CellValue): PastedCell => ({ kind: "value", value });
+
+const parsePastedNumber = (pastedValue: string): PastedCell => {
+  if (!pastedValue) {
+    return pasted(null);
+  }
+  // oxlint-disable-next-line unicorn/prefer-number-coercion -- pasted numbers carry suffixes ("12%", "3px"); keep the leading number rather than rejecting the cell.
+  const num = Number.parseFloat(pastedValue);
+  return Number.isNaN(num) ? SKIP_CELL : pasted(num);
+};
+
+const parsePastedCheckbox = (pastedValue: string): PastedCell => {
+  if (!pastedValue) {
+    return pasted(false);
+  }
+  const lower = pastedValue.toLowerCase();
+  return VALID_BOOLEANS.has(lower) ? pasted(TRUTHY_BOOLEANS.has(lower)) : SKIP_CELL;
+};
+
+const parsePastedDate = (pastedValue: string): PastedCell => {
+  if (!pastedValue) {
+    return pasted(null);
+  }
+  const date = new Date(pastedValue);
+  return Number.isNaN(date.getTime()) ? SKIP_CELL : pasted(date);
+};
+
+const parsePastedSelect = (pastedValue: string, options: CellSelectOption[]): PastedCell => {
+  if (!pastedValue) {
+    return pasted("");
+  }
+  const matched = matchSelectOption(pastedValue, options);
+  return matched ? pasted(matched) : SKIP_CELL;
+};
+
+const parsePastedStringList = (pastedValue: string): string[] => {
+  try {
+    const parsed: unknown = JSON.parse(pastedValue);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.flatMap((v) => {
+      const item = z.string().safeParse(v);
+      return item.success ? [item.data] : [];
+    });
+  } catch {
+    return pastedValue ? pastedValue.split(",").map((v) => v.trim()) : [];
+  }
+};
+
+const parsePastedMultiSelect = (pastedValue: string, options: CellSelectOption[]): PastedCell => {
+  const values = parsePastedStringList(pastedValue);
+  const validated = values.flatMap((v) => {
+    const matched = matchSelectOption(v, options);
+    return matched ? [matched] : [];
+  });
+  return values.length > 0 && validated.length === 0 ? SKIP_CELL : pasted(validated);
+};
+
+const parsePastedFiles = (pastedValue: string): PastedCell => {
+  if (!pastedValue) {
+    return pasted([]);
+  }
+  try {
+    const parsed: unknown = JSON.parse(pastedValue);
+    if (!Array.isArray(parsed)) {
+      return SKIP_CELL;
+    }
+    const validFiles = parsed.flatMap((item) => {
+      const file = fileCellDataSchema.safeParse(item);
+      return file.success ? [file.data] : [];
+    });
+    return parsed.length > 0 && validFiles.length === 0 ? SKIP_CELL : pasted(validFiles);
+  } catch {
+    return SKIP_CELL;
+  }
+};
+
+const parsePastedUrl = (pastedValue: string): PastedCell => {
+  if (!pastedValue) {
+    return pasted("");
+  }
+  const [firstChar] = pastedValue;
+  if (firstChar === "[" || firstChar === "{") {
+    return SKIP_CELL;
+  }
+  return URL.canParse(pastedValue) || DOMAIN_REGEX.test(pastedValue)
+    ? pasted(pastedValue)
+    : SKIP_CELL;
+};
+
+const parsePastedStructuredText = (pastedValue: string): string => {
+  try {
+    const parsed: unknown = JSON.parse(pastedValue);
+    const fileList = z.array(fileCellDataSchema).min(1).safeParse(parsed);
+    if (fileList.success) {
+      return fileList.data.map((f) => f.name).join(", ");
+    }
+    const stringList = z.array(z.string()).safeParse(parsed);
+    if (stringList.success) {
+      return stringList.data.join(", ");
+    }
+    const booleanValue = z.boolean().safeParse(parsed);
+    if (booleanValue.success) {
+      return booleanValue.data ? "Checked" : "Unchecked";
+    }
+    return pastedValue;
+  } catch {
+    const lower = pastedValue.toLowerCase();
+    if (lower === "true") {
+      return "Checked";
+    }
+    if (lower === "false") {
+      return "Unchecked";
+    }
+    return pastedValue;
+  }
+};
+
+const parsePastedText = (pastedValue: string): PastedCell => {
+  if (!pastedValue) {
+    return pasted("");
+  }
+  if (ISO_DATE_REGEX.test(pastedValue)) {
+    const date = new Date(pastedValue);
+    if (!Number.isNaN(date.getTime())) {
+      return pasted(date.toLocaleDateString());
+    }
+  }
+  const [firstChar] = pastedValue;
+  const looksStructured =
+    firstChar === "[" || firstChar === "{" || firstChar === "t" || firstChar === "f";
+  return pasted(looksStructured ? parsePastedStructuredText(pastedValue) : pastedValue);
+};
+
+const parsePastedValue = (pastedValue: string, cellOpts: CellOpts | undefined): PastedCell => {
+  if (!cellOpts) {
+    return parsePastedText(pastedValue);
+  }
+  switch (cellOpts.variant) {
+    case "number": {
+      return parsePastedNumber(pastedValue);
+    }
+    case "checkbox": {
+      return parsePastedCheckbox(pastedValue);
+    }
+    case "date": {
+      return parsePastedDate(pastedValue);
+    }
+    case "select": {
+      return parsePastedSelect(pastedValue, cellOpts.options);
+    }
+    case "multi-select": {
+      return parsePastedMultiSelect(pastedValue, cellOpts.options);
+    }
+    case "file": {
+      return parsePastedFiles(pastedValue);
+    }
+    case "url": {
+      return parsePastedUrl(pastedValue);
+    }
+    default: {
+      return parsePastedText(pastedValue);
+    }
+  }
+};
+
+interface PasteResult {
+  cellsSkipped: number;
+  endColIndex: number;
+  endRowIndex: number;
+  updates: CellUpdate[];
+}
+
+const buildPasteUpdates = <TData extends RowData>(params: {
+  columnMap: Map<string, Column<DataGridFeatures, TData, unknown>>;
+  navigableColumnIds: string[];
+  pastedData: string[][];
+  rowCount: number;
+  startColIndex: number;
+  startRowIndex: number;
+}): PasteResult => {
+  const { columnMap, navigableColumnIds, pastedData, rowCount, startColIndex, startRowIndex } =
+    params;
+  const updates: CellUpdate[] = [];
+  let cellsSkipped = 0;
+  let endRowIndex = startRowIndex;
+  let endColIndex = startColIndex;
+
+  for (const [pasteRowIdx, pasteRow] of pastedData.entries()) {
+    const targetRowIndex = startRowIndex + pasteRowIdx;
+    if (targetRowIndex >= rowCount) {
+      break;
+    }
+
+    for (const [pasteColIdx, pastedValue] of pasteRow.entries()) {
+      const targetColIndex = startColIndex + pasteColIdx;
+      if (targetColIndex >= navigableColumnIds.length) {
+        break;
+      }
+      const targetColumnId = navigableColumnIds[targetColIndex];
+      if (!targetColumnId) {
+        continue;
+      }
+
+      const parsed = parsePastedValue(
+        pastedValue,
+        columnMap.get(targetColumnId)?.columnDef.meta?.cell,
+      );
+      endRowIndex = Math.max(endRowIndex, targetRowIndex);
+      endColIndex = Math.max(endColIndex, targetColIndex);
+      if (parsed.kind === "skip") {
+        cellsSkipped += 1;
+        continue;
+      }
+      updates.push({ columnId: targetColumnId, rowIndex: targetRowIndex, value: parsed.value });
+    }
+  }
+
+  return { cellsSkipped, endColIndex, endRowIndex, updates };
+};
+
+const getTargetRowIndex = (
+  direction: NavigationDirection,
+  rowIndex: number,
+  rowCount: number,
+  pageSize: number,
+): number => {
+  switch (direction) {
+    case "up": {
+      return Math.max(0, rowIndex - 1);
+    }
+    case "down": {
+      return Math.min(rowCount - 1, rowIndex + 1);
+    }
+    case "ctrl+up":
+    case "ctrl+home": {
+      return 0;
+    }
+    case "ctrl+down":
+    case "ctrl+end": {
+      return Math.max(0, rowCount - 1);
+    }
+    case "pageup": {
+      return Math.max(0, rowIndex - pageSize);
+    }
+    case "pagedown": {
+      return Math.min(rowCount - 1, rowIndex + pageSize);
+    }
+    default: {
+      return rowIndex;
+    }
+  }
+};
+
+const getPagedColumnId = (
+  columnIds: string[],
+  colIndex: number,
+  delta: number,
+): string | undefined => {
+  const lastIndex = columnIds.length - 1;
+  if (delta < 0) {
+    if (colIndex <= 0) {
+      return;
+    }
+    return columnIds[Math.max(0, colIndex + delta)];
+  }
+  if (colIndex >= lastIndex) {
+    return;
+  }
+  return columnIds[Math.min(lastIndex, colIndex + delta)];
+};
+
+const getTargetColumnId = (
+  direction: NavigationDirection,
+  columnId: string,
+  columnIds: string[],
+  isRtl: boolean,
+): string => {
+  const colIndex = columnIds.indexOf(columnId);
+  const step = isRtl ? -1 : 1;
+  switch (direction) {
+    case "left": {
+      return columnIds[colIndex - step] ?? columnId;
+    }
+    case "right": {
+      return columnIds[colIndex + step] ?? columnId;
+    }
+    case "home":
+    case "ctrl+home": {
+      return columnIds[0] ?? columnId;
+    }
+    case "end":
+    case "ctrl+end": {
+      return columnIds.at(-1) ?? columnId;
+    }
+    case "pageleft": {
+      return getPagedColumnId(columnIds, colIndex, -HORIZONTAL_PAGE_SIZE) ?? columnId;
+    }
+    case "pageright": {
+      return getPagedColumnId(columnIds, colIndex, HORIZONTAL_PAGE_SIZE) ?? columnId;
+    }
+    default: {
+      return columnId;
+    }
+  }
+};
+
+const getNavigationTarget = (params: {
+  columnId: string;
+  columnIds: string[];
+  direction: NavigationDirection;
+  isRtl: boolean;
+  pageSize: number;
+  rowCount: number;
+  rowIndex: number;
+}): CellPosition => ({
+  columnId: getTargetColumnId(params.direction, params.columnId, params.columnIds, params.isRtl),
+  rowIndex: getTargetRowIndex(params.direction, params.rowIndex, params.rowCount, params.pageSize),
+});
+
+const getScrollAlign = (direction: NavigationDirection): "start" | "end" | "center" => {
+  switch (direction) {
+    case "up":
+    case "pageup":
+    case "ctrl+up":
+    case "ctrl+home": {
+      return "start";
+    }
+    case "down":
+    case "pagedown":
+    case "ctrl+down":
+    case "ctrl+end": {
+      return "end";
+    }
+    default: {
+      return "center";
+    }
+  }
+};
+
+const VERTICAL_DIRECTIONS = new Set<NavigationDirection>([
+  "up",
+  "down",
+  "pageup",
+  "pagedown",
+  "ctrl+up",
+  "ctrl+down",
+  "ctrl+home",
+  "ctrl+end",
+]);
+const DOWNWARD_DIRECTIONS = new Set<NavigationDirection>([
+  "down",
+  "pagedown",
+  "ctrl+down",
+  "ctrl+end",
+]);
+
+interface ViewportBounds {
+  bottom: number;
+  top: number;
+}
+
+// The sticky header and footer cover the container's edges.
+const getViewportBounds = (
+  container: HTMLDivElement,
+  header: HTMLDivElement | null,
+  footer: HTMLDivElement | null,
+): ViewportBounds => {
+  const containerRect = container.getBoundingClientRect();
+  const headerHeight = header?.getBoundingClientRect().height ?? 0;
+  const footerHeight = footer?.getBoundingClientRect().height ?? 0;
+  return {
+    bottom: containerRect.bottom - footerHeight - VIEWPORT_OFFSET,
+    top: containerRect.top + headerHeight + VIEWPORT_OFFSET,
+  };
+};
+
+// Without a direction, the row's own offscreen edge decides which way to scroll.
+const scrollRowIntoView = (
+  container: HTMLDivElement,
+  targetRow: HTMLDivElement,
+  bounds: ViewportBounds,
+  direction?: NavigationDirection,
+): boolean => {
+  const rowRect = targetRow.getBoundingClientRect();
+  if (rowRect.top >= bounds.top && rowRect.bottom <= bounds.bottom) {
+    return false;
+  }
+  const scrollDown = direction ? DOWNWARD_DIRECTIONS.has(direction) : rowRect.top >= bounds.top;
+  if (scrollDown) {
+    container.scrollTop += rowRect.bottom - bounds.bottom;
+  } else {
+    container.scrollTop -= bounds.top - rowRect.top;
+  }
+  return true;
+};
+
+const mergeCellUpdates = <TData extends RowData>(
+  currentData: readonly TData[],
+  rows: Row<DataGridFeatures, TData>[] | undefined,
+  updates: CellUpdate[],
+): TData[] => {
+  // A sorted/filtered view maps a visual row back to its source index.
+  const getSourceRowIndex = (rowIndex: number): number | undefined => {
+    if (!rows) {
+      return rowIndex;
+    }
+    const row = rows[rowIndex];
+    if (!row) {
+      return;
+    }
+    const originalRowIndex = currentData.indexOf(row.original);
+    return originalRowIndex === -1 ? rowIndex : originalRowIndex;
+  };
+
+  const rowUpdatesMap = new Map<number, Omit<CellUpdate, "rowIndex">[]>();
+  for (const update of updates) {
+    const targetIndex = getSourceRowIndex(update.rowIndex);
+    if (targetIndex === undefined) {
+      continue;
+    }
+    const existingUpdates = rowUpdatesMap.get(targetIndex) ?? [];
+    existingUpdates.push({ columnId: update.columnId, value: update.value });
+    rowUpdatesMap.set(targetIndex, existingUpdates);
+  }
+
+  const tableRowCount = rows?.length ?? currentData.length;
+  // SAFETY: a row index past the current data snapshot has no source row;
+  // an empty object stands in for the missing TData row.
+  const emptyRow = {} as TData;
+  const newData: TData[] = [];
+
+  for (let i = 0; i < tableRowCount; i += 1) {
+    const rowUpdates = rowUpdatesMap.get(i);
+    const baseRow = currentData[i] ?? rows?.[i]?.original ?? emptyRow;
+    if (!rowUpdates) {
+      newData.push(baseRow);
+      continue;
+    }
+    const merged: Record<string, CellValue> = {};
+    for (const { columnId, value } of rowUpdates) {
+      merged[columnId] = value;
+    }
+    // SAFETY: grid rows key their cells by column id, so overwriting
+    // only cell fields keeps the merged object a TData row.
+    newData.push({ ...baseRow, ...merged } as TData);
+  }
+  return newData;
+};
+
+// v9 models selection as `Record<string, true>`: a deselected row is an
+// absent key, not a `false` value.
+const setRowsSelected = (
+  selection: RowSelectionState,
+  rowIds: string[],
+  selected: boolean,
+): RowSelectionState => {
+  if (selected) {
+    return { ...selection, ...Object.fromEntries(rowIds.map((id): [string, true] => [id, true])) };
+  }
+  const removed = new Set(rowIds);
+  return Object.fromEntries(Object.entries(selection).filter(([id]) => !removed.has(id)));
+};
+
+const getHasSelections = (state: Pick<DataGridStore, "rowSelection" | "selectionState">): boolean =>
+  state.selectionState.selectedCells.size > 0 || Object.keys(state.rowSelection).length > 0;
+
+const getColumnSizeVars = <TData extends RowData>(
+  table: ReturnType<typeof useTable<DataGridFeatures, TData>>,
+) => {
+  const colSizes: Record<string, number> = {};
+  for (const header of table.getFlatHeaders()) {
+    colSizes[`--header-${header.id}-size`] = header.getSize();
+    colSizes[`--col-${header.column.id}-size`] = header.column.getSize();
+  }
+  return colSizes;
+};
+
+const getRowIndicesToDelete = <TData extends RowData>(
+  state: Pick<DataGridStore, "focusedCell" | "rowSelection" | "selectionState">,
+  rows: Row<DataGridFeatures, TData>[],
+): number[] => {
+  const rowIndices = new Set<number>();
+  if (Object.keys(state.rowSelection).length > 0) {
+    for (const row of rows) {
+      if (state.rowSelection[row.id]) {
+        rowIndices.add(row.index);
+      }
+    }
+  } else if (state.selectionState.selectedCells.size > 0) {
+    for (const cellKey of state.selectionState.selectedCells) {
+      rowIndices.add(parseCellKey(cellKey).rowIndex);
+    }
+  } else if (state.focusedCell) {
+    rowIndices.add(state.focusedCell.rowIndex);
+  }
+  return [...rowIndices];
+};
+
+interface KeyModifiers {
+  altKey: boolean;
+  isCtrlPressed: boolean;
+  isRtl: boolean;
+  shiftKey: boolean;
+}
+
+const getVerticalArrowDirection = (
+  axis: "up" | "down",
+  { altKey, isCtrlPressed, shiftKey }: KeyModifiers,
+): NavigationDirection => {
+  if (altKey && !isCtrlPressed && !shiftKey) {
+    return axis === "up" ? "pageup" : "pagedown";
+  }
+  if (isCtrlPressed && !shiftKey) {
+    return axis === "up" ? "ctrl+up" : "ctrl+down";
+  }
+  return axis;
+};
+
+const getTabDirection = ({ isRtl, shiftKey }: KeyModifiers): NavigationDirection => {
+  const forward = isRtl ? "left" : "right";
+  const backward = isRtl ? "right" : "left";
+  return shiftKey ? backward : forward;
+};
+
+const getKeyboardDirection = (key: string, modifiers: KeyModifiers): NavigationDirection | null => {
+  const { altKey, isCtrlPressed, shiftKey } = modifiers;
+  switch (key) {
+    case "ArrowUp": {
+      return getVerticalArrowDirection("up", modifiers);
+    }
+    case "ArrowDown": {
+      return getVerticalArrowDirection("down", modifiers);
+    }
+    case "ArrowLeft": {
+      return isCtrlPressed && !shiftKey ? "home" : "left";
+    }
+    case "ArrowRight": {
+      return isCtrlPressed && !shiftKey ? "end" : "right";
+    }
+    case "Home": {
+      return isCtrlPressed ? "ctrl+home" : "home";
+    }
+    case "End": {
+      return isCtrlPressed ? "ctrl+end" : "end";
+    }
+    case "PageUp": {
+      return altKey ? "pageleft" : "pageup";
+    }
+    case "PageDown": {
+      return altKey ? "pageright" : "pagedown";
+    }
+    case "Tab": {
+      return getTabDirection(modifiers);
+    }
+    default: {
+      return null;
+    }
+  }
+};
+
+const useDataGrid = <TData extends RowData>({
   data,
   columns,
   rowHeight: rowHeightProp = DEFAULT_ROW_HEIGHT,
@@ -119,17 +829,22 @@ function useDataGrid<TData extends RowData>({
   initialState,
   pendingCells,
   ...props
-}: UseDataGridProps<TData>) {
+}: UseDataGridProps<TData>) => {
   const contextDir = useDirection();
   const dir = dirProp ?? contextDir;
 
   const isFirefox = React.useSyncExternalStore(
-    React.useCallback(() => () => {}, []),
+    React.useCallback(
+      () => () => {
+        /* empty */
+      },
+      [],
+    ),
     React.useCallback(() => {
       if (typeof window === "undefined" || typeof navigator === "undefined") {
         return false;
       }
-      return navigator.userAgent.indexOf("Firefox") !== -1;
+      return navigator.userAgent.includes("Firefox");
     }, []),
     React.useCallback(() => false, []),
   );
@@ -149,20 +864,22 @@ function useDataGrid<TData extends RowData>({
 
   const propsRef = useAsRef({
     ...props,
-    data,
     columns,
+    data,
     initialState,
+    rowHeight: rowHeightProp,
   });
 
-  // Initialize Zustand store with initial values on mount
+  // Seeds the store once on mount; later prop changes arrive through the controlled change handlers.
   React.useEffect(() => {
+    const { initialState: seed, rowHeight: seedRowHeight } = propsRef.current;
     useDataGridStore.getState().batch({
-      sorting: initialState?.sorting ?? [],
-      columnFilters: initialState?.columnFilters ?? [],
-      rowHeight: rowHeightProp,
-      rowSelection: initialState?.rowSelection ?? {},
+      columnFilters: seed?.columnFilters ?? [],
+      rowHeight: seedRowHeight,
+      rowSelection: seed?.rowSelection ?? {},
+      sorting: seed?.sorting ?? [],
     });
-  }, []);
+  }, [propsRef]);
 
   // Sync declaratively-provided pending cells into the store.
   React.useEffect(() => {
@@ -191,7 +908,7 @@ function useDataGrid<TData extends RowData>({
       pendingUpdates[key] = value;
 
       if (isBatching) {
-        return; // Will be flushed when batch ends
+        return;
       }
 
       // Schedule microtask to batch rapid updates
@@ -202,9 +919,6 @@ function useDataGrid<TData extends RowData>({
     };
 
     return {
-      getState: zustandStore.getState,
-      subscribe: zustandStore.subscribe,
-      setState: setStateImpl,
       batch: (fn: () => void) => {
         isBatching = true;
         try {
@@ -214,6 +928,9 @@ function useDataGrid<TData extends RowData>({
           flushUpdates();
         }
       },
+      getState: zustandStore.getState,
+      setState: setStateImpl,
+      subscribe: zustandStore.subscribe,
     };
   }, []);
 
@@ -235,32 +952,31 @@ function useDataGrid<TData extends RowData>({
     generatingCells,
   } = useDataGridStore(
     useShallow((s) => ({
-      focusedCell: s.focusedCell,
-      editingCell: s.editingCell,
-      selectionState: s.selectionState,
-      searchQuery: s.searchQuery,
-      searchMatches: s.searchMatches,
-      matchIndex: s.matchIndex,
-      searchOpen: s.searchOpen,
-      sorting: s.sorting,
       columnFilters: s.columnFilters,
-      rowSelection: s.rowSelection,
-      rowHeight: s.rowHeight,
       contextMenu: s.contextMenu,
-      pasteDialog: s.pasteDialog,
+      editingCell: s.editingCell,
+      focusedCell: s.focusedCell,
       generatingCells: s.generatingCells,
+      matchIndex: s.matchIndex,
+      pasteDialog: s.pasteDialog,
+      rowHeight: s.rowHeight,
+      rowSelection: s.rowSelection,
+      searchMatches: s.searchMatches,
+      searchOpen: s.searchOpen,
+      searchQuery: s.searchQuery,
+      selectionState: s.selectionState,
+      sorting: s.sorting,
     })),
   );
 
   const rowHeightValue = getRowHeightValue(rowHeight);
 
-  const prevCellSelectionMapRef = useLazyRef(() => new Map<number, Set<string>>());
+  const prevCellSelectionMapRef = React.useRef(new Map<number, Set<string>>());
 
   // Memoize per-row selection sets to prevent unnecessary row re-renders
   // Each row gets a stable Set reference that only changes when its cells' selection changes
+  const { selectedCells } = selectionState;
   const cellSelectionMap = React.useMemo(() => {
-    const selectedCells = selectionState.selectedCells;
-
     if (selectedCells.size === 0) {
       prevCellSelectionMapRef.current.clear();
       return null;
@@ -289,91 +1005,32 @@ function useDataGrid<TData extends RowData>({
 
     prevCellSelectionMapRef.current = stableMap;
     return stableMap;
-  }, [selectionState.selectedCells, prevCellSelectionMapRef]);
+  }, [selectedCells]);
 
-  const hasSelection = selectionState.selectedCells.size > 0;
+  const hasSelection = selectedCells.size > 0;
 
-  const columnIds = React.useMemo(() => {
-    return columns
-      .map((c) => {
-        if (c.id) return c.id;
-        if ("accessorKey" in c) return String(c.accessorKey);
-        return undefined;
-      })
-      .filter((id): id is string => Boolean(id));
-  }, [columns]);
+  const columnIds = React.useMemo(() => getColumnIds(columns), [columns]);
 
-  const navigableColumnIds = React.useMemo(() => {
-    return columnIds.filter((c) => !NON_NAVIGABLE_COLUMN_IDS.includes(c));
-  }, [columnIds]);
+  const navigableColumnIds = React.useMemo(
+    () => columnIds.filter((c) => !NON_NAVIGABLE_COLUMN_IDS.has(c)),
+    [columnIds],
+  );
 
   const onDataUpdate = React.useCallback(
-    (updates: CellUpdate | Array<CellUpdate>) => {
-      if (propsRef.current.readOnly) return;
+    (updates: CellUpdate | CellUpdate[]) => {
+      if (propsRef.current.readOnly) {
+        return;
+      }
 
       const updateArray = Array.isArray(updates) ? updates : [updates];
 
-      if (updateArray.length === 0) return;
-
-      const currentTable = tableRef.current;
-      const currentData = propsRef.current.data;
-      const rows = currentTable?.getRowModel().rows;
-
-      const rowUpdatesMap = new Map<number, Array<Omit<CellUpdate, "rowIndex">>>();
-
-      for (const update of updateArray) {
-        if (!rows || !currentTable) {
-          const existingUpdates = rowUpdatesMap.get(update.rowIndex) ?? [];
-          existingUpdates.push({
-            columnId: update.columnId,
-            value: update.value,
-          });
-          rowUpdatesMap.set(update.rowIndex, existingUpdates);
-        } else {
-          const row = rows[update.rowIndex];
-          if (!row) continue;
-
-          const originalData = row.original;
-          const originalRowIndex = currentData.indexOf(originalData);
-
-          const targetIndex = originalRowIndex !== -1 ? originalRowIndex : update.rowIndex;
-
-          const existingUpdates = rowUpdatesMap.get(targetIndex) ?? [];
-          existingUpdates.push({
-            columnId: update.columnId,
-            value: update.value,
-          });
-          rowUpdatesMap.set(targetIndex, existingUpdates);
-        }
+      if (updateArray.length === 0) {
+        return;
       }
 
-      const tableRowCount = rows?.length ?? currentData.length;
-      const newData: TData[] = new Array(tableRowCount);
-
-      // SAFETY: a row index past the current data snapshot has no source row;
-      // an empty object stands in for the missing TData row.
-      const emptyRow = {} as TData;
-
-      for (let i = 0; i < tableRowCount; i++) {
-        const updates = rowUpdatesMap.get(i);
-        const existingRow = currentData[i];
-        const tableRow = rows?.[i];
-        const baseRow = existingRow ?? tableRow?.original ?? emptyRow;
-
-        if (updates) {
-          const merged: Record<string, CellValue> = {};
-          for (const { columnId, value } of updates) {
-            merged[columnId] = value;
-          }
-          // SAFETY: grid rows key their cells by column id, so overwriting
-          // only cell fields keeps the merged object a TData row.
-          newData[i] = { ...baseRow, ...merged } as TData;
-        } else {
-          newData[i] = baseRow;
-        }
-      }
-
-      propsRef.current.onDataChange?.(newData);
+      propsRef.current.onDataChange?.(
+        mergeCellUpdates(propsRef.current.data, tableRef.current?.getRowModel().rows, updateArray),
+      );
     },
     [propsRef],
   );
@@ -390,14 +1047,16 @@ function useDataGrid<TData extends RowData>({
   // Cache is invalidated when row model identity changes (sorting/filtering)
   const getVisualRowIndex = React.useCallback((rowId: string): number | undefined => {
     const rows = tableRef.current?.getRowModel().rows;
-    if (!rows) return undefined;
+    if (!rows) {
+      return undefined;
+    }
 
     if (visualRowIndexCacheRef.current?.rows !== rows) {
       const map = new Map<string, number>();
       for (const [i, row] of rows.entries()) {
         map.set(row.id, i + 1);
       }
-      visualRowIndexCacheRef.current = { rows, map };
+      visualRowIndexCacheRef.current = { map, rows };
     }
 
     return visualRowIndexCacheRef.current.map.get(rowId);
@@ -406,9 +1065,9 @@ function useDataGrid<TData extends RowData>({
   const onSelectionClear = React.useCallback(() => {
     store.batch(() => {
       store.setState("selectionState", {
+        isSelecting: false,
         selectedCells: new Set(),
         selectionRange: null,
-        isSelecting: false,
       });
       store.setState("rowSelection", {});
     });
@@ -420,25 +1079,25 @@ function useDataGrid<TData extends RowData>({
     const rows = currentTable?.getRowModel().rows ?? [];
     const rowCount = rows.length ?? propsRef.current.data.length;
 
-    for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+    for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
       for (const columnId of columnIds) {
         allCells.add(getCellKey(rowIndex, columnId));
       }
     }
 
-    const firstColumnId = columnIds[0];
-    const lastColumnId = columnIds[columnIds.length - 1];
+    const [firstColumnId] = columnIds;
+    const lastColumnId = columnIds.at(-1);
 
     store.setState("selectionState", {
+      isSelecting: false,
       selectedCells: allCells,
       selectionRange:
         columnIds.length > 0 && rowCount > 0 && firstColumnId && lastColumnId
           ? {
-              start: { rowIndex: 0, columnId: firstColumnId },
-              end: { rowIndex: rowCount - 1, columnId: lastColumnId },
+              end: { columnId: lastColumnId, rowIndex: rowCount - 1 },
+              start: { columnId: firstColumnId, rowIndex: 0 },
             }
           : null,
-      isSelecting: false,
     });
   }, [columnIds, propsRef, store]);
 
@@ -448,21 +1107,23 @@ function useDataGrid<TData extends RowData>({
       const rows = currentTable?.getRowModel().rows ?? [];
       const rowCount = rows.length ?? propsRef.current.data.length;
 
-      if (rowCount === 0) return;
+      if (rowCount === 0) {
+        return;
+      }
 
-      const selectedCells = new Set<string>();
+      const columnCells = new Set<string>();
 
-      for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
-        selectedCells.add(getCellKey(rowIndex, columnId));
+      for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+        columnCells.add(getCellKey(rowIndex, columnId));
       }
 
       store.setState("selectionState", {
-        selectedCells,
-        selectionRange: {
-          start: { rowIndex: 0, columnId },
-          end: { rowIndex: rowCount - 1, columnId },
-        },
         isSelecting: false,
+        selectedCells: columnCells,
+        selectionRange: {
+          end: { columnId, rowIndex: rowCount - 1 },
+          start: { columnId, rowIndex: 0 },
+        },
       });
     },
     [propsRef, store],
@@ -478,210 +1139,63 @@ function useDataGrid<TData extends RowData>({
       const minCol = Math.min(startColIndex, endColIndex);
       const maxCol = Math.max(startColIndex, endColIndex);
 
-      const selectedCells = new Set<string>();
+      const rangeCells = new Set<string>();
 
-      for (let rowIndex = minRow; rowIndex <= maxRow; rowIndex++) {
-        for (let colIndex = minCol; colIndex <= maxCol; colIndex++) {
+      for (let rowIndex = minRow; rowIndex <= maxRow; rowIndex += 1) {
+        for (let colIndex = minCol; colIndex <= maxCol; colIndex += 1) {
           const columnId = columnIds[colIndex];
           if (columnId) {
-            selectedCells.add(getCellKey(rowIndex, columnId));
+            rangeCells.add(getCellKey(rowIndex, columnId));
           }
         }
       }
 
       store.setState("selectionState", {
-        selectedCells,
-        selectionRange: { start, end },
         isSelecting,
+        selectedCells: rangeCells,
+        selectionRange: { end, start },
       });
     },
     [columnIds, store],
   );
 
   const onCellsCopy = React.useCallback(async () => {
-    const currentState = store.getState();
-
-    let selectedCellsArray: string[];
-    if (!currentState.selectionState.selectedCells.size) {
-      if (!currentState.focusedCell) return;
-      const focusedCellKey = getCellKey(
-        currentState.focusedCell.rowIndex,
-        currentState.focusedCell.columnId,
-      );
-      selectedCellsArray = [focusedCellKey];
-    } else {
-      selectedCellsArray = Array.from(currentState.selectionState.selectedCells);
+    const cellKeys = getSelectedCellKeys(store.getState());
+    const rows = tableRef.current?.getRowModel().rows;
+    if (!cellKeys || !rows) {
+      return;
     }
-
-    const currentTable = tableRef.current;
-    const rows = currentTable?.getRowModel().rows;
-    if (!rows) return;
-
-    const selectedColumnIds: string[] = [];
-
-    for (const cellKey of selectedCellsArray) {
-      const { columnId } = parseCellKey(cellKey);
-      if (columnId && !selectedColumnIds.includes(columnId)) {
-        selectedColumnIds.push(columnId);
-      }
-    }
-
-    const cellData = new Map<string, string>();
-    for (const cellKey of selectedCellsArray) {
-      const { rowIndex, columnId } = parseCellKey(cellKey);
-      const row = rows[rowIndex];
-      if (row) {
-        const cell = row.getVisibleCells().find((c) => c.column.id === columnId);
-        if (cell) {
-          const value = cell.getValue();
-          const cellVariant = cell.column.columnDef?.meta?.cell?.variant;
-
-          let serializedValue = "";
-          if (cellVariant === "file" || cellVariant === "multi-select") {
-            serializedValue = value ? JSON.stringify(value) : "";
-          } else if (value instanceof Date) {
-            serializedValue = value.toISOString();
-          } else {
-            serializedValue = String(value ?? "");
-          }
-
-          cellData.set(cellKey, serializedValue);
-        }
-      }
-    }
-
-    const rowIndices = new Set<number>();
-    const colIndices = new Set<number>();
-
-    for (const cellKey of selectedCellsArray) {
-      const { rowIndex, columnId } = parseCellKey(cellKey);
-      rowIndices.add(rowIndex);
-      const colIndex = selectedColumnIds.indexOf(columnId);
-      if (colIndex >= 0) {
-        colIndices.add(colIndex);
-      }
-    }
-
-    const sortedRowIndices = Array.from(rowIndices).sort((a, b) => a - b);
-    const sortedColIndices = Array.from(colIndices).sort((a, b) => a - b);
-    const sortedColumnIds = sortedColIndices.map((i) => selectedColumnIds[i]);
-
-    const tsvData = sortedRowIndices
-      .map((rowIndex) =>
-        sortedColumnIds
-          .map((columnId) => {
-            const cellKey = `${rowIndex}:${columnId}`;
-            return cellData.get(cellKey) ?? "";
-          })
-          .join("\t"),
-      )
-      .join("\n");
 
     try {
-      await navigator.clipboard.writeText(tsvData);
+      await navigator.clipboard.writeText(serializeCellsToTsv(cellKeys, rows));
 
-      const currentState = store.getState();
-      if (currentState.cutCells.size > 0) {
+      if (store.getState().cutCells.size > 0) {
         store.setState("cutCells", new Set());
       }
 
-      toast.success(
-        `${selectedCellsArray.length} cell${selectedCellsArray.length !== 1 ? "s" : ""} copied`,
-      );
+      toast.success(`${countCells(cellKeys.length)} copied`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to copy to clipboard");
     }
   }, [store]);
 
   const onCellsCut = React.useCallback(async () => {
-    if (propsRef.current.readOnly) return;
-
-    const currentState = store.getState();
-
-    let selectedCellsArray: string[];
-    if (!currentState.selectionState.selectedCells.size) {
-      if (!currentState.focusedCell) return;
-      const focusedCellKey = getCellKey(
-        currentState.focusedCell.rowIndex,
-        currentState.focusedCell.columnId,
-      );
-      selectedCellsArray = [focusedCellKey];
-    } else {
-      selectedCellsArray = Array.from(currentState.selectionState.selectedCells);
+    if (propsRef.current.readOnly) {
+      return;
     }
 
-    const currentTable = tableRef.current;
-    const rows = currentTable?.getRowModel().rows;
-    if (!rows) return;
-
-    const selectedColumnIds: string[] = [];
-
-    for (const cellKey of selectedCellsArray) {
-      const { columnId } = parseCellKey(cellKey);
-      if (columnId && !selectedColumnIds.includes(columnId)) {
-        selectedColumnIds.push(columnId);
-      }
+    const cellKeys = getSelectedCellKeys(store.getState());
+    const rows = tableRef.current?.getRowModel().rows;
+    if (!cellKeys || !rows) {
+      return;
     }
-
-    const cellData = new Map<string, string>();
-    for (const cellKey of selectedCellsArray) {
-      const { rowIndex, columnId } = parseCellKey(cellKey);
-      const row = rows[rowIndex];
-      if (row) {
-        const cell = row.getVisibleCells().find((c) => c.column.id === columnId);
-        if (cell) {
-          const value = cell.getValue();
-          const cellVariant = cell.column.columnDef?.meta?.cell?.variant;
-
-          let serializedValue = "";
-          if (cellVariant === "file" || cellVariant === "multi-select") {
-            serializedValue = value ? JSON.stringify(value) : "";
-          } else if (value instanceof Date) {
-            serializedValue = value.toISOString();
-          } else {
-            serializedValue = String(value ?? "");
-          }
-
-          cellData.set(cellKey, serializedValue);
-        }
-      }
-    }
-
-    const rowIndices = new Set<number>();
-    const colIndices = new Set<number>();
-
-    for (const cellKey of selectedCellsArray) {
-      const { rowIndex, columnId } = parseCellKey(cellKey);
-      rowIndices.add(rowIndex);
-      const colIndex = selectedColumnIds.indexOf(columnId);
-      if (colIndex >= 0) {
-        colIndices.add(colIndex);
-      }
-    }
-
-    const sortedRowIndices = Array.from(rowIndices).sort((a, b) => a - b);
-    const sortedColIndices = Array.from(colIndices).sort((a, b) => a - b);
-    const sortedColumnIds = sortedColIndices.map((i) => selectedColumnIds[i]);
-
-    const tsvData = sortedRowIndices
-      .map((rowIndex) =>
-        sortedColumnIds
-          .map((columnId) => {
-            const cellKey = `${rowIndex}:${columnId}`;
-            return cellData.get(cellKey) ?? "";
-          })
-          .join("\t"),
-      )
-      .join("\n");
 
     try {
-      await navigator.clipboard.writeText(tsvData);
+      await navigator.clipboard.writeText(serializeCellsToTsv(cellKeys, rows));
 
-      store.setState("cutCells", new Set(selectedCellsArray));
+      store.setState("cutCells", new Set(cellKeys));
 
-      toast.success(
-        `${selectedCellsArray.length} cell${selectedCellsArray.length !== 1 ? "s" : ""} cut`,
-      );
+      toast.success(`${countCells(cellKeys.length)} cut`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to cut to clipboard");
     }
@@ -695,23 +1209,98 @@ function useDataGrid<TData extends RowData>({
     }
   }, []);
 
+  // Row additions land asynchronously; poll until the row model catches up.
+  const addRows = React.useCallback(
+    async (count: number, expectedRowCount: number) => {
+      if (propsRef.current.onRowsAdd) {
+        await propsRef.current.onRowsAdd(count);
+      } else if (propsRef.current.onRowAdd) {
+        for (let i = 0; i < count; i += 1) {
+          await propsRef.current.onRowAdd();
+        }
+      }
+
+      for (let attempt = 0; attempt < ROW_SYNC_ATTEMPTS; attempt += 1) {
+        if ((tableRef.current?.getRowModel().rows.length ?? 0) >= expectedRowCount) {
+          return;
+        }
+        await sleep(ROW_SYNC_INTERVAL_MS);
+      }
+    },
+    [propsRef],
+  );
+
+  const commitPastedCells = React.useCallback(
+    async (
+      { cellsSkipped, endColIndex, endRowIndex, updates }: PasteResult,
+      start: CellPosition,
+      cutCells: Set<string>,
+      tableColumns: Column<DataGridFeatures, TData, unknown>[],
+    ) => {
+      if (updates.length === 0) {
+        if (cellsSkipped > 0) {
+          toast.error(`${countCells(cellsSkipped)} skipped pasting for invalid data`);
+        }
+        return;
+      }
+
+      if (propsRef.current.onPaste) {
+        await propsRef.current.onPaste(updates);
+      }
+
+      const allUpdates = [...updates];
+
+      if (cutCells.size > 0) {
+        allUpdates.push(...getClearUpdates(cutCells, tableColumns));
+        store.setState("cutCells", new Set());
+      }
+
+      onDataUpdate(allUpdates);
+
+      toast.success(
+        cellsSkipped > 0
+          ? `${countCells(updates.length)} pasted, ${cellsSkipped} skipped`
+          : `${countCells(updates.length)} pasted`,
+      );
+
+      const endColumnId = navigableColumnIds[endColIndex];
+      if (endColumnId) {
+        selectRange(
+          { columnId: start.columnId, rowIndex: start.rowIndex },
+          { columnId: endColumnId, rowIndex: endRowIndex },
+        );
+      }
+
+      restoreFocus(dataGridRef.current);
+    },
+    [store, navigableColumnIds, propsRef, onDataUpdate, selectRange, restoreFocus],
+  );
+
   const onCellsPaste = React.useCallback(
     async (expandRows = false) => {
-      if (propsRef.current.readOnly) return;
+      if (propsRef.current.readOnly) {
+        return;
+      }
 
       const currentState = store.getState();
-      if (!currentState.focusedCell) return;
+      if (!currentState.focusedCell) {
+        return;
+      }
 
       const currentTable = tableRef.current;
-      const rows = currentTable?.getRowModel().rows;
-      if (!rows) return;
+      if (!currentTable) {
+        return;
+      }
+      const { rows } = currentTable.getRowModel();
 
       try {
-        let clipboardText = currentState.pasteDialog.clipboardText;
+        let { clipboardText } = currentState.pasteDialog;
 
         if (!clipboardText) {
           clipboardText = await navigator.clipboard.readText();
-          if (!clipboardText) return;
+          if (!clipboardText) {
+            return;
+          }
         }
 
         const pastedRows = clipboardText.split("\n").filter((row) => row.length > 0);
@@ -720,9 +1309,11 @@ function useDataGrid<TData extends RowData>({
         const startRowIndex = currentState.focusedCell.rowIndex;
         const startColIndex = navigableColumnIds.indexOf(currentState.focusedCell.columnId);
 
-        if (startColIndex === -1) return;
+        if (startColIndex === -1) {
+          return;
+        }
 
-        const rowCount = rows.length ?? propsRef.current.data.length;
+        const rowCount = rows.length;
         const rowsNeeded = startRowIndex + pastedData.length - rowCount;
 
         if (
@@ -732,331 +1323,46 @@ function useDataGrid<TData extends RowData>({
           !currentState.pasteDialog.clipboardText
         ) {
           store.setState("pasteDialog", {
+            clipboardText,
             open: true,
             rowsNeeded,
-            clipboardText,
           });
           return;
         }
 
         if (expandRows && rowsNeeded > 0) {
-          const expectedRowCount = rowCount + rowsNeeded;
-
-          if (propsRef.current.onRowsAdd) {
-            await propsRef.current.onRowsAdd(rowsNeeded);
-          } else if (propsRef.current.onRowAdd) {
-            for (let i = 0; i < rowsNeeded; i++) {
-              await propsRef.current.onRowAdd();
-            }
-          }
-
-          let attempts = 0;
-          const maxAttempts = 50;
-          let currentTableRowCount = tableRef.current?.getRowModel().rows.length ?? 0;
-
-          while (currentTableRowCount < expectedRowCount && attempts < maxAttempts) {
-            await new Promise((resolve) => setTimeout(resolve, 100));
-            currentTableRowCount = tableRef.current?.getRowModel().rows.length ?? 0;
-            attempts++;
-          }
+          await addRows(rowsNeeded, rowCount + rowsNeeded);
         }
 
-        const updates: Array<CellUpdate> = [];
-        const tableColumns = currentTable?.getAllColumns() ?? [];
-        let cellsUpdated = 0;
-        let endRowIndex = startRowIndex;
-        let endColIndex = startColIndex;
+        const tableColumns = currentTable.getAllColumns();
+        const { cellsSkipped, endColIndex, endRowIndex, updates } = buildPasteUpdates({
+          columnMap: new Map(tableColumns.map((c) => [c.id, c])),
+          navigableColumnIds,
+          pastedData,
+          rowCount: currentTable.getRowModel().rows.length,
+          startColIndex,
+          startRowIndex,
+        });
 
-        const updatedTable = tableRef.current;
-        const updatedRows = updatedTable?.getRowModel().rows;
-        const currentRowCount = updatedRows?.length ?? 0;
-
-        let cellsSkipped = 0;
-
-        const columnMap = new Map(tableColumns.map((c) => [c.id, c]));
-
-        for (let pasteRowIdx = 0; pasteRowIdx < pastedData.length; pasteRowIdx++) {
-          const pasteRow = pastedData[pasteRowIdx];
-          if (!pasteRow) continue;
-
-          const targetRowIndex = startRowIndex + pasteRowIdx;
-          if (targetRowIndex >= currentRowCount) break;
-
-          for (let pasteColIdx = 0; pasteColIdx < pasteRow.length; pasteColIdx++) {
-            const targetColIndex = startColIndex + pasteColIdx;
-            if (targetColIndex >= navigableColumnIds.length) break;
-
-            const targetColumnId = navigableColumnIds[targetColIndex];
-            if (!targetColumnId) continue;
-
-            const pastedValue = pasteRow[pasteColIdx] ?? "";
-            const column = columnMap.get(targetColumnId);
-            const cellOpts = column?.columnDef?.meta?.cell;
-            const cellVariant = cellOpts?.variant;
-
-            let processedValue: CellValue = pastedValue;
-            let shouldSkip = false;
-
-            switch (cellVariant) {
-              case "number": {
-                if (!pastedValue) {
-                  processedValue = null;
-                } else {
-                  const num = Number.parseFloat(pastedValue);
-                  if (Number.isNaN(num)) shouldSkip = true;
-                  else processedValue = num;
-                }
-                break;
-              }
-
-              case "checkbox": {
-                if (!pastedValue) {
-                  processedValue = false;
-                } else {
-                  const lower = pastedValue.toLowerCase();
-                  if (VALID_BOOLEANS.has(lower)) {
-                    processedValue = TRUTHY_BOOLEANS.has(lower);
-                  } else {
-                    shouldSkip = true;
-                  }
-                }
-                break;
-              }
-
-              case "date": {
-                if (!pastedValue) {
-                  processedValue = null;
-                } else {
-                  const date = new Date(pastedValue);
-                  if (Number.isNaN(date.getTime())) shouldSkip = true;
-                  else processedValue = date;
-                }
-                break;
-              }
-
-              case "select": {
-                const options = cellOpts?.options ?? [];
-                if (!pastedValue) {
-                  processedValue = "";
-                } else {
-                  const matched = matchSelectOption(pastedValue, options);
-                  if (matched) processedValue = matched;
-                  else shouldSkip = true;
-                }
-                break;
-              }
-
-              case "multi-select": {
-                const options = cellOpts?.options ?? [];
-                let values: string[] = [];
-                try {
-                  const parsed: unknown = JSON.parse(pastedValue);
-                  if (Array.isArray(parsed)) {
-                    values = parsed.flatMap((v) => {
-                      const item = z.string().safeParse(v);
-                      return item.success ? [item.data] : [];
-                    });
-                  }
-                } catch {
-                  values = pastedValue ? pastedValue.split(",").map((v) => v.trim()) : [];
-                }
-
-                const validated = values.flatMap((v) => {
-                  const matched = matchSelectOption(v, options);
-                  return matched ? [matched] : [];
-                });
-
-                if (values.length > 0 && validated.length === 0) {
-                  shouldSkip = true;
-                } else {
-                  processedValue = validated;
-                }
-                break;
-              }
-
-              case "file": {
-                if (!pastedValue) {
-                  processedValue = [];
-                } else {
-                  try {
-                    const parsed: unknown = JSON.parse(pastedValue);
-                    if (!Array.isArray(parsed)) {
-                      shouldSkip = true;
-                    } else {
-                      const validFiles = parsed.flatMap((item) => {
-                        const file = fileCellDataSchema.safeParse(item);
-                        return file.success ? [file.data] : [];
-                      });
-                      if (parsed.length > 0 && validFiles.length === 0) {
-                        shouldSkip = true;
-                      } else {
-                        processedValue = validFiles;
-                      }
-                    }
-                  } catch {
-                    shouldSkip = true;
-                  }
-                }
-                break;
-              }
-
-              case "url": {
-                if (!pastedValue) {
-                  processedValue = "";
-                } else {
-                  const firstChar = pastedValue[0];
-                  if (firstChar === "[" || firstChar === "{") {
-                    shouldSkip = true;
-                  } else {
-                    try {
-                      new URL(pastedValue);
-                      processedValue = pastedValue;
-                    } catch {
-                      if (DOMAIN_REGEX.test(pastedValue)) {
-                        processedValue = pastedValue;
-                      } else {
-                        shouldSkip = true;
-                      }
-                    }
-                  }
-                }
-                break;
-              }
-
-              default: {
-                if (!pastedValue) {
-                  processedValue = "";
-                  break;
-                }
-
-                if (ISO_DATE_REGEX.test(pastedValue)) {
-                  const date = new Date(pastedValue);
-                  if (!Number.isNaN(date.getTime())) {
-                    processedValue = date.toLocaleDateString();
-                    break;
-                  }
-                }
-
-                const firstChar = pastedValue[0];
-                if (
-                  firstChar === "[" ||
-                  firstChar === "{" ||
-                  firstChar === "t" ||
-                  firstChar === "f"
-                ) {
-                  try {
-                    const parsed: unknown = JSON.parse(pastedValue);
-
-                    const fileList = z.array(fileCellDataSchema).min(1).safeParse(parsed);
-                    const stringList = z.array(z.string()).safeParse(parsed);
-                    const booleanValue = z.boolean().safeParse(parsed);
-                    if (fileList.success) {
-                      processedValue = fileList.data.map((f) => f.name).join(", ");
-                    } else if (stringList.success) {
-                      processedValue = stringList.data.join(", ");
-                    } else if (booleanValue.success) {
-                      processedValue = booleanValue.data ? "Checked" : "Unchecked";
-                    }
-                  } catch {
-                    const lower = pastedValue.toLowerCase();
-                    if (lower === "true" || lower === "false") {
-                      processedValue = lower === "true" ? "Checked" : "Unchecked";
-                    }
-                  }
-                }
-              }
-            }
-
-            if (shouldSkip) {
-              cellsSkipped++;
-              endRowIndex = Math.max(endRowIndex, targetRowIndex);
-              endColIndex = Math.max(endColIndex, targetColIndex);
-              continue;
-            }
-
-            updates.push({
-              rowIndex: targetRowIndex,
-              columnId: targetColumnId,
-              value: processedValue,
-            });
-            cellsUpdated++;
-
-            endRowIndex = Math.max(endRowIndex, targetRowIndex);
-            endColIndex = Math.max(endColIndex, targetColIndex);
-          }
-        }
-
-        if (updates.length > 0) {
-          if (propsRef.current.onPaste) {
-            await propsRef.current.onPaste(updates);
-          }
-
-          const allUpdates = [...updates];
-
-          if (currentState.cutCells.size > 0) {
-            for (const cellKey of currentState.cutCells) {
-              const { rowIndex, columnId } = parseCellKey(cellKey);
-
-              const column = tableColumns.find((c) => c.id === columnId);
-              const cellVariant = column?.columnDef?.meta?.cell?.variant;
-
-              let emptyValue: CellValue = "";
-              if (cellVariant === "multi-select" || cellVariant === "file") {
-                emptyValue = [];
-              } else if (cellVariant === "number" || cellVariant === "date") {
-                emptyValue = null;
-              } else if (cellVariant === "checkbox") {
-                emptyValue = false;
-              }
-
-              allUpdates.push({ rowIndex, columnId, value: emptyValue });
-            }
-
-            store.setState("cutCells", new Set());
-          }
-
-          onDataUpdate(allUpdates);
-
-          if (cellsSkipped > 0) {
-            toast.success(
-              `${cellsUpdated} cell${
-                cellsUpdated !== 1 ? "s" : ""
-              } pasted, ${cellsSkipped} skipped`,
-            );
-          } else {
-            toast.success(`${cellsUpdated} cell${cellsUpdated !== 1 ? "s" : ""} pasted`);
-          }
-
-          const endColumnId = navigableColumnIds[endColIndex];
-          if (endColumnId) {
-            selectRange(
-              {
-                rowIndex: startRowIndex,
-                columnId: currentState.focusedCell.columnId,
-              },
-              { rowIndex: endRowIndex, columnId: endColumnId },
-            );
-          }
-
-          restoreFocus(dataGridRef.current);
-        } else if (cellsSkipped > 0) {
-          toast.error(
-            `${cellsSkipped} cell${cellsSkipped !== 1 ? "s" : ""} skipped pasting for invalid data`,
-          );
-        }
+        await commitPastedCells(
+          { cellsSkipped, endColIndex, endRowIndex, updates },
+          currentState.focusedCell,
+          currentState.cutCells,
+          tableColumns,
+        );
 
         if (currentState.pasteDialog.open) {
           store.setState("pasteDialog", {
+            clipboardText: "",
             open: false,
             rowsNeeded: 0,
-            clipboardText: "",
           });
         }
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Failed to paste. Please try again.");
       }
     },
-    [store, navigableColumnIds, propsRef, onDataUpdate, selectRange, restoreFocus],
+    [store, navigableColumnIds, propsRef, addRows, commitPastedCells],
   );
 
   // Release focus guard after delay to allow async data re-renders to settle.
@@ -1099,13 +1405,15 @@ function useDataGrid<TData extends RowData>({
   const focusCell = React.useCallback(
     (rowIndex: number, columnId: string) => {
       store.batch(() => {
-        store.setState("focusedCell", { rowIndex, columnId });
+        store.setState("focusedCell", { columnId, rowIndex });
         store.setState("editingCell", null);
       });
 
       const currentState = store.getState();
 
-      if (currentState.searchOpen) return;
+      if (currentState.searchOpen) {
+        return;
+      }
 
       focusCellWrapper(rowIndex, columnId);
     },
@@ -1114,13 +1422,16 @@ function useDataGrid<TData extends RowData>({
 
   const onRowsDelete = React.useCallback(
     async (rowIndices: number[]) => {
-      if (propsRef.current.readOnly || !propsRef.current.onRowsDelete || rowIndices.length === 0)
+      if (propsRef.current.readOnly || !propsRef.current.onRowsDelete || rowIndices.length === 0) {
         return;
+      }
 
       const currentTable = tableRef.current;
       const rows = currentTable?.getRowModel().rows;
 
-      if (!rows || rows.length === 0) return;
+      if (!rows || rows.length === 0) {
+        return;
+      }
 
       const currentState = store.getState();
       const currentFocusedColumn = currentState.focusedCell?.columnId ?? navigableColumnIds[0];
@@ -1139,18 +1450,16 @@ function useDataGrid<TData extends RowData>({
 
       store.batch(() => {
         store.setState("selectionState", {
+          isSelecting: false,
           selectedCells: new Set(),
           selectionRange: null,
-          isSelecting: false,
         });
         store.setState("rowSelection", {});
         store.setState("editingCell", null);
       });
 
       requestAnimationFrame(() => {
-        const currentTable = tableRef.current;
-        const currentRows = currentTable?.getRowModel().rows ?? [];
-        const newRowCount = currentRows.length ?? propsRef.current.data.length;
+        const newRowCount = tableRef.current?.getRowModel().rows.length ?? 0;
 
         if (newRowCount > 0 && currentFocusedColumn) {
           const targetRowIndex = Math.min(minDeletedRowIndex, newRowCount - 1);
@@ -1164,244 +1473,100 @@ function useDataGrid<TData extends RowData>({
   const navigateCell = React.useCallback(
     (direction: NavigationDirection) => {
       const currentState = store.getState();
-      if (!currentState.focusedCell) return;
+      if (!currentState.focusedCell) {
+        return;
+      }
 
       const { rowIndex, columnId } = currentState.focusedCell;
-      const currentColIndex = navigableColumnIds.indexOf(columnId);
       const rowVirtualizer = rowVirtualizerRef.current;
-      const currentTable = tableRef.current;
-      const rows = currentTable?.getRowModel().rows ?? [];
-      const rowCount = rows.length ?? propsRef.current.data.length;
-
-      let newRowIndex = rowIndex;
-      let newColumnId = columnId;
-
       const isRtl = dir === "rtl";
 
-      switch (direction) {
-        case "up":
-          newRowIndex = Math.max(0, rowIndex - 1);
-          break;
-        case "down":
-          newRowIndex = Math.min(rowCount - 1, rowIndex + 1);
-          break;
-        case "left":
-          if (isRtl) {
-            if (currentColIndex < navigableColumnIds.length - 1) {
-              const nextColumnId = navigableColumnIds[currentColIndex + 1];
-              if (nextColumnId) newColumnId = nextColumnId;
-            }
-          } else {
-            if (currentColIndex > 0) {
-              const prevColumnId = navigableColumnIds[currentColIndex - 1];
-              if (prevColumnId) newColumnId = prevColumnId;
-            }
-          }
-          break;
-        case "right":
-          if (isRtl) {
-            if (currentColIndex > 0) {
-              const prevColumnId = navigableColumnIds[currentColIndex - 1];
-              if (prevColumnId) newColumnId = prevColumnId;
-            }
-          } else {
-            if (currentColIndex < navigableColumnIds.length - 1) {
-              const nextColumnId = navigableColumnIds[currentColIndex + 1];
-              if (nextColumnId) newColumnId = nextColumnId;
-            }
-          }
-          break;
-        case "home":
-          if (navigableColumnIds.length > 0) {
-            newColumnId = navigableColumnIds[0] ?? columnId;
-          }
-          break;
-        case "end":
-          if (navigableColumnIds.length > 0) {
-            newColumnId = navigableColumnIds[navigableColumnIds.length - 1] ?? columnId;
-          }
-          break;
-        case "ctrl+home":
-          newRowIndex = 0;
-          if (navigableColumnIds.length > 0) {
-            newColumnId = navigableColumnIds[0] ?? columnId;
-          }
-          break;
-        case "ctrl+end":
-          newRowIndex = Math.max(0, rowCount - 1);
-          if (navigableColumnIds.length > 0) {
-            newColumnId = navigableColumnIds[navigableColumnIds.length - 1] ?? columnId;
-          }
-          break;
-        case "ctrl+up":
-          newRowIndex = 0;
-          break;
-        case "ctrl+down":
-          newRowIndex = Math.max(0, rowCount - 1);
-          break;
-        case "pageup":
-          if (rowVirtualizer) {
-            const visibleRange = rowVirtualizer.getVirtualItems();
-            const pageSize = visibleRange.length ?? 10;
-            newRowIndex = Math.max(0, rowIndex - pageSize);
-          } else {
-            newRowIndex = Math.max(0, rowIndex - 10);
-          }
-          break;
-        case "pagedown":
-          if (rowVirtualizer) {
-            const visibleRange = rowVirtualizer.getVirtualItems();
-            const pageSize = visibleRange.length ?? 10;
-            newRowIndex = Math.min(rowCount - 1, rowIndex + pageSize);
-          } else {
-            newRowIndex = Math.min(rowCount - 1, rowIndex + 10);
-          }
-          break;
-        case "pageleft":
-          if (currentColIndex > 0) {
-            const targetIndex = Math.max(0, currentColIndex - HORIZONTAL_PAGE_SIZE);
-            const targetColumnId = navigableColumnIds[targetIndex];
-            if (targetColumnId) newColumnId = targetColumnId;
-          }
-          break;
-        case "pageright":
-          if (currentColIndex < navigableColumnIds.length - 1) {
-            const targetIndex = Math.min(
-              navigableColumnIds.length - 1,
-              currentColIndex + HORIZONTAL_PAGE_SIZE,
-            );
-            const targetColumnId = navigableColumnIds[targetIndex];
-            if (targetColumnId) newColumnId = targetColumnId;
-          }
-          break;
+      const target = getNavigationTarget({
+        columnId,
+        columnIds: navigableColumnIds,
+        direction,
+        isRtl,
+        pageSize: rowVirtualizer?.getVirtualItems().length ?? DEFAULT_PAGE_SIZE,
+        rowCount: tableRef.current?.getRowModel().rows.length ?? 0,
+        rowIndex,
+      });
+      const rowChanged = target.rowIndex !== rowIndex;
+      const columnChanged = target.columnId !== columnId;
+
+      if (!rowChanged && !columnChanged) {
+        return;
       }
 
-      if (newRowIndex !== rowIndex || newColumnId !== columnId) {
-        focusCell(newRowIndex, newColumnId);
+      focusCell(target.rowIndex, target.columnId);
 
-        // Calculate and apply scrolls synchronously to avoid flashing
-        const container = dataGridRef.current;
-        if (!container) return;
+      // Scrolls are applied synchronously to avoid flashing.
+      const container = dataGridRef.current;
+      if (!container) {
+        return;
+      }
 
-        const targetRow = rowMapRef.current.get(newRowIndex);
-        const cellKey = getCellKey(newRowIndex, newColumnId);
-        const targetCell = cellMapRef.current.get(cellKey);
+      const scrollTargetCellIntoView = (targetCell: HTMLDivElement) => {
+        scrollCellIntoView({
+          container,
+          direction: getScrollDirection(direction),
+          isRtl,
+          tableRef,
+          targetCell,
+          viewportOffset: VIEWPORT_OFFSET,
+        });
+      };
 
-        // If target row is not rendered, scroll it into view first
-        if (!targetRow) {
-          if (rowVirtualizer) {
-            const align =
-              direction === "up" ||
-              direction === "pageup" ||
-              direction === "ctrl+up" ||
-              direction === "ctrl+home"
-                ? "start"
-                : direction === "down" ||
-                    direction === "pagedown" ||
-                    direction === "ctrl+down" ||
-                    direction === "ctrl+end"
-                  ? "end"
-                  : "center";
+      const targetCellKey = getCellKey(target.rowIndex, target.columnId);
+      const targetRow = rowMapRef.current.get(target.rowIndex);
 
-            rowVirtualizer.scrollToIndex(newRowIndex, { align });
-
-            // Wait for row to render before horizontal scroll
-            if (newColumnId !== columnId) {
-              requestAnimationFrame(() => {
-                const cellKeyRetry = getCellKey(newRowIndex, newColumnId);
-                const targetCellRetry = cellMapRef.current.get(cellKeyRetry);
-
-                if (targetCellRetry) {
-                  const scrollDirection = getScrollDirection(direction);
-
-                  scrollCellIntoView({
-                    container,
-                    targetCell: targetCellRetry,
-                    tableRef,
-                    viewportOffset: VIEWPORT_OFFSET,
-                    direction: scrollDirection,
-                    isRtl: dir === "rtl",
-                  });
-                }
-              });
-            }
-          } else {
-            // Fallback: use direct scroll calculation when virtualizer is not available
-            const rowHeightValue = getRowHeightValue(rowHeight);
-            const estimatedScrollTop = newRowIndex * rowHeightValue;
-            container.scrollTop = estimatedScrollTop;
-          }
-
-          return;
-        }
-
-        // Vertical scrolling for rendered rows that changed
-        if (newRowIndex !== rowIndex && targetRow) {
-          requestAnimationFrame(() => {
-            const containerRect = container.getBoundingClientRect();
-            const headerHeight = headerRef.current?.getBoundingClientRect().height ?? 0;
-            const footerHeight = footerRef.current?.getBoundingClientRect().height ?? 0;
-            const viewportTop = containerRect.top + headerHeight + VIEWPORT_OFFSET;
-            const viewportBottom = containerRect.bottom - footerHeight - VIEWPORT_OFFSET;
-
-            const rowRect = targetRow.getBoundingClientRect();
-            const isFullyVisible = rowRect.top >= viewportTop && rowRect.bottom <= viewportBottom;
-
-            if (!isFullyVisible) {
-              // Only apply vertical scroll for vertical navigation
-              const isVerticalNavigation =
-                direction === "up" ||
-                direction === "down" ||
-                direction === "pageup" ||
-                direction === "pagedown" ||
-                direction === "ctrl+up" ||
-                direction === "ctrl+down" ||
-                direction === "ctrl+home" ||
-                direction === "ctrl+end";
-
-              if (isVerticalNavigation) {
-                if (
-                  direction === "down" ||
-                  direction === "pagedown" ||
-                  direction === "ctrl+down" ||
-                  direction === "ctrl+end"
-                ) {
-                  container.scrollTop += rowRect.bottom - viewportBottom;
-                } else {
-                  container.scrollTop -= viewportTop - rowRect.top;
-                }
+      // An unrendered row is scrolled in first; its cells only exist once it has mounted.
+      if (!targetRow) {
+        if (rowVirtualizer) {
+          rowVirtualizer.scrollToIndex(target.rowIndex, { align: getScrollAlign(direction) });
+          if (columnChanged) {
+            requestAnimationFrame(() => {
+              const targetCell = cellMapRef.current.get(targetCellKey);
+              if (targetCell) {
+                scrollTargetCellIntoView(targetCell);
               }
-            }
-          });
-        }
-
-        // Horizontal scrolling for rendered cells
-        if (newColumnId !== columnId && targetCell) {
-          requestAnimationFrame(() => {
-            const scrollDirection = getScrollDirection(direction);
-
-            scrollCellIntoView({
-              container,
-              targetCell,
-              tableRef,
-              viewportOffset: VIEWPORT_OFFSET,
-              direction: scrollDirection,
-              isRtl: dir === "rtl",
             });
-          });
+          }
+        } else {
+          container.scrollTop = target.rowIndex * rowHeightValue;
         }
+        return;
+      }
+
+      if (rowChanged && VERTICAL_DIRECTIONS.has(direction)) {
+        requestAnimationFrame(() => {
+          scrollRowIntoView(
+            container,
+            targetRow,
+            getViewportBounds(container, headerRef.current, footerRef.current),
+            direction,
+          );
+        });
+      }
+
+      const targetCell = cellMapRef.current.get(targetCellKey);
+      if (columnChanged && targetCell) {
+        requestAnimationFrame(() => {
+          scrollTargetCellIntoView(targetCell);
+        });
       }
     },
-    [dir, store, navigableColumnIds, focusCell, propsRef, rowHeight],
+    [dir, store, navigableColumnIds, focusCell, rowHeightValue],
   );
 
   const onCellEditingStart = React.useCallback(
     (rowIndex: number, columnId: string) => {
-      if (propsRef.current.readOnly) return;
+      if (propsRef.current.readOnly) {
+        return;
+      }
 
       store.batch(() => {
-        store.setState("focusedCell", { rowIndex, columnId });
-        store.setState("editingCell", { rowIndex, columnId });
+        store.setState("focusedCell", { columnId, rowIndex });
+        store.setState("editingCell", { columnId, rowIndex });
       });
     },
     [store, propsRef],
@@ -1459,8 +1624,8 @@ function useDataGrid<TData extends RowData>({
 
         if (currentMatch) {
           store.setState("focusedCell", {
-            rowIndex: currentMatch.rowIndex,
             columnId: currentMatch.columnId,
+            rowIndex: currentMatch.rowIndex,
           });
         }
       });
@@ -1488,19 +1653,23 @@ function useDataGrid<TData extends RowData>({
 
       const lowerQuery = query.toLowerCase();
 
-      for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+      for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
         const row = rows[rowIndex];
-        if (!row) continue;
+        if (!row) {
+          continue;
+        }
 
         for (const columnId of columnIds) {
           const cell = row.getVisibleCells().find((c) => c.column.id === columnId);
-          if (!cell) continue;
+          if (!cell) {
+            continue;
+          }
 
           const value = cell.getValue();
           const stringValue = String(value ?? "").toLowerCase();
 
           if (stringValue.includes(lowerQuery)) {
-            matches.push({ rowIndex, columnId });
+            matches.push({ columnId, rowIndex });
           }
         }
       }
@@ -1510,8 +1679,8 @@ function useDataGrid<TData extends RowData>({
         store.setState("matchIndex", matches.length > 0 ? 0 : -1);
       });
 
-      if (matches.length > 0 && matches[0]) {
-        const firstMatch = matches[0];
+      const [firstMatch] = matches;
+      if (firstMatch) {
         rowVirtualizerRef.current?.scrollToIndex(firstMatch.rowIndex, {
           align: "center",
         });
@@ -1527,7 +1696,9 @@ function useDataGrid<TData extends RowData>({
 
   const onNavigateToPrevMatch = React.useCallback(() => {
     const currentState = store.getState();
-    if (currentState.searchMatches.length === 0) return;
+    if (currentState.searchMatches.length === 0) {
+      return;
+    }
 
     const prevIndex =
       currentState.matchIndex - 1 < 0
@@ -1551,7 +1722,9 @@ function useDataGrid<TData extends RowData>({
 
   const onNavigateToNextMatch = React.useCallback(() => {
     const currentState = store.getState();
-    if (currentState.searchMatches.length === 0) return;
+    if (currentState.searchMatches.length === 0) {
+      return;
+    }
 
     const nextIndex = (currentState.matchIndex + 1) % currentState.searchMatches.length;
     const match = currentState.searchMatches[nextIndex];
@@ -1583,7 +1756,9 @@ function useDataGrid<TData extends RowData>({
   const getIsActiveSearchMatch = React.useCallback(
     (rowIndex: number, columnId: string) => {
       const currentState = store.getState();
-      if (currentState.matchIndex < 0) return false;
+      if (currentState.matchIndex < 0) {
+        return false;
+      }
       const currentMatch = currentState.searchMatches[currentState.matchIndex];
       return currentMatch?.rowIndex === rowIndex && currentMatch?.columnId === columnId;
     },
@@ -1593,7 +1768,9 @@ function useDataGrid<TData extends RowData>({
   // Compute search match data for targeted row re-renders
   // Maps rowIndex -> Set of columnIds that have matches in that row
   const searchMatchesByRow = React.useMemo(() => {
-    if (searchMatches.length === 0) return null;
+    if (searchMatches.length === 0) {
+      return null;
+    }
     const rowMap = new Map<number, Set<string>>();
     for (const match of searchMatches) {
       let columnSet = rowMap.get(match.rowIndex);
@@ -1607,7 +1784,9 @@ function useDataGrid<TData extends RowData>({
   }, [searchMatches]);
 
   const activeSearchMatch = React.useMemo<CellPosition | null>(() => {
-    if (matchIndex < 0 || searchMatches.length === 0) return null;
+    if (matchIndex < 0 || searchMatches.length === 0) {
+      return null;
+    }
     return searchMatches[matchIndex] ?? null;
   }, [searchMatches, matchIndex]);
 
@@ -1632,7 +1811,7 @@ function useDataGrid<TData extends RowData>({
       const currentState = store.getState();
       const currentFocused = currentState.focusedCell;
 
-      function scrollToCell() {
+      const scrollToCell = () => {
         requestAnimationFrame(() => {
           const container = dataGridRef.current;
           const cellKey = getCellKey(rowIndex, columnId);
@@ -1641,14 +1820,14 @@ function useDataGrid<TData extends RowData>({
           if (container && targetCell) {
             scrollCellIntoView({
               container,
-              targetCell,
-              tableRef,
-              viewportOffset: VIEWPORT_OFFSET,
               isRtl: dir === "rtl",
+              tableRef,
+              targetCell,
+              viewportOffset: VIEWPORT_OFFSET,
             });
           }
         });
-      }
+      };
 
       if (event) {
         if (event.ctrlKey || event.metaKey) {
@@ -1663,9 +1842,9 @@ function useDataGrid<TData extends RowData>({
           }
 
           store.setState("selectionState", {
+            isSelecting: false,
             selectedCells: newSelectedCells,
             selectionRange: null,
-            isSelecting: false,
           });
           focusCell(rowIndex, columnId);
           scrollToCell();
@@ -1674,7 +1853,7 @@ function useDataGrid<TData extends RowData>({
 
         if (event.shiftKey && currentState.focusedCell) {
           event.preventDefault();
-          selectRange(currentState.focusedCell, { rowIndex, columnId });
+          selectRange(currentState.focusedCell, { columnId, rowIndex });
           scrollToCell();
           return;
         }
@@ -1687,13 +1866,12 @@ function useDataGrid<TData extends RowData>({
         const cellKey = getCellKey(rowIndex, columnId);
         const isClickingSelectedCell = currentState.selectionState.selectedCells.has(cellKey);
 
-        if (!isClickingSelectedCell) {
-          onSelectionClear();
-        } else {
+        if (isClickingSelectedCell) {
           focusCell(rowIndex, columnId);
           scrollToCell();
           return;
         }
+        onSelectionClear();
       } else if (hasSelectedRows && columnId !== "select") {
         onSelectionClear();
       }
@@ -1710,7 +1888,9 @@ function useDataGrid<TData extends RowData>({
 
   const onCellDoubleClick = React.useCallback(
     (rowIndex: number, columnId: string, event?: React.MouseEvent) => {
-      if (event?.defaultPrevented) return;
+      if (event?.defaultPrevented) {
+        return;
+      }
 
       onCellEditingStart(rowIndex, columnId);
     },
@@ -1729,14 +1909,14 @@ function useDataGrid<TData extends RowData>({
         const cellKey = getCellKey(rowIndex, columnId);
         store.batch(() => {
           store.setState("selectionState", {
+            isSelecting: true,
             selectedCells: propsRef.current.enableSingleCellSelection
               ? new Set([cellKey])
               : new Set(),
             selectionRange: {
-              start: { rowIndex, columnId },
-              end: { rowIndex, columnId },
+              end: { columnId, rowIndex },
+              start: { columnId, rowIndex },
             },
-            isSelecting: true,
           });
           store.setState("editingCell", null);
           store.setState("rowSelection", {});
@@ -1750,8 +1930,8 @@ function useDataGrid<TData extends RowData>({
     (rowIndex: number, columnId: string) => {
       const currentState = store.getState();
       if (currentState.selectionState.isSelecting && currentState.selectionState.selectionRange) {
-        const start = currentState.selectionState.selectionRange.start;
-        const end = { rowIndex, columnId };
+        const { start } = currentState.selectionState.selectionRange;
+        const end = { columnId, rowIndex };
 
         if (
           currentState.focusedCell?.rowIndex !== start.rowIndex ||
@@ -1786,14 +1966,14 @@ function useDataGrid<TData extends RowData>({
       if (!isTargetCellSelected) {
         store.batch(() => {
           store.setState("selectionState", {
+            isSelecting: false,
             selectedCells: new Set([cellKey]),
             selectionRange: {
-              start: { rowIndex, columnId },
-              end: { rowIndex, columnId },
+              end: { columnId, rowIndex },
+              start: { columnId, rowIndex },
             },
-            isSelecting: false,
           });
-          store.setState("focusedCell", { rowIndex, columnId });
+          store.setState("focusedCell", { columnId, rowIndex });
         });
       }
 
@@ -1822,8 +2002,7 @@ function useDataGrid<TData extends RowData>({
 
   const onSortingChange = React.useCallback(
     (updater: Updater<SortingState>) => {
-      const currentState = store.getState();
-      const newSorting = updater instanceof Function ? updater(currentState.sorting) : updater;
+      const newSorting = functionalUpdate(updater, store.getState().sorting);
       store.setState("sorting", newSorting);
 
       propsRef.current.onSortingChange?.(newSorting);
@@ -1833,9 +2012,7 @@ function useDataGrid<TData extends RowData>({
 
   const onColumnFiltersChange = React.useCallback(
     (updater: Updater<ColumnFiltersState>) => {
-      const currentState = store.getState();
-      const newColumnFilters =
-        updater instanceof Function ? updater(currentState.columnFilters) : updater;
+      const newColumnFilters = functionalUpdate(updater, store.getState().columnFilters);
       store.setState("columnFilters", newColumnFilters);
 
       propsRef.current.onColumnFiltersChange?.(newColumnFilters);
@@ -1845,30 +2022,30 @@ function useDataGrid<TData extends RowData>({
 
   const onRowSelectionChange = React.useCallback(
     (updater: Updater<RowSelectionState>) => {
-      const currentState = store.getState();
-      const newRowSelection =
-        updater instanceof Function ? updater(currentState.rowSelection) : updater;
+      const newRowSelection = functionalUpdate(updater, store.getState().rowSelection);
 
       const selectedRows = Object.keys(newRowSelection).filter((key) => newRowSelection[key]);
 
-      const selectedCells = new Set<string>();
+      const selectedRowCells = new Set<string>();
       const rows = tableRef.current?.getRowModel().rows ?? [];
 
       for (const rowId of selectedRows) {
         const rowIndex = rows.findIndex((r) => r.id === rowId);
-        if (rowIndex === -1) continue;
+        if (rowIndex === -1) {
+          continue;
+        }
 
         for (const columnId of columnIds) {
-          selectedCells.add(getCellKey(rowIndex, columnId));
+          selectedRowCells.add(getCellKey(rowIndex, columnId));
         }
       }
 
       store.batch(() => {
         store.setState("rowSelection", newRowSelection);
         store.setState("selectionState", {
-          selectedCells,
-          selectionRange: null,
           isSelecting: false,
+          selectedCells: selectedRowCells,
+          selectionRange: null,
         });
         store.setState("focusedCell", null);
         store.setState("editingCell", null);
@@ -1882,42 +2059,22 @@ function useDataGrid<TData extends RowData>({
       const currentState = store.getState();
       const rows = tableRef.current?.getRowModel().rows ?? [];
       const currentRow = rows[rowIndex];
-      if (!currentRow) return;
-
-      if (shiftKey && currentState.lastClickedRowIndex !== null) {
-        const startIndex = Math.min(currentState.lastClickedRowIndex, rowIndex);
-        const endIndex = Math.max(currentState.lastClickedRowIndex, rowIndex);
-
-        // v9 models selection as `Record<string, true>`: a deselected row is an
-        // absent key, not a `false` value.
-        const newRowSelection: RowSelectionState = {
-          ...currentState.rowSelection,
-        };
-
-        for (let i = startIndex; i <= endIndex; i++) {
-          const row = rows[i];
-          if (row) {
-            if (selected) {
-              newRowSelection[row.id] = true;
-            } else {
-              delete newRowSelection[row.id];
-            }
-          }
-        }
-
-        onRowSelectionChange(newRowSelection);
-      } else {
-        const newRowSelection: RowSelectionState = {
-          ...currentState.rowSelection,
-        };
-        if (selected) {
-          newRowSelection[currentRow.id] = true;
-        } else {
-          delete newRowSelection[currentRow.id];
-        }
-
-        onRowSelectionChange(newRowSelection);
+      if (!currentRow) {
+        return;
       }
+
+      const { lastClickedRowIndex } = currentState;
+      const rowIds =
+        shiftKey && lastClickedRowIndex !== null
+          ? rows
+              .slice(
+                Math.min(lastClickedRowIndex, rowIndex),
+                Math.max(lastClickedRowIndex, rowIndex) + 1,
+              )
+              .map((row) => row.id)
+          : [currentRow.id];
+
+      onRowSelectionChange(setRowsSelected(currentState.rowSelection, rowIds, selected));
 
       store.setState("lastClickedRowIndex", rowIndex);
     },
@@ -1926,8 +2083,7 @@ function useDataGrid<TData extends RowData>({
 
   const onRowHeightChange = React.useCallback(
     (updater: Updater<RowHeightValue>) => {
-      const currentState = store.getState();
-      const newRowHeight = updater instanceof Function ? updater(currentState.rowHeight) : updater;
+      const newRowHeight = functionalUpdate(updater, store.getState().rowHeight);
       store.setState("rowHeight", newRowHeight);
       propsRef.current.onRowHeightChange?.(newRowHeight);
     },
@@ -1950,9 +2106,9 @@ function useDataGrid<TData extends RowData>({
     (open: boolean) => {
       if (!open) {
         store.setState("pasteDialog", {
+          clipboardText: "",
           open: false,
           rowsNeeded: 0,
-          clipboardText: "",
         });
       }
     },
@@ -1963,42 +2119,73 @@ function useDataGrid<TData extends RowData>({
     () => ({
       // Note: cell is rendered directly in DataGridRow to bypass flexRender's
       // unstable cell.getContext() (see TanStack Table issue #4794)
-      minSize: MIN_COLUMN_SIZE,
       maxSize: MAX_COLUMN_SIZE,
+      minSize: MIN_COLUMN_SIZE,
     }),
     [],
   );
 
-  const tableMeta = React.useMemo<TableMeta<DataGridFeatures, TData>>(() => {
-    return {
+  const tableMeta = React.useMemo<TableMeta<DataGridFeatures, TData>>(
+    () => ({
       ...propsRef.current.meta,
-      dataGridRef,
       cellMapRef,
-      // Use getters for frequently changing state values to avoid recreating meta
-      get focusedCell() {
-        return store.getState().focusedCell;
-      },
-      get editingCell() {
-        return store.getState().editingCell;
-      },
-      get selectionState() {
-        return store.getState().selectionState;
-      },
-      get searchOpen() {
-        return store.getState().searchOpen;
-      },
+      // Getters read the frequently changing state lazily so meta stays stable.
       get contextMenu() {
         return store.getState().contextMenu;
       },
+      dataGridRef,
+      get editingCell() {
+        return store.getState().editingCell;
+      },
+      get focusedCell() {
+        return store.getState().focusedCell;
+      },
+      getIsActiveSearchMatch,
+      getIsCellSelected,
+      getIsSearchMatch,
+      getVisualRowIndex,
+      onCellClick,
+      onCellContextMenu,
+      onCellDoubleClick,
+      onCellEditingStart,
+      onCellEditingStop,
+      onCellMouseDown,
+      onCellMouseEnter,
+      onCellMouseUp,
+      onCellsCopy,
+      onCellsCut,
+      onCellsPaste,
+      onColumnClick,
+      onColumnDelete: propsRef.current.onColumnDelete,
+      onColumnUpdate: propsRef.current.onColumnUpdate,
+      onContextMenuOpenChange,
+      onDataUpdate,
+      onFilesDelete: propsRef.current.onFilesDelete || undefined,
+      onFilesUpload: propsRef.current.onFilesUpload || undefined,
+      onPasteDialogOpenChange,
+      onRowHeightChange,
+      onRowSelect,
+      onRowsDelete: propsRef.current.onRowsDelete ? onRowsDelete : undefined,
+      onSelectionClear,
       get pasteDialog() {
         return store.getState().pasteDialog;
-      },
-      get rowHeight() {
-        return store.getState().rowHeight;
       },
       get readOnly() {
         return propsRef.current.readOnly;
       },
+      get rowHeight() {
+        return store.getState().rowHeight;
+      },
+      get searchOpen() {
+        return store.getState().searchOpen;
+      },
+      get selectionState() {
+        return store.getState().selectionState;
+      },
+    }),
+    [
+      propsRef,
+      store,
       getIsCellSelected,
       getVisualRowIndex,
       getIsSearchMatch,
@@ -2006,7 +2193,7 @@ function useDataGrid<TData extends RowData>({
       onRowHeightChange,
       onRowSelect,
       onDataUpdate,
-      onRowsDelete: propsRef.current.onRowsDelete ? onRowsDelete : undefined,
+      onRowsDelete,
       onColumnClick,
       onCellClick,
       onCellDoubleClick,
@@ -2020,80 +2207,51 @@ function useDataGrid<TData extends RowData>({
       onCellsCut,
       onCellsPaste,
       onSelectionClear,
-      onFilesUpload: propsRef.current.onFilesUpload ? propsRef.current.onFilesUpload : undefined,
-      onFilesDelete: propsRef.current.onFilesDelete ? propsRef.current.onFilesDelete : undefined,
       onContextMenuOpenChange,
       onPasteDialogOpenChange,
-      onColumnUpdate: propsRef.current.onColumnUpdate,
-      onColumnDelete: propsRef.current.onColumnDelete,
-    };
-  }, [
-    propsRef,
-    store,
-    getIsCellSelected,
-    getVisualRowIndex,
-    getIsSearchMatch,
-    getIsActiveSearchMatch,
-    onRowHeightChange,
-    onRowSelect,
-    onDataUpdate,
-    onRowsDelete,
-    onColumnClick,
-    onCellClick,
-    onCellDoubleClick,
-    onCellMouseDown,
-    onCellMouseEnter,
-    onCellMouseUp,
-    onCellContextMenu,
-    onCellEditingStart,
-    onCellEditingStop,
-    onCellsCopy,
-    onCellsCut,
-    onCellsPaste,
-    onSelectionClear,
-    onContextMenuOpenChange,
-    onPasteDialogOpenChange,
-  ]);
+    ],
+  );
 
   // Memoize state object to reduce shallow equality checks
   const tableState = React.useMemo<Partial<TableState<DataGridFeatures>>>(
     () => ({
       ...propsRef.current.state,
-      sorting,
       columnFilters,
       rowSelection,
+      sorting,
     }),
     [propsRef, sorting, columnFilters, rowSelection],
   );
 
-  const tableOptions = React.useMemo<TableOptions<DataGridFeatures, TData>>(() => {
-    return {
+  const tableOptions = React.useMemo<TableOptions<DataGridFeatures, TData>>(
+    () => ({
       ...propsRef.current,
+      columnResizeDirection: dir,
+      columnResizeMode: "onChange",
+      columns,
+      data,
+      defaultColumn,
+      features: dataGridFeatures,
+      initialState: propsRef.current.initialState,
+      meta: tableMeta,
+      onColumnFiltersChange,
+      onRowSelectionChange,
+      onSortingChange,
+      state: tableState,
+    }),
+    [
+      propsRef,
       data,
       columns,
       defaultColumn,
-      initialState: propsRef.current.initialState,
-      state: tableState,
+      tableState,
+      dir,
       onRowSelectionChange,
       onSortingChange,
       onColumnFiltersChange,
-      columnResizeMode: "onChange",
-      columnResizeDirection: dir,
-      features: dataGridFeatures,
-      meta: tableMeta,
-    };
-  }, [
-    propsRef,
-    data,
-    columns,
-    defaultColumn,
-    tableState,
-    dir,
-    onRowSelectionChange,
-    onSortingChange,
-    onColumnFiltersChange,
-    tableMeta,
-  ]);
+      tableMeta,
+    ],
+  );
 
   const table = useTable(tableOptions);
 
@@ -2101,31 +2259,21 @@ function useDataGrid<TData extends RowData>({
     tableRef.current = table;
   }, [table]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: columnSizingInfo, columnSizing, and columns are used for calculating the column size vars
-  const columnSizeVars = React.useMemo(() => {
-    const headers = table.getFlatHeaders();
-    const colSizes: { [key: string]: number } = {};
-    for (const header of headers) {
-      colSizes[`--header-${header.id}-size`] = header.getSize();
-      colSizes[`--col-${header.column.id}-size`] = header.column.getSize();
-    }
-    return colSizes;
-  }, [table.state.columnResizing, table.state.columnSizing, columns]);
+  // The table instance is stable and its sizing state lives behind it, so a memo keyed on
+  // the instance would never refresh; the loop is a few dozen headers, cheaper than a memo.
+  const columnSizeVars = getColumnSizeVars(table);
 
-  const adjustLayout = React.useMemo(() => {
-    const columnPinning = table.state.columnPinning;
-    return (
-      isFirefox && ((columnPinning.start?.length ?? 0) > 0 || (columnPinning.end?.length ?? 0) > 0)
-    );
-  }, [isFirefox, table.state.columnPinning]);
+  const { columnPinning } = table.state;
+  const adjustLayout =
+    isFirefox && ((columnPinning.start?.length ?? 0) > 0 || (columnPinning.end?.length ?? 0) > 0);
 
   // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual has no React Compiler safe API; remove once @tanstack/react-virtual ships one.
   const rowVirtualizer = useVirtualizer({
     count: table.getRowModel().rows.length,
-    getScrollElement: () => dataGridRef.current,
     estimateSize: () => rowHeightValue,
+    getScrollElement: () => dataGridRef.current,
+    measureElement: isFirefox ? undefined : (element) => element?.getBoundingClientRect().height,
     overscan,
-    measureElement: !isFirefox ? (element) => element?.getBoundingClientRect().height : undefined,
   });
 
   useIsomorphicLayoutEffect(() => {
@@ -2139,29 +2287,21 @@ function useDataGrid<TData extends RowData>({
 
       focusGuardRef.current = true;
 
-      const navigableIds = propsRef.current.columns
-        .map((c) => {
-          if (c.id) return c.id;
-          if ("accessorKey" in c) return String(c.accessorKey);
-          return undefined;
-        })
-        .filter((id): id is string => Boolean(id))
-        .filter((c) => !NON_NAVIGABLE_COLUMN_IDS.includes(c));
-
-      const targetColumnId = columnId ?? navigableIds[0];
+      const targetColumnId =
+        columnId ??
+        getColumnIds(propsRef.current.columns).find((c) => !NON_NAVIGABLE_COLUMN_IDS.has(c));
 
       if (!targetColumnId) {
         releaseFocusGuard(true);
         return;
       }
 
-      async function onScrollAndFocus(retryCount: number) {
-        if (!targetColumnId) return;
+      const onScrollAndFocus = async (retryCount: number): Promise<void> => {
         const currentRowCount = propsRef.current.data.length;
 
-        // If the requested row doesn't exist yet, wait for data to update
+        // The requested row may not exist yet; wait for the data to update.
         if (rowIndex >= currentRowCount && retryCount > 0) {
-          await new Promise((resolve) => setTimeout(resolve, 50));
+          await sleep(SCROLL_SYNC_RETRY_MS);
           await onScrollAndFocus(retryCount - 1);
           return;
         }
@@ -2173,38 +2313,23 @@ function useDataGrid<TData extends RowData>({
           align: isBottomHalf ? "end" : "start",
         });
 
-        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await nextFrame();
 
-        // Adjust scroll position to account for sticky header/footer
         const container = dataGridRef.current;
         const targetRow = rowMapRef.current.get(safeRowIndex);
 
         if (container && targetRow) {
-          const containerRect = container.getBoundingClientRect();
-          const headerHeight = headerRef.current?.getBoundingClientRect().height ?? 0;
-          const footerHeight = footerRef.current?.getBoundingClientRect().height ?? 0;
-
-          const viewportTop = containerRect.top + headerHeight + VIEWPORT_OFFSET;
-          const viewportBottom = containerRect.bottom - footerHeight - VIEWPORT_OFFSET;
-
-          const rowRect = targetRow.getBoundingClientRect();
-          const isFullyVisible = rowRect.top >= viewportTop && rowRect.bottom <= viewportBottom;
-
-          if (!isFullyVisible) {
-            if (rowRect.top < viewportTop) {
-              // Row is partially hidden by header - scroll up
-              container.scrollTop -= viewportTop - rowRect.top;
-            } else if (rowRect.bottom > viewportBottom) {
-              // Row is partially hidden by footer - scroll down
-              container.scrollTop += rowRect.bottom - viewportBottom;
-            }
-          }
+          scrollRowIntoView(
+            container,
+            targetRow,
+            getViewportBounds(container, headerRef.current, footerRef.current),
+          );
         }
 
         store.batch(() => {
           store.setState("focusedCell", {
-            rowIndex: safeRowIndex,
             columnId: targetColumnId,
+            rowIndex: safeRowIndex,
           });
           store.setState("editingCell", null);
         });
@@ -2216,13 +2341,13 @@ function useDataGrid<TData extends RowData>({
           cellElement.focus();
           releaseFocusGuard();
         } else if (retryCount > 0) {
-          await new Promise((resolve) => requestAnimationFrame(resolve));
+          await nextFrame();
           await onScrollAndFocus(retryCount - 1);
         } else {
           dataGridRef.current?.focus();
           releaseFocusGuard();
         }
-      }
+      };
 
       await onScrollAndFocus(SCROLL_SYNC_RETRY_COUNT);
     },
@@ -2231,7 +2356,9 @@ function useDataGrid<TData extends RowData>({
 
   const onRowAdd = React.useCallback(
     async (event?: React.MouseEvent<HTMLDivElement>) => {
-      if (propsRef.current.readOnly || !propsRef.current.onRowAdd) return;
+      if (propsRef.current.readOnly || !propsRef.current.onRowAdd) {
+        return;
+      }
 
       const initialRowCount = propsRef.current.data.length;
 
@@ -2243,7 +2370,9 @@ function useDataGrid<TData extends RowData>({
         return;
       }
 
-      if (result === null || event?.defaultPrevented) return;
+      if (result === null || event?.defaultPrevented) {
+        return;
+      }
 
       onSelectionClear();
 
@@ -2253,551 +2382,404 @@ function useDataGrid<TData extends RowData>({
       const targetColumnId = result.columnId;
 
       onScrollToRow({
-        rowIndex: targetRowIndex,
         columnId: targetColumnId,
+        rowIndex: targetRowIndex,
       });
     },
     [propsRef, onScrollToRow, onSelectionClear],
   );
 
+  const onCellsClear = React.useCallback(() => {
+    const currentState = store.getState();
+    const cellKeys = getSelectedCellKeys(currentState);
+    if (!cellKeys) {
+      return;
+    }
+
+    onDataUpdate(getClearUpdates(cellKeys, tableRef.current?.getAllColumns() ?? []));
+
+    if (currentState.selectionState.selectedCells.size > 0) {
+      onSelectionClear();
+    }
+
+    if (currentState.cutCells.size > 0) {
+      store.setState("cutCells", new Set());
+    }
+  }, [store, onDataUpdate, onSelectionClear]);
+
+  const onRowAddShortcut = React.useCallback(
+    async (fallbackColumnId: string) => {
+      const { onRowAdd: addRow } = propsRef.current;
+      if (!addRow) {
+        return;
+      }
+
+      const initialRowCount = propsRef.current.data.length;
+
+      let result: Partial<CellPosition> | null;
+      try {
+        result = await addRow();
+      } catch {
+        return;
+      }
+
+      if (result === null) {
+        return;
+      }
+
+      onSelectionClear();
+
+      onScrollToRow({
+        columnId: result.columnId ?? fallbackColumnId,
+        rowIndex: result.rowIndex ?? initialRowCount,
+      });
+    },
+    [propsRef, onSelectionClear, onScrollToRow],
+  );
+
+  // Ctrl+Shift+Arrow grows the selection to the grid's edge in that direction.
+  const extendSelectionToEdge = React.useCallback(
+    (key: ArrowKey) => {
+      const currentState = store.getState();
+      if (!currentState.focusedCell) {
+        return;
+      }
+
+      const selectionEdge =
+        currentState.selectionState.selectionRange?.end || currentState.focusedCell;
+      const selectionStart =
+        currentState.selectionState.selectionRange?.start || currentState.focusedCell;
+      const container = dataGridRef.current;
+      const isRtl = dir === "rtl";
+
+      if (key === "ArrowUp" || key === "ArrowDown") {
+        const rowCount =
+          tableRef.current?.getRowModel().rows.length || propsRef.current.data.length;
+        const rowIndex = key === "ArrowUp" ? 0 : Math.max(0, rowCount - 1);
+
+        selectRange(selectionStart, { columnId: selectionEdge.columnId, rowIndex });
+        rowVirtualizerRef.current?.scrollToIndex(rowIndex, {
+          align: key === "ArrowUp" ? "start" : "end",
+        });
+        restoreFocus(container);
+        return;
+      }
+
+      const toStart = (key === "ArrowLeft") !== isRtl;
+      const targetColumnId = toStart ? navigableColumnIds[0] : navigableColumnIds.at(-1);
+      if (!targetColumnId) {
+        return;
+      }
+
+      selectRange(selectionStart, { columnId: targetColumnId, rowIndex: selectionEdge.rowIndex });
+
+      const targetCell = cellMapRef.current.get(getCellKey(selectionEdge.rowIndex, targetColumnId));
+      if (container && targetCell) {
+        scrollCellIntoView({
+          container,
+          direction: key === "ArrowLeft" ? "home" : "end",
+          isRtl,
+          tableRef,
+          targetCell,
+          viewportOffset: VIEWPORT_OFFSET,
+        });
+      }
+
+      restoreFocus(container);
+    },
+    [dir, store, propsRef, navigableColumnIds, selectRange, restoreFocus],
+  );
+
+  const scrollSelectionEdgeIntoView = React.useCallback(
+    (direction: NavigationDirection, from: CellPosition, target: CellPosition) => {
+      const container = dataGridRef.current;
+
+      if (target.rowIndex !== from.rowIndex && (direction === "up" || direction === "down")) {
+        const targetRow = rowMapRef.current.get(target.rowIndex);
+        if (container && targetRow) {
+          const scrolled = scrollRowIntoView(
+            container,
+            targetRow,
+            getViewportBounds(container, headerRef.current, footerRef.current),
+            direction,
+          );
+          if (scrolled) {
+            restoreFocus(container);
+          }
+        } else if (rowVirtualizerRef.current) {
+          rowVirtualizerRef.current.scrollToIndex(target.rowIndex, {
+            align: getScrollAlign(direction),
+          });
+          restoreFocus(container);
+        }
+      }
+
+      if (
+        target.columnId !== from.columnId &&
+        (direction === "left" ||
+          direction === "right" ||
+          direction === "home" ||
+          direction === "end")
+      ) {
+        const targetCell = cellMapRef.current.get(getCellKey(target.rowIndex, target.columnId));
+        if (container && targetCell) {
+          scrollCellIntoView({
+            container,
+            direction,
+            isRtl: dir === "rtl",
+            tableRef,
+            targetCell,
+            viewportOffset: VIEWPORT_OFFSET,
+          });
+        }
+      }
+    },
+    [dir, restoreFocus],
+  );
+
+  const extendSelection = React.useCallback(
+    (direction: NavigationDirection) => {
+      const currentState = store.getState();
+      if (!currentState.focusedCell) {
+        return;
+      }
+
+      const selectionEdge =
+        currentState.selectionState.selectionRange?.end || currentState.focusedCell;
+      const selectionStart =
+        currentState.selectionState.selectionRange?.start || currentState.focusedCell;
+
+      const target = SHIFT_EXTENDABLE_DIRECTIONS.has(direction)
+        ? getNavigationTarget({
+            columnId: selectionEdge.columnId,
+            columnIds: navigableColumnIds,
+            direction,
+            isRtl: dir === "rtl",
+            pageSize: DEFAULT_PAGE_SIZE,
+            rowCount: tableRef.current?.getRowModel().rows.length || propsRef.current.data.length,
+            rowIndex: selectionEdge.rowIndex,
+          })
+        : { columnId: selectionEdge.columnId, rowIndex: selectionEdge.rowIndex };
+
+      selectRange(selectionStart, target);
+      scrollSelectionEdgeIntoView(direction, selectionEdge, target);
+    },
+    [dir, store, propsRef, navigableColumnIds, selectRange, scrollSelectionEdgeIntoView],
+  );
+
+  // Returns whether the key was consumed by the search UI.
+  const onSearchKeyDown = React.useCallback(
+    (event: KeyboardEvent, isCtrlPressed: boolean): boolean => {
+      if (!propsRef.current.enableSearch) {
+        return false;
+      }
+
+      const { key, shiftKey } = event;
+
+      if (isCtrlPressed && !shiftKey && key === SEARCH_SHORTCUT_KEY) {
+        event.preventDefault();
+        onSearchOpenChange(true);
+        return true;
+      }
+
+      const currentState = store.getState();
+      if (!currentState.searchOpen || currentState.editingCell) {
+        return false;
+      }
+
+      if (key === "Enter") {
+        event.preventDefault();
+        if (shiftKey) {
+          onNavigateToPrevMatch();
+        } else {
+          onNavigateToNextMatch();
+        }
+      } else if (key === "Escape") {
+        event.preventDefault();
+        onSearchOpenChange(false);
+      }
+      return true;
+    },
+    [propsRef, store, onSearchOpenChange, onNavigateToPrevMatch, onNavigateToNextMatch],
+  );
+
+  // Returns whether the key was consumed by an editing shortcut.
+  const onEditShortcutKeyDown = React.useCallback(
+    (event: KeyboardEvent, isCtrlPressed: boolean): boolean => {
+      const { key, shiftKey } = event;
+      const { enablePaste, readOnly } = propsRef.current;
+
+      if (isCtrlPressed && !shiftKey) {
+        const shortcuts = new Map<string, () => void>([
+          ["a", selectAll],
+          ["c", onCellsCopy],
+        ]);
+        if (enablePaste && !readOnly) {
+          shortcuts.set("v", onCellsPaste);
+        }
+        if (!readOnly) {
+          shortcuts.set("x", onCellsCut);
+        }
+        const shortcut = shortcuts.get(key);
+        if (shortcut) {
+          event.preventDefault();
+          shortcut();
+          return true;
+        }
+        return false;
+      }
+
+      if ((key === "Delete" || key === "Backspace") && !isCtrlPressed && !readOnly) {
+        event.preventDefault();
+        onCellsClear();
+        return true;
+      }
+
+      if (key === "Enter" && shiftKey && !readOnly && propsRef.current.onRowAdd) {
+        event.preventDefault();
+        const focusedColumnId = store.getState().focusedCell?.columnId;
+        if (focusedColumnId) {
+          onRowAddShortcut(focusedColumnId);
+        }
+        return true;
+      }
+
+      return false;
+    },
+    [
+      propsRef,
+      store,
+      selectAll,
+      onCellsCopy,
+      onCellsPaste,
+      onCellsCut,
+      onCellsClear,
+      onRowAddShortcut,
+    ],
+  );
+
+  // Returns whether the key was consumed by the row-delete shortcut.
+  const onRowsDeleteKeyDown = React.useCallback(
+    (event: KeyboardEvent, isCtrlPressed: boolean): boolean => {
+      const { key } = event;
+      if (
+        !isCtrlPressed ||
+        (key !== "Backspace" && key !== "Delete") ||
+        propsRef.current.readOnly ||
+        !propsRef.current.onRowsDelete
+      ) {
+        return false;
+      }
+
+      const rowIndices = getRowIndicesToDelete(
+        store.getState(),
+        tableRef.current?.getRowModel().rows ?? [],
+      );
+      if (rowIndices.length > 0) {
+        event.preventDefault();
+        onRowsDelete(rowIndices);
+      }
+      return true;
+    },
+    [propsRef, store, onRowsDelete],
+  );
+
   const onDataGridKeyDown = React.useCallback(
     (event: KeyboardEvent) => {
-      const currentState = store.getState();
       const { key, ctrlKey, metaKey, shiftKey, altKey } = event;
       const isCtrlPressed = ctrlKey || metaKey;
 
-      if (
-        propsRef.current.enableSearch &&
-        isCtrlPressed &&
-        !shiftKey &&
-        key === SEARCH_SHORTCUT_KEY
-      ) {
+      if (onSearchKeyDown(event, isCtrlPressed)) {
+        return;
+      }
+
+      const currentState = store.getState();
+
+      // Enter, Tab and Escape while editing belong to the cell variants, which commit
+      // the value before navigating.
+      if (currentState.editingCell) {
+        return;
+      }
+
+      if (onRowsDeleteKeyDown(event, isCtrlPressed)) {
+        return;
+      }
+
+      if (!currentState.focusedCell) {
+        return;
+      }
+
+      if (onEditShortcutKeyDown(event, isCtrlPressed)) {
+        return;
+      }
+
+      if (key === "Escape") {
         event.preventDefault();
-        onSearchOpenChange(true);
-        return;
-      }
-
-      if (propsRef.current.enableSearch && currentState.searchOpen && !currentState.editingCell) {
-        if (key === "Enter") {
-          event.preventDefault();
-          if (shiftKey) {
-            onNavigateToPrevMatch();
-          } else {
-            onNavigateToNextMatch();
-          }
-          return;
-        }
-        if (key === "Escape") {
-          event.preventDefault();
-          onSearchOpenChange(false);
-          return;
-        }
-        return;
-      }
-
-      // Cell editing keyboard events (Enter, Tab, Escape) are handled by the cell variants
-      // to ensure proper value commitment before navigation
-      if (currentState.editingCell) return;
-
-      if (
-        isCtrlPressed &&
-        (key === "Backspace" || key === "Delete") &&
-        !propsRef.current.readOnly &&
-        propsRef.current.onRowsDelete
-      ) {
-        const rowIndices = new Set<number>();
-
-        const selectedRowIds = Object.keys(currentState.rowSelection);
-        if (selectedRowIds.length > 0) {
-          const currentTable = tableRef.current;
-          const rows = currentTable?.getRowModel().rows ?? [];
-          for (const row of rows) {
-            if (currentState.rowSelection[row.id]) {
-              rowIndices.add(row.index);
-            }
-          }
-        } else if (currentState.selectionState.selectedCells.size > 0) {
-          for (const cellKey of currentState.selectionState.selectedCells) {
-            const { rowIndex } = parseCellKey(cellKey);
-            rowIndices.add(rowIndex);
-          }
-        } else if (currentState.focusedCell) {
-          rowIndices.add(currentState.focusedCell.rowIndex);
-        }
-
-        if (rowIndices.size > 0) {
-          event.preventDefault();
-          onRowsDelete(Array.from(rowIndices));
-        }
-        return;
-      }
-
-      if (!currentState.focusedCell) return;
-
-      let direction: NavigationDirection | null = null;
-
-      if (isCtrlPressed && !shiftKey && key === "a") {
-        event.preventDefault();
-        selectAll();
-        return;
-      }
-
-      if (isCtrlPressed && !shiftKey && key === "c") {
-        event.preventDefault();
-        onCellsCopy();
-        return;
-      }
-
-      if (isCtrlPressed && !shiftKey && key === "x" && !propsRef.current.readOnly) {
-        event.preventDefault();
-        onCellsCut();
-        return;
-      }
-
-      if (
-        propsRef.current.enablePaste &&
-        isCtrlPressed &&
-        !shiftKey &&
-        key === "v" &&
-        !propsRef.current.readOnly
-      ) {
-        event.preventDefault();
-        onCellsPaste();
-        return;
-      }
-
-      if (
-        (key === "Delete" || key === "Backspace") &&
-        !isCtrlPressed &&
-        !propsRef.current.readOnly
-      ) {
-        const cellsToClear =
-          currentState.selectionState.selectedCells.size > 0
-            ? Array.from(currentState.selectionState.selectedCells)
-            : currentState.focusedCell
-              ? [getCellKey(currentState.focusedCell.rowIndex, currentState.focusedCell.columnId)]
-              : [];
-
-        if (cellsToClear.length > 0) {
-          event.preventDefault();
-
-          const updates: Array<CellUpdate> = [];
-
-          const currentTable = tableRef.current;
-          const tableColumns = currentTable?.getAllColumns() ?? [];
-
-          for (const cellKey of cellsToClear) {
-            const { rowIndex, columnId } = parseCellKey(cellKey);
-
-            const column = tableColumns.find((c) => c.id === columnId);
-            const cellVariant = column?.columnDef?.meta?.cell?.variant;
-
-            let emptyValue: CellValue = "";
-            if (cellVariant === "multi-select" || cellVariant === "file") {
-              emptyValue = [];
-            } else if (cellVariant === "number" || cellVariant === "date") {
-              emptyValue = null;
-            } else if (cellVariant === "checkbox") {
-              emptyValue = false;
-            }
-
-            updates.push({ rowIndex, columnId, value: emptyValue });
-          }
-
-          onDataUpdate(updates);
-
-          if (currentState.selectionState.selectedCells.size > 0) {
-            onSelectionClear();
-          }
-
-          if (currentState.cutCells.size > 0) {
-            store.setState("cutCells", new Set());
-          }
-        }
-        return;
-      }
-
-      if (key === "Enter" && shiftKey && !propsRef.current.readOnly && propsRef.current.onRowAdd) {
-        event.preventDefault();
-        const initialRowCount = propsRef.current.data.length;
-        const currentColumnId = currentState.focusedCell.columnId;
-
-        Promise.resolve(propsRef.current.onRowAdd())
-          .then(async (result) => {
-            if (result === null) return;
-
-            onSelectionClear();
-
-            const targetRowIndex = result.rowIndex ?? initialRowCount;
-            const targetColumnId = result.columnId ?? currentColumnId;
-
-            onScrollToRow({
-              rowIndex: targetRowIndex,
-              columnId: targetColumnId,
-            });
-          })
-          .catch(() => {
-            // Callback threw an error, don't proceed with scroll/focus
-          });
-        return;
-      }
-
-      switch (key) {
-        case "ArrowUp":
-          if (altKey && !isCtrlPressed && !shiftKey) {
-            direction = "pageup";
-          } else if (isCtrlPressed && shiftKey) {
-            const selectionEdge =
-              currentState.selectionState.selectionRange?.end || currentState.focusedCell;
-            const currentColIndex = navigableColumnIds.indexOf(selectionEdge.columnId);
-            const selectionStart =
-              currentState.selectionState.selectionRange?.start || currentState.focusedCell;
-
-            selectRange(selectionStart, {
-              rowIndex: 0,
-              columnId: navigableColumnIds[currentColIndex] ?? selectionEdge.columnId,
-            });
-
-            const rowVirtualizer = rowVirtualizerRef.current;
-            if (rowVirtualizer) {
-              rowVirtualizer.scrollToIndex(0, { align: "start" });
-            }
-
-            restoreFocus(dataGridRef.current);
-
-            event.preventDefault();
-            return;
-          } else if (isCtrlPressed && !shiftKey) {
-            direction = "ctrl+up";
-          } else {
-            direction = "up";
-          }
-          break;
-        case "ArrowDown":
-          if (altKey && !isCtrlPressed && !shiftKey) {
-            direction = "pagedown";
-          } else if (isCtrlPressed && shiftKey) {
-            const rowCount =
-              tableRef.current?.getRowModel().rows.length || propsRef.current.data.length;
-            const selectionEdge =
-              currentState.selectionState.selectionRange?.end || currentState.focusedCell;
-            const currentColIndex = navigableColumnIds.indexOf(selectionEdge.columnId);
-            const selectionStart =
-              currentState.selectionState.selectionRange?.start || currentState.focusedCell;
-
-            selectRange(selectionStart, {
-              rowIndex: Math.max(0, rowCount - 1),
-              columnId: navigableColumnIds[currentColIndex] ?? selectionEdge.columnId,
-            });
-
-            const rowVirtualizer = rowVirtualizerRef.current;
-            if (rowVirtualizer) {
-              rowVirtualizer.scrollToIndex(Math.max(0, rowCount - 1), {
-                align: "end",
-              });
-            }
-
-            restoreFocus(dataGridRef.current);
-
-            event.preventDefault();
-            return;
-          } else if (isCtrlPressed && !shiftKey) {
-            direction = "ctrl+down";
-          } else {
-            direction = "down";
-          }
-          break;
-        case "ArrowLeft":
-          if (isCtrlPressed && shiftKey) {
-            const selectionEdge =
-              currentState.selectionState.selectionRange?.end || currentState.focusedCell;
-            const selectionStart =
-              currentState.selectionState.selectionRange?.start || currentState.focusedCell;
-            const targetColumnId =
-              dir === "rtl"
-                ? navigableColumnIds[navigableColumnIds.length - 1]
-                : navigableColumnIds[0];
-
-            if (targetColumnId) {
-              selectRange(selectionStart, {
-                rowIndex: selectionEdge.rowIndex,
-                columnId: targetColumnId,
-              });
-
-              const container = dataGridRef.current;
-              const cellKey = getCellKey(selectionEdge.rowIndex, targetColumnId);
-              const targetCell = cellMapRef.current.get(cellKey);
-              if (container && targetCell) {
-                scrollCellIntoView({
-                  container,
-                  targetCell,
-                  tableRef,
-                  viewportOffset: VIEWPORT_OFFSET,
-                  direction: "home",
-                  isRtl: dir === "rtl",
-                });
-              }
-
-              restoreFocus(container);
-            }
-            event.preventDefault();
-            return;
-          } else if (isCtrlPressed && !shiftKey) {
-            direction = "home";
-          } else {
-            direction = "left";
-          }
-          break;
-        case "ArrowRight":
-          if (isCtrlPressed && shiftKey) {
-            const selectionEdge =
-              currentState.selectionState.selectionRange?.end || currentState.focusedCell;
-            const selectionStart =
-              currentState.selectionState.selectionRange?.start || currentState.focusedCell;
-            const targetColumnId =
-              dir === "rtl"
-                ? navigableColumnIds[0]
-                : navigableColumnIds[navigableColumnIds.length - 1];
-
-            if (targetColumnId) {
-              selectRange(selectionStart, {
-                rowIndex: selectionEdge.rowIndex,
-                columnId: targetColumnId,
-              });
-
-              const container = dataGridRef.current;
-              const cellKey = getCellKey(selectionEdge.rowIndex, targetColumnId);
-              const targetCell = cellMapRef.current.get(cellKey);
-              if (container && targetCell) {
-                scrollCellIntoView({
-                  container,
-                  targetCell,
-                  tableRef,
-                  viewportOffset: VIEWPORT_OFFSET,
-                  direction: "end",
-                  isRtl: dir === "rtl",
-                });
-              }
-
-              restoreFocus(container);
-            }
-            event.preventDefault();
-            return;
-          } else if (isCtrlPressed && !shiftKey) {
-            direction = "end";
-          } else {
-            direction = "right";
-          }
-          break;
-        case "Home":
-          direction = isCtrlPressed ? "ctrl+home" : "home";
-          break;
-        case "End":
-          direction = isCtrlPressed ? "ctrl+end" : "end";
-          break;
-        case "PageUp":
-          direction = altKey ? "pageleft" : "pageup";
-          break;
-        case "PageDown":
-          direction = altKey ? "pageright" : "pagedown";
-          break;
-        case "Escape":
-          event.preventDefault();
-          if (
-            currentState.selectionState.selectedCells.size > 0 ||
-            Object.keys(currentState.rowSelection).length > 0
-          ) {
-            onSelectionClear();
-          } else {
-            blurCell();
-          }
-          return;
-        case "Tab":
-          event.preventDefault();
-          if (dir === "rtl") {
-            direction = event.shiftKey ? "right" : "left";
-          } else {
-            direction = event.shiftKey ? "left" : "right";
-          }
-          break;
-      }
-
-      if (direction) {
-        event.preventDefault();
-
-        if (shiftKey && key !== "Tab" && currentState.focusedCell) {
-          const selectionEdge =
-            currentState.selectionState.selectionRange?.end || currentState.focusedCell;
-
-          const currentColIndex = navigableColumnIds.indexOf(selectionEdge.columnId);
-          let newRowIndex = selectionEdge.rowIndex;
-          let newColumnId = selectionEdge.columnId;
-
-          const isRtl = dir === "rtl";
-
-          const rowCount =
-            tableRef.current?.getRowModel().rows.length || propsRef.current.data.length;
-
-          switch (direction) {
-            case "up":
-              newRowIndex = Math.max(0, selectionEdge.rowIndex - 1);
-              break;
-            case "down":
-              newRowIndex = Math.min(rowCount - 1, selectionEdge.rowIndex + 1);
-              break;
-            case "left":
-              if (isRtl) {
-                if (currentColIndex < navigableColumnIds.length - 1) {
-                  const nextColumnId = navigableColumnIds[currentColIndex + 1];
-                  if (nextColumnId) newColumnId = nextColumnId;
-                }
-              } else {
-                if (currentColIndex > 0) {
-                  const prevColumnId = navigableColumnIds[currentColIndex - 1];
-                  if (prevColumnId) newColumnId = prevColumnId;
-                }
-              }
-              break;
-            case "right":
-              if (isRtl) {
-                if (currentColIndex > 0) {
-                  const prevColumnId = navigableColumnIds[currentColIndex - 1];
-                  if (prevColumnId) newColumnId = prevColumnId;
-                }
-              } else {
-                if (currentColIndex < navigableColumnIds.length - 1) {
-                  const nextColumnId = navigableColumnIds[currentColIndex + 1];
-                  if (nextColumnId) newColumnId = nextColumnId;
-                }
-              }
-              break;
-            case "home":
-              if (navigableColumnIds.length > 0) {
-                newColumnId = navigableColumnIds[0] ?? newColumnId;
-              }
-              break;
-            case "end":
-              if (navigableColumnIds.length > 0) {
-                newColumnId = navigableColumnIds[navigableColumnIds.length - 1] ?? newColumnId;
-              }
-              break;
-          }
-
-          const selectionStart =
-            currentState.selectionState.selectionRange?.start || currentState.focusedCell;
-
-          selectRange(selectionStart, {
-            rowIndex: newRowIndex,
-            columnId: newColumnId,
-          });
-
-          const container = dataGridRef.current;
-          const targetRow = rowMapRef.current.get(newRowIndex);
-          const cellKey = getCellKey(newRowIndex, newColumnId);
-          const targetCell = cellMapRef.current.get(cellKey);
-
-          if (
-            newRowIndex !== selectionEdge.rowIndex &&
-            (direction === "up" || direction === "down")
-          ) {
-            if (container && targetRow) {
-              const containerRect = container.getBoundingClientRect();
-              const headerHeight = headerRef.current?.getBoundingClientRect().height ?? 0;
-              const footerHeight = footerRef.current?.getBoundingClientRect().height ?? 0;
-
-              const viewportTop = containerRect.top + headerHeight + VIEWPORT_OFFSET;
-              const viewportBottom = containerRect.bottom - footerHeight - VIEWPORT_OFFSET;
-
-              const rowRect = targetRow.getBoundingClientRect();
-              const isFullyVisible = rowRect.top >= viewportTop && rowRect.bottom <= viewportBottom;
-
-              if (!isFullyVisible) {
-                const scrollNeeded =
-                  direction === "down"
-                    ? rowRect.bottom - viewportBottom
-                    : viewportTop - rowRect.top;
-
-                if (direction === "down") {
-                  container.scrollTop += scrollNeeded;
-                } else {
-                  container.scrollTop -= scrollNeeded;
-                }
-
-                restoreFocus(container);
-              }
-            } else {
-              const rowVirtualizer = rowVirtualizerRef.current;
-              if (rowVirtualizer) {
-                const align = direction === "up" ? "start" : "end";
-                rowVirtualizer.scrollToIndex(newRowIndex, { align });
-
-                restoreFocus(container);
-              }
-            }
-          }
-
-          if (
-            newColumnId !== selectionEdge.columnId &&
-            (direction === "left" ||
-              direction === "right" ||
-              direction === "home" ||
-              direction === "end")
-          ) {
-            if (container && targetCell) {
-              scrollCellIntoView({
-                container,
-                targetCell,
-                tableRef,
-                viewportOffset: VIEWPORT_OFFSET,
-                direction,
-                isRtl: dir === "rtl",
-              });
-            }
-          }
+        if (getHasSelections(currentState)) {
+          onSelectionClear();
         } else {
-          if (currentState.selectionState.selectedCells.size > 0) {
-            onSelectionClear();
-          }
-          navigateCell(direction);
+          blurCell();
         }
+        return;
       }
+
+      if (isCtrlPressed && shiftKey && isArrowKey(key)) {
+        extendSelectionToEdge(key);
+        event.preventDefault();
+        return;
+      }
+
+      const direction = getKeyboardDirection(key, {
+        altKey,
+        isCtrlPressed,
+        isRtl: dir === "rtl",
+        shiftKey,
+      });
+      if (!direction) {
+        return;
+      }
+
+      event.preventDefault();
+
+      if (shiftKey && key !== "Tab") {
+        extendSelection(direction);
+        return;
+      }
+
+      if (currentState.selectionState.selectedCells.size > 0) {
+        onSelectionClear();
+      }
+      navigateCell(direction);
     },
     [
       dir,
       store,
-      propsRef,
       blurCell,
       navigateCell,
-      selectAll,
-      onCellsCopy,
-      onCellsCut,
-      onCellsPaste,
-      onDataUpdate,
       onSelectionClear,
-      navigableColumnIds,
-      selectRange,
-      onSearchOpenChange,
-      onNavigateToNextMatch,
-      onNavigateToPrevMatch,
-      onRowsDelete,
-      restoreFocus,
-      onScrollToRow,
+      onRowsDeleteKeyDown,
+      onSearchKeyDown,
+      onEditShortcutKeyDown,
+      extendSelectionToEdge,
+      extendSelection,
     ],
   );
 
   const searchState = React.useMemo<SearchState | undefined>(() => {
-    if (!propsRef.current.enableSearch) return undefined;
+    if (!propsRef.current.enableSearch) {
+      return;
+    }
 
     return {
-      searchMatches,
       matchIndex,
-      searchOpen,
-      onSearchOpenChange,
-      searchQuery,
-      onSearchQueryChange,
-      onSearch,
       onNavigateToNextMatch,
       onNavigateToPrevMatch,
+      onSearch,
+      onSearchOpenChange,
+      onSearchQueryChange,
+      searchMatches,
+      searchOpen,
+      searchQuery,
     };
   }, [
     propsRef,
@@ -2814,7 +2796,9 @@ function useDataGrid<TData extends RowData>({
 
   React.useEffect(() => {
     const dataGridElement = dataGridRef.current;
-    if (!dataGridElement) return;
+    if (!dataGridElement) {
+      return;
+    }
 
     dataGridElement.addEventListener("keydown", onDataGridKeyDown);
     return () => {
@@ -2823,12 +2807,16 @@ function useDataGrid<TData extends RowData>({
   }, [onDataGridKeyDown]);
 
   React.useEffect(() => {
-    function onGlobalKeyDown(event: KeyboardEvent) {
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
       const dataGridElement = dataGridRef.current;
-      if (!dataGridElement) return;
+      if (!dataGridElement) {
+        return;
+      }
 
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
+      const { target } = event;
+      if (!(target instanceof HTMLElement)) {
+        return;
+      }
 
       const { key, ctrlKey, metaKey, shiftKey } = event;
       const isCommandPressed = ctrlKey || metaKey;
@@ -2860,21 +2848,16 @@ function useDataGrid<TData extends RowData>({
       }
 
       const isInDataGrid = dataGridElement.contains(target);
-      if (!isInDataGrid) return;
-
-      if (key === "Escape") {
-        const currentState = store.getState();
-        const hasSelections =
-          currentState.selectionState.selectedCells.size > 0 ||
-          Object.keys(currentState.rowSelection).length > 0;
-
-        if (hasSelections) {
-          event.preventDefault();
-          event.stopPropagation();
-          onSelectionClear();
-        }
+      if (!isInDataGrid) {
+        return;
       }
-    }
+
+      if (key === "Escape" && getHasSelections(store.getState())) {
+        event.preventDefault();
+        event.stopPropagation();
+        onSelectionClear();
+      }
+    };
 
     window.addEventListener("keydown", onGlobalKeyDown, true);
     return () => {
@@ -2884,45 +2867,55 @@ function useDataGrid<TData extends RowData>({
 
   React.useEffect(() => {
     const currentState = store.getState();
-    const autoFocus = propsRef.current.autoFocus;
+    const { autoFocus } = propsRef.current;
 
-    if (autoFocus && data.length > 0 && columns.length > 0 && !currentState.focusedCell) {
-      if (navigableColumnIds.length > 0) {
-        const rafId = requestAnimationFrame(() => {
-          if (autoFocus !== true) {
-            const { rowIndex, columnId } = autoFocus;
-            if (columnId) {
-              focusCell(rowIndex ?? 0, columnId);
-            }
-            return;
-          }
+    const [firstColumnId] = navigableColumnIds;
 
-          const firstColumnId = navigableColumnIds[0];
-          if (firstColumnId) {
-            focusCell(0, firstColumnId);
-          }
-        });
-        return () => cancelAnimationFrame(rafId);
-      }
+    if (!autoFocus || data.length === 0 || columns.length === 0 || currentState.focusedCell) {
+      return;
     }
+    if (!firstColumnId) {
+      return;
+    }
+
+    const rafId = requestAnimationFrame(() => {
+      if (autoFocus === true) {
+        focusCell(0, firstColumnId);
+        return;
+      }
+
+      const { rowIndex, columnId } = autoFocus;
+      if (columnId) {
+        focusCell(rowIndex ?? 0, columnId);
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [store, propsRef, data, columns, navigableColumnIds, focusCell]);
 
   // Restore focus to container when virtualized cells are unmounted
   React.useEffect(() => {
     const container = dataGridRef.current;
-    if (!container) return;
+    if (!container) {
+      return;
+    }
 
-    function onFocusOut(event: FocusEvent) {
-      if (focusGuardRef.current) return;
+    const onFocusOut = (event: FocusEvent) => {
+      if (focusGuardRef.current) {
+        return;
+      }
 
       const currentContainer = dataGridRef.current;
-      if (!currentContainer) return;
+      if (!currentContainer) {
+        return;
+      }
 
       const currentState = store.getState();
 
-      if (!currentState.focusedCell || currentState.editingCell) return;
+      if (!currentState.focusedCell || currentState.editingCell) {
+        return;
+      }
 
-      const relatedTarget = event.relatedTarget;
+      const { relatedTarget } = event;
 
       const isFocusMovingOutsideGrid =
         !(relatedTarget instanceof Node) || !currentContainer.contains(relatedTarget);
@@ -2935,7 +2928,9 @@ function useDataGrid<TData extends RowData>({
         const cellElement = cellMapRef.current.get(cellKey);
 
         requestAnimationFrame(() => {
-          if (focusGuardRef.current) return;
+          if (focusGuardRef.current) {
+            return;
+          }
 
           if (cellElement && document.body.contains(cellElement)) {
             cellElement.focus();
@@ -2944,7 +2939,7 @@ function useDataGrid<TData extends RowData>({
           }
         });
       }
-    }
+    };
 
     container.addEventListener("focusout", onFocusOut);
 
@@ -2954,7 +2949,7 @@ function useDataGrid<TData extends RowData>({
   }, [store]);
 
   React.useEffect(() => {
-    function onOutsideClick(event: MouseEvent) {
+    const onOutsideClick = (event: MouseEvent) => {
       if (event.button === 2) {
         return;
       }
@@ -2970,16 +2965,12 @@ function useDataGrid<TData extends RowData>({
 
         if (!isInsidePopover) {
           blurCell();
-          const currentState = store.getState();
-          if (
-            currentState.selectionState.selectedCells.size > 0 ||
-            Object.keys(currentState.rowSelection).length > 0
-          ) {
+          if (getHasSelections(store.getState())) {
             onSelectionClear();
           }
         }
       }
-    }
+    };
 
     document.addEventListener("mousedown", onOutsideClick);
     return () => {
@@ -2988,19 +2979,19 @@ function useDataGrid<TData extends RowData>({
   }, [store, blurCell, onSelectionClear]);
 
   React.useEffect(() => {
-    function onSelectStart(event: Event) {
+    const onSelectStart = (event: Event) => {
       event.preventDefault();
-    }
+    };
 
-    function onContextMenu(event: Event) {
+    const onContextMenu = (event: Event) => {
       event.preventDefault();
-    }
+    };
 
-    function onCleanup() {
+    const onCleanup = () => {
       document.removeEventListener("selectstart", onSelectStart);
       document.removeEventListener("contextmenu", onContextMenu);
       document.body.style.userSelect = "";
-    }
+    };
 
     const onUnsubscribe = store.subscribe(() => {
       const currentState = store.getState();
@@ -3038,35 +3029,35 @@ function useDataGrid<TData extends RowData>({
   // Calculate virtual values outside of child render to avoid flushSync issues
   const virtualTotalSize = rowVirtualizer.getTotalSize();
   const virtualItems = rowVirtualizer.getVirtualItems();
-  const measureElement = rowVirtualizer.measureElement;
+  const { measureElement } = rowVirtualizer;
 
   return React.useMemo(
     () => ({
+      activeSearchMatch,
+      adjustLayout,
+      cellSelectionMap,
+      columnSizeVars,
+      columns,
+      contextMenu,
       dataGridRef,
-      headerRef,
-      rowMapRef,
-      footerRef,
       dir,
+      editingCell,
+      focusedCell,
+      footerRef,
+      generatingCells,
+      hasSelection,
+      headerRef,
+      measureElement,
+      onRowAdd: propsRef.current.onRowAdd ? onRowAdd : undefined,
+      pasteDialog,
+      rowHeight,
+      rowMapRef,
+      searchMatchesByRow,
+      searchState,
       table,
       tableMeta,
-      virtualTotalSize,
       virtualItems,
-      measureElement,
-      columns,
-      columnSizeVars,
-      searchState,
-      searchMatchesByRow,
-      activeSearchMatch,
-      cellSelectionMap,
-      hasSelection,
-      focusedCell,
-      editingCell,
-      rowHeight,
-      contextMenu,
-      pasteDialog,
-      adjustLayout,
-      generatingCells: generatingCells,
-      onRowAdd: propsRef.current.onRowAdd ? onRowAdd : undefined,
+      virtualTotalSize,
     }),
     [
       propsRef,
@@ -3093,7 +3084,7 @@ function useDataGrid<TData extends RowData>({
       generatingCells,
     ],
   );
-}
+};
 
 export {
   useDataGrid,

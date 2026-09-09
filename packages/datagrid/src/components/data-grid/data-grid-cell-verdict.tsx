@@ -8,35 +8,36 @@ import type { DataGridCellProps, VerdictCellValue } from "../../lib/data-grid-ty
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { cn } from "cn";
 
-export type { VerdictCellValue };
+export { type VerdictCellValue } from "../../lib/data-grid-types";
 
 const VERDICT_STYLES = {
   match: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+  needs_review: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
   no_match: "bg-red-500/15 text-red-700 dark:text-red-400",
   partial: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-  needs_review: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
   unknown: "bg-muted text-muted-foreground",
 } satisfies Record<VerdictCellValue["verdict"], string>;
 
 const VERDICT_LABELS = {
   match: "Match",
+  needs_review: "Review",
   no_match: "No match",
   partial: "Partial",
-  needs_review: "Review",
   unknown: "—",
 } satisfies Record<VerdictCellValue["verdict"], string>;
 
 const verdictCellValue: z.ZodType<VerdictCellValue> = z.object({
-  verdict: z.enum(["unknown", "match", "partial", "no_match", "needs_review"]),
-  evidence: z.string().nullable().catch(null),
   description: z.string().nullable().optional(),
+  // oxlint-disable-next-line promise/prefer-await-to-then -- zod's `.catch` is a parse fallback, not a promise
+  evidence: z.string().nullable().catch(null),
+  verdict: z.enum(["unknown", "match", "partial", "no_match", "needs_review"]),
 });
 
 /**
  * Read-only verdict chip for webset criteria columns. Click opens the
  * criterion's evidence quote in a popover.
  */
-export function VerdictCell<TData extends RowData>({ cell }: DataGridCellProps<TData>) {
+export const VerdictCell = <TData extends RowData>({ cell }: DataGridCellProps<TData>) => {
   const parsed = verdictCellValue.safeParse(cell.getValue());
 
   if (!parsed.success) {
@@ -80,4 +81,4 @@ export function VerdictCell<TData extends RowData>({ cell }: DataGridCellProps<T
       </PopoverContent>
     </Popover>
   );
-}
+};

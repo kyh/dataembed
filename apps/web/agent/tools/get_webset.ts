@@ -10,16 +10,13 @@ import { isRunAlive } from "@repo/api/search/search-state";
 export default defineTool({
   description:
     "Load the webset you were asked to build: the user's request, caps, the plan so far, and progress. Call this first — it binds the webset to your session.",
-  inputSchema: z.object({
-    websetId: z.uuid().describe("The webset id from your task message"),
-  }),
   async execute({ websetId }, ctx) {
     const row = await db.query.searchSessions.findFirst({
       where: eq(searchSessions.id, websetId),
       with: {
-        queries: { orderBy: (queries, { asc }) => [asc(queries.orderIndex)] },
         criteria: { orderBy: (criteria, { asc }) => [asc(criteria.orderIndex)] },
         enrichments: { orderBy: (enrichments, { asc }) => [asc(enrichments.orderIndex)] },
+        queries: { orderBy: (queries, { asc }) => [asc(queries.orderIndex)] },
         results: { columns: { id: true, status: true } },
       },
     });
@@ -55,34 +52,37 @@ export default defineTool({
     const caps = getCaps(row.userId !== null);
 
     return {
-      websetId: row.id,
-      request: row.originalQuery,
-      category: row.category,
-      notes: row.notes,
       caps,
+      category: row.category,
       hasPlan: row.queries.length > 0,
+      notes: row.notes,
       plan: {
+        criteria: row.criteria.map((criterion) => ({
+          description: criterion.description,
+          id: criterion.id,
+          label: criterion.label,
+        })),
+        enrichments: row.enrichments.map((enrichment) => ({
+          description: enrichment.description,
+          format: enrichment.format,
+          id: enrichment.id,
+          label: enrichment.label,
+        })),
         queries: row.queries.map((query) => ({
           id: query.id,
           query: query.query,
           status: query.status,
-        })),
-        criteria: row.criteria.map((criterion) => ({
-          id: criterion.id,
-          label: criterion.label,
-          description: criterion.description,
-        })),
-        enrichments: row.enrichments.map((enrichment) => ({
-          id: enrichment.id,
-          label: enrichment.label,
-          description: enrichment.description,
-          format: enrichment.format,
         })),
       },
       progress: {
         results: row.results.length,
         verified: row.results.filter((result) => result.status === "completed").length,
       },
+      request: row.originalQuery,
+      websetId: row.id,
     };
   },
+  inputSchema: z.object({
+    websetId: z.uuid().describe("The webset id from your task message"),
+  }),
 });

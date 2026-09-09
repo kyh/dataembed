@@ -20,7 +20,9 @@ export const ClaimAnonSessions = () => {
   const claimed = useRef(false);
 
   useEffect(() => {
-    if (!session?.user || claimed.current) return;
+    if (!session?.user || claimed.current) {
+      return;
+    }
     claimed.current = true;
     void (async () => {
       try {

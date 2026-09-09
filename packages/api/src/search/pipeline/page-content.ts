@@ -6,18 +6,18 @@ const USER_AGENT =
 
 const stripHtml = (html: string): string =>
   html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\s+/g, " ")
+    .replaceAll(/<script[\s\S]*?<\/script>/giu, " ")
+    .replaceAll(/<style[\s\S]*?<\/style>/giu, " ")
+    .replaceAll(/<noscript[\s\S]*?<\/noscript>/giu, " ")
+    .replaceAll(/<!--[\s\S]*?-->/gu, " ")
+    .replaceAll(/<[^>]+>/gu, " ")
+    .replaceAll("&nbsp;", " ")
+    .replaceAll("&amp;", "&")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll(/\s+/gu, " ")
     .trim();
 
 /**
@@ -29,14 +29,16 @@ export const fetchPageContent = async (url: string): Promise<string | null> => {
   try {
     const response = await fetch(url, {
       headers: {
-        "user-agent": USER_AGENT,
         accept: "text/html,application/xhtml+xml",
+        "user-agent": USER_AGENT,
       },
       redirect: "follow",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
 
-    if (!response.ok) return null;
+    if (!response.ok) {
+      return null;
+    }
 
     const contentType = response.headers.get("content-type") ?? "";
     if (!contentType.includes("text/html") && !contentType.includes("application/xhtml")) {
@@ -45,7 +47,9 @@ export const fetchPageContent = async (url: string): Promise<string | null> => {
 
     const html = await response.text();
     const text = stripHtml(html);
-    if (!text) return null;
+    if (!text) {
+      return null;
+    }
 
     return text.slice(0, MAX_CONTENT_CHARS);
   } catch {

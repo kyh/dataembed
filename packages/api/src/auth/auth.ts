@@ -11,13 +11,17 @@ import { env } from "../env";
 import { sendEmail } from "./send-email";
 import { FALLBACK_ORGANIZATION_SLUG, isSlugCollision, slugify } from "./utils";
 
-const baseUrl =
-  env.BETTER_AUTH_URL ??
-  (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : `http://localhost:${process.env.PORT ?? "3000"}`);
+const deploymentUrl = () => {
+  if (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return `http://localhost:${process.env.PORT ?? "3000"}`;
+};
+
+const baseUrl = env.BETTER_AUTH_URL ?? deploymentUrl();
 
 // Only proxy OAuth callbacks on Vercel deployments that know their
 // production URL — never fall back to a foreign domain.
@@ -46,31 +50,26 @@ const socialProviders =
 // own origin (see `apps/web/src/app/api/orpc/[[...rest]]/route.ts`).
 export const trustedOrigins = [baseUrl];
 
-export const auth = betterAuth({
-  database: drizzleAdapter(db, {
-    provider: "pg",
-  }),
-  baseURL: baseUrl,
-  plugins: [
-    ...(oAuthProxyProductionUrl
-      ? [oAuthProxy({ currentURL: baseUrl, productionURL: oAuthProxyProductionUrl })]
-      : []),
-    organization(),
-    admin(),
-    nextCookies(),
-  ],
-  socialProviders,
-  emailAndPassword: {
-    enabled: true,
-    sendResetPassword: async ({ user, url }) => {
-      await sendEmail({
-        to: user.email,
-        subject: "Reset your Dataembed password",
-        text: `Click the link below to reset your Dataembed password:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
-      });
+/**
+ * Sets the active organization for a user session
+ * Finds the first organization the user is a member of and sets it as active
+ * @param session - The session object containing the user ID
+ * @returns Promise<object> - Session data with activeOrganizationId set
+ */
+const setActiveOrganization = async (session: { userId: string }) => {
+  const firstOrg = await db.query.member.findFirst({
+    where: (member) => eq(member.userId, session.userId),
+  });
+
+  return {
+    data: {
+      ...session,
+      activeOrganizationId: firstOrg?.organizationId,
     },
-  },
-  trustedOrigins,
+  };
+};
+
+export const auth = betterAuth({
   advanced: {
     defaultCookieAttributes: {
       // Stated rather than left to better-auth's default because it is half of
@@ -83,32 +82,55 @@ export const auth = betterAuth({
       sameSite: "lax",
     },
   },
+  baseURL: baseUrl,
+  database: drizzleAdapter(db, {
+    provider: "pg",
+  }),
+  databaseHooks: {
+    session: {
+      create: {
+        before: async (session) => await setActiveOrganization(session),
+      },
+    },
+    user: {
+      create: {
+        after: async (user) => {
+          // oxlint-disable-next-line no-use-before-define -- creating the org goes through auth.api, so the helper can only follow this config
+          await createDefaultOrganization(user);
+        },
+      },
+    },
+  },
+  emailAndPassword: {
+    enabled: true,
+    sendResetPassword: async ({ user, url }) => {
+      await sendEmail({
+        subject: "Reset your Dataembed password",
+        text: `Click the link below to reset your Dataembed password:\n\n${url}\n\nIf you didn't request this, you can safely ignore this email.`,
+        to: user.email,
+      });
+    },
+  },
+  plugins: [
+    ...(oAuthProxyProductionUrl
+      ? [oAuthProxy({ currentURL: baseUrl, productionURL: oAuthProxyProductionUrl })]
+      : []),
+    organization(),
+    admin(),
+    nextCookies(),
+  ],
   // Persist rate-limit counters in Postgres. The default in-memory store keeps
   // per-instance counters, so on serverless (Vercel) the effective limit
   // multiplies across cold-started instances and resets on every deploy. 10
   // requests/60s per IP throttles credential-stuffing against the auth routes.
   rateLimit: {
     enabled: true,
+    max: 10,
     storage: "database",
     window: 60,
-    max: 10,
   },
-  databaseHooks: {
-    user: {
-      create: {
-        after: async (user) => {
-          await createDefaultOrganization(user);
-        },
-      },
-    },
-    session: {
-      create: {
-        before: async (session) => {
-          return await setActiveOrganization(session);
-        },
-      },
-    },
-  },
+  socialProviders,
+  trustedOrigins,
 });
 
 export type Auth = typeof auth;
@@ -122,7 +144,7 @@ export type Session = Auth["$Infer"]["Session"];
 const generateAvailableSlug = async (baseSlug: string, attempt = 0): Promise<string> => {
   const slug = attempt === 0 ? baseSlug : `${baseSlug}-${attempt}`;
   const org = await db.query.organization.findFirst({
-    where: (organization, { eq }) => eq(organization.slug, slug),
+    where: (candidate) => eq(candidate.slug, slug),
   });
   return org ? generateAvailableSlug(baseSlug, attempt + 1) : slug;
 };
@@ -141,24 +163,24 @@ const createPersonalOrganization = async (user: User) => {
   // prompt, so fall back to a generic base and let them rename it later.
   const baseSlug = slugify(user.name) || FALLBACK_ORGANIZATION_SLUG;
 
-  for (let attempt = 1; ; attempt++) {
+  for (let attempt = 1; ; attempt += 1) {
     const slug = await generateAvailableSlug(baseSlug);
     try {
       return await auth.api.createOrganization({
         body: {
-          userId: user.id,
-          name: "Personal Organization",
-          slug,
           metadata: {
             personal: true,
           },
+          name: "Personal Organization",
+          slug,
+          userId: user.id,
         },
       });
-    } catch (err) {
-      if (attempt < MAX_SLUG_ATTEMPTS && isSlugCollision(err)) {
+    } catch (error) {
+      if (attempt < MAX_SLUG_ATTEMPTS && isSlugCollision(error)) {
         continue;
       }
-      throw err;
+      throw error;
     }
   }
 };
@@ -166,28 +188,9 @@ const createPersonalOrganization = async (user: User) => {
 const createDefaultOrganization = async (user: User) => {
   try {
     await createPersonalOrganization(user);
-  } catch (err) {
+  } catch (error) {
     // Keep data consistent: a user with no organization can't use the app.
     await db.delete(userSchema).where(eq(userSchema.id, user.id));
-    throw err;
+    throw error;
   }
-};
-
-/**
- * Sets the active organization for a user session
- * Finds the first organization the user is a member of and sets it as active
- * @param session - The session object containing the user ID
- * @returns Promise<object> - Session data with activeOrganizationId set
- */
-const setActiveOrganization = async (session: { userId: string }) => {
-  const firstOrg = await db.query.member.findFirst({
-    where: (member, { eq }) => eq(member.userId, session.userId),
-  });
-
-  return {
-    data: {
-      ...session,
-      activeOrganizationId: firstOrg?.organizationId,
-    },
-  };
 };

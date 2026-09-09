@@ -9,9 +9,9 @@ export const metadata: Metadata = {
   title: "Register",
 };
 
-type PageProps = {
+interface PageProps {
   searchParams: Promise<{ next?: SearchParamValue }>;
-};
+}
 
 const Page = async ({ searchParams }: PageProps) => {
   const { next } = await searchParams;

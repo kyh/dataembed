@@ -12,7 +12,7 @@ const pgUniqueViolation = z.object({ code: z.literal("23505") });
  */
 export const isSlugCollision = (cause: unknown): boolean => {
   if (cause instanceof APIError) {
-    return /slug|already (exists|taken)/i.test(cause.message);
+    return /slug|already (?:exists|taken)/iu.test(cause.message);
   }
   return pgUniqueViolation.safeParse(cause).success;
 };
@@ -29,13 +29,13 @@ export const isSlugCollision = (cause: unknown): boolean => {
 export const slugify = (str: string) =>
   str
     .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replaceAll(/[\u0300-\u036F]/gu, "")
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9 -]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replaceAll(/[^a-z0-9 -]/gu, "")
+    .replaceAll(/\s+/gu, "-")
+    .replaceAll(/-+/gu, "-")
+    .replaceAll(/^-|-$/gu, "");
 
 /** Base slug for organizations whose name slugifies to "" — see `slugify`. */
 export const FALLBACK_ORGANIZATION_SLUG = "workspace";

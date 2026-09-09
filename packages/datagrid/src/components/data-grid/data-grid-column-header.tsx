@@ -2,6 +2,7 @@
 
 import type { DataGridFeatures, DataGridTable } from "../../lib/data-grid-features";
 import type {
+  Column,
   ColumnSort,
   Header,
   RowData,
@@ -38,10 +39,11 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@repo/ui/components/tooltip";
-import { getColumnVariant } from "../../lib/data-grid";
-import type { CellSelectOption } from "../../lib/data-grid-types";
+import { getColumnVariant, isColumnDefRenderer } from "../../lib/data-grid";
+import type { CellOpts, CellSelectOption } from "../../lib/data-grid-types";
 import { cn } from "cn";
-import { ColumnForm, type ColumnFormValues } from "./column-form";
+import { ColumnForm } from "./column-form";
+import type { ColumnFormValues } from "./column-form";
 
 interface DataGridColumnHeaderProps<
   TData extends RowData,
@@ -55,28 +57,135 @@ interface DataGridColumnHeaderProps<
   onPointerDown?: (event: React.PointerEvent<HTMLElement>) => void;
 }
 
-export function DataGridColumnHeader<TData extends RowData, TValue>({
+const getHeaderLabel = <TData extends RowData, TValue>(
+  column: Column<DataGridFeatures, TData, TValue>,
+): string => {
+  const label = column.columnDef.meta?.label;
+  if (label) {
+    return label;
+  }
+  const headerDef = column.columnDef.header;
+  return headerDef === undefined || isColumnDefRenderer(headerDef) ? column.id : headerDef;
+};
+
+const getSelectOptions = (cellVariant: CellOpts | undefined): CellSelectOption[] =>
+  cellVariant?.variant === "select" || cellVariant?.variant === "multi-select"
+    ? cellVariant.options
+    : [];
+
+const PinSubMenuItems = ({
+  isPinnedLeft,
+  isPinnedRight,
+  onLeftPin,
+  onRightPin,
+  onUnpin,
+}: {
+  isPinnedLeft: boolean;
+  isPinnedRight: boolean;
+  onLeftPin: () => void;
+  onRightPin: () => void;
+  onUnpin: () => void;
+}) => (
+  <>
+    {isPinnedLeft ? (
+      <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onUnpin}>
+        <PinOffIcon />
+        Unpin from left
+      </DropdownMenuItem>
+    ) : (
+      <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onLeftPin}>
+        <PinIcon />
+        Pin to left
+      </DropdownMenuItem>
+    )}
+    {isPinnedRight ? (
+      <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onUnpin}>
+        <PinOffIcon />
+        Unpin from right
+      </DropdownMenuItem>
+    ) : (
+      <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onRightPin}>
+        <PinIcon />
+        Pin to right
+      </DropdownMenuItem>
+    )}
+  </>
+);
+
+interface DataGridColumnResizerProps<TData extends RowData, TValue> {
+  header: Header<DataGridFeatures, TData, TValue>;
+  table: DataGridTable<TData>;
+  label: string;
+}
+
+/* oxlint-disable jsx-a11y/prefer-tag-over-role -- an hr can't carry the drag handlers and aria-value* of a resize handle */
+const DataGridColumnResizerImpl = <TData extends RowData, TValue>({
+  header,
+  table,
+  label,
+}: DataGridColumnResizerProps<TData, TValue>) => {
+  const defaultColumnDef = table.getDefaultColumnDef();
+
+  const onDoubleClick = React.useCallback(() => {
+    header.column.resetSize();
+  }, [header.column]);
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Resize ${label} column`}
+      aria-valuenow={header.column.getSize()}
+      aria-valuemin={defaultColumnDef.minSize}
+      aria-valuemax={defaultColumnDef.maxSize}
+      tabIndex={0}
+      className={cn(
+        "absolute -end-px top-0 z-50 h-full w-0.5 cursor-ew-resize touch-none select-none bg-border transition-opacity after:absolute after:inset-y-0 after:start-1/2 after:h-full after:w-[18px] after:-translate-x-1/2 after:content-[''] hover:bg-primary focus:bg-primary focus:outline-none",
+        header.column.getIsResizing() ? "bg-primary" : "opacity-0 hover:opacity-100",
+      )}
+      onDoubleClick={onDoubleClick}
+      onMouseDown={header.getResizeHandler()}
+      onTouchStart={header.getResizeHandler()}
+    />
+  );
+};
+/* oxlint-enable jsx-a11y/prefer-tag-over-role */
+
+// SAFETY: React.memo erases the generic signature; the memoized component
+// renders DataGridColumnResizerImpl unchanged, so its call signature is
+// DataGridColumnResizerImpl's.
+const DataGridColumnResizer = React.memo(DataGridColumnResizerImpl, (prev, next) => {
+  const prevColumn = prev.header.column;
+  const nextColumn = next.header.column;
+
+  if (
+    prevColumn.getIsResizing() !== nextColumn.getIsResizing() ||
+    prevColumn.getSize() !== nextColumn.getSize()
+  ) {
+    return false;
+  }
+
+  if (prev.label !== next.label) {
+    return false;
+  }
+
+  return true;
+}) as typeof DataGridColumnResizerImpl;
+
+export const DataGridColumnHeader = <TData extends RowData, TValue>({
   header,
   table,
   className,
   onPointerDown,
   onColumnInsert,
   ...props
-}: DataGridColumnHeaderProps<TData, TValue>) {
-  const column = header.column;
-  const headerDef = column.columnDef.header;
-  const label = column.columnDef.meta?.label
-    ? column.columnDef.meta.label
-    : headerDef === undefined || headerDef instanceof Function
-      ? column.id
-      : headerDef;
+}: DataGridColumnHeaderProps<TData, TValue>) => {
+  const { column } = header;
+  const label = getHeaderLabel(column);
 
   const cellVariant = column.columnDef.meta?.cell;
 
-  const currentOptions: CellSelectOption[] =
-    cellVariant?.variant === "select" || cellVariant?.variant === "multi-select"
-      ? cellVariant.options
-      : [];
+  const currentOptions = getSelectOptions(cellVariant);
 
   const isAnyColumnResizing = table.state.columnResizing.isResizingColumn;
   const currentType = cellVariant?.variant ?? "short-text";
@@ -94,17 +203,16 @@ export function DataGridColumnHeader<TData extends RowData, TValue>({
       table.setSorting((prev: SortingState) => {
         const existingSortIndex = prev.findIndex((sort) => sort.id === column.id);
         const newSort: ColumnSort = {
-          id: column.id,
           desc: direction === "desc",
+          id: column.id,
         };
 
-        if (existingSortIndex >= 0) {
+        if (existingSortIndex !== -1) {
           const updated = [...prev];
           updated[existingSortIndex] = newSort;
           return updated;
-        } else {
-          return [...prev, newSort];
         }
+        return [...prev, newSort];
       });
     },
     [column.id, table],
@@ -155,8 +263,12 @@ export function DataGridColumnHeader<TData extends RowData, TValue>({
             className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-2 hover:bg-accent/40 data-[state=open]:bg-accent/40"
             onPointerDown={(e) => {
               onPointerDown?.(e);
-              if (e.defaultPrevented) return;
-              if (e.button !== 0) return;
+              if (e.defaultPrevented) {
+                return;
+              }
+              if (e.button !== 0) {
+                return;
+              }
               table.options.meta?.onColumnClick?.(column.id);
             }}
           >
@@ -182,8 +294,8 @@ export function DataGridColumnHeader<TData extends RowData, TValue>({
                 mode="edit"
                 defaultValues={{
                   label,
-                  variant: currentType,
                   options: currentOptions,
+                  variant: currentType,
                 }}
                 onSubmit={handleSave}
                 submitLabel="Save"
@@ -246,44 +358,21 @@ export function DataGridColumnHeader<TData extends RowData, TValue>({
               </>
             )}
             {column.getCanPin() && (
-              <>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger className="[&_svg]:text-muted-foreground">
-                    <PinIcon />
-                    Pin column
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    {isPinnedLeft ? (
-                      <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onUnpin}>
-                        <PinOffIcon />
-                        Unpin from left
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem
-                        className="[&_svg]:text-muted-foreground"
-                        onClick={onLeftPin}
-                      >
-                        <PinIcon />
-                        Pin to left
-                      </DropdownMenuItem>
-                    )}
-                    {isPinnedRight ? (
-                      <DropdownMenuItem className="[&_svg]:text-muted-foreground" onClick={onUnpin}>
-                        <PinOffIcon />
-                        Unpin from right
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem
-                        className="[&_svg]:text-muted-foreground"
-                        onClick={onRightPin}
-                      >
-                        <PinIcon />
-                        Pin to right
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              </>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="[&_svg]:text-muted-foreground">
+                  <PinIcon />
+                  Pin column
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <PinSubMenuItems
+                    isPinnedLeft={isPinnedLeft}
+                    isPinnedRight={isPinnedRight}
+                    onLeftPin={onLeftPin}
+                    onRightPin={onRightPin}
+                    onUnpin={onUnpin}
+                  />
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             )}
             {column.getCanHide() && (
               <>
@@ -314,60 +403,4 @@ export function DataGridColumnHeader<TData extends RowData, TValue>({
       )}
     </>
   );
-}
-
-// SAFETY: React.memo erases the generic signature; the memoized component
-// renders DataGridColumnResizerImpl unchanged, so its call signature is
-// DataGridColumnResizerImpl's.
-const DataGridColumnResizer = React.memo(DataGridColumnResizerImpl, (prev, next) => {
-  const prevColumn = prev.header.column;
-  const nextColumn = next.header.column;
-
-  if (
-    prevColumn.getIsResizing() !== nextColumn.getIsResizing() ||
-    prevColumn.getSize() !== nextColumn.getSize()
-  ) {
-    return false;
-  }
-
-  if (prev.label !== next.label) return false;
-
-  return true;
-}) as typeof DataGridColumnResizerImpl;
-
-interface DataGridColumnResizerProps<TData extends RowData, TValue> {
-  header: Header<DataGridFeatures, TData, TValue>;
-  table: DataGridTable<TData>;
-  label: string;
-}
-
-function DataGridColumnResizerImpl<TData extends RowData, TValue>({
-  header,
-  table,
-  label,
-}: DataGridColumnResizerProps<TData, TValue>) {
-  const defaultColumnDef = table.getDefaultColumnDef();
-
-  const onDoubleClick = React.useCallback(() => {
-    header.column.resetSize();
-  }, [header.column]);
-
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={`Resize ${label} column`}
-      aria-valuenow={header.column.getSize()}
-      aria-valuemin={defaultColumnDef.minSize}
-      aria-valuemax={defaultColumnDef.maxSize}
-      tabIndex={0}
-      className={cn(
-        "absolute -end-px top-0 z-50 h-full w-0.5 cursor-ew-resize touch-none select-none bg-border transition-opacity after:absolute after:inset-y-0 after:start-1/2 after:h-full after:w-[18px] after:-translate-x-1/2 after:content-[''] hover:bg-primary focus:bg-primary focus:outline-none",
-        header.column.getIsResizing() ? "bg-primary" : "opacity-0 hover:opacity-100",
-      )}
-      onDoubleClick={onDoubleClick}
-      onMouseDown={header.getResizeHandler()}
-      onTouchStart={header.getResizeHandler()}
-    />
-  );
-}
+};
