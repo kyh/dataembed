@@ -8,6 +8,7 @@ import { AddColumnDialog } from "./add-column-dialog";
 import { useWebset } from "./use-webset";
 import { WebsetTable } from "./webset-table";
 import { SESSION_STATUS_LABELS } from "./webset-types";
+import type { WebsetSession } from "./webset-types";
 
 /** Friendly labels for the agent's tools shown in the live activity line. */
 const TOOL_LABELS = new Map<string, string>([
@@ -17,8 +18,88 @@ const TOOL_LABELS = new Map<string, string>([
   ["verify_results", "Verifying results & extracting data"],
 ]);
 
-type ResultsViewProps = {
+interface ResultsViewProps {
   sessionId: string;
+}
+
+const queryMark = (status: WebsetSession["queries"][number]["status"]) => {
+  if (status === "completed") {
+    return "✓ ";
+  }
+  if (status === "failed") {
+    return "✗ ";
+  }
+  return "… ";
+};
+
+const PlanSection = ({ session, inFlight }: { session: WebsetSession; inFlight: boolean }) => {
+  if (session.queries.length > 0) {
+    return (
+      <div className="text-muted-foreground flex flex-wrap gap-2 text-xs">
+        {session.queries.map((query) => (
+          <span key={query.id} className="bg-muted rounded-full px-2 py-0.5">
+            {queryMark(query.status)}
+            {query.query}
+          </span>
+        ))}
+      </div>
+    );
+  }
+  if (inFlight) {
+    return <p className="text-muted-foreground text-sm">Designing the research plan…</p>;
+  }
+  return null;
+};
+
+interface ResultsSectionProps {
+  session: WebsetSession;
+  isStartingRun: boolean;
+  resume: () => void;
+}
+
+const ResultsSection = ({ session, isStartingRun, resume }: ResultsSectionProps) => {
+  const failed = session.status === "failed";
+
+  if (session.results.length > 0) {
+    return (
+      <>
+        <WebsetTable session={session} />
+        {failed ? (
+          <p className="text-destructive text-sm">
+            The run stopped before finishing. Results found so far are saved — resume to keep going.
+          </p>
+        ) : null}
+      </>
+    );
+  }
+  if (failed) {
+    return (
+      <div className="py-16 text-center">
+        <p className="text-sm font-medium">The run failed before finding any results.</p>
+        <p className="text-muted-foreground mt-1 text-sm">
+          This is usually a transient search or model error — retrying starts over.
+        </p>
+        <Button className="mt-4" size="sm" onClick={resume} disabled={isStartingRun}>
+          {isStartingRun ? "Retrying…" : "Retry"}
+        </Button>
+      </div>
+    );
+  }
+  if (session.status === "completed") {
+    return (
+      <p className="text-muted-foreground py-16 text-center text-sm">
+        The run finished without finding anything that matched. Try a broader query.
+      </p>
+    );
+  }
+  if (session.queries.length > 0) {
+    return (
+      <p className="text-muted-foreground py-16 text-center text-sm">
+        Searching the web — results will stream in here.
+      </p>
+    );
+  }
+  return null;
 };
 
 export const ResultsView = ({ sessionId }: ResultsViewProps) => {
@@ -58,14 +139,14 @@ export const ResultsView = ({ sessionId }: ResultsViewProps) => {
   }
 
   const verified = session.results.filter((result) => result.status === "completed").length;
-  const planReady = session.queries.length > 0;
   const inFlight = session.status === "pending" || session.status === "processing";
-  const failed = session.status === "failed";
 
   const handleColumnAdded = () => {
     // A live run picks new columns up on its next verify pass; restarting it
     // mid-flight would just hit the startRun CONFLICT guard.
-    if (isRunning) return;
+    if (isRunning) {
+      return;
+    }
     resume();
   };
 
@@ -101,14 +182,21 @@ export const ResultsView = ({ sessionId }: ResultsViewProps) => {
           <Button
             variant="outline"
             size="sm"
-            render={<a href={`/api/sessions/${sessionId}/export?format=csv`} />}
+            render={
+              <a href={`/api/sessions/${sessionId}/export?format=csv`} aria-label="Download CSV" />
+            }
           >
             CSV
           </Button>
           <Button
             variant="outline"
             size="sm"
-            render={<a href={`/api/sessions/${sessionId}/export?format=json`} />}
+            render={
+              <a
+                href={`/api/sessions/${sessionId}/export?format=json`}
+                aria-label="Download JSON"
+              />
+            }
           >
             JSON
           </Button>
@@ -129,48 +217,9 @@ export const ResultsView = ({ sessionId }: ResultsViewProps) => {
         </p>
       ) : null}
 
-      {planReady ? (
-        <div className="text-muted-foreground flex flex-wrap gap-2 text-xs">
-          {session.queries.map((query) => (
-            <span key={query.id} className="bg-muted rounded-full px-2 py-0.5">
-              {query.status === "completed" ? "✓ " : query.status === "failed" ? "✗ " : "… "}
-              {query.query}
-            </span>
-          ))}
-        </div>
-      ) : inFlight ? (
-        <p className="text-muted-foreground text-sm">Designing the research plan…</p>
-      ) : null}
+      <PlanSection session={session} inFlight={inFlight} />
 
-      {session.results.length > 0 ? (
-        <>
-          <WebsetTable session={session} />
-          {failed ? (
-            <p className="text-destructive text-sm">
-              The run stopped before finishing. Results found so far are saved — resume to keep
-              going.
-            </p>
-          ) : null}
-        </>
-      ) : failed ? (
-        <div className="py-16 text-center">
-          <p className="text-sm font-medium">The run failed before finding any results.</p>
-          <p className="text-muted-foreground mt-1 text-sm">
-            This is usually a transient search or model error — retrying starts over.
-          </p>
-          <Button className="mt-4" size="sm" onClick={resume} disabled={isStartingRun}>
-            {isStartingRun ? "Retrying…" : "Retry"}
-          </Button>
-        </div>
-      ) : session.status === "completed" ? (
-        <p className="text-muted-foreground py-16 text-center text-sm">
-          The run finished without finding anything that matched. Try a broader query.
-        </p>
-      ) : planReady ? (
-        <p className="text-muted-foreground py-16 text-center text-sm">
-          Searching the web — results will stream in here.
-        </p>
-      ) : null}
+      <ResultsSection session={session} isStartingRun={isStartingRun} resume={resume} />
     </div>
   );
 };

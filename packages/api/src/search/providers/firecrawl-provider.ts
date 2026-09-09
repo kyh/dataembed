@@ -4,9 +4,9 @@ import type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
 import { withTimeout } from "./abort-signal";
 
 const firecrawlResultSchema = z.object({
-  url: z.string(),
-  title: z.string().nullish(),
   markdown: z.string().nullish(),
+  title: z.string().nullish(),
+  url: z.string(),
 });
 
 // v2 returns `data` as a flat array by default, or keyed by source
@@ -18,7 +18,7 @@ const firecrawlResponseSchema = z.object({
   ]),
 });
 
-const MAX_CONTENT_CHARS = 8_000;
+const MAX_CONTENT_CHARS = 8000;
 
 /**
  * Firecrawl search (https://docs.firecrawl.dev) — keyword SERP with the
@@ -29,16 +29,16 @@ export const createFirecrawlProvider = (apiKey: string): SearchProvider => ({
   id: "firecrawl",
   async search(query: string, options: SearchOptions): Promise<SearchCandidate[]> {
     const response = await fetch("https://api.firecrawl.dev/v2/search", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${apiKey}`,
-      },
       body: JSON.stringify({
-        query,
         limit: options.limit,
+        query,
         scrapeOptions: { formats: ["markdown"] },
       }),
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
       signal: withTimeout(options.signal, 60_000),
     });
 
@@ -50,9 +50,9 @@ export const createFirecrawlProvider = (apiKey: string): SearchProvider => ({
     const results = Array.isArray(parsed.data) ? parsed.data : (parsed.data.web ?? []);
 
     return results.slice(0, options.limit).map((result) => ({
-      url: result.url,
-      title: result.title ?? undefined,
       content: result.markdown?.slice(0, MAX_CONTENT_CHARS) ?? undefined,
+      title: result.title ?? undefined,
+      url: result.url,
     }));
   },
 });

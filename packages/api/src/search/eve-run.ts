@@ -3,8 +3,8 @@ import { z } from "zod";
 import { env } from "../env";
 
 const createSessionResponseSchema = z.object({
-  sessionId: z.string(),
   continuationToken: z.string().optional(),
+  sessionId: z.string(),
 });
 
 /**
@@ -14,7 +14,9 @@ const createSessionResponseSchema = z.object({
  * client-controlled outside Vercel, so they are only trusted there.
  */
 export const resolveEveOrigin = (headers: Headers): string => {
-  if (env.EVE_ORIGIN) return env.EVE_ORIGIN;
+  if (env.EVE_ORIGIN) {
+    return env.EVE_ORIGIN;
+  }
 
   if (process.env.VERCEL) {
     const host = headers.get("x-forwarded-host") ?? headers.get("host");
@@ -41,12 +43,12 @@ export const startEveRun = async (origin: string, websetId: string): Promise<str
   }
 
   const response = await fetch(`${origin}/eve/v1/session`, {
-    method: "POST",
-    headers,
     body: JSON.stringify({
-      mode: "task",
       message: `Build webset ${websetId}.`,
+      mode: "task",
     }),
+    headers,
+    method: "POST",
     signal: AbortSignal.timeout(15_000),
   });
 

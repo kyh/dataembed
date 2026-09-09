@@ -27,43 +27,48 @@ const MAX_VERIFY_ATTEMPTS = 3;
 const verifyAttemptsOf = (metadata: SearchResultMetadata): number => metadata.verifyAttempts ?? 0;
 
 const overallVerdict = (verdicts: MatchVerdict[]): MatchVerdict => {
-  if (verdicts.length === 0) return "unknown";
-  if (verdicts.some((verdict) => verdict === "no_match")) return "no_match";
-  if (verdicts.every((verdict) => verdict === "match")) return "match";
-  if (verdicts.every((verdict) => verdict === "needs_review")) return "needs_review";
+  if (verdicts.length === 0) {
+    return "unknown";
+  }
+  if (verdicts.some((verdict) => verdict === "no_match")) {
+    return "no_match";
+  }
+  if (verdicts.every((verdict) => verdict === "match")) {
+    return "match";
+  }
+  if (verdicts.every((verdict) => verdict === "needs_review")) {
+    return "needs_review";
+  }
   return "partial";
 };
 
 export default defineTool({
   description:
     "Verify stored candidate results against the criteria and extract enrichment values. Processes a batch per call — keep calling until remaining is 0. Finalizes the webset when done.",
-  inputSchema: z.object({
-    websetId: z.uuid(),
-  }),
   async execute({ websetId }, ctx) {
     const webset = await requireBoundWebset(db, websetId, ctx.session.id);
 
     const [criteria, enrichments, results, queryCount] = await Promise.all([
       db.query.searchCriteria.findMany({
-        where: (table) => eq(table.sessionId, websetId),
         orderBy: (table, { asc }) => [asc(table.orderIndex)],
+        where: (table) => eq(table.sessionId, websetId),
       }),
       db.query.searchEnrichments.findMany({
-        where: (table) => eq(table.sessionId, websetId),
         orderBy: (table, { asc }) => [asc(table.orderIndex)],
+        where: (table) => eq(table.sessionId, websetId),
       }),
       db.query.searchResults.findMany({
+        // pageContent (≤15k chars/row) is fetched per batch item below, not
+        // for the whole incompleteness scan.
+        columns: { pageContent: false, rawData: false },
+        orderBy: (table, { asc }) => [asc(table.createdAt)],
         // "failed" is included so transient fetch/LLM failures re-verify on
         // the next call — verification is idempotent upserts.
         where: and(
           eq(searchResults.sessionId, websetId),
           inArray(searchResults.status, ["pending", "verifying", "completed", "failed"]),
         ),
-        // pageContent (≤15k chars/row) is fetched per batch item below, not
-        // for the whole incompleteness scan.
-        columns: { pageContent: false, rawData: false },
-        with: { evaluations: true, enrichmentValues: true },
-        orderBy: (table, { asc }) => [asc(table.createdAt)],
+        with: { enrichmentValues: true, evaluations: true },
       }),
       db.$count(searchQueries, eq(searchQueries.sessionId, websetId)),
     ]);
@@ -78,7 +83,9 @@ export default defineTool({
       // Give up on a row that has burned its retry budget so it stops
       // occupying the batch — this is what lets `remaining` reach 0 when some
       // candidates fail every time.
-      if (verifyAttemptsOf(result.metadata) >= MAX_VERIFY_ATTEMPTS) return false;
+      if (verifyAttemptsOf(result.metadata) >= MAX_VERIFY_ATTEMPTS) {
+        return false;
+      }
       const evaluated = new Set(result.evaluations.map((evaluation) => evaluation.criterionId));
       const valued = new Set(result.enrichmentValues.map((value) => value.enrichmentId));
       return (
@@ -94,7 +101,7 @@ export default defineTool({
       // run was cancelled or deleted mid-batch. Placed before the try so a
       // cancelled candidate does not heartbeat the lease.
       if (await isRunCancelled(db, websetId, ctx.session.id)) {
-        return { url: result.url, status: "cancelled" };
+        return { status: "cancelled", url: result.url };
       }
 
       try {
@@ -104,8 +111,8 @@ export default defineTool({
           .where(eq(searchResults.id, result.id));
 
         const stored = await db.query.searchResults.findFirst({
-          where: eq(searchResults.id, result.id),
           columns: { pageContent: true },
+          where: eq(searchResults.id, result.id),
         });
         let pageContent = stored?.pageContent ?? null;
         if (!pageContent) {
@@ -113,7 +120,7 @@ export default defineTool({
           if (pageContent) {
             await db
               .update(searchResults)
-              .set({ pageContent, contentFetchedAt: new Date() })
+              .set({ contentFetchedAt: new Date(), pageContent })
               .where(eq(searchResults.id, result.id));
           }
         }
@@ -124,18 +131,18 @@ export default defineTool({
         const missingEnrichments = enrichments.filter((enrichment) => !valued.has(enrichment.id));
 
         const outcome = await verifyAndExtract(
-          { url: result.url, title: result.title },
+          { title: result.title, url: result.url },
           pageContent,
           missingCriteria.map((criterion) => ({
+            description: criterion.description,
             id: criterion.id,
             label: criterion.label,
-            description: criterion.description,
           })),
           missingEnrichments.map((enrichment) => ({
-            id: enrichment.id,
-            label: enrichment.label,
             description: enrichment.description,
             format: enrichment.format,
+            id: enrichment.id,
+            label: enrichment.label,
           })),
           webset.originalQuery,
         );
@@ -153,19 +160,19 @@ export default defineTool({
               .insert(searchResultEvaluations)
               .values(
                 outcome.verdicts.map((verdict) => ({
-                  resultId: result.id,
                   criterionId: verdict.criterionId,
-                  status: verdict.verdict,
                   evidence: verdict.evidence,
+                  resultId: result.id,
+                  status: verdict.verdict,
                 })),
               )
               .onConflictDoUpdate({
-                target: [searchResultEvaluations.resultId, searchResultEvaluations.criterionId],
                 set: {
-                  status: sql`excluded.status`,
                   evidence: sql`excluded.evidence`,
+                  status: sql`excluded.status`,
                   updatedAt: new Date(),
                 },
+                target: [searchResultEvaluations.resultId, searchResultEvaluations.criterionId],
               });
           }
           if (outcome.values.length > 0) {
@@ -173,43 +180,43 @@ export default defineTool({
               .insert(searchResultEnrichmentValues)
               .values(
                 outcome.values.map((value) => ({
-                  resultId: result.id,
                   enrichmentId: value.enrichmentId,
+                  resultId: result.id,
                   value: value.value,
                 })),
               )
               .onConflictDoUpdate({
+                set: { updatedAt: new Date(), value: sql`excluded.value` },
                 target: [
                   searchResultEnrichmentValues.resultId,
                   searchResultEnrichmentValues.enrichmentId,
                 ],
-                set: { value: sql`excluded.value`, updatedAt: new Date() },
               });
           }
 
           await tx
             .update(searchResults)
             .set({
-              status: "completed",
               matchVerdict: overallVerdict(allVerdicts),
+              status: "completed",
             })
             .where(eq(searchResults.id, result.id));
         });
 
-        return { url: result.url, status: "completed" };
+        return { status: "completed", url: result.url };
       } catch (error) {
         await db
           .update(searchResults)
           .set({
-            status: "failed",
             metadata: {
               ...result.metadata,
               verifyAttempts: verifyAttemptsOf(result.metadata) + 1,
             },
+            status: "failed",
           })
           .where(eq(searchResults.id, result.id));
         const message = error instanceof Error ? error.message : "unknown error";
-        return { url: result.url, status: "failed", error: message };
+        return { error: message, status: "failed", url: result.url };
       } finally {
         // Per-candidate heartbeat — a batch (page fetch + LLM call per
         // candidate) can outlive the run lease between batch-end touches.
@@ -250,18 +257,21 @@ export default defineTool({
       // resurrecting the webset as completed.
       await db
         .update(searchSessions)
-        .set({ status: failed ? "failed" : "completed", lastRunAt: new Date() })
+        .set({ lastRunAt: new Date(), status: failed ? "failed" : "completed" })
         .where(and(eq(searchSessions.id, websetId), eq(searchSessions.status, "processing")));
 
       return {
-        verified: outcomes,
-        remaining: 0,
         finalized: true,
-        websetStatus: failed ? "failed" : "completed",
         matchedResults: completedResults,
+        remaining: 0,
+        verified: outcomes,
+        websetStatus: failed ? "failed" : "completed",
       };
     }
 
-    return { verified: outcomes, remaining, finalized: false };
+    return { finalized: false, remaining, verified: outcomes };
   },
+  inputSchema: z.object({
+    websetId: z.uuid(),
+  }),
 });

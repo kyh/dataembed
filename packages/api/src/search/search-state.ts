@@ -35,7 +35,7 @@ export const isRunAlive = (
 export const acquireRunLease = async (conn: DbConn, sessionId: string) => {
   const [updated] = await conn
     .update(searchSessions)
-    .set({ status: "processing", lastRunAt: new Date() })
+    .set({ lastRunAt: new Date(), status: "processing" })
     .where(
       and(
         eq(searchSessions.id, sessionId),
@@ -58,7 +58,7 @@ export const acquireRunLease = async (conn: DbConn, sessionId: string) => {
 export const markRunFailed = async (conn: DbConn, sessionId: string) => {
   await conn
     .update(searchSessions)
-    .set({ status: "failed", eveSessionId: null, lastRunAt: null })
+    .set({ eveSessionId: null, lastRunAt: null, status: "failed" })
     .where(eq(searchSessions.id, sessionId));
 };
 
@@ -70,7 +70,7 @@ export const markRunFailed = async (conn: DbConn, sessionId: string) => {
 export const abortRun = async (conn: DbConn, sessionId: string) => {
   await conn
     .update(searchSessions)
-    .set({ status: "failed", eveSessionId: null, lastRunAt: null })
+    .set({ eveSessionId: null, lastRunAt: null, status: "failed" })
     .where(and(eq(searchSessions.id, sessionId), eq(searchSessions.status, "processing")));
 };
 
@@ -96,32 +96,35 @@ export const loadSessionWithRelations = (conn: DbConn, sessionId: string) =>
         orderBy: (queries, { asc }) => [asc(queries.orderIndex)],
       },
       results: {
-        orderBy: (results, { asc }) => [asc(results.createdAt)],
         columns: {
+          createdAt: true,
           id: true,
-          url: true,
-          title: true,
-          status: true,
           matchVerdict: true,
           rank: true,
-          createdAt: true,
+          status: true,
+          title: true,
+          url: true,
         },
+        orderBy: (results, { asc }) => [asc(results.createdAt)],
         with: {
-          evaluations: true,
           enrichmentValues: true,
+          evaluations: true,
         },
       },
     },
   });
 
-export type ColumnDraft = { label: string; description?: string };
+export interface ColumnDraft {
+  label: string;
+  description?: string;
+}
 export type EnrichmentDraft = ColumnDraft & { format?: SearchEnrichmentFormat };
 
-type InsertMode = {
+interface InsertMode {
   cap: number;
   /** "strict" throws on cap overflow / duplicate label; "truncate" drops silently. */
   onLimit: "strict" | "truncate";
-};
+}
 
 /**
  * Filter drafts against existing labels (and each other), enforce the cap,
@@ -164,27 +167,29 @@ export const insertCriteria = async (
   mode: InsertMode,
 ) => {
   const existing = await conn.query.searchCriteria.findMany({
-    where: eq(searchCriteria.sessionId, sessionId),
     columns: { label: true },
+    where: eq(searchCriteria.sessionId, sessionId),
   });
 
   const kept = prepareDrafts(drafts, existing, mode, "criterion");
-  if (kept.length === 0) return { inserted: [], dropped: drafts.length };
+  if (kept.length === 0) {
+    return { dropped: drafts.length, inserted: [] };
+  }
 
   const inserted = await conn
     .insert(searchCriteria)
     .values(
       kept.map((draft, index) => ({
-        sessionId,
-        label: draft.label,
         description: draft.description,
-        orderIndex: existing.length + index,
+        label: draft.label,
         metadata: { color: criterionColor(existing.length + index) },
+        orderIndex: existing.length + index,
+        sessionId,
       })),
     )
     .returning();
 
-  return { inserted, dropped: drafts.length - kept.length };
+  return { dropped: drafts.length - kept.length, inserted };
 };
 
 export const insertEnrichments = async (
@@ -194,26 +199,28 @@ export const insertEnrichments = async (
   mode: InsertMode,
 ) => {
   const existing = await conn.query.searchEnrichments.findMany({
-    where: eq(searchEnrichments.sessionId, sessionId),
     columns: { label: true },
+    where: eq(searchEnrichments.sessionId, sessionId),
   });
 
   const kept = prepareDrafts(drafts, existing, mode, "enrichment");
-  if (kept.length === 0) return { inserted: [], dropped: drafts.length };
+  if (kept.length === 0) {
+    return { dropped: drafts.length, inserted: [] };
+  }
 
   const inserted = await conn
     .insert(searchEnrichments)
     .values(
       kept.map((draft, index) => ({
-        sessionId,
-        label: draft.label,
         description: draft.description,
         format: draft.format ?? "text",
-        orderIndex: existing.length + index,
+        label: draft.label,
         metadata: { color: criterionColor(existing.length + index) },
+        orderIndex: existing.length + index,
+        sessionId,
       })),
     )
     .returning();
 
-  return { inserted, dropped: drafts.length - kept.length };
+  return { dropped: drafts.length - kept.length, inserted };
 };

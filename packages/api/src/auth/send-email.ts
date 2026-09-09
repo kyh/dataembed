@@ -1,10 +1,10 @@
 import { env } from "../env";
 
-type SendEmailInput = {
+interface SendEmailInput {
   to: string;
   subject: string;
   text: string;
-};
+}
 
 /**
  * Minimal transactional email helper. Sends via Resend's HTTP API when
@@ -30,17 +30,17 @@ export const sendEmail = async ({ to, subject, text }: SendEmailInput): Promise<
   }
 
   const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${apiKey}`,
-    },
     body: JSON.stringify({
       from: env.EMAIL_FROM,
-      to,
       subject,
       text,
+      to,
     }),
+    headers: {
+      authorization: `Bearer ${apiKey}`,
+      "content-type": "application/json",
+    },
+    method: "POST",
   });
 
   if (!response.ok) {

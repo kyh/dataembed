@@ -23,10 +23,14 @@ export const firstSearchParam = (value: SearchParamValue): string | undefined =>
  */
 export const safeNextPath = (value: SearchParamValue): string => {
   const next = firstSearchParam(value);
-  if (!next || !next.startsWith("/")) return DEFAULT_NEXT_PATH;
+  if (!next || !next.startsWith("/")) {
+    return DEFAULT_NEXT_PATH;
+  }
   try {
     const url = new URL(next, SAME_ORIGIN);
-    if (url.origin !== SAME_ORIGIN) return DEFAULT_NEXT_PATH;
+    if (url.origin !== SAME_ORIGIN) {
+      return DEFAULT_NEXT_PATH;
+    }
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
     return DEFAULT_NEXT_PATH;

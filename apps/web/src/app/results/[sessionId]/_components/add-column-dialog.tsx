@@ -20,10 +20,10 @@ import { invalidateWebset } from "./use-webset";
 
 type ColumnKind = "criterion" | "enrichment";
 
-type AddColumnDialogProps = {
+interface AddColumnDialogProps {
   sessionId: string;
   onAdded: () => void;
-};
+}
 
 export const AddColumnDialog = ({ sessionId, onAdded }: AddColumnDialogProps) => {
   const queryClient = useQueryClient();
@@ -57,26 +57,24 @@ export const AddColumnDialog = ({ sessionId, onAdded }: AddColumnDialogProps) =>
     }
 
     try {
-      if (kind === "criterion") {
-        await addCriterion.mutateAsync({
-          sessionId,
-          label: trimmedLabel,
-          description: trimmedDescription,
-        });
-      } else {
-        await addEnrichment.mutateAsync({
-          sessionId,
-          label: trimmedLabel,
-          description: trimmedDescription,
-          format: "text",
-        });
-      }
+      await (kind === "criterion"
+        ? addCriterion.mutateAsync({
+            description: trimmedDescription,
+            label: trimmedLabel,
+            sessionId,
+          })
+        : addEnrichment.mutateAsync({
+            description: trimmedDescription,
+            format: "text",
+            label: trimmedLabel,
+            sessionId,
+          }));
       setOpen(false);
       setLabel("");
       setDescription("");
       onAdded();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not add the column.");
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Could not add the column.");
     }
   };
 

@@ -8,7 +8,7 @@ export const mapWithConcurrency = async <T, R>(
   limit: number,
   fn: (item: T, index: number) => Promise<R>,
 ): Promise<R[]> => {
-  const queue = items.map((item, index) => ({ item, index }));
+  const queue = items.map((item, index) => ({ index, item }));
   const results: R[] = [];
 
   const worker = async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import type { RowData } from "@tanstack/react-table";
+import type { ColumnSort, Header, RowData } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
 import * as React from "react";
 import { DataGridColumnHeader } from "./data-grid-column-header";
@@ -10,7 +10,13 @@ import { DataGridRow } from "./data-grid-row";
 import { DataGridSearch } from "./data-grid-search";
 import { useAsRef } from "../../hooks/use-as-ref";
 import type { useDataGrid } from "../../hooks/use-data-grid";
-import { flexRender, getColumnBorderVisibility, getColumnPinningStyle } from "../../lib/data-grid";
+import {
+  flexRender,
+  getColumnBorderVisibility,
+  getColumnPinningStyle,
+  isColumnDefRenderer,
+} from "../../lib/data-grid";
+import type { DataGridFeatures, DataGridTable } from "../../lib/data-grid-features";
 import { cn } from "cn";
 import type { Direction } from "../../lib/data-grid-types";
 
@@ -26,7 +32,40 @@ interface DataGridProps<TData extends RowData>
   stretchColumns?: boolean;
 }
 
-export function DataGrid<TData extends RowData>({
+const getAriaSort = (
+  currentSort: ColumnSort | undefined,
+  isSortable: boolean,
+): React.AriaAttributes["aria-sort"] => {
+  if (currentSort?.desc === false) {
+    return "ascending";
+  }
+  if (currentSort?.desc === true) {
+    return "descending";
+  }
+  return isSortable ? "none" : undefined;
+};
+
+const DataGridHeaderCellContent = <TData extends RowData, TValue>({
+  header,
+  table,
+}: {
+  header: Header<DataGridFeatures, TData, TValue>;
+  table: DataGridTable<TData>;
+}) => {
+  if (header.isPlaceholder) {
+    return null;
+  }
+  const headerDef = header.column.columnDef.header;
+  if (isColumnDefRenderer(headerDef)) {
+    return (
+      <div className="size-full px-3 py-1.5">{flexRender(headerDef, header.getContext())}</div>
+    );
+  }
+  return <DataGridColumnHeader header={header} table={table} />;
+};
+
+/* oxlint-disable jsx-a11y/prefer-tag-over-role -- div-based virtualized ARIA grid: rows are absolutely positioned by the virtualizer, which table elements don't allow */
+export const DataGrid = <TData extends RowData>({
   dataGridRef,
   headerRef,
   rowMapRef,
@@ -56,11 +95,11 @@ export function DataGrid<TData extends RowData>({
   hasSelection: _hasSelection,
   generatingCells,
   ...props
-}: DataGridProps<TData>) {
-  const rows = table.getRowModel().rows;
+}: DataGridProps<TData>) => {
+  const { rows } = table.getRowModel();
   const readOnly = tableMeta?.readOnly ?? false;
-  const columnVisibility = table.state.columnVisibility;
-  const columnPinning = table.state.columnPinning;
+  const { columnVisibility } = table.state;
+  const { columnPinning } = table.state;
 
   const onRowAddRef = useAsRef(onRowAddProp);
 
@@ -77,7 +116,9 @@ export function DataGrid<TData extends RowData>({
 
   const onFooterCellKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (!onRowAddRef.current) return;
+      if (!onRowAddRef.current) {
+        return;
+      }
 
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
@@ -128,7 +169,7 @@ export function DataGrid<TData extends RowData>({
               className="flex w-full"
             >
               {headerGroup.headers.map((header, colIndex) => {
-                const sorting = table.state.sorting;
+                const { sorting } = table.state;
                 const currentSort = sorting.find((sort) => sort.id === header.column.id);
                 const isSortable = header.column.getCanSort();
 
@@ -136,8 +177,8 @@ export function DataGrid<TData extends RowData>({
                 const isLastColumn = colIndex === headerGroup.headers.length - 1;
                 const { showEndBorder, showStartBorder } = getColumnBorderVisibility({
                   column: header.column,
-                  nextColumn: nextHeader?.column,
                   isLastColumn,
+                  nextColumn: nextHeader?.column,
                 });
 
                 return (
@@ -145,35 +186,20 @@ export function DataGrid<TData extends RowData>({
                     key={header.id}
                     role="columnheader"
                     aria-colindex={colIndex + 1}
-                    aria-sort={
-                      currentSort?.desc === false
-                        ? "ascending"
-                        : currentSort?.desc === true
-                          ? "descending"
-                          : isSortable
-                            ? "none"
-                            : undefined
-                    }
+                    aria-sort={getAriaSort(currentSort, isSortable)}
                     data-slot="grid-header-cell"
                     tabIndex={-1}
                     className={cn("relative", {
-                      grow: stretchColumns && header.column.id !== "select",
                       "border-e": showEndBorder && header.column.id !== "select",
                       "border-s": showStartBorder && header.column.id !== "select",
+                      grow: stretchColumns && header.column.id !== "select",
                     })}
                     style={{
                       ...getColumnPinningStyle({ column: header.column, dir }),
                       width: `calc(var(--header-${header.id}-size) * 1px)`,
                     }}
                   >
-                    {header.isPlaceholder ? null : header.column.columnDef.header instanceof
-                      Function ? (
-                      <div className="size-full px-3 py-1.5">
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                      </div>
-                    ) : (
-                      <DataGridColumnHeader header={header} table={table} />
-                    )}
+                    <DataGridHeaderCellContent header={header} table={table} />
                   </div>
                 );
               })}
@@ -185,13 +211,15 @@ export function DataGrid<TData extends RowData>({
           data-slot="grid-body"
           className="relative grid"
           style={{
-            height: `${virtualTotalSize}px`,
             contain: adjustLayout ? "layout paint" : "strict",
+            height: `${virtualTotalSize}px`,
           }}
         >
           {virtualItems.map((virtualItem) => {
             const row = rows[virtualItem.index];
-            if (!row) return null;
+            if (!row) {
+              return null;
+            }
 
             const cellSelectionKeys =
               cellSelectionMap?.get(virtualItem.index) ?? EMPTY_CELL_SELECTION_SET;
@@ -244,8 +272,8 @@ export function DataGrid<TData extends RowData>({
                 tabIndex={0}
                 className="relative flex h-9 grow items-center bg-muted/30 transition-colors hover:bg-muted/50 focus:bg-muted/50 focus:outline-none"
                 style={{
-                  width: table.getTotalSize(),
                   minWidth: table.getTotalSize(),
+                  width: table.getTotalSize(),
                 }}
                 onClick={onRowAdd}
                 onKeyDown={onFooterCellKeyDown}
@@ -261,4 +289,5 @@ export function DataGrid<TData extends RowData>({
       </div>
     </div>
   );
-}
+};
+/* oxlint-enable jsx-a11y/prefer-tag-over-role */

@@ -4,9 +4,9 @@ import type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
 import { withTimeout } from "./abort-signal";
 
 const exaResultSchema = z.object({
-  url: z.string(),
-  title: z.string().nullish(),
   text: z.string().nullish(),
+  title: z.string().nullish(),
+  url: z.string(),
 });
 
 const exaResponseSchema = z.object({
@@ -21,16 +21,16 @@ export const createExaProvider = (apiKey: string): SearchProvider => ({
   id: "exa",
   async search(query: string, options: SearchOptions): Promise<SearchCandidate[]> {
     const response = await fetch("https://api.exa.ai/search", {
-      method: "POST",
+      body: JSON.stringify({
+        contents: { text: { maxCharacters: 8000 } },
+        numResults: options.limit,
+        query,
+      }),
       headers: {
         "content-type": "application/json",
         "x-api-key": apiKey,
       },
-      body: JSON.stringify({
-        query,
-        numResults: options.limit,
-        contents: { text: { maxCharacters: 8_000 } },
-      }),
+      method: "POST",
       signal: withTimeout(options.signal, 30_000),
     });
 
@@ -41,9 +41,9 @@ export const createExaProvider = (apiKey: string): SearchProvider => ({
     const parsed = exaResponseSchema.parse(await response.json());
 
     return parsed.results.map((result) => ({
-      url: result.url,
-      title: result.title ?? undefined,
       content: result.text ?? undefined,
+      title: result.title ?? undefined,
+      url: result.url,
     }));
   },
 });

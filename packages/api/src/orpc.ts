@@ -31,9 +31,9 @@ export const createORPCContext = async (opts: {
       : opts.session;
 
   return {
-    session,
     db,
     headers: opts.headers,
+    session,
   };
 };
 

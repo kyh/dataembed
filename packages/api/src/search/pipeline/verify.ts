@@ -4,51 +4,51 @@ import { z } from "zod";
 import type { MatchVerdict } from "@repo/db/drizzle-schema";
 import { SEARCH_VERIFICATION_MODEL } from "./models";
 
-export type VerifyCandidate = {
+export interface VerifyCandidate {
   url: string;
   title: string | null;
-};
+}
 
-export type VerifyCriterion = {
+export interface VerifyCriterion {
   id: string;
   label: string;
   description: string | null;
-};
+}
 
-export type VerifyEnrichment = {
+export interface VerifyEnrichment {
   id: string;
   label: string;
   description: string | null;
   format: string;
-};
+}
 
-export type CriterionVerdict = {
+export interface CriterionVerdict {
   criterionId: string;
   verdict: MatchVerdict;
   evidence: string | null;
-};
+}
 
-export type EnrichmentValue = {
+export interface EnrichmentValue {
   enrichmentId: string;
   value: string | null;
-};
+}
 
-export type VerifyOutcome = {
+export interface VerifyOutcome {
   verdicts: CriterionVerdict[];
   values: EnrichmentValue[];
-};
+}
 
 const verdictSchema = z.enum(["match", "no_match", "partial", "needs_review"]);
 
 const outputSchema = z.object({
   criteria: z.array(
     z.object({
-      id: z.string().describe("The bracketed criterion id, e.g. C1"),
-      verdict: verdictSchema,
       evidence: z
         .string()
         .nullable()
         .describe("Short verbatim quote from the page supporting the verdict, or null"),
+      id: z.string().describe("The bracketed criterion id, e.g. C1"),
+      verdict: verdictSchema,
     }),
   ),
   enrichments: z.array(
@@ -62,19 +62,19 @@ const outputSchema = z.object({
   ),
 });
 
-const normalizeId = (id: string): string => id.replace(/[^a-z0-9]/gi, "").toUpperCase();
+const normalizeId = (id: string): string => id.replaceAll(/[^a-z0-9]/giu, "").toUpperCase();
 
 const needsReview = (
   criteria: VerifyCriterion[],
   enrichments: VerifyEnrichment[],
   reason: string,
 ): VerifyOutcome => ({
+  values: enrichments.map((enrichment) => ({ enrichmentId: enrichment.id, value: null })),
   verdicts: criteria.map((criterion) => ({
     criterionId: criterion.id,
-    verdict: "needs_review",
     evidence: reason,
+    verdict: "needs_review",
   })),
-  values: enrichments.map((enrichment) => ({ enrichmentId: enrichment.id, value: null })),
 });
 
 /**
@@ -90,7 +90,7 @@ export const verifyAndExtract = async (
   originalQuery: string,
 ): Promise<VerifyOutcome> => {
   if (criteria.length === 0 && enrichments.length === 0) {
-    return { verdicts: [], values: [] };
+    return { values: [], verdicts: [] };
   }
 
   if (!pageContent) {
@@ -109,7 +109,6 @@ export const verifyAndExtract = async (
 
   const { object } = await generateObject({
     model: SEARCH_VERIFICATION_MODEL,
-    schema: outputSchema,
     prompt: [
       "You verify whether the entity described by a web page satisfies criteria, and extract structured data about it.",
       "Rules: only use the provided page content. If the content lacks enough information for a criterion, answer needs_review. For each criterion include a short verbatim evidence quote from the page (or null). For each enrichment return the extracted value or null when not present. Answer every listed item exactly once, referencing it by its bracketed id (e.g. C1, E2).",
@@ -120,27 +119,28 @@ export const verifyAndExtract = async (
       enrichments.length > 0 ? `Enrichments:\n${enrichmentList}` : "Enrichments: (none)",
       `Page content:\n${pageContent}`,
     ].join("\n\n"),
+    schema: outputSchema,
   });
 
   const verdictById = new Map(object.criteria.map((entry) => [normalizeId(entry.id), entry]));
   const valueById = new Map(object.enrichments.map((entry) => [normalizeId(entry.id), entry]));
 
   return {
+    values: enrichments.map((enrichment, index) => {
+      const entry = valueById.get(`E${index + 1}`);
+      const value = entry?.value ?? null;
+      return { enrichmentId: enrichment.id, value: value === null ? null : String(value) };
+    }),
     verdicts: criteria.map((criterion, index) => {
       const entry = verdictById.get(`C${index + 1}`);
       if (!entry) {
         return {
           criterionId: criterion.id,
-          verdict: "needs_review",
           evidence: "model returned no verdict for this criterion",
+          verdict: "needs_review",
         };
       }
-      return { criterionId: criterion.id, verdict: entry.verdict, evidence: entry.evidence };
-    }),
-    values: enrichments.map((enrichment, index) => {
-      const entry = valueById.get(`E${index + 1}`);
-      const value = entry?.value ?? null;
-      return { enrichmentId: enrichment.id, value: value === null ? null : String(value) };
+      return { criterionId: criterion.id, evidence: entry.evidence, verdict: entry.verdict };
     }),
   };
 };

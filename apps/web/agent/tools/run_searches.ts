@@ -15,27 +15,24 @@ const QUERY_CONCURRENCY = 2;
 export default defineTool({
   description:
     "Execute all pending search queries against every configured web search provider (semantic, agent-ranked, keyword+scrape, search-grounded), merge the ranked lists, and store deduplicated candidate results. Call once after the plan exists.",
-  inputSchema: z.object({
-    websetId: z.uuid(),
-  }),
   async execute({ websetId }, ctx) {
     const webset = await requireBoundWebset(db, websetId, ctx.session.id);
     const caps = getCaps(webset.userId !== null);
 
     const queries = await db.query.searchQueries.findMany({
+      orderBy: (table, { asc }) => [asc(table.orderIndex)],
       where: and(
         eq(searchQueries.sessionId, websetId),
         inArray(searchQueries.status, ["pending", "failed", "processing"]),
       ),
-      orderBy: (table, { asc }) => [asc(table.orderIndex)],
     });
 
     if (queries.length === 0) {
       const total = await db.$count(searchResults, eq(searchResults.sessionId, websetId));
       return {
         executed: [],
-        totalResults: total,
         note: "All queries already executed. Continue with verify_results.",
+        totalResults: total,
       };
     }
 
@@ -45,7 +42,7 @@ export default defineTool({
       // Skip the provider fan-out (and its cost) if the run was cancelled or
       // deleted while an earlier query was in flight.
       if (await isRunCancelled(db, websetId, ctx.session.id)) {
-        return { query: query.query, status: "cancelled", candidates: 0 };
+        return { candidates: 0, query: query.query, status: "cancelled" };
       }
 
       await db
@@ -57,9 +54,9 @@ export default defineTool({
         if ((await countResults()) >= caps.maxResults) {
           await db
             .update(searchQueries)
-            .set({ status: "completed", executedAt: new Date() })
+            .set({ executedAt: new Date(), status: "completed" })
             .where(eq(searchQueries.id, query.id));
-          return { query: query.query, status: "skipped_capacity", candidates: 0 };
+          return { candidates: 0, query: query.query, status: "skipped_capacity" };
         }
 
         // Fan the query out across every configured provider; candidates
@@ -87,22 +84,22 @@ export default defineTool({
             .insert(searchResults)
             .values(
               kept.map((candidate, rank) => ({
-                sessionId: websetId,
-                url: candidate.url,
-                normalizedUrl: candidate.normalizedUrl,
-                title: candidate.title,
-                rank,
-                pageContent: candidate.content,
                 contentFetchedAt: candidate.content ? new Date() : null,
+                normalizedUrl: candidate.normalizedUrl,
+                pageContent: candidate.content,
+                rank,
+                sessionId: websetId,
+                title: candidate.title,
+                url: candidate.url,
               })),
             )
             .onConflictDoUpdate({
-              target: [searchResults.sessionId, searchResults.normalizedUrl],
               set: {
-                title: sql`coalesce(${searchResults.title}, excluded.title)`,
                 pageContent: sql`coalesce(${searchResults.pageContent}, excluded.page_content)`,
+                title: sql`coalesce(${searchResults.title}, excluded.title)`,
                 updatedAt: new Date(),
               },
+              target: [searchResults.sessionId, searchResults.normalizedUrl],
             })
             .returning({ id: searchResults.id });
 
@@ -112,10 +109,10 @@ export default defineTool({
               .values(
                 inserted.flatMap((result, index) =>
                   (kept[index]?.sources ?? []).map((source) => ({
-                    resultId: result.id,
-                    queryId: query.id,
                     provider: source.provider,
+                    queryId: query.id,
                     rank: source.rank,
+                    resultId: result.id,
                   })),
                 ),
               )
@@ -126,22 +123,22 @@ export default defineTool({
 
         await db
           .update(searchQueries)
-          .set({ status: "completed", executedAt: new Date() })
+          .set({ executedAt: new Date(), status: "completed" })
           .where(eq(searchQueries.id, query.id));
         await touchWebset(db, websetId);
 
         if (failures.length > 0) {
           return {
-            query: query.query,
-            status: "completed",
             candidates: stored,
             providerFailures: failures.map(({ provider, error }) => `${provider}: ${error}`),
+            query: query.query,
+            status: "completed",
           };
         }
         return {
+          candidates: stored,
           query: query.query,
           status: "completed",
-          candidates: stored,
         };
       } catch (error) {
         await db
@@ -149,17 +146,20 @@ export default defineTool({
           .set({ status: "failed" })
           .where(eq(searchQueries.id, query.id));
         const message = error instanceof Error ? error.message : "unknown error";
-        return { query: query.query, status: "failed", candidates: 0, error: message };
+        return { candidates: 0, error: message, query: query.query, status: "failed" };
       }
     });
 
     const totalResults = await countResults();
 
     return {
+      allFailed: outcomes.every((outcome) => outcome.status === "failed"),
+      capacity: caps.maxResults,
       executed: outcomes,
       totalResults,
-      capacity: caps.maxResults,
-      allFailed: outcomes.every((outcome) => outcome.status === "failed"),
     };
   },
+  inputSchema: z.object({
+    websetId: z.uuid(),
+  }),
 });

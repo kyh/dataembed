@@ -42,15 +42,77 @@ import {
   textCellValue,
 } from "../../lib/data-grid";
 import { cn } from "cn";
-import type { CellSelectOption, DataGridCellProps, FileCellData } from "../../lib/data-grid-types";
+import type {
+  CellOpts,
+  CellSelectOption,
+  DataGridCellProps,
+  FileCellData,
+} from "../../lib/data-grid-types";
 
 const EMPTY_SELECT_OPTIONS: CellSelectOption[] = [];
+
+const DEFAULT_MAX_FILE_SIZE = 10 * 1024 * 1024;
+const DEFAULT_MAX_FILES = 10;
+
+const getFileCellOpts = (cellOpts: CellOpts | undefined) => {
+  const fileCellOpts = cellOpts?.variant === "file" ? cellOpts : null;
+  return {
+    accept: fileCellOpts?.accept,
+    maxFileSize: fileCellOpts?.maxFileSize ?? DEFAULT_MAX_FILE_SIZE,
+    maxFiles: fileCellOpts?.maxFiles ?? DEFAULT_MAX_FILES,
+    multiple: fileCellOpts?.multiple ?? false,
+  };
+};
+
+const getFileLimitsDescription = (maxFileSize: number, maxFiles: number): string => {
+  if (maxFileSize) {
+    return `Max size: ${formatFileSize(maxFileSize)}${maxFiles ? ` • Max ${maxFiles} files` : ""}`;
+  }
+  if (maxFiles) {
+    return `Max ${maxFiles} files`;
+  }
+  return "Select files to upload";
+};
+
+const getFileStatusLabel = (params: {
+  isFileUploading: boolean;
+  isFileDeleting: boolean;
+  size: number;
+}): string => {
+  if (params.isFileUploading) {
+    return "Uploading...";
+  }
+  if (params.isFileDeleting) {
+    return "Deleting...";
+  }
+  return formatFileSize(params.size);
+};
+
+const getRejectionToast = (
+  rejectedFiles: { name: string; reason: string }[],
+): { message: string; description: string } | null => {
+  const [firstError] = rejectedFiles;
+  if (!firstError) {
+    return null;
+  }
+  const truncatedName =
+    firstError.name.length > 20 ? `${firstError.name.slice(0, 20)}...` : firstError.name;
+  const description =
+    rejectedFiles.length === 1
+      ? `"${truncatedName}" has been rejected`
+      : `"${truncatedName}" and ${rejectedFiles.length - 1} more rejected`;
+  return { description, message: firstError.reason };
+};
+
+const getUploadFailureMessage = (fileCount: number): string =>
+  `Failed to upload ${fileCount} file${fileCount === 1 ? "" : "s"}`;
 
 /** Pulls the editor popup back up over its anchor cell so it replaces the cell rather than hanging below it. */
 const overlayAnchorSideOffset: React.ComponentProps<typeof PopoverContent>["sideOffset"] = (data) =>
   -data.anchor.height;
 
-export function ShortTextCell<TData extends RowData>({
+/* oxlint-disable jsx-a11y/prefer-tag-over-role -- the editor is a contenteditable div so the cell keeps its own box; a native input would change layout */
+export const ShortTextCell = <TData extends RowData>({
   cell,
   tableMeta,
   rowIndex,
@@ -62,7 +124,7 @@ export function ShortTextCell<TData extends RowData>({
   isSearchMatch,
   isActiveSearchMatch,
   readOnly,
-}: DataGridCellProps<TData>) {
+}: DataGridCellProps<TData>) => {
   const initialValue = textCellValue.parse(cell.getValue());
   const [value, setValue] = React.useState(initialValue);
   const cellRef = React.useRef<HTMLDivElement>(null);
@@ -79,7 +141,7 @@ export function ShortTextCell<TData extends RowData>({
     // Read the current value directly from the DOM to avoid stale state
     const currentValue = cellRef.current?.textContent ?? "";
     if (!readOnly && currentValue !== initialValue) {
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: currentValue });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: currentValue });
     }
     tableMeta?.onCellEditingStop?.();
   }, [tableMeta, rowIndex, columnId, initialValue, readOnly]);
@@ -89,30 +151,27 @@ export function ShortTextCell<TData extends RowData>({
     setValue(currentValue);
   }, []);
 
+  const commitValue = React.useCallback(() => {
+    const currentValue = cellRef.current?.textContent ?? "";
+    if (currentValue !== initialValue) {
+      tableMeta?.onDataUpdate?.({
+        columnId,
+        rowIndex,
+        value: currentValue,
+      });
+    }
+  }, [initialValue, tableMeta, rowIndex, columnId]);
+
   const onWrapperKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (isEditing) {
         if (event.key === "Enter") {
           event.preventDefault();
-          const currentValue = cellRef.current?.textContent ?? "";
-          if (currentValue !== initialValue) {
-            tableMeta?.onDataUpdate?.({
-              rowIndex,
-              columnId,
-              value: currentValue,
-            });
-          }
+          commitValue();
           tableMeta?.onCellEditingStop?.({ moveToNextRow: true });
         } else if (event.key === "Tab") {
           event.preventDefault();
-          const currentValue = cellRef.current?.textContent ?? "";
-          if (currentValue !== initialValue) {
-            tableMeta?.onDataUpdate?.({
-              rowIndex,
-              columnId,
-              value: currentValue,
-            });
-          }
+          commitValue();
           tableMeta?.onCellEditingStop?.({
             direction: event.shiftKey ? "left" : "right",
           });
@@ -138,7 +197,7 @@ export function ShortTextCell<TData extends RowData>({
         });
       }
     },
-    [isEditing, isFocused, initialValue, tableMeta, rowIndex, columnId],
+    [isEditing, isFocused, initialValue, tableMeta, commitValue],
   );
 
   React.useEffect(() => {
@@ -160,7 +219,7 @@ export function ShortTextCell<TData extends RowData>({
     }
   }, [isEditing, value]);
 
-  const displayValue = !isEditing ? (value ?? "") : "";
+  const displayValue = isEditing ? "" : (value ?? "");
 
   return (
     <DataGridCellWrapper<TData>
@@ -195,9 +254,10 @@ export function ShortTextCell<TData extends RowData>({
       </div>
     </DataGridCellWrapper>
   );
-}
+};
+/* oxlint-enable jsx-a11y/prefer-tag-over-role */
 
-export function LongTextCell<TData extends RowData>({
+export const LongTextCell = <TData extends RowData>({
   cell,
   tableMeta,
   rowIndex,
@@ -209,7 +269,7 @@ export function LongTextCell<TData extends RowData>({
   isSearchMatch,
   isActiveSearchMatch,
   readOnly,
-}: DataGridCellProps<TData>) {
+}: DataGridCellProps<TData>) => {
   const initialValue = textCellValue.parse(cell.getValue());
   const [value, setValue] = React.useState(initialValue);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
@@ -222,14 +282,14 @@ export function LongTextCell<TData extends RowData>({
 
   const debouncedSave = useDebouncedCallback((newValue: string) => {
     if (!readOnly) {
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: newValue });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: newValue });
     }
   }, 300);
 
   const onSave = React.useCallback(() => {
     // Immediately save any pending changes and close the popover
     if (!readOnly && value !== initialValue) {
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value });
     }
     tableMeta?.onCellEditingStop?.();
   }, [tableMeta, value, initialValue, rowIndex, columnId, readOnly]);
@@ -238,7 +298,7 @@ export function LongTextCell<TData extends RowData>({
     // Restore the original value
     setValue(initialValue ?? "");
     if (!readOnly) {
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: initialValue });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: initialValue });
     }
     tableMeta?.onCellEditingStop?.();
   }, [tableMeta, initialValue, rowIndex, columnId, readOnly]);
@@ -250,7 +310,7 @@ export function LongTextCell<TData extends RowData>({
       } else {
         // Immediately save any pending changes when closing
         if (!readOnly && value !== initialValue) {
-          tableMeta?.onDataUpdate?.({ rowIndex, columnId, value });
+          tableMeta?.onDataUpdate?.({ columnId, rowIndex, value });
         }
         tableMeta?.onCellEditingStop?.();
       }
@@ -261,7 +321,7 @@ export function LongTextCell<TData extends RowData>({
   const onInitialFocus = React.useCallback(() => {
     if (textareaRef.current) {
       textareaRef.current.focus();
-      const length = textareaRef.current.value.length;
+      const { length } = textareaRef.current.value;
       textareaRef.current.setSelectionRange(length, length);
       if (pendingCharRef.current) {
         const char = pendingCharRef.current;
@@ -281,7 +341,7 @@ export function LongTextCell<TData extends RowData>({
   const onBlur = React.useCallback(() => {
     // Immediately save any pending changes on blur
     if (!readOnly && value !== initialValue) {
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value });
     }
     tableMeta?.onCellEditingStop?.();
   }, [tableMeta, value, initialValue, rowIndex, columnId, readOnly]);
@@ -307,7 +367,7 @@ export function LongTextCell<TData extends RowData>({
         event.preventDefault();
         // Save any pending changes
         if (value !== initialValue) {
-          tableMeta?.onDataUpdate?.({ rowIndex, columnId, value });
+          tableMeta?.onDataUpdate?.({ columnId, rowIndex, value });
         }
         tableMeta?.onCellEditingStop?.({
           direction: event.shiftKey ? "left" : "right",
@@ -381,9 +441,9 @@ export function LongTextCell<TData extends RowData>({
       </PopoverContent>
     </Popover>
   );
-}
+};
 
-export function NumberCell<TData extends RowData>({
+export const NumberCell = <TData extends RowData>({
   cell,
   tableMeta,
   rowIndex,
@@ -395,7 +455,7 @@ export function NumberCell<TData extends RowData>({
   isSearchMatch,
   isActiveSearchMatch,
   readOnly,
-}: DataGridCellProps<TData>) {
+}: DataGridCellProps<TData>) => {
   const initialValue = numberCellValue.parse(cell.getValue());
   const [value, setValue] = React.useState(String(initialValue ?? ""));
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -416,7 +476,7 @@ export function NumberCell<TData extends RowData>({
   const onBlur = React.useCallback(() => {
     const numValue = value === "" ? null : Number(value);
     if (!readOnly && numValue !== initialValue) {
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: numValue });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: numValue });
     }
     tableMeta?.onCellEditingStop?.();
   }, [tableMeta, rowIndex, columnId, initialValue, value, readOnly]);
@@ -425,22 +485,23 @@ export function NumberCell<TData extends RowData>({
     setValue(event.target.value);
   }, []);
 
+  const commitValue = React.useCallback(() => {
+    const numValue = value === "" ? null : Number(value);
+    if (numValue !== initialValue) {
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: numValue });
+    }
+  }, [value, initialValue, tableMeta, columnId, rowIndex]);
+
   const onWrapperKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (isEditing) {
         if (event.key === "Enter") {
           event.preventDefault();
-          const numValue = value === "" ? null : Number(value);
-          if (numValue !== initialValue) {
-            tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: numValue });
-          }
+          commitValue();
           tableMeta?.onCellEditingStop?.({ moveToNextRow: true });
         } else if (event.key === "Tab") {
           event.preventDefault();
-          const numValue = value === "" ? null : Number(value);
-          if (numValue !== initialValue) {
-            tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: numValue });
-          }
+          commitValue();
           tableMeta?.onCellEditingStop?.({
             direction: event.shiftKey ? "left" : "right",
           });
@@ -459,7 +520,7 @@ export function NumberCell<TData extends RowData>({
         }
       }
     },
-    [isEditing, isFocused, initialValue, tableMeta, rowIndex, columnId, value],
+    [isEditing, isFocused, initialValue, tableMeta, commitValue],
   );
 
   React.useEffect(() => {
@@ -506,9 +567,10 @@ export function NumberCell<TData extends RowData>({
       )}
     </DataGridCellWrapper>
   );
-}
+};
 
-export function UrlCell<TData extends RowData>({
+/* oxlint-disable jsx-a11y/prefer-tag-over-role -- the editor is a contenteditable div so the cell keeps its own box; a native input would change layout */
+export const UrlCell = <TData extends RowData>({
   cell,
   tableMeta,
   rowIndex,
@@ -520,7 +582,7 @@ export function UrlCell<TData extends RowData>({
   isSearchMatch,
   isActiveSearchMatch,
   readOnly,
-}: DataGridCellProps<TData>) {
+}: DataGridCellProps<TData>) => {
   const initialValue = textCellValue.parse(cell.getValue());
   const [value, setValue] = React.useState(initialValue);
   const cellRef = React.useRef<HTMLDivElement>(null);
@@ -538,8 +600,8 @@ export function UrlCell<TData extends RowData>({
 
     if (!readOnly && currentValue !== initialValue) {
       tableMeta?.onDataUpdate?.({
-        rowIndex,
         columnId,
+        rowIndex,
         value: currentValue || null,
       });
     }
@@ -551,30 +613,27 @@ export function UrlCell<TData extends RowData>({
     setValue(currentValue);
   }, []);
 
+  const commitValue = React.useCallback(() => {
+    const currentValue = cellRef.current?.textContent?.trim() ?? "";
+    if (!readOnly && currentValue !== initialValue) {
+      tableMeta?.onDataUpdate?.({
+        columnId,
+        rowIndex,
+        value: currentValue || null,
+      });
+    }
+  }, [readOnly, initialValue, tableMeta, columnId, rowIndex]);
+
   const onWrapperKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (isEditing) {
         if (event.key === "Enter") {
           event.preventDefault();
-          const currentValue = cellRef.current?.textContent?.trim() ?? "";
-          if (!readOnly && currentValue !== initialValue) {
-            tableMeta?.onDataUpdate?.({
-              rowIndex,
-              columnId,
-              value: currentValue || null,
-            });
-          }
+          commitValue();
           tableMeta?.onCellEditingStop?.({ moveToNextRow: true });
         } else if (event.key === "Tab") {
           event.preventDefault();
-          const currentValue = cellRef.current?.textContent?.trim() ?? "";
-          if (!readOnly && currentValue !== initialValue) {
-            tableMeta?.onDataUpdate?.({
-              rowIndex,
-              columnId,
-              value: currentValue || null,
-            });
-          }
+          commitValue();
           tableMeta?.onCellEditingStop?.({
             direction: event.shiftKey ? "left" : "right",
           });
@@ -606,7 +665,7 @@ export function UrlCell<TData extends RowData>({
         });
       }
     },
-    [isEditing, isFocused, initialValue, tableMeta, rowIndex, columnId, readOnly],
+    [isEditing, isFocused, initialValue, tableMeta, readOnly, commitValue],
   );
 
   const onLinkClick = React.useCallback(
@@ -652,7 +711,7 @@ export function UrlCell<TData extends RowData>({
     }
   }, [isEditing, value]);
 
-  const displayValue = !isEditing ? (value ?? "") : "";
+  const displayValue = isEditing ? "" : (value ?? "");
   const urlHref = displayValue ? getUrlHref(displayValue) : "";
   const isDangerousUrl = displayValue && !urlHref;
 
@@ -705,9 +764,10 @@ export function UrlCell<TData extends RowData>({
       )}
     </DataGridCellWrapper>
   );
-}
+};
+/* oxlint-enable jsx-a11y/prefer-tag-over-role */
 
-export function CheckboxCell<TData extends RowData>({
+export const CheckboxCell = <TData extends RowData>({
   cell,
   tableMeta,
   rowIndex,
@@ -718,7 +778,7 @@ export function CheckboxCell<TData extends RowData>({
   isSearchMatch,
   isActiveSearchMatch,
   readOnly,
-}: Omit<DataGridCellProps<TData>, "isEditing">) {
+}: Omit<DataGridCellProps<TData>, "isEditing">) => {
   const initialValue = booleanCellValue.parse(cell.getValue());
   const [value, setValue] = React.useState(Boolean(initialValue));
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -729,9 +789,11 @@ export function CheckboxCell<TData extends RowData>({
 
   const onCheckedChange = React.useCallback(
     (checked: boolean) => {
-      if (readOnly) return;
+      if (readOnly) {
+        return;
+      }
       setValue(checked);
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: checked });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: checked });
     },
     [tableMeta, rowIndex, columnId, readOnly],
   );
@@ -804,9 +866,9 @@ export function CheckboxCell<TData extends RowData>({
       />
     </DataGridCellWrapper>
   );
-}
+};
 
-export function SelectCell<TData extends RowData>({
+export const SelectCell = <TData extends RowData>({
   cell,
   tableMeta,
   rowIndex,
@@ -818,7 +880,7 @@ export function SelectCell<TData extends RowData>({
   isSearchMatch,
   isActiveSearchMatch,
   readOnly,
-}: DataGridCellProps<TData>) {
+}: DataGridCellProps<TData>) => {
   const initialValue = textCellValue.parse(cell.getValue());
   const [value, setValue] = React.useState(initialValue);
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -831,9 +893,11 @@ export function SelectCell<TData extends RowData>({
 
   const onValueChange = React.useCallback(
     (newValue: string) => {
-      if (readOnly) return;
+      if (readOnly) {
+        return;
+      }
       setValue(newValue);
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: newValue });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: newValue });
       tableMeta?.onCellEditingStop?.();
     },
     [tableMeta, rowIndex, columnId, readOnly],
@@ -867,6 +931,15 @@ export function SelectCell<TData extends RowData>({
   );
 
   const displayLabel = options.find((opt) => opt.value === value)?.label ?? value;
+  const displayBadge = displayLabel ? (
+    <Badge
+      data-slot="grid-cell-content"
+      variant="secondary"
+      className="whitespace-pre-wrap px-1.5 py-px"
+    >
+      {displayLabel}
+    </Badge>
+  ) : null;
 
   return (
     <DataGridCellWrapper<TData>
@@ -888,7 +961,9 @@ export function SelectCell<TData extends RowData>({
         <Select
           value={value}
           onValueChange={(v) => {
-            if (v !== null) onValueChange(v);
+            if (v !== null) {
+              onValueChange(v);
+            }
           }}
           open={isEditing}
           onOpenChange={onOpenChange}
@@ -920,20 +995,14 @@ export function SelectCell<TData extends RowData>({
             ))}
           </SelectContent>
         </Select>
-      ) : displayLabel ? (
-        <Badge
-          data-slot="grid-cell-content"
-          variant="secondary"
-          className="whitespace-pre-wrap px-1.5 py-px"
-        >
-          {displayLabel}
-        </Badge>
-      ) : null}
+      ) : (
+        displayBadge
+      )}
     </DataGridCellWrapper>
   );
-}
+};
 
-export function MultiSelectCell<TData extends RowData>({
+export const MultiSelectCell = <TData extends RowData>({
   cell,
   tableMeta,
   rowIndex,
@@ -945,10 +1014,8 @@ export function MultiSelectCell<TData extends RowData>({
   isSearchMatch,
   isActiveSearchMatch,
   readOnly,
-}: DataGridCellProps<TData>) {
-  const cellValue = React.useMemo(() => {
-    return multiSelectCellValue.parse(cell.getValue());
-  }, [cell]);
+}: DataGridCellProps<TData>) => {
+  const cellValue = React.useMemo(() => multiSelectCellValue.parse(cell.getValue()), [cell]);
 
   const cellKey = getCellKey(rowIndex, columnId);
 
@@ -974,13 +1041,15 @@ export function MultiSelectCell<TData extends RowData>({
 
   const onValueChange = React.useCallback(
     (value: string) => {
-      if (readOnly) return;
+      if (readOnly) {
+        return;
+      }
       const newValues = selectedValues.includes(value)
         ? selectedValues.filter((v) => v !== value)
         : [...selectedValues, value];
 
       setSelectedValues(newValues);
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: newValues });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: newValues });
       setSearchValue("");
       queueMicrotask(() => inputRef.current?.focus());
     },
@@ -989,12 +1058,14 @@ export function MultiSelectCell<TData extends RowData>({
 
   const removeValue = React.useCallback(
     (valueToRemove: string, event?: React.MouseEvent) => {
-      if (readOnly) return;
+      if (readOnly) {
+        return;
+      }
       event?.stopPropagation();
       event?.preventDefault();
       const newValues = selectedValues.filter((v) => v !== valueToRemove);
       setSelectedValues(newValues);
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: newValues });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: newValues });
       // Focus back on input after removing
       setTimeout(() => inputRef.current?.focus(), 0);
     },
@@ -1002,9 +1073,11 @@ export function MultiSelectCell<TData extends RowData>({
   );
 
   const clearAll = React.useCallback(() => {
-    if (readOnly) return;
+    if (readOnly) {
+      return;
+    }
     setSelectedValues([]);
-    tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: [] });
+    tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: [] });
     queueMicrotask(() => inputRef.current?.focus());
   }, [tableMeta, rowIndex, columnId, readOnly]);
 
@@ -1047,7 +1120,7 @@ export function MultiSelectCell<TData extends RowData>({
       // Handle backspace when input is empty - remove last selected item
       if (event.key === "Backspace" && searchValue === "" && selectedValues.length > 0) {
         event.preventDefault();
-        const lastValue = selectedValues[selectedValues.length - 1];
+        const lastValue = selectedValues.at(-1);
         if (lastValue) {
           removeValue(lastValue);
         }
@@ -1069,9 +1142,9 @@ export function MultiSelectCell<TData extends RowData>({
   const lineCount = getLineCount(rowHeight);
 
   const { visibleItems: visibleLabels, hiddenCount: hiddenBadgeCount } = useBadgeOverflow({
-    items: displayLabels,
-    getLabel: (label) => label,
     containerRef,
+    getLabel: (label) => label,
+    items: displayLabels,
     lineCount,
   });
 
@@ -1137,7 +1210,7 @@ export function MultiSelectCell<TData extends RowData>({
                 <CommandEmpty>No options found.</CommandEmpty>
                 <CommandGroup className="max-h-[300px] scroll-py-1 overflow-y-auto overflow-x-hidden">
                   {options.map((option) => {
-                    const isSelected = selectedValueSet.has(option.value);
+                    const isOptionSelected = selectedValueSet.has(option.value);
 
                     return (
                       <CommandItem
@@ -1148,7 +1221,7 @@ export function MultiSelectCell<TData extends RowData>({
                         <div
                           className={cn(
                             "flex size-4 items-center justify-center rounded-sm border border-primary",
-                            isSelected
+                            isOptionSelected
                               ? "bg-primary text-primary-foreground"
                               : "opacity-50 [&_svg]:invisible",
                           )}
@@ -1194,9 +1267,9 @@ export function MultiSelectCell<TData extends RowData>({
       ) : null}
     </DataGridCellWrapper>
   );
-}
+};
 
-export function DateCell<TData extends RowData>({
+export const DateCell = <TData extends RowData>({
   cell,
   tableMeta,
   rowIndex,
@@ -1208,7 +1281,7 @@ export function DateCell<TData extends RowData>({
   isSearchMatch,
   isActiveSearchMatch,
   readOnly,
-}: DataGridCellProps<TData>) {
+}: DataGridCellProps<TData>) => {
   const initialValue = dateCellValue.parse(cell.getValue());
   const [value, setValue] = React.useState(initialValue);
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -1222,12 +1295,14 @@ export function DateCell<TData extends RowData>({
 
   const onDateSelect = React.useCallback(
     (date: Date | undefined) => {
-      if (!date || readOnly) return;
+      if (!date || readOnly) {
+        return;
+      }
 
       // Format using local date components to avoid timezone issues
       const formattedDate = formatDateToString(date);
       setValue(formattedDate);
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: formattedDate });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: formattedDate });
       tableMeta?.onCellEditingStop?.();
     },
     [tableMeta, rowIndex, columnId, readOnly],
@@ -1300,9 +1375,10 @@ export function DateCell<TData extends RowData>({
       </Popover>
     </DataGridCellWrapper>
   );
-}
+};
 
-export function FileCell<TData extends RowData>({
+/* oxlint-disable jsx-a11y/prefer-tag-over-role -- the dropzone holds block content and the hidden file input; a native button cannot */
+export const FileCell = <TData extends RowData>({
   cell,
   tableMeta,
   rowIndex,
@@ -1314,7 +1390,7 @@ export function FileCell<TData extends RowData>({
   isSearchMatch,
   isActiveSearchMatch,
   readOnly,
-}: DataGridCellProps<TData>) {
+}: DataGridCellProps<TData>) => {
   const cellValue = React.useMemo(() => fileCellValue.parse(cell.getValue()), [cell]);
 
   const cellKey = getCellKey(rowIndex, columnId);
@@ -1337,13 +1413,9 @@ export function FileCell<TData extends RowData>({
   const containerRef = React.useRef<HTMLDivElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const dropzoneRef = React.useRef<HTMLDivElement>(null);
-  const cellOpts = cell.column.columnDef.meta?.cell;
-
-  const fileCellOpts = cellOpts?.variant === "file" ? cellOpts : null;
-  const maxFileSize = fileCellOpts?.maxFileSize ?? 10 * 1024 * 1024;
-  const maxFiles = fileCellOpts?.maxFiles ?? 10;
-  const accept = fileCellOpts?.accept;
-  const multiple = fileCellOpts?.multiple ?? false;
+  const { accept, maxFileSize, maxFiles, multiple } = getFileCellOpts(
+    cell.column.columnDef.meta?.cell,
+  );
 
   const acceptedTypes = React.useMemo(
     () => (accept ? accept.split(",").map((t) => t.trim()) : null),
@@ -1385,9 +1457,71 @@ export function FileCell<TData extends RowData>({
     [maxFileSize, acceptedTypes],
   );
 
+  const uploadFiles = React.useCallback(
+    async (filesToUpload: File[]) => {
+      const tempFiles = filesToUpload.map((f) => ({
+        id: crypto.randomUUID(),
+        name: f.name,
+        size: f.size,
+        type: f.type,
+        url: undefined,
+      }));
+      const filesWithTemp = [...files, ...tempFiles];
+      setFiles(filesWithTemp);
+
+      const uploadingIds = new Set(tempFiles.map((f) => f.id));
+      setUploadingFiles(uploadingIds);
+
+      let uploadedFiles: FileCellData[] = [];
+
+      if (tableMeta?.onFilesUpload) {
+        try {
+          uploadedFiles = await tableMeta.onFilesUpload({
+            columnId,
+            files: filesToUpload,
+            rowIndex,
+          });
+        } catch (uploadError) {
+          toast.error(
+            uploadError instanceof Error
+              ? uploadError.message
+              : getUploadFailureMessage(filesToUpload.length),
+          );
+          setFiles((prev) => prev.filter((f) => !uploadingIds.has(f.id)));
+          setUploadingFiles(new Set());
+          return;
+        }
+      } else {
+        uploadedFiles = filesToUpload.map((f, i) => ({
+          id: tempFiles[i]?.id ?? crypto.randomUUID(),
+          name: f.name,
+          size: f.size,
+          type: f.type,
+          url: URL.createObjectURL(f),
+        }));
+      }
+
+      const finalFiles = filesWithTemp
+        .map((f) => {
+          if (uploadingIds.has(f.id)) {
+            return uploadedFiles.find((uf) => uf.name === f.name) ?? f;
+          }
+          return f;
+        })
+        .filter((f) => f.url !== undefined);
+
+      setFiles(finalFiles);
+      setUploadingFiles(new Set());
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: finalFiles });
+    },
+    [files, tableMeta, rowIndex, columnId],
+  );
+
   const addFiles = React.useCallback(
     async (newFiles: File[], skipUpload = false) => {
-      if (readOnly || isPending) return;
+      if (readOnly || isPending) {
+        return;
+      }
       setError(null);
 
       if (maxFiles && files.length + newFiles.length > maxFiles) {
@@ -1400,7 +1534,7 @@ export function FileCell<TData extends RowData>({
         return;
       }
 
-      const rejectedFiles: Array<{ name: string; reason: string }> = [];
+      const rejectedFiles: { name: string; reason: string }[] = [];
       const filesToValidate: File[] = [];
 
       for (const file of newFiles) {
@@ -1412,129 +1546,77 @@ export function FileCell<TData extends RowData>({
         filesToValidate.push(file);
       }
 
-      if (rejectedFiles.length > 0) {
-        const firstError = rejectedFiles[0];
-        if (firstError) {
-          setError(firstError.reason);
-
-          const truncatedName =
-            firstError.name.length > 20 ? `${firstError.name.slice(0, 20)}...` : firstError.name;
-
-          if (rejectedFiles.length === 1) {
-            toast(firstError.reason, {
-              description: `"${truncatedName}" has been rejected`,
-            });
-          } else {
-            toast(firstError.reason, {
-              description: `"${truncatedName}" and ${rejectedFiles.length - 1} more rejected`,
-            });
-          }
-
-          setTimeout(() => {
-            setError(null);
-          }, 2000);
-        }
+      const rejection = getRejectionToast(rejectedFiles);
+      if (rejection) {
+        setError(rejection.message);
+        toast(rejection.message, { description: rejection.description });
+        setTimeout(() => {
+          setError(null);
+        }, 2000);
       }
 
-      if (filesToValidate.length > 0) {
-        if (!skipUpload) {
-          const tempFiles = filesToValidate.map((f) => ({
-            id: crypto.randomUUID(),
-            name: f.name,
-            size: f.size,
-            type: f.type,
-            url: undefined,
-          }));
-          const filesWithTemp = [...files, ...tempFiles];
-          setFiles(filesWithTemp);
+      if (filesToValidate.length === 0) {
+        return;
+      }
 
-          const uploadingIds = new Set(tempFiles.map((f) => f.id));
-          setUploadingFiles(uploadingIds);
-
-          let uploadedFiles: FileCellData[] = [];
-
-          if (tableMeta?.onFilesUpload) {
-            try {
-              uploadedFiles = await tableMeta.onFilesUpload({
-                files: filesToValidate,
-                rowIndex,
-                columnId,
-              });
-            } catch (error) {
-              toast.error(
-                error instanceof Error
-                  ? error.message
-                  : `Failed to upload ${filesToValidate.length} file${
-                      filesToValidate.length !== 1 ? "s" : ""
-                    }`,
-              );
-              setFiles((prev) => prev.filter((f) => !uploadingIds.has(f.id)));
-              setUploadingFiles(new Set());
-              return;
-            }
-          } else {
-            uploadedFiles = filesToValidate.map((f, i) => ({
-              id: tempFiles[i]?.id ?? crypto.randomUUID(),
-              name: f.name,
-              size: f.size,
-              type: f.type,
-              url: URL.createObjectURL(f),
-            }));
-          }
-
-          const finalFiles = filesWithTemp
-            .map((f) => {
-              if (uploadingIds.has(f.id)) {
-                return uploadedFiles.find((uf) => uf.name === f.name) ?? f;
-              }
-              return f;
-            })
-            .filter((f) => f.url !== undefined);
-
-          setFiles(finalFiles);
-          setUploadingFiles(new Set());
-          tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: finalFiles });
-        } else {
-          const newFilesData: FileCellData[] = filesToValidate.map((f) => ({
-            id: crypto.randomUUID(),
-            name: f.name,
-            size: f.size,
-            type: f.type,
-            url: URL.createObjectURL(f),
-          }));
-          const updatedFiles = [...files, ...newFilesData];
-          setFiles(updatedFiles);
-          tableMeta?.onDataUpdate?.({
-            rowIndex,
-            columnId,
-            value: updatedFiles,
-          });
-        }
+      if (skipUpload) {
+        const newFilesData: FileCellData[] = filesToValidate.map((f) => ({
+          id: crypto.randomUUID(),
+          name: f.name,
+          size: f.size,
+          type: f.type,
+          url: URL.createObjectURL(f),
+        }));
+        const updatedFiles = [...files, ...newFilesData];
+        setFiles(updatedFiles);
+        tableMeta?.onDataUpdate?.({
+          columnId,
+          rowIndex,
+          value: updatedFiles,
+        });
+      } else {
+        await uploadFiles(filesToValidate);
       }
     },
-    [files, maxFiles, validateFile, tableMeta, rowIndex, columnId, readOnly, isPending],
+    [
+      files,
+      maxFiles,
+      validateFile,
+      tableMeta,
+      rowIndex,
+      columnId,
+      readOnly,
+      isPending,
+      uploadFiles,
+    ],
   );
 
   const removeFile = React.useCallback(
     async (fileId: string) => {
-      if (readOnly || isPending) return;
+      if (readOnly || isPending) {
+        return;
+      }
       setError(null);
 
       const fileToRemove = files.find((f) => f.id === fileId);
-      if (!fileToRemove) return;
+      if (!fileToRemove) {
+        return;
+      }
 
       setDeletingFiles((prev) => new Set(prev).add(fileId));
 
       if (tableMeta?.onFilesDelete) {
         try {
           await tableMeta.onFilesDelete({
+            columnId,
             fileIds: [fileId],
             rowIndex,
-            columnId,
           });
-        } catch (error) {
+        } catch (deleteError) {
           toast.error(
-            error instanceof Error ? error.message : `Failed to delete ${fileToRemove.name}`,
+            deleteError instanceof Error
+              ? deleteError.message
+              : `Failed to delete ${fileToRemove.name}`,
           );
           setDeletingFiles((prev) => {
             const next = new Set(prev);
@@ -1556,13 +1638,15 @@ export function FileCell<TData extends RowData>({
         next.delete(fileId);
         return next;
       });
-      tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: updatedFiles });
+      tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: updatedFiles });
     },
     [files, tableMeta, rowIndex, columnId, readOnly, isPending],
   );
 
   const clearAll = React.useCallback(async () => {
-    if (readOnly || isPending) return;
+    if (readOnly || isPending) {
+      return;
+    }
     setError(null);
 
     const fileIds = files.map((f) => f.id);
@@ -1571,12 +1655,12 @@ export function FileCell<TData extends RowData>({
     if (tableMeta?.onFilesDelete && files.length > 0) {
       try {
         await tableMeta.onFilesDelete({
+          columnId,
           fileIds,
           rowIndex,
-          columnId,
         });
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Failed to delete files");
+      } catch (deleteError) {
+        toast.error(deleteError instanceof Error ? deleteError.message : "Failed to delete files");
         setDeletingFiles(new Set());
         return;
       }
@@ -1589,7 +1673,7 @@ export function FileCell<TData extends RowData>({
     }
     setFiles([]);
     setDeletingFiles(new Set());
-    tableMeta?.onDataUpdate?.({ rowIndex, columnId, value: [] });
+    tableMeta?.onDataUpdate?.({ columnId, rowIndex, value: [] });
   }, [files, tableMeta, rowIndex, columnId, readOnly, isPending]);
 
   const onCellDragEnter = React.useCallback((event: React.DragEvent) => {
@@ -1623,7 +1707,7 @@ export function FileCell<TData extends RowData>({
       event.stopPropagation();
       setIsDraggingOver(false);
 
-      const droppedFiles = Array.from(event.dataTransfer.files);
+      const droppedFiles = [...event.dataTransfer.files];
       if (droppedFiles.length > 0) {
         addFiles(droppedFiles, false);
       }
@@ -1660,7 +1744,7 @@ export function FileCell<TData extends RowData>({
       event.stopPropagation();
       setIsDragging(false);
 
-      const droppedFiles = Array.from(event.dataTransfer.files);
+      const droppedFiles = [...event.dataTransfer.files];
       addFiles(droppedFiles, false);
     },
     [addFiles],
@@ -1682,7 +1766,7 @@ export function FileCell<TData extends RowData>({
 
   const onFileInputChange = React.useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
-      const selectedFiles = Array.from(event.target.files ?? []);
+      const selectedFiles = [...(event.target.files ?? [])];
       addFiles(selectedFiles, false);
       event.target.value = "";
     },
@@ -1691,11 +1775,10 @@ export function FileCell<TData extends RowData>({
 
   const onOpenChange = React.useCallback(
     (open: boolean) => {
+      setError(null);
       if (open && !readOnly) {
-        setError(null);
         tableMeta?.onCellEditingStart?.(rowIndex, columnId);
       } else {
-        setError(null);
         tableMeta?.onCellEditingStop?.();
       }
     },
@@ -1703,7 +1786,9 @@ export function FileCell<TData extends RowData>({
   );
 
   const onContentKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") event.stopPropagation();
+    if (event.key === "Escape") {
+      event.stopPropagation();
+    }
   }, []);
 
   const onInitialFocus = React.useCallback(() => {
@@ -1742,27 +1827,70 @@ export function FileCell<TData extends RowData>({
     [isEditing, isFocused, cellValue, tableMeta, onDropzoneClick, rowIndex, columnId],
   );
 
-  React.useEffect(() => {
-    return () => {
+  React.useEffect(
+    () => () => {
       for (const file of files) {
         if (file.url) {
           URL.revokeObjectURL(file.url);
         }
       }
-    };
-  }, [files]);
+    },
+    [files],
+  );
 
   const lineCount = getLineCount(rowHeight);
 
   const { visibleItems: visibleFiles, hiddenCount: hiddenFileCount } = useBadgeOverflow({
-    items: files,
-    getLabel: (file) => file.name,
-    containerRef,
-    lineCount,
     cacheKeyPrefix: "file",
+    containerRef,
+    getLabel: (file) => file.name,
     iconSize: 12,
+    items: files,
+    lineCount,
     maxWidth: 100,
   });
+
+  let preview: React.ReactNode = null;
+  if (isDraggingOver) {
+    preview = (
+      <div className="flex items-center justify-center gap-2 text-primary text-sm">
+        <Upload className="size-4" />
+        <span>Drop files here</span>
+      </div>
+    );
+  } else if (files.length > 0) {
+    preview = (
+      <div className="flex flex-wrap items-center gap-1 overflow-hidden">
+        {visibleFiles.map((file) => {
+          if (uploadingFiles.has(file.id)) {
+            return (
+              <Skeleton
+                key={file.id}
+                className="h-5 shrink-0 px-1.5"
+                style={{
+                  width: `${Math.min(file.name.length * 8 + 30, 100)}px`,
+                }}
+              />
+            );
+          }
+
+          const FileIcon = getFileIcon(file.type);
+
+          return (
+            <Badge key={file.id} variant="secondary" className="gap-1 px-1.5 py-px">
+              {FileIcon && <FileIcon className="size-3 shrink-0" />}
+              <span className="max-w-[100px] truncate">{file.name}</span>
+            </Badge>
+          );
+        })}
+        {hiddenFileCount > 0 && (
+          <Badge variant="outline" className="px-1.5 py-px text-muted-foreground">
+            +{hiddenFileCount}
+          </Badge>
+        )}
+      </div>
+    );
+  }
 
   return (
     <DataGridCellWrapper<TData>
@@ -1828,13 +1956,7 @@ export function FileCell<TData extends RowData>({
                   <p className="text-muted-foreground text-xs">or click to browse</p>
                 </div>
                 <p id={descriptionId} className="text-muted-foreground text-xs">
-                  {maxFileSize
-                    ? `Max size: ${formatFileSize(maxFileSize)}${
-                        maxFiles ? ` • Max ${maxFiles} files` : ""
-                      }`
-                    : maxFiles
-                      ? `Max ${maxFiles} files`
-                      : "Select files to upload"}
+                  {getFileLimitsDescription(maxFileSize, maxFiles)}
                 </p>
               </div>
               <input
@@ -1889,11 +2011,11 @@ export function FileCell<TData extends RowData>({
                           <div className="flex-1 overflow-hidden">
                             <p className="truncate text-sm">{file.name}</p>
                             <p className="text-muted-foreground text-xs">
-                              {isFileUploading
-                                ? "Uploading..."
-                                : isFileDeleting
-                                  ? "Deleting..."
-                                  : formatFileSize(file.size)}
+                              {getFileStatusLabel({
+                                isFileDeleting,
+                                isFileUploading,
+                                size: file.size,
+                              })}
                             </p>
                           </div>
                           <Button
@@ -1917,44 +2039,8 @@ export function FileCell<TData extends RowData>({
           </PopoverContent>
         </Popover>
       ) : null}
-      {isDraggingOver ? (
-        <div className="flex items-center justify-center gap-2 text-primary text-sm">
-          <Upload className="size-4" />
-          <span>Drop files here</span>
-        </div>
-      ) : files.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1 overflow-hidden">
-          {visibleFiles.map((file) => {
-            const isUploading = uploadingFiles.has(file.id);
-
-            if (isUploading) {
-              return (
-                <Skeleton
-                  key={file.id}
-                  className="h-5 shrink-0 px-1.5"
-                  style={{
-                    width: `${Math.min(file.name.length * 8 + 30, 100)}px`,
-                  }}
-                />
-              );
-            }
-
-            const FileIcon = getFileIcon(file.type);
-
-            return (
-              <Badge key={file.id} variant="secondary" className="gap-1 px-1.5 py-px">
-                {FileIcon && <FileIcon className="size-3 shrink-0" />}
-                <span className="max-w-[100px] truncate">{file.name}</span>
-              </Badge>
-            );
-          })}
-          {hiddenFileCount > 0 && (
-            <Badge variant="outline" className="px-1.5 py-px text-muted-foreground">
-              +{hiddenFileCount}
-            </Badge>
-          )}
-        </div>
-      ) : null}
+      {preview}
     </DataGridCellWrapper>
   );
-}
+};
+/* oxlint-enable jsx-a11y/prefer-tag-over-role */

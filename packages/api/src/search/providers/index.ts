@@ -1,4 +1,4 @@
-import type { SearchCandidate, SearchOptions, SearchProvider } from "./types";
+import type { SearchOptions, SearchProvider } from "./types";
 import { env } from "../../env";
 import { normalizeUrl } from "../search-utils";
 import { createExaProvider } from "./exa-provider";
@@ -19,16 +19,22 @@ export const getSearchProviders = (): SearchProvider[] => {
 
   const { EXA_API_KEY, PARALLEL_API_KEY, FIRECRAWL_API_KEY } = env;
 
-  if (EXA_API_KEY) providers.push(createExaProvider(EXA_API_KEY));
-  if (PARALLEL_API_KEY) providers.push(createParallelProvider(PARALLEL_API_KEY));
-  if (FIRECRAWL_API_KEY) providers.push(createFirecrawlProvider(FIRECRAWL_API_KEY));
+  if (EXA_API_KEY) {
+    providers.push(createExaProvider(EXA_API_KEY));
+  }
+  if (PARALLEL_API_KEY) {
+    providers.push(createParallelProvider(PARALLEL_API_KEY));
+  }
+  if (FIRECRAWL_API_KEY) {
+    providers.push(createFirecrawlProvider(FIRECRAWL_API_KEY));
+  }
 
   providers.push(gatewayProvider);
 
   return providers;
 };
 
-export type FusedCandidate = {
+export interface FusedCandidate {
   url: string;
   normalizedUrl: string;
   title?: string;
@@ -37,12 +43,12 @@ export type FusedCandidate = {
   /** Which providers surfaced this URL, with their per-provider rank. */
   sources: { provider: string; rank: number }[];
   score: number;
-};
+}
 
-export type FanOutOutcome = {
+export interface FanOutOutcome {
   candidates: FusedCandidate[];
   failures: { provider: string; error: string }[];
-};
+}
 
 /** Standard RRF constant — dampens the gap between top ranks. */
 const RRF_K = 60;
@@ -66,18 +72,20 @@ export const searchAllProviders = async (
   const failures: FanOutOutcome["failures"] = [];
   const merged = new Map<string, FusedCandidate>();
 
-  settled.forEach((outcome, providerIndex) => {
+  for (const [providerIndex, outcome] of settled.entries()) {
     const provider = providers[providerIndex];
-    if (!provider) return;
+    if (!provider) {
+      continue;
+    }
 
     if (outcome.status === "rejected") {
       const error =
         outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason);
-      failures.push({ provider: provider.id, error });
-      return;
+      failures.push({ error, provider: provider.id });
+      continue;
     }
 
-    outcome.value.forEach((candidate: SearchCandidate, rank) => {
+    for (const [rank, candidate] of outcome.value.entries()) {
       const normalizedUrl = normalizeUrl(candidate.url);
       const existing = merged.get(normalizedUrl);
 
@@ -88,23 +96,21 @@ export const searchAllProviders = async (
         if ((candidate.content?.length ?? 0) > (existing.content?.length ?? 0)) {
           existing.content = candidate.content;
         }
-        return;
+        continue;
       }
 
       merged.set(normalizedUrl, {
-        url: candidate.url,
-        normalizedUrl,
-        title: candidate.title,
         content: candidate.content,
-        sources: [{ provider: provider.id, rank }],
+        normalizedUrl,
         score: 1 / (RRF_K + rank),
+        sources: [{ provider: provider.id, rank }],
+        title: candidate.title,
+        url: candidate.url,
       });
-    });
-  });
+    }
+  }
 
-  // Sorting the spread copy in place is safe (nothing else holds it) and
-  // toSorted is out of reach — the shared tsconfig targets ES2022.
-  // eslint-disable-next-line unicorn/no-array-sort
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorting the spread copy in place is safe (nothing else holds it) and toSorted is out of reach: the shared tsconfig targets ES2022
   const candidates = [...merged.values()].sort((a, b) => b.score - a.score);
 
   return { candidates, failures };

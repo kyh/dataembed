@@ -52,10 +52,14 @@ export const isRunCancelled = async (
   eveSessionId: string,
 ): Promise<boolean> => {
   const row = await db.query.searchSessions.findFirst({
+    columns: { eveSessionId: true, status: true },
     where: eq(searchSessions.id, websetId),
-    columns: { status: true, eveSessionId: true },
   });
-  if (!row) return true;
-  if (row.eveSessionId !== eveSessionId) return true;
+  if (!row) {
+    return true;
+  }
+  if (row.eveSessionId !== eveSessionId) {
+    return true;
+  }
   return row.status !== "processing";
 };

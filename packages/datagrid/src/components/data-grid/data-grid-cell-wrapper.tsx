@@ -7,10 +7,23 @@ import { getCellKey } from "../../lib/data-grid";
 import { cn } from "cn";
 import type { DataGridCellProps } from "../../lib/data-grid-types";
 
+const NAVIGATION_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "Tab",
+]);
+
 interface DataGridCellWrapperProps<TData extends RowData>
   extends Omit<DataGridCellProps<TData>, "isGenerating">, React.ComponentProps<"div"> {}
 
-export function DataGridCellWrapper<TData extends RowData>({
+/* oxlint-disable jsx-a11y/prefer-tag-over-role -- the cell wrapper hosts block content and nested interactive editors, which a native button can't contain */
+export const DataGridCellWrapper = <TData extends RowData>({
   tableMeta,
   rowIndex,
   columnId,
@@ -26,12 +39,14 @@ export function DataGridCellWrapper<TData extends RowData>({
   onKeyDown: onKeyDownProp,
   ref,
   ...props
-}: DataGridCellWrapperProps<TData>) {
+}: DataGridCellWrapperProps<TData>) => {
   const cellMapRef = tableMeta?.cellMapRef;
 
   const onCellChange = React.useCallback(
     (node: HTMLDivElement | null) => {
-      if (!cellMapRef) return;
+      if (!cellMapRef) {
+        return;
+      }
 
       const cellKey = getCellKey(rowIndex, columnId);
 
@@ -84,19 +99,11 @@ export function DataGridCellWrapper<TData extends RowData>({
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       onKeyDownProp?.(event);
 
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented) {
+        return;
+      }
 
-      if (
-        event.key === "ArrowUp" ||
-        event.key === "ArrowDown" ||
-        event.key === "ArrowLeft" ||
-        event.key === "ArrowRight" ||
-        event.key === "Home" ||
-        event.key === "End" ||
-        event.key === "PageUp" ||
-        event.key === "PageDown" ||
-        event.key === "Tab"
-      ) {
+      if (NAVIGATION_KEYS.has(event.key)) {
         return;
       }
 
@@ -159,15 +166,15 @@ export function DataGridCellWrapper<TData extends RowData>({
       className={cn(
         "size-full px-2 py-1.5 text-start text-sm outline-none has-data-[slot=checkbox]:pt-2.5",
         {
-          "ring-1 ring-ring ring-inset": isFocused,
-          "bg-yellow-100 dark:bg-yellow-900/30": isSearchMatch && !isActiveSearchMatch,
-          "bg-orange-200 dark:bg-orange-900/50": isActiveSearchMatch,
-          "bg-primary/10": isSelected && !isEditing,
-          "cursor-default": !isEditing,
           "**:data-[slot=grid-cell-content]:line-clamp-1": !isEditing && rowHeight === "short",
           "**:data-[slot=grid-cell-content]:line-clamp-2": !isEditing && rowHeight === "medium",
           "**:data-[slot=grid-cell-content]:line-clamp-3": !isEditing && rowHeight === "tall",
           "**:data-[slot=grid-cell-content]:line-clamp-4": !isEditing && rowHeight === "extra-tall",
+          "bg-orange-200 dark:bg-orange-900/50": isActiveSearchMatch,
+          "bg-primary/10": isSelected && !isEditing,
+          "bg-yellow-100 dark:bg-yellow-900/30": isSearchMatch && !isActiveSearchMatch,
+          "cursor-default": !isEditing,
+          "ring-1 ring-ring ring-inset": isFocused,
         },
         className,
       )}
@@ -180,4 +187,5 @@ export function DataGridCellWrapper<TData extends RowData>({
       onKeyDown={onKeyDown}
     />
   );
-}
+};
+/* oxlint-enable jsx-a11y/prefer-tag-over-role */

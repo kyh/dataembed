@@ -46,47 +46,46 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
       email: "",
       password: "",
     },
-    validators: {
-      onSubmit: z.object({
-        email: z.email("Invalid email address"),
-        password: z.string().min(1, "Password is required"),
-      }),
-    },
     onSubmit: async ({ value }) => {
       if (type === "register") {
-        const emailPrefix = value.email.split("@")[0];
+        const [emailPrefix] = value.email.split("@");
         await authClient.signUp.email({
           email: value.email,
-          password: value.password,
-          name: emailPrefix ?? "User",
           fetchOptions: {
-            onSuccess: handleAuthSuccess,
             onError: (ctx) => {
               toast.error(ctx.error.message);
             },
+            onSuccess: handleAuthSuccess,
           },
+          name: emailPrefix ?? "User",
+          password: value.password,
         });
       }
 
       if (type === "login") {
         await authClient.signIn.email({
           email: value.email,
-          password: value.password,
           fetchOptions: {
-            onSuccess: handleAuthSuccess,
             onError: (ctx) => {
               toast.error(ctx.error.message);
             },
+            onSuccess: handleAuthSuccess,
           },
+          password: value.password,
         });
       }
+    },
+    validators: {
+      onSubmit: z.object({
+        email: z.email("Invalid email address"),
+        password: z.string().min(1, "Password is required"),
+      }),
     },
   });
 
   const handleAuthWithGithub = async () => {
     setSubmittingGithub(true);
     await authClient.signIn.social({
-      provider: "github",
       callbackURL: nextPath,
       fetchOptions: {
         onError: (ctx) => {
@@ -94,6 +93,7 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
           setSubmittingGithub(false);
         },
       },
+      provider: "github",
     });
   };
 
@@ -213,24 +213,24 @@ export const RequestPasswordResetForm = () => {
     defaultValues: {
       email: "",
     },
+    onSubmit: async ({ value }) => {
+      await authClient.requestPasswordReset({
+        email: value.email,
+        fetchOptions: {
+          onError: (ctx) => {
+            toast.error(ctx.error.message);
+          },
+          onSuccess: () => {
+            setEmailSent(true);
+          },
+        },
+        redirectTo: "/auth/password-update",
+      });
+    },
     validators: {
       onSubmit: z.object({
         email: z.email("Invalid email address"),
       }),
-    },
-    onSubmit: async ({ value }) => {
-      await authClient.requestPasswordReset({
-        email: value.email,
-        redirectTo: "/auth/password-update",
-        fetchOptions: {
-          onSuccess: () => {
-            setEmailSent(true);
-          },
-          onError: (ctx) => {
-            toast.error(ctx.error.message);
-          },
-        },
-      });
     },
   });
 
@@ -297,45 +297,47 @@ export const RequestPasswordResetForm = () => {
   );
 };
 
-type UpdatePasswordFormProps = {
+interface UpdatePasswordFormProps {
   /** Read server-side by the page from `?token=`. */
   token?: string;
-};
+}
 
 export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
   const router = useRouter();
 
   const form = useForm({
     defaultValues: {
-      password: "",
       confirmPassword: "",
+      password: "",
+    },
+    onSubmit: async ({ value }) => {
+      if (!token) {
+        return;
+      }
+      await authClient.resetPassword({
+        fetchOptions: {
+          onError: (ctx) => {
+            toast.error(ctx.error.message);
+          },
+          onSuccess: () => {
+            toast.success("Password updated. Log in with your new password.");
+            router.replace("/auth/login");
+          },
+        },
+        newPassword: value.password,
+        token,
+      });
     },
     validators: {
       onSubmit: z
         .object({
-          password: z.string().min(8, "Password must be at least 8 characters"),
           confirmPassword: z.string(),
+          password: z.string().min(8, "Password must be at least 8 characters"),
         })
         .refine((data) => data.password === data.confirmPassword, {
           message: "Passwords don't match",
           path: ["confirmPassword"],
         }),
-    },
-    onSubmit: async ({ value }) => {
-      if (!token) return;
-      await authClient.resetPassword({
-        newPassword: value.password,
-        token,
-        fetchOptions: {
-          onSuccess: () => {
-            toast.success("Password updated. Log in with your new password.");
-            router.replace("/auth/login");
-          },
-          onError: (ctx) => {
-            toast.error(ctx.error.message);
-          },
-        },
-      });
     },
   });
 

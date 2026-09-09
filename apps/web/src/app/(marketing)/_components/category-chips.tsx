@@ -3,20 +3,20 @@
 import { useId } from "react";
 
 const CATEGORIES = [
-  { value: "people", label: "People" },
-  { value: "companies", label: "Companies" },
-  { value: "research", label: "Research Papers" },
-  { value: "articles", label: "Articles" },
-  { value: "posts", label: "X Posts" },
+  { label: "People", value: "people" },
+  { label: "Companies", value: "companies" },
+  { label: "Research Papers", value: "research" },
+  { label: "Articles", value: "articles" },
+  { label: "X Posts", value: "posts" },
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number]["value"];
 
-type CategoryChipsProps = {
+interface CategoryChipsProps {
   label: string;
   value: Category;
   onChange: (category: Category) => void;
-};
+}
 
 export const CategoryChips = ({ label, value, onChange }: CategoryChipsProps) => {
   const name = useId();

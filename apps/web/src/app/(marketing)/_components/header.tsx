@@ -9,29 +9,29 @@ import { authClient } from "@/auth/auth-client";
 import { siteConfig } from "@/lib/site-config";
 import { Wrapper } from "./wrapper";
 
-type HeaderLink = {
+interface HeaderLink {
   title: string;
   href: string;
   external?: boolean;
-};
+}
 
 const headerLinks: HeaderLink[] = [
   {
-    title: "Features",
     href: "/#features",
+    title: "Features",
   },
   {
-    title: "Pricing",
     href: "/#pricing",
+    title: "Pricing",
   },
   {
-    title: "Docs",
     href: "/docs",
+    title: "Docs",
   },
   {
-    title: "GitHub",
-    href: siteConfig.github,
     external: true,
+    href: siteConfig.github,
+    title: "GitHub",
   },
 ];
 
@@ -101,7 +101,7 @@ export const Header = () => {
               <div
                 aria-hidden="true"
                 className="bg-accent-vertical-stripes pointer-events-none absolute inset-0 my-12 ml-auto block w-[10%] md:hidden"
-              ></div>
+              />
 
               <Link href="/" className="md:hidden">
                 <span className="sr-only">Go to homepage</span>

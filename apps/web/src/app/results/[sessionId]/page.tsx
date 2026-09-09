@@ -1,9 +1,9 @@
 import { HydrateClient, orpc, prefetch } from "@/orpc/server";
 import { ResultsView } from "./_components/results-view";
 
-type PageProps = {
+interface PageProps {
   params: Promise<{ sessionId: string }>;
-};
+}
 
 const ResultsPage = async ({ params }: PageProps) => {
   const { sessionId } = await params;

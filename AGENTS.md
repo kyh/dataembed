@@ -94,6 +94,12 @@ Two things to know about it:
 - `pnpm test` is two `node:test` files under `packages/api/src/auth/` — slug helpers and the
   better-auth/Drizzle schema-agreement guard. The search pipeline has no coverage. Treat a green
   `test` as "nothing obvious broke", not a net.
+- **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets
+  (`ultracite/oxlint/core`, `react`, `next`, `anti-slop`); every rule is an error and `lint`
+  fails on the first one. `no-await-in-loop` is the one deliberate override (sequential awaits
+  are intentional); `apps/web/agent/tools/**` keeps snake_case filenames because eve derives
+  tool names from them. Prefer fixing code over `oxlint-disable` comments; when a rule is
+  genuinely wrong for a line, disable that line with a `-- reason`.
 
 Runtime — drive the real UI with [agent-browser](https://github.com/vercel-labs/agent-browser).
 `apps/web` on :3000 is the only runtime surface:
@@ -162,7 +168,7 @@ apps/web/agent/    the eve agent: instructions, tools, channels
 packages/api/      oRPC routers, better-auth, env, the whole search pipeline (src/search)
 packages/db/       Drizzle schema + client (src/drizzle-schema.ts is the app's tables)
 packages/ui/       shadcn base-vega components (Base UI)
-packages/datagrid/ vendored TanStack-table grid — see the lint override in .oxlintrc.json
+packages/datagrid/ vendored TanStack-table grid
 ```
 
 `CLAUDE.md` carries the Claude-specific conventions and the short command list.

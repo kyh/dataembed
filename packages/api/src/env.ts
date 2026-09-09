@@ -19,6 +19,7 @@ import { z } from "zod";
  * before. The parsed value is a positive integer, so callers can't be handed
  * `NaN` or a negative cap.
  */
+// oxlint-disable-next-line promise/prefer-await-to-then -- zod's .catch, not a promise
 const cap = (fallback: number) => z.coerce.number().int().positive().catch(fallback);
 
 const envSchema = z.object({
@@ -28,25 +29,35 @@ const envSchema = z.object({
   // Explicit auth origin. Unset, it's derived from the Vercel/localhost URL.
   BETTER_AUTH_URL: z.string().optional(),
 
+  // Transactional email (Resend). Absent outside production, emails log to the
+  // console instead. RESEND_API_KEY is the other half.
+  EMAIL_FROM: z.string().default("Dataembed <onboarding@resend.dev>"),
+
+  // eve. The app proxies /eve/* to the service, so the origin is only needed
+  // for split deployments; the secret only for self-hosted server→eve auth.
+  EVE_CHANNEL_SECRET: z.string().optional(),
+  EVE_ORIGIN: z.string().optional(),
+
+  // Search providers (EXA, FIRECRAWL, PARALLEL). Each key that is set joins the
+  // fusion; none are required.
+  EXA_API_KEY: z.string().optional(),
+  FIRECRAWL_API_KEY: z.string().optional(),
+
   // "Continue with GitHub". Either half empty leaves the provider unregistered
   // and the button hidden.
   GITHUB_CLIENT_ID: z.string().default(""),
   GITHUB_CLIENT_SECRET: z.string().default(""),
 
-  // Transactional email (Resend). Absent outside production, emails log to the
-  // console instead.
-  RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().default("Dataembed <onboarding@resend.dev>"),
-
-  // Search providers. Each key that is set joins the fusion; none are required.
-  EXA_API_KEY: z.string().optional(),
   PARALLEL_API_KEY: z.string().optional(),
-  FIRECRAWL_API_KEY: z.string().optional(),
 
-  // eve. The app proxies /eve/* to the service, so the origin is only needed
-  // for split deployments; the secret only for self-hosted server→eve auth.
-  EVE_ORIGIN: z.string().optional(),
-  EVE_CHANNEL_SECRET: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+
+  // Per-run caps, lower for anonymous callers.
+  SEARCH_ANON_MAX_QUERIES: cap(3),
+  SEARCH_ANON_MAX_RESULTS: cap(10),
+  SEARCH_ANON_SESSIONS_PER_HOUR: cap(3),
+  SEARCH_MAX_QUERIES: cap(6),
+  SEARCH_MAX_RESULTS: cap(25),
 
   // Gateway model ids for the pipeline. `SEARCH_AGENT_MODEL` is deliberately
   // not here: it is read in `defineAgent()`'s config object
@@ -54,15 +65,8 @@ const envSchema = z.object({
   // and that module is kept free of workspace imports so agent discovery never
   // depends on this package parsing. The tools inside the bundle *do* import
   // @repo/api, so folding it in later is a mechanical change, not a blocked one.
-  SEARCH_VERIFICATION_MODEL: z.string().default("openai/gpt-5.4-mini"),
   SEARCH_QUERY_MODEL: z.string().default("perplexity/sonar"),
-
-  // Per-run caps, lower for anonymous callers.
-  SEARCH_MAX_QUERIES: cap(6),
-  SEARCH_MAX_RESULTS: cap(25),
-  SEARCH_ANON_MAX_QUERIES: cap(3),
-  SEARCH_ANON_MAX_RESULTS: cap(10),
-  SEARCH_ANON_SESSIONS_PER_HOUR: cap(3),
+  SEARCH_VERIFICATION_MODEL: z.string().default("openai/gpt-5.4-mini"),
 });
 
 export const env = envSchema.parse(process.env);

@@ -7,9 +7,9 @@ import { ClaimAnonSessions } from "@/auth/claim-anon-sessions";
 
 import { UserMenu } from "./_components/user-menu";
 
-type LayoutProps = {
+interface LayoutProps {
   children: React.ReactNode;
-};
+}
 
 // Auth gating lives in each page via requireUser (layouts can't know the
 // current pathname, and middleware doesn't deploy alongside eve's services

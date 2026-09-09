@@ -21,12 +21,13 @@ describe("dehydrate/hydrate", () => {
 
     const data = {
       at: new Date("2020-01-01T00:00:00.000Z"),
-      tags: new Set(["a", "b"]),
-      lookup: new Map([[1, "one"]]),
       big: 123n,
+      lookup: new Map([[1, "one"]]),
+      re: /pattern/iu,
+      tags: new Set(["a", "b"]),
       url: new URL("https://example.com/path?q=1"),
-      re: /pattern/i,
     };
+    // oxlint-disable-next-line unicorn/prefer-structured-clone -- the hydration payload is a JSON hop; structuredClone would carry Map/Set/URL through intact and prove nothing
     const wire: unknown = JSON.parse(JSON.stringify({ wire: serializeData(data) })).wire;
     const revived: typeof data = deserializeData(wire);
 
@@ -40,6 +41,7 @@ describe("dehydrate/hydrate", () => {
 
     // `shouldDehydrateQuery` opts pending queries in, so the serializer is handed
     // `undefined` on any page that prefetches without awaiting.
+    // oxlint-disable-next-line unicorn/no-useless-undefined -- serializeData's parameter is required; undefined is the case under test
     const revived: undefined = deserializeData(serializeData(undefined));
 
     assert.strictEqual(revived, undefined);

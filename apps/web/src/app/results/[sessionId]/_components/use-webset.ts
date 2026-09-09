@@ -31,29 +31,32 @@ const FALLBACK_POLL_MS = 15_000;
  * that mid-tool progress lands; the stream still delivers boundaries and
  * narration instantly.
  */
-const TOOL_RUNNING_POLL_MS = 2_000;
+const TOOL_RUNNING_POLL_MS = 2000;
 
 /** Collapse bursts of data-bearing stream events into one refetch. */
 const INVALIDATE_THROTTLE_MS = 400;
 
 /** Delay before reconnecting a dropped stream while the run is active. */
-const RECONNECT_DELAY_MS = 2_000;
+const RECONNECT_DELAY_MS = 2000;
 
 const waitForReconnect = (signal: AbortSignal) => {
-  if (signal.aborted) return Promise.resolve();
+  if (signal.aborted) {
+    return Promise.resolve();
+  }
   const waitSignal = AbortSignal.any([signal, AbortSignal.timeout(RECONNECT_DELAY_MS)]);
+  // oxlint-disable-next-line promise/avoid-new -- adapts an event listener; there is no promise-returning equivalent in the browser
   return new Promise<void>((resolve) => {
     waitSignal.addEventListener("abort", () => resolve(), { once: true });
   });
 };
 
 /** Live agent narration derived from the eve session event stream. */
-export type AgentActivity = {
+export interface AgentActivity {
   /** Cumulative assistant text of the current message block (token stream). */
   message: string;
   /** Tools the agent is currently executing. */
   tools: string[];
-};
+}
 
 const IDLE_ACTIVITY: AgentActivity = { message: "", tools: [] };
 
@@ -61,14 +64,14 @@ const IDLE_ACTIVITY: AgentActivity = { message: "", tools: [] };
 // treated as an opaque doorbell. See eve docs: concepts/sessions-runs-and-streaming.
 const streamEventSchema = z.discriminatedUnion("type", [
   z.object({
-    type: z.literal("message.appended"),
     data: z.object({ messageSoFar: z.string() }),
+    type: z.literal("message.appended"),
   }),
   z.object({
-    type: z.literal("actions.requested"),
     data: z.object({
       actions: z.array(z.object({ kind: z.string(), toolName: z.string().optional() }).loose()),
     }),
+    type: z.literal("actions.requested"),
   }),
   z.object({ type: z.literal("action.result") }).loose(),
   z.object({ type: z.literal("turn.completed") }).loose(),
@@ -106,7 +109,9 @@ export const useWebset = (sessionId: string) => {
       input: { sessionId },
       refetchInterval: (query) => {
         const status = query.state.data?.session.status;
-        if (status !== "processing" && status !== "pending") return false;
+        if (status !== "processing" && status !== "pending") {
+          return false;
+        }
         return toolRunning ? TOOL_RUNNING_POLL_MS : FALLBACK_POLL_MS;
       },
     }),
@@ -127,8 +132,12 @@ export const useWebset = (sessionId: string) => {
   const session = sessionQuery.data?.session;
 
   useEffect(() => {
-    if (!session || autoStartedRef.current || startRun.isPending) return;
-    if (session.status !== "pending") return;
+    if (!session || autoStartedRef.current || startRun.isPending) {
+      return;
+    }
+    if (session.status !== "pending") {
+      return;
+    }
     autoStartedRef.current = true;
     startRun.mutate({ sessionId });
   }, [session, sessionId, startRun]);
@@ -138,7 +147,9 @@ export const useWebset = (sessionId: string) => {
   const streamActive = Boolean(eveSessionId) && (status === "processing" || status === "pending");
 
   useEffect(() => {
-    if (!streamActive) return;
+    if (!streamActive) {
+      return;
+    }
 
     const controller = new AbortController();
     let lastInvalidatedAt = 0;
@@ -161,10 +172,12 @@ export const useWebset = (sessionId: string) => {
         invalidate();
         return;
       }
-      trailingTimer ??= setTimeout(() => {
-        trailingTimer = null;
-        invalidate();
-      }, INVALIDATE_THROTTLE_MS - elapsed);
+      if (trailingTimer === null) {
+        trailingTimer = setTimeout(() => {
+          trailingTimer = null;
+          invalidate();
+        }, INVALIDATE_THROTTLE_MS - elapsed);
+      }
     };
 
     const onLine = (line: string) => {
@@ -178,11 +191,17 @@ export const useWebset = (sessionId: string) => {
       }
 
       const typed = z.object({ type: z.string() }).loose().safeParse(raw);
-      if (!typed.success) return;
-      if (DATA_EVENT_TYPES.has(typed.data.type)) requestInvalidate();
+      if (!typed.success) {
+        return;
+      }
+      if (DATA_EVENT_TYPES.has(typed.data.type)) {
+        requestInvalidate();
+      }
 
       const parsed = streamEventSchema.safeParse(raw);
-      if (!parsed.success) return;
+      if (!parsed.success) {
+        return;
+      }
       const event = parsed.data;
 
       switch (event.type) {
@@ -195,13 +214,19 @@ export const useWebset = (sessionId: string) => {
           const tools = event.data.actions.flatMap((action) =>
             action.kind === "tool-call" && action.toolName !== undefined ? [action.toolName] : [],
           );
-          if (tools.length > 0) setActivity((prev) => ({ ...prev, tools }));
+          if (tools.length > 0) {
+            setActivity((prev) => ({ ...prev, tools }));
+          }
           break;
         }
         case "action.result":
-        case "turn.completed":
+        case "turn.completed": {
           setActivity((prev) => (prev.tools.length > 0 ? { ...prev, tools: [] } : prev));
           break;
+        }
+        default: {
+          break;
+        }
       }
     };
 
@@ -212,27 +237,33 @@ export const useWebset = (sessionId: string) => {
             `/api/sessions/${sessionId}/stream?startIndex=${eventCount}`,
             { signal: controller.signal },
           );
-          if (!response.ok || !response.body) throw new Error(`stream ${response.status}`);
+          if (response.ok && response.body) {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
 
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = "";
-
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true });
-            const lines = buffer.split("\n");
-            buffer = lines.pop() ?? "";
-            for (const line of lines) {
-              if (line.trim().length > 0) onLine(line);
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) {
+                break;
+              }
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split("\n");
+              buffer = lines.pop() ?? "";
+              for (const line of lines) {
+                if (line.trim().length > 0) {
+                  onLine(line);
+                }
+              }
             }
           }
         } catch {
           // Aborted (cleanup) or transient failure — fall through.
         }
 
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
         // Stream ended: either the run finished (refetch flips status and
         // the effect cleans up) or the connection dropped (reconnect).
         invalidate();
@@ -244,7 +275,9 @@ export const useWebset = (sessionId: string) => {
 
     return () => {
       controller.abort();
-      if (trailingTimer !== null) clearTimeout(trailingTimer);
+      if (trailingTimer !== null) {
+        clearTimeout(trailingTimer);
+      }
     };
     // The agent's final message intentionally survives stream close — it is
     // the run summary shown above the table until the page unmounts.
@@ -257,15 +290,15 @@ export const useWebset = (sessionId: string) => {
   const canResume = session?.status === "failed" || isStale;
 
   return {
-    sessionQuery,
-    session,
     activity,
-    isRunning: session?.status === "processing" && !isStale,
     canResume,
-    resume: () => startRun.mutate({ sessionId }),
+    isRunning: session?.status === "processing" && !isStale,
     isStartingRun: startRun.isPending,
+    isStopping: cancelRun.isPending,
+    resume: () => startRun.mutate({ sessionId }),
+    session,
+    sessionQuery,
     startRunError: startRun.error,
     stop: () => cancelRun.mutate({ sessionId }),
-    isStopping: cancelRun.isPending,
   };
 };

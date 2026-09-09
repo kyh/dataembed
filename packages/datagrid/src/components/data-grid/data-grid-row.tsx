@@ -19,6 +19,7 @@ import {
   getColumnBorderVisibility,
   getColumnPinningStyle,
   getRowHeightValue,
+  isColumnDefRenderer,
 } from "../../lib/data-grid";
 import { cn } from "cn";
 import type { CellPosition, Direction, RowHeightValue } from "../../lib/data-grid-types";
@@ -45,124 +46,42 @@ interface DataGridRowProps<TData extends RowData> extends React.ComponentProps<"
   generatingCells: Set<string>;
 }
 
-export const DataGridRow =
-  // SAFETY: React.memo erases the generic signature; the memoized component
-  // renders DataGridRowImpl unchanged, so its call signature is DataGridRowImpl's.
-  React.memo(DataGridRowImpl, (prev, next) => {
-    const prevRowIndex = prev.virtualItem.index;
-    const nextRowIndex = next.virtualItem.index;
+const REFERENCE_COMPARED_PROPS = [
+  "cellSelectionKeys",
+  "columnVisibility",
+  "rowHeight",
+  "columnPinning",
+  "readOnly",
+  "searchMatchColumns",
+  "adjustLayout",
+  "dir",
+  "stretchColumns",
+  "generatingCells",
+  "columns",
+] as const satisfies readonly (keyof DataGridRowProps<RowData>)[];
 
-    // Re-render if row identity changed
-    if (prev.row.id !== next.row.id) {
-      return false;
-    }
+/**
+ * Whether a cell position (focused / editing) moved into, out of, or within
+ * this row between renders.
+ */
+const hasCellPositionChanged = (
+  prevCell: CellPosition | null,
+  nextCell: CellPosition | null,
+  prevRowIndex: number,
+  nextRowIndex: number,
+): boolean => {
+  const prevInRow = prevCell?.rowIndex === prevRowIndex;
+  const nextInRow = nextCell?.rowIndex === nextRowIndex;
 
-    // Re-render if row data (original) reference changed
-    if (prev.row.original !== next.row.original) {
-      return false;
-    }
-
-    // Re-render if virtual position changed (handles transform updates)
-    if (prev.virtualItem.start !== next.virtualItem.start) {
-      return false;
-    }
-
-    // Re-render if focus state changed for this row
-    const prevHasFocus = prev.focusedCell?.rowIndex === prevRowIndex;
-    const nextHasFocus = next.focusedCell?.rowIndex === nextRowIndex;
-
-    if (prevHasFocus !== nextHasFocus) {
-      return false;
-    }
-
-    // Re-render if focused column changed within this row
-    if (nextHasFocus && prevHasFocus) {
-      if (prev.focusedCell?.columnId !== next.focusedCell?.columnId) {
-        return false;
-      }
-    }
-
-    // Re-render if editing state changed for this row
-    const prevHasEditing = prev.editingCell?.rowIndex === prevRowIndex;
-    const nextHasEditing = next.editingCell?.rowIndex === nextRowIndex;
-
-    if (prevHasEditing !== nextHasEditing) {
-      return false;
-    }
-
-    // Re-render if editing column changed within this row
-    if (nextHasEditing && prevHasEditing) {
-      if (prev.editingCell?.columnId !== next.editingCell?.columnId) {
-        return false;
-      }
-    }
-
-    // Re-render if this row's selected cells changed
-    // Using stable Set reference that only includes this row's cells
-    if (prev.cellSelectionKeys !== next.cellSelectionKeys) {
-      return false;
-    }
-
-    // Re-render if column visibility changed
-    if (prev.columnVisibility !== next.columnVisibility) {
-      return false;
-    }
-
-    // Re-render if row height changed
-    if (prev.rowHeight !== next.rowHeight) {
-      return false;
-    }
-
-    // Re-render if column pinning state changed
-    if (prev.columnPinning !== next.columnPinning) {
-      return false;
-    }
-
-    // Re-render if readOnly changed
-    if (prev.readOnly !== next.readOnly) {
-      return false;
-    }
-
-    // Re-render if search match columns changed for this row
-    if (prev.searchMatchColumns !== next.searchMatchColumns) {
-      return false;
-    }
-
-    // Re-render if active search match changed for this row
-    if (prev.activeSearchMatch?.columnId !== next.activeSearchMatch?.columnId) {
-      return false;
-    }
-
-    // Re-render if adjustLayout changed
-    if (prev.adjustLayout !== next.adjustLayout) {
-      return false;
-    }
-
-    // Re-render if direction changed
-    if (prev.dir !== next.dir) {
-      return false;
-    }
-
-    // Re-render if stretchColumns changed
-    if (prev.stretchColumns !== next.stretchColumns) {
-      return false;
-    }
-
-    // Re-render if generatingCells changed (reference check)
-    if (prev.generatingCells !== next.generatingCells) {
-      return false;
-    }
-
-    // Re-render if columns changed (handles column metadata updates like options)
-    if (prev.columns !== next.columns) {
-      return false;
-    }
-
-    // Skip re-render - props are equal
+  if (prevInRow !== nextInRow) {
     return true;
-  }) as typeof DataGridRowImpl;
+  }
 
-function DataGridRowImpl<TData extends RowData>({
+  return nextInRow && prevInRow && prevCell?.columnId !== nextCell?.columnId;
+};
+
+/* oxlint-disable jsx-a11y/prefer-tag-over-role -- div-based virtualized ARIA grid: rows are absolutely positioned by the virtualizer, which table elements don't allow */
+const DataGridRowImpl = <TData extends RowData>({
   row,
   tableMeta,
   virtualItem,
@@ -186,7 +105,7 @@ function DataGridRowImpl<TData extends RowData>({
   style,
   ref,
   ...props
-}: DataGridRowProps<TData>) {
+}: DataGridRowProps<TData>) => {
   const virtualRowIndex = virtualItem.index;
 
   const onRowChange = React.useCallback(
@@ -250,8 +169,8 @@ function DataGridRowImpl<TData extends RowData>({
         const isLastColumn = colIndex === visibleCells.length - 1;
         const { showEndBorder, showStartBorder } = getColumnBorderVisibility({
           column: cell.column,
-          nextColumn: nextCell?.column,
           isLastColumn,
+          nextColumn: nextCell?.column,
         });
 
         return (
@@ -263,16 +182,16 @@ function DataGridRowImpl<TData extends RowData>({
             data-slot="grid-cell"
             tabIndex={-1}
             className={cn({
-              grow: stretchColumns && columnId !== "select",
               "border-e": showEndBorder && columnId !== "select",
               "border-s": showStartBorder && columnId !== "select",
+              grow: stretchColumns && columnId !== "select",
             })}
             style={{
               ...getColumnPinningStyle({ column: cell.column, dir }),
               width: `calc(var(--col-${columnId}-size) * 1px)`,
             }}
           >
-            {cell.column.columnDef.header instanceof Function ? (
+            {isColumnDefRenderer(cell.column.columnDef.header) ? (
               <div
                 className={cn("size-full px-3 py-1.5", {
                   "bg-primary/10": isRowSelected,
@@ -301,4 +220,50 @@ function DataGridRowImpl<TData extends RowData>({
       })}
     </div>
   );
-}
+};
+/* oxlint-enable jsx-a11y/prefer-tag-over-role */
+
+export const DataGridRow =
+  // SAFETY: React.memo erases the generic signature; the memoized component
+  // renders DataGridRowImpl unchanged, so its call signature is DataGridRowImpl's.
+  React.memo(DataGridRowImpl, (prev, next) => {
+    const prevRowIndex = prev.virtualItem.index;
+    const nextRowIndex = next.virtualItem.index;
+
+    // Re-render if row identity changed
+    if (prev.row.id !== next.row.id) {
+      return false;
+    }
+
+    // Re-render if row data (original) reference changed
+    if (prev.row.original !== next.row.original) {
+      return false;
+    }
+
+    // Re-render if virtual position changed (handles transform updates)
+    if (prev.virtualItem.start !== next.virtualItem.start) {
+      return false;
+    }
+
+    if (hasCellPositionChanged(prev.focusedCell, next.focusedCell, prevRowIndex, nextRowIndex)) {
+      return false;
+    }
+
+    if (hasCellPositionChanged(prev.editingCell, next.editingCell, prevRowIndex, nextRowIndex)) {
+      return false;
+    }
+
+    // Re-render if active search match changed for this row
+    if (prev.activeSearchMatch?.columnId !== next.activeSearchMatch?.columnId) {
+      return false;
+    }
+
+    // cellSelectionKeys / searchMatchColumns are stable per-row Sets, so a
+    // reference change means this row's contents changed.
+    if (REFERENCE_COMPARED_PROPS.some((key) => prev[key] !== next[key])) {
+      return false;
+    }
+
+    // Skip re-render - props are equal
+    return true;
+  }) as typeof DataGridRowImpl;

@@ -11,7 +11,7 @@ import { Wrapper } from "./wrapper";
 
 type BillingDuration = "monthly" | "annual";
 
-type PricingTier = {
+interface PricingTier {
   id: string;
   cardClass: string;
   primaryTextColor: string;
@@ -28,69 +28,62 @@ type PricingTier = {
     external?: boolean;
   };
   features: { text: string }[];
-};
+}
 
 const pricingOptions: PricingTier[] = [
   {
-    id: "Open Source",
-    cardClass: "bg-base-900",
-    primaryTextColor: "text-white",
-    secondaryTextColor: "text-base-500",
-    featuresBorderColor: "bg-meshLightBlue",
-    title: "Self-hosted",
-    price: { monthly: "Free", annual: "Free" },
-    suffix: null,
-    description: "Deploy on your own infrastructure with full control over your data.",
     button: {
+      href: "/docs/self-hosting",
       text: "Get started",
       variant: "muted",
-      href: "/docs/self-hosting",
     },
+    cardClass: "bg-base-900",
+    description: "Deploy on your own infrastructure with full control over your data.",
     features: [
       { text: "Unlimited searches" },
       { text: "Full source code access" },
       { text: "Self-hosted deployment" },
       { text: "Community support" },
     ],
+    featuresBorderColor: "bg-meshLightBlue",
+    id: "Open Source",
+    price: { annual: "Free", monthly: "Free" },
+    primaryTextColor: "text-white",
+    secondaryTextColor: "text-base-500",
+    suffix: null,
+    title: "Self-hosted",
   },
   {
-    id: "Cloud",
-    cardClass: "bg-base-800",
-    primaryTextColor: "text-white",
-    secondaryTextColor: "text-base-400",
-    featuresBorderColor: "bg-meshYellow",
-    title: "Managed Cloud",
-    price: { monthly: "$29", annual: "$24" },
-    suffix: { monthly: "/month", annual: "/month, billed annually" },
-    description: "Hosted for you, with higher limits and saved websets. Nothing to run yourself.",
     button: {
+      href: "/auth/register",
       text: "Get started",
       variant: "alternative",
-      href: "/auth/register",
     },
+    cardClass: "bg-base-800",
+    description: "Hosted for you, with higher limits and saved websets. Nothing to run yourself.",
     features: [
       { text: "Higher search limits" },
       { text: "Websets saved to your account" },
       { text: "CSV & JSON export" },
       { text: "Email support" },
     ],
-  },
-  {
-    id: "Enterprise",
-    cardClass: "bg-base-900 text-white",
+    featuresBorderColor: "bg-meshYellow",
+    id: "Cloud",
+    price: { annual: "$24", monthly: "$29" },
     primaryTextColor: "text-white",
     secondaryTextColor: "text-base-400",
-    featuresBorderColor: "bg-meshMagenta",
-    title: "Enterprise",
-    price: { monthly: "Custom", annual: "Custom" },
-    suffix: null,
-    description: "Custom deployment with dedicated support and enterprise features.",
+    suffix: { annual: "/month, billed annually", monthly: "/month" },
+    title: "Managed Cloud",
+  },
+  {
     button: {
+      external: true,
+      href: "https://x.com/kaiyuhsu",
       text: "Contact sales",
       variant: "muted",
-      href: "https://x.com/kaiyuhsu",
-      external: true,
     },
+    cardClass: "bg-base-900 text-white",
+    description: "Custom deployment with dedicated support and enterprise features.",
     features: [
       { text: "Unlimited searches" },
       { text: "Dedicated infrastructure" },
@@ -98,12 +91,19 @@ const pricingOptions: PricingTier[] = [
       { text: "Custom limits & terms" },
       { text: "Priority support & SLA" },
     ],
+    featuresBorderColor: "bg-meshMagenta",
+    id: "Enterprise",
+    price: { annual: "Custom", monthly: "Custom" },
+    primaryTextColor: "text-white",
+    secondaryTextColor: "text-base-400",
+    suffix: null,
+    title: "Enterprise",
   },
 ];
 
 const durations: { value: BillingDuration; label: string }[] = [
-  { value: "monthly", label: "Monthly" },
-  { value: "annual", label: "Annual" },
+  { label: "Monthly", value: "monthly" },
+  { label: "Annual", value: "annual" },
 ];
 
 export const Pricing = () => {
@@ -130,7 +130,7 @@ export const Pricing = () => {
               className={`bg-base-900 absolute inset-0 w-1/2 rounded-full transition-transform duration-200 ease-in-out ${
                 duration === "monthly" ? "translate-x-0" : "translate-x-full"
               }`}
-            ></div>
+            />
             {durations.map((option) => (
               <button
                 key={option.value}
@@ -188,7 +188,12 @@ export const Pricing = () => {
                 size="sm"
                 render={
                   tier.button.external ? (
-                    <a href={tier.button.href} target="_blank" rel="noreferrer" />
+                    <a
+                      href={tier.button.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={tier.button.text}
+                    />
                   ) : (
                     <Link href={tier.button.href} />
                   )
@@ -205,12 +210,9 @@ export const Pricing = () => {
                   variant="textXS"
                   className={`font-mono uppercase ${tier.secondaryTextColor}`}
                 >
-                  What's included
+                  What&apos;s included
                 </Text>
-                <ul
-                  className={`mt-4 flex flex-col gap-y-3 text-sm ${tier.primaryTextColor}`}
-                  role="list"
-                >
+                <ul className={`mt-4 flex flex-col gap-y-3 text-sm ${tier.primaryTextColor}`}>
                   {tier.features.map((feature) => (
                     <li key={feature.text} className="flex items-start gap-2">
                       <Check className={`size-5 shrink-0 ${tier.secondaryTextColor}`} />

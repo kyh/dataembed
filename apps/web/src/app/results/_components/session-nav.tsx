@@ -10,7 +10,9 @@ export const SessionNav = () => {
   const pathname = usePathname();
   const { data: session, isPending } = authClient.useSession();
 
-  if (isPending) return null;
+  if (isPending) {
+    return null;
+  }
 
   if (session?.user) {
     return (

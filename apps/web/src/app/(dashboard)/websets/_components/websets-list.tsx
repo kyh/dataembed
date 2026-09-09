@@ -22,10 +22,10 @@ import { formatDate } from "@/lib/format";
 import { orpc } from "@/orpc/react";
 import { SESSION_STATUS_LABELS } from "@/app/results/[sessionId]/_components/webset-types";
 
-type SessionTarget = {
+interface SessionTarget {
   id: string;
   name: string;
-};
+}
 
 export const WebsetsList = () => {
   const queryClient = useQueryClient();
@@ -42,14 +42,14 @@ export const WebsetsList = () => {
 
   const deleteMutation = useMutation(
     orpc.search.deleteSession.mutationOptions({
-      onSuccess: invalidateSessions,
       onError: (error) => toast.error(error.message || "Couldn't delete this webset."),
+      onSuccess: invalidateSessions,
     }),
   );
   const renameMutation = useMutation(
     orpc.search.renameSession.mutationOptions({
-      onSuccess: invalidateSessions,
       onError: (error) => toast.error(error.message || "Couldn't rename this webset."),
+      onSuccess: invalidateSessions,
     }),
   );
 
@@ -59,9 +59,13 @@ export const WebsetsList = () => {
   };
 
   const submitRename = () => {
-    if (!renameTarget) return;
+    if (!renameTarget) {
+      return;
+    }
     const title = renameValue.trim();
-    if (title.length === 0 || title.length > 120) return;
+    if (title.length === 0 || title.length > 120) {
+      return;
+    }
     renameMutation.mutate(
       { sessionId: renameTarget.id, title },
       { onSuccess: () => setRenameTarget(null) },
@@ -69,7 +73,9 @@ export const WebsetsList = () => {
   };
 
   const confirmDelete = () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget) {
+      return;
+    }
     deleteMutation.mutate(
       { sessionId: deleteTarget.id },
       { onSuccess: () => setDeleteTarget(null) },
@@ -141,7 +147,9 @@ export const WebsetsList = () => {
       <AlertDialog
         open={renameTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setRenameTarget(null);
+          if (!open) {
+            setRenameTarget(null);
+          }
         }}
       >
         <AlertDialogContent size="sm">
@@ -181,7 +189,9 @@ export const WebsetsList = () => {
       <AlertDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
+          if (!open) {
+            setDeleteTarget(null);
+          }
         }}
       >
         <AlertDialogContent size="sm">

@@ -16,10 +16,10 @@ export const maxDuration = 300;
  * oRPC procedures. The client treats each event as a doorbell to refetch
  * getSession — the stream carries no webset data itself.
  */
-export async function GET(
+export const GET = async (
   request: Request,
   { params }: { params: Promise<{ sessionId: string }> },
-) {
+) => {
   const { sessionId } = await params;
 
   let eveSessionId: string | null;
@@ -29,7 +29,7 @@ export async function GET(
       await db.query.searchSessions.findFirst({ where: eq(searchSessions.id, sessionId) }),
       authSession?.user?.id ?? null,
     );
-    eveSessionId = session.eveSessionId;
+    ({ eveSessionId } = session);
   } catch {
     return new Response(null, { status: 404 });
   }
@@ -44,7 +44,9 @@ export async function GET(
   const upstreamUrl = new URL(
     `${resolveEveOrigin(request.headers)}/eve/v1/session/${eveSessionId}/stream`,
   );
-  if (startIndex) upstreamUrl.searchParams.set("startIndex", startIndex);
+  if (startIndex) {
+    upstreamUrl.searchParams.set("startIndex", startIndex);
+  }
 
   const secret = process.env.EVE_CHANNEL_SECRET;
   const upstream = await fetch(upstreamUrl, {
@@ -59,8 +61,8 @@ export async function GET(
 
   return new Response(upstream.body, {
     headers: {
-      "content-type": "application/x-ndjson; charset=utf-8",
       "cache-control": "no-cache, no-transform",
+      "content-type": "application/x-ndjson; charset=utf-8",
     },
   });
-}
+};

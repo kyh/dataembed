@@ -57,7 +57,7 @@ export const Hero = () => {
           </div>
         </div>
         <div className="relative">
-          <div className="absolute inset-0 mx-auto max-w-2xl animate-pulse bg-white/30 blur"></div>
+          <div className="absolute inset-0 mx-auto max-w-2xl animate-pulse bg-white/30 blur" />
           <div className="bg-base-900 relative mx-auto mt-8 max-w-2xl rounded-lg p-4 text-white">
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div className="space-y-3">

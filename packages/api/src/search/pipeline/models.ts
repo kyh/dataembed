@@ -6,6 +6,6 @@ import { env } from "../../env";
  * via env so self-hosters can swap providers without code changes.
  * (The agent model lives inline in apps/web/agent/agent.ts for eve bundling.)
  */
-export const SEARCH_VERIFICATION_MODEL = env.SEARCH_VERIFICATION_MODEL;
+export const { SEARCH_VERIFICATION_MODEL } = env;
 
-export const SEARCH_QUERY_MODEL = env.SEARCH_QUERY_MODEL;
+export const { SEARCH_QUERY_MODEL } = env;

@@ -8,9 +8,9 @@ export const metadata: Metadata = {
   title: "Update Password",
 };
 
-type PageProps = {
+interface PageProps {
   searchParams: Promise<{ token?: SearchParamValue }>;
-};
+}
 
 const Page = async ({ searchParams }: PageProps) => {
   const { token: rawToken } = await searchParams;

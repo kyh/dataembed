@@ -5,8 +5,16 @@ import { Button } from "@repo/ui/components/button";
 
 import { authClient } from "@/auth/auth-client";
 
-type UserMenuProps = {
+interface UserMenuProps {
   email: string;
+}
+
+const signOutAndLeave = async () => {
+  try {
+    await authClient.signOut();
+  } finally {
+    window.location.assign("/");
+  }
 };
 
 export const UserMenu = ({ email }: UserMenuProps) => {
@@ -14,11 +22,7 @@ export const UserMenu = ({ email }: UserMenuProps) => {
 
   const handleSignOut = async () => {
     setSigningOut(true);
-    try {
-      await authClient.signOut();
-    } finally {
-      window.location.assign("/");
-    }
+    await signOutAndLeave();
   };
 
   return (

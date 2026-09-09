@@ -18,9 +18,9 @@ const url = "http://localhost:3000/api/orpc/search/listSessions";
 const post = (headers: Record<string, string>) =>
   route.POST(
     new NextRequest(url, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify({ json: { limit: 50 } }),
+      headers: { "content-type": "application/json", ...headers },
+      method: "POST",
     }),
   );
 
@@ -40,7 +40,7 @@ describe("rpc endpoint", () => {
     const body = new FormData();
     body.set("json", JSON.stringify({ limit: 50 }));
     const response = await route.POST(
-      new NextRequest(url, { method: "POST", headers: { origin: "https://evil.example" }, body }),
+      new NextRequest(url, { body, headers: { origin: "https://evil.example" }, method: "POST" }),
     );
 
     assert.strictEqual(response.status, 403);
@@ -50,7 +50,7 @@ describe("rpc endpoint", () => {
     const response = await post({ origin: "http://localhost:3000" });
 
     assert.strictEqual(response.status, 401);
-    assert.match(await response.text(), /UNAUTHORIZED/);
+    assert.match(await response.text(), /UNAUTHORIZED/u);
   });
 
   // A non-browser caller sends no Origin and authenticates by an explicit
@@ -59,7 +59,7 @@ describe("rpc endpoint", () => {
     const response = await post({});
 
     assert.strictEqual(response.status, 401);
-    assert.match(await response.text(), /UNAUTHORIZED/);
+    assert.match(await response.text(), /UNAUTHORIZED/u);
   });
 
   test("refuses GET, the one method a cookie-bearing navigation can reach", async () => {
