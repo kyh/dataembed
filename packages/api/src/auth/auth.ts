@@ -58,7 +58,7 @@ export const trustedOrigins = [baseUrl];
  */
 const setActiveOrganization = async (session: { userId: string }) => {
   const firstOrg = await db.query.member.findFirst({
-    where: (member) => eq(member.userId, session.userId),
+    where: { userId: session.userId },
   });
 
   return {
@@ -144,7 +144,7 @@ export type Session = Auth["$Infer"]["Session"];
 const generateAvailableSlug = async (baseSlug: string, attempt = 0): Promise<string> => {
   const slug = attempt === 0 ? baseSlug : `${baseSlug}-${attempt}`;
   const org = await db.query.organization.findFirst({
-    where: (candidate) => eq(candidate.slug, slug),
+    where: { slug },
   });
   return org ? generateAvailableSlug(baseSlug, attempt + 1) : slug;
 };

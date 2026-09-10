@@ -1,10 +1,7 @@
-import { eq } from "drizzle-orm";
-
 import { auth } from "@repo/api/auth/auth";
 import { resolveEveOrigin } from "@repo/api/search/eve-run";
 import { assertRowAccess } from "@repo/api/search/search-access";
 import { db } from "@repo/db/drizzle-client";
-import { searchSessions } from "@repo/db/drizzle-schema";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -26,7 +23,7 @@ export const GET = async (
   try {
     const authSession = await auth.api.getSession({ headers: request.headers });
     const session = assertRowAccess(
-      await db.query.searchSessions.findFirst({ where: eq(searchSessions.id, sessionId) }),
+      await db.query.searchSessions.findFirst({ where: { id: sessionId } }),
       authSession?.user?.id ?? null,
     );
     ({ eveSessionId } = session);

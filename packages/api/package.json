@@ -17,7 +17,7 @@
     "@repo/db": "workspace:^",
     "ai": "^7.0.84",
     "better-auth": "catalog:",
-    "drizzle-orm": "^0.45.2",
+    "drizzle-orm": "1.0.0-rc.4",
     "next": "catalog:",
     "zod": "catalog:"
   },

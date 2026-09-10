@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, desc, eq, getTableColumns, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, getColumns, inArray, isNull } from "drizzle-orm";
 
 import type { SearchSessionMetadata } from "@repo/db/drizzle-schema";
 import { searchResults, searchSessions } from "@repo/db/drizzle-schema";
@@ -152,7 +152,7 @@ export const searchRouter = {
     .handler(async ({ context, input }) => {
       const sessions = await context.db
         .select({
-          ...getTableColumns(searchSessions),
+          ...getColumns(searchSessions),
           resultCount: context.db.$count(
             searchResults,
             eq(searchResults.sessionId, searchSessions.id),

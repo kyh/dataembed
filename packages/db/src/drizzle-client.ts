@@ -1,8 +1,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
-import * as schema from "./drizzle-schema";
-import * as schemaAuth from "./drizzle-schema-auth";
+import { relations } from "./drizzle-relations";
 
 const connectionString = process.env.POSTGRES_URL;
 if (!connectionString) {
@@ -15,10 +14,8 @@ const client = postgres(connectionString, {
   prepare: false,
 });
 
-export const db = drizzle({
-  casing: "snake_case",
-  client,
-  schema: { ...schemaAuth, ...schema },
-});
+// `relations` (not `schema`) is what powers `db.query.*` and what better-auth's
+// drizzle adapter resolves its models through; the graph carries every table.
+export const db = drizzle({ client, relations });
 
 export type Db = typeof db;

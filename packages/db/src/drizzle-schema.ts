@@ -1,7 +1,7 @@
 /**
  * Application schema
  */
-import { relations, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -99,14 +99,14 @@ export const searchSessions = pgTable(
       .notNull(),
     userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
   },
-  (table) => ({
+  (table) => [
     // Anonymous create rate limit: recent sessions by hashed IP.
-    anonIpIdx: index("search_sessions_anon_ip_idx")
+    index("search_sessions_anon_ip_idx")
       .on(sql`(${table.metadata} ->> 'ipHash')`, table.createdAt)
       .where(sql`${table.userId} is null`),
     // listSessions: filter by owner, newest first.
-    userCreatedIdx: index("search_sessions_user_created_idx").on(table.userId, table.createdAt),
-  }),
+    index("search_sessions_user_created_idx").on(table.userId, table.createdAt),
+  ],
 );
 
 export const searchQueries = pgTable(
@@ -128,9 +128,7 @@ export const searchQueries = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => ({
-    sessionIdx: index("search_queries_session_idx").on(table.sessionId),
-  }),
+  (table) => [index("search_queries_session_idx").on(table.sessionId)],
 );
 
 export const searchCriteria = pgTable(
@@ -150,12 +148,7 @@ export const searchCriteria = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => ({
-    uniqueLabelPerSession: uniqueIndex("search_criteria_session_label_idx").on(
-      table.sessionId,
-      table.label,
-    ),
-  }),
+  (table) => [uniqueIndex("search_criteria_session_label_idx").on(table.sessionId, table.label)],
 );
 
 export const searchEnrichments = pgTable(
@@ -176,12 +169,7 @@ export const searchEnrichments = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => ({
-    uniqueLabelPerSession: uniqueIndex("search_enrichments_session_label_idx").on(
-      table.sessionId,
-      table.label,
-    ),
-  }),
+  (table) => [uniqueIndex("search_enrichments_session_label_idx").on(table.sessionId, table.label)],
 );
 
 export const searchResults = pgTable(
@@ -208,13 +196,10 @@ export const searchResults = pgTable(
       .notNull(),
     url: text("url").notNull(),
   },
-  (table) => ({
-    sessionIdx: index("search_results_session_idx").on(table.sessionId),
-    uniqueUrlPerSession: uniqueIndex("search_results_session_url_idx").on(
-      table.sessionId,
-      table.normalizedUrl,
-    ),
-  }),
+  (table) => [
+    index("search_results_session_idx").on(table.sessionId),
+    uniqueIndex("search_results_session_url_idx").on(table.sessionId, table.normalizedUrl),
+  ],
 );
 
 export const searchResultSources = pgTable(
@@ -233,15 +218,15 @@ export const searchResultSources = pgTable(
       .notNull()
       .references(() => searchResults.id, { onDelete: "cascade" }),
   },
-  (table) => ({
+  (table) => [
     // Cascade path: deleting a query scans sources by queryId.
-    queryIdx: index("search_result_sources_query_idx").on(table.queryId),
-    uniqueSource: uniqueIndex("search_result_sources_unique_idx").on(
+    index("search_result_sources_query_idx").on(table.queryId),
+    uniqueIndex("search_result_sources_unique_idx").on(
       table.resultId,
       table.queryId,
       table.provider,
     ),
-  }),
+  ],
 );
 
 export const searchResultEvaluations = pgTable(
@@ -263,14 +248,11 @@ export const searchResultEvaluations = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => ({
+  (table) => [
     // Cascade path: deleting a criterion scans evaluations by criterionId.
-    criterionIdx: index("search_result_evaluations_criterion_idx").on(table.criterionId),
-    uniqueEvaluation: uniqueIndex("search_result_evaluations_unique_idx").on(
-      table.resultId,
-      table.criterionId,
-    ),
-  }),
+    index("search_result_evaluations_criterion_idx").on(table.criterionId),
+    uniqueIndex("search_result_evaluations_unique_idx").on(table.resultId, table.criterionId),
+  ],
 );
 
 export const searchResultEnrichmentValues = pgTable(
@@ -291,93 +273,12 @@ export const searchResultEnrichmentValues = pgTable(
       .notNull(),
     value: text("value"),
   },
-  (table) => ({
+  (table) => [
     // Cascade path: deleting an enrichment scans values by enrichmentId.
-    enrichmentIdx: index("search_result_enrichment_values_enrichment_idx").on(table.enrichmentId),
-    uniqueValue: uniqueIndex("search_result_enrichment_values_unique_idx").on(
+    index("search_result_enrichment_values_enrichment_idx").on(table.enrichmentId),
+    uniqueIndex("search_result_enrichment_values_unique_idx").on(
       table.resultId,
       table.enrichmentId,
     ),
-  }),
-);
-
-export const searchSessionRelations = relations(searchSessions, ({ many, one }) => ({
-  criteria: many(searchCriteria),
-  enrichments: many(searchEnrichments),
-  queries: many(searchQueries),
-  results: many(searchResults),
-  user: one(user, {
-    fields: [searchSessions.userId],
-    references: [user.id],
-  }),
-}));
-
-export const searchQueryRelations = relations(searchQueries, ({ many, one }) => ({
-  session: one(searchSessions, {
-    fields: [searchQueries.sessionId],
-    references: [searchSessions.id],
-  }),
-  sources: many(searchResultSources),
-}));
-
-export const searchCriteriaRelations = relations(searchCriteria, ({ many, one }) => ({
-  evaluations: many(searchResultEvaluations),
-  session: one(searchSessions, {
-    fields: [searchCriteria.sessionId],
-    references: [searchSessions.id],
-  }),
-}));
-
-export const searchEnrichmentRelations = relations(searchEnrichments, ({ many, one }) => ({
-  session: one(searchSessions, {
-    fields: [searchEnrichments.sessionId],
-    references: [searchSessions.id],
-  }),
-  values: many(searchResultEnrichmentValues),
-}));
-
-export const searchResultRelations = relations(searchResults, ({ many, one }) => ({
-  enrichmentValues: many(searchResultEnrichmentValues),
-  evaluations: many(searchResultEvaluations),
-  session: one(searchSessions, {
-    fields: [searchResults.sessionId],
-    references: [searchSessions.id],
-  }),
-  sources: many(searchResultSources),
-}));
-
-export const searchResultSourceRelations = relations(searchResultSources, ({ one }) => ({
-  query: one(searchQueries, {
-    fields: [searchResultSources.queryId],
-    references: [searchQueries.id],
-  }),
-  result: one(searchResults, {
-    fields: [searchResultSources.resultId],
-    references: [searchResults.id],
-  }),
-}));
-
-export const searchResultEvaluationRelations = relations(searchResultEvaluations, ({ one }) => ({
-  criterion: one(searchCriteria, {
-    fields: [searchResultEvaluations.criterionId],
-    references: [searchCriteria.id],
-  }),
-  result: one(searchResults, {
-    fields: [searchResultEvaluations.resultId],
-    references: [searchResults.id],
-  }),
-}));
-
-export const searchResultEnrichmentValueRelations = relations(
-  searchResultEnrichmentValues,
-  ({ one }) => ({
-    enrichment: one(searchEnrichments, {
-      fields: [searchResultEnrichmentValues.enrichmentId],
-      references: [searchEnrichments.id],
-    }),
-    result: one(searchResults, {
-      fields: [searchResultEnrichmentValues.resultId],
-      references: [searchResults.id],
-    }),
-  }),
+  ],
 );

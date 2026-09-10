@@ -1,5 +1,5 @@
 import { defineTool } from "eve/tools";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@repo/db/drizzle-client";
@@ -20,11 +20,8 @@ export default defineTool({
     const caps = getCaps(webset.userId !== null);
 
     const queries = await db.query.searchQueries.findMany({
-      orderBy: (table, { asc }) => [asc(table.orderIndex)],
-      where: and(
-        eq(searchQueries.sessionId, websetId),
-        inArray(searchQueries.status, ["pending", "failed", "processing"]),
-      ),
+      orderBy: { orderIndex: "asc" },
+      where: { sessionId: websetId, status: { in: ["pending", "failed", "processing"] } },
     });
 
     if (queries.length === 0) {

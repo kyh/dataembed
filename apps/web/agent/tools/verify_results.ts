@@ -1,5 +1,5 @@
 import { defineTool } from "eve/tools";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { MatchVerdict, SearchResultMetadata } from "@repo/db/drizzle-schema";
@@ -50,24 +50,24 @@ export default defineTool({
 
     const [criteria, enrichments, results, queryCount] = await Promise.all([
       db.query.searchCriteria.findMany({
-        orderBy: (table, { asc }) => [asc(table.orderIndex)],
-        where: (table) => eq(table.sessionId, websetId),
+        orderBy: { orderIndex: "asc" },
+        where: { sessionId: websetId },
       }),
       db.query.searchEnrichments.findMany({
-        orderBy: (table, { asc }) => [asc(table.orderIndex)],
-        where: (table) => eq(table.sessionId, websetId),
+        orderBy: { orderIndex: "asc" },
+        where: { sessionId: websetId },
       }),
       db.query.searchResults.findMany({
         // pageContent (≤15k chars/row) is fetched per batch item below, not
         // for the whole incompleteness scan.
         columns: { pageContent: false, rawData: false },
-        orderBy: (table, { asc }) => [asc(table.createdAt)],
+        orderBy: { createdAt: "asc" },
         // "failed" is included so transient fetch/LLM failures re-verify on
         // the next call — verification is idempotent upserts.
-        where: and(
-          eq(searchResults.sessionId, websetId),
-          inArray(searchResults.status, ["pending", "verifying", "completed", "failed"]),
-        ),
+        where: {
+          sessionId: websetId,
+          status: { in: ["pending", "verifying", "completed", "failed"] },
+        },
         with: { enrichmentValues: true, evaluations: true },
       }),
       db.$count(searchQueries, eq(searchQueries.sessionId, websetId)),
@@ -112,7 +112,7 @@ export default defineTool({
 
         const stored = await db.query.searchResults.findFirst({
           columns: { pageContent: true },
-          where: eq(searchResults.id, result.id),
+          where: { id: result.id },
         });
         let pageContent = stored?.pageContent ?? null;
         if (!pageContent) {
