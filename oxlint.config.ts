@@ -8,7 +8,7 @@ const nextPackages = ["apps/web/**", "packages/api/**"];
 
 export default defineConfig({
   extends: [core, react, antiSlop],
-  ignorePatterns: [...core.ignorePatterns, ".eve", ".workflow-data", ".claude", ".codex"],
+  ignorePatterns: [...(core.ignorePatterns ?? []), ".eve", ".workflow-data", ".claude", ".codex"],
   overrides: [
     { files: nextPackages, plugins: next.plugins, rules: next.rules },
     {
