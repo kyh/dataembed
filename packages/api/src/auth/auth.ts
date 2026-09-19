@@ -1,5 +1,5 @@
 import type { User } from "better-auth";
-import { eq } from "@repo/db";
+import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { session as sessionSchema, user as userSchema } from "@repo/db/drizzle-schema-auth";
 import { betterAuth } from "better-auth";
@@ -70,19 +70,6 @@ const setActiveOrganization = async (session: { userId: string }) => {
   };
 };
 
-/**
- * better-auth defers `user.create.after` until the sign-up transaction commits.
- * Email sign-up creates its session inside that transaction, so
- * `session.create.before` has already run and found no organization. OAuth
- * sign-up opens its session after the commit and matches no row here.
- */
-const activateOrganizationOnExistingSessions = async (userId: string, organizationId: string) => {
-  await db
-    .update(sessionSchema)
-    .set({ activeOrganizationId: organizationId })
-    .where(eq(sessionSchema.userId, userId));
-};
-
 export const auth = betterAuth({
   advanced: {
     defaultCookieAttributes: {
@@ -110,8 +97,7 @@ export const auth = betterAuth({
       create: {
         after: async (user) => {
           // oxlint-disable-next-line no-use-before-define -- creating the org goes through auth.api, so the helper can only follow this config
-          const personalOrganization = await createDefaultOrganization(user);
-          await activateOrganizationOnExistingSessions(user.id, personalOrganization.id);
+          await createDefaultOrganization(user);
         },
       },
     },
@@ -202,7 +188,14 @@ const createPersonalOrganization = async (user: User) => {
 
 const createDefaultOrganization = async (user: User) => {
   try {
-    return await createPersonalOrganization(user);
+    const personalOrganization = await createPersonalOrganization(user);
+    // better-auth defers this hook until the sign-up transaction commits. Email
+    // sign-up creates its session inside that transaction, so
+    // `session.create.before` ran before the organization existed.
+    await db
+      .update(sessionSchema)
+      .set({ activeOrganizationId: personalOrganization.id })
+      .where(and(eq(sessionSchema.userId, user.id), isNull(sessionSchema.activeOrganizationId)));
   } catch (error) {
     // Keep data consistent: a user with no organization can't use the app.
     await db.delete(userSchema).where(eq(userSchema.id, user.id));
