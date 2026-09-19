@@ -1,7 +1,7 @@
 import type { User } from "better-auth";
-import { eq } from "@repo/db";
+import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { user as userSchema } from "@repo/db/drizzle-schema-auth";
+import { session as sessionSchema, user as userSchema } from "@repo/db/drizzle-schema-auth";
 import { betterAuth } from "better-auth";
 // The default adapter entry reads `db._.fullSchema`, gone in drizzle 1.0; relations-v2 reads `db._.relations`.
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
@@ -188,7 +188,14 @@ const createPersonalOrganization = async (user: User) => {
 
 const createDefaultOrganization = async (user: User) => {
   try {
-    await createPersonalOrganization(user);
+    const personalOrganization = await createPersonalOrganization(user);
+    // better-auth defers this hook until the sign-up transaction commits. Email
+    // sign-up creates its session inside that transaction, so
+    // `session.create.before` ran before the organization existed.
+    await db
+      .update(sessionSchema)
+      .set({ activeOrganizationId: personalOrganization.id })
+      .where(and(eq(sessionSchema.userId, user.id), isNull(sessionSchema.activeOrganizationId)));
   } catch (error) {
     // Keep data consistent: a user with no organization can't use the app.
     await db.delete(userSchema).where(eq(userSchema.id, user.id));
