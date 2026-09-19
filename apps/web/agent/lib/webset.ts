@@ -16,7 +16,7 @@ export const requireBoundWebset = async (
   eveSessionId: string,
 ): Promise<WebsetRow> => {
   const row = await db.query.searchSessions.findFirst({
-    where: eq(searchSessions.id, websetId),
+    where: { id: websetId },
   });
 
   if (!row) {
@@ -53,7 +53,7 @@ export const isRunCancelled = async (
 ): Promise<boolean> => {
   const row = await db.query.searchSessions.findFirst({
     columns: { eveSessionId: true, status: true },
-    where: eq(searchSessions.id, websetId),
+    where: { id: websetId },
   });
   if (!row) {
     return true;

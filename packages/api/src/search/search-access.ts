@@ -1,8 +1,7 @@
 import { ORPCError } from "@orpc/server";
-import { eq } from "drizzle-orm";
 
 import type { Db } from "@repo/db/drizzle-client";
-import { searchSessions } from "@repo/db/drizzle-schema";
+import type { searchSessions } from "@repo/db/drizzle-schema";
 
 export type SessionRow = typeof searchSessions.$inferSelect;
 
@@ -34,7 +33,7 @@ export const assertSessionAccess = async (
   userId: string | null,
 ): Promise<SessionRow> => {
   const session = await db.query.searchSessions.findFirst({
-    where: eq(searchSessions.id, sessionId),
+    where: { id: sessionId },
   });
 
   return assertRowAccess(session, userId);

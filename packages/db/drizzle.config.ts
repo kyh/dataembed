@@ -5,7 +5,6 @@ if (!process.env.POSTGRES_URL) {
 }
 
 export default {
-  casing: "snake_case",
   dbCredentials: {
     url: process.env.POSTGRES_URL,
   },

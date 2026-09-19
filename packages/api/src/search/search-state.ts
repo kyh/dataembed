@@ -81,19 +81,18 @@ export const abortRun = async (conn: DbConn, sessionId: string) => {
  */
 export const loadSessionWithRelations = (conn: DbConn, sessionId: string) =>
   conn.query.searchSessions.findFirst({
-    where: eq(searchSessions.id, sessionId),
+    where: { id: sessionId },
     with: {
       criteria: {
-        orderBy: (criteria, { asc }) => [asc(criteria.orderIndex), asc(criteria.createdAt)],
+        // oxlint-disable-next-line sort-keys -- key order is the ORDER BY order: orderIndex first
+        orderBy: { orderIndex: "asc", createdAt: "asc" },
       },
       enrichments: {
-        orderBy: (enrichments, { asc }) => [
-          asc(enrichments.orderIndex),
-          asc(enrichments.createdAt),
-        ],
+        // oxlint-disable-next-line sort-keys -- key order is the ORDER BY order: orderIndex first
+        orderBy: { orderIndex: "asc", createdAt: "asc" },
       },
       queries: {
-        orderBy: (queries, { asc }) => [asc(queries.orderIndex)],
+        orderBy: { orderIndex: "asc" },
       },
       results: {
         columns: {
@@ -105,7 +104,7 @@ export const loadSessionWithRelations = (conn: DbConn, sessionId: string) =>
           title: true,
           url: true,
         },
-        orderBy: (results, { asc }) => [asc(results.createdAt)],
+        orderBy: { createdAt: "asc" },
         with: {
           enrichmentValues: true,
           evaluations: true,
@@ -168,7 +167,7 @@ export const insertCriteria = async (
 ) => {
   const existing = await conn.query.searchCriteria.findMany({
     columns: { label: true },
-    where: eq(searchCriteria.sessionId, sessionId),
+    where: { sessionId },
   });
 
   const kept = prepareDrafts(drafts, existing, mode, "criterion");
@@ -200,7 +199,7 @@ export const insertEnrichments = async (
 ) => {
   const existing = await conn.query.searchEnrichments.findMany({
     columns: { label: true },
-    where: eq(searchEnrichments.sessionId, sessionId),
+    where: { sessionId },
   });
 
   const kept = prepareDrafts(drafts, existing, mode, "enrichment");

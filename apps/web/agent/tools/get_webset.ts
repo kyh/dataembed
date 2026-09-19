@@ -12,11 +12,11 @@ export default defineTool({
     "Load the webset you were asked to build: the user's request, caps, the plan so far, and progress. Call this first — it binds the webset to your session.",
   async execute({ websetId }, ctx) {
     const row = await db.query.searchSessions.findFirst({
-      where: eq(searchSessions.id, websetId),
+      where: { id: websetId },
       with: {
-        criteria: { orderBy: (criteria, { asc }) => [asc(criteria.orderIndex)] },
-        enrichments: { orderBy: (enrichments, { asc }) => [asc(enrichments.orderIndex)] },
-        queries: { orderBy: (queries, { asc }) => [asc(queries.orderIndex)] },
+        criteria: { orderBy: { orderIndex: "asc" } },
+        enrichments: { orderBy: { orderIndex: "asc" } },
+        queries: { orderBy: { orderIndex: "asc" } },
         results: { columns: { id: true, status: true } },
       },
     });

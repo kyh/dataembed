@@ -1,5 +1,4 @@
 import { defineTool } from "eve/tools";
-import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@repo/db/drizzle-client";
@@ -16,7 +15,7 @@ export default defineTool({
     const webset = await requireBoundWebset(db, websetId, ctx.session.id);
 
     const existing = await db.query.searchQueries.findFirst({
-      where: eq(searchQueries.sessionId, websetId),
+      where: { sessionId: websetId },
     });
     if (existing) {
       return {

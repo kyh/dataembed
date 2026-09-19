@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import * as drizzleSchema from "@repo/db/drizzle-schema-auth";
 import { getAuthTables } from "better-auth/db";
-import { getTableColumns, is, Table } from "drizzle-orm";
+import { getColumns, is, Table } from "drizzle-orm";
 
 import { auth } from "./auth";
 
@@ -14,8 +14,9 @@ import { auth } from "./auth";
  * schema lacks stays green until the first real query fails in production. That
  * is exactly how better-auth 1.7's required `account.issuer` slipped through.
  *
- * The drizzle adapter resolves `schema[modelName]` and then `table[fieldName]`,
- * so both sides are matched on the *export key* and the *property name* — not on
+ * The drizzle adapter resolves `relations[modelName].table` and then
+ * `table[fieldName]`, so both sides are matched on the *export key* and the
+ * *property name* — not on
  * the physical table/column names, which may differ (`accountId` -> "account_id").
  *
  * Importing `auth` pulls in the Drizzle client, which throws when POSTGRES_URL is
@@ -53,7 +54,7 @@ for (const key of Object.keys(authTables)) {
       if (!authTable || !table) {
         return;
       }
-      const properties = new Set(Object.keys(getTableColumns(table)));
+      const properties = new Set(Object.keys(getColumns(table)));
       const missing = fieldNamesOf(authTable).filter((fieldName) => !properties.has(fieldName));
       assert.deepEqual(missing, []);
     });
@@ -64,7 +65,7 @@ for (const key of Object.keys(authTables)) {
         return;
       }
       const known = new Set([...fieldNamesOf(authTable), "id"]);
-      const extra = Object.keys(getTableColumns(table)).filter((property) => !known.has(property));
+      const extra = Object.keys(getColumns(table)).filter((property) => !known.has(property));
       assert.deepEqual(extra, []);
     });
 
@@ -73,7 +74,7 @@ for (const key of Object.keys(authTables)) {
       if (!authTable || !table) {
         return;
       }
-      const columns = getTableColumns(table);
+      const columns = getColumns(table);
       const mismatched = Object.entries(authTable.fields)
         .map(([fieldKey, field]) => ({
           fieldName: field.fieldName ?? fieldKey,
