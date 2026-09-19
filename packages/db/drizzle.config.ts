@@ -1,12 +1,15 @@
 import type { Config } from "drizzle-kit";
 
-if (!process.env.POSTGRES_URL) {
+// drizzle-kit introspection stalls forever on Supabase's transaction pooler.
+const url = process.env.POSTGRES_URL_NON_POOLING ?? process.env.POSTGRES_URL;
+
+if (!url) {
   throw new Error("Missing POSTGRES_URL");
 }
 
 export default {
   dbCredentials: {
-    url: process.env.POSTGRES_URL,
+    url,
   },
   dialect: "postgresql",
   out: "./migrations",
