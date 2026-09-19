@@ -17,8 +17,6 @@ import {
 //      (sessions, oauth tokens, password hashes) are world-readable.
 //   2. The `index(...)` callbacks — every foreign key and every column
 //      better-auth filters on is indexed here, not by the generator.
-//   3. `account.issuer` and its unique index — the CLI is pinned to 1.4 and
-//      predates the 1.7 (issuer, accountId) account identity.
 
 export const user = pgTable.withRLS("user", {
   banExpires: timestamp("ban_expires"),
@@ -68,7 +66,6 @@ export const account = pgTable.withRLS(
     createdAt: timestamp("created_at").notNull(),
     id: text("id").primaryKey(),
     idToken: text("id_token"),
-    issuer: text("issuer").notNull(),
     password: text("password"),
     providerId: text("provider_id").notNull(),
     refreshToken: text("refresh_token"),
@@ -79,10 +76,7 @@ export const account = pgTable.withRLS(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
   },
-  (table) => [
-    index("account_userId_idx").on(table.userId),
-    uniqueIndex("account_issuer_accountId_uidx").on(table.issuer, table.accountId),
-  ],
+  (table) => [index("account_userId_idx").on(table.userId)],
 );
 
 export const verification = pgTable.withRLS(
