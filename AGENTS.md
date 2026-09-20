@@ -87,13 +87,15 @@ pnpm verify           # typecheck · lint · format · test
 
 Two things to know about it:
 
-- **No CI runs it.** `.github/workflows/` holds only `claude.yml` (the @claude mention bot), so
-  `pnpm verify` is the gate — nothing downstream will catch what you skip.
+- **CI runs the same gate.** `.github/workflows/ci.yml` runs typecheck, lint, format, test and
+  build on every PR; `pnpm verify` locally is the same minus the build.
 - **`pnpm build` is not a typecheck.** `apps/web/next.config.ts` sets
   `typescript.ignoreBuildErrors: true`, so type errors reach Vercel unless `pnpm typecheck` ran.
-- `pnpm test` is two `node:test` files under `packages/api/src/auth/` — slug helpers and the
-  better-auth/Drizzle schema-agreement guard. The search pipeline has no coverage. Treat a green
-  `test` as "nothing obvious broke", not a net.
+- `pnpm test` is `node:test` files under `packages/api/src/auth/` and `apps/web/src/` — slug
+  helpers, the better-auth/Drizzle schema-agreement guard, cookie and RPC-origin checks. Only the
+  active-organization suite needs a database: it runs against a real Postgres when
+  `TEST_POSTGRES_URL` points at one with the schema pushed (CI sets it) and skips otherwise. The
+  search pipeline has no coverage. Treat a green `test` as "nothing obvious broke", not a net.
 - **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets
   (`ultracite/oxlint/core`, `react`, `next`, `anti-slop`); every rule is an error and `lint`
   fails on the first one. `no-await-in-loop` is the one deliberate override (sequential awaits

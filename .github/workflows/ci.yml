@@ -12,8 +12,23 @@ concurrency:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    # The auth suite's sign-up path depends on better-auth's real hook and
+    # transaction ordering, which no mock reproduces.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+        ports:
+          - 5432:5432
     env:
       TURBO_TELEMETRY_DISABLED: 1
+      TEST_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
       # next build evaluates the Drizzle client while collecting page data, and
       # that module throws on a missing connection string. Nothing connects:
       # postgres.js dials lazily and no page queries during the build. Same
@@ -35,6 +50,11 @@ jobs:
 
       - name: Format
         run: pnpm format
+
+      - name: Push schema
+        run: pnpm db:push
+        env:
+          POSTGRES_URL: ${{ env.TEST_POSTGRES_URL }}
 
       - name: Test
         run: pnpm test

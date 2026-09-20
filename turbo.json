@@ -20,7 +20,8 @@
     },
     "test": {
       "dependsOn": ["^topo"],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["TEST_POSTGRES_URL"]
     },
     "clean": {
       "cache": false
