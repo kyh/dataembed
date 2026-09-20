@@ -180,16 +180,26 @@ const createPersonalOrganization = async (user: User) => {
   }
 };
 
-const createDefaultOrganization = async (user: User) => {
+const backfillActiveOrganization = async (userId: string, organizationId: string) => {
   try {
-    const personalOrganization = await createPersonalOrganization(user);
     // better-auth defers this hook until the sign-up transaction commits. Email
     // sign-up creates its session inside that transaction, so
     // `session.create.before` ran before the organization existed.
     await db
       .update(sessionSchema)
-      .set({ activeOrganizationId: personalOrganization.id })
-      .where(and(eq(sessionSchema.userId, user.id), isNull(sessionSchema.activeOrganizationId)));
+      .set({ activeOrganizationId: organizationId })
+      .where(and(eq(sessionSchema.userId, userId), isNull(sessionSchema.activeOrganizationId)));
+  } catch (error) {
+    // Swallowed so the caller's rollback can't delete a user whose organization
+    // exists: `session.create.before` activates it on the next session.
+    console.error("[auth] active organization backfill failed", error);
+  }
+};
+
+const createDefaultOrganization = async (user: User) => {
+  try {
+    const personalOrganization = await createPersonalOrganization(user);
+    await backfillActiveOrganization(user.id, personalOrganization.id);
   } catch (error) {
     // Keep data consistent: a user with no organization can't use the app.
     await db.delete(userSchema).where(eq(userSchema.id, user.id));
