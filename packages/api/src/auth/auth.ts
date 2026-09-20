@@ -51,12 +51,6 @@ const socialProviders =
 // own origin (see `apps/web/src/app/api/orpc/[[...rest]]/route.ts`).
 export const trustedOrigins = [baseUrl];
 
-/**
- * Sets the active organization for a user session
- * Finds the first organization the user is a member of and sets it as active
- * @param session - The session object containing the user ID
- * @returns Promise<object> - Session data with activeOrganizationId set
- */
 const setActiveOrganization = async (session: { userId: string }) => {
   const firstOrg = await db.query.member.findFirst({
     where: { userId: session.userId },
