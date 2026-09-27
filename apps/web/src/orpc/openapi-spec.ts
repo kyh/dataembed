@@ -29,7 +29,7 @@ export const generateOpenAPISpec = () =>
         description: [
           `${siteConfig.name} turns a plain-English query into a verified, structured dataset (a "webset").`,
           "Create a webset, start a run, then poll getSession until runAlive is false.",
-          "Every operation is a POST with a JSON body; errors are JSON with `code`, `status` and `message`.",
+          "Every operation is a POST with a JSON body; errors are JSON with `code` and `message`.",
           "Anonymous websets need no credentials: the webset id is the capability to read and edit it, and anonymous creation is rate limited per IP.",
           "Operations marked with sessionCookie need a better-auth session cookie; there are no API keys.",
         ].join("\n\n"),

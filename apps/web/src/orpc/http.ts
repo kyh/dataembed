@@ -32,7 +32,7 @@ export const isCrossOrigin = (request: Request) => {
  * refusal came from the route boundary or from a procedure.
  */
 export const jsonError = (status: number, code: string, message: string) =>
-  Response.json({ code, defined: false, message, status }, { status });
+  Response.json({ code, defined: false, message }, { status });
 
 export const crossOriginBlocked = () =>
   jsonError(403, "FORBIDDEN", "Cross-origin request blocked.");

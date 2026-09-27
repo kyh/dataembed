@@ -12,7 +12,7 @@ Access follows one rule everywhere: a webset owned by a user is accessible only 
 The machine-readable spec is at [`/openapi.json`](/openapi.json) (OpenAPI 3). Every operation is a `POST` to `https://dataembed.com/api/v1/<operation>` with a JSON body, and every error is JSON:
 
 ```json
-{ "code": "NOT_FOUND", "status": 404, "message": "Search session not found", "defined": false }
+{ "code": "NOT_FOUND", "message": "Search session not found", "defined": false }
 ```
 
 Build a webset without an account:
