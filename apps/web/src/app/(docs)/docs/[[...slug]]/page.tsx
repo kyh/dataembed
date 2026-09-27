@@ -40,6 +40,7 @@ export const generateMetadata = async (props: { params: Promise<{ slug?: string[
   }
 
   return {
+    alternates: { canonical: page.url },
     description: page.data.description,
     title: page.data.title,
   };
