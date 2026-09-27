@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import { renderLlmsTxt } from "./llms-txt";
+
+const docs = [
+  { description: "The JSON API.", title: "API", url: "/docs/api" },
+  { title: "Self-hosting", url: "/docs/self-hosting" },
+];
+
+describe("renderLlmsTxt", () => {
+  const body = renderLlmsTxt(docs);
+  const lines = body.split("\n");
+
+  test("follows the llmstxt.org shape: H1, then a blockquote summary", () => {
+    assert.equal(lines[0], "# Dataembed");
+    assert.equal(lines[1], "");
+    assert.match(lines[2] ?? "", /^> Dataembed turns a plain-English description/u);
+  });
+
+  test("puts the when-to-use guidance before the first H2 link list", () => {
+    const whenToUse = body.indexOf("**When to use Dataembed:**");
+    const firstH2 = body.indexOf("\n## ");
+    assert.ok(whenToUse > 0 && whenToUse < firstH2);
+    assert.match(body, /Not a fit/u);
+  });
+
+  test("links the OpenAPI spec, the docs and the trust pages as absolute URLs", () => {
+    assert.match(body, /\[\/openapi\.json\]\(https:\/\/dataembed\.com\/openapi\.json\)/u);
+    assert.match(body, /- \[API\]\(https:\/\/dataembed\.com\/docs\/api\): The JSON API\./u);
+    assert.match(body, /- \[Self-hosting\]\(https:\/\/dataembed\.com\/docs\/self-hosting\)$/mu);
+    for (const path of ["/about", "/contact", "/privacy"]) {
+      assert.ok(body.includes(`(https://dataembed.com${path})`), path);
+    }
+  });
+
+  test("ends with exactly one newline", () => {
+    assert.ok(body.endsWith("\n") && !body.endsWith("\n\n"));
+  });
+});
