@@ -14,7 +14,7 @@ describe("buildOrganization", () => {
 
   test("carries the identity fields an agent resolves an entity by", () => {
     assert.equal(organization.name, "Dataembed");
-    assert.equal(organization.url, "https://dataembed.com");
+    assert.equal(organization.url, "https://www.dataembed.com");
     assert.deepEqual(organization.sameAs, [
       "https://github.com/kyh/dataembed",
       "https://x.com/kaiyuhsu",
@@ -23,7 +23,7 @@ describe("buildOrganization", () => {
 
   test("every contactPoint has an email, a contactType and a url", () => {
     for (const point of organization.contactPoint) {
-      assert.equal(point.email, "im.kaiyu@gmail.com");
+      assert.equal(point.email, "kai@kyh.io");
       assert.ok(point.contactType.length > 0);
       assert.match(point.url, /^https:\/\//u);
     }
@@ -44,7 +44,7 @@ describe("graphs", () => {
   test("a prose page graph uses the page's schema type", () => {
     const [, page] = buildProsePageGraph(aboutPage)["@graph"];
     assert.equal(page?.["@type"], "AboutPage");
-    assert.equal(page?.url, "https://dataembed.com/about");
+    assert.equal(page?.url, "https://www.dataembed.com/about");
   });
 });
 

@@ -26,11 +26,14 @@ describe("renderLlmsTxt", () => {
   });
 
   test("links the OpenAPI spec, the docs and the trust pages as absolute URLs", () => {
-    assert.match(body, /\[\/openapi\.json\]\(https:\/\/dataembed\.com\/openapi\.json\)/u);
-    assert.match(body, /- \[API\]\(https:\/\/dataembed\.com\/docs\/api\): The JSON API\./u);
-    assert.match(body, /- \[Self-hosting\]\(https:\/\/dataembed\.com\/docs\/self-hosting\)$/mu);
+    assert.match(body, /\[\/openapi\.json\]\(https:\/\/www\.dataembed\.com\/openapi\.json\)/u);
+    assert.match(body, /- \[API\]\(https:\/\/www\.dataembed\.com\/docs\/api\): The JSON API\./u);
+    assert.match(
+      body,
+      /- \[Self-hosting\]\(https:\/\/www\.dataembed\.com\/docs\/self-hosting\)$/mu,
+    );
     for (const path of ["/about", "/contact", "/privacy"]) {
-      assert.ok(body.includes(`(https://dataembed.com${path})`), path);
+      assert.ok(body.includes(`(https://www.dataembed.com${path})`), path);
     }
   });
 

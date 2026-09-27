@@ -26,7 +26,7 @@ describe("OpenAPI spec", async () => {
   test("serves every procedure from the /api/v1 server", () => {
     assert.deepEqual(
       spec.servers.map((server) => server.url),
-      ["https://dataembed.com/api/v1"],
+      ["https://www.dataembed.com/api/v1"],
     );
     assert.ok(operations.some(({ path }) => path === "/search/createSession"));
     assert.ok(operations.length >= 10, `expected >= 10, got ${operations.length}`);

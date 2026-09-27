@@ -19,9 +19,9 @@ describe("renderHomeMarkdown", () => {
 
   test("links every prose page and doc", () => {
     for (const page of prosePages) {
-      assert.ok(body.includes(`(https://dataembed.com${page.path})`), page.path);
+      assert.ok(body.includes(`(https://www.dataembed.com${page.path})`), page.path);
     }
-    assert.ok(body.includes("(https://dataembed.com/docs/api)"));
+    assert.ok(body.includes("(https://www.dataembed.com/docs/api)"));
   });
 });
 
@@ -58,7 +58,7 @@ describe("renderNotFoundMarkdown", () => {
     const body = renderNotFoundMarkdown("/nope");
     assert.match(body, /`\/nope` does not exist/u);
     for (const path of ["/sitemap.xml", "/llms.txt", "/docs"]) {
-      assert.ok(body.includes(`(https://dataembed.com${path})`), path);
+      assert.ok(body.includes(`(https://www.dataembed.com${path})`), path);
     }
   });
 });
