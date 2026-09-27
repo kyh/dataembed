@@ -1,5 +1,6 @@
 export const siteConfig = {
   description: "Search the web like a database",
+  email: "im.kaiyu@gmail.com",
   github: "https://github.com/kyh/dataembed",
   name: "Dataembed",
   shortName: "Dataembed",
