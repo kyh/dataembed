@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@repo/ui/components/button";
 
+import { notFoundRecoveryLinks } from "@/lib/agent/markdown";
+import { rendersOutsideRouter } from "@/lib/agent/site-pages";
+
 export const metadata: Metadata = {
   title: "Page not found",
 };
@@ -21,6 +24,25 @@ const NotFound = () => (
         Read the docs
       </Button>
     </div>
+    <ul className="text-base-500 mt-6 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
+      {notFoundRecoveryLinks
+        .filter((link) => link.href !== "/" && link.href !== "/docs")
+        .map((link) =>
+          link.href && rendersOutsideRouter(link.href) ? (
+            <li key={link.label}>
+              <a href={link.href} className="hover:text-white">
+                {link.label}
+              </a>
+            </li>
+          ) : (
+            <li key={link.label}>
+              <Link href={link.href ?? "/"} className="hover:text-white">
+                {link.label}
+              </Link>
+            </li>
+          ),
+        )}
+    </ul>
   </div>
 );
 

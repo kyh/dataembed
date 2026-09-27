@@ -51,8 +51,11 @@ const footerLinks: FooterSection[] = [
         label: "Docs",
       },
       {
-        external: true,
-        href: `${siteConfig.github}/issues`,
+        href: "/about",
+        label: "About",
+      },
+      {
+        href: "/contact",
         label: "Contact",
       },
     ],

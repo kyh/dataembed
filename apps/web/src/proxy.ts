@@ -1,0 +1,70 @@
+import { NextResponse } from "next/server";
+
+import type { NextRequest } from "next/server";
+import { negotiateMediaType, notAcceptableBody, withVaryAccept } from "@/lib/agent/accept";
+
+/**
+ * Markdown content negotiation, to the acceptmarkdown.com contract: one URL,
+ * two representations, `Vary: Accept` on both.
+ * <https://acceptmarkdown.com/recipes/nextjs>
+ *
+ * Server Components render HTML unconditionally, so the proxy is the only place
+ * this can happen — it rewrites Markdown-preferring requests to
+ * `/api/markdown/*` before the page renders.
+ */
+
+const MARKDOWN_ROUTE_PREFIX = "/api/markdown";
+
+/** `Vary: Accept` has to survive alongside Next's RSC vary tokens, not replace them. */
+const applyVary = (response: NextResponse): NextResponse => {
+  response.headers.set("Vary", withVaryAccept(response.headers.get("Vary")));
+  return response;
+};
+
+export const proxy = (request: NextRequest) => {
+  const { pathname } = request.nextUrl;
+  const accept = request.headers.get("accept");
+  const chosen = negotiateMediaType(accept);
+
+  if (chosen === "text/markdown") {
+    const url = request.nextUrl.clone();
+    url.pathname = `${MARKDOWN_ROUTE_PREFIX}${pathname === "/" ? "" : pathname}`;
+    return applyVary(NextResponse.rewrite(url));
+  }
+
+  // The client accepts nothing this site produces — the one case RFC 9110
+  // wants a 406 for. A missing or wildcard Accept never lands here.
+  if (chosen === null) {
+    return new Response(notAcceptableBody(accept), {
+      headers: {
+        "Cache-Control": "no-store",
+        "Content-Type": "text/plain; charset=utf-8",
+        Vary: "Accept",
+      },
+      status: 406,
+    });
+  }
+
+  return applyVary(NextResponse.next());
+};
+
+/**
+ * Only an `Accept` that names markdown invokes the proxy, so plain HTML views
+ * never pay for an invocation. An `Accept` naming neither representation (say
+ * `application/pdf`) therefore gets HTML rather than 406, which RFC 9110
+ * §12.5.1 allows.
+ *
+ * Next compiles a `has` value to an anchored, case-sensitive RegExp, and Vercel
+ * to its own route regex, so case-insensitivity is spelled out per character
+ * rather than with an inline flag neither engine is guaranteed to support.
+ * Next internals, the API, and files with a single representation are skipped.
+ */
+export const config = {
+  matcher: [
+    {
+      has: [{ key: "accept", type: "header", value: ".*[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*" }],
+      source:
+        "/((?!api/|_next/|_vercel/|favicon/|assets/|robots\\.txt$|sitemap\\.xml$|llms\\.txt$|openapi\\.json$|opengraph-image|twitter-image).*)",
+    },
+  ],
+};
