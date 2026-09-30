@@ -37,13 +37,6 @@ export const renderLlmsTxt = (docs: DocPage[]): string => {
     renderList(
       prosePages.map((page) => ({ href: page.path, label: page.title, text: page.description })),
     ),
-    "",
-    "## Optional",
-    "",
-    renderList([
-      { href: siteConfig.github, label: "Source code", text: "MIT licensed, self-hostable" },
-      { href: `${siteConfig.github}/issues`, label: "Issue tracker", text: "bugs and requests" },
-    ]),
   ];
 
   return `${lines.join("\n").trimEnd()}\n`;

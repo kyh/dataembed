@@ -29,7 +29,7 @@ pnpm db:push   # create tables
 pnpm dev       # app + eve agent on one dev server
 ```
 
-Anonymous sessions are capped (3 queries / 10 results, 3 sessions per hour per IP); signed-in users get higher caps. See `.env.example` for optional extras: search provider keys (`EXA_API_KEY`, `PARALLEL_API_KEY`, `FIRECRAWL_API_KEY`), model overrides, cap tuning, GitHub OAuth (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET`), and password-reset email via Resend (`RESEND_API_KEY`, `EMAIL_FROM`). Full reference: [/docs/self-hosting](apps/web/content/docs/self-hosting.mdx).
+Anonymous sessions are capped (3 queries / 10 results, 3 sessions per hour per IP); signed-in users get higher caps. See `.env.example` for optional extras: search provider keys (`EXA_API_KEY`, `PARALLEL_API_KEY`, `FIRECRAWL_API_KEY`), model overrides, cap tuning, GitHub OAuth (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET`), and password-reset email via Resend (`RESEND_API_KEY`, `EMAIL_FROM`). Full reference: [AGENTS.md](AGENTS.md#environment).
 
 ## Deployment
 
