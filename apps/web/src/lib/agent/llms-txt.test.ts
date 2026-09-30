@@ -5,7 +5,7 @@ import { renderLlmsTxt } from "./llms-txt";
 
 const docs = [
   { description: "The JSON API.", title: "API", url: "/docs/api" },
-  { title: "Self-hosting", url: "/docs/self-hosting" },
+  { title: "How it works", url: "/docs/how-it-works" },
 ];
 
 describe("renderLlmsTxt", () => {
@@ -30,11 +30,15 @@ describe("renderLlmsTxt", () => {
     assert.match(body, /- \[API\]\(https:\/\/www\.dataembed\.com\/docs\/api\): The JSON API\./u);
     assert.match(
       body,
-      /- \[Self-hosting\]\(https:\/\/www\.dataembed\.com\/docs\/self-hosting\)$/mu,
+      /- \[How it works\]\(https:\/\/www\.dataembed\.com\/docs\/how-it-works\)$/mu,
     );
     for (const path of ["/about", "/contact", "/privacy"]) {
       assert.ok(body.includes(`(https://www.dataembed.com${path})`), path);
     }
+  });
+
+  test("makes no source-availability claims, since the repository is private", () => {
+    assert.doesNotMatch(body, /github\.com\/kyh\/dataembed|open[ -]source|self-host|\bMIT\b/iu);
   });
 
   test("ends with exactly one newline", () => {

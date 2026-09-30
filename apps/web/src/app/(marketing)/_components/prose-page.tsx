@@ -66,16 +66,11 @@ const Block = ({ block }: { block: ProseBlock }) => {
   );
 };
 
-export const GithubIssuesContact = () => (
+export const EmailContact = () => (
   <Text tag="p" variant="textSM" className="text-base-500 mt-12">
     Contact:{" "}
-    <a
-      href={`${siteConfig.github}/issues`}
-      target="_blank"
-      rel="noreferrer"
-      className="text-white hover:underline"
-    >
-      GitHub issues
+    <a href={`mailto:${siteConfig.email}`} className="text-white hover:underline">
+      {siteConfig.email}
     </a>
   </Text>
 );

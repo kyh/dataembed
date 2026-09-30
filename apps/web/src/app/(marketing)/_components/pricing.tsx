@@ -33,25 +33,25 @@ interface PricingTier {
 const pricingOptions: PricingTier[] = [
   {
     button: {
-      href: "/docs/self-hosting",
-      text: "Get started",
+      href: "/#query",
+      text: "Try it free",
       variant: "muted",
     },
     cardClass: "bg-base-900",
-    description: "Deploy on your own infrastructure with full control over your data.",
+    description: "Build websets right away, no account needed. Sign up when you hit the caps.",
     features: [
-      { text: "Unlimited searches" },
-      { text: "Full source code access" },
-      { text: "Self-hosted deployment" },
-      { text: "Community support" },
+      { text: "3 websets per hour" },
+      { text: "Up to 10 results per webset" },
+      { text: "Cited evidence for every row" },
+      { text: "CSV & JSON export" },
     ],
     featuresBorderColor: "bg-meshLightBlue",
-    id: "Open Source",
+    id: "Free",
     price: { annual: "Free", monthly: "Free" },
     primaryTextColor: "text-white",
     secondaryTextColor: "text-base-500",
     suffix: null,
-    title: "Self-hosted",
+    title: "Anonymous",
   },
   {
     button: {
@@ -118,11 +118,11 @@ export const Pricing = () => {
         />
         <div className="max-w-md text-balance">
           <Text tag="h2" variant="displayMD" className="font-display text-white">
-            Choose your deployment option
+            Choose your plan
           </Text>
           <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-            Start with our free open source version or use our managed cloud service. Enterprise
-            options available for custom deployments.
+            Try it free without an account, or sign up for higher limits and saved websets.
+            Enterprise options available for custom deployments.
           </Text>
           <div className="ring-base-800 bg-base-800 relative z-0 mx-auto mt-8 inline-flex w-fit justify-center gap-4 overflow-hidden rounded-full p-1.5 ring lg:mx-0">
             <div

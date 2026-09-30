@@ -49,11 +49,6 @@ export const rendersOutsideRouter = (href: string): boolean => {
 
 const contactLinks: ProseListItem[] = [
   { href: `mailto:${siteConfig.email}`, label: "Email", text: siteConfig.email },
-  {
-    href: `${siteConfig.github}/issues`,
-    label: "GitHub issues",
-    text: "bugs, feature requests and self-hosting questions, answered in public",
-  },
   { href: siteConfig.x, label: "X", text: siteConfig.twitter },
 ];
 
@@ -89,11 +84,6 @@ export const aboutPage: ProsePage = {
       ],
       kind: "list",
     },
-    { kind: "heading", text: "Open source" },
-    {
-      kind: "paragraph",
-      text: `${siteConfig.name} is MIT licensed. The whole product — the Next.js app, the agent, the search pipeline — is one repository you can run on your own Postgres with a single AI Gateway key. The hosted version at dataembed.com is the same code.`,
-    },
     { kind: "heading", text: "Who makes it" },
     {
       kind: "paragraph",
@@ -112,7 +102,7 @@ export const contactPage: ProsePage = {
   blocks: [
     {
       kind: "paragraph",
-      text: `${siteConfig.name} is maintained by one person, so every message reaches someone who can actually change the product. Pick whichever channel fits.`,
+      text: `${siteConfig.name} is maintained by one person, so every message reaches someone who can actually change the product.`,
     },
     { items: contactLinks, kind: "list" },
     { kind: "heading", text: "What to send where" },
@@ -120,7 +110,7 @@ export const contactPage: ProsePage = {
       items: [
         {
           label: "Bugs and feature requests",
-          text: "open a GitHub issue with the webset query that misbehaved and what you expected; public issues help the next person with the same problem",
+          text: `email ${siteConfig.email} with the webset query that misbehaved and what you expected`,
         },
         {
           label: "Account and data requests",
@@ -132,17 +122,17 @@ export const contactPage: ProsePage = {
         },
         {
           label: "Security issues",
-          text: `email ${siteConfig.email} rather than opening a public issue`,
+          text: `email ${siteConfig.email} with steps to reproduce; please don't disclose details publicly`,
         },
       ],
       kind: "list",
     },
     {
       kind: "paragraph",
-      text: "There is no phone line and no office to visit; email and GitHub are the whole support surface.",
+      text: "There is no phone line and no office to visit; email is the whole support surface.",
     },
   ],
-  description: `How to reach the maker of ${siteConfig.name}: email and GitHub issues.`,
+  description: `How to reach the maker of ${siteConfig.name} by email.`,
   heading: `Contact ${siteConfig.name}`,
   path: "/contact",
   schemaType: "ContactPage",
@@ -153,7 +143,7 @@ export const privacyPage: ProsePage = {
   blocks: [
     {
       kind: "paragraph",
-      text: "Dataembed is an open-source web research tool. This page describes what the hosted version at dataembed.com collects and why. Short version: we collect the minimum needed to run the service, and nothing is sold or used for advertising.",
+      text: "Dataembed is a web research tool built by Kaiyu Hsu. This page describes what dataembed.com collects and why. Short version: we collect the minimum needed to run the service, and nothing is sold or used for advertising.",
     },
     { kind: "heading", text: "What we collect" },
     {
@@ -185,7 +175,7 @@ export const privacyPage: ProsePage = {
     { kind: "heading", text: "Deleting your data" },
     {
       kind: "paragraph",
-      text: `Email ${siteConfig.email} or open an issue on GitHub and we'll delete your account and everything associated with it. You can delete individual websets yourself at any time. If you'd rather nothing touch our servers at all, Dataembed is open source and self-hostable.`,
+      text: `Email ${siteConfig.email} and we'll delete your account and everything associated with it. You can delete individual websets yourself at any time.`,
     },
     { kind: "heading", text: "Changes and contact" },
     {
@@ -198,19 +188,19 @@ export const privacyPage: ProsePage = {
   path: "/privacy",
   schemaType: "WebPage",
   title: "Privacy Policy",
-  updated: "September 26, 2026",
+  updated: "September 29, 2026",
 };
 
 export const termsPage: ProsePage = {
   blocks: [
     {
       kind: "paragraph",
-      text: "These terms apply when you use the hosted version of Dataembed. By using the service you agree to them. They're intentionally short — read the whole thing.",
+      text: "These terms apply when you use Dataembed. By using the service you agree to them. They're intentionally short — read the whole thing.",
     },
     { kind: "heading", text: "The service" },
     {
       kind: "paragraph",
-      text: "Dataembed turns natural-language descriptions into structured datasets by searching the web through third-party providers. These terms cover the hosted service only — the open source code is governed by its own license, and self-hosted instances are entirely yours.",
+      text: "Dataembed turns natural-language descriptions into structured datasets by searching the web through third-party providers.",
     },
     { kind: "heading", text: "Your account and content" },
     {
@@ -238,12 +228,12 @@ export const termsPage: ProsePage = {
       text: "We may update these terms as the service evolves. Material changes will be reflected on this page with an updated date. Continuing to use the service after a change means you accept the new terms.",
     },
   ],
-  description: "The terms that apply to the hosted version of Dataembed.",
+  description: "The terms that apply to using Dataembed.",
   heading: "Terms of Service",
   path: "/terms",
   schemaType: "WebPage",
   title: "Terms of Service",
-  updated: "July 9, 2026",
+  updated: "September 29, 2026",
 };
 
 export const prosePages: ProsePage[] = [aboutPage, contactPage, privacyPage, termsPage];

@@ -27,7 +27,7 @@ const footerLinks: FooterSection[] = [
       { href: "/#features", label: "Features" },
       { href: "/#pricing", label: "Pricing" },
       { href: "/docs", label: "Docs" },
-      { href: "/docs/self-hosting", label: "Self-hosted Guide" },
+      { href: "/docs/api", label: "API" },
     ],
   },
   {
@@ -35,7 +35,7 @@ const footerLinks: FooterSection[] = [
     links: [
       {
         external: true,
-        href: siteConfig.github,
+        href: siteConfig.authorGithub,
         label: "GitHub",
       },
       {
@@ -46,10 +46,7 @@ const footerLinks: FooterSection[] = [
     ],
   },
   {
-    crawlerLinks: [
-      { href: "/about", label: "About" },
-      { href: "/contact", label: "Contact" },
-    ],
+    crawlerLinks: [{ href: "/about", label: "About" }],
     heading: "Support",
     links: [
       {
@@ -57,8 +54,7 @@ const footerLinks: FooterSection[] = [
         label: "Docs",
       },
       {
-        external: true,
-        href: `${siteConfig.github}/issues`,
+        href: "/contact",
         label: "Contact",
       },
     ],
@@ -91,7 +87,7 @@ export const Footer = () => (
             <Logo className="h-6" />
           </Link>
           <Text tag="p" variant="textSM" className="text-base-500 mt-1 text-balance">
-            Search the web like a database. The open source alternative to Exa Websets.
+            Search the web like a database. An alternative to Exa Websets.
           </Text>
         </div>
         <div className="grid grid-cols-2 gap-8 xl:col-span-2 xl:col-start-3">

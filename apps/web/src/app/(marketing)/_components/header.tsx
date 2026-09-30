@@ -6,13 +6,11 @@ import { Button } from "@repo/ui/components/button";
 import { Logo } from "@repo/ui/components/logo";
 
 import { authClient } from "@/auth/auth-client";
-import { siteConfig } from "@/lib/site-config";
 import { Wrapper } from "./wrapper";
 
 interface HeaderLink {
   title: string;
   href: string;
-  external?: boolean;
 }
 
 const headerLinks: HeaderLink[] = [
@@ -27,11 +25,6 @@ const headerLinks: HeaderLink[] = [
   {
     href: "/docs",
     title: "Docs",
-  },
-  {
-    external: true,
-    href: siteConfig.github,
-    title: "GitHub",
   },
 ];
 
@@ -108,28 +101,16 @@ export const Header = () => {
                 <Logo className="h-12 text-white" />
               </Link>
               <div className="relative flex flex-col gap-2 md:mr-auto md:flex-row md:gap-4">
-                {headerLinks.map((link) =>
-                  link.external ? (
-                    <a
-                      key={link.title}
-                      href={link.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="hover:text-base-600 text-2xl text-white md:text-xs"
-                    >
-                      {link.title}
-                    </a>
-                  ) : (
-                    <Link
-                      key={link.title}
-                      href={link.href}
-                      onClick={() => toggleMenu(false)}
-                      className="hover:text-base-600 text-2xl text-white md:text-xs"
-                    >
-                      {link.title}
-                    </Link>
-                  ),
-                )}
+                {headerLinks.map((link) => (
+                  <Link
+                    key={link.title}
+                    href={link.href}
+                    onClick={() => toggleMenu(false)}
+                    className="hover:text-base-600 text-2xl text-white md:text-xs"
+                  >
+                    {link.title}
+                  </Link>
+                ))}
               </div>
               <div className="mt-auto flex flex-wrap items-center gap-2">
                 <Button

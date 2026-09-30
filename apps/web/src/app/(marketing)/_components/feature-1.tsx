@@ -27,8 +27,8 @@ const features = [
   {
     bgClass: "bg-meshPurple",
     description:
-      "Full control over your data and infrastructure. Deploy on your own servers or use the hosted version.",
-    title: "Open source & self-hosted",
+      "Every operation is a JSON endpoint described at /openapi.json, so scripts and agents can build websets too.",
+    title: "An API for agents",
   },
 ];
 
@@ -52,8 +52,8 @@ export const Feature1 = () => (
           From plain English to structured data
         </Text>
         <Text tag="p" variant="textBase" className="text-base-500 mt-4">
-          Dataembed turns a description of what you want into a verified, structured dataset. The
-          open source alternative to Exa Websets.
+          Dataembed turns a description of what you want into a verified, structured dataset. An
+          alternative to Exa Websets.
         </Text>
       </div>
       <div className="relative mt-12 grid grid-cols-1 gap-px md:grid-cols-2 lg:grid-cols-4">

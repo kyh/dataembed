@@ -96,7 +96,7 @@ export const renderHomeMarkdown = (docs: DocPage[]): string =>
  */
 export const notFoundRecoveryLinks: ProseListItem[] = [
   { href: "/", label: "Home", text: "build a webset from a plain-English query" },
-  { href: "/docs", label: "Docs", text: "how it works, the API, self-hosting" },
+  { href: "/docs", label: "Docs", text: "how it works, search providers, the API" },
   { href: "/llms.txt", label: "/llms.txt", text: "site overview for agents" },
   { href: "/sitemap.xml", label: "/sitemap.xml", text: "every indexable URL" },
   { href: "/openapi.json", label: "/openapi.json", text: "the JSON API spec" },

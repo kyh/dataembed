@@ -12,7 +12,7 @@ import { SearchProviders } from "./_components/search-providers";
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
   description:
-    "Describe a webset in plain English and get a verified, structured dataset back. Multi-provider search, cited evidence, CSV/JSON export. The open source alternative to Exa Websets.",
+    "Describe a webset in plain English and get a verified, structured dataset back. Multi-provider search, cited evidence, CSV/JSON export. An alternative to Exa Websets.",
   title: "Search the web like a database",
 };
 

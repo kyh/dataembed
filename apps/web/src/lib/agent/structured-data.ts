@@ -25,10 +25,10 @@ const ORGANIZATION_ID = `${siteConfig.url}/#organization`;
 const WEBSITE_ID = `${siteConfig.url}/#website`;
 const APPLICATION_ID = `${siteConfig.url}/#application`;
 
-const sameAs = [siteConfig.github, siteConfig.x];
+const sameAs = [siteConfig.authorGithub, siteConfig.x];
 
 /**
- * No `address` or `telephone`: this is a one-person open-source project with
+ * No `address` or `telephone`: this is a one-person project with
  * no premises or phone line, and inventing either to satisfy a validator would
  * be worse than leaving them out.
  */
@@ -49,7 +49,7 @@ export const buildOrganization = () =>
         availableLanguage: ["en"],
         contactType: "technical support",
         email: siteConfig.email,
-        url: `${siteConfig.github}/issues`,
+        url: absoluteUrl("/contact"),
       },
     ],
     description: siteSummary,
@@ -83,7 +83,6 @@ export const buildSoftwareApplication = () =>
     "@type": "SoftwareApplication",
     applicationCategory: "BusinessApplication",
     applicationSubCategory: "Web research",
-    codeRepository: siteConfig.github,
     description: siteSummary,
     featureList: [
       "Plain-English queries become search queries, criteria and enrichment columns",
@@ -93,7 +92,6 @@ export const buildSoftwareApplication = () =>
       "JSON API with an OpenAPI spec at /openapi.json",
     ],
     isAccessibleForFree: true,
-    license: "https://opensource.org/licenses/MIT",
     name: siteConfig.name,
     offers: {
       "@type": "Offer",
