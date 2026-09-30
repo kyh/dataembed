@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Link from "next/link";
 
 import type { ProseBlock, ProseListItem, ProsePage } from "@/lib/agent/site-pages";
 import { rendersOutsideRouter } from "@/lib/agent/site-pages";
 import { buildProsePageGraph } from "@/lib/agent/structured-data";
+import { siteConfig } from "@/lib/site-config";
 import { JsonLd } from "./json-ld";
 import { Text } from "./text";
 import { Wrapper } from "./wrapper";
@@ -64,7 +66,21 @@ const Block = ({ block }: { block: ProseBlock }) => {
   );
 };
 
-export const ProsePageView = ({ page }: { page: ProsePage }) => (
+export const GithubIssuesContact = () => (
+  <Text tag="p" variant="textSM" className="text-base-500 mt-12">
+    Contact:{" "}
+    <a
+      href={`${siteConfig.github}/issues`}
+      target="_blank"
+      rel="noreferrer"
+      className="text-white hover:underline"
+    >
+      GitHub issues
+    </a>
+  </Text>
+);
+
+export const ProsePageView = ({ page, children }: { page: ProsePage; children?: ReactNode }) => (
   <section>
     <JsonLd node={buildProsePageGraph(page)} />
     <Wrapper variant="standard" className="relative pt-32 pb-24">
@@ -74,7 +90,7 @@ export const ProsePageView = ({ page }: { page: ProsePage }) => (
         </Text>
         {page.updated ? (
           <Text tag="p" variant="textSM" className="text-base-500 mt-2">
-            Last updated {page.updated}
+            {`Last updated ${page.updated}`}
           </Text>
         ) : null}
         <div className="mt-8">
@@ -82,6 +98,7 @@ export const ProsePageView = ({ page }: { page: ProsePage }) => (
             <Block key={block.kind === "list" ? block.items[0]?.label : block.text} block={block} />
           ))}
         </div>
+        {children}
       </div>
     </Wrapper>
   </section>

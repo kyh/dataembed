@@ -16,6 +16,8 @@ interface FooterLink {
 interface FooterSection {
   heading: string;
   links: FooterLink[];
+  /** In the HTML for crawlers and agents, but kept off the visible footer. */
+  crawlerLinks?: { label: string; href: `/${string}` }[];
 }
 
 const footerLinks: FooterSection[] = [
@@ -44,6 +46,10 @@ const footerLinks: FooterSection[] = [
     ],
   },
   {
+    crawlerLinks: [
+      { href: "/about", label: "About" },
+      { href: "/contact", label: "Contact" },
+    ],
     heading: "Support",
     links: [
       {
@@ -51,11 +57,8 @@ const footerLinks: FooterSection[] = [
         label: "Docs",
       },
       {
-        href: "/about",
-        label: "About",
-      },
-      {
-        href: "/contact",
+        external: true,
+        href: `${siteConfig.github}/issues`,
         label: "Contact",
       },
     ],
@@ -117,6 +120,17 @@ export const Footer = () => (
                   </li>
                 ))}
               </ul>
+              {section.crawlerLinks ? (
+                <ul className="sr-only">
+                  {section.crawlerLinks.map((link) => (
+                    <li key={link.href}>
+                      <Link href={link.href} prefetch={false} tabIndex={-1}>
+                        {link.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ))}
         </div>
