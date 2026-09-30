@@ -1,8 +1,12 @@
 import { termsPage } from "@/lib/agent/site-pages";
-import { ProsePageView, prosePageMetadata } from "../_components/prose-page";
+import { GithubIssuesContact, ProsePageView, prosePageMetadata } from "../_components/prose-page";
 
 export const metadata = prosePageMetadata(termsPage);
 
-const Page = () => <ProsePageView page={termsPage} />;
+const Page = () => (
+  <ProsePageView page={termsPage}>
+    <GithubIssuesContact />
+  </ProsePageView>
+);
 
 export default Page;
