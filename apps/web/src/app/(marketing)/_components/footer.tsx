@@ -68,7 +68,7 @@ const footerLinks: FooterSection[] = [
       },
       {
         href: "/terms",
-        label: "Terms of Service",
+        label: "Terms of Use",
       },
     ],
   },
