@@ -368,7 +368,7 @@ const privacySections: ProseBlock[] = [
   ),
   p("Specifically:"),
   bullets(
-    "We keep your account information until your account is closed, and each webset until it is deleted, by you or when your account is closed.",
+    "We keep your account information until your account is closed, and each webset until it is deleted, either by you or by us when we close your account at your request.",
     "Deleting a webset permanently deletes it from our database, together with its search queries, criteria, columns, results and verdicts.",
     "A sign-in session expires after seven days unless your use of the Service renews it. Signing out deletes that session's record, including the IP address and user agent stored with it; the record of a session that expires without a sign-out is kept until your account is closed.",
     "The rate limiter on our sign-in service keeps the IP address of each request in a counter that expires one minute after its last request; expired counters are deleted as later requests arrive.",
@@ -433,7 +433,7 @@ const privacySections: ProseBlock[] = [
     "**Linked third-party platforms.** If you choose to connect to the Service through your social media account or other third-party platform, such as GitHub, you may be able to use your settings in your account with that platform to limit the information we receive from it. If you revoke our ability to access information from a third-party platform, that choice will not apply to information that we have already received from that third party.",
   ),
   p(
-    `**Delete your content or close your account.** You can delete websets yourself at any time: once you are signed in, from your list of websets (websets you created without an account in the same browser move into your account when you sign in), or through the JSON API. Deleting a webset permanently removes it and its results. To close your account, email ${EMAIL} from the address on your account, and we will delete your account and everything associated with it, including your websets.`,
+    `**Delete your content or close your account.** You can delete websets yourself at any time: once you are signed in, from your list of websets (websets you created without an account in the same browser move into your account when you sign in), or through the JSON API. Deleting a webset permanently removes it and its results. To close your account, email ${EMAIL} from the address on your account: we will delete your websets first, so that none is left behind, and then your account and everything else associated with it.`,
   ),
 
   h2("Other sites and services"),
