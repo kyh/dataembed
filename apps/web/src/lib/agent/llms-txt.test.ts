@@ -32,9 +32,11 @@ describe("renderLlmsTxt", () => {
       body,
       /- \[How it works\]\(https:\/\/www\.dataembed\.com\/docs\/how-it-works\)$/mu,
     );
-    for (const path of ["/about", "/contact", "/privacy"]) {
+    for (const path of ["/about", "/contact", "/privacy", "/terms"]) {
       assert.ok(body.includes(`(https://www.dataembed.com${path})`), path);
     }
+    assert.match(body, /- \[Privacy Policy\]\(https:\/\/www\.dataembed\.com\/privacy\): /u);
+    assert.match(body, /- \[Terms of Use\]\(https:\/\/www\.dataembed\.com\/terms\): /u);
   });
 
   test("makes no source-availability claims, since the repository is private", () => {
