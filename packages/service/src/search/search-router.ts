@@ -211,6 +211,14 @@ export const searchRouter = {
       .where(and(eq(searchSessions.id, session.id), eq(searchSessions.status, "processing")))
       .returning();
 
-    return { session: updated ?? leased };
+    if (updated) {
+      return { session: updated };
+    }
+
+    // The cancel won: answer with the row it left, not the lease it overwrote.
+    const current = await context.db.query.searchSessions.findFirst({
+      where: { id: session.id },
+    });
+    return { session: current ?? leased };
   }),
 };
