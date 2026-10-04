@@ -18,15 +18,15 @@ export type ContractClient = RouterContractClient<Contract>;
 /**
  * Inference helpers for input types
  * @example
- * type PostByIdInput = RouterInputs['post']['byId']
- *      ^? { id: number }
+ * type GetSessionInput = RouterInputs['search']['getSession']
+ *      ^? { sessionId: string }
  **/
 export type RouterInputs = InferContractRouterInputs<Contract>;
 
 /**
  * Inference helpers for output types
  * @example
- * type AllPostsOutput = RouterOutputs['post']['all']
- *      ^? Post[]
+ * type ListSessionsOutput = RouterOutputs['search']['listSessions']
+ *      ^? { sessions: (SearchSession & { resultCount: number })[] }
  **/
 export type RouterOutputs = InferContractRouterOutputs<Contract>;
