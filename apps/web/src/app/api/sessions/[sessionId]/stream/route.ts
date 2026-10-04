@@ -1,4 +1,5 @@
 import { auth } from "@repo/service/auth/auth";
+import { env } from "@repo/service/env";
 import { resolveEveOrigin } from "@repo/service/search/eve-run";
 import { assertRowAccess } from "@repo/service/search/search-access";
 import { db } from "@repo/db/drizzle-client";
@@ -45,7 +46,7 @@ export const GET = async (
     upstreamUrl.searchParams.set("startIndex", startIndex);
   }
 
-  const secret = process.env.EVE_CHANNEL_SECRET;
+  const secret = env.EVE_CHANNEL_SECRET;
   const upstream = await fetch(upstreamUrl, {
     headers: secret ? { authorization: `Bearer ${secret}` } : {},
     // Client disconnect propagates upstream so eve stops streaming.

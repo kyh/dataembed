@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./auth/auth": "./src/auth/auth.ts",
+    "./env": "./src/env.ts",
     "./search/eve-run": "./src/search/eve-run.ts",
     "./search/pipeline/concurrency": "./src/search/pipeline/concurrency.ts",
     "./search/pipeline/page-content": "./src/search/pipeline/page-content.ts",
