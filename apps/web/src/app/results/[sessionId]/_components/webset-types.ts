@@ -1,4 +1,4 @@
-import type { RouterOutputs } from "@repo/api";
+import type { RouterOutputs } from "@repo/contract";
 
 export type WebsetSession = RouterOutputs["search"]["getSession"]["session"];
 export type WebsetResult = WebsetSession["results"][number];

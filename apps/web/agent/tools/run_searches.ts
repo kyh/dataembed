@@ -4,9 +4,9 @@ import { z } from "zod";
 
 import { db } from "@repo/db/drizzle-client";
 import { searchQueries, searchResults, searchResultSources } from "@repo/db/drizzle-schema";
-import { mapWithConcurrency } from "@repo/api/search/pipeline/concurrency";
-import { searchAllProviders } from "@repo/api/search/providers/index";
-import { getCaps } from "@repo/api/search/search-limits";
+import { mapWithConcurrency } from "@repo/service/search/pipeline/concurrency";
+import { searchAllProviders } from "@repo/service/search/providers/index";
+import { getCaps } from "@repo/service/search/search-limits";
 
 import { isRunCancelled, requireBoundWebset, touchWebset } from "../lib/webset";
 

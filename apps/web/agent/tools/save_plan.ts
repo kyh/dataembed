@@ -3,8 +3,8 @@ import { z } from "zod";
 
 import { db } from "@repo/db/drizzle-client";
 import { searchQueries } from "@repo/db/drizzle-schema";
-import { getCaps } from "@repo/api/search/search-limits";
-import { insertCriteria, insertEnrichments } from "@repo/api/search/search-state";
+import { getCaps } from "@repo/service/search/search-limits";
+import { insertCriteria, insertEnrichments } from "@repo/service/search/search-state";
 
 import { requireBoundWebset } from "../lib/webset";
 
