@@ -1,8 +1,8 @@
 import { COMMON_ERROR_STATUS_MAP, ORPCError } from "@orpc/server";
 
-import { auth } from "@repo/api/auth/auth";
-import { assertRowAccess } from "@repo/api/search/search-access";
-import { loadSessionWithRelations } from "@repo/api/search/search-state";
+import { auth } from "@repo/service/auth/auth";
+import { assertRowAccess } from "@repo/service/search/search-access";
+import { loadSessionWithRelations } from "@repo/service/search/search-state";
 import { db } from "@repo/db/drizzle-client";
 
 const csvEscape = (value: string): string => {

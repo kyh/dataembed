@@ -1,6 +1,6 @@
-import { auth } from "@repo/api/auth/auth";
-import { resolveEveOrigin } from "@repo/api/search/eve-run";
-import { assertRowAccess } from "@repo/api/search/search-access";
+import { auth } from "@repo/service/auth/auth";
+import { resolveEveOrigin } from "@repo/service/search/eve-run";
+import { assertRowAccess } from "@repo/service/search/search-access";
 import { db } from "@repo/db/drizzle-client";
 
 export const dynamic = "force-dynamic";

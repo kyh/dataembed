@@ -69,7 +69,7 @@ the annotated list.
 | `RESEND_API_KEY` / `EMAIL_FROM`                          | Real password-reset email; unset, links are logged server-side. |
 | `SEARCH_*`                                               | Model ids and per-run caps. All have defaults.                  |
 
-Missing keys disable a feature rather than crashing boot — `packages/api/src/env.ts` parses the
+Missing keys disable a feature rather than crashing boot — `packages/service/src/env.ts` parses the
 package's whole environment once, with a default or `optional()` for every key. Anything added
 there must also go in `turbo.json`'s `globalEnv`, or turbo's cache hash ignores it and you get
 stale builds after changing a value.
@@ -91,11 +91,12 @@ Two things to know about it:
   build on every PR; `pnpm verify` locally is the same minus the build.
 - **`pnpm build` is not a typecheck.** `apps/web/next.config.ts` sets
   `typescript.ignoreBuildErrors: true`, so type errors reach Vercel unless `pnpm typecheck` ran.
-- `pnpm test` is `node:test` files under `packages/api/src/auth/` and `apps/web/src/` — slug
-  helpers, the better-auth/Drizzle schema-agreement guard, cookie and RPC-origin checks. Only the
-  active-organization suite needs a database: it runs against a real Postgres when
-  `TEST_POSTGRES_URL` points at one with the schema pushed (CI sets it) and skips otherwise. The
-  search pipeline has no coverage. Treat a green `test` as "nothing obvious broke", not a net.
+- `pnpm test` is `node:test` files under `packages/service/src/auth/` and `apps/web/src/` — slug
+  helpers, the better-auth/Drizzle schema-agreement guard, where the session check runs, cookie
+  and RPC-origin checks. Only the active-organization suite needs a database: it runs against a
+  real Postgres when `TEST_POSTGRES_URL` points at one with the schema pushed (CI sets it) and
+  skips otherwise. The search pipeline has no coverage. Treat a green `test` as "nothing obvious
+  broke", not a net.
 - **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets
   (`ultracite/oxlint/core`, `react`, `next`, `anti-slop`); every rule is an error and `lint`
   fails on the first one. `no-await-in-loop` is the one deliberate override (sequential awaits
@@ -167,7 +168,8 @@ apps/web/src/app/
   (docs)/docs/     fumadocs, content in apps/web/content/docs
   api/             auth · orpc · sessions/:id/{stream,export} · search (docs index)
 apps/web/agent/    the eve agent: instructions, tools, channels
-packages/api/      oRPC routers, better-auth, env, the whole search pipeline (src/search)
+packages/contract/ the oRPC contract (inputs, outputs, OpenAPI meta) clients type against
+packages/service/  implements it: oRPC routers, better-auth, env, the search pipeline (src/search)
 packages/db/       Drizzle schema + client (src/drizzle-schema.ts is the app's tables)
 packages/ui/       shadcn base-vega components (Base UI)
 packages/datagrid/ vendored TanStack-table grid

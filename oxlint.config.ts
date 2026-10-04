@@ -4,7 +4,7 @@ import core from "ultracite/oxlint/core";
 import next from "ultracite/oxlint/next";
 import react from "ultracite/oxlint/react";
 
-const nextPackages = ["apps/web/**", "packages/api/**"];
+const nextPackages = ["apps/web/**", "packages/service/**"];
 
 export default defineConfig({
   extends: [core, react, antiSlop],

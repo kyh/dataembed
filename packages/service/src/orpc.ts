@@ -1,5 +1,6 @@
 import { db } from "@repo/db/drizzle-client";
-import { ORPCError, os } from "@orpc/server";
+import { contract } from "@repo/contract";
+import { implement, ORPCError, os as builder } from "@orpc/server";
 
 import type { Session } from "./auth/auth";
 import { auth } from "./auth/auth";
@@ -39,21 +40,24 @@ export const createORPCContext = async (opts: {
 
 export type ORPCContext = Awaited<ReturnType<typeof createORPCContext>>;
 
-const o = os.$context<ORPCContext>();
-
 /**
- * Unauthenticated procedure. Does not require a session, but `context.session`
- * is still populated when the caller happens to be logged in.
+ * Implements @repo/contract. `.use` on the implementer (`os.<feature>.use(…)`)
+ * runs before input validation; `.use` on a procedure runs after it. Feature
+ * routers are plain objects: `.router()` would re-apply implementer middleware.
+ *
+ * @see https://orpc.dev/docs/contract/implementation
  */
-export const publicProcedure = o;
+export const os = implement(contract).$context<ORPCContext>();
 
 /**
  * Requires a session, and narrows `context.session.user` to non-nullable for
- * the handler.
+ * the handler. Pairs with `protectedBase`; apply it on the implementer
+ * (`os.<feature>.use(requireSession)`) so an anonymous caller gets UNAUTHORIZED
+ * rather than BAD_REQUEST.
  *
- * @see https://orpc.dev/docs/procedure
+ * @see https://orpc.dev/docs/middleware
  */
-export const protectedProcedure = publicProcedure.use(({ context, next }) => {
+export const requireSession = builder.$context<ORPCContext>().middleware(({ context, next }) => {
   if (!context.session?.user) {
     throw new ORPCError("UNAUTHORIZED", {
       message: "You must be logged in to access this resource",

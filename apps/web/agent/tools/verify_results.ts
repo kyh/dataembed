@@ -11,9 +11,9 @@ import {
   searchResults,
   searchSessions,
 } from "@repo/db/drizzle-schema";
-import { mapWithConcurrency } from "@repo/api/search/pipeline/concurrency";
-import { fetchPageContent } from "@repo/api/search/pipeline/page-content";
-import { verifyAndExtract } from "@repo/api/search/pipeline/verify";
+import { mapWithConcurrency } from "@repo/service/search/pipeline/concurrency";
+import { fetchPageContent } from "@repo/service/search/pipeline/page-content";
+import { verifyAndExtract } from "@repo/service/search/pipeline/verify";
 
 import { isRunCancelled, requireBoundWebset, touchWebset } from "../lib/webset";
 
