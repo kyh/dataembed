@@ -11,7 +11,7 @@ import type { ProseListItem } from "./site-pages";
 export const siteSummary = `${siteConfig.name} turns a plain-English description into a verified, structured dataset — a "webset" — by searching the web across several providers, checking every row against your criteria with cited evidence, and extracting the columns you ask for.`;
 
 export const siteIntroParagraphs: string[] = [
-  `${siteConfig.name} is an open-source alternative to Exa Websets, built and maintained by Kaiyu Hsu. Describe what you want ("seed-stage climate startups in Europe"), and an agent plans search queries, yes/no criteria and enrichment columns, fans the queries out across Exa, Parallel, Firecrawl and search-grounded models, then visits every candidate page to verify it.`,
+  `${siteConfig.name} is an alternative to Exa Websets, built and maintained by Kaiyu Hsu. Describe what you want ("seed-stage climate startups in Europe"), and an agent plans search queries, yes/no criteria and enrichment columns, fans the queries out across Exa, Parallel, Firecrawl and search-grounded models, then visits every candidate page to verify it.`,
   "Each row carries a verdict per criterion (match, partial, no_match, needs_review) with a verbatim quote from the source page, plus extracted values for every enrichment column. Finished websets export as CSV or JSON.",
 ];
 

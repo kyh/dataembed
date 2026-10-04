@@ -16,6 +16,8 @@ interface FooterLink {
 interface FooterSection {
   heading: string;
   links: FooterLink[];
+  /** In the HTML for crawlers and agents, but kept off the visible footer. */
+  crawlerLinks?: { label: string; href: `/${string}` }[];
 }
 
 const footerLinks: FooterSection[] = [
@@ -25,7 +27,7 @@ const footerLinks: FooterSection[] = [
       { href: "/#features", label: "Features" },
       { href: "/#pricing", label: "Pricing" },
       { href: "/docs", label: "Docs" },
-      { href: "/docs/self-hosting", label: "Self-hosted Guide" },
+      { href: "/docs/api", label: "API" },
     ],
   },
   {
@@ -33,7 +35,7 @@ const footerLinks: FooterSection[] = [
     links: [
       {
         external: true,
-        href: siteConfig.github,
+        href: siteConfig.authorGithub,
         label: "GitHub",
       },
       {
@@ -44,15 +46,12 @@ const footerLinks: FooterSection[] = [
     ],
   },
   {
+    crawlerLinks: [{ href: "/about", label: "About" }],
     heading: "Support",
     links: [
       {
         href: "/docs",
         label: "Docs",
-      },
-      {
-        href: "/about",
-        label: "About",
       },
       {
         href: "/contact",
@@ -69,7 +68,7 @@ const footerLinks: FooterSection[] = [
       },
       {
         href: "/terms",
-        label: "Terms of Service",
+        label: "Terms of Use",
       },
     ],
   },
@@ -88,7 +87,7 @@ export const Footer = () => (
             <Logo className="h-6" />
           </Link>
           <Text tag="p" variant="textSM" className="text-base-500 mt-1 text-balance">
-            Search the web like a database. The open source alternative to Exa Websets.
+            Search the web like a database. An alternative to Exa Websets.
           </Text>
         </div>
         <div className="grid grid-cols-2 gap-8 xl:col-span-2 xl:col-start-3">
@@ -117,6 +116,17 @@ export const Footer = () => (
                   </li>
                 ))}
               </ul>
+              {section.crawlerLinks ? (
+                <ul className="sr-only">
+                  {section.crawlerLinks.map((link) => (
+                    <li key={link.href}>
+                      <Link href={link.href} prefetch={false} tabIndex={-1}>
+                        {link.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ))}
         </div>

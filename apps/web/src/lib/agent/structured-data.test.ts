@@ -15,10 +15,7 @@ describe("buildOrganization", () => {
   test("carries the identity fields an agent resolves an entity by", () => {
     assert.equal(organization.name, "Dataembed");
     assert.equal(organization.url, "https://www.dataembed.com");
-    assert.deepEqual(organization.sameAs, [
-      "https://github.com/kyh/dataembed",
-      "https://x.com/kaiyuhsu",
-    ]);
+    assert.deepEqual(organization.sameAs, ["https://github.com/kyh", "https://x.com/kaiyuhsu"]);
   });
 
   test("every contactPoint has an email, a contactType and a url", () => {

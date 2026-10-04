@@ -2,26 +2,59 @@ import { siteConfig } from "@/lib/site-config";
 
 import { agentEndpoints, siteIntroParagraphs, siteSummary, whenToUse } from "./site-overview";
 import type { ProseBlock, ProseListItem, ProsePage } from "./site-pages";
-import { prosePages } from "./site-pages";
+import { parseInline, prosePages } from "./site-pages";
 
+/** In-page anchors (`#…`) stay relative: they point into the document they sit in. */
 export const absoluteUrl = (path: string): string =>
-  path.startsWith("http") || path.startsWith("mailto:") ? path : `${siteConfig.url}${path}`;
+  path.startsWith("http") || path.startsWith("mailto:") || path.startsWith("#")
+    ? path
+    : `${siteConfig.url}${path}`;
+
+/** Prose text back to Markdown, with on-site links made absolute so the text stands alone. */
+export const renderInline = (text: string): string =>
+  parseInline(text)
+    .map((span) => {
+      if (span.kind === "strong") {
+        return `**${span.text}**`;
+      }
+      if (span.kind === "link") {
+        return `[${span.text}](${absoluteUrl(span.href)})`;
+      }
+      return span.text;
+    })
+    .join("");
 
 const renderListItem = (item: ProseListItem): string => {
+  if (item.label === undefined) {
+    return `- ${renderInline(item.text)}`;
+  }
   const label = item.href ? `[${item.label}](${absoluteUrl(item.href)})` : `**${item.label}**`;
-  return item.text ? `- ${label}: ${item.text}` : `- ${label}`;
+  return item.text ? `- ${label}: ${renderInline(item.text)}` : `- ${label}`;
 };
 
 export const renderList = (items: ProseListItem[]): string => items.map(renderListItem).join("\n");
 
+const tableRow = (cells: string[]): string =>
+  `| ${cells.map((cell) => renderInline(cell).replaceAll("|", "\\|")).join(" | ")} |`;
+
+/** A GFM pipe table: header row, delimiter row, then one row per entry. */
+const renderTable = (columns: string[], rows: string[][]): string =>
+  [tableRow(columns), tableRow(columns.map(() => "---")), ...rows.map(tableRow)].join("\n");
+
 const renderBlock = (block: ProseBlock): string => {
   if (block.kind === "heading") {
-    return `## ${block.text}`;
+    return `${block.level === 3 ? "###" : "##"} ${block.text}`;
   }
   if (block.kind === "list") {
     return renderList(block.items);
   }
-  return block.text;
+  if (block.kind === "table") {
+    return renderTable(block.columns, block.rows);
+  }
+  if (block.kind === "divider") {
+    return "---";
+  }
+  return renderInline(block.text);
 };
 
 const withTrailingNewline = (body: string): string => `${body.trimEnd()}\n`;
@@ -46,7 +79,7 @@ export const renderProsePageMarkdown = (page: ProsePage): string =>
       "",
       `> ${page.description}`,
       "",
-      ...(page.updated ? [`Last updated ${page.updated}`, ""] : []),
+      ...(page.dateline ? [renderInline(page.dateline), ""] : []),
       ...page.blocks.flatMap((block) => [renderBlock(block), ""]),
       "---",
       "",
@@ -96,7 +129,7 @@ export const renderHomeMarkdown = (docs: DocPage[]): string =>
  */
 export const notFoundRecoveryLinks: ProseListItem[] = [
   { href: "/", label: "Home", text: "build a webset from a plain-English query" },
-  { href: "/docs", label: "Docs", text: "how it works, the API, self-hosting" },
+  { href: "/docs", label: "Docs", text: "how it works, search providers, the API" },
   { href: "/llms.txt", label: "/llms.txt", text: "site overview for agents" },
   { href: "/sitemap.xml", label: "/sitemap.xml", text: "every indexable URL" },
   { href: "/openapi.json", label: "/openapi.json", text: "the JSON API spec" },

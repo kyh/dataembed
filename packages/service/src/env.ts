@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * The API package's server environment, parsed once at load. Every key is
+ * The service package's server environment, parsed once at load. Every key is
  * optional or defaulted, so the app still boots with an empty `.env` — a
  * missing key disables its feature (GitHub OAuth, transactional email, a search
  * provider) rather than crashing boot. Parsing routes every read through one
@@ -64,7 +64,7 @@ const envSchema = z.object({
   // (apps/web/agent/agent.ts), which eve evaluates when it builds the bundle,
   // and that module is kept free of workspace imports so agent discovery never
   // depends on this package parsing. The tools inside the bundle *do* import
-  // @repo/api, so folding it in later is a mechanical change, not a blocked one.
+  // @repo/service, so folding it in later is a mechanical change, not a blocked one.
   SEARCH_QUERY_MODEL: z.string().default("perplexity/sonar"),
   SEARCH_VERIFICATION_MODEL: z.string().default("openai/gpt-5.4-mini"),
 });

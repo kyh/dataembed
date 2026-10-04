@@ -43,9 +43,7 @@ const Image = () =>
         >
           Search the web like a database.
         </div>
-        <div style={{ color: "#a3a3a3", fontSize: 32 }}>
-          The open source alternative to Exa Websets.
-        </div>
+        <div style={{ color: "#a3a3a3", fontSize: 32 }}>An alternative to Exa Websets.</div>
       </div>
     </div>,
     size,

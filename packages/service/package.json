@@ -1,11 +1,20 @@
 {
-  "name": "@repo/api",
+  "name": "@repo/service",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./*": "./src/*.ts"
+    "./auth/auth": "./src/auth/auth.ts",
+    "./env": "./src/env.ts",
+    "./search/eve-run": "./src/search/eve-run.ts",
+    "./search/pipeline/concurrency": "./src/search/pipeline/concurrency.ts",
+    "./search/pipeline/page-content": "./src/search/pipeline/page-content.ts",
+    "./search/pipeline/verify": "./src/search/pipeline/verify.ts",
+    "./search/providers/index": "./src/search/providers/index.ts",
+    "./search/search-access": "./src/search/search-access.ts",
+    "./search/search-limits": "./src/search/search-limits.ts",
+    "./search/search-state": "./src/search/search-state.ts"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo dist node_modules",
@@ -14,8 +23,8 @@
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "catalog:",
-    "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
+    "@repo/contract": "workspace:^",
     "@repo/db": "workspace:^",
     "ai": "^7.0.118",
     "better-auth": "catalog:",

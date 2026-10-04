@@ -6,8 +6,7 @@ import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { RouterClient } from "@orpc/server";
-import type { AppRouter } from "@repo/api";
+import type { ContractClient } from "@repo/contract";
 import { createQueryClient } from "./query-client";
 
 let clientQueryClientSingleton: QueryClient | undefined;
@@ -50,7 +49,7 @@ const link = new RPCLink({
  * react-query. Those calls bypass the cache, so they invalidate the keys they
  * affect by hand.
  */
-export const client: RouterClient<AppRouter> = createORPCClient(link);
+export const client: ContractClient = createORPCClient(link);
 
 /**
  * Typesafe query/mutation option builders — use with TanStack Query hooks:

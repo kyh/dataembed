@@ -40,8 +40,8 @@ export const Hero = () => {
             Search the web like a database.
           </Text>
           <Text tag="p" variant="textBase" className="text-base-400 mx-auto mt-4 max-w-xl">
-            Query and transform scattered web information into structured datasets. The open source
-            alternative to Exa Websets.
+            Query and transform scattered web information into structured datasets. An alternative
+            to Exa Websets.
           </Text>
           <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
             <Button

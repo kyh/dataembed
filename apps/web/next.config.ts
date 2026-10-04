@@ -17,7 +17,13 @@ const getRemotePatterns = (): RemotePatterns => {
   ];
 };
 
-const transpilePackages = ["@repo/api", "@repo/db", "@repo/ui", "@repo/datagrid"];
+const transpilePackages = [
+  "@repo/contract",
+  "@repo/service",
+  "@repo/db",
+  "@repo/ui",
+  "@repo/datagrid",
+];
 
 const withMDX = createMDX();
 
