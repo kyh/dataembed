@@ -6,8 +6,8 @@ Read [AGENTS.md](./AGENTS.md) first — it is the runnable guide: quickstart, en
 sign in without a browser, and the agent-browser recipe for verifying a change against the real
 UI. This file only adds the Claude-specific conventions below.
 
-Gate every change with `pnpm verify` (typecheck · lint · format · test). Nothing in CI runs it —
-`.github/workflows/` holds only the @claude mention bot.
+Gate every change with `pnpm verify` (typecheck · lint · format · test). CI runs the same steps
+plus `pnpm build` (`.github/workflows/ci.yml`, on every PR and every push to main).
 
 **`pnpm lint` is a clean gate.** `oxlint.config.ts` extends the ultracite presets (core, react,
 next, anti-slop); every rule is an error. Fix the code, don't add config overrides; a

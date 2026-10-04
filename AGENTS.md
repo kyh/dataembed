@@ -27,7 +27,7 @@ Liveness (no database needed — the auth pages don't touch it):
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3000/auth/login   # 200
 ```
 
-Requires Node >= 24 and pnpm 10. There is no `pnpm db:start`, no `db:seed` and no `db:reset`
+Requires Node 24 and pnpm 12. There is no `pnpm db:start`, no `db:seed` and no `db:reset`
 in this repo — `pnpm db:push` against a running Postgres is the whole data-layer setup.
 `packages/db` talks to a plain Postgres via the `postgres` driver; there is no Supabase.
 
