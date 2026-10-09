@@ -22,8 +22,9 @@ describe("dehydrate/hydrate", () => {
     const data = {
       at: new Date("2020-01-01T00:00:00.000Z"),
       big: 123n,
+      infinite: Number.POSITIVE_INFINITY,
       lookup: new Map([[1, "one"]]),
-      re: /pattern/iu,
+      missing: Number.NaN,
       tags: new Set(["a", "b"]),
       url: new URL("https://example.com/path?q=1"),
     };

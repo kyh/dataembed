@@ -1,6 +1,6 @@
 import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
-import type { OpenAPIOperationObject } from "@orpc/openapi";
+import type { OpenAPIV3_2 } from "@orpc/openapi";
 
 import type {
   searchCriteria,
@@ -44,7 +44,9 @@ type Webset = SearchSession & {
   runAlive: boolean;
 };
 
-const requireSessionCookie = (current: OpenAPIOperationObject): OpenAPIOperationObject => ({
+const requireSessionCookie = (
+  current: OpenAPIV3_2.OperationObject,
+): OpenAPIV3_2.OperationObject => ({
   ...current,
   security: [{ sessionCookie: [] }],
 });
