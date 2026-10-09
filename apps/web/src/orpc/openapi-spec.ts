@@ -38,4 +38,6 @@ export const generateOpenAPISpec = () =>
       },
       servers: [{ url: `${siteConfig.url}${OPENAPI_PREFIX}` }],
     },
+    // The generator builds 3.2 and downgrades; 3.1.2 is what this document has always declared.
+    version: "3.1.2",
   });

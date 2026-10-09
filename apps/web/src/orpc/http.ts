@@ -40,9 +40,10 @@ export const crossOriginBlocked = () =>
 /**
  * An ORPCError is a procedure answering deliberately — rejected input, a
  * missing row, a caller without access, a run that already holds the lease.
- * Callers render those codes; everything else is a real fault.
+ * Callers render those codes; everything else is a real fault. `undefined` is in the type
+ * because oRPC types an interceptor's error over a generic error map, whose optional keys add it.
  */
-export const reportUnexpectedError = (error: Error) => {
+export const reportUnexpectedError = (error: Error | undefined) => {
   if (error instanceof ORPCError) {
     return;
   }
