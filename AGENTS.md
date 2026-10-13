@@ -38,6 +38,17 @@ is the only cloud-runner descriptor and it runs `pnpm i` on clone — it does **
 database, so a sandbox without Postgres can run `pnpm verify` and `pnpm build` but not any
 authed or data flow.
 
+## Cursor Cloud
+
+The Cloud Agent environment already runs Node 24, pnpm 12.3.4, and PostgreSQL 17 on
+`127.0.0.1:5432` (`postgres` / `postgres`, database `postgres`). On boot it writes a root
+`.env` when one is missing (`POSTGRES_URL` and `BETTER_AUTH_SECRET`), runs `pnpm db:push`,
+and starts `pnpm dev:web` in the `dataembed-web` tmux session. The log is
+`/tmp/dataembed-web.log`. The app is at http://127.0.0.1:3000.
+
+`AI_GATEWAY_API_KEY` is unset, so a webset is created and the results page renders, then
+stays `pending`. Do not run `pnpm db:push-remote`.
+
 ## Login
 
 **There is no seeded user.** Nothing in this repo creates one. Register through the UI at
