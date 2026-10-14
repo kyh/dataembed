@@ -9,7 +9,7 @@ tool-agnostic guide for coding agents — meant to be run, not just read. Claude
 
 ## Quickstart (headless)
 
-There is no bootstrap script and no Docker: you bring your own Postgres.
+There is no bootstrap script: you bring your own Postgres.
 
 ```sh
 pnpm install
