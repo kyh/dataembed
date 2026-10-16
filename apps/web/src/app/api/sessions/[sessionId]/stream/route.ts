@@ -4,7 +4,6 @@ import { resolveEveOrigin } from "@repo/service/search/eve-run";
 import { assertRowAccess } from "@repo/service/search/search-access";
 import { db } from "@repo/db/drizzle-client";
 
-export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**

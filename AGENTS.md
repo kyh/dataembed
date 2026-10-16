@@ -147,6 +147,12 @@ There is no mobile, desktop or extension app here. The agent is driven through
 - **Auth gating is per-page, on purpose.** Vercel can't map Next middleware while eve's services
   config is present, so every page under `(dashboard)` calls `requireUser("/literal-path")`
   itself and the layout renders defensively. Don't "fix" this into middleware.
+- **Cache Components and Partial Prefetching are on** (`cacheComponents`, `partialPrefetching` in
+  `apps/web/next.config.ts`). Request data (`headers()`, the session, `params`, `searchParams`,
+  `usePathname`) sits inside `<Suspense>` so each route's shell prerenders; the build fails
+  otherwise, and route segment `dynamic`/`revalidate` exports are not allowed. So the dashboard
+  gate streams: a signed-out hit answers 200 with an in-stream redirect to login, not a 307.
+  Docs pages export `ensureStatic = "navigation"` so an unknown slug still 404s.
 - **No `any`, no non-null `!`, no `as` casts.** Kebab-case filenames. Model state so illegal
   states can't be represented.
 - **`pnpm db:push` is destructive on a dirty database** — the schema has five enums and eight

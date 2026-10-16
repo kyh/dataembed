@@ -30,11 +30,13 @@ const withMDX = createMDX();
 const config: NextConfig = {
   /** next dev rewrites AGENTS.md/CLAUDE.md when it detects an agent; we own those files */
   agentRules: false,
+  cacheComponents: true,
   images: {
     localPatterns: [{ pathname: "/assets/**" }],
     remotePatterns: getRemotePatterns(),
   },
   pageExtensions: ["js", "jsx", "md", "mdx", "ts", "tsx"],
+  partialPrefetching: true,
   transpilePackages,
 };
 
