@@ -144,15 +144,16 @@ There is no mobile, desktop or extension app here. The agent is driven through
 - **Mutations go through oRPC or the better-auth client — never Next Server Actions.** Each
   mutation invalidates the specific query keys it affects in its own `onSuccess`; there is no
   global invalidate-everything cache (see `apps/web/src/orpc/query-client.ts`).
-- **Auth gating is per-page, on purpose.** Vercel can't map Next middleware while eve's services
-  config is present, so every page under `(dashboard)` calls `requireUser("/literal-path")`
-  itself and the layout renders defensively. Don't "fix" this into middleware.
+- **Auth gating is per-page, on purpose.** Every page under `(dashboard)` calls
+  `requireUser("/literal-path")` itself (behind `<Suspense>`) and the layout renders defensively;
+  that is the gate. `apps/web/src/proxy.ts` only adds an optimistic 307 to login when no session
+  cookie is present (`getSessionCookie`), for the paths in `src/auth/protected-routes.ts` and its
+  matcher. A new protected page goes in both. Don't move the real check into the proxy: an
+  earlier middleware gate didn't deploy alongside eve's services config, so the page must hold.
 - **Cache Components and Partial Prefetching are on** (`cacheComponents`, `partialPrefetching` in
   `apps/web/next.config.ts`). Request data (`headers()`, the session, `params`, `searchParams`,
   `usePathname`) sits inside `<Suspense>` so each route's shell prerenders; the build fails
-  otherwise, and route segment `dynamic`/`revalidate` exports are not allowed. So the dashboard
-  gate streams: a signed-out hit answers 200 with an in-stream redirect to login, not a 307.
-  Docs pages export `ensureStatic = "navigation"` so an unknown slug still 404s.
+  otherwise, and route segment `dynamic`/`revalidate` exports are not allowed. Docs pages export `ensureStatic = "navigation"` so an unknown slug still 404s.
 - **No `any`, no non-null `!`, no `as` casts.** Kebab-case filenames. Model state so illegal
   states can't be represented.
 - **`pnpm db:push` is destructive on a dirty database** — the schema has five enums and eight

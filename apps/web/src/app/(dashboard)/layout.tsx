@@ -13,8 +13,8 @@ interface LayoutProps {
 }
 
 // Auth gating lives in each page via requireUser (layouts can't know the
-// current pathname, and middleware doesn't deploy alongside eve's services
-// config) — every page added under (dashboard) must call requireUser itself.
+// current pathname; the proxy's cookie check is only an optimistic redirect)
+// — every page added under (dashboard) must call requireUser itself.
 // The session read sits behind Suspense so the header and each page's shell
 // prerender and prefetch; only the user menu waits on the request.
 const HeaderUser = async () => {
