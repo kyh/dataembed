@@ -5,6 +5,11 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/page
 import { source } from "@/lib/source";
 import { getMDXComponents } from "@/mdx-components";
 
+// Docs are MDX, fully static. Under Cache Components an unknown slug would
+// otherwise stream the fallback shell before notFound() fires and answer 200;
+// requiring static output makes it wait for the render, so it 404s.
+export const ensureStatic = "navigation";
+
 const Page = async (props: { params: Promise<{ slug?: string[] }> }) => {
   const params = await props.params;
   const page = source.getPage(params.slug);

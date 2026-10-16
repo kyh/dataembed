@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { Logo } from "@repo/ui/components/logo";
 
@@ -18,7 +19,10 @@ const Layout = (props: LayoutProps) => (
           <span className="sr-only">Go to homepage</span>
           <Logo className="h-8 w-8" />
         </Link>
-        <SessionNav />
+        {/* usePathname is URL data; the nav renders nothing until the session resolves anyway. */}
+        <Suspense fallback={null}>
+          <SessionNav />
+        </Suspense>
       </div>
     </header>
     <main className="mx-auto w-full max-w-6xl flex-1 px-4">{props.children}</main>

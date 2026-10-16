@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { Logo } from "@repo/ui/components/logo";
 
@@ -12,35 +13,40 @@ interface LayoutProps {
 }
 
 // Auth gating lives in each page via requireUser (layouts can't know the
-// current pathname, and middleware doesn't deploy alongside eve's services
-// config) — every page added under (dashboard) must call requireUser itself.
-const Layout = async (props: LayoutProps) => {
+// current pathname; the proxy's cookie check is only an optimistic redirect)
+// — every page added under (dashboard) must call requireUser itself.
+// The session read sits behind Suspense so the header and each page's shell
+// prerender and prefetch; only the user menu waits on the request.
+const HeaderUser = async () => {
   const session = await getSession();
-
-  return (
-    <div className="min-h-dvh">
-      <ClaimAnonSessions />
-      <header className="border-b">
-        <div className="container flex h-14 items-center justify-between">
-          <div className="flex items-center gap-6">
-            <Link href="/" className="flex items-center">
-              <Logo />
-            </Link>
-            <nav className="flex items-center gap-4 text-sm">
-              <Link href="/websets" className="text-muted-foreground hover:text-foreground">
-                Websets
-              </Link>
-              <Link href="/new" className="text-muted-foreground hover:text-foreground">
-                New
-              </Link>
-            </nav>
-          </div>
-          {session?.user ? <UserMenu email={session.user.email} /> : null}
-        </div>
-      </header>
-      <main className="container py-8">{props.children}</main>
-    </div>
-  );
+  return session?.user ? <UserMenu email={session.user.email} /> : null;
 };
+
+const Layout = (props: LayoutProps) => (
+  <div className="min-h-dvh">
+    <ClaimAnonSessions />
+    <header className="border-b">
+      <div className="container flex h-14 items-center justify-between">
+        <div className="flex items-center gap-6">
+          <Link href="/" className="flex items-center">
+            <Logo />
+          </Link>
+          <nav className="flex items-center gap-4 text-sm">
+            <Link href="/websets" className="text-muted-foreground hover:text-foreground">
+              Websets
+            </Link>
+            <Link href="/new" className="text-muted-foreground hover:text-foreground">
+              New
+            </Link>
+          </nav>
+        </div>
+        <Suspense fallback={null}>
+          <HeaderUser />
+        </Suspense>
+      </div>
+    </header>
+    <main className="container py-8">{props.children}</main>
+  </div>
+);
 
 export default Layout;

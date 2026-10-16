@@ -1,9 +1,18 @@
 import { NextResponse } from "next/server";
 
+import { getSessionCookie } from "better-auth/cookies";
+
 import type { NextRequest } from "next/server";
+import { isProtectedPath, loginPathFor } from "@/auth/protected-routes";
 import { negotiateMediaType, notAcceptableBody, withVaryAccept } from "@/lib/agent/accept";
 
 /**
+ * Two jobs, each on its own matcher entry below.
+ *
+ * Optimistic auth: a protected page requested with no better-auth session
+ * cookie at all gets a 307 to login before anything renders. The cookie is not
+ * validated here; the page's own requireUser, behind Suspense, is the gate.
+ *
  * Markdown content negotiation, to the acceptmarkdown.com contract: one URL,
  * two representations, `Vary: Accept` on both.
  * <https://acceptmarkdown.com/recipes/nextjs>
@@ -21,10 +30,15 @@ const applyVary = (response: NextResponse): NextResponse => {
   return response;
 };
 
+/** Mirrors the markdown matcher's `has`: only those requests are negotiated. */
+const namesMarkdown = (accept: string | null) =>
+  accept?.toLowerCase().includes("markdown") ?? false;
+
 export const proxy = (request: NextRequest) => {
   const { pathname } = request.nextUrl;
   const accept = request.headers.get("accept");
-  const chosen = negotiateMediaType(accept);
+  const negotiated = namesMarkdown(accept);
+  const chosen = negotiated ? negotiateMediaType(accept) : "text/html";
 
   if (chosen === "text/markdown") {
     const url = request.nextUrl.clone();
@@ -45,11 +59,16 @@ export const proxy = (request: NextRequest) => {
     });
   }
 
-  return applyVary(NextResponse.next());
+  if (isProtectedPath(pathname) && !getSessionCookie(request)) {
+    return NextResponse.redirect(new URL(loginPathFor(pathname), request.url));
+  }
+
+  return negotiated ? applyVary(NextResponse.next()) : NextResponse.next();
 };
 
 /**
- * Only an `Accept` that names markdown invokes the proxy, so plain HTML views
+ * The protected pages always invoke it, for the auth check. Otherwise only an
+ * `Accept` that names markdown invokes the proxy, so plain HTML views
  * never pay for an invocation. An `Accept` naming neither representation (say
  * `application/pdf`) therefore gets HTML rather than 406, which RFC 9110
  * §12.5.1 allows.
@@ -61,6 +80,8 @@ export const proxy = (request: NextRequest) => {
  */
 export const config = {
   matcher: [
+    "/websets",
+    "/new",
     {
       has: [{ key: "accept", type: "header", value: ".*[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*" }],
       source:

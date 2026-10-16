@@ -2,14 +2,16 @@ import { redirect } from "next/navigation";
 
 import { getSession } from "@/lib/auth-server";
 
-// Vercel can't map Next middleware when eve's services config is present, so
-// there's no proxy to stamp the current pathname onto a header. Each dashboard
-// page gates itself with its own literal path instead; the (dashboard) layout
-// renders defensively but does not redirect.
+import { loginPathFor } from "./protected-routes";
+
+// The real gate. Each dashboard page calls it with its own literal path (a
+// layout can't know the pathname); the (dashboard) layout renders defensively
+// but does not redirect. `proxy.ts` redirects earlier, with a 307, when there
+// is no session cookie at all — an optimistic check, never the gate.
 export const requireUser = async (next: `/${string}`) => {
   const session = await getSession();
   if (!session?.user) {
-    redirect(`/auth/login?next=${encodeURIComponent(next)}`);
+    redirect(loginPathFor(next));
   }
   return session;
 };
