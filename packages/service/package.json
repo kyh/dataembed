@@ -26,7 +26,7 @@
     "@orpc/server": "catalog:",
     "@repo/contract": "workspace:^",
     "@repo/db": "workspace:^",
-    "ai": "^7.0.137",
+    "ai": "^7.0.143",
     "better-auth": "catalog:",
     "drizzle-orm": "1.0.0-rc.4",
     "next": "catalog:",
