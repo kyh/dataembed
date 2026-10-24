@@ -4,7 +4,7 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/page
 
 import { JsonLd } from "@/app/(marketing)/_components/json-ld";
 import { buildDocPageGraph } from "@/lib/agent/structured-data";
-import { OG_IMAGE_SIZE, pageMetadata } from "@/lib/page-metadata";
+import { pageMetadata } from "@/lib/page-metadata";
 import { siteConfig } from "@/lib/site-config";
 import { getPageImage, source } from "@/lib/source";
 import { getMDXComponents } from "@/mdx-components";
@@ -60,10 +60,8 @@ export const generateMetadata = async (props: { params: Promise<{ slug?: string[
   const { title } = page.data;
   const description = page.data.description ?? siteConfig.description;
   return pageMetadata({
+    card: { alt: `${title} — ${siteConfig.name} docs`, url: getPageImage(page).url },
     description,
-    images: [
-      { alt: `${title} — ${siteConfig.name} docs`, url: getPageImage(page).url, ...OG_IMAGE_SIZE },
-    ],
     modifiedTime: page.data.lastModified?.toISOString(),
     path: page.url,
     title,

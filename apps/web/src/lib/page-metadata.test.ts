@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { noIndex, ogVideoTags, pageMetadata } from "./page-metadata";
+import { prosePages } from "./agent/site-pages";
+import { noIndex, ogVideoTags, pageMetadata, prosePageCard } from "./page-metadata";
 import { siteConfig } from "./site-config";
 
 describe("pageMetadata", () => {
@@ -27,10 +28,19 @@ describe("pageMetadata", () => {
   });
 
   test("a page's own card replaces the site card on both", () => {
-    const images = [{ alt: "API", height: 630, url: "/og/docs/api/image.png", width: 1200 }];
-    const doc = pageMetadata({ description: "API.", images, path: "/docs/api", title: "API" });
+    const card = { alt: "API", url: "/og/docs/api/image.png" };
+    const doc = pageMetadata({ card, description: "API.", path: "/docs/api", title: "API" });
+    const images = [{ ...card, height: 630, width: 1200 }];
     assert.deepEqual(doc.openGraph?.images, images);
     assert.deepEqual(doc.twitter?.images, images);
+  });
+
+  test("every prose page gets its own card under /og/, which the proxy skips", () => {
+    for (const page of prosePages) {
+      const { url } = prosePageCard(page);
+      assert.equal(url, `/og/pages${page.path}/image.png`);
+      assert.ok(url.startsWith("/og/"));
+    }
   });
 });
 
