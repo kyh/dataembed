@@ -85,7 +85,7 @@ export const config = {
     {
       has: [{ key: "accept", type: "header", value: ".*[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*" }],
       source:
-        "/((?!api/|_next/|_vercel/|favicon/|assets/|robots\\.txt$|sitemap\\.xml$|llms\\.txt$|openapi\\.json$|opengraph-image|twitter-image).*)",
+        "/((?!api/|_next/|_vercel/|favicon/|assets/|og/|robots\\.txt$|sitemap\\.xml$|llms\\.txt$|openapi\\.json$|opengraph-image|twitter-image).*)",
     },
   ],
 };

@@ -1,3 +1,4 @@
+import { ogVideo } from "@/lib/page-metadata";
 import { siteConfig } from "@/lib/site-config";
 
 import { absoluteUrl } from "./markdown";
@@ -105,10 +106,26 @@ export const buildSoftwareApplication = () =>
     url: siteConfig.url,
   }) satisfies JsonLdNode;
 
+/** The og:video: the clip the home page's `og:video` tags point at. */
+export const buildVideoObject = () =>
+  ({
+    "@id": `${siteConfig.url}/#video`,
+    "@type": "VideoObject",
+    contentUrl: absoluteUrl(ogVideo.url),
+    description: ogVideo.description,
+    duration: ogVideo.duration,
+    height: ogVideo.height,
+    name: ogVideo.name,
+    publisher: { "@id": ORGANIZATION_ID },
+    thumbnailUrl: absoluteUrl(ogVideo.poster),
+    uploadDate: ogVideo.uploadDate,
+    width: ogVideo.width,
+  }) satisfies JsonLdNode;
+
 export const buildHomeGraph = () =>
   ({
     "@context": "https://schema.org",
-    "@graph": [buildOrganization(), buildWebSite(), buildSoftwareApplication()],
+    "@graph": [buildOrganization(), buildWebSite(), buildSoftwareApplication(), buildVideoObject()],
   }) satisfies JsonLdNode;
 
 export const buildProsePageGraph = (page: ProsePage) =>
@@ -129,6 +146,63 @@ export const buildProsePageGraph = (page: ProsePage) =>
     ],
   }) satisfies JsonLdNode;
 
+export interface DocPageInput {
+  title: string;
+  description?: string;
+  /** Route path, e.g. `/docs/api`. */
+  url: string;
+  /** Path of the page's own social card. */
+  image: string;
+  lastModified?: Date;
+}
+
+const DOCS_ROOT = "/docs";
+
+/** Home › Docs › page; the docs index is the Docs crumb itself. */
+export const buildDocBreadcrumbs = (page: DocPageInput) => {
+  const crumbs = [
+    { name: siteConfig.name, path: "/" },
+    { name: "Docs", path: DOCS_ROOT },
+  ];
+  if (page.url !== DOCS_ROOT) {
+    crumbs.push({ name: page.title, path: page.url });
+  }
+  return {
+    "@id": `${absoluteUrl(page.url)}#breadcrumb`,
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs.map((crumb, index) => ({
+      "@type": "ListItem",
+      item: absoluteUrl(crumb.path),
+      name: crumb.name,
+      position: index + 1,
+    })),
+  } satisfies JsonLdNode;
+};
+
+export const buildTechArticle = (page: DocPageInput) =>
+  ({
+    "@id": `${absoluteUrl(page.url)}#article`,
+    "@type": "TechArticle",
+    author: { "@id": ORGANIZATION_ID },
+    breadcrumb: { "@id": `${absoluteUrl(page.url)}#breadcrumb` },
+    dateModified: page.lastModified?.toISOString(),
+    description: page.description,
+    headline: page.title,
+    image: absoluteUrl(page.image),
+    inLanguage: "en-US",
+    isPartOf: { "@id": WEBSITE_ID },
+    mainEntityOfPage: absoluteUrl(page.url),
+    name: page.title,
+    publisher: { "@id": ORGANIZATION_ID },
+    url: absoluteUrl(page.url),
+  }) satisfies JsonLdNode;
+
+/** A docs page: a TechArticle with its breadcrumb trail. */
+export const buildDocPageGraph = (page: DocPageInput) =>
+  ({
+    "@context": "https://schema.org",
+    "@graph": [buildOrganization(), buildTechArticle(page), buildDocBreadcrumbs(page)],
+  }) satisfies JsonLdNode;
 /**
  * The output lands in a `<script>` body, so any `<` that could start a
  * `</script>` is escaped; `<` parses back to `<`.

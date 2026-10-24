@@ -129,6 +129,21 @@ Routes worth exercising: `/` (hero) · `/auth/login` · `/auth/register` · `/we
 rename, delete) · `/new` (create form) · `/results/:id` (grid, add-column, run controls) ·
 `/docs`. Don't stop at typecheck — open the flow and look at it.
 
+### Social cards and the og:video
+
+`src/lib/page-metadata.ts` builds every page's title, canonical, Open Graph and Twitter tags
+(a page's `openGraph` replaces the root's whole object, site card included, so the builder
+restates it). Docs pages get their own card from `app/og/docs/[...slug]/route.tsx`, plus
+TechArticle + BreadcrumbList JSON-LD and a sitemap `lastModified` from git (on Vercel that
+needs `VERCEL_DEEP_CLONE=true`, or every page reads as the shallow clone's commit). Auth,
+dashboard and results pages are `noindex`.
+
+The home page's og:video, `public/og/og.mp4` (+ `og-poster.jpg`), is the results page's real
+`WebsetTable` filling in row by row, from a scene at `src/app/og-scene/page.scene.tsx`. That
+route only exists while `OG_SCENE=1` adds `scene.tsx` to `pageExtensions`, so no build ships
+it. Re-record with `pnpm -F @repo/web og:video` (needs `.env`, ffmpeg and a Playwright
+Chromium; it starts its own dev server on :3123), then bump `ogVideo.uploadDate`.
+
 ## Platform matrix
 
 | Surface                      | Dev command                | Agent-verifiable at runtime?                                        |

@@ -3,9 +3,13 @@ import { describe, test } from "node:test";
 
 import { aboutPage } from "./site-pages";
 import {
+  buildDocBreadcrumbs,
+  buildDocPageGraph,
   buildHomeGraph,
   buildOrganization,
   buildProsePageGraph,
+  buildTechArticle,
+  buildVideoObject,
   serializeJsonLd,
 } from "./structured-data";
 
@@ -32,16 +36,70 @@ describe("buildOrganization", () => {
   });
 });
 
+const apiDoc = {
+  description: "The JSON API.",
+  image: "/og/docs/api/image.png",
+  lastModified: new Date("2026-09-30T05:52:19Z"),
+  title: "API",
+  url: "/docs/api",
+};
+
 describe("graphs", () => {
   test("the home graph names the organization, the site and the application", () => {
     const types = buildHomeGraph()["@graph"].map((node) => node["@type"]);
-    assert.deepEqual(types, ["Organization", "WebSite", "SoftwareApplication"]);
+    assert.deepEqual(types, ["Organization", "WebSite", "SoftwareApplication", "VideoObject"]);
+  });
+
+  test("the home graph's video points at the committed clip and its poster", () => {
+    const video = buildVideoObject();
+    assert.equal(video.contentUrl, "https://www.dataembed.com/og/og.mp4");
+    assert.equal(video.thumbnailUrl, "https://www.dataembed.com/og/og-poster.jpg");
+    assert.match(video.duration, /^PT\d+S$/u);
+    assert.match(video.uploadDate, /^\d{4}-\d{2}-\d{2}$/u);
   });
 
   test("a prose page graph uses the page's schema type", () => {
     const [, page] = buildProsePageGraph(aboutPage)["@graph"];
     assert.equal(page?.["@type"], "AboutPage");
     assert.equal(page?.url, "https://www.dataembed.com/about");
+  });
+
+  test("a docs page graph is the organization, a TechArticle and its breadcrumb", () => {
+    const types = buildDocPageGraph(apiDoc)["@graph"].map((node) => node["@type"]);
+    assert.deepEqual(types, ["Organization", "TechArticle", "BreadcrumbList"]);
+  });
+});
+
+describe("docs pages", () => {
+  test("a TechArticle carries absolute URLs and the page's last change", () => {
+    const article = buildTechArticle(apiDoc);
+    assert.equal(article.url, "https://www.dataembed.com/docs/api");
+    assert.equal(article.image, "https://www.dataembed.com/og/docs/api/image.png");
+    assert.equal(article.dateModified, "2026-09-30T05:52:19.000Z");
+  });
+
+  test("the breadcrumb runs Home › Docs › page", () => {
+    assert.deepEqual(
+      buildDocBreadcrumbs(apiDoc).itemListElement.map((item) => [
+        item.position,
+        item.name,
+        item.item,
+      ]),
+      [
+        [1, "Dataembed", "https://www.dataembed.com/"],
+        [2, "Docs", "https://www.dataembed.com/docs"],
+        [3, "API", "https://www.dataembed.com/docs/api"],
+      ],
+    );
+  });
+
+  test("the docs index's breadcrumb ends at Docs", () => {
+    const crumbs = buildDocBreadcrumbs({
+      image: "/og/docs/image.png",
+      title: "Introduction",
+      url: "/docs",
+    });
+    assert.equal(crumbs.itemListElement.length, 2);
   });
 });
 

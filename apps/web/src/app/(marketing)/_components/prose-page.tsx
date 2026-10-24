@@ -12,15 +12,13 @@ import {
   rendersOutsideRouter,
 } from "@/lib/agent/site-pages";
 import { buildProsePageGraph } from "@/lib/agent/structured-data";
+import { pageMetadata } from "@/lib/page-metadata";
 import { JsonLd } from "./json-ld";
 import { Text } from "./text";
 import { Wrapper } from "./wrapper";
 
-export const prosePageMetadata = (page: ProsePage): Metadata => ({
-  alternates: { canonical: page.path },
-  description: page.description,
-  title: page.title,
-});
+export const prosePageMetadata = (page: ProsePage): Metadata =>
+  pageMetadata({ description: page.description, path: page.path, title: page.title });
 
 const ProseLink = ({
   href,

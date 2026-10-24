@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo } from "@repo/ui/components/logo";
 
+import { noIndex } from "@/lib/page-metadata";
+
 export const metadata: Metadata = {
   description: "Sign in to Dataembed to build and save your websets.",
+  robots: noIndex,
   title: "Authentication",
 };
 
