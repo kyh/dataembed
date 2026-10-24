@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { noIndex, ogVideoTags, pageMetadata } from "./page-metadata";
+import { siteConfig } from "./site-config";
 
 describe("pageMetadata", () => {
   const metadata = pageMetadata({ description: "About us.", path: "/about", title: "About" });
@@ -37,9 +38,9 @@ test("the og:video tags are absolute, mp4 and 1200×630", () => {
   assert.deepEqual(ogVideoTags, [
     {
       height: 630,
-      secureUrl: "https://www.dataembed.com/og/og.mp4",
+      secureUrl: `${siteConfig.url}/og/og.mp4`,
       type: "video/mp4",
-      url: "https://www.dataembed.com/og/og.mp4",
+      url: `${siteConfig.url}/og/og.mp4`,
       width: 1200,
     },
   ]);

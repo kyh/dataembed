@@ -131,7 +131,7 @@ rename, delete) · `/new` (create form) · `/results/:id` (grid, add-column, run
 
 ### Social cards and the og:video
 
-`src/lib/page-metadata.ts` builds every page's title, canonical, Open Graph and Twitter tags
+`src/lib/page-metadata.ts` builds the marketing and docs pages' title, canonical, Open Graph and Twitter tags
 (a page's `openGraph` replaces the root's whole object, site card included, so the builder
 restates it). Docs pages get their own card from `app/og/docs/[...slug]/route.tsx`, plus
 TechArticle + BreadcrumbList JSON-LD and a sitemap `lastModified` from git (on Vercel that
