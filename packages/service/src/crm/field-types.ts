@@ -1,0 +1,353 @@
+/**
+ * The field-type registry. Core types register here through `registerFieldType` — the same
+ * function the plugin runtime calls for `api.fieldTypes.register` — so every type, built in or
+ * not, is described, configured and validated one way.
+ *
+ * A type decides where its values can live (`managedColumn`: the column type on managed objects,
+ * or null for overlay-only types), which filter menu it gets, how `attribute.config` is
+ * normalized, and how written values are validated.
+ */
+import type {
+  AttributeConfig,
+  CoreAttributeType,
+  FilterVariant,
+  SelectOption,
+} from "@repo/contract/crm/attribute-schema";
+import {
+  attributeConfigSchema,
+  CORE_FILTER_VARIANT,
+  isCoreAttributeType,
+} from "@repo/contract/crm/attribute-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { z } from "zod";
+
+import type { ManagedDdlType } from "../datasource/adapter";
+import { isIsoDate, isIsoTimestamp, isNumericText } from "../datasource/postgres/normalize";
+import { badRequest } from "./errors";
+
+export interface FieldTypeDefinition {
+  /** Action that computes one cell (plugin types), the grid's "run cell". */
+  cellAction: string | null;
+  description: string;
+  filterVariant: FilterVariant;
+  icon: string;
+  label: string;
+  /** Column type on managed objects; null for types that are always overlay-stored. */
+  managedColumn: ManagedDdlType | null;
+  /** Normalizes `attribute.config` (defaults applied, foreign parts dropped); throws BAD_REQUEST. */
+  parseConfig: (config: AttributeConfig) => AttributeConfig;
+  /** Validates `config.plugin` for plugin types (also the source of its JSON Schema). */
+  pluginConfig: z.ZodType<JsonObject> | null;
+  /** The owning plugin, or null for core types. */
+  pluginId: string | null;
+  /** Full type id: a core type or `<pluginId>/<type>`. */
+  type: string;
+  /** Validator for a written, non-null value; its output is what gets stored. */
+  valueSchema: (config: AttributeConfig) => z.ZodType<JsonValue>;
+}
+
+const registry = new Map<string, FieldTypeDefinition>();
+
+/** Registers a type. Ids are unique: a second registration of one id throws. */
+export const registerFieldType = (definition: FieldTypeDefinition) => {
+  if (registry.has(definition.type)) {
+    throw new Error(`Field type "${definition.type}" is already registered.`);
+  }
+  registry.set(definition.type, definition);
+};
+
+/**
+ * The registered definition of a type. Plugin types are only present once the plugin registry
+ * has loaded — resolve through `plugins/registry` (`resolveFieldType`) outside this module.
+ */
+export const getRegisteredFieldType = (type: string) => registry.get(type) ?? null;
+
+export const listRegisteredFieldTypes = () => [...registry.values()];
+
+// ─── value validators ───────────────────────────────────────────────────────
+
+const TEXT_MAX = 10_000;
+const LONG_TEXT_MAX = 200_000;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+const PHONE = /^\+?[\d\s().\-–]{3,40}(?:\s*(?:x|ext\.?)\s*\d{1,6})?$/iu;
+/** An http(s) URL, or a bare host with an optional path (`acme.com`, `acme.com/pricing`). */
+const URL_OR_DOMAIN = /^(?:https?:\/\/)?[^\s/?#@]+\.[^\s/?#@]+(?:[/?#]\S*)?$/iu;
+const DEFAULT_RATING_MAX = 5;
+const DEFAULT_CURRENCY = "USD";
+
+/** A number, or numeric text (kept as text unless it round-trips exactly, so no digit is lost). */
+const numberValue = z.union([
+  z.number(),
+  z
+    .string()
+    .trim()
+    .refine(isNumericText, "Enter a number")
+    .transform((text) => (String(Number(text)) === text ? Number(text) : text)),
+]);
+
+const ratingValue = (config: AttributeConfig) =>
+  z
+    .union([
+      z.number(),
+      z
+        .string()
+        .trim()
+        .regex(/^\d{1,2}$/u, "Enter a whole number")
+        .transform(Number),
+    ])
+    .pipe(
+      z
+        .number()
+        .int("Enter a whole number")
+        .min(1)
+        .max(config.max ?? DEFAULT_RATING_MAX),
+    );
+
+const booleanValue = z.union([
+  z.boolean(),
+  z.enum(["true", "false"]).transform((text) => text === "true"),
+]);
+
+const optionValues = (config: AttributeConfig) =>
+  new Set((config.options ?? []).map((option) => option.value));
+
+const optionList = (config: AttributeConfig) =>
+  (config.options ?? [])
+    .slice(0, 10)
+    .map((option) => option.label)
+    .join(", ");
+
+const OPTION_VALUE_MAX = 200;
+
+/** Whether `value` is an allowed option. With no options defined, any value is (free-form). */
+const isOption = (values: ReadonlySet<string>, value: string) =>
+  values.size === 0 || values.has(value);
+
+const selectValue = (config: AttributeConfig) => {
+  const values = optionValues(config);
+  return z
+    .string()
+    .min(1)
+    .max(OPTION_VALUE_MAX)
+    .refine((value) => isOption(values, value), `Pick one of the options (${optionList(config)})`);
+};
+
+const multiSelectValue = (config: AttributeConfig) => {
+  const values = optionValues(config);
+  return z
+    .array(z.string().min(1).max(OPTION_VALUE_MAX))
+    .max(200)
+    .refine(
+      (items) => items.every((item) => isOption(values, item)),
+      `Pick from the options (${optionList(config)})`,
+    )
+    .transform((items) => [...new Set(items)]);
+};
+
+// ─── config normalizers ─────────────────────────────────────────────────────
+
+const assertUniqueOptions = (options: readonly SelectOption[]) => {
+  const values = options.map((option) => option.value);
+  if (new Set(values).size !== values.length) {
+    throw badRequest("Each option needs a distinct value.");
+  }
+  return [...options];
+};
+
+const noConfig = (): AttributeConfig => ({});
+
+const CONFIG_BY_TYPE: Partial<
+  Record<CoreAttributeType, (config: AttributeConfig) => AttributeConfig>
+> = {
+  currency: (config) => ({ currency: config.currency ?? DEFAULT_CURRENCY }),
+  multi_select: (config) => ({ options: assertUniqueOptions(config.options ?? []) }),
+  rating: (config) => ({ max: config.max ?? DEFAULT_RATING_MAX }),
+  record_reference: (config) => {
+    if (!config.reference) {
+      throw badRequest("A reference needs a target object (config.reference.targetObjectId).");
+    }
+    return { reference: config.reference };
+  },
+  select: (config) => ({ options: assertUniqueOptions(config.options ?? []) }),
+};
+
+// ─── core types ─────────────────────────────────────────────────────────────
+
+interface CoreTypeSpec {
+  description: string;
+  icon: string;
+  label: string;
+  managedColumn: ManagedDdlType;
+  valueSchema: (config: AttributeConfig) => z.ZodType<JsonValue>;
+}
+
+const CORE_TYPES: Record<CoreAttributeType, CoreTypeSpec> = {
+  checkbox: {
+    description: "Yes or no.",
+    icon: "square-check",
+    label: "Checkbox",
+    managedColumn: "boolean",
+    valueSchema: () => booleanValue,
+  },
+  currency: {
+    description: "An amount of money in one currency.",
+    icon: "circle-dollar-sign",
+    label: "Currency",
+    managedColumn: "numeric",
+    valueSchema: () => numberValue,
+  },
+  date: {
+    description: "A calendar day.",
+    icon: "calendar",
+    label: "Date",
+    managedColumn: "date",
+    valueSchema: () => z.string().trim().refine(isIsoDate, "Use a date like 2025-01-31"),
+  },
+  email: {
+    description: "An email address.",
+    icon: "mail",
+    label: "Email",
+    managedColumn: "text",
+    valueSchema: () => z.string().trim().max(320).regex(EMAIL, "Enter a valid email address"),
+  },
+  json: {
+    description: "Structured JSON.",
+    icon: "braces",
+    label: "JSON",
+    managedColumn: "jsonb",
+    valueSchema: () => jsonValueSchema,
+  },
+  long_text: {
+    description: "Paragraphs of text.",
+    icon: "align-left",
+    label: "Long text",
+    managedColumn: "text",
+    valueSchema: () => z.string().max(LONG_TEXT_MAX),
+  },
+  multi_select: {
+    description: "Any number of options from a list.",
+    icon: "list-checks",
+    label: "Multi-select",
+    managedColumn: "text[]",
+    valueSchema: multiSelectValue,
+  },
+  number: {
+    description: "A number.",
+    icon: "hash",
+    label: "Number",
+    managedColumn: "numeric",
+    valueSchema: () => numberValue,
+  },
+  phone: {
+    description: "A phone number.",
+    icon: "phone",
+    label: "Phone",
+    managedColumn: "text",
+    valueSchema: () => z.string().trim().max(50).regex(PHONE, "Enter a valid phone number"),
+  },
+  rating: {
+    description: "A score from 1 to a maximum (5 by default).",
+    icon: "star",
+    label: "Rating",
+    managedColumn: "smallint",
+    valueSchema: ratingValue,
+  },
+  record_reference: {
+    description: "A link to a record of another object.",
+    icon: "arrow-up-right",
+    label: "Reference",
+    managedColumn: "uuid",
+    valueSchema: () => z.union([z.string().trim().min(1).max(1000), z.number()]),
+  },
+  select: {
+    description: "One option from a list.",
+    icon: "circle-chevron-down",
+    label: "Select",
+    managedColumn: "text",
+    valueSchema: selectValue,
+  },
+  text: {
+    description: "A short line of text.",
+    icon: "type",
+    label: "Text",
+    managedColumn: "text",
+    valueSchema: () => z.string().max(TEXT_MAX),
+  },
+  timestamp: {
+    description: "A date and time.",
+    icon: "calendar-clock",
+    label: "Timestamp",
+    managedColumn: "timestamptz",
+    valueSchema: () =>
+      z.string().trim().refine(isIsoTimestamp, "Use an ISO date-time like 2025-01-31T09:30:00Z"),
+  },
+  url: {
+    description: "A link or domain.",
+    icon: "link",
+    label: "URL",
+    managedColumn: "text",
+    valueSchema: () =>
+      z.string().trim().max(2000).regex(URL_OR_DOMAIN, "Enter a URL or domain like acme.com"),
+  },
+};
+
+for (const [type, spec] of Object.entries(CORE_TYPES)) {
+  if (!isCoreAttributeType(type)) {
+    continue;
+  }
+  registerFieldType({
+    cellAction: null,
+    description: spec.description,
+    filterVariant: CORE_FILTER_VARIANT[type],
+    icon: spec.icon,
+    label: spec.label,
+    managedColumn: spec.managedColumn,
+    parseConfig: CONFIG_BY_TYPE[type] ?? noConfig,
+    pluginConfig: null,
+    pluginId: null,
+    type,
+    valueSchema: spec.valueSchema,
+  });
+}
+
+/** Normalizes a full config object (contract shape first, then the type's own rules). */
+export const parseAttributeConfig = (definition: FieldTypeDefinition, config: AttributeConfig) => {
+  const parsed = attributeConfigSchema.safeParse(config);
+  if (!parsed.success) {
+    throw badRequest(parsed.error.issues[0]?.message ?? "Invalid attribute configuration.");
+  }
+  return definition.parseConfig(parsed.data);
+};
+
+/** What a value is validated against: the attribute's type, config, label and nullability. */
+export interface ValueTarget {
+  config: AttributeConfig;
+  isNullable: boolean;
+  label: string;
+}
+
+const TEXT_TYPES: ReadonlySet<string> = new Set(["text", "long_text"]);
+
+/**
+ * Validates one written value for an attribute and returns what to store. `""` clears non-text
+ * fields (the grid sends it when a cell is emptied). Throws BAD_REQUEST naming the attribute.
+ */
+export const parseFieldValue = (
+  definition: FieldTypeDefinition,
+  target: ValueTarget,
+  value: JsonValue,
+): JsonValue => {
+  const cleared = value === null || (value === "" && !TEXT_TYPES.has(definition.type));
+  if (cleared) {
+    if (!target.isNullable) {
+      throw badRequest(`${target.label} is required.`);
+    }
+    return null;
+  }
+  const parsed = definition.valueSchema(target.config).safeParse(value);
+  if (!parsed.success) {
+    throw badRequest(`${target.label}: ${parsed.error.issues[0]?.message ?? "Invalid value"}`);
+  }
+  return parsed.data;
+};

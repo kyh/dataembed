@@ -1,9 +1,29 @@
 import { os } from "./orpc";
-import { searchRouter } from "./search/search-router";
+import { agentRouter } from "./routers/agent-router";
+import { aiRouter } from "./routers/ai-router";
+import { apiKeysRouter } from "./routers/api-keys-router";
+import { attributesRouter } from "./routers/attributes-router";
+import { dataSourcesRouter } from "./routers/data-sources-router";
+import { objectsRouter } from "./routers/objects-router";
+import { pluginsRouter } from "./routers/plugins-router";
+import { recordsRouter } from "./routers/records-router";
+import { runsRouter } from "./routers/runs-router";
+import { viewsRouter } from "./routers/views-router";
+import { workspaceRouter } from "./routers/workspace-router";
 
 /** `os.router` fails to compile if any contract procedure is missing or mistyped. */
 export const appRouter = os.router({
-  search: searchRouter,
+  agent: agentRouter,
+  ai: aiRouter,
+  apiKeys: apiKeysRouter,
+  attributes: attributesRouter,
+  dataSources: dataSourcesRouter,
+  objects: objectsRouter,
+  plugins: pluginsRouter,
+  records: recordsRouter,
+  runs: runsRouter,
+  views: viewsRouter,
+  workspace: workspaceRouter,
 });
 
 // export type definition of API

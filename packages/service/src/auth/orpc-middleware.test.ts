@@ -1,19 +1,23 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
 import { db } from "@repo/db/drizzle-client";
 import { createRouterClient } from "@orpc/server";
 
+import type { ApiKeyAuthResult } from "../api-keys/api-key-auth";
 import type { ORPCContext } from "../orpc";
 import { appRouter } from "../root-router";
 
 /**
- * `requireSession` sits on the implementer, so it runs before input validation:
- * an anonymous caller is told to sign in, not how its input was wrong. Moving it
- * onto the procedure would still typecheck and flip those answers to BAD_REQUEST.
+ * `requireWorkspace` sits on the implementer, so it runs before input validation:
+ * an anonymous caller is told to sign in, and an under-scoped API key that it
+ * lacks the scope, not how its input was wrong. Moving it onto the procedure
+ * would still typecheck and flip those answers to BAD_REQUEST.
  *
- * None of these calls reach a handler, so nothing queries: postgres-js connects
- * lazily, and whatever `POSTGRES_URL` the `test` script sets is never dialled.
+ * None of these calls reach a handler or a membership check, so nothing queries:
+ * postgres-js connects lazily, and whatever `POSTGRES_URL` the `test` script
+ * sets is never dialled.
  */
 
 const mockSession = {
@@ -38,33 +42,61 @@ const mockSession = {
   },
 } satisfies NonNullable<ORPCContext["session"]>;
 
-const callerFor = (session: ORPCContext["session"]) =>
-  createRouterClient(appRouter, { context: { db, headers: new Headers(), session } });
+const keyWith = (scopes: ApiKeyScope[]): ApiKeyAuthResult => ({
+  key: { id: "key-1", name: "Script", organizationId: "org-1", scopes },
+  ok: true,
+});
+
+const callerFor = (principal: Pick<ORPCContext, "apiKey" | "session">) =>
+  createRouterClient(appRouter, { context: { ...principal, db, headers: new Headers() } });
+
+const anonymous = callerFor({ apiKey: null, session: null });
 
 describe("procedure authorization", () => {
   test("rejects unauthenticated callers before validating input", async () => {
-    const anonymous = callerFor(null);
-
-    await assert.rejects(anonymous.search.claimSessions({ sessionIds: [] }), {
+    await assert.rejects(anonymous.records.list({ limit: 0, object: "" }), {
       code: "UNAUTHORIZED",
     });
-    await assert.rejects(anonymous.search.listSessions({ limit: 0 }), { code: "UNAUTHORIZED" });
+    await assert.rejects(anonymous.objects.create({ labelPlural: "", labelSingular: "" }), {
+      code: "UNAUTHORIZED",
+    });
   });
 
-  test("validates the input of a signed-in caller", async () => {
-    const signedIn = callerFor(mockSession);
-
-    await assert.rejects(signedIn.search.claimSessions({ sessionIds: [] }), {
-      code: "BAD_REQUEST",
+  test("rejects an invalid API key with its reason", async () => {
+    const revoked = callerFor({
+      apiKey: { message: "This API key has been revoked.", ok: false },
+      session: null,
     });
-    await assert.rejects(signedIn.search.listSessions({ limit: 0 }), { code: "BAD_REQUEST" });
+    await assert.rejects(revoked.records.list({ object: "people" }), {
+      code: "UNAUTHORIZED",
+      message: "This API key has been revoked.",
+    });
   });
 
-  test("leaves public procedures open to anonymous callers", async () => {
-    const anonymous = callerFor(null);
-
-    await assert.rejects(anonymous.search.getSession({ sessionId: "nope" }), {
-      code: "BAD_REQUEST",
+  test("rejects an API key without the scope before validating input", async () => {
+    const reader = callerFor({ apiKey: keyWith(["records:read"]), session: null });
+    await assert.rejects(reader.records.create({ object: "", values: {} }), {
+      code: "FORBIDDEN",
     });
+    await assert.rejects(reader.objects.list(), { code: "FORBIDDEN" });
+  });
+
+  test("keeps session-only procedures away from API keys", async () => {
+    const admin = callerFor({
+      apiKey: keyWith(["records:read", "records:write", "schema:read", "schema:write"]),
+      session: null,
+    });
+    await assert.rejects(admin.dataSources.list(), { code: "FORBIDDEN" });
+    await assert.rejects(admin.apiKeys.list(), { code: "FORBIDDEN" });
+  });
+
+  test("validates the input of an authorized caller", async () => {
+    const reader = callerFor({ apiKey: keyWith(["records:read"]), session: null });
+    await assert.rejects(reader.records.list({ limit: 0, object: "" }), { code: "BAD_REQUEST" });
+  });
+
+  test("asks a signed-in person without an active workspace to choose one", async () => {
+    const signedIn = callerFor({ apiKey: null, session: mockSession });
+    await assert.rejects(signedIn.records.list({ object: "people" }), { code: "FORBIDDEN" });
   });
 });

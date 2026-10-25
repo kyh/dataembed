@@ -146,11 +146,18 @@ const generateAvailableSlug = async (baseSlug: string, attempt = 0): Promise<str
 
 const MAX_SLUG_ATTEMPTS = 3;
 
+/** "Ada Lovelace" → "Ada Lovelace's workspace"; a blank name gets "My workspace". */
+const workspaceNameFor = (user: User) => {
+  const name = user.name.trim();
+  return name ? `${name}'s workspace` : "My workspace";
+};
+
 /**
- * Creates the personal org, retrying on a slug collision. generateAvailableSlug
- * checks availability then inserts, so two concurrent signups can compute the
- * same slug and one loses the unique constraint — a fresh slug on retry clears
- * it. Bounded so a genuinely stuck slug can't loop forever.
+ * Creates the user's first workspace (a better-auth organization), retrying on
+ * a slug collision. generateAvailableSlug checks availability then inserts, so
+ * two concurrent signups can compute the same slug and one loses the unique
+ * constraint — a fresh slug on retry clears it. Bounded so a genuinely stuck
+ * slug can't loop forever.
  */
 const createPersonalOrganization = async (user: User) => {
   // A name in a script with no ASCII base ("李明") slugifies to "", which would
@@ -166,7 +173,7 @@ const createPersonalOrganization = async (user: User) => {
           metadata: {
             personal: true,
           },
-          name: "Personal Organization",
+          name: workspaceNameFor(user),
           slug,
           userId: user.id,
         },

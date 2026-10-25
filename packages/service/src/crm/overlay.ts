@@ -1,0 +1,294 @@
+/**
+ * The overlay: values dataembed stores for a record outside its source table (AI and plugin
+ * attributes, attributes added to connected databases), one `record_value` row per
+ * `(attribute, record)`.
+ *
+ * Filtering on an overlay attribute runs in our database first and is pushed down to the source
+ * as a record-id set. The condition is compiled by the same SQL compiler the adapters use, over a
+ * subquery that exposes each overlay value as a typed `"value"` column, so overlay and column
+ * filters share one set of semantics. Records without a row count as empty: negative operators
+ * (`ne`, `notILike`, `notInArray`, `isEmpty`) are evaluated as "not in the matches of the
+ * positive operator", which includes them.
+ */
+import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
+import type { FilterCondition, FilterOperator } from "@repo/contract/crm/filter-schema";
+import type { CellMeta, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
+import { and, eq, inArray, sql } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { recordValue } from "@repo/db/drizzle-schema";
+import { z } from "zod";
+
+import type { AdapterCondition, ColumnBinding, ColumnKind } from "../datasource/adapter";
+import {
+  compileFilter,
+  createFilterContext,
+  MAX_RECORD_IDS,
+} from "../datasource/postgres/compile-filter";
+import { createParamList } from "../datasource/postgres/sql";
+import type { DbExecutor } from "./db-executor";
+import { badRequest, toClientError } from "./errors";
+
+export type RecordValueRow = typeof recordValue.$inferSelect;
+
+const OVERLAY_COLUMN = "value";
+
+/** The positive operator a negative one is evaluated through (then negated). */
+const POSITIVE_OF: Partial<Record<FilterOperator, FilterOperator>> = {
+  isEmpty: "isNotEmpty",
+  ne: "eq",
+  notILike: "iLike",
+  notInArray: "inArray",
+};
+
+const NUMERIC_TEXT = String.raw`^\s*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$`;
+const DATE_TEXT = String.raw`^\d{4}-\d{2}-\d{2}$`;
+const TIMESTAMP_TEXT = String.raw`^\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?([Zz]|[+-]\d{2}(:?\d{2})?)?$`;
+const TEXT = "rv.value #>> '{}'";
+const TYPE = "jsonb_typeof(rv.value)";
+
+interface OverlayColumn {
+  binding: Omit<ColumnBinding, "column">;
+  /** SQL turning `rv.value` (jsonb) into a typed value; NULL when it doesn't fit the type. */
+  expression: string;
+}
+
+const column = (kind: ColumnKind, cast: string, expression: string, isArray = false) => ({
+  binding: { cast, isArray, kind },
+  expression,
+});
+
+const OVERLAY_COLUMNS = {
+  boolean: column("boolean", "bool", `CASE WHEN ${TYPE} = 'boolean' THEN (${TEXT})::boolean END`),
+  date: column(
+    "date",
+    "date",
+    `CASE WHEN ${TYPE} = 'string' AND (${TEXT}) ~ '${DATE_TEXT}' THEN (${TEXT})::date END`,
+  ),
+  json: column("json", "jsonb", "rv.value"),
+  number: column(
+    "number",
+    "numeric",
+    `CASE WHEN ${TYPE} = 'number' THEN (${TEXT})::numeric WHEN ${TYPE} = 'string' AND (${TEXT}) ~ '${NUMERIC_TEXT}' THEN (${TEXT})::numeric END`,
+  ),
+  text: column(
+    "text",
+    "text",
+    `CASE WHEN ${TYPE} IN ('string', 'number', 'boolean') THEN ${TEXT} END`,
+  ),
+  textArray: column(
+    "text",
+    "text",
+    `CASE WHEN ${TYPE} = 'array' THEN ARRAY(SELECT jsonb_array_elements_text(rv.value)) END`,
+    true,
+  ),
+  timestamp: column(
+    "timestamp",
+    "timestamptz",
+    `CASE WHEN ${TYPE} = 'string' AND (${TEXT}) ~ '${TIMESTAMP_TEXT}' THEN (${TEXT})::timestamptz END`,
+  ),
+} satisfies Record<string, OverlayColumn>;
+
+/** How an overlay attribute's values are typed for filtering. */
+const overlayColumnOf = (type: string, variant: FilterVariant): OverlayColumn => {
+  switch (variant) {
+    case "boolean": {
+      return OVERLAY_COLUMNS.boolean;
+    }
+    case "date": {
+      return type === "date" ? OVERLAY_COLUMNS.date : OVERLAY_COLUMNS.timestamp;
+    }
+    case "multiSelect": {
+      return OVERLAY_COLUMNS.textArray;
+    }
+    case "none": {
+      return OVERLAY_COLUMNS.json;
+    }
+    case "number": {
+      return OVERLAY_COLUMNS.number;
+    }
+    case "select":
+    case "text": {
+      return OVERLAY_COLUMNS.text;
+    }
+    default: {
+      const unknownVariant: never = variant;
+      return unknownVariant;
+    }
+  }
+};
+
+const matchRowsSchema = z.array(z.object({ record_id: z.string() }));
+
+export interface OverlayFilterTarget {
+  attributeId: string;
+  filterVariant: FilterVariant;
+  label: string;
+  organizationId: string;
+  type: string;
+}
+
+/**
+ * Evaluates one overlay condition and returns it as a record-id condition for the adapter, or
+ * null when the condition has no value (ignored, as the grid does). BAD_REQUEST when more than
+ * `MAX_RECORD_IDS` records match.
+ */
+export const overlayCondition = async (
+  target: OverlayFilterTarget,
+  condition: FilterCondition,
+  timeZone: string,
+): Promise<AdapterCondition | null> => {
+  const positive = POSITIVE_OF[condition.operator] ?? condition.operator;
+  const overlay = overlayColumnOf(target.type, target.filterVariant);
+  const params = createParamList();
+  const organization = params.bind(target.organizationId, "text");
+  const attribute = params.bind(target.attributeId, "uuid");
+  const context = createFilterContext(
+    {
+      columns: [{ ...overlay.binding, column: OVERLAY_COLUMN }],
+      primaryKey: null,
+      schema: "",
+      table: "",
+    },
+    params,
+    timeZone,
+  );
+  let predicate: string | null = null;
+  try {
+    predicate = compileFilter(context, {
+      conditions: [
+        { column: OVERLAY_COLUMN, kind: "column", operator: positive, value: condition.value },
+      ],
+      join: "and",
+    });
+  } catch (error) {
+    throw toClientError(error, () => target.label);
+  }
+  if (predicate === null) {
+    return null;
+  }
+  const limit = params.bind(String(MAX_RECORD_IDS + 1), "int4");
+  const text = `SELECT overlay.record_id FROM (
+  SELECT rv.record_id, ${overlay.expression} AS "${OVERLAY_COLUMN}"
+  FROM public.record_value rv
+  WHERE rv.organization_id = ${organization} AND rv.attribute_id = ${attribute}
+) AS overlay WHERE ${predicate} LIMIT ${limit}`;
+  const rows = matchRowsSchema.parse(await db.$client.unsafe(text, params.values));
+  if (rows.length > MAX_RECORD_IDS) {
+    throw badRequest(
+      `The filter on ${target.label} matches too many records (over ${MAX_RECORD_IDS.toLocaleString("en-US")}). Narrow it down.`,
+    );
+  }
+  return {
+    kind: "records",
+    negate: positive !== condition.operator,
+    recordIds: rows.map((row) => row.record_id),
+  };
+};
+
+/** Overlay rows for these attributes and records, keyed `recordId → attributeId → row`. */
+export const loadOverlayRows = async (
+  organizationId: string,
+  objectId: string,
+  attributeIds: readonly string[],
+  recordIds: readonly string[],
+) => {
+  const byRecord = new Map<string, Map<string, RecordValueRow>>();
+  if (attributeIds.length === 0 || recordIds.length === 0) {
+    return byRecord;
+  }
+  const rows = await db
+    .select()
+    .from(recordValue)
+    .where(
+      and(
+        eq(recordValue.organizationId, organizationId),
+        eq(recordValue.objectId, objectId),
+        inArray(recordValue.attributeId, [...attributeIds]),
+        inArray(recordValue.recordId, [...recordIds]),
+      ),
+    );
+  for (const row of rows) {
+    const cells = byRecord.get(row.recordId) ?? new Map<string, RecordValueRow>();
+    cells.set(row.attributeId, row);
+    byRecord.set(row.recordId, cells);
+  }
+  return byRecord;
+};
+
+export const toCellMeta = (row: RecordValueRow): CellMeta => ({
+  error: row.error,
+  provenance: row.provenance,
+  status: row.status,
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+export interface OverlayWrite {
+  attributeId: string;
+  error: string | null;
+  provenance: Provenance | null;
+  recordId: string;
+  status: RecordValueRow["status"];
+  /** Undefined keeps the stored value (e.g. marking a cell `running`). */
+  value: JsonValue | undefined;
+}
+
+/** Upserts overlay cells for one object. */
+export const writeOverlayRows = async (
+  executor: DbExecutor,
+  organizationId: string,
+  objectId: string,
+  writes: readonly OverlayWrite[],
+) => {
+  const withValue = writes.filter((write) => write.value !== undefined);
+  const statusOnly = writes.filter((write) => write.value === undefined);
+  const row = (write: OverlayWrite) => ({
+    attributeId: write.attributeId,
+    error: write.error,
+    objectId,
+    organizationId,
+    provenance: write.provenance,
+    recordId: write.recordId,
+    status: write.status,
+    value: write.value ?? null,
+  });
+  const shared = {
+    error: sql`excluded.error`,
+    provenance: sql`excluded.provenance`,
+    status: sql`excluded.status`,
+    updatedAt: sql`now()`,
+  };
+  const target = [recordValue.attributeId, recordValue.recordId];
+  if (withValue.length > 0) {
+    await executor
+      .insert(recordValue)
+      .values(withValue.map(row))
+      .onConflictDoUpdate({ set: { ...shared, value: sql`excluded.value` }, target });
+  }
+  if (statusOnly.length > 0) {
+    await executor
+      .insert(recordValue)
+      .values(statusOnly.map(row))
+      .onConflictDoUpdate({ set: shared, target });
+  }
+};
+
+/** Removes every overlay value of these records (after the records were deleted). */
+export const deleteOverlayRows = async (
+  executor: DbExecutor,
+  organizationId: string,
+  objectId: string,
+  recordIds: readonly string[],
+) => {
+  if (recordIds.length === 0) {
+    return;
+  }
+  await executor
+    .delete(recordValue)
+    .where(
+      and(
+        eq(recordValue.organizationId, organizationId),
+        eq(recordValue.objectId, objectId),
+        inArray(recordValue.recordId, [...recordIds]),
+      ),
+    );
+};

@@ -1,0 +1,464 @@
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import { db } from "@repo/db/drizzle-client";
+
+import { getManagedPool } from "../datasource/pool-cache";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { createWorkspaceContext } from "../workspace/workspace-context";
+import { createAttribute, deleteAttribute } from "./attributes";
+import { ensureWorkspace } from "./bootstrap";
+import { createObject, deleteObject, getObject } from "./objects";
+import { createView, deleteView, updateView } from "./views";
+import {
+  commentOnRecord,
+  createRecord,
+  deleteRecords,
+  getRecord,
+  listRecordEvents,
+  listRecords,
+  relatedRecords,
+  searchRecords,
+  setRecordCells,
+  updateRecord,
+} from "./records";
+
+/**
+ * The record service end to end on a workspace's managed source (real tables in a `ws_…`
+ * schema of the test database): validation, filters, sorting, keyset paging, overlay cells and
+ * their filter pushdown, references, the timeline and DDL for custom objects.
+ */
+const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
+
+const attributeId = (schema: ObjectWithSchema, slug: string) => {
+  const found = schema.attributes.find((candidate) => candidate.slug === slug);
+  assert.ok(found, `attribute ${slug}`);
+  return found.id;
+};
+
+const hasCode = (code: string) => (error: Error) => "code" in error && error.code === code;
+
+describe("record service on the managed source", { skip }, () => {
+  let fixture: TestWorkspace;
+  let companies: ObjectWithSchema;
+  let people: ObjectWithSchema;
+  let zetaId = "";
+
+  const company = (slug: string) => attributeId(companies, slug);
+  const companyValues = (values: Record<string, JsonValue>) =>
+    Object.fromEntries(Object.entries(values).map(([slug, value]) => [company(slug), value]));
+
+  before(async () => {
+    fixture = await createTestWorkspace();
+    await ensureWorkspace(fixture.organizationId);
+    companies = await getObject(fixture.workspace, "companies");
+    people = await getObject(fixture.workspace, "people");
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await closeTestPools();
+  });
+
+  test("creates a record with normalized values and logs it", async () => {
+    const { record } = await createRecord(fixture.workspace, {
+      object: "companies",
+      values: companyValues({
+        annual_revenue: 1000.5,
+        domain: "zeta.example",
+        employees: "42",
+        industry: "software",
+        name: "Zeta Labs",
+      }),
+    });
+    zetaId = record.id;
+    assert.equal(record.values[company("name")], "Zeta Labs");
+    assert.equal(record.values[company("employees")], 42);
+    assert.equal(record.values[company("annual_revenue")], 1000.5);
+    assert.match(String(record.values[company("created_at")]), /^\d{4}-\d{2}-\d{2}T/u);
+
+    const { events } = await listRecordEvents(fixture.workspace, {
+      limit: 10,
+      object: "companies",
+      recordId: zetaId,
+    });
+    assert.deepEqual(
+      events.map((event) => [event.kind, event.actor.type]),
+      [["created", "user"]],
+    );
+    assert.ok(
+      events[0]?.changes.some(
+        (change) => change.attributeId === company("name") && change.after === "Zeta Labs",
+      ),
+    );
+  });
+
+  test("rejects invalid, read-only and unknown values", async () => {
+    const cases: Record<string, JsonValue>[] = [
+      { [attributeId(people, "email")]: "not-an-email" },
+      { [company("industry")]: "aerospace" },
+      { [company("created_at")]: "2024-01-01T00:00:00Z" },
+      { "00000000-0000-4000-8000-000000000000": "x" },
+    ];
+    for (const values of cases) {
+      const object = attributeId(people, "email") in values ? "people" : "companies";
+      await assert.rejects(
+        createRecord(fixture.workspace, { object, values }),
+        hasCode("BAD_REQUEST"),
+      );
+    }
+  });
+
+  test("filters, sorts and pages with keyset cursors", async () => {
+    for (const [name, employees] of [
+      ["Alpha Co", 5],
+      ["Beta Co", 15],
+      ["Gamma Co", 25],
+    ] as const) {
+      await createRecord(fixture.workspace, {
+        object: "companies",
+        values: companyValues({ employees, industry: "retail", name }),
+      });
+    }
+    const filter = {
+      conditions: [{ attributeId: company("name"), operator: "endsWith" as const, value: " co" }],
+      join: "and" as const,
+    };
+    const sorts = [{ attributeId: company("employees"), direction: "desc" as const }];
+    const first = await listRecords(fixture.workspace, {
+      filter,
+      limit: 2,
+      object: "companies",
+      sorts,
+    });
+    assert.deepEqual(first.total, { count: 3, exact: true });
+    assert.ok(first.nextCursor);
+    const second = await listRecords(fixture.workspace, {
+      cursor: first.nextCursor,
+      filter,
+      limit: 2,
+      object: "companies",
+      sorts,
+    });
+    assert.equal(second.nextCursor, null);
+    assert.deepEqual(
+      [...first.rows, ...second.rows].map((row) => row.values[company("name")]),
+      ["Gamma Co", "Beta Co", "Alpha Co"],
+    );
+
+    const big = await listRecords(fixture.workspace, {
+      filter: {
+        conditions: [
+          { attributeId: company("employees"), operator: "gt", value: "20" },
+          { attributeId: company("industry"), operator: "inArray", value: ["retail", "software"] },
+        ],
+        join: "and",
+      },
+      object: "companies",
+    });
+    assert.deepEqual(big.rows.map((row) => row.values[company("name")]).toSorted(), [
+      "Acme Corp",
+      "Gamma Co",
+      "Zeta Labs",
+    ]);
+
+    await assert.rejects(
+      listRecords(fixture.workspace, {
+        filter: {
+          conditions: [{ attributeId: company("employees"), operator: "iLike", value: "4" }],
+          join: "and",
+        },
+        object: "companies",
+      }),
+      hasCode("BAD_REQUEST"),
+    );
+  });
+
+  test("updates with a before/after diff and skips no-op edits", async () => {
+    const { record } = await updateRecord(fixture.workspace, {
+      object: "companies",
+      recordId: zetaId,
+      values: companyValues({ employees: 50, name: "Zeta Labs" }),
+    });
+    assert.equal(record.values[company("employees")], 50);
+    await updateRecord(fixture.workspace, {
+      object: "companies",
+      recordId: zetaId,
+      values: companyValues({ employees: 50 }),
+    });
+    const { events } = await listRecordEvents(fixture.workspace, {
+      limit: 10,
+      object: "companies",
+      recordId: zetaId,
+    });
+    assert.deepEqual(
+      events.map((event) => event.kind),
+      ["updated", "created"],
+    );
+    assert.deepEqual(events[0]?.changes, [
+      { after: 50, attributeId: company("employees"), before: 42 },
+    ]);
+  });
+
+  test("resolves reference labels and related records", async () => {
+    const companyRef = attributeId(people, "company");
+    const { record: person } = await createRecord(fixture.workspace, {
+      object: "people",
+      values: { [attributeId(people, "name")]: "Iris Vale", [companyRef]: zetaId },
+    });
+    const page = await listRecords(fixture.workspace, {
+      filter: {
+        conditions: [{ attributeId: companyRef, operator: "eq", value: zetaId }],
+        join: "and",
+      },
+      object: "people",
+    });
+    assert.deepEqual(
+      page.rows.map((row) => row.id),
+      [person.id],
+    );
+    assert.equal(page.referenceLabels[companies.object.id]?.[zetaId], "Zeta Labs");
+
+    const { related } = await relatedRecords(fixture.workspace, {
+      object: "companies",
+      recordId: zetaId,
+    });
+    const peopleAtZeta = related.find((group) => group.object.slug === "people");
+    assert.equal(peopleAtZeta?.total, 1);
+    assert.equal(peopleAtZeta?.rows[0]?.id, person.id);
+  });
+
+  test("stores overlay cells, filters on them and logs enrichment", async () => {
+    const { attribute } = await createAttribute(fixture.workspace, {
+      config: { plugin: { prompt: "Describe the company in three words." } },
+      label: "Summary",
+      objectId: companies.object.id,
+      type: "ai-enrich/ai",
+    });
+    assert.equal(attribute.storage, "overlay");
+    assert.equal(attribute.columnName, null);
+    const all = await listRecords(fixture.workspace, { object: "companies" });
+    const others = all.rows.map((row) => row.id).filter((id) => id !== zetaId);
+    const [running = "", ...rest] = others;
+
+    await setRecordCells(fixture.workspace, {
+      cells: [
+        {
+          attributeId: attribute.id,
+          provenance: { model: "test/model", sources: [{ url: "https://zeta.example" }] },
+          recordId: zetaId,
+          status: "done",
+          value: "Developer tools company",
+        },
+        { attributeId: attribute.id, recordId: running, status: "running" },
+      ],
+      object: "companies",
+    });
+
+    const contains = await listRecords(fixture.workspace, {
+      filter: {
+        conditions: [{ attributeId: attribute.id, operator: "iLike", value: "developer" }],
+        join: "and",
+      },
+      object: "companies",
+    });
+    assert.deepEqual(
+      contains.rows.map((row) => row.id),
+      [zetaId],
+    );
+    assert.equal(contains.rows[0]?.values[attribute.id], "Developer tools company");
+    assert.equal(contains.rows[0]?.cells[attribute.id]?.status, "done");
+    assert.equal(contains.rows[0]?.cells[attribute.id]?.provenance?.model, "test/model");
+
+    const others2 = await listRecords(fixture.workspace, {
+      filter: {
+        conditions: [
+          { attributeId: attribute.id, operator: "ne", value: "Developer tools company" },
+        ],
+        join: "and",
+      },
+      object: "companies",
+    });
+    assert.deepEqual(others2.rows.map((row) => row.id).toSorted(), others.toSorted());
+
+    const empty = await listRecords(fixture.workspace, {
+      filter: {
+        conditions: [{ attributeId: attribute.id, operator: "isEmpty", value: "" }],
+        join: "and",
+      },
+      object: "companies",
+    });
+    assert.deepEqual(empty.rows.map((row) => row.id).toSorted(), [running, ...rest].toSorted());
+
+    await assert.rejects(
+      listRecords(fixture.workspace, {
+        object: "companies",
+        sorts: [{ attributeId: attribute.id, direction: "asc" }],
+      }),
+      hasCode("BAD_REQUEST"),
+    );
+
+    const { events } = await listRecordEvents(fixture.workspace, {
+      limit: 1,
+      object: "companies",
+      recordId: zetaId,
+    });
+    assert.equal(events[0]?.kind, "enriched");
+    const runningEvents = await listRecordEvents(fixture.workspace, {
+      limit: 5,
+      object: "companies",
+      recordId: running,
+    });
+    assert.equal(
+      runningEvents.events.some((event) => event.kind === "enriched"),
+      false,
+    );
+  });
+
+  test("views keep sanitized configs and drive list", async () => {
+    const current = await getObject(fixture.workspace, "companies");
+    const summary = attributeId(current, "summary");
+    const { view } = await createView(fixture.workspace, {
+      config: {
+        columns: [
+          { attributeId: company("name"), hidden: false },
+          { attributeId: "00000000-0000-4000-8000-000000000000", hidden: false },
+        ],
+        filter: {
+          conditions: [{ attributeId: company("industry"), operator: "eq", value: "retail" }],
+          join: "and",
+        },
+        rowHeight: "short",
+        search: "",
+        sorts: [
+          { attributeId: summary, direction: "asc" },
+          { attributeId: company("name"), direction: "desc" },
+        ],
+      },
+      name: "Retail",
+      objectId: companies.object.id,
+    });
+    assert.deepEqual(
+      view.config.columns.map((column) => column.attributeId),
+      [company("name")],
+    );
+    assert.deepEqual(view.config.sorts, [{ attributeId: company("name"), direction: "desc" }]);
+
+    const page = await listRecords(fixture.workspace, { object: "companies", viewId: view.id });
+    assert.deepEqual(
+      page.rows.map((row) => row.values[company("name")]),
+      ["Gamma Co", "Beta Co", "Alpha Co"],
+    );
+    const overridden = await listRecords(fixture.workspace, {
+      filter: { conditions: [], join: "and" },
+      object: "companies",
+      viewId: view.id,
+    });
+    assert.ok(overridden.rows.length > page.rows.length);
+
+    const { view: renamed } = await updateView(fixture.workspace, { id: view.id, name: "Shops" });
+    assert.equal(renamed.name, "Shops");
+    assert.deepEqual(await deleteView(fixture.workspace, view.id), { deleted: true });
+    const { views } = await getObject(fixture.workspace, "companies");
+    const [defaultView] = views;
+    assert.ok(defaultView);
+    await assert.rejects(deleteView(fixture.workspace, defaultView.id), hasCode("BAD_REQUEST"));
+  });
+
+  test("searches by label and records comments", async () => {
+    const { results } = await searchRecords(fixture.workspace, {
+      limit: 5,
+      object: "companies",
+      query: "zet",
+    });
+    assert.deepEqual(results, [{ id: zetaId, label: "Zeta Labs" }]);
+
+    const { event } = await commentOnRecord(fixture.workspace, {
+      message: "Met them at the conference.",
+      object: "companies",
+      recordId: zetaId,
+    });
+    assert.equal(event.kind, "comment");
+    assert.equal(event.message, "Met them at the conference.");
+  });
+
+  test("deletes records with their overlay values", async () => {
+    const { deleted } = await deleteRecords(fixture.workspace, {
+      object: "companies",
+      recordIds: [zetaId, "00000000-0000-4000-8000-000000000000"],
+    });
+    assert.equal(deleted, 1);
+    await assert.rejects(
+      getRecord(fixture.workspace, { object: "companies", recordId: zetaId }),
+      hasCode("NOT_FOUND"),
+    );
+    const leftovers = await db.query.recordValue.findMany({ where: { recordId: zetaId } });
+    assert.deepEqual(leftovers, []);
+    const { events } = await listRecordEvents(fixture.workspace, {
+      limit: 1,
+      object: "companies",
+      recordId: zetaId,
+    });
+    assert.equal(events[0]?.kind, "deleted");
+  });
+
+  test("custom objects and attributes run DDL", async () => {
+    const projects = await createObject(fixture.workspace, {
+      icon: "folder",
+      labelPlural: "Projects",
+      labelSingular: "Project",
+    });
+    assert.equal(projects.object.slug, "projects");
+    assert.deepEqual(projects.attributes.map((row) => row.slug).toSorted(), [
+      "created_at",
+      "id",
+      "name",
+      "updated_at",
+    ]);
+    const { attribute: budget } = await createAttribute(fixture.workspace, {
+      config: { currency: "eur" },
+      label: "Budget",
+      objectId: projects.object.id,
+      type: "currency",
+    });
+    assert.deepEqual(
+      [budget.storage, budget.columnName, budget.config],
+      ["column", "budget", { currency: "EUR" }],
+    );
+    const { record } = await createRecord(fixture.workspace, {
+      object: "projects",
+      values: { [attributeId(projects, "name")]: "Rollout", [budget.id]: 1200 },
+    });
+    assert.equal(record.values[budget.id], 1200);
+
+    const columnsOf = async () => {
+      const rows = await getManagedPool().unsafe(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'projects' ORDER BY column_name",
+        [projects.object.sourceSchema],
+      );
+      return rows.map((row) => String(row.column_name));
+    };
+    assert.deepEqual(await columnsOf(), ["budget", "created_at", "id", "name", "updated_at"]);
+    await deleteAttribute(fixture.workspace, budget.id);
+    assert.deepEqual(await columnsOf(), ["created_at", "id", "name", "updated_at"]);
+    await deleteObject(fixture.workspace, projects.object.id);
+    assert.deepEqual(await columnsOf(), []);
+  });
+
+  test("checks scopes in the service, not only the router", async () => {
+    const readOnly = createWorkspaceContext({
+      actor: { id: "key", name: "Reader", type: "api_key" },
+      organizationId: fixture.organizationId,
+      scopes: ["records:read"],
+    });
+    await assert.rejects(
+      createRecord(readOnly, { object: "companies", values: {} }),
+      hasCode("FORBIDDEN"),
+    );
+    const page = await listRecords(readOnly, { limit: 1, object: "companies" });
+    assert.equal(page.rows.length, 1);
+  });
+});

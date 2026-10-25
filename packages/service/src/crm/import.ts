@@ -1,0 +1,356 @@
+/**
+ * Importing a connected database's tables as CRM objects, and keeping them in sync. Nothing is
+ * copied: an imported object is metadata over the customer's table — one column attribute per
+ * column, typed from introspection, with keys, read-only flags, select options (enum labels,
+ * `CHECK … IN` lists) and references (single-column foreign keys between imported tables).
+ */
+import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
+import { selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
+import type { ImportTablesInput } from "@repo/contract/data-source/data-source-schema";
+import { and, eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { attribute, crmObject } from "@repo/db/drizzle-schema";
+
+import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/adapter";
+import { mapAttributeType } from "../datasource/postgres/type-map";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import { assertPerson } from "../workspace/workspace-context";
+import { introspectDetail, tableKey } from "./data-sources";
+import type { DbExecutor, DbTransaction } from "./db-executor";
+import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
+import { toCrmObject } from "./dto";
+import { badRequest } from "./errors";
+import { loadAttributeRows, requireDataSourceRow } from "./metadata";
+import type { NewAttributeRow } from "./metadata-store";
+import { insertAttributeRows, nextObjectPosition, objectSlugsOf } from "./metadata-store";
+import { humanize, singularize, toSlug, uniqueSlug } from "./slugs";
+import { insertDefaultView } from "./views";
+
+/** Column names that make a good record label, best first. */
+const LABEL_COLUMNS = [
+  "name",
+  "full_name",
+  "display_name",
+  "title",
+  "company_name",
+  "label",
+  "subject",
+  "email",
+];
+const DEFAULT_CURRENCY = "USD";
+const OPTION_COLORS = selectOptionColorSchema.options.filter((color) => color !== "gray");
+
+/** A column's type without its reference (references are linked in a second pass). */
+const plainTypeOf = (column: IntrospectedColumnDetail): AttributeType =>
+  column.attributeType === "record_reference"
+    ? mapAttributeType({
+        isArray: column.isArray,
+        kind: column.kind,
+        name: column.name,
+        udt: column.pgType,
+      })
+    : column.attributeType;
+
+const configOf = (column: IntrospectedColumnDetail, type: AttributeType): AttributeConfig => {
+  if ((type === "select" || type === "multi_select") && column.enumValues) {
+    return {
+      options: column.enumValues.map((value, index) => ({
+        color: OPTION_COLORS[index % OPTION_COLORS.length] ?? "gray",
+        label: value,
+        value,
+      })),
+    };
+  }
+  if (type === "currency") {
+    return { currency: DEFAULT_CURRENCY };
+  }
+  return {};
+};
+
+const columnAttributeRow = (
+  object: ObjectRow,
+  column: IntrospectedColumnDetail,
+  position: number,
+  slug: string,
+): NewAttributeRow => {
+  const type = plainTypeOf(column);
+  return {
+    columnName: column.name,
+    config: configOf(column, type),
+    description: column.comment,
+    isArray: column.isArray,
+    isNullable: column.isNullable,
+    isPrimaryKey: column.isPrimaryKey,
+    isReadOnly: !column.isUpdatable,
+    label: humanize(column.name),
+    objectId: object.id,
+    organizationId: object.organizationId,
+    pgType: column.pgType,
+    position,
+    slug,
+    storage: "column",
+    type,
+  };
+};
+
+/** The attribute to show as a record's name: a well-known column, else the first text column. */
+const labelAttributeOf = (attributes: readonly AttributeRow[]) => {
+  for (const name of LABEL_COLUMNS) {
+    const match = attributes.find((row) => row.columnName === name && !row.isArray);
+    if (match) {
+      return match;
+    }
+  }
+  return attributes.find((row) => row.type === "text" && !row.isPrimaryKey && !row.isArray) ?? null;
+};
+
+/** Inserts attribute rows for columns (positions continue after `startPosition`). */
+const insertColumnAttributes = (
+  tx: DbTransaction,
+  object: ObjectRow,
+  columns: readonly IntrospectedColumnDetail[],
+  taken: Set<string>,
+  startPosition: number,
+) =>
+  insertAttributeRows(
+    tx,
+    columns.map((column, index) => {
+      const slug = uniqueSlug(toSlug(column.name, "field"), taken);
+      taken.add(slug);
+      return columnAttributeRow(object, column, startPosition + index, slug);
+    }),
+  );
+
+const importTable = async (
+  tx: DbTransaction,
+  source: DataSourceRow,
+  table: IntrospectedTableDetail,
+  taken: { position: number; slugs: Set<string> },
+) => {
+  const labelPlural = humanize(table.name);
+  const slug = uniqueSlug(toSlug(table.name, "object"), taken.slugs);
+  taken.slugs.add(slug);
+  const [object] = await tx
+    .insert(crmObject)
+    .values({
+      approxRows: table.approxRows,
+      canDelete: table.privileges.delete,
+      canInsert: table.privileges.insert,
+      canUpdate: table.privileges.update,
+      dataSourceId: source.id,
+      description: table.comment,
+      icon: table.kind === "table" || table.kind === "partitioned_table" ? "table" : "eye",
+      labelPlural,
+      labelSingular: singularize(labelPlural),
+      organizationId: source.organizationId,
+      origin: "introspected",
+      position: taken.position,
+      primaryKey: table.primaryKey,
+      slug,
+      sourceSchema: table.schema,
+      sourceTable: table.name,
+    })
+    .returning();
+  if (!object) {
+    throw new Error("Inserting the imported object returned no row.");
+  }
+  taken.position += 1;
+  const attributes = await insertColumnAttributes(tx, object, table.columns, new Set(), 0);
+  const label = labelAttributeOf(attributes);
+  if (label) {
+    await tx
+      .update(crmObject)
+      .set({ labelAttributeId: label.id })
+      .where(eq(crmObject.id, object.id));
+  }
+  await insertDefaultView(tx, {
+    createdBy: null,
+    labelPlural,
+    objectId: object.id,
+    organizationId: source.organizationId,
+  });
+  return { ...object, labelAttributeId: label?.id ?? null };
+};
+
+const importedObjectsOf = (executor: DbExecutor, organizationId: string, sourceId: string) =>
+  executor
+    .select()
+    .from(crmObject)
+    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.dataSourceId, sourceId)));
+
+/**
+ * Turns single-column foreign keys between imported tables into `record_reference` attributes.
+ * Only attributes still carrying their plain introspected type are upgraded.
+ */
+const linkReferences = async (
+  tx: DbTransaction,
+  objects: readonly ObjectRow[],
+  tables: ReadonlyMap<string, IntrospectedTableDetail>,
+) => {
+  const byTable = new Map(
+    objects.map((object) => [tableKey(object.sourceSchema, object.sourceTable), object]),
+  );
+  for (const object of objects) {
+    const table = tables.get(tableKey(object.sourceSchema, object.sourceTable));
+    const references = (table?.columns ?? []).filter(
+      (column) => column.attributeType === "record_reference" && column.references,
+    );
+    if (references.length === 0) {
+      continue;
+    }
+    const attributes = await loadAttributeRows(tx, object.organizationId, object.id);
+    for (const column of references) {
+      const target = column.references
+        ? byTable.get(tableKey(column.references.schema, column.references.table))
+        : undefined;
+      const row = attributes.find((candidate) => candidate.columnName === column.name);
+      if (!target || !row || !column.references || row.type !== plainTypeOf(column)) {
+        continue;
+      }
+      await tx
+        .update(attribute)
+        .set({
+          config: {
+            reference: {
+              columns: [column.name],
+              targetColumns: [column.references.column],
+              targetObjectId: target.id,
+            },
+          },
+          type: "record_reference",
+        })
+        .where(eq(attribute.id, row.id));
+    }
+  }
+};
+
+const requireConnectedSource = async (workspace: WorkspaceContext, id: string) => {
+  const source = await requireDataSourceRow(db, workspace.organizationId, id);
+  if (source.kind !== "postgres") {
+    throw badRequest("The workspace database's objects are already in dataembed.");
+  }
+  return source;
+};
+
+/** Exposes tables of a connected database as objects (already-imported ones are returned as is). */
+export const importTables = async (workspace: WorkspaceContext, input: ImportTablesInput) => {
+  assertPerson(workspace);
+  const source = await requireConnectedSource(workspace, input.id);
+  const snapshot = await introspectDetail(source);
+  const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
+  const requested = input.tables.map((ref) => {
+    const table = tables.get(tableKey(ref.schema, ref.table));
+    if (!table) {
+      throw badRequest(
+        `Table ${ref.schema}.${ref.table} wasn't found, or this database user can't see it.`,
+      );
+    }
+    return table;
+  });
+
+  const objects = await db.transaction(async (tx) => {
+    const existing = await importedObjectsOf(tx, workspace.organizationId, source.id);
+    const byTable = new Map(
+      existing.map((object) => [tableKey(object.sourceSchema, object.sourceTable), object]),
+    );
+    const taken = {
+      position: await nextObjectPosition(tx, workspace.organizationId),
+      slugs: await objectSlugsOf(tx, workspace.organizationId),
+    };
+    for (const table of requested) {
+      const key = tableKey(table.schema, table.name);
+      if (!byTable.has(key)) {
+        byTable.set(key, await importTable(tx, source, table, taken));
+      }
+    }
+    await linkReferences(tx, [...byTable.values()], tables);
+    return requested.flatMap((table) => {
+      const object = byTable.get(tableKey(table.schema, table.name));
+      return object ? [object] : [];
+    });
+  });
+  return { objects: objects.map((object) => toCrmObject(object, source)) };
+};
+
+/** Brings one imported object's attributes in line with its table; returns what changed. */
+const syncObject = async (
+  tx: DbTransaction,
+  object: ObjectRow,
+  table: IntrospectedTableDetail | undefined,
+) => {
+  const attributes = await loadAttributeRows(tx, object.organizationId, object.id);
+  const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
+  let missing = 0;
+  for (const row of attributes) {
+    if (row.storage !== "column" || !row.columnName) {
+      continue;
+    }
+    const column = columns.get(row.columnName);
+    if (!column) {
+      missing += 1;
+    }
+    await tx
+      .update(attribute)
+      .set(
+        column
+          ? {
+              drift: "ok",
+              isArray: column.isArray,
+              isNullable: column.isNullable,
+              isReadOnly: !column.isUpdatable,
+              pgType: column.pgType,
+            }
+          : { drift: "missing" },
+      )
+      .where(eq(attribute.id, row.id));
+  }
+  if (!table) {
+    return { added: 0, missing };
+  }
+  const known = new Set(attributes.map((row) => row.columnName));
+  const added = table.columns.filter((column) => !known.has(column.name));
+  await insertColumnAttributes(
+    tx,
+    object,
+    added,
+    new Set(attributes.map((row) => row.slug)),
+    Math.max(-1, ...attributes.map((row) => row.position)) + 1,
+  );
+  await tx
+    .update(crmObject)
+    .set({
+      approxRows: table.approxRows,
+      canDelete: table.privileges.delete,
+      canInsert: table.privileges.insert,
+      canUpdate: table.privileges.update,
+    })
+    .where(eq(crmObject.id, object.id));
+  return { added: added.length, missing };
+};
+
+/**
+ * Re-introspects a connected source: new columns become attributes, vanished ones are flagged
+ * `drift: missing` (never deleted), and references between imported tables are linked.
+ */
+export const syncDataSource = async (workspace: WorkspaceContext, id: string) => {
+  assertPerson(workspace);
+  const source = await requireConnectedSource(workspace, id);
+  const snapshot = await introspectDetail(source);
+  const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
+  return await db.transaction(async (tx) => {
+    const objects = await importedObjectsOf(tx, workspace.organizationId, source.id);
+    let added = 0;
+    let missing = 0;
+    for (const object of objects) {
+      const result = await syncObject(
+        tx,
+        object,
+        tables.get(tableKey(object.sourceSchema, object.sourceTable)),
+      );
+      added += result.added;
+      missing += result.missing;
+    }
+    await linkReferences(tx, objects, tables);
+    return { added, missing };
+  });
+};

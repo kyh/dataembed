@@ -2,15 +2,23 @@ import { db } from "@repo/db/drizzle-client";
 import { contract } from "@repo/contract";
 import { implement, ORPCError, os as builder } from "@orpc/server";
 
+import type { ApiKeyAuthResult } from "./api-keys/api-key-auth";
+import { authenticateApiKey, bearerApiKey } from "./api-keys/api-key-auth";
 import type { Session } from "./auth/auth";
 import { auth } from "./auth/auth";
+import { resolveWorkspace } from "./workspace/resolve-workspace";
+import type { WorkspaceAccess } from "./workspace/workspace-context";
 
 /**
  * Builds the per-request context. Callers supply headers rather than reading
- * them here, so the same code serves the fetch handler and the in-process RSC
- * router client, which have no shared request object. The headers stay on the
- * context because procedures read them directly (the anonymous create rate
- * limit hashes the client IP; startRun resolves the eve origin).
+ * them here, so the same code serves the fetch handlers and the in-process RSC
+ * router client, which have no shared request object.
+ *
+ * A request authenticates with either a better-auth session cookie or a
+ * workspace API key (`Authorization: Bearer de_…`). A bearer API key wins: the
+ * session is not looked up, so a script's key never inherits a browser's
+ * cookie. An invalid key is kept as a failed result so `requireWorkspace` can
+ * say why it was rejected.
  *
  * @see https://orpc.dev/docs/context
  */
@@ -26,12 +34,18 @@ export const createORPCContext = async (opts: {
    */
   session?: Session | null;
 }) => {
-  const session =
-    opts.session === undefined
-      ? await auth.api.getSession({ headers: opts.headers })
-      : opts.session;
+  const token = bearerApiKey(opts.headers);
+  const apiKey: ApiKeyAuthResult | null = token ? await authenticateApiKey(token) : null;
+  let session: Session | null = null;
+  if (!token) {
+    session =
+      opts.session === undefined
+        ? await auth.api.getSession({ headers: opts.headers })
+        : opts.session;
+  }
 
   return {
+    apiKey,
     db,
     headers: opts.headers,
     session,
@@ -49,15 +63,16 @@ export type ORPCContext = Awaited<ReturnType<typeof createORPCContext>>;
  */
 export const os = implement(contract).$context<ORPCContext>();
 
+const base = builder.$context<ORPCContext>();
+
 /**
  * Requires a session, and narrows `context.session.user` to non-nullable for
- * the handler. Pairs with `protectedBase`; apply it on the implementer
- * (`os.<feature>.use(requireSession)`) so an anonymous caller gets UNAUTHORIZED
- * rather than BAD_REQUEST.
+ * the handler. Apply it on the implementer (`os.<feature>.use(requireSession)`)
+ * so an anonymous caller gets UNAUTHORIZED rather than BAD_REQUEST.
  *
  * @see https://orpc.dev/docs/middleware
  */
-export const requireSession = builder.$context<ORPCContext>().middleware(({ context, next }) => {
+export const requireSession = base.middleware(({ context, next }) => {
   if (!context.session?.user) {
     throw new ORPCError("UNAUTHORIZED", {
       message: "You must be logged in to access this resource",
@@ -70,3 +85,21 @@ export const requireSession = builder.$context<ORPCContext>().middleware(({ cont
     },
   });
 });
+
+/**
+ * Resolves `context.workspace` (organization, actor, scopes) from the session
+ * or API key, and enforces `access`: an API-key scope (`records:read`, …),
+ * `"any"` authenticated principal, or `"session"` (people only: settings, data
+ * sources, API keys, AI). Apply it on the implementer — e.g.
+ * `os.records.use(requireWorkspace("records:read")).list` — so it runs before
+ * input validation: anonymous callers get UNAUTHORIZED and under-scoped keys
+ * FORBIDDEN without learning anything about the input.
+ */
+export const requireWorkspace = (access: WorkspaceAccess) =>
+  base.middleware(async ({ context, next }) => {
+    const workspace = await resolveWorkspace(
+      { apiKey: context.apiKey, session: context.session },
+      access,
+    );
+    return next({ context: { workspace } });
+  });
