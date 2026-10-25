@@ -13,7 +13,7 @@ const generator = new OpenAPIGenerator({
 const DESCRIPTION = [
   `The ${siteConfig.name} API: the CRM's whole surface — objects and their attributes, records, saved views, data sources, plugins and their runs — the same operations the app and its copilot use.`,
   "Every operation is a POST with a JSON body; errors are JSON with `code` and `message`.",
-  "Authenticate scripts and agents with a workspace API key (`Authorization: Bearer de_…`, created in Settings → AI). A key acts in its own workspace with the scopes it was given: `records:read` and `records:write` for records, `schema:read` to read objects and `schema:write` to change objects, attributes and views, `plugins:run` to run plugin actions and read their runs. Changes are recorded under the key's name.",
+  "Authenticate scripts and agents with a workspace API key (`Authorization: Bearer de_…`, created in Settings → AI & agents). A key acts in its own workspace with the scopes it was given: `records:read` and `records:write` for records, `schema:read` to read objects and `schema:write` to change objects, attributes and views, `plugins:run` to run plugin actions and read their runs. Changes are recorded under the key's name.",
   "Data sources, plugin settings, AI settings, API keys and copilot threads handle credentials or belong to a person: they need a signed-in session (the `sessionCookie` scheme) and refuse API keys.",
   "Agents that speak MCP can use the same API key at /api/mcp instead.",
 ].join("\n\n");
@@ -48,17 +48,17 @@ const generate = () =>
           },
           sessionCookie: {
             description:
-              "The better-auth session cookie, set by signing in at /auth/login. Over https its name carries the `__Secure-` prefix (`__Secure-better-auth.session_token`).",
+              "The better-auth session cookie, set by signing in at /auth/login. Deployments served over https name it `__Secure-better-auth.session_token`; plain-http local development uses `better-auth.session_token`.",
             in: "cookie",
-            name: "better-auth.session_token",
+            name: "__Secure-better-auth.session_token",
             type: "apiKey",
           },
         },
       },
-      // Relative, like the server: the deployment serving this document serves the docs too.
-      externalDocs: { description: "API guide", url: "/docs/api" },
+      // Absolute: OpenAPI requires these to be URIs, and viewers on another origin follow them.
+      externalDocs: { description: "API guide", url: `${siteConfig.url}/docs/api` },
       info: {
-        contact: { email: siteConfig.email, url: "/contact" },
+        contact: { email: siteConfig.email, url: `${siteConfig.url}/contact` },
         description: DESCRIPTION,
         title: `${siteConfig.name} API`,
         version: "1.0.0",

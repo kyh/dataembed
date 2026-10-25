@@ -34,6 +34,8 @@ jobs:
       # postgres.js dials lazily and no page queries during the build. Same
       # placeholder the package test scripts use.
       POSTGRES_URL: postgresql://placeholder@127.0.0.1:5432/placeholder
+      # Build/test placeholder (32+ characters): better-auth refuses its default secret.
+      BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-for-anything-0000
     steps:
       - uses: actions/checkout@v6
 

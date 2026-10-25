@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { z } from "zod";
 
+import { siteConfig } from "@/lib/site-config";
+
 import { generateOpenAPISpec } from "./openapi-spec";
 
 const operationSchema = z.object({
@@ -43,8 +45,11 @@ describe("OpenAPI spec", async () => {
       spec.servers.map((server) => server.url),
       ["/api/v1"],
     );
-    assert.equal(spec.externalDocs.url, "/docs/api");
-    assert.equal(spec.info.contact.url, "/contact");
+    // Links out of the document are absolute URIs (OpenAPI's `format: uri`).
+    assert.equal(spec.externalDocs.url, `${siteConfig.url}/docs/api`);
+    assert.equal(spec.info.contact.url, `${siteConfig.url}/contact`);
+    assert.ok(URL.canParse(spec.externalDocs.url));
+    assert.ok(URL.canParse(spec.info.contact.url));
     for (const path of ["/records/list", "/records/create", "/objects/get", "/plugins/runAction"]) {
       assert.ok(
         operations.some((operation) => operation.path === path),
@@ -67,11 +72,12 @@ describe("OpenAPI spec", async () => {
         name: spec.components.securitySchemes.sessionCookie?.name,
         type: spec.components.securitySchemes.sessionCookie?.type,
       },
-      { in: "cookie", name: "better-auth.session_token", type: "apiKey" },
+      { in: "cookie", name: "__Secure-better-auth.session_token", type: "apiKey" },
     );
+    // Plain-http local development drops the `__Secure-` prefix.
     assert.match(
       spec.components.securitySchemes.sessionCookie?.description ?? "",
-      /__Secure-better-auth\.session_token/u,
+      /plain-http local development uses `better-auth\.session_token`/u,
     );
     assert.deepEqual(spec.security, [{ apiKey: [] }, { sessionCookie: [] }]);
     assert.match(spec.info.description, /Authorization: Bearer de_/u);

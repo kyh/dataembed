@@ -1,48 +1,37 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 
-import { createRecord } from "@repo/service/agent-tools/create-record";
 import type { CopilotCaller } from "@repo/service/agent-tools/copilot-auth";
-import { COPILOT_AUTHENTICATOR } from "@repo/service/agent-tools/copilot-auth";
-import { queryRecords } from "@repo/service/agent-tools/query-records";
-import { runAction } from "@repo/service/agent-tools/run-action";
 
-import { callApprovalStatus } from "./copilot-tool";
+/**
+ * The copilot's approval gate and its membership re-check. The cases that reach a member's
+ * workspace run against a real database: the app's test script points POSTGRES_URL at a
+ * placeholder, so this file swaps in TEST_POSTGRES_URL before the database client loads (hence
+ * the dynamic imports).
+ */
+const databaseUrl = process.env.TEST_POSTGRES_URL;
+const skip = databaseUrl ? false : "TEST_POSTGRES_URL is unset";
+if (databaseUrl) {
+  process.env.POSTGRES_URL = databaseUrl;
+}
 
-const caller: CopilotCaller = {
-  attributes: { organizationId: "org_approval_test", threadId: randomUUID() },
+const { COPILOT_AUTHENTICATOR } = await import("@repo/service/agent-tools/copilot-auth");
+const { runAction } = await import("@repo/service/agent-tools/run-action");
+const { callApprovalStatus } = await import("./copilot-tool");
+
+const callerFor = (organizationId: string, principalId: string): CopilotCaller => ({
+  attributes: { organizationId, threadId: randomUUID() },
   authenticator: COPILOT_AUTHENTICATOR,
-  principalId: "user_approval_test",
+  principalId,
   principalType: "user",
-};
+});
 
-describe("copilot approval", () => {
-  test("a read-only plugin action runs without asking", async () => {
-    const status = await callApprovalStatus(runAction, caller, {
-      actionId: "web-search",
-      input: { query: "acme" },
-      pluginId: "web-search",
-    });
-    assert.equal(status, "not-applicable");
-  });
+describe("copilot approval", async () => {
+  const { createRecord } = await import("@repo/service/agent-tools/create-record");
+  const { queryRecords } = await import("@repo/service/agent-tools/query-records");
 
-  test("an action that can write waits for the person", async () => {
-    const status = await callApprovalStatus(runAction, caller, {
-      actionId: "run-column",
-      pluginId: "ai-enrich",
-      target: { attribute: "summary", object: "companies" },
-    });
-    assert.equal(status, "user-approval");
-  });
-
-  test("an unknown action waits for the person", async () => {
-    const status = await callApprovalStatus(runAction, caller, {
-      actionId: "no-such-action",
-      pluginId: "web-search",
-    });
-    assert.equal(status, "user-approval");
-  });
+  const caller = callerFor("org_approval_test", "user_approval_test");
 
   test("input that doesn't parse waits for the person", async () => {
     assert.equal(
@@ -69,5 +58,80 @@ describe("copilot approval", () => {
       await callApprovalStatus(queryRecords, caller, { object: "people" }),
       "not-applicable",
     );
+  });
+});
+
+describe("copilot calls for a workspace member", { skip }, async () => {
+  const { eq } = await import("@repo/db");
+  const { db } = await import("@repo/db/drizzle-client");
+  const { member } = await import("@repo/db/drizzle-schema-auth");
+  const fixtures = await import("@repo/service/testing/workspace-fixture");
+  const { NOT_A_MEMBER_MESSAGE, memberWorkspace } = await import("./copilot-member");
+  const { stepModel } = await import("./copilot-model");
+
+  let fixture: Awaited<ReturnType<typeof fixtures.createTestWorkspace>>;
+  let caller: CopilotCaller;
+
+  before(async () => {
+    fixture = await fixtures.createTestWorkspace();
+    caller = callerFor(fixture.organizationId, fixture.userId);
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await fixtures.closeTestPools();
+  });
+
+  test("a read-only plugin action runs without asking", async () => {
+    const status = await callApprovalStatus(runAction, caller, {
+      actionId: "web-search",
+      input: { query: "acme" },
+      pluginId: "web-search",
+    });
+    assert.equal(status, "not-applicable");
+  });
+
+  test("an action that can write waits for the person", async () => {
+    const status = await callApprovalStatus(runAction, caller, {
+      actionId: "run-column",
+      pluginId: "ai-enrich",
+      target: { attribute: "summary", object: "companies" },
+    });
+    assert.equal(status, "user-approval");
+  });
+
+  test("an unknown action waits for the person", async () => {
+    const status = await callApprovalStatus(runAction, caller, {
+      actionId: "no-such-action",
+      pluginId: "web-search",
+    });
+    assert.equal(status, "user-approval");
+  });
+
+  test("a member's calls act in their workspace", async () => {
+    const workspace = await memberWorkspace(caller);
+    assert.equal(workspace.organizationId, fixture.organizationId);
+    assert.equal(workspace.userId, fixture.userId);
+  });
+
+  test("once the person is removed, tool calls (memberWorkspace), approvals and model steps refuse", async () => {
+    await db.delete(member).where(eq(member.userId, fixture.userId));
+    const refused = { message: NOT_A_MEMBER_MESSAGE };
+    await assert.rejects(memberWorkspace(caller), refused);
+    await assert.rejects(
+      callApprovalStatus(runAction, caller, {
+        actionId: "web-search",
+        input: { query: "acme" },
+        pluginId: "web-search",
+      }),
+      refused,
+    );
+    await assert.rejects(stepModel(caller), refused);
+  });
+
+  test("someone who never belonged to the workspace is refused too", async () => {
+    await assert.rejects(memberWorkspace(callerFor(fixture.organizationId, randomUUID())), {
+      message: NOT_A_MEMBER_MESSAGE,
+    });
   });
 });
