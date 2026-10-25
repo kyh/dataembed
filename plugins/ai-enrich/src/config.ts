@@ -1,0 +1,91 @@
+import { z } from "zod";
+
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
+
+import { manifest } from "./manifest";
+
+/** Local field type id, registered as `ai-enrich/ai`. */
+export const AI_FIELD_TYPE = "ai";
+export const AI_ATTRIBUTE_TYPE = `${manifest.id}/${AI_FIELD_TYPE}`;
+
+export const PROMPT_MAX_CHARS = 4000;
+const MAX_OPTIONS = 50;
+const OPTION_MAX_CHARS = 200;
+
+export const OUTPUT_TYPES = [
+  "text",
+  "number",
+  "url",
+  "date",
+  "checkbox",
+  "select",
+  "verdict",
+] as const;
+export const outputTypeSchema = z.enum(OUTPUT_TYPES);
+export type OutputType = z.infer<typeof outputTypeSchema>;
+
+/** A verdict judges the record against the prompt's criterion. */
+export const VERDICTS = ["match", "partial", "no_match", "unknown"] as const;
+export const verdictSchema = z.enum(VERDICTS);
+export type Verdict = z.infer<typeof verdictSchema>;
+
+export const groundingSchema = z.enum(["none", "web"]);
+export type Grounding = z.infer<typeof groundingSchema>;
+
+const aiConfigFields = {
+  /** Fill the attribute for new records as they're created. */
+  autoRun: z.boolean().default(false),
+  /** `web`: read the record's website (its URL/domain attribute) and cite it. */
+  grounding: groundingSchema.default("none"),
+  /** Allowed answers for `select`. */
+  options: z.array(z.string().trim().min(1).max(OPTION_MAX_CHARS)).max(MAX_OPTIONS).default([]),
+  outputType: outputTypeSchema.default("text"),
+  /** What to compute. `{{slug}}` inserts another attribute's value of the same record. */
+  prompt: z.string().trim().min(1).max(PROMPT_MAX_CHARS),
+};
+
+/** `config.plugin` of an `ai-enrich/ai` attribute, validated on create and update. */
+export const aiConfigSchema = z.object(aiConfigFields).superRefine((config, ctx) => {
+  if (config.outputType !== "select") {
+    return;
+  }
+  if (config.options.length === 0) {
+    ctx.addIssue({ code: "custom", message: "Add at least one option", path: ["options"] });
+  }
+  if (new Set(config.options).size !== config.options.length) {
+    ctx.addIssue({ code: "custom", message: "Options must be unique", path: ["options"] });
+  }
+});
+export type AiConfig = z.infer<typeof aiConfigSchema>;
+
+/** The config of an AI attribute, or null when it isn't one or its config is invalid. */
+export const aiConfigOf = (attribute: Attribute): AiConfig | null => {
+  if (attribute.type !== AI_ATTRIBUTE_TYPE) {
+    return null;
+  }
+  const parsed = aiConfigSchema.safeParse(attribute.config.plugin ?? {});
+  return parsed.success ? parsed.data : null;
+};
+
+export const DEFAULT_CONFIG: AiConfig = {
+  autoRun: false,
+  grounding: "none",
+  options: [],
+  outputType: "text",
+  prompt: "",
+};
+
+// The editor works on drafts, which may be incomplete (an empty prompt, a select with no
+// options yet); the server validates the finished config.
+const draftSchema = z.object({
+  ...aiConfigFields,
+  options: z.array(z.string()).default([]),
+  prompt: z.string().default(""),
+});
+
+/** Reads `config.plugin` for editing, falling back to defaults for anything malformed. */
+export const readConfigDraft = (value: JsonObject): AiConfig => {
+  const parsed = draftSchema.safeParse(value);
+  return parsed.success ? parsed.data : DEFAULT_CONFIG;
+};
