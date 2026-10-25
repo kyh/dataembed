@@ -37,7 +37,8 @@ export type CellStatus = z.infer<typeof cellStatusSchema>;
 
 export const sourceRefSchema = z.object({
   title: z.string().max(500).optional(),
-  url: z.string().max(2000),
+  /** http(s) only: sources are written by AI and plugins and rendered as links. */
+  url: z.url({ protocol: /^https?$/u }).max(2000),
 });
 export type SourceRef = z.infer<typeof sourceRefSchema>;
 

@@ -1,15 +1,19 @@
 /**
  * Application schema: CRM metadata, the overlay, plugins, runs, AI settings, API keys and copilot
- * threads. Every table is keyed by `organization_id` (the workspace). Customer records are never
- * stored here — they live in the data source's tables; only app-only values (the overlay) do.
+ * threads. Every table is keyed by `organization_id` (the workspace). References between workspace
+ * tables are composite `(organization_id, <id>)` foreign keys, so a row can never point at another
+ * workspace's row. Customer records are never stored here — they live in the data source's tables;
+ * only app-only values (the overlay) do.
  */
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import type { Actor, JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   bigint,
   boolean,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -91,7 +95,10 @@ export const dataSource = pgTable.withRLS(
       .notNull(),
     /** AES-256-GCM envelope of the password. Never projected to clients. */
     secret: text("secret"),
-    /** Bumped on every credential change; part of the connection-pool cache key. */
+    /**
+     * Bumped on every connection change (host, port, database, username, password, TLS or access
+     * mode); part of the connection-pool cache key, so an edit never reuses a stale pool.
+     */
     secretVersion: integer("secret_version").default(1).notNull(),
     sslMode: sslModeEnum("ssl_mode").default("verify-full").notNull(),
     status: dataSourceStatusEnum("status").default("ok").notNull(),
@@ -100,6 +107,7 @@ export const dataSource = pgTable.withRLS(
   },
   (table) => [
     uniqueIndex("data_source_org_name_idx").on(table.organizationId, table.name),
+    uniqueIndex("data_source_org_id_idx").on(table.organizationId, table.id),
     // One managed source per workspace.
     uniqueIndex("data_source_org_managed_idx")
       .on(table.organizationId)
@@ -116,14 +124,15 @@ export const crmObject = pgTable.withRLS(
     canUpdate: boolean("can_update").default(false).notNull(),
     color: text("color"),
     createdAt: createdAt(),
-    dataSourceId: uuid("data_source_id")
-      .notNull()
-      .references(() => dataSource.id, { onDelete: "cascade" }),
+    dataSourceId: uuid("data_source_id").notNull(),
     description: text("description"),
     icon: text("icon").default("box").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
-    /** No FK: attribute → object → attribute would cycle. Cleared when the attribute is deleted. */
-    labelAttributeId: uuid("label_attribute_id"),
+    /** The attribute shown as the record's name. Single-column FK so deletion can null just it. */
+    // oxlint-disable-next-line no-use-before-define -- object ↔ attribute is a deliberate cycle; drizzle calls this lazily
+    labelAttributeId: uuid("label_attribute_id").references((): AnyPgColumn => attribute.id, {
+      onDelete: "set null",
+    }),
     labelPlural: text("label_plural").notNull(),
     labelSingular: text("label_singular").notNull(),
     organizationId: organizationId(),
@@ -138,6 +147,12 @@ export const crmObject = pgTable.withRLS(
   },
   (table) => [
     uniqueIndex("object_org_slug_idx").on(table.organizationId, table.slug),
+    uniqueIndex("object_org_id_idx").on(table.organizationId, table.id),
+    foreignKey({
+      columns: [table.organizationId, table.dataSourceId],
+      foreignColumns: [dataSource.organizationId, dataSource.id],
+      name: "object_data_source_fk",
+    }).onDelete("cascade"),
     uniqueIndex("object_source_table_idx").on(
       table.dataSourceId,
       table.sourceSchema,
@@ -163,9 +178,7 @@ export const attribute = pgTable.withRLS(
     /** Managed bookkeeping columns (id, created_at, updated_at): not deletable. */
     isSystem: boolean("is_system").default(false).notNull(),
     label: text("label").notNull(),
-    objectId: uuid("object_id")
-      .notNull()
-      .references(() => crmObject.id, { onDelete: "cascade" }),
+    objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
     pgType: text("pg_type"),
     position: integer("position").default(0).notNull(),
@@ -180,7 +193,12 @@ export const attribute = pgTable.withRLS(
     uniqueIndex("attribute_object_column_idx")
       .on(table.objectId, table.columnName)
       .where(sql`${table.columnName} is not null`),
-    index("attribute_org_idx").on(table.organizationId),
+    uniqueIndex("attribute_org_id_idx").on(table.organizationId, table.id),
+    foreignKey({
+      columns: [table.organizationId, table.objectId],
+      foreignColumns: [crmObject.organizationId, crmObject.id],
+      name: "attribute_object_fk",
+    }).onDelete("cascade"),
   ],
 );
 
@@ -188,14 +206,10 @@ export const attribute = pgTable.withRLS(
 export const recordValue = pgTable.withRLS(
   "record_value",
   {
-    attributeId: uuid("attribute_id")
-      .notNull()
-      .references(() => attribute.id, { onDelete: "cascade" }),
+    attributeId: uuid("attribute_id").notNull(),
     createdAt: createdAt(),
     error: text("error"),
-    objectId: uuid("object_id")
-      .notNull()
-      .references(() => crmObject.id, { onDelete: "cascade" }),
+    objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
     provenance: jsonb("provenance").$type<Provenance>(),
     recordId: text("record_id").notNull(),
@@ -206,6 +220,17 @@ export const recordValue = pgTable.withRLS(
   (table) => [
     primaryKey({ columns: [table.attributeId, table.recordId] }),
     index("record_value_object_record_idx").on(table.objectId, table.recordId),
+    index("record_value_org_idx").on(table.organizationId),
+    foreignKey({
+      columns: [table.organizationId, table.attributeId],
+      foreignColumns: [attribute.organizationId, attribute.id],
+      name: "record_value_attribute_fk",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.organizationId, table.objectId],
+      foreignColumns: [crmObject.organizationId, crmObject.id],
+      name: "record_value_object_fk",
+    }).onDelete("cascade"),
   ],
 );
 
@@ -224,15 +249,18 @@ export const recordEvent = pgTable.withRLS(
     id: uuid("id").defaultRandom().primaryKey(),
     kind: recordEventKindEnum("kind").notNull(),
     message: text("message"),
-    objectId: uuid("object_id")
-      .notNull()
-      .references(() => crmObject.id, { onDelete: "cascade" }),
+    objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
     recordId: text("record_id").notNull(),
   },
   (table) => [
     index("record_event_record_idx").on(table.objectId, table.recordId, table.createdAt),
     index("record_event_org_created_idx").on(table.organizationId, table.createdAt),
+    foreignKey({
+      columns: [table.organizationId, table.objectId],
+      foreignColumns: [crmObject.organizationId, crmObject.id],
+      name: "record_event_object_fk",
+    }).onDelete("cascade"),
   ],
 );
 
@@ -244,14 +272,21 @@ export const view = pgTable.withRLS(
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     id: uuid("id").defaultRandom().primaryKey(),
     name: text("name").notNull(),
-    objectId: uuid("object_id")
-      .notNull()
-      .references(() => crmObject.id, { onDelete: "cascade" }),
+    objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
     position: integer("position").default(0).notNull(),
     updatedAt: updatedAt(),
   },
-  (table) => [index("view_object_idx").on(table.objectId)],
+  (table) => [
+    index("view_object_idx").on(table.objectId),
+    index("view_org_idx").on(table.organizationId),
+    index("view_created_by_idx").on(table.createdBy),
+    foreignKey({
+      columns: [table.organizationId, table.objectId],
+      foreignColumns: [crmObject.organizationId, crmObject.id],
+      name: "view_object_fk",
+    }).onDelete("cascade"),
+  ],
 );
 
 export const pluginInstallation = pgTable.withRLS(
@@ -305,7 +340,8 @@ export const run = pgTable.withRLS(
     jobId: text("job_id").notNull(),
     /** The engine holding the run owns it until this instant. */
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
-    objectId: uuid("object_id").references(() => crmObject.id, { onDelete: "cascade" }),
+    /** Null for workspace-level runs (MATCH SIMPLE skips the FK check then). */
+    objectId: uuid("object_id"),
     organizationId: organizationId(),
     pluginId: text("plugin_id").notNull(),
     progress: jsonb("progress")
@@ -323,6 +359,12 @@ export const run = pgTable.withRLS(
   (table) => [
     index("run_org_created_idx").on(table.organizationId, table.createdAt),
     index("run_object_idx").on(table.objectId),
+    uniqueIndex("run_org_id_idx").on(table.organizationId, table.id),
+    foreignKey({
+      columns: [table.organizationId, table.objectId],
+      foreignColumns: [crmObject.organizationId, crmObject.id],
+      name: "run_object_fk",
+    }).onDelete("cascade"),
     index("run_active_idx")
       .on(table.status, table.leaseUntil)
       .where(sql`${table.status} in ('queued', 'running')`),
@@ -337,11 +379,17 @@ export const runEvent = pgTable.withRLS(
     level: runEventLevelEnum("level").default("info").notNull(),
     message: text("message").notNull(),
     organizationId: organizationId(),
-    runId: uuid("run_id")
-      .notNull()
-      .references(() => run.id, { onDelete: "cascade" }),
+    runId: uuid("run_id").notNull(),
   },
-  (table) => [index("run_event_run_idx").on(table.runId, table.createdAt)],
+  (table) => [
+    index("run_event_run_idx").on(table.runId, table.createdAt),
+    index("run_event_org_idx").on(table.organizationId),
+    foreignKey({
+      columns: [table.organizationId, table.runId],
+      foreignColumns: [run.organizationId, run.id],
+      name: "run_event_run_fk",
+    }).onDelete("cascade"),
+  ],
 );
 
 export const aiSettings = pgTable.withRLS("ai_settings", {
@@ -374,6 +422,7 @@ export const apiKey = pgTable.withRLS(
   (table) => [
     uniqueIndex("api_key_hash_idx").on(table.hash),
     index("api_key_org_idx").on(table.organizationId),
+    index("api_key_created_by_idx").on(table.createdBy),
   ],
 );
 
@@ -391,7 +440,8 @@ export const agentThread = pgTable.withRLS(
       .references(() => user.id, { onDelete: "cascade" }),
   },
   (table) => [
-    index("agent_thread_user_idx").on(table.organizationId, table.userId, table.updatedAt),
+    index("agent_thread_org_user_idx").on(table.organizationId, table.userId, table.updatedAt),
+    index("agent_thread_user_idx").on(table.userId),
     uniqueIndex("agent_thread_eve_session_idx")
       .on(table.eveSessionId)
       .where(sql`${table.eveSessionId} is not null`),

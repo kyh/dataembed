@@ -86,22 +86,22 @@ Values are normalized by the adapter: numbers → `number` (or string when not a
 
 Core types (registered through the same registry plugins use, `packages/service/src/crm/field-types`):
 
-| Type               | Managed column                        | Grid cell             | Filter variant                     |
-| ------------------ | ------------------------------------- | --------------------- | ---------------------------------- |
-| `text`             | `text`                                | short-text            | text                               |
-| `long_text`        | `text`                                | long-text             | text                               |
-| `number`           | `numeric`                             | number                | number                             |
-| `currency`         | `numeric` (+`config.currency`)        | number                | number                             |
-| `rating`           | `smallint` (1–5)                      | number                | number                             |
-| `checkbox`         | `boolean`                             | checkbox              | boolean                            |
-| `date`             | `date`                                | date                  | date                               |
-| `timestamp`        | `timestamptz`                         | date                  | date                               |
-| `select`           | `text` (+`config.options`)            | select                | multiSelect (scalar IN)            |
-| `multi_select`     | `text[]`                              | multi-select          | multiSelect (array overlap)        |
-| `email` / `phone`  | `text`                                | short-text            | text                               |
-| `url`              | `text`                                | url                   | text                               |
-| `record_reference` | `uuid` + FK (`config.targetObjectId`) | relation chip         | text (on label) — v1: isEmpty only |
-| `json`             | `jsonb`                               | long-text (read-only) | none                               |
+| Type               | Managed column                   | Grid cell             | Filter variant                  |
+| ------------------ | -------------------------------- | --------------------- | ------------------------------- |
+| `text`             | `text`                           | short-text            | text                            |
+| `long_text`        | `text`                           | long-text             | text                            |
+| `number`           | `numeric`                        | number                | number                          |
+| `currency`         | `numeric` (+`config.currency`)   | number                | number                          |
+| `rating`           | `smallint` (1–5)                 | number                | number                          |
+| `checkbox`         | `boolean`                        | checkbox              | boolean                         |
+| `date`             | `date`                           | date                  | date                            |
+| `timestamp`        | `timestamptz`                    | date                  | date                            |
+| `select`           | `text` (+`config.options`)       | select                | multiSelect (scalar IN)         |
+| `multi_select`     | `text[]`                         | multi-select          | multiSelect (array overlap)     |
+| `email` / `phone`  | `text`                           | short-text            | text                            |
+| `url`              | `text`                           | url                   | text                            |
+| `record_reference` | `uuid` + FK (`config.reference`) | relation chip         | none (`isEmpty` / `isNotEmpty`) |
+| `json`             | `jsonb`                          | long-text (read-only) | none                            |
 
 Plugin types are namespaced: `ai-enrich/ai` is an overlay attribute whose `config` carries the
 prompt, output type and grounding.
@@ -160,7 +160,7 @@ counts are `reltuples` estimates without a filter and capped (`10,000+`) with on
 ```
 packages/service/src/datasource/
   adapter.ts               DataSourceAdapter interface + ObjectBinding
-  secret-box.ts            AES-256-GCM envelopes (key: DATA_ENCRYPTION_KEY or HKDF(BETTER_AUTH_SECRET))
+  secret-box.ts            AES-256-GCM envelopes (key: DATA_ENCRYPTION_KEY, else HKDF(BETTER_AUTH_SECRET))
   pool-cache.ts            LRU of postgres.js pools keyed by dataSourceId:secretVersion
   postgres/connect.ts      host parsing, SSRF guard (private ranges blocked unless
                            DATA_SOURCE_ALLOW_PRIVATE_HOSTS), pinned IP + SNI, TLS modes
@@ -181,6 +181,10 @@ packages/service/src/datasource/
 - **Postgres** (`kind: postgres`): the user's database. Connect → test → introspect → pick tables
   → objects + attributes are created from the snapshot. Read-only by default. New attributes on
   these objects are overlay-only; DDL never runs against a customer database.
+- **Encryption key.** Passwords, plugin secrets and BYO model keys are AES-256-GCM envelopes with
+  the row identity as additional data. Set `DATA_ENCRYPTION_KEY` in production: without it the key
+  is derived from `BETTER_AUTH_SECRET`, so rotating the auth secret would make every stored secret
+  undecryptable (they'd have to be re-entered).
 
 ## Plugins
 
@@ -192,7 +196,7 @@ runtime install, no third-party code in-process (that comes later via MCP/webhoo
 export const manifest = definePluginManifest({
   id: "ai-enrich", name: "AI enrich", description, icon: "sparkles", category: "ai",
   defaultEnabled: true,
-  settings: { model: { type: "string", label: "Model override", optional: true } },
+  settings: { model: { type: "string", label: "Model override" } }, // unset = workspace model
   secrets: { },                                // { exaApiKey: { label, env: "EXA_API_KEY" } }
 });
 

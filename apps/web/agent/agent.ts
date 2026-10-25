@@ -19,5 +19,5 @@ export default defineAgent({
     maxInputTokensPerSession: 2_000_000,
     maxOutputTokensPerSession: 100_000,
   },
-  model: process.env.SEARCH_AGENT_MODEL ?? "anthropic/claude-sonnet-5",
+  model: process.env.AI_DEFAULT_MODEL ?? "anthropic/claude-sonnet-5",
 });

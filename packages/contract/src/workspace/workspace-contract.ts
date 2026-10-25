@@ -2,12 +2,15 @@ import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 
 import { protectedBase } from "../base";
+import type { RecordEventKind } from "../record/record-schema";
+
+export type WorkspaceRole = "owner" | "admin" | "member" | "api_key";
 
 export interface Workspace {
   id: string;
   name: string;
-  /** The caller's role in the workspace (`owner` | `admin` | `member`), or `api_key`. */
-  role: string;
+  /** The caller's role in the workspace, or `api_key` for API-key callers. */
+  role: WorkspaceRole;
   slug: string;
 }
 
@@ -16,7 +19,7 @@ export interface WorkspaceSummary {
   activity: {
     actorName: string;
     createdAt: string;
-    kind: string;
+    kind: RecordEventKind;
     objectId: string;
     objectLabel: string;
     recordId: string;

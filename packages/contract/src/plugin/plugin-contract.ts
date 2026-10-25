@@ -104,5 +104,5 @@ export const runContract = {
   list: protectedBase
     .meta(openapi({ summary: "List runs" }))
     .input(listRunsInput)
-    .output(type<{ runs: Run[] }>()),
+    .output(type<{ nextCursor: string | null; runs: Run[] }>()),
 };

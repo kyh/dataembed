@@ -69,16 +69,49 @@ export const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
   startsWith: "starts with",
 };
 
+const LIST_OPERATORS: ReadonlySet<FilterOperator> = new Set(["inArray", "notInArray"]);
+const VALUELESS_OPERATORS: ReadonlySet<FilterOperator> = new Set(["isEmpty", "isNotEmpty"]);
+
 /**
  * One condition. `value` is always text (dates `YYYY-MM-DD`, booleans `"true"`/`"false"`,
  * relative dates `"<n> days|weeks|months"` with a sign for the past, e.g. `"-7 days"`);
  * `isBetween` takes a two-element array, `inArray`/`notInArray` a list.
  */
-export const filterConditionSchema = z.object({
-  attributeId: z.uuid(),
-  operator: filterOperatorSchema,
-  value: z.union([z.string().max(1000), z.array(z.string().max(1000)).max(100)]).default(""),
-});
+export const filterConditionSchema = z
+  .object({
+    attributeId: z.uuid(),
+    operator: filterOperatorSchema,
+    value: z.union([z.string().max(1000), z.array(z.string().max(1000)).max(100)]).default(""),
+  })
+  .superRefine((condition, ctx) => {
+    const { operator, value } = condition;
+    if (VALUELESS_OPERATORS.has(operator)) {
+      return;
+    }
+    if (operator === "isBetween") {
+      if (!Array.isArray(value) || value.length !== 2) {
+        ctx.addIssue({ code: "custom", message: "isBetween takes [from, to]", path: ["value"] });
+      }
+      return;
+    }
+    if (LIST_OPERATORS.has(operator)) {
+      if (!Array.isArray(value) || value.length === 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${operator} takes a non-empty list`,
+          path: ["value"],
+        });
+      }
+      return;
+    }
+    if (Array.isArray(value)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${operator} takes a single value`,
+        path: ["value"],
+      });
+    }
+  });
 export type FilterCondition = z.infer<typeof filterConditionSchema>;
 
 export const filterJoinSchema = z.enum(["and", "or"]);

@@ -44,7 +44,11 @@ const slugSchema = z
   .regex(/^[a-z][a-z0-9_]*$/u, "Lowercase letters, digits and underscores, starting with a letter");
 
 /** Lucide icon name in kebab-case. */
-const iconSchema = z.string().trim().min(1).max(60);
+const iconSchema = z
+  .string()
+  .trim()
+  .max(60)
+  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u, "Icon names are kebab-case");
 
 export const objectRefInput = z.object({
   /** Object id or slug. */
@@ -76,7 +80,13 @@ export type UpdateObjectInput = z.infer<typeof updateObjectInput>;
 
 export const objectIdInput = z.object({ id: z.uuid() });
 
-export const reorderInput = z.object({ ids: z.array(z.uuid()).min(1).max(500) });
+export const reorderInput = z.object({
+  ids: z
+    .array(z.uuid())
+    .min(1)
+    .max(500)
+    .refine((ids) => new Set(ids).size === ids.length, "Each id can appear once"),
+});
 
 export const createAttributeInput = z.object({
   config: attributeConfigSchema.default({}),

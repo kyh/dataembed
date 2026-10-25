@@ -141,12 +141,25 @@ export interface ExternalConnection {
   username: string;
 }
 
+/** Column types managed objects can be given; the only types DDL ever interpolates. */
+export const MANAGED_DDL_TYPES = [
+  "text",
+  "numeric",
+  "boolean",
+  "date",
+  "timestamptz",
+  "smallint",
+  "jsonb",
+  "text[]",
+  "uuid",
+] as const;
+export type ManagedDdlType = (typeof MANAGED_DDL_TYPES)[number];
+
 /** DDL for the workspace's managed schema in our own database. */
 export interface ManagedSchemaManager {
   addColumn: (options: {
     column: string;
-    /** Allowlisted DDL type from the core field-type registry (`text`, `numeric`, `text[]`, …). */
-    ddlType: string;
+    ddlType: ManagedDdlType;
     references: { schema: string; table: string; column: string } | null;
     schema: string;
     table: string;

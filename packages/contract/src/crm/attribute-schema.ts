@@ -65,11 +65,16 @@ export const selectOptionSchema = z.object({
 export type SelectOption = z.infer<typeof selectOptionSchema>;
 
 /** A many-to-one link: this object's `columns` reference `targetObjectId`'s `targetColumns`. */
-export const referenceConfigSchema = z.object({
-  columns: z.array(z.string()).min(1).max(8),
-  targetColumns: z.array(z.string()).min(1).max(8),
-  targetObjectId: z.uuid(),
-});
+export const referenceConfigSchema = z
+  .object({
+    columns: z.array(z.string()).min(1).max(8),
+    targetColumns: z.array(z.string()).min(1).max(8),
+    targetObjectId: z.uuid(),
+  })
+  .refine(
+    (reference) => reference.columns.length === reference.targetColumns.length,
+    "Each column must map to one target column",
+  );
 export type ReferenceConfig = z.infer<typeof referenceConfigSchema>;
 
 /**
@@ -78,7 +83,12 @@ export type ReferenceConfig = z.infer<typeof referenceConfigSchema>;
  */
 export const attributeConfigSchema = z.object({
   /** ISO 4217 code for `currency`. */
-  currency: z.string().length(3).toUpperCase().optional(),
+  currency: z
+    .string()
+    .length(3)
+    .toUpperCase()
+    .regex(/^[A-Z]{3}$/u, "Use an ISO 4217 code like USD")
+    .optional(),
   /** Upper bound for `rating` (default 5). */
   max: z.number().int().min(1).max(10).optional(),
   options: z.array(selectOptionSchema).max(200).optional(),

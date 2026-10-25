@@ -49,6 +49,26 @@ export interface PluginManifest {
   settings: Record<string, SettingDescriptor>;
 }
 
+const PLUGIN_ID_PATTERN = /^[a-z][a-z0-9-]*$/u;
+
+/**
+ * Declares a manifest. Validates at module load what the type can't express: the id format
+ * (shared with the contract's `pluginIdSchema`) and that select defaults name a real option.
+ */
 export const definePluginManifest = <const TManifest extends PluginManifest>(
   manifest: TManifest,
-): TManifest => manifest;
+): TManifest => {
+  if (!PLUGIN_ID_PATTERN.test(manifest.id) || manifest.id.length > 60) {
+    throw new Error(`Plugin id "${manifest.id}" must be kebab-case, at most 60 characters`);
+  }
+  for (const [key, setting] of Object.entries(manifest.settings)) {
+    if (
+      setting.type === "select" &&
+      setting.default !== undefined &&
+      !setting.options.some((option) => option.value === setting.default)
+    ) {
+      throw new Error(`Plugin "${manifest.id}" setting "${key}" defaults to a missing option`);
+    }
+  }
+  return manifest;
+};

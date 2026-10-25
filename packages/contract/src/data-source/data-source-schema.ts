@@ -24,7 +24,9 @@ const hostSchema = z
   .trim()
   .min(1, "Host is required")
   .max(253)
-  .refine((host) => !/[/,@?#\s]/u.test(host), "Host must be a bare host name or IP address");
+  .refine((host) => !/[/,@?#\s]/u.test(host), "Host must be a bare host name or IP address")
+  // One colon means `host:port`; IPv6 literals have at least two.
+  .refine((host) => host.split(":").length !== 2, "Put the port in the port field, not the host");
 
 const identifierSchema = z.string().trim().min(1).max(63);
 
@@ -62,8 +64,11 @@ export type UpdateDataSourceInput = z.infer<typeof updateDataSourceInput>;
 
 export const dataSourceIdInput = z.object({ id: z.uuid() });
 
-/** Test either a stored source (`id`) or unsaved connection details. */
-export const testDataSourceInput = z.union([dataSourceIdInput, connectionInput]);
+/**
+ * Test either a stored source (`{ id }` exactly) or unsaved connection details. The id branch is
+ * strict so an id sent alongside edited connection fields can't silently test the stored config.
+ */
+export const testDataSourceInput = z.union([z.strictObject({ id: z.uuid() }), connectionInput]);
 export type TestDataSourceInput = z.infer<typeof testDataSourceInput>;
 
 export const importTablesInput = z.object({

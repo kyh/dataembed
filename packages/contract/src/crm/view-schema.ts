@@ -18,7 +18,14 @@ export type RowHeight = z.infer<typeof rowHeightSchema>;
  * listed render after the listed ones, visible. Unknown attribute ids are dropped on read.
  */
 export const viewConfigSchema = z.object({
-  columns: z.array(viewColumnSchema).max(500).default([]),
+  columns: z
+    .array(viewColumnSchema)
+    .max(500)
+    .default([])
+    .refine(
+      (columns) => new Set(columns.map((column) => column.attributeId)).size === columns.length,
+      "Each attribute can appear in a view once",
+    ),
   filter: filterGroupSchema.default({ conditions: [], join: "and" }),
   rowHeight: rowHeightSchema.default("short"),
   search: z.string().max(200).default(""),

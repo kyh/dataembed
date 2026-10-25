@@ -54,7 +54,8 @@ export const callPluginInput = z.object({
 });
 export type CallPluginInput = z.infer<typeof callPluginInput>;
 
-export const pluginStatusSchema = z.enum(["ready", "needs_configuration", "disabled"]);
+/** Readiness, independent of `enabled`: a disabled plugin can still report what it needs. */
+export const pluginStatusSchema = z.enum(["ready", "needs_configuration"]);
 export type PluginStatus = z.infer<typeof pluginStatusSchema>;
 
 export type PluginSettingType = "string" | "text" | "number" | "boolean" | "select";
@@ -157,6 +158,8 @@ export type ActionResult =
   | { kind: "run"; run: Run };
 
 export const listRunsInput = z.object({
+  /** Opaque cursor from a previous page's `nextCursor` (newest first). */
+  cursor: z.string().max(500).optional(),
   limit: z.number().int().min(1).max(100).default(20),
   object: z.string().min(1).max(100).optional(),
   status: runStatusSchema.optional(),
