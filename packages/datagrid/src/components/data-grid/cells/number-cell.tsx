@@ -84,15 +84,16 @@ export const NumberCell = <TData extends RowData>(props: DataGridCellProps<TData
   return (
     <DataGridCellWrapper<TData> {...props} onKeyDown={onWrapperKeyDown}>
       {isEditing ? (
+        // A text input, not type="number": browsers sanitize an invalid number input to "", which
+        // would read as "cleared" on commit. parseNumber rejects junk and keeps the old value.
         <input
           aria-label={getColumnLabel(cell.column)}
-          type="number"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
           ref={inputRef}
           defaultValue={value ?? ""}
-          min={numberOpts?.min}
-          max={numberOpts?.max}
-          step={numberOpts?.step}
-          className="w-full [appearance:textfield] border-none bg-transparent p-0 outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="w-full border-none bg-transparent p-0 tabular-nums outline-none"
           onBlur={onBlur}
         />
       ) : (

@@ -49,15 +49,20 @@ export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TDa
     [checked, isFocused, onCheckedChange, readOnly],
   );
 
+  // No preventDefault here: cancelling mousedown on a button can swallow the click (Firefox),
+  // and the click is what toggles. Focus returns to the cell once the click lands.
   const onCheckboxMouseDown = React.useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
       event.stopPropagation();
-      event.preventDefault();
       cell.table.setFocusedCell(cell.row.id, cell.column.id);
-      wrapperRef.current?.focus();
     },
     [cell],
   );
+
+  const onCheckboxClick = React.useCallback((event: React.MouseEvent<HTMLElement>) => {
+    event.stopPropagation();
+    wrapperRef.current?.focus();
+  }, []);
 
   return (
     <DataGridCellWrapper<TData>
@@ -75,7 +80,7 @@ export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TDa
         onCheckedChange={onCheckedChange}
         disabled={readOnly}
         className="border-primary"
-        onClick={stopPropagation}
+        onClick={onCheckboxClick}
         onDoubleClick={stopPropagation}
         onMouseDown={onCheckboxMouseDown}
       />
