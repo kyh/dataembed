@@ -1,0 +1,344 @@
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
+import { after, before, describe, test } from "node:test";
+
+import { db } from "@repo/db/drizzle-client";
+import { run } from "@repo/db/drizzle-schema";
+import { eq } from "@repo/db";
+import { definePluginManifest } from "@repo/plugin-sdk/manifest";
+import type { JobStepResult } from "@repo/plugin-sdk/server";
+import { definePluginServer } from "@repo/plugin-sdk/server";
+import { ORPCError } from "@orpc/server";
+import { z } from "zod";
+
+import { ensureWorkspace } from "../crm/bootstrap";
+import { createPluginRegistry } from "../plugins/registry";
+import { apiKeyWorkspace, hasCode, waitFor, waitForSettledRun } from "../plugins/testing";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { continueRunHandler } from "./continue-handler";
+import { continuationToken } from "./continuation";
+import type { EngineOptions } from "./engine";
+import { driveRun, startRun } from "./engine";
+import { cancelRun, getRun, listRuns } from "./runs";
+
+/**
+ * The run engine on a real database with test-only jobs: multi-step progress, lease exclusivity,
+ * retries and failure, cancellation (running and queued), stale-lease recovery, hand-off between
+ * invocations, persisted scopes and the continuation route's authorization.
+ */
+const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
+
+const countInput = z.object({ delayMs: z.number().int().default(0), to: z.number().int().min(1) });
+const countState = z.object({ n: z.number().int() });
+/** Steps each run took, to prove no step ran twice. */
+const stepsTaken = new Map<string, number>();
+/** Cancellation each clean-up step saw. */
+const cleanups: string[] = [];
+
+const manifest = definePluginManifest({
+  category: "productivity",
+  defaultEnabled: true,
+  description: "Jobs for engine tests.",
+  icon: "timer",
+  id: "jobs-kit",
+  name: "Jobs kit",
+  secrets: {},
+  settings: {},
+});
+
+const jobsKit = definePluginServer(manifest, (api) => {
+  api.jobs.register({
+    id: "count",
+    input: countInput,
+    state: countState,
+    step: async ({ input, run: handle, state }): Promise<JobStepResult<{ n: number }>> => {
+      stepsTaken.set(handle.id, (stepsTaken.get(handle.id) ?? 0) + 1);
+      if (await handle.isCancelled()) {
+        cleanups.push(handle.id);
+        return { done: true, result: { cancelled: true }, state: state ?? { n: 0 } };
+      }
+      await sleep(input.delayMs);
+      const n = (state?.n ?? 0) + 1;
+      await handle.log("info", `step ${n}`);
+      const done = n >= input.to;
+      return {
+        done,
+        progress: { done: n, label: `${n} of ${input.to}`, total: input.to },
+        result: done ? { counted: n } : undefined,
+        state: { n },
+      };
+    },
+  });
+  api.jobs.register({
+    id: "flaky",
+    input: z.object({ permanent: z.boolean() }),
+    state: z.null(),
+    step: ({ input }) =>
+      Promise.reject(
+        input.permanent
+          ? new ORPCError("BAD_REQUEST", { message: "The input can never work." })
+          : new Error("The provider is down\n  at internal.ts:1"),
+      ),
+  });
+  api.jobs.register({
+    id: "write-cells",
+    input: z.object({ attributeId: z.string(), object: z.string(), recordId: z.string() }),
+    state: z.null(),
+    step: async ({ ctx, input }) => {
+      await ctx.records.setCells({
+        cells: [{ attributeId: input.attributeId, recordId: input.recordId, status: "queued" }],
+        object: input.object,
+      });
+      return { done: true, state: null };
+    },
+  });
+});
+
+const registry = createPluginRegistry([jobsKit]);
+
+/** POSTs to the continue route handler, optionally with a bearer. */
+const postContinue = (runId: string, token?: string) =>
+  continueRunHandler(
+    new Request(`http://localhost/api/runs/${runId}/continue`, {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      method: "POST",
+    }),
+    runId,
+  );
+
+describe("run engine", { skip }, () => {
+  let fixture: TestWorkspace;
+  const options: EngineOptions = { registry };
+
+  const start = (input: Record<string, number | boolean | string>, jobId = "count") =>
+    startRun(
+      { input, jobId, pluginId: "jobs-kit", title: `Job ${jobId}`, workspace: fixture.workspace },
+      options,
+    );
+
+  /** A queued run nobody is driving (inserted directly, so no background kick). */
+  const insertQueued = async (
+    input: Record<string, number>,
+    values: Partial<typeof run.$inferInsert> = {},
+  ) => {
+    const [row] = await db
+      .insert(run)
+      .values({
+        actionId: "count",
+        input,
+        jobId: "count",
+        organizationId: fixture.organizationId,
+        pluginId: "jobs-kit",
+        startedBy: fixture.workspace.actor,
+        title: "Inserted",
+        ...values,
+      })
+      .returning();
+    assert.ok(row);
+    return row;
+  };
+
+  before(async () => {
+    fixture = await createTestWorkspace();
+    await ensureWorkspace(fixture.organizationId);
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await closeTestPools();
+  });
+
+  test("drives a multi-step job to completion, persisting progress and its log", async () => {
+    const started = await start({ to: 3 });
+    assert.equal(started.status, "queued");
+    assert.equal(started.title, "Job count");
+    const settled = await waitForSettledRun(started.id);
+    assert.equal(settled.status, "completed");
+    assert.deepEqual(settled.result, { counted: 3 });
+    assert.deepEqual(settled.progress, { done: 3, label: "3 of 3", total: 3 });
+    assert.deepEqual(settled.state, { n: 3 });
+    assert.equal(settled.leaseToken, null);
+    assert.ok(settled.startedAt && settled.finishedAt);
+    assert.equal(stepsTaken.get(started.id), 3);
+    const { events, run: dto } = await getRun(fixture.workspace, started.id, options);
+    assert.equal(dto.status, "completed");
+    assert.deepEqual(
+      events.map((event) => event.message),
+      ["step 1", "step 2", "step 3"],
+    );
+    const rows = await db.query.runEvent.findMany({ where: { runId: started.id } });
+    assert.ok(rows.every((row) => row.organizationId === fixture.organizationId));
+  });
+
+  test("refuses unknown jobs and invalid input before queueing", async () => {
+    await assert.rejects(start({ to: 1 }, "nope"), hasCode("NOT_FOUND"));
+    await assert.rejects(start({ to: 0 }), hasCode("BAD_REQUEST"));
+  });
+
+  test("only one invocation holds a run's lease", async () => {
+    const row = await insertQueued({ delayMs: 50, to: 4 });
+    await Promise.all([
+      driveRun(row.id, options),
+      driveRun(row.id, options),
+      driveRun(row.id, options),
+    ]);
+    const settled = await waitForSettledRun(row.id);
+    assert.equal(settled.status, "completed");
+    assert.equal(stepsTaken.get(row.id), 4, "each step ran exactly once");
+  });
+
+  test("retries a failing step, then fails the run with its message", async () => {
+    const started = await start({ permanent: false }, "flaky");
+    const settled = await waitForSettledRun(started.id);
+    assert.equal(settled.status, "failed");
+    assert.equal(settled.error, "The provider is down");
+    assert.equal(settled.consecutiveFailures, 3);
+    const { events } = await getRun(fixture.workspace, started.id, options);
+    assert.equal(events.filter((event) => event.level === "error").length, 3);
+  });
+
+  test("fails at once on a permanent error", async () => {
+    const started = await start({ permanent: true }, "flaky");
+    const settled = await waitForSettledRun(started.id);
+    assert.equal(settled.status, "failed");
+    assert.equal(settled.error, "The input can never work.");
+    assert.equal(settled.consecutiveFailures, 1);
+  });
+
+  test("cancels a running run at the next step, letting the job clean up", async () => {
+    const started = await start({ delayMs: 150, to: 50 });
+    await waitFor(async () => {
+      const row = await db.query.run.findFirst({ where: { id: started.id } });
+      return row && row.progress.done >= 1 ? row : null;
+    });
+    const { run: requested } = await cancelRun(fixture.workspace, started.id, options);
+    assert.equal(requested.status, "running");
+    const settled = await waitForSettledRun(started.id);
+    assert.equal(settled.status, "cancelled");
+    assert.deepEqual(settled.result, { cancelled: true });
+    assert.ok(cleanups.includes(started.id));
+    assert.ok((settled.progress.done ?? 0) < 50);
+  });
+
+  test("cancels a queued run at once and still gives its job a clean-up step", async () => {
+    const row = await insertQueued({ to: 2 });
+    const { run: cancelled } = await cancelRun(fixture.workspace, row.id, options);
+    assert.equal(cancelled.status, "cancelled");
+    assert.ok(cancelled.finishedAt);
+    await waitFor(() => Promise.resolve(cleanups.includes(row.id) ? true : null));
+    await driveRun(row.id, options);
+    const after_ = await db.query.run.findFirst({ where: { id: row.id } });
+    assert.equal(after_?.status, "cancelled", "a cancelled run is never claimed again");
+    const again = await cancelRun(fixture.workspace, row.id, options);
+    assert.equal(again.run.status, "cancelled");
+  });
+
+  test("resumes a run whose lease expired when someone reads it", async () => {
+    const row = await insertQueued(
+      { to: 3 },
+      {
+        heartbeatAt: new Date(Date.now() - 120_000),
+        leaseToken: crypto.randomUUID(),
+        leaseUntil: new Date(Date.now() - 60_000),
+        progress: { done: 1, label: null, total: 3 },
+        startedAt: new Date(Date.now() - 180_000),
+        state: { n: 1 },
+        status: "running",
+      },
+    );
+    const { run: read } = await getRun(fixture.workspace, row.id, options);
+    assert.equal(read.status, "running");
+    const settled = await waitForSettledRun(row.id);
+    assert.equal(settled.status, "completed");
+    assert.deepEqual(settled.result, { counted: 3 });
+    assert.equal(stepsTaken.get(row.id), 2, "it continued from the stored state");
+  });
+
+  test("hands a run to a new invocation when the budget is spent", async () => {
+    const handedOff: string[] = [];
+    const budget: EngineOptions = {
+      ...options,
+      budgetMs: 300,
+      handOff: (runId) => {
+        handedOff.push(runId);
+        return Promise.resolve();
+      },
+      stepTimeoutMs: 200,
+    };
+    const row = await insertQueued({ delayMs: 120, to: 5 });
+    await driveRun(row.id, budget);
+    assert.deepEqual(handedOff, [row.id]);
+    const released = await db.query.run.findFirst({ where: { id: row.id } });
+    assert.equal(released?.status, "running");
+    assert.equal(released?.leaseUntil, null);
+    assert.ok((released?.progress.done ?? 0) >= 1 && (released?.progress.done ?? 0) < 5);
+    while (handedOff.length > 0) {
+      handedOff.pop();
+      await driveRun(row.id, budget);
+    }
+    const settled = await waitForSettledRun(row.id);
+    assert.equal(settled.status, "completed");
+    assert.equal(stepsTaken.get(row.id), 5);
+  });
+
+  test("acts with the starter's scopes: a key without records:write can't write via a run", async () => {
+    const key = apiKeyWorkspace(fixture.organizationId, ["plugins:run", "records:read"]);
+    const started = await startRun(
+      {
+        input: { attributeId: crypto.randomUUID(), object: "companies", recordId: "1" },
+        jobId: "write-cells",
+        pluginId: "jobs-kit",
+        title: "Write",
+        workspace: key,
+      },
+      options,
+    );
+    const stored = await db.query.run.findFirst({ where: { id: started.id } });
+    assert.deepEqual(stored?.scopes, ["plugins:run", "records:read"]);
+    assert.deepEqual(stored?.startedBy, key.actor);
+    const settled = await waitForSettledRun(started.id);
+    assert.equal(settled.status, "failed");
+    assert.equal(settled.error, 'This API key is missing the "records:write" scope.');
+  });
+
+  test("lists runs newest first with a cursor, filtered by status", async () => {
+    const first = await listRuns(fixture.workspace, { limit: 2 }, options);
+    assert.equal(first.runs.length, 2);
+    assert.ok(first.nextCursor);
+    const second = await listRuns(
+      fixture.workspace,
+      { cursor: first.nextCursor ?? undefined, limit: 100 },
+      options,
+    );
+    const all = [...first.runs, ...second.runs];
+    assert.equal(new Set(all.map((entry) => entry.id)).size, all.length, "no duplicates");
+    const created = all.map((entry) => entry.createdAt);
+    assert.deepEqual(created, created.toSorted().toReversed());
+    const failed = await listRuns(fixture.workspace, { limit: 100, status: "failed" }, options);
+    assert.ok(failed.runs.length >= 2);
+    assert.ok(failed.runs.every((entry) => entry.status === "failed"));
+    await assert.rejects(
+      listRuns(fixture.workspace, { cursor: "garbage", limit: 5 }, options),
+      hasCode("BAD_REQUEST"),
+    );
+    await assert.rejects(
+      listRuns(apiKeyWorkspace(fixture.organizationId, ["records:read"]), { limit: 5 }, options),
+      hasCode("FORBIDDEN"),
+    );
+  });
+
+  test("the continue route needs the run's own bearer", async () => {
+    const row = await insertQueued({ to: 1 });
+    assert.equal(postContinue("not-a-uuid").status, 404);
+    assert.equal(postContinue(row.id).status, 401);
+    assert.equal(postContinue(row.id, continuationToken(crypto.randomUUID())).status, 401);
+    assert.equal(postContinue(row.id, continuationToken(row.id)).status, 202);
+    // The route drives the run with the app's registry, which doesn't have this test job.
+    const settled = await waitForSettledRun(row.id);
+    assert.equal(settled.error, "This run's plugin or job no longer exists.");
+    await db.delete(run).where(eq(run.id, row.id));
+  });
+});

@@ -13,8 +13,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^4.0.87",
-    "@ai-sdk/openai": "^4.0.101",
+    "@ai-sdk/anthropic": "4.0.82",
+    "@ai-sdk/openai": "4.0.96",
     "@better-auth/drizzle-adapter": "catalog:",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@orpc/server": "catalog:",

@@ -729,6 +729,21 @@ export const deleteRecords = async (
  * not existence (writers got them from the source a moment ago); no `record.updated` is announced,
  * so enrichment can't trigger itself.
  */
+/**
+ * The provenance a cell write stores: as given (attributed to the writer when it names no actor),
+ * cleared by `null`, and — when omitted — kept for status-only writes but reset to the writer for
+ * a new value, since the old evidence described the old value.
+ */
+const cellProvenance = (cell: CellWrite, workspace: WorkspaceContext) => {
+  if (cell.provenance === null) {
+    return null;
+  }
+  if (cell.provenance === undefined) {
+    return cell.value === undefined ? undefined : { actor: workspace.actor };
+  }
+  return { ...cell.provenance, actor: cell.provenance.actor ?? workspace.actor };
+};
+
 export const setRecordCells = async (
   workspace: WorkspaceContext,
   input: { cells: readonly CellWrite[]; object: string },
@@ -752,7 +767,7 @@ export const setRecordCells = async (
     return {
       attributeId: target.id,
       error: cell.error ?? null,
-      provenance: { ...cell.provenance, actor: cell.provenance?.actor ?? workspace.actor },
+      provenance: cellProvenance(cell, workspace),
       recordId: cell.recordId,
       status: cell.status,
       value,

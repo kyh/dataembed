@@ -1,0 +1,199 @@
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import type { Server } from "node:http";
+import { createServer } from "node:http";
+import { after, before, describe, test } from "node:test";
+
+import { db } from "@repo/db/drizzle-client";
+import { z } from "zod";
+
+import { updateAiSettings } from "../ai/ai-settings";
+import { apiKeyWorkspace, hasCode, waitFor } from "../plugins/testing";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { verifyAgentToken } from "./agent-token";
+import {
+  deleteThread,
+  listThreads,
+  renameThread,
+  startThread,
+  threadToken,
+  titleFromMessage,
+} from "./threads";
+
+/**
+ * Copilot threads against a stand-in for eve's HTTP channel: the server creates the eve session
+ * with a creation token (no session yet) and create-once semantics, binds it to the thread and
+ * hands the browser a token pinned to it. Failures leave no thread behind.
+ */
+const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
+
+const createBody = z.object({
+  clientContext: z.record(z.string(), z.string()).optional(),
+  message: z.string(),
+  operationId: z.string(),
+});
+
+interface EveCall {
+  authorization: string;
+  body: string;
+  path: string;
+}
+
+describe("copilot threads", { skip }, () => {
+  let fixture: TestWorkspace;
+  let server: Server;
+  let origin = "";
+  let failCreates = false;
+  const calls: EveCall[] = [];
+
+  before(async () => {
+    fixture = await createTestWorkspace("Thread Owner");
+    server = createServer(async (request, response) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) {
+        chunks.push(Buffer.from(chunk));
+      }
+      const body = Buffer.concat(chunks).toString("utf-8");
+      calls.push({
+        authorization: request.headers.authorization ?? "",
+        body,
+        path: request.url ?? "",
+      });
+      if (request.url === "/eve/v1/session" && !failCreates) {
+        response.writeHead(202, { "content-type": "application/json" });
+        response.end(
+          JSON.stringify({ ok: true, sessionId: `wrun_${calls.length}`, status: "accepted" }),
+        );
+        return;
+      }
+      response.writeHead(request.url?.endsWith("/reset") ? 200 : 503);
+      response.end("{}");
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    origin = `http://127.0.0.1:${z.object({ port: z.number() }).parse(server.address()).port}`;
+  });
+
+  after(async () => {
+    server.closeAllConnections();
+    server.close();
+    await fixture.remove();
+    await closeTestPools();
+  });
+
+  test("refuses to start while AI isn't configured, leaving nothing behind", async () => {
+    await assert.rejects(
+      startThread(fixture.workspace, { message: "Hello" }, { origin }),
+      (error: Error) =>
+        hasCode("PRECONDITION_FAILED")(error) && /AI is not configured/u.test(error.message),
+    );
+    assert.equal(calls.length, 0);
+    assert.deepEqual(await listThreads(fixture.workspace), []);
+  });
+
+  test("starts a thread: creates the eve session server-side and returns a pinned token", async () => {
+    await updateAiSettings(fixture.workspace, {
+      apiKey: "sk-ant-test",
+      model: "claude-sonnet-5",
+      provider: "anthropic",
+    });
+    const message = `  Which   deals\nclose this quarter? ${"x".repeat(100)}`;
+    const started = await startThread(
+      fixture.workspace,
+      { clientContext: { object: "deals" }, message },
+      { origin },
+    );
+    const [call] = calls;
+    assert.equal(call?.path, "/eve/v1/session");
+    const body = createBody.parse(JSON.parse(call?.body ?? "{}"));
+    assert.deepEqual(body, {
+      clientContext: { object: "deals" },
+      message,
+      operationId: started.thread.id,
+    });
+    const creation = verifyAgentToken(call?.authorization.replace("Bearer ", "") ?? "");
+    assert.equal(creation?.sid, null);
+    assert.equal(creation?.thread, started.thread.id);
+    assert.equal(creation?.sub, fixture.userId);
+    assert.equal(creation?.org, fixture.organizationId);
+
+    assert.equal(started.thread.eveSessionId, "wrun_1");
+    assert.equal(started.thread.title, titleFromMessage(message));
+    assert.equal(started.thread.title.length, 80);
+    assert.ok(started.thread.title.startsWith("Which deals close this quarter?"));
+    const browser = verifyAgentToken(started.token);
+    assert.equal(browser?.sid, "wrun_1");
+    assert.equal(browser?.thread, started.thread.id);
+    assert.equal(new Date(started.expiresAt).getTime(), (browser?.exp ?? 0) * 1000);
+  });
+
+  test("mints fresh tokens, renames and lists only your own threads", async () => {
+    const [thread] = await listThreads(fixture.workspace);
+    assert.ok(thread);
+    const minted = await threadToken(fixture.workspace, thread.id);
+    assert.equal(verifyAgentToken(minted.token)?.sid, thread.eveSessionId);
+    const renamed = await renameThread(fixture.workspace, {
+      threadId: thread.id,
+      title: "Q3 deals",
+    });
+    assert.equal(renamed.title, "Q3 deals");
+
+    const stranger = await createTestWorkspace("Stranger");
+    try {
+      const sameOrg = { ...stranger.workspace, organizationId: fixture.organizationId };
+      assert.deepEqual(await listThreads(sameOrg), []);
+      await assert.rejects(threadToken(sameOrg, thread.id), hasCode("NOT_FOUND"));
+      await assert.rejects(
+        renameThread(sameOrg, { threadId: thread.id, title: "Mine now" }),
+        hasCode("NOT_FOUND"),
+      );
+      assert.equal(await deleteThread(sameOrg, thread.id, { origin }), false);
+    } finally {
+      await stranger.remove();
+    }
+    await assert.rejects(
+      listThreads(apiKeyWorkspace(fixture.organizationId, ["records:read"])),
+      hasCode("FORBIDDEN"),
+    );
+  });
+
+  test("fails cleanly when eve can't start the session", async () => {
+    failCreates = true;
+    const before_ = await listThreads(fixture.workspace);
+    await assert.rejects(
+      startThread(fixture.workspace, { message: "Hello again" }, { origin }),
+      hasCode("BAD_GATEWAY"),
+    );
+    await assert.rejects(
+      startThread(
+        fixture.workspace,
+        { message: "Anyone there?" },
+        { origin: "http://127.0.0.1:9" },
+      ),
+      hasCode("BAD_GATEWAY"),
+    );
+    const afterFailures = await listThreads(fixture.workspace);
+    assert.equal(afterFailures.length, before_.length);
+    failCreates = false;
+  });
+
+  test("deletes a thread and retires its eve session", async () => {
+    const [thread] = await listThreads(fixture.workspace);
+    assert.ok(thread);
+    assert.equal(await deleteThread(fixture.workspace, thread.id, { origin }), true);
+    const reset = await waitFor(() =>
+      Promise.resolve(
+        calls.find((call) => call.path === `/eve/v1/session/${thread.eveSessionId}/reset`),
+      ),
+    );
+    assert.equal(
+      verifyAgentToken(reset.authorization.replace("Bearer ", ""))?.sid,
+      thread.eveSessionId,
+    );
+    assert.equal(await db.query.agentThread.findFirst({ where: { id: thread.id } }), undefined);
+    assert.equal(await deleteThread(fixture.workspace, thread.id, { origin }), false);
+  });
+});

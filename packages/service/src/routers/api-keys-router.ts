@@ -1,14 +1,15 @@
-/**
- * STUB — the API-key service replaces these handlers (token minting and hashing already live in
- * `api-keys/api-key-auth.ts`: `generateApiKey`). Managing keys: people only.
- */
+/** Workspace API keys for external agents and scripts. Managing keys: people only. */
+import { createApiKey, listApiKeys, revokeApiKey } from "../api-keys/api-keys";
 import { os, requireWorkspace } from "../orpc";
-import { notImplemented } from "./not-implemented";
 
 const person = os.apiKeys.use(requireWorkspace("session"));
 
 export const apiKeysRouter = {
-  create: person.create.handler(notImplemented),
-  list: person.list.handler(notImplemented),
-  revoke: person.revoke.handler(notImplemented),
+  create: person.create.handler(({ context, input }) => createApiKey(context.workspace, input)),
+  list: person.list.handler(async ({ context }) => ({
+    apiKeys: await listApiKeys(context.workspace),
+  })),
+  revoke: person.revoke.handler(async ({ context, input }) => ({
+    apiKey: await revokeApiKey(context.workspace, input.id),
+  })),
 };

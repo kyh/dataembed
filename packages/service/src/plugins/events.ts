@@ -41,10 +41,28 @@ const deliver = async (listener: WorkspaceEventListener, event: WorkspaceEvent) 
   }
 };
 
+let runtimeListener: Promise<void> | null = null;
+
+/**
+ * Subscribes the plugin runtime's dispatch (`event-dispatch.ts`). Loaded lazily on the first
+ * event: the services emit here and can't import the runtime (it builds on them), yet every
+ * entry point that writes — the API, MCP, the copilot's tools — must reach plugins.
+ */
+const startRuntimeListener = async () => {
+  try {
+    const { startPluginEventDispatch } = await import("./event-dispatch");
+    startPluginEventDispatch();
+  } catch (error) {
+    console.error("[plugins] couldn't start the plugin event dispatch", error);
+  }
+};
+
 /**
  * Announces an event to every listener. The returned promise settles when all listeners have
  * (it never rejects); writers fire and forget it with `void`.
  */
 export const emitWorkspaceEvent = async (event: WorkspaceEvent) => {
+  runtimeListener ??= startRuntimeListener();
+  await runtimeListener;
   await Promise.all([...listeners].map((listener) => deliver(listener, event)));
 };

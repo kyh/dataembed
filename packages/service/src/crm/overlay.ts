@@ -16,6 +16,7 @@ import type { CellMeta, JsonValue, Provenance } from "@repo/contract/crm/value-s
 import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordValue } from "@repo/db/drizzle-schema";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import type { AdapterCondition, ColumnBinding, ColumnKind } from "../datasource/adapter";
@@ -225,50 +226,55 @@ export const toCellMeta = (row: RecordValueRow): CellMeta => ({
 export interface OverlayWrite {
   attributeId: string;
   error: string | null;
-  provenance: Provenance | null;
+  /** Undefined keeps the stored provenance (e.g. marking a cell `running` or `failed`). */
+  provenance: Provenance | null | undefined;
   recordId: string;
   status: RecordValueRow["status"];
   /** Undefined keeps the stored value (e.g. marking a cell `running`). */
   value: JsonValue | undefined;
 }
 
-/** Upserts overlay cells for one object. */
+/** Upserts overlay cells for one object. Undefined `value`/`provenance` keep what is stored. */
 export const writeOverlayRows = async (
   executor: DbExecutor,
   organizationId: string,
   objectId: string,
   writes: readonly OverlayWrite[],
 ) => {
-  const withValue = writes.filter((write) => write.value !== undefined);
-  const statusOnly = writes.filter((write) => write.value === undefined);
   const row = (write: OverlayWrite) => ({
     attributeId: write.attributeId,
     error: write.error,
     objectId,
     organizationId,
-    provenance: write.provenance,
+    provenance: write.provenance ?? null,
     recordId: write.recordId,
     status: write.status,
     value: write.value ?? null,
   });
-  const shared = {
-    error: sql`excluded.error`,
-    provenance: sql`excluded.provenance`,
-    status: sql`excluded.status`,
-    updatedAt: sql`now()`,
-  };
   const target = [recordValue.attributeId, recordValue.recordId];
-  if (withValue.length > 0) {
-    await executor
-      .insert(recordValue)
-      .values(withValue.map(row))
-      .onConflictDoUpdate({ set: { ...shared, value: sql`excluded.value` }, target });
+  // One upsert per combination of kept fields: the conflict update can only name columns.
+  const groups = new Map<string, OverlayWrite[]>();
+  for (const write of writes) {
+    const key = `${write.value === undefined}:${write.provenance === undefined}`;
+    groups.set(key, [...(groups.get(key) ?? []), write]);
   }
-  if (statusOnly.length > 0) {
-    await executor
-      .insert(recordValue)
-      .values(statusOnly.map(row))
-      .onConflictDoUpdate({ set: shared, target });
+  for (const group of groups.values()) {
+    const [first] = group;
+    if (!first) {
+      continue;
+    }
+    const set: PgUpdateSetSource<typeof recordValue> = {
+      error: sql`excluded.error`,
+      status: sql`excluded.status`,
+      updatedAt: sql`now()`,
+    };
+    if (first.provenance !== undefined) {
+      set.provenance = sql`excluded.provenance`;
+    }
+    if (first.value !== undefined) {
+      set.value = sql`excluded.value`;
+    }
+    await executor.insert(recordValue).values(group.map(row)).onConflictDoUpdate({ set, target });
   }
 };
 

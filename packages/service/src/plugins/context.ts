@@ -1,0 +1,161 @@
+/**
+ * The `PluginContext` every plugin entry point receives (action `execute`, job `step`, event
+ * handlers, methods, status checks, instructions), built per call and scoped to one workspace.
+ *
+ * - Writes act as the plugin (`actor: { type: "plugin" }`) with the scopes of whoever started
+ *   the work, so an API key without `records:write` can't write through a plugin either.
+ * - `settings` are the manifest defaults merged with the workspace's values; `secrets.get`
+ *   decrypts the workspace's value, else reads the manifest's env fallback.
+ * - `records` / `objects` are the record and metadata services, the same code path as the API.
+ * - `ai`, `web`, `kv`, `runs` and `log` reach the model factory, the guarded page fetch, plugin
+ *   storage, the run engine and the run log (or the console outside a run).
+ */
+import type { Run } from "@repo/contract/plugin/plugin-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { db } from "@repo/db/drizzle-client";
+import type { PluginContext } from "@repo/plugin-sdk/server";
+
+import type { WorkspaceModel } from "../ai/model";
+import { getWorkspaceModel } from "../ai/model";
+import { createObjectsApi, createRecordsApi } from "../crm/plugin-apis";
+import { fetchPage } from "../web/fetch-page";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import { createWorkspaceContext } from "../workspace/workspace-context";
+import { loadInstallation } from "./installation-store";
+import { createPluginKv } from "./plugin-kv";
+import { openPluginSecrets, resolvePluginSecret } from "./plugin-secrets";
+import { effectiveSettings } from "./plugin-settings";
+import type { LoadedPlugin } from "./registry";
+
+export type RunLogLevel = "info" | "warn" | "error";
+
+/** What `ctx.runs.start` asks of the run engine. */
+export interface StartJobRequest {
+  /** What started the run (an action id, `event:record.created`, …), shown on the run. */
+  actionId: string;
+  input: JsonObject;
+  jobId: string;
+  objectId: string | null;
+  pluginId: string;
+  title: string;
+  /** The initiator: its actor becomes `startedBy` and its scopes the run's. */
+  workspace: WorkspaceContext;
+}
+
+export type StartJob = (request: StartJobRequest) => Promise<Run>;
+
+export interface PluginContextOptions {
+  /** Who started the work: the workspace, the scopes the plugin acts with, the run's starter. */
+  initiator: WorkspaceContext;
+  /** What started it, recorded on runs it starts (an action id, `event:record.created`, …). */
+  origin: string;
+  plugin: LoadedPlugin;
+  /** The run being stepped; `ctx.log` writes to its log. Null outside the run engine. */
+  run: { id: string; log: (level: RunLogLevel, message: string) => Promise<void> } | null;
+  /** The step's or request's time budget. */
+  signal: AbortSignal;
+  startJob: StartJob;
+}
+
+/** The workspace context plugin writes run with: the plugin as actor, the initiator's scopes. */
+const pluginWorkspace = (initiator: WorkspaceContext, plugin: LoadedPlugin) =>
+  createWorkspaceContext({
+    actor: { id: plugin.manifest.id, name: plugin.manifest.name, type: "plugin" },
+    organizationId: initiator.organizationId,
+    scopes: initiator.scopes,
+  });
+
+/** Values a context resolves on first use, at most once. */
+interface ContextCache {
+  model?: Promise<WorkspaceModel | null>;
+  secrets?: Map<string, string>;
+}
+
+const consoleLog = (pluginId: string, level: RunLogLevel, message: string) => {
+  const line = `[plugin:${pluginId}] ${message}`;
+  if (level === "error") {
+    console.error(line);
+  } else if (level === "warn") {
+    console.warn(line);
+  } else {
+    console.info(line);
+  }
+};
+
+/** Builds a plugin's context for one call. Loads the workspace name and the plugin's settings. */
+export const createPluginContext = async (
+  options: PluginContextOptions,
+): Promise<PluginContext> => {
+  const { initiator, plugin, run, signal } = options;
+  const { manifest } = plugin;
+  const { organizationId } = initiator;
+  const [organization, installation] = await Promise.all([
+    db.query.organization.findFirst({ columns: { name: true }, where: { id: organizationId } }),
+    loadInstallation(organizationId, manifest),
+  ]);
+  const writer = pluginWorkspace(initiator, plugin);
+  const cache: ContextCache = {};
+  const workspaceModel = async () => {
+    cache.model ??= getWorkspaceModel(organizationId);
+    return await cache.model;
+  };
+  const storedSecrets = () => {
+    cache.secrets ??= openPluginSecrets(installation.secrets, organizationId, manifest.id);
+    return cache.secrets;
+  };
+  const writeLog = async (level: RunLogLevel, message: string) => {
+    if (!run) {
+      consoleLog(manifest.id, level, message);
+      return;
+    }
+    try {
+      await run.log(level, message);
+    } catch (error) {
+      console.error(`[plugin:${manifest.id}] couldn't write to run ${run.id}`, error);
+    }
+  };
+  const log = (level: RunLogLevel) => (message: string) => {
+    void writeLog(level, message);
+  };
+
+  return {
+    actor: writer.actor,
+    ai: {
+      model: async () => {
+        const resolved = await workspaceModel();
+        return resolved?.model ?? null;
+      },
+      modelId: async () => {
+        const resolved = await workspaceModel();
+        return resolved?.modelId ?? null;
+      },
+    },
+    kv: createPluginKv(organizationId, manifest.id),
+    log: { error: log("error"), info: log("info"), warn: log("warn") },
+    objects: createObjectsApi(writer),
+    pluginId: manifest.id,
+    records: createRecordsApi(writer),
+    runs: {
+      start: ({ input, jobId, objectId, title }) =>
+        options.startJob({
+          actionId: options.origin,
+          input,
+          jobId,
+          objectId: objectId ?? null,
+          pluginId: manifest.id,
+          title,
+          workspace: initiator,
+        }),
+    },
+    secrets: {
+      get: (key) => Promise.resolve(resolvePluginSecret(manifest, storedSecrets(), key)),
+    },
+    settings: effectiveSettings(manifest, installation.settings),
+    signal,
+    web: {
+      fetchPage: (url, fetchOptions) =>
+        fetchPage(url, { maxChars: fetchOptions?.maxChars, signal }),
+    },
+    workspace: { id: organizationId, name: organization?.name ?? "Workspace" },
+  };
+};

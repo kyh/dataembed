@@ -331,6 +331,8 @@ export const run = pgTable.withRLS(
     actionId: text("action_id").notNull(),
     /** Set by runs.cancel; the engine stops at the next step boundary. */
     cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
+    /** Steps that threw in a row; the engine fails the run at its limit and resets it on success. */
+    consecutiveFailures: integer("consecutive_failures").default(0).notNull(),
     createdAt: createdAt(),
     error: text("error"),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -338,6 +340,8 @@ export const run = pgTable.withRLS(
     id: uuid("id").defaultRandom().primaryKey(),
     input: jsonb("input").$type<JsonObject>().default({}).notNull(),
     jobId: text("job_id").notNull(),
+    /** Identifies the engine invocation holding the lease; every write it makes checks it. */
+    leaseToken: uuid("lease_token"),
     /** The engine holding the run owns it until this instant. */
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
     /** Null for workspace-level runs (MATCH SIMPLE skips the FK check then). */
@@ -349,6 +353,11 @@ export const run = pgTable.withRLS(
       .default({ done: 0, label: null, total: null })
       .notNull(),
     result: jsonb("result").$type<JsonValue>(),
+    /**
+     * The starter's API-key scopes, which the run acts with (null: a person or core, every
+     * scope). A key without `records:write` can't write through a run it started.
+     */
+    scopes: text("scopes").array(),
     startedAt: timestamp("started_at", { withTimezone: true }),
     startedBy: jsonb("started_by").$type<Actor>().notNull(),
     /** The job's resumable cursor between steps. */
