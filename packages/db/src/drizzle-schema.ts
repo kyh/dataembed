@@ -336,6 +336,7 @@ export const runEvent = pgTable.withRLS(
     id: uuid("id").defaultRandom().primaryKey(),
     level: runEventLevelEnum("level").default("info").notNull(),
     message: text("message").notNull(),
+    organizationId: organizationId(),
     runId: uuid("run_id")
       .notNull()
       .references(() => run.id, { onDelete: "cascade" }),
