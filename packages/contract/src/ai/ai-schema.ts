@@ -30,6 +30,17 @@ export const updateAiSettingsInput = z.object({
 });
 export type UpdateAiSettingsInput = z.infer<typeof updateAiSettingsInput>;
 
+/**
+ * Settings to test before saving them. Omit `apiKey` to test with the stored key (only when the
+ * provider is the stored one). Nothing is saved.
+ */
+export const testAiSettingsInput = z.object({
+  apiKey: z.string().trim().min(1).max(500).optional(),
+  model: z.string().trim().min(1).max(200),
+  provider: aiProviderSchema,
+});
+export type TestAiSettingsInput = z.infer<typeof testAiSettingsInput>;
+
 export const API_KEY_SCOPES = [
   "records:read",
   "records:write",

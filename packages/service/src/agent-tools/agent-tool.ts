@@ -40,6 +40,12 @@ export interface AgentToolDefinition<TInput extends z.ZodObject> {
   label: (input: z.output<TInput>) => string;
   /** snake_case; the name models and MCP clients call. */
   name: string;
+  /**
+   * Whether this particular call needs the person's approval in the copilot, when that depends
+   * on the input (run_action: only actions that can change something). Omitted: the copilot
+   * decides from `effects.writes` alone.
+   */
+  requiresApproval?: (workspace: WorkspaceContext, input: z.output<TInput>) => Promise<boolean>;
   /** The API-key scope a caller needs; null for any principal. */
   scope: ApiKeyScope | null;
   /** Human-readable name (MCP `title`). */
@@ -54,6 +60,11 @@ export interface AgentTool {
   /** Validates JSON input with the tool's schema, checks the scope, and runs it. */
   invoke: (workspace: WorkspaceContext, input: JsonObject) => Promise<JsonValue>;
   name: string;
+  /**
+   * Whether a call with this JSON input needs approval: the definition's `requiresApproval` on
+   * the parsed input; `effects.writes` when it has none; true for input that doesn't parse.
+   */
+  requiresApproval: (workspace: WorkspaceContext, input: JsonObject) => Promise<boolean>;
   scope: ApiKeyScope | null;
   title: string;
 }
@@ -103,6 +114,15 @@ export const toAgentTool = <TInput extends z.ZodObject>(
     return definition.execute(workspace, parsed.data);
   },
   name: definition.name,
+  requiresApproval: async (workspace, input) => {
+    const parsed = await definition.inputSchema.safeParseAsync(input);
+    if (!parsed.success) {
+      return true;
+    }
+    return definition.requiresApproval
+      ? await definition.requiresApproval(workspace, parsed.data)
+      : definition.effects.writes;
+  },
   scope: definition.scope,
   title: definition.title,
 });

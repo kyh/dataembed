@@ -9,6 +9,11 @@ import { nextCookies } from "better-auth/next-js";
 import { admin, oAuthProxy, organization } from "better-auth/plugins";
 
 import { env } from "../env";
+import {
+  prepareWorkspaceTeardown,
+  revokeMemberApiKeys,
+  tearDownWorkspace,
+} from "./organization-hooks";
 import { sendEmail } from "./send-email";
 import { FALLBACK_ORGANIZATION_SLUG, isSlugCollision, slugify } from "./utils";
 
@@ -110,7 +115,20 @@ export const auth = betterAuth({
     ...(oAuthProxyProductionUrl
       ? [oAuthProxy({ currentURL: baseUrl, productionURL: oAuthProxyProductionUrl })]
       : []),
-    organization(),
+    organization({
+      organizationHooks: {
+        afterDeleteOrganization: async ({ organization: deleted }) => {
+          await tearDownWorkspace(deleted.id);
+        },
+        // A removed member's keys stop working at once (`authenticateApiKey` also checks).
+        afterRemoveMember: async ({ member }) => {
+          await revokeMemberApiKeys(member.organizationId, member.userId);
+        },
+        beforeDeleteOrganization: async ({ organization: deleting }) => {
+          await prepareWorkspaceTeardown(deleting.id);
+        },
+      },
+    }),
     admin(),
     nextCookies(),
   ],

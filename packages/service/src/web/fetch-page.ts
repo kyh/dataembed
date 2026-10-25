@@ -4,8 +4,10 @@
  *
  * - http(s) only, no credentials in the URL.
  * - Every address a host resolves to must be public (the data-source blocklist: private,
- *   loopback, link-local, CGNAT, …) unless `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`. We connect to the
- *   vetted address itself (TLS still verifies the host name), so DNS can't change in between.
+ *   loopback, link-local, CGNAT, …). `DATA_SOURCE_ALLOW_PRIVATE_HOSTS` does not apply here: it
+ *   is for data sources a person connects, while page URLs come from search results and model
+ *   output. We connect to the vetted address itself (TLS still verifies the host name), so DNS
+ *   can't change in between.
  * - Redirects are followed by hand (at most 5), each target vetted the same way.
  * - One deadline (10 s by default, combined with the caller's signal) covers every hop and the
  *   body; bodies stop at 2 MB after decompression.
@@ -24,7 +26,6 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import type { FetchedPage } from "@repo/plugin-sdk/server";
 
 import { isBlockedAddress } from "../datasource/postgres/ip-address";
-import { env } from "../env";
 import { normalizeText, readableTextOfHtml, truncateText } from "./readable-text";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -43,7 +44,7 @@ const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 
 export interface FetchPageOptions {
-  /** Defaults to `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`. */
+  /** Allow private and loopback addresses (tests only); false by default, whatever the env. */
   allowPrivateHosts?: boolean;
   /**
    * Which resolved addresses may be connected to. Defaults to the SSRF blocklist (or everything
@@ -63,8 +64,9 @@ const addressPolicy = (options: FetchPageOptions) => {
   if (options.isAllowedAddress) {
     return options.isAllowedAddress;
   }
-  const allowPrivate = options.allowPrivateHosts ?? env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS;
-  return allowPrivate ? () => true : (address: string) => !isBlockedAddress(address);
+  return options.allowPrivateHosts === true
+    ? () => true
+    : (address: string) => !isBlockedAddress(address);
 };
 
 /** Where to connect for `url`: a vetted IP address, or null when the URL or host is refused. */

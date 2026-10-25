@@ -13,6 +13,7 @@
  * `WorkspaceContext` the copilot's tools run with: the person's own workspace and permissions,
  * recorded as the copilot acting for them.
  */
+import { db } from "@repo/db/drizzle-client";
 import { z } from "zod";
 
 import { verifyAgentToken } from "../agent/agent-token";
@@ -111,6 +112,26 @@ export const authorizeCopilotRequest = (request: CopilotRequest, now?: Date): Co
     return refuse(403, "This token is for a different conversation.");
   }
   return principal({ organizationId: payload.org, sessionId, threadId: payload.thread });
+};
+
+/**
+ * Whether a verified copilot principal still belongs to the workspace its token names. Tokens
+ * outlive a membership by up to their lifetime; the eve channel checks this on every request, so
+ * a person removed from the workspace loses the copilot at once.
+ */
+export const copilotPrincipalIsMember = async (principal: {
+  attributes: Readonly<Record<string, string>>;
+  principalId: string;
+}) => {
+  const { organizationId } = principal.attributes;
+  if (!organizationId) {
+    return false;
+  }
+  const membership = await db.query.member.findFirst({
+    columns: { id: true },
+    where: { organizationId, userId: principal.principalId },
+  });
+  return membership !== undefined;
 };
 
 /** The verified caller of a copilot turn, as eve hands it to tools. */

@@ -14,7 +14,7 @@ const listActionsInput = z.object({
 
 export const listActions = defineAgentTool({
   description:
-    "Lists the plugin actions you can run with run_action: for an object (actions on its records or attributes, e.g. computing AI columns) or, without one, workspace-wide actions (e.g. web search). Each comes with its target kind and the JSON Schema of its input. Only enabled, configured plugins are listed.",
+    "Lists the plugin actions you can run with run_action: for an object (actions on its records or attributes, e.g. computing AI columns) or, without one, workspace-wide actions (e.g. web search). Each comes with its target kind, the JSON Schema of its input, and readOnly (true: it only looks things up and changes nothing). Only enabled, configured plugins are listed.",
   effects: { destructive: false, idempotent: true, openWorld: false, writes: false },
   execute: async (workspace, input) => {
     const actions = await listPluginActions(workspace, {
@@ -28,6 +28,7 @@ export const listActions = defineAgentTool({
         description: action.description,
         input: action.input,
         pluginId: action.pluginId,
+        readOnly: action.readOnly,
         target: action.target,
         title: action.title,
       })),

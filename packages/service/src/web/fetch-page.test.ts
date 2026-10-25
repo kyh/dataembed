@@ -1,3 +1,6 @@
+// First: sets DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true, which page fetches must not inherit.
+import "../testing/test-env";
+
 import assert from "node:assert/strict";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { once } from "node:events";
@@ -7,6 +10,7 @@ import { gzipSync } from "node:zlib";
 
 import { z } from "zod";
 
+import { env } from "../env";
 import { fetchPage } from "./fetch-page";
 import { readableTextOfHtml } from "./readable-text";
 
@@ -125,6 +129,9 @@ describe("fetchPage", () => {
   });
 
   test("blocks private and loopback hosts unless allowed", async () => {
+    // The data-source flag is on in this process, yet a fetch without options stays guarded.
+    assert.equal(env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS, true);
+    assert.equal(await fetchPage(url("/page")), null);
     const guarded = { allowPrivateHosts: false };
     assert.equal(await fetchPage(url("/page"), guarded), null);
     assert.equal(await fetchPage(url("/page", "localhost"), guarded), null);

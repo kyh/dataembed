@@ -56,6 +56,44 @@ describe("AI settings", { skip }, () => {
     });
   });
 
+  test("tests unsaved settings without saving them", async () => {
+    const stored = await db.query.aiSettings.findFirst({
+      where: { organizationId: fixture.organizationId },
+    });
+    const result = await testAiSettings(fixture.workspace, {
+      apiKey: "bogus",
+      model: "claude-sonnet-5",
+      provider: "anthropic",
+    });
+    assert.equal(result.ok, false);
+    // The provider answers 401 when it is reachable; offline, the call fails to connect.
+    assert.match(
+      result.message,
+      /^The provider rejected the API key\.|reach|connect|network|didn't answer/iu,
+    );
+    const unchanged = await db.query.aiSettings.findFirst({
+      where: { organizationId: fixture.organizationId },
+    });
+    assert.deepEqual(unchanged, stored);
+    // Without a key and with another provider than the stored one, there's nothing to test with.
+    assert.deepEqual(
+      await testAiSettings(fixture.workspace, { model: "gpt-5", provider: "openai" }),
+      { message: "AI is not configured: add your OpenAI API key in Settings → AI.", ok: false },
+    );
+    await assert.rejects(
+      testAiSettings(fixture.workspace, {
+        apiKey: "x",
+        model: "anthropic/claude-sonnet-5",
+        provider: "gateway",
+      }),
+      hasCode("BAD_REQUEST"),
+    );
+    await assert.rejects(
+      testAiSettings(fixture.workspace, { model: "no-vendor", provider: "gateway" }),
+      hasCode("BAD_REQUEST"),
+    );
+  });
+
   test("stores a BYO key sealed to the workspace and never returns it", async () => {
     const settings = await updateAiSettings(fixture.workspace, {
       apiKey: KEY,

@@ -76,15 +76,25 @@ const URL_OR_DOMAIN = /^(?:https?:\/\/)?[^\s/?#@]+\.[^\s/?#@]+(?:[/?#]\S*)?$/iu;
 const DEFAULT_RATING_MAX = 5;
 const DEFAULT_CURRENCY = "USD";
 
-/** A number, or numeric text (kept as text unless it round-trips exactly, so no digit is lost). */
-const numberValue = z.union([
-  z.number(),
-  z
-    .string()
-    .trim()
-    .refine(isNumericText, "Enter a number")
-    .transform((text) => (String(Number(text)) === text ? Number(text) : text)),
-]);
+/**
+ * A number, or numeric text (kept as text unless it round-trips exactly, so no digit is lost).
+ * `expected` says what to enter instead, with an example.
+ */
+const numberValue = (expected: string) =>
+  z.union(
+    [
+      z.number(),
+      z
+        .string()
+        .trim()
+        .refine(isNumericText, expected)
+        .transform((text) => (String(Number(text)) === text ? Number(text) : text)),
+    ],
+    { error: expected },
+  );
+
+const NUMBER_EXPECTED = "enter a number like 12000 or 0.5";
+const AMOUNT_EXPECTED = "enter an amount like 12000 or 99.95, without a currency sign";
 
 const ratingValue = (config: AttributeConfig) =>
   z
@@ -112,11 +122,21 @@ const booleanValue = z.union([
 const optionValues = (config: AttributeConfig) =>
   new Set((config.options ?? []).map((option) => option.value));
 
-const optionList = (config: AttributeConfig) =>
-  (config.options ?? [])
-    .slice(0, 10)
-    .map((option) => option.label)
-    .join(", ");
+const OPTIONS_LISTED = 10;
+
+/**
+ * The accepted values, as describe_workspace lists them: `value (Label)`, or the value alone
+ * when it is its own label ("lead (Lead), qualified (Qualified), …").
+ */
+const optionList = (config: AttributeConfig) => {
+  const options = config.options ?? [];
+  const listed = options
+    .slice(0, OPTIONS_LISTED)
+    .map((option) =>
+      option.label === option.value ? option.value : `${option.value} (${option.label})`,
+    );
+  return `${listed.join(", ")}${options.length > OPTIONS_LISTED ? ", …" : ""}`;
+};
 
 const OPTION_VALUE_MAX = 200;
 
@@ -126,22 +146,24 @@ const isOption = (values: ReadonlySet<string>, value: string) =>
 
 const selectValue = (config: AttributeConfig) => {
   const values = optionValues(config);
+  const expected = values.size > 0 ? `Pick one of: ${optionList(config)}` : "Enter a value";
   return z
-    .string()
-    .min(1)
+    .string({ error: expected })
+    .min(1, expected)
     .max(OPTION_VALUE_MAX)
-    .refine((value) => isOption(values, value), `Pick one of the options (${optionList(config)})`);
+    .refine((value) => isOption(values, value), expected);
 };
 
 const multiSelectValue = (config: AttributeConfig) => {
   const values = optionValues(config);
+  const expected =
+    values.size > 0 ? `Pick any of: ${optionList(config)}` : "Enter a list of values";
   return z
-    .array(z.string().min(1).max(OPTION_VALUE_MAX))
+    .array(z.string({ error: expected }).min(1, expected).max(OPTION_VALUE_MAX), {
+      error: expected,
+    })
     .max(200)
-    .refine(
-      (items) => items.every((item) => isOption(values, item)),
-      `Pick from the options (${optionList(config)})`,
-    )
+    .refine((items) => items.every((item) => isOption(values, item)), expected)
     .transform((items) => [...new Set(items)]);
 };
 
@@ -195,7 +217,7 @@ const CORE_TYPES: Record<CoreAttributeType, CoreTypeSpec> = {
     icon: "circle-dollar-sign",
     label: "Currency",
     managedColumn: "numeric",
-    valueSchema: () => numberValue,
+    valueSchema: () => numberValue(AMOUNT_EXPECTED),
   },
   date: {
     description: "A calendar day.",
@@ -237,7 +259,7 @@ const CORE_TYPES: Record<CoreAttributeType, CoreTypeSpec> = {
     icon: "hash",
     label: "Number",
     managedColumn: "numeric",
-    valueSchema: () => numberValue,
+    valueSchema: () => numberValue(NUMBER_EXPECTED),
   },
   phone: {
     description: "A phone number.",

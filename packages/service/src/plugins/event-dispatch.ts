@@ -1,15 +1,18 @@
 /**
  * Fans workspace events (`plugins/events.ts`) out to plugins' `api.events.on` handlers. Each
  * event is handled after the response (`scheduleBackground`), by the handlers of plugins enabled
- * in the event's workspace, each with its own context: the plugin acts with the scopes of whoever
- * caused the event. A plugin doesn't hear events its own writes caused, so a handler can't loop.
- * Handler failures are logged and never reach the writer.
+ * in the event's workspace, each with its own context. Enabling a plugin authorizes its
+ * automations: a handler (and any run it starts) acts with every scope of the workspace, whatever
+ * the scopes of the API key or agent whose write caused the event. A plugin doesn't hear events
+ * its own writes caused, so a handler can't loop. Handler failures are logged and never reach
+ * the writer.
  */
 import type { PluginEventMap, PluginEventName } from "@repo/plugin-sdk/server";
 
 import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
 import { scheduleBackground } from "../runs/background";
+import { createWorkspaceContext } from "../workspace/workspace-context";
 import { withDeadline } from "./deadline";
 import type { WorkspaceEvent } from "./events";
 import { onWorkspaceEvent } from "./events";
@@ -23,6 +26,13 @@ const HANDLER_TIMEOUT_MS = 30_000;
 
 type HandlerEntry<TName extends PluginEventName> = PluginEventHandlers[TName][number];
 
+/**
+ * Runs the enabled plugins' handlers for one event. The initiator keeps the causer as actor (so
+ * runs a handler starts name them as `startedBy`) but carries every scope: enabling a plugin
+ * authorizes its automations, so a record created by a records-only API key or over MCP still
+ * gets its AI attributes filled. Writes are the plugin's own (`pluginWorkspace`). Actions a
+ * caller invokes directly (`runPluginAction`, `callPluginMethod`) keep that caller's scopes.
+ */
 const deliver = async <TName extends PluginEventName>(
   registry: PluginRegistry,
   event: WorkspaceEvent,
@@ -31,6 +41,12 @@ const deliver = async <TName extends PluginEventName>(
   options: EngineOptions,
 ) => {
   const { actor, organizationId } = event.workspace;
+  const initiator = createWorkspaceContext({
+    actor,
+    organizationId,
+    scopes: "all",
+    userId: event.workspace.userId,
+  });
   const listening = entries.filter(
     (entry) => !(actor.type === "plugin" && actor.id === entry.pluginId),
   );
@@ -50,7 +66,7 @@ const deliver = async <TName extends PluginEventName>(
       try {
         const ctx = await createRuntimeContext(
           {
-            initiator: event.workspace,
+            initiator,
             origin: `event:${event.name}`,
             plugin,
             run: null,

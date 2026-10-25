@@ -37,6 +37,12 @@ export interface ColumnBinding {
   column: string;
   isArray: boolean;
   kind: ColumnKind;
+  /**
+   * Order and compare by the column's text (`col::text`) instead of its own operators: set for
+   * types whose ordering a text parameter can't reproduce (citext compares case-insensitively,
+   * name in the C collation), so ORDER BY and keyset cursors always agree.
+   */
+  orderAsText?: boolean;
 }
 
 export interface ObjectBinding {
@@ -90,6 +96,20 @@ export interface CountResult {
   exact: boolean;
 }
 
+/** How far a set of columns is from being a key: rows with an empty part, extra rows per value. */
+export interface KeyCheck {
+  /** Rows beyond the first for each value the columns share (`count(*) - count(DISTINCT …)`). */
+  duplicates: number;
+  /** Rows where any of the columns is NULL. */
+  nulls: number;
+}
+
+/** One row's changes in `updateMany`. */
+export interface RowUpdate {
+  recordId: string;
+  values: Record<string, JsonValue>;
+}
+
 export interface IntrospectedColumnDetail extends IntrospectedColumn {
   cast: string;
   /** The column's `COMMENT`, if any (a natural attribute description). */
@@ -107,12 +127,20 @@ export interface IntrospectedTableDetail extends Omit<IntrospectedTable, "column
 }
 
 export interface DataSourceAdapter {
+  /**
+   * Checks whether `columns` could serve as the object's key: counts rows with a NULL part and
+   * rows sharing a value, in a read-only transaction under the usual statement timeout.
+   */
+  checkKey: (object: ObjectBinding, columns: string[]) => Promise<KeyCheck>;
   close: () => Promise<void>;
   count: (
     query: Pick<ListQuery, "filter" | "object" | "search" | "timeZone">,
     cap: number,
   ) => Promise<CountResult>;
-  /** Deletes by record id; returns how many rows were deleted. */
+  /**
+   * Deletes by record id; returns how many rows were deleted. When the key matches more rows
+   * than ids were given (a designated key that isn't unique), nothing is deleted and it throws.
+   */
   delete: (object: ObjectBinding, recordIds: string[]) => Promise<number>;
   getMany: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<AdapterRow[]>;
   /** Inserts the given columns only (defaults and identities apply) and returns the new row. */
@@ -126,6 +154,12 @@ export interface DataSourceAdapter {
     recordId: string,
     values: Record<string, JsonValue>,
   ) => Promise<AdapterRow>;
+  /**
+   * Updates several rows in one transaction, each by id; every update must match exactly one row
+   * or nothing changes. Returns the rows after the update, in the order given (an update with no
+   * values returns the row as it is).
+   */
+  updateMany: (object: ObjectBinding, updates: RowUpdate[]) => Promise<AdapterRow[]>;
 }
 
 /** Connection settings for a customer database. The password is resolved lazily. */
@@ -157,17 +191,35 @@ export const MANAGED_DDL_TYPES = [
 ] as const;
 export type ManagedDdlType = (typeof MANAGED_DDL_TYPES)[number];
 
+/** Whether a DDL call created its table or column, or found it already there (and left it). */
+export interface DdlOutcome {
+  created: boolean;
+}
+
 /** DDL for the workspace's managed schema in our own database. */
 export interface ManagedSchemaManager {
+  /** Adds a column unless the table already has one by that name (`created: false`). */
   addColumn: (options: {
     column: string;
     ddlType: ManagedDdlType;
     references: { schema: string; table: string; column: string } | null;
     schema: string;
     table: string;
-  }) => Promise<void>;
-  createTable: (options: { schema: string; table: string }) => Promise<void>;
+  }) => Promise<DdlOutcome>;
+  /** Creates a table (id, timestamps) unless one by that name exists (`created: false`). */
+  createTable: (options: { schema: string; table: string }) => Promise<DdlOutcome>;
   dropColumn: (options: { column: string; schema: string; table: string }) => Promise<void>;
+  /**
+   * Drops a table and the managed columns referencing it (on other tables of the schema), all in
+   * one transaction: on failure nothing has changed.
+   */
+  dropObject: (options: {
+    referenceColumns: readonly { column: string; table: string }[];
+    schema: string;
+    table: string;
+  }) => Promise<void>;
+  /** Drops a whole managed schema with everything in it (the workspace is being deleted). */
+  dropSchema: (schema: string) => Promise<void>;
   dropTable: (options: { schema: string; table: string }) => Promise<void>;
   ensureSchema: (schema: string) => Promise<void>;
 }

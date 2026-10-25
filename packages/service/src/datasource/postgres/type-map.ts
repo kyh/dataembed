@@ -18,9 +18,14 @@ interface PgTypeInfo {
   /** Cast for parameters (`$n::text::<cast>`); `text` when values travel as plain text. */
   cast: string;
   kind: ColumnKind;
+  /** Ordered by its text (see `ColumnBinding.orderAsText`). */
+  orderAsText?: boolean;
 }
 
 const info = (kind: ColumnKind, cast: string): PgTypeInfo => ({ cast, kind });
+
+/** A text type whose own ordering differs from text's: compared and ordered as text. */
+const textOrdered = (): PgTypeInfo => ({ cast: "text", kind: "text", orderAsText: true });
 
 /**
  * Builtin types we understand. String-like types bind as `text` (assignment casts take it into
@@ -31,7 +36,7 @@ const BUILTIN_TYPES: ReadonlyMap<string, PgTypeInfo> = new Map([
   ["bpchar", info("text", "text")],
   ["char", info("text", "text")],
   ["cidr", info("other", "cidr")],
-  ["citext", info("text", "text")],
+  ["citext", textOrdered()],
   ["date", info("date", "date")],
   ["float4", info("number", "float4")],
   ["float8", info("number", "float8")],
@@ -44,7 +49,7 @@ const BUILTIN_TYPES: ReadonlyMap<string, PgTypeInfo> = new Map([
   ["jsonb", info("json", "jsonb")],
   ["macaddr", info("other", "macaddr")],
   ["money", info("other", "money")],
-  ["name", info("text", "text")],
+  ["name", textOrdered()],
   ["numeric", info("number", "numeric")],
   ["text", info("text", "text")],
   ["time", info("other", "time")],
@@ -87,8 +92,9 @@ export const bindColumn = (column: {
   name: string;
   pgType: string;
 }): ColumnBinding => {
-  const { cast, kind } = pgTypeInfo(column.pgType);
-  return { cast, column: column.name, isArray: column.isArray, kind };
+  const { cast, kind, orderAsText } = pgTypeInfo(column.pgType);
+  const binding: ColumnBinding = { cast, column: column.name, isArray: column.isArray, kind };
+  return orderAsText ? { ...binding, orderAsText } : binding;
 };
 
 /**

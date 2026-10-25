@@ -9,21 +9,27 @@ import type {
   CreateAttributeInput,
   UpdateAttributeInput,
 } from "@repo/contract/object/object-schema";
-import { and, eq, inArray } from "@repo/db";
+import { and, eq, inArray, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute } from "@repo/db/drizzle-schema";
+import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import { emitWorkspaceEvent } from "../plugins/events";
 import { isPluginEnabled } from "../plugins/installations";
 import { getPlugin, resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertScope } from "../workspace/workspace-context";
+import { assertAdmin, assertScope } from "../workspace/workspace-context";
 import type { AttributeRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, notFound } from "./errors";
+import { badRequest, conflict, notFound } from "./errors";
 import type { FieldTypeDefinition } from "./field-types";
 import { parseAttributeConfig } from "./field-types";
-import { addManagedColumnAttribute, attributeSlotFor, dropManagedColumn } from "./managed-objects";
+import {
+  addManagedColumnAttribute,
+  attributeSlotFor,
+  attributeSlugConflict,
+  dropManagedColumn,
+  isSlugTaken,
+} from "./managed-objects";
 import { loadObjectSchema, requireObjectRow } from "./metadata";
 import { insertAttributeRow } from "./metadata-store";
 
@@ -63,30 +69,55 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
   if (!asColumn && object.primaryKey === null) {
     throw badRequest("Set a key for this object first: its records need ids to hold values.");
   }
-  const { position, slug } = await attributeSlotFor(db, object, input.label, input.slug);
-  const row = asColumn
-    ? await addManagedColumnAttribute(db, {
-        config: input.config,
-        description: input.description ?? null,
-        label: input.label,
-        object,
-        position,
-        slug,
-        source,
-        type: definition,
-      })
-    : await insertAttributeRow(db, {
-        config: parseAttributeConfig(definition, input.config),
-        description: input.description ?? null,
-        label: input.label,
-        objectId: object.id,
-        organizationId: workspace.organizationId,
-        position,
-        slug,
-        storage: "overlay",
-        type: definition.type,
-      });
-  const created = toAttribute(row);
+  /** One attempt; `taken` when a concurrent create claimed the slug first. */
+  const attempt = async (skipSlugs: ReadonlySet<string>) => {
+    const { position, slug } = await attributeSlotFor(
+      db,
+      object,
+      input.label,
+      input.slug,
+      skipSlugs,
+    );
+    try {
+      const row = asColumn
+        ? await addManagedColumnAttribute(db, {
+            config: input.config,
+            description: input.description ?? null,
+            label: input.label,
+            object,
+            position,
+            slug,
+            source,
+            type: definition,
+          })
+        : await insertAttributeRow(db, {
+            config: parseAttributeConfig(definition, input.config),
+            description: input.description ?? null,
+            label: input.label,
+            objectId: object.id,
+            organizationId: workspace.organizationId,
+            position,
+            slug,
+            storage: "overlay",
+            type: definition.type,
+          });
+      return { row, taken: null };
+    } catch (error) {
+      if (isSlugTaken(error)) {
+        return { row: null, taken: slug };
+      }
+      throw error;
+    }
+  };
+  let outcome = await attempt(new Set());
+  // A derived slug lost a race ("Score" twice at once): the next free one is fine.
+  if (outcome.taken !== null && input.slug === undefined) {
+    outcome = await attempt(new Set([outcome.taken]));
+  }
+  if (!outcome.row) {
+    throw attributeSlugConflict(object, outcome.taken ?? input.slug ?? input.label);
+  }
+  const created = toAttribute(outcome.row);
   void emitWorkspaceEvent({
     name: "attribute.created",
     payload: { attribute: created, object: toCrmObject(object, source) },
@@ -156,11 +187,46 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
 };
 
 /**
+ * CONFLICT when reference attributes (on any object) target this attribute's column: deleting it
+ * would leave them pointing at nothing. Names each one.
+ */
+const assertNotReferenced = async (organizationId: string, row: AttributeRow) => {
+  const referencing = await db
+    .select({ label: attribute.label, objectLabel: crmObject.labelPlural })
+    .from(attribute)
+    .innerJoin(
+      crmObject,
+      and(
+        eq(crmObject.organizationId, attribute.organizationId),
+        eq(crmObject.id, attribute.objectId),
+      ),
+    )
+    .where(
+      and(
+        eq(attribute.organizationId, organizationId),
+        eq(attribute.type, "record_reference"),
+        ne(attribute.id, row.id),
+        sql`${attribute.config} -> 'reference' ->> 'targetObjectId' = ${row.objectId}`,
+        sql`${attribute.config} -> 'reference' -> 'targetColumns' @> jsonb_build_array(${row.columnName}::text)`,
+      ),
+    );
+  if (referencing.length > 0) {
+    const names = referencing.map((reference) => `${reference.objectLabel} › ${reference.label}`);
+    const one = names.length === 1;
+    throw conflict(
+      `${names.join(", ")} ${one ? "points" : "point"} at ${row.label}. Delete ${one ? "that field" : "those fields"} first.`,
+    );
+  }
+};
+
+/**
  * Deletes an attribute. Managed columns are dropped; connected columns are only forgotten;
- * overlay values go with the attribute. Built-in and key attributes can't be deleted.
+ * overlay values go with the attribute. Built-in and key attributes can't be deleted, nor a
+ * column other objects' references point at.
  */
 export const deleteAttribute = async (workspace: WorkspaceContext, id: string) => {
   assertScope(workspace, "schema:write");
+  assertAdmin(workspace, "delete fields");
   const row = await requireAttributeRow(workspace.organizationId, id);
   if (row.isSystem) {
     throw badRequest("Built-in attributes can't be deleted.");
@@ -169,6 +235,9 @@ export const deleteAttribute = async (workspace: WorkspaceContext, id: string) =
     throw badRequest("Key columns can't be deleted.");
   }
   const object = await requireObjectRow(db, workspace.organizationId, row.objectId);
+  if (row.columnName) {
+    await assertNotReferenced(workspace.organizationId, row);
+  }
   if (isManagedObject(object) && row.storage === "column" && row.columnName) {
     await dropManagedColumn(object, row.columnName);
   }

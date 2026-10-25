@@ -5,6 +5,7 @@ import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
 import { badRequest, forbidden } from "../crm/errors";
+import type { PluginRegistry } from "../plugins/registry";
 import { getPluginRegistry } from "../plugins/registry";
 import { runPluginAction } from "../plugins/runtime";
 import { defineAgentTool } from "./agent-tool";
@@ -20,7 +21,7 @@ const runActionInput = z.object({
     .describe("The action's input, matching its JSON Schema from list_actions"),
   pluginId: pluginIdSchema.describe("The plugin id, as listed by list_actions"),
   target: z
-    .object({
+    .strictObject({
       attribute: attributeReference.optional(),
       object: objectReference.optional(),
       recordIds: z.array(recordIdInput).max(500).optional(),
@@ -31,20 +32,45 @@ const runActionInput = z.object({
     ),
 });
 
-/** Agents may only run actions their plugin offers to agents (unknown ones fail in the runtime). */
-const assertAgentAction = (pluginId: string, actionId: string) => {
-  const action = getPluginRegistry().plugins.get(pluginId)?.actions.get(actionId);
+const registeredAction = (registry: PluginRegistry, pluginId: string, actionId: string) =>
+  registry.plugins.get(pluginId)?.actions.get(actionId);
+
+/**
+ * Whether running this action needs the person's approval: every action except those declared
+ * read-only (they change nothing, e.g. a web search). Unknown actions need it.
+ */
+export const actionRequiresApproval = (
+  registry: PluginRegistry,
+  pluginId: string,
+  actionId: string,
+) => !registeredAction(registry, pluginId, actionId)?.readOnly;
+
+/**
+ * Agents may only run actions their plugin offers to agents (unknown ones fail in the runtime),
+ * and an attribute action needs its attribute.
+ */
+const assertAgentAction = (
+  pluginId: string,
+  actionId: string,
+  target: { attribute?: string; object?: string },
+) => {
+  const action = registeredAction(getPluginRegistry(), pluginId, actionId);
   if (action && !action.agent) {
     throw forbidden(`"${action.title}" can only be run from the app, not by an agent.`);
+  }
+  if (action?.target === "attribute" && !target.attribute) {
+    throw badRequest(
+      `"${action.title}" runs on an attribute: pass target.attribute (its slug or id) with target.object.`,
+    );
   }
 };
 
 export const runAction = defineAgentTool({
   description:
-    "Runs a plugin action (see list_actions or describe_workspace) on its target, e.g. compute an AI attribute for some records or search the web. Quick actions answer with their result; long ones start a background run: report that it started and check it with get_run instead of waiting. Actions can write records and use paid AI or search services.",
+    "Runs a plugin action (see list_actions or describe_workspace) on its target, e.g. compute an AI attribute for some records or search the web. Quick actions answer with their result; long ones start a background run: report that it started and check it with get_run instead of waiting. Actions marked readOnly in list_actions only look things up and change nothing; the others can write records. Actions may use paid AI or search services.",
   effects: { destructive: true, idempotent: false, openWorld: true, writes: true },
   execute: async (workspace, input) => {
-    assertAgentAction(input.pluginId, input.actionId);
+    assertAgentAction(input.pluginId, input.actionId, input.target);
     const { attribute, object, recordIds } = input.target;
     if (attribute && !object) {
       throw badRequest("Pass target.object along with target.attribute.");
@@ -73,6 +99,8 @@ export const runAction = defineAgentTool({
   inputSchema: runActionInput,
   label: (input) => `Run ${input.pluginId}/${input.actionId}`,
   name: "run_action",
+  requiresApproval: (_workspace, input) =>
+    Promise.resolve(actionRequiresApproval(getPluginRegistry(), input.pluginId, input.actionId)),
   scope: "plugins:run",
   title: "Run a plugin action",
 });

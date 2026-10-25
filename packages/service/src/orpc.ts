@@ -6,6 +6,7 @@ import type { ApiKeyAuthResult } from "./api-keys/api-key-auth";
 import { authenticateApiKey, bearerApiKey } from "./api-keys/api-key-auth";
 import type { Session } from "./auth/auth";
 import { auth } from "./auth/auth";
+import { isUniqueViolation } from "./crm/errors";
 import { resolveWorkspace } from "./workspace/resolve-workspace";
 import type { WorkspaceAccess } from "./workspace/workspace-context";
 
@@ -54,6 +55,27 @@ export const createORPCContext = async (opts: {
 
 export type ORPCContext = Awaited<ReturnType<typeof createORPCContext>>;
 
+const base = builder.$context<ORPCContext>();
+
+/**
+ * Backstop for unique-constraint races the services don't resolve themselves (two requests
+ * claiming one name at once): a unique violation reaching the API is a CONFLICT the caller can
+ * retry, not an internal error.
+ */
+const uniqueViolationsAsConflict = base.middleware(async ({ next }) => {
+  try {
+    return await next();
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new ORPCError("CONFLICT", {
+        cause: error,
+        message: "That name is already taken. Try again.",
+      });
+    }
+    throw error;
+  }
+});
+
 /**
  * Implements @repo/contract. `.use` on the implementer (`os.<feature>.use(…)`)
  * runs before input validation; `.use` on a procedure runs after it. Feature
@@ -61,9 +83,7 @@ export type ORPCContext = Awaited<ReturnType<typeof createORPCContext>>;
  *
  * @see https://orpc.dev/docs/contract/implementation
  */
-export const os = implement(contract).$context<ORPCContext>();
-
-const base = builder.$context<ORPCContext>();
+export const os = implement(contract).$context<ORPCContext>().use(uniqueViolationsAsConflict);
 
 /**
  * Requires a session, and narrows `context.session.user` to non-nullable for

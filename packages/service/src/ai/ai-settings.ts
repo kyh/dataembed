@@ -3,7 +3,12 @@
  * provider key (write-only). Changing them is for people signed in to the workspace — keys are
  * credentials — and takes effect on the next model call.
  */
-import type { AiProvider, AiSettings, UpdateAiSettingsInput } from "@repo/contract/ai/ai-schema";
+import type {
+  AiProvider,
+  AiSettings,
+  TestAiSettingsInput,
+  UpdateAiSettingsInput,
+} from "@repo/contract/ai/ai-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { aiSettings } from "@repo/db/drizzle-schema";
@@ -12,13 +17,16 @@ import { generateText } from "ai";
 import { badRequest } from "../crm/errors";
 import { sealSecret } from "../crypto/secret-box";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertPerson } from "../workspace/workspace-context";
+import { assertAdmin, assertPerson } from "../workspace/workspace-context";
+import type { AiConfig } from "./ai-config";
 import { aiKeyAad, loadAiConfig, toAiSettings } from "./ai-config";
 import { modelForConfig } from "./model";
 import { describeModelError } from "./model-errors";
 
 const TEST_TIMEOUT_MS = 20_000;
 const TEST_MAX_OUTPUT_TOKENS = 16;
+const GATEWAY_KEY_REFUSED =
+  "The AI Gateway uses the deployment's credentials. Choose Anthropic or OpenAI to use your own key.";
 
 /** The workspace's AI settings and whether model calls can run. */
 export const getAiSettings = async (organizationId: string): Promise<AiSettings> =>
@@ -64,9 +72,7 @@ const nextSecret = (
   }
   if (input.apiKey !== undefined) {
     if (input.provider === "gateway") {
-      throw badRequest(
-        "The AI Gateway uses the deployment's credentials. Choose Anthropic or OpenAI to use your own key.",
-      );
+      throw badRequest(GATEWAY_KEY_REFUSED);
     }
     return sealSecret(input.apiKey, aiKeyAad(organizationId));
   }
@@ -79,6 +85,7 @@ export const updateAiSettings = async (
   input: UpdateAiSettingsInput,
 ): Promise<AiSettings> => {
   assertPerson(workspace);
+  assertAdmin(workspace, "change AI settings");
   const { organizationId } = workspace;
   const model = normalizeModelId(input.provider, input.model);
   await db.transaction(async (tx) => {
@@ -99,12 +106,37 @@ export const updateAiSettings = async (
   return getAiSettings(organizationId);
 };
 
-/** One tiny model call with the workspace's settings; the outcome in words. */
+/**
+ * The configuration a test of unsaved settings runs with: the given provider and model, the
+ * given key — else the stored key when the provider is the stored one (a key belongs to its
+ * provider).
+ */
+const candidateConfig = (stored: AiConfig, input: TestAiSettingsInput): AiConfig => {
+  const model = normalizeModelId(input.provider, input.model);
+  if (input.apiKey !== undefined) {
+    if (input.provider === "gateway") {
+      throw badRequest(GATEWAY_KEY_REFUSED);
+    }
+    return { ...stored, apiKey: input.apiKey, apiKeyState: "set", model, provider: input.provider };
+  }
+  if (input.provider === stored.provider) {
+    return { ...stored, model };
+  }
+  return { ...stored, apiKey: null, apiKeyState: "none", model, provider: input.provider };
+};
+
+/**
+ * One tiny model call; the outcome in words. Without input it tests the saved settings; with
+ * input, those unsaved settings (see `candidateConfig`). Nothing is ever saved.
+ */
 export const testAiSettings = async (
   workspace: WorkspaceContext,
+  input?: TestAiSettingsInput,
 ): Promise<{ message: string; ok: boolean }> => {
   assertPerson(workspace);
-  const config = await loadAiConfig(workspace.organizationId);
+  assertAdmin(workspace, "change AI settings");
+  const stored = await loadAiConfig(workspace.organizationId);
+  const config = input ? candidateConfig(stored, input) : stored;
   const resolved = modelForConfig(config);
   if (!resolved) {
     return { message: toAiSettings(config).statusMessage ?? "AI is not configured.", ok: false };

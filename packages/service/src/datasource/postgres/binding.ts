@@ -35,13 +35,14 @@ export const keyColumnsOf = (object: ObjectBinding) =>
     : object.primaryKey.map((name) => columnOf(object, name));
 
 /**
- * The expression used to compare and order a column. Types we do not model (`other`) and json
- * compare by their text; everything else natively, so indexes apply and values from the
- * database (cursor values, record ids) cast back exactly.
+ * The expression used to compare and order a column. Types we do not model (`other`), json and
+ * text types with an ordering of their own (citext, name) compare by their text, so ORDER BY and
+ * the keyset predicate use one ordering; everything else natively, so indexes apply and values
+ * from the database (cursor values, record ids) cast back exactly.
  */
 export const comparableOf = (column: ColumnBinding): Comparable => {
   const identifier = quoteIdent(column.column);
-  if (column.kind === "other" || column.kind === "json") {
+  if (column.kind === "other" || column.kind === "json" || column.orderAsText) {
     return { cast: "text", expression: `${identifier}::text`, isArray: false };
   }
   return { cast: column.cast, expression: identifier, isArray: column.isArray };

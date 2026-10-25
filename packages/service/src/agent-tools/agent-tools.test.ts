@@ -7,7 +7,11 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
+import { definePluginManifest } from "@repo/plugin-sdk/manifest";
+import { definePluginServer } from "@repo/plugin-sdk/server";
+
 import { ensureWorkspace } from "../crm/bootstrap";
+import { createPluginRegistry, getPluginRegistry } from "../plugins/registry";
 import { hasCode } from "../plugins/testing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
@@ -15,6 +19,8 @@ import { createWorkspaceContext } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { COPILOT_AUTHENTICATOR, copilotWorkspace } from "./copilot-auth";
 import { agentToolsFor, AGENT_TOOLS, findAgentTool } from "./registry";
+import { agentActions } from "./describe-workspace";
+import { actionRequiresApproval } from "./run-action";
 
 /**
  * The agent tools end to end on a fresh workspace (managed People/Companies/Deals with sample
@@ -78,6 +84,55 @@ const describedSchema = z.object({
 });
 
 const labels = (page: z.infer<typeof pageSchema>) => page.records.map((record) => record.label);
+
+/** How often the probe plugin's readiness was checked. */
+let probeStatusChecks = 0;
+
+/** A plugin with one read-only action and one that changes things, and a counted status check. */
+const probeRegistry = createPluginRegistry([
+  definePluginServer(
+    definePluginManifest({
+      category: "productivity",
+      defaultEnabled: true,
+      description: "Approval probe.",
+      icon: "flask-conical",
+      id: "probe",
+      name: "Probe",
+      secrets: {},
+      settings: {},
+    }),
+    (api) => {
+      for (const [id, readOnly] of [
+        ["look-up", true],
+        ["change", false],
+      ] as const) {
+        api.actions.register({
+          description: `Probe action ${id}.`,
+          execute: () => Promise.resolve({ kind: "result" }),
+          icon: "flask-conical",
+          id,
+          input: z.object({}),
+          readOnly,
+          target: "workspace",
+          title: id,
+        });
+      }
+      api.actions.register({
+        description: "Probe action on records.",
+        execute: () => Promise.resolve({ kind: "result" }),
+        icon: "flask-conical",
+        id: "tag",
+        input: z.object({}),
+        target: "records",
+        title: "Tag",
+      });
+      api.status.check(() => {
+        probeStatusChecks += 1;
+        return Promise.resolve({ ready: true });
+      });
+    },
+  ),
+]);
 
 describe("agent tools", { skip }, () => {
   let fixture: TestWorkspace;
@@ -360,6 +415,16 @@ describe("agent tools", { skip }, () => {
     );
   });
 
+  test("a select value outside the options is refused with the accepted values", async () => {
+    await assert.rejects(
+      call(copilot, "create_record", { object: "deals", values: { name: "Big", stage: "Won" } }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) &&
+        error.message.includes("Pick one of: lead (Lead), qualified (Qualified)") &&
+        error.message.includes("won (Won)"),
+    );
+  });
+
   test("rejects values for unknown or read-only attributes", async () => {
     await assert.rejects(
       call(copilot, "create_record", { object: "people", values: { nickname: "Sam" } }),
@@ -403,6 +468,80 @@ describe("agent tools", { skip }, () => {
       call(copilot, "get_run", { runId: "00000000-0000-4000-8000-000000000000" }),
       hasCode("NOT_FOUND"),
     );
+  });
+
+  test("run_action asks for approval unless its action is read-only", async () => {
+    const runActionTool = findAgentTool("run_action");
+    assert.ok(runActionTool);
+    const webSearch = getPluginRegistry().plugins.get("web-search")?.actions.get("web-search");
+    assert.ok(webSearch);
+    const approval = (input: JsonObject) => runActionTool.requiresApproval(copilot, input);
+    assert.equal(
+      await approval({ actionId: "web-search", pluginId: "web-search" }),
+      !webSearch.readOnly,
+    );
+    assert.equal(await approval({ actionId: "run-column", pluginId: "ai-enrich" }), true);
+    assert.equal(await approval({ actionId: "nope", pluginId: "no-such-plugin" }), true);
+    assert.equal(await approval({ pluginId: 42 }), true);
+    assert.equal(actionRequiresApproval(probeRegistry, "probe", "look-up"), false);
+    assert.equal(actionRequiresApproval(probeRegistry, "probe", "change"), true);
+    const query = findAgentTool("query_records");
+    const create = findAgentTool("create_record");
+    assert.equal(await query?.requiresApproval(copilot, { object: "companies" }), false);
+    assert.equal(
+      await create?.requiresApproval(copilot, { object: "companies", values: {} }),
+      true,
+    );
+  });
+
+  test("describe_workspace checks each plugin's readiness once for all objects", async () => {
+    probeStatusChecks = 0;
+    const actions = await agentActions(copilot, ["people", "companies", "deals"], {
+      registry: probeRegistry,
+    });
+    assert.equal(probeStatusChecks, 1);
+    assert.deepEqual(
+      actions?.map((action) => [action.actionId, action.objects ?? null]),
+      [
+        ["look-up", null],
+        ["change", null],
+        ["tag", ["people", "companies", "deals"]],
+      ],
+    );
+  });
+
+  test("run_action refuses unknown target keys and attribute actions without one", async () => {
+    await assert.rejects(
+      call(copilot, "run_action", {
+        actionId: "run-column",
+        pluginId: "ai-enrich",
+        target: { attributeId: "name", object: "companies" },
+      }),
+      (error: Error) => hasCode("BAD_REQUEST")(error) && error.message.includes("attributeId"),
+    );
+    await assert.rejects(
+      call(copilot, "run_action", {
+        actionId: "run-column",
+        pluginId: "ai-enrich",
+        target: { object: "companies" },
+      }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) &&
+        error.message.endsWith(
+          "runs on an attribute: pass target.attribute (its slug or id) with target.object.",
+        ),
+    );
+  });
+
+  test("date filter help says what relative dates match and points ranges to isBetween", async () => {
+    const query = findAgentTool("query_records");
+    assert.ok(query);
+    const schema = JSON.stringify(z.toJSONSchema(query.inputSchema, { io: "input" }));
+    assert.match(schema, /\\"-7 days\\" is the single day 7 days ago/u);
+    assert.match(schema, /use isBetween with explicit dates/u);
+    const described = await call(copilot, "describe_workspace", {});
+    assert.match(String(described.dateFilters), /use isBetween with explicit dates/u);
+    assert.match(findAgentTool("describe_workspace")?.description ?? "", /isBetween/u);
   });
 
   test("an API key gets the tools of its scopes, acting under its own name", async () => {

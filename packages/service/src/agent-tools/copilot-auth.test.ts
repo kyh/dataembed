@@ -127,6 +127,7 @@ describe("copilot route auth", () => {
     assert.deepEqual(workspace, {
       actor: { id: "user-1", name: "Copilot", type: "agent" },
       organizationId: "org-1",
+      role: null,
       scopes: "all",
       userId: "user-1",
     });

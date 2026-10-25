@@ -11,7 +11,6 @@ import { createHash } from "node:crypto";
 
 import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
-import { OPERATORS_BY_VARIANT } from "@repo/contract/crm/filter-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type {
@@ -48,6 +47,7 @@ import type { ColumnLabeler } from "./errors";
 import { badRequest, forbidden, notFound, toClientError, withClientErrors } from "./errors";
 import type { FieldTypeDefinition } from "./field-types";
 import { parseFieldValue } from "./field-types";
+import { isOperatorAllowed } from "./filter-operators";
 import type { ColumnAttributeRow } from "./metadata";
 import { bindingOf, isColumnAttribute, loadObjectSchema } from "./metadata";
 import type { OverlayWrite, RecordValueRow } from "./overlay";
@@ -66,11 +66,9 @@ const DEFAULT_LIMIT = 50;
 const SEARCH_COLUMN_LIMIT = 20;
 const RELATED_REFERENCE_LIMIT = 20;
 const RELATED_ROW_LIMIT = 20;
-/** Date filters run in UTC: the contract carries no viewer time zone yet. */
-const TIME_ZONE = "UTC";
+/** Date filters run in UTC unless the caller names the viewer's zone (`records.list`). */
+const DEFAULT_TIME_ZONE = "UTC";
 const SEARCHABLE_VARIANTS: ReadonlySet<FilterVariant> = new Set(["select", "text"]);
-/** Operators a reference attribute accepts beyond its variant's (value: a target record id). */
-const REFERENCE_OPERATORS = new Set(["eq", "ne", "inArray", "notInArray"]);
 
 /** An object opened for record work: metadata, binding and adapter. */
 interface RecordScope {
@@ -225,14 +223,20 @@ const referenceId = (value: JsonValue | undefined) => {
 const labelText = (value: JsonValue | undefined) =>
   value === undefined || value === null ? null : String(value);
 
+/** Whether `columns` are exactly the object's key, in order: what a reference must target. */
+const isKeyOf = (scope: RecordScope, columns: readonly string[] | undefined) => {
+  const key = scope.binding.primaryKey;
+  return (
+    key !== null &&
+    columns !== undefined &&
+    key.length === columns.length &&
+    key.every((column, index) => column === columns[index])
+  );
+};
+
 /** Labels of the given records of one object (`recordId → label`). */
-const labelsOf = async (
-  workspace: WorkspaceContext,
-  objectId: string,
-  recordIds: readonly string[],
-) => {
+const labelsOf = async (target: RecordScope, recordIds: readonly string[]) => {
   const labels: Record<string, string> = {};
-  const target = await openScope(workspace, objectId);
   const label = target.object.labelAttributeId
     ? target.byId.get(target.object.labelAttributeId)
     : undefined;
@@ -251,7 +255,12 @@ const labelsOf = async (
     }
     return labels;
   }
-  const cells = await loadOverlayRows(workspace.organizationId, objectId, [label.id], recordIds);
+  const cells = await loadOverlayRows(
+    target.workspace.organizationId,
+    target.object.id,
+    [label.id],
+    recordIds,
+  );
   for (const [recordId, byAttribute] of cells) {
     const text = labelText(byAttribute.get(label.id)?.value);
     if (text) {
@@ -270,33 +279,38 @@ const referenceLabelsOf = async (
   rows: readonly RecordRow[],
   requested: readonly AttributeRow[],
 ): Promise<ReferenceLabels> => {
-  const idsByTarget = new Map<string, Set<string>>();
+  const byTarget = new Map<string, AttributeRow[]>();
   for (const target of requested) {
     const reference = target.type === "record_reference" ? target.config.reference : undefined;
-    if (!reference) {
+    if (reference) {
+      byTarget.set(reference.targetObjectId, [
+        ...(byTarget.get(reference.targetObjectId) ?? []),
+        target,
+      ]);
+    }
+  }
+  const valuesOf = (references: readonly AttributeRow[]) =>
+    new Set(
+      rows.flatMap((row) =>
+        references.flatMap((reference) => referenceId(row.values[reference.id]) ?? []),
+      ),
+    );
+  const labels: ReferenceLabels = {};
+  for (const [targetObjectId, references] of byTarget) {
+    if (valuesOf(references).size === 0) {
       continue;
     }
-    const ids = idsByTarget.get(reference.targetObjectId) ?? new Set<string>();
-    for (const row of rows) {
-      const id = referenceId(row.values[target.id]);
-      if (id) {
-        ids.add(id);
-      }
-    }
-    idsByTarget.set(reference.targetObjectId, ids);
-  }
-  const labels: ReferenceLabels = {};
-  for (const [targetObjectId, ids] of idsByTarget) {
+    const target = await openScope(scope.workspace, targetObjectId);
+    // A value that isn't the target's key (a foreign key to another unique column) is no record id.
+    const ids = valuesOf(
+      references.filter((reference) => isKeyOf(target, reference.config.reference?.targetColumns)),
+    );
     if (ids.size > 0) {
-      labels[targetObjectId] = await labelsOf(scope.workspace, targetObjectId, [...ids]);
+      labels[targetObjectId] = await labelsOf(target, [...ids]);
     }
   }
   return labels;
 };
-
-const operatorAllowed = (row: AttributeRow, variant: FilterVariant, operator: string) =>
-  OPERATORS_BY_VARIANT[variant].some((allowed) => allowed === operator) ||
-  (row.type === "record_reference" && REFERENCE_OPERATORS.has(operator));
 
 /**
  * The adapter filter for a filter group: column conditions map to their column, overlay
@@ -305,6 +319,7 @@ const operatorAllowed = (row: AttributeRow, variant: FilterVariant, operator: st
 const adapterFilterOf = async (
   scope: RecordScope,
   filter: FilterGroup | null,
+  timeZone: string,
 ): Promise<AdapterFilter | null> => {
   if (!filter || filter.conditions.length === 0) {
     return null;
@@ -313,7 +328,7 @@ const adapterFilterOf = async (
   for (const condition of filter.conditions) {
     const target = requireAttribute(scope, condition.attributeId);
     const { filterVariant } = fieldTypeOf(target);
-    if (!operatorAllowed(target, filterVariant, condition.operator)) {
+    if (!isOperatorAllowed(target.type, filterVariant, condition.operator)) {
       throw badRequest(`${target.label} can't be filtered with "${condition.operator}".`);
     }
     if (isColumnAttribute(target)) {
@@ -338,7 +353,7 @@ const adapterFilterOf = async (
         type: target.type,
       },
       condition,
-      TIME_ZONE,
+      timeZone,
     );
     if (pushed) {
       conditions.push(pushed);
@@ -374,7 +389,8 @@ export type ListRecordsOptions = Omit<ListRecordsInput, "limit"> & { limit?: num
 
 /**
  * A page of records: a saved view's filter, sorts and search unless the input overrides them,
- * keyset-paged, with a capped total and the labels of referenced records.
+ * keyset-paged, with a capped total and the labels of referenced records. Date filters (column
+ * and overlay alike, and the count) mean calendar days in `input.timeZone` (default UTC).
  */
 export const listRecords = async (
   workspace: WorkspaceContext,
@@ -391,10 +407,11 @@ export const listRecords = async (
       )
     : null;
   const requested = requestedAttributes(scope, input.attributeIds);
-  const filter = await adapterFilterOf(scope, input.filter ?? view?.filter ?? null);
+  const timeZone = input.timeZone ?? DEFAULT_TIME_ZONE;
+  const filter = await adapterFilterOf(scope, input.filter ?? view?.filter ?? null, timeZone);
   const searchText = (input.search ?? view?.search ?? "").trim();
   const search = searchText ? { columns: searchColumnsOf(scope), text: searchText } : null;
-  const query = { filter, object: scope.binding, search, timeZone: TIME_ZONE };
+  const query = { filter, object: scope.binding, search, timeZone };
   const [page, total] = await run(scope, () =>
     Promise.all([
       scope.adapter.list({
@@ -416,18 +433,64 @@ export const listRecords = async (
   };
 };
 
-/** Records by id, in the order asked (missing ones are left out). */
-const fetchRecords = async (scope: RecordScope, recordIds: readonly string[]) => {
+/** A row as stored, with its canonical record id. */
+type StoredRow = AdapterRow & { id: string };
+
+/**
+ * Stored rows for record ids, keyed by the id as given. Ids match the way the database compares
+ * them, so "01" finds the row whose canonical id is "1" and an upper-case UUID its lower-case
+ * form: writes then go under `row.id`, never the id as typed. Ids with no row are left out.
+ */
+const lookUpRows = async (
+  scope: RecordScope,
+  recordIds: readonly string[],
+  select: readonly string[],
+): Promise<Map<string, StoredRow>> => {
+  const unique = [...new Set(recordIds)];
+  const found = new Map<string, StoredRow>();
+  if (unique.length === 0) {
+    return found;
+  }
   keyOf(scope);
+  const fetchRows = async (ids: string[]) => {
+    const rows = await run(scope, () => scope.adapter.getMany(scope.binding, ids, [...select]));
+    return rows.flatMap((row): StoredRow[] => (row.id ? [{ ...row, id: row.id }] : []));
+  };
+  const rows = await fetchRows(unique);
+  const byCanonical = new Map(rows.map((row) => [row.id, row]));
+  // Rows no id named canonically were matched by a non-canonical id ("01" for "1"); without
+  // any, the ids left unmatched have no row and need no further lookup.
+  const requested = new Set(unique);
+  const matchedOtherwise = rows.some((row) => !requested.has(row.id));
+  for (const id of unique) {
+    let row = byCanonical.get(id);
+    if (!row && matchedOtherwise) {
+      // A non-canonical id is matched on its own (one id: the single row that came back).
+      [row] = unique.length === 1 ? rows : await fetchRows([id]);
+    }
+    if (row) {
+      found.set(id, row);
+    }
+  }
+  return found;
+};
+
+const missingRecord = (scope: RecordScope, recordId: string) =>
+  notFound(`No ${scope.object.labelSingular.toLowerCase()} with id ${recordId}.`);
+
+/**
+ * Records by id, in the order asked (missing ones are left out). Any id the database matches
+ * finds its record, which comes back under its canonical id ("01" → "1").
+ */
+const fetchRecords = async (scope: RecordScope, recordIds: readonly string[]) => {
   const requested = scope.attributes.filter(isLive);
-  const rows = await run(scope, () =>
-    scope.adapter.getMany(scope.binding, [...recordIds], selectColumns(scope, requested)),
-  );
-  const records = await toRecordRows(scope, rows, requested);
+  const rows = await lookUpRows(scope, recordIds, selectColumns(scope, requested));
+  const unique = new Map([...rows.values()].map((row) => [row.id, row]));
+  const records = await toRecordRows(scope, [...unique.values()], requested);
   const byId = new Map(records.map((record) => [record.id, record]));
   return {
     records: recordIds.flatMap((id) => {
-      const record = byId.get(id);
+      const record = byId.get(rows.get(id)?.id ?? "");
       return record ? [record] : [];
     }),
     requested,
@@ -590,46 +653,125 @@ export const createRecord = async (
   return { record };
 };
 
-/** Validated writes for one record → applied, diffed, logged and announced. */
-const applyUpdate = async (scope: RecordScope, recordId: string, writes: ValueWrites) => {
-  const before = await run(scope, () =>
-    scope.adapter.getMany(scope.binding, [recordId], selectColumns(scope, writes.columnTargets)),
-  );
-  const [beforeRow] = before;
-  if (!beforeRow) {
-    throw notFound(`No ${scope.object.labelSingular.toLowerCase()} with id ${recordId}.`);
+/**
+ * Canonical ids for records of an object, in the order given and without duplicates; NOT_FOUND
+ * for an id with no record. For ids that arrive from outside the record service (action
+ * targets); it needs no records scope, since it reveals only whether the ids exist.
+ */
+export const canonicalRecordIds = async (
+  workspace: WorkspaceContext,
+  object: string,
+  recordIds: readonly string[],
+) => {
+  const scope = await openScope(workspace, object);
+  for (const recordId of recordIds) {
+    checkRecordId(scope, recordId);
   }
-  const overlayIds = writes.overlay.map(({ target }) => target.id);
+  const rows = await lookUpRows(scope, recordIds, []);
+  return [
+    ...new Set(
+      recordIds.map((recordId) => {
+        const row = rows.get(recordId);
+        if (!row) {
+          throw missingRecord(scope, recordId);
+        }
+        return row.id;
+      }),
+    ),
+  ];
+};
+
+/** One record's validated writes, addressed by its canonical id. */
+interface PlannedUpdate {
+  recordId: string;
+  writes: ValueWrites;
+}
+
+const cellKey = (recordId: string, attributeId: string) => `${recordId}\u0000${attributeId}`;
+
+/**
+ * Applies validated updates of one object, all or nothing: every column update runs in one
+ * transaction of the source (each must match exactly one row), and only after it commits are the
+ * overlay values and timeline events written, in one transaction of ours; then `record.updated`
+ * is announced for each record that changed. Updates of the same record apply in order.
+ * `before` holds each record's stored row (canonical id → row with the written columns).
+ */
+const applyUpdates = async (
+  scope: RecordScope,
+  planned: readonly PlannedUpdate[],
+  before: ReadonlyMap<string, AdapterRow>,
+) => {
+  const { organizationId } = scope.workspace;
+  const columnUpdates = planned.filter((update) => hasColumnWrites(update.writes));
+  const updatedRows =
+    columnUpdates.length === 0
+      ? []
+      : await run(scope, () =>
+          scope.adapter.updateMany(
+            scope.binding,
+            columnUpdates.map((update) => ({
+              recordId: update.recordId,
+              values: update.writes.columns,
+            })),
+          ),
+        );
+  const afterOf = new Map(columnUpdates.map((update, index) => [update, updatedRows[index]]));
   const overlayBefore = await loadOverlayRows(
-    scope.workspace.organizationId,
+    organizationId,
     scope.object.id,
-    overlayIds,
-    [recordId],
+    [...new Set(planned.flatMap((update) => update.writes.overlay.map(({ target }) => target.id)))],
+    [...new Set(planned.map((update) => update.recordId))],
   );
-  const beforeCells = overlayBefore.get(recordId);
-  const after = hasColumnWrites(writes)
-    ? await run(scope, () => scope.adapter.update(scope.binding, recordId, writes.columns))
-    : beforeRow;
-  await writeOverlayRows(
-    db,
-    scope.workspace.organizationId,
-    scope.object.id,
-    overlayWritesOf(scope, recordId, writes),
-  );
-  const changes: RecordChange[] = [
-    ...writes.columnTargets.map((target) => ({
-      after: after.values[target.columnName] ?? null,
-      attributeId: target.id,
-      before: beforeRow.values[target.columnName] ?? null,
-    })),
-    ...writes.overlay.map(({ target, value }) => ({
-      after: value,
-      attributeId: target.id,
-      before: beforeCells?.get(target.id)?.value ?? null,
-    })),
-  ].filter((change) => !sameValue(change.before, change.after));
-  if (changes.length > 0) {
-    await insertEvent(scope, recordId, "updated", changes);
+
+  const rows = new Map(before);
+  const cells = new Map<string, JsonValue>();
+  const overlayWrites = new Map<string, OverlayWrite>();
+  const changed: { changes: RecordChange[]; recordId: string }[] = [];
+  for (const update of planned) {
+    const beforeRow = rows.get(update.recordId);
+    const afterRow = afterOf.get(update) ?? beforeRow;
+    if (afterRow) {
+      rows.set(update.recordId, afterRow);
+    }
+    const overlayChanges = update.writes.overlay.map(({ target, value }) => {
+      const key = cellKey(update.recordId, target.id);
+      const previous =
+        cells.get(key) ?? overlayBefore.get(update.recordId)?.get(target.id)?.value ?? null;
+      cells.set(key, value);
+      return { after: value, attributeId: target.id, before: previous };
+    });
+    const changes: RecordChange[] = [
+      ...update.writes.columnTargets.map((target) => ({
+        after: afterRow?.values[target.columnName] ?? null,
+        attributeId: target.id,
+        before: beforeRow?.values[target.columnName] ?? null,
+      })),
+      ...overlayChanges,
+    ].filter((change) => !sameValue(change.before, change.after));
+    for (const write of overlayWritesOf(scope, update.recordId, update.writes)) {
+      overlayWrites.set(cellKey(write.recordId, write.attributeId), write);
+    }
+    if (changes.length > 0) {
+      changed.push({ changes, recordId: update.recordId });
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    await writeOverlayRows(tx, organizationId, scope.object.id, [...overlayWrites.values()]);
+    if (changed.length > 0) {
+      await tx.insert(recordEvent).values(
+        changed.map(({ changes, recordId }) => ({
+          actor: scope.workspace.actor,
+          changes,
+          kind: "updated" as const,
+          objectId: scope.object.id,
+          organizationId,
+          recordId,
+        })),
+      );
+    }
+  });
+  for (const { changes, recordId } of changed) {
     void emitWorkspaceEvent({
       name: "record.updated",
       payload: {
@@ -642,23 +784,58 @@ const applyUpdate = async (scope: RecordScope, recordId: string, writes: ValueWr
   }
 };
 
+/**
+ * Validates and applies updates of one object (see `applyUpdates`): every value is checked and
+ * every record looked up before anything is written — NOT_FOUND for a missing record changes
+ * nothing. Returns the canonical id of each updated record, in order.
+ */
+const updateAll = async (
+  scope: RecordScope,
+  updates: readonly { recordId: string; values: Readonly<Record<string, JsonValue>> }[],
+) => {
+  const planned = updates.map((update) => {
+    checkRecordId(scope, update.recordId);
+    return { recordId: update.recordId, writes: splitValues(scope, update.values, "update") };
+  });
+  if (planned.some((update) => hasColumnWrites(update.writes))) {
+    assertCan(scope, scope.dto.canUpdate, "edited");
+  }
+  const rows = await lookUpRows(
+    scope,
+    planned.map((update) => update.recordId),
+    selectColumns(
+      scope,
+      planned.flatMap((update) => update.writes.columnTargets),
+    ),
+  );
+  const canonical = planned.map((update) => {
+    const row = rows.get(update.recordId);
+    if (!row) {
+      throw missingRecord(scope, update.recordId);
+    }
+    return { recordId: row.id, writes: update.writes };
+  });
+  await applyUpdates(scope, canonical, new Map([...rows.values()].map((row) => [row.id, row])));
+  return canonical.map((update) => update.recordId);
+};
+
+/** Updates one record (by any id that matches it); returns it under its canonical id. */
 export const updateRecord = async (
   workspace: WorkspaceContext,
   input: { object: string; recordId: string; values: Readonly<Record<string, JsonValue>> },
 ) => {
   assertScope(workspace, "records:write");
   const scope = await openScope(workspace, input.object);
-  checkRecordId(scope, input.recordId);
-  const writes = splitValues(scope, input.values, "update");
-  if (hasColumnWrites(writes)) {
-    assertCan(scope, scope.dto.canUpdate, "edited");
-  }
-  await applyUpdate(scope, input.recordId, writes);
-  const { record } = await fetchRecord(scope, input.recordId);
+  const [recordId = input.recordId] = await updateAll(scope, [input]);
+  const { record } = await fetchRecord(scope, recordId);
   return { record };
 };
 
-/** Several updates of one object (grid paste, bulk edit). All are validated before any applies. */
+/**
+ * Several updates of one object (grid paste, bulk edit), all or nothing: every value is
+ * validated and every record looked up first, the source's rows change in one transaction, and
+ * a failure anywhere leaves every record as it was.
+ */
 export const updateRecords = async (
   workspace: WorkspaceContext,
   input: {
@@ -668,20 +845,8 @@ export const updateRecords = async (
 ) => {
   assertScope(workspace, "records:write");
   const scope = await openScope(workspace, input.object);
-  const planned = input.updates.map((update) => {
-    checkRecordId(scope, update.recordId);
-    return { recordId: update.recordId, writes: splitValues(scope, update.values, "update") };
-  });
-  if (planned.some((update) => hasColumnWrites(update.writes))) {
-    assertCan(scope, scope.dto.canUpdate, "edited");
-  }
-  for (const update of planned) {
-    await applyUpdate(scope, update.recordId, update.writes);
-  }
-  const { records } = await fetchRecords(
-    scope,
-    planned.map((update) => update.recordId),
-  );
+  const recordIds = await updateAll(scope, input.updates);
+  const { records } = await fetchRecords(scope, recordIds);
   return { records };
 };
 
@@ -723,13 +888,6 @@ export const deleteRecords = async (
 };
 
 /**
- * Writes overlay cells (status, value, provenance) — how AI and plugin attributes report work.
- * Provenance always names an actor (the caller's, unless given). A cell reaching `done` with a
- * new value adds an `enriched` event to its record's timeline. Record ids are checked for shape,
- * not existence (writers got them from the source a moment ago); no `record.updated` is announced,
- * so enrichment can't trigger itself.
- */
-/**
  * The provenance a cell write stores: as given (attributed to the writer when it names no actor),
  * cleared by `null`, and — when omitted — kept for status-only writes but reset to the writer for
  * a new value, since the old evidence described the old value.
@@ -744,13 +902,43 @@ const cellProvenance = (cell: CellWrite, workspace: WorkspaceContext) => {
   return { ...cell.provenance, actor: cell.provenance.actor ?? workspace.actor };
 };
 
+/**
+ * One write per cell: a later write for the same cell overrides the fields it sets (`undefined`
+ * value or provenance keeps the earlier write's).
+ */
+const mergeCellWrites = (writes: readonly OverlayWrite[]) => {
+  const merged = new Map<string, OverlayWrite>();
+  for (const write of writes) {
+    const key = cellKey(write.recordId, write.attributeId);
+    const earlier = merged.get(key);
+    merged.set(
+      key,
+      earlier
+        ? {
+            ...write,
+            provenance: write.provenance === undefined ? earlier.provenance : write.provenance,
+            value: write.value === undefined ? earlier.value : write.value,
+          }
+        : write,
+    );
+  }
+  return [...merged.values()];
+};
+
+/**
+ * Writes overlay cells (status, value, provenance) — how AI and plugin attributes report work.
+ * Provenance always names an actor (the caller's, unless given). A cell reaching `done` with a
+ * new value adds an `enriched` event to its record's timeline. Cells are stored under each
+ * record's canonical id; cells of records that no longer exist are dropped (the writer listed
+ * them a moment ago). No `record.updated` is announced, so enrichment can't trigger itself.
+ */
 export const setRecordCells = async (
   workspace: WorkspaceContext,
   input: { cells: readonly CellWrite[]; object: string },
 ) => {
   assertScope(workspace, "records:write");
   const scope = await openScope(workspace, input.object);
-  const writes = input.cells.map((cell): OverlayWrite => {
+  const requested = input.cells.map((cell): OverlayWrite => {
     const target = requireAttribute(scope, cell.attributeId);
     if (target.storage !== "overlay") {
       throw badRequest(`${target.label} is stored in the table: update the record instead.`);
@@ -773,6 +961,18 @@ export const setRecordCells = async (
       value,
     };
   });
+  const rows = await lookUpRows(
+    scope,
+    requested.map((write) => write.recordId),
+    [],
+  );
+  // Cells go under canonical ids; cells of records that no longer exist are dropped.
+  const writes = mergeCellWrites(
+    requested.flatMap((write) => {
+      const row = rows.get(write.recordId);
+      return row ? [{ ...write, recordId: row.id }] : [];
+    }),
+  );
   const before = await loadOverlayRows(
     workspace.organizationId,
     scope.object.id,
@@ -827,7 +1027,8 @@ const searchOverlayLabels = async (
 };
 
 /**
- * Label search through the adapter: `iLike` on the label column, or free-text search across
+ * Label search through the adapter: a case-insensitive match on the label column's text (so
+ * number, date and boolean labels match too: "2020" finds 2020-05-01), or free-text search across
  * text columns when the object has no column label (results are then labelled by id).
  */
 const searchColumnLabels = async (
@@ -836,26 +1037,20 @@ const searchColumnLabels = async (
   query: string,
   limit: number,
 ): Promise<RecordSearchResult[]> => {
-  let filter: AdapterFilter | null = null;
   let search: { columns: string[]; text: string } | null = null;
-  if (query && labelColumn) {
-    filter = {
-      conditions: [{ column: labelColumn, kind: "column", operator: "iLike", value: query }],
-      join: "and",
-    };
-  } else if (query) {
-    search = { columns: searchColumnsOf(scope), text: query };
+  if (query) {
+    search = { columns: labelColumn ? [labelColumn] : searchColumnsOf(scope), text: query };
   }
   const page = await run(scope, () =>
     scope.adapter.list({
       cursor: null,
-      filter,
+      filter: null,
       limit,
       object: scope.binding,
       search,
       select: [...(scope.binding.primaryKey ?? []), ...(labelColumn ? [labelColumn] : [])],
       sorts: labelColumn ? [{ column: labelColumn, direction: "asc" }] : [],
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
     }),
   );
   return page.rows.flatMap((row) => {
@@ -900,35 +1095,28 @@ const inverseReferences = (organizationId: string, objectId: string) =>
     )
     .limit(RELATED_REFERENCE_LIMIT);
 
-/** The value referencing records hold for this record: its id, or its referenced column. */
-const referencedValue = async (scope: RecordScope, recordId: string, targetColumn: string) => {
-  const key = keyOf(scope);
-  if (key.length === 1 && key[0] === targetColumn) {
-    return recordId;
-  }
-  const [row] = await run(scope, () =>
-    scope.adapter.getMany(scope.binding, [recordId], [targetColumn]),
-  );
-  return referenceId(row?.values[targetColumn]);
-};
-
-/** Records on other objects that reference this one, grouped by referencing attribute. */
+/**
+ * Records on other objects that reference this one, grouped by referencing attribute. Only
+ * references whose target columns are this object's key count (their values are record ids);
+ * references whose columns no longer exist on either side are skipped.
+ */
 export const relatedRecords = async (
   workspace: WorkspaceContext,
   input: { object: string; recordId: string },
 ): Promise<{ related: RelatedRecords[] }> => {
   assertScope(workspace, "records:read");
   const scope = await openScope(workspace, input.object);
-  await fetchRecord(scope, input.recordId);
+  const { record } = await fetchRecord(scope, input.recordId);
+  const liveColumns = new Set(scope.binding.columns.map((column) => column.column));
   const related: RelatedRecords[] = [];
   for (const reference of await inverseReferences(workspace.organizationId, scope.object.id)) {
     const mapping = reference.config.reference;
-    const [targetColumn] = mapping?.targetColumns ?? [];
-    if (!reference.columnName || !targetColumn || mapping?.columns.length !== 1) {
-      continue;
-    }
-    const value = await referencedValue(scope, input.recordId, targetColumn);
-    if (!value) {
+    if (
+      !reference.columnName ||
+      mapping?.columns.length !== 1 ||
+      !isKeyOf(scope, mapping.targetColumns) ||
+      !mapping.targetColumns.every((column) => liveColumns.has(column))
+    ) {
       continue;
     }
     const owner = await openScope(workspace, reference.objectId);
@@ -940,13 +1128,18 @@ export const relatedRecords = async (
     const query = {
       filter: {
         conditions: [
-          { column: owning.columnName, kind: "column" as const, operator: "eq" as const, value },
+          {
+            column: owning.columnName,
+            kind: "column" as const,
+            operator: "eq" as const,
+            value: record.id,
+          },
         ],
         join: "and" as const,
       },
       object: owner.binding,
       search: null,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
     };
     const [page, total] = await run(owner, () =>
       Promise.all([
@@ -997,7 +1190,7 @@ export const commentOnRecord = async (
 ) => {
   assertScope(workspace, "records:write");
   const scope = await openScope(workspace, input.object);
-  await fetchRecord(scope, input.recordId);
+  const { record } = await fetchRecord(scope, input.recordId);
   const [row] = await db
     .insert(recordEvent)
     .values({
@@ -1007,7 +1200,7 @@ export const commentOnRecord = async (
       message: input.message,
       objectId: scope.object.id,
       organizationId: workspace.organizationId,
-      recordId: input.recordId,
+      recordId: record.id,
     })
     .returning();
   if (!row) {

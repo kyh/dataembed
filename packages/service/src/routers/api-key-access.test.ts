@@ -50,6 +50,15 @@ const sessionFor = (userId: string, activeOrganizationId: string) => {
   return session;
 };
 
+/** Ids of a workspace's objects, read directly. */
+const appRouterObjects = async (organizationId: string) => {
+  const rows = await db.query.crmObject.findMany({
+    columns: { id: true },
+    where: { organizationId },
+  });
+  return new Set(rows.map((row) => row.id));
+};
+
 const clientFor = async (options: Parameters<typeof createORPCContext>[0]) =>
   createRouterClient(appRouter, { context: await createORPCContext(options) });
 
@@ -159,14 +168,17 @@ describe("API keys and sessions through the router", { skip }, () => {
     assert.deepEqual([owner.workspace.role, owner.objectCount], ["owner", 3]);
   });
 
-  test("a person outside the workspace is refused", async () => {
+  test("a person outside the workspace acts in their own instead", async () => {
     const stranger = await createTestWorkspace("Stranger");
     try {
       const client = await clientFor({
         headers: new Headers(),
         session: sessionFor(stranger.userId, fixture.organizationId),
       });
-      await assert.rejects(client.objects.list(), hasCode("FORBIDDEN"));
+      const theirs = await client.objects.list();
+      const owners = await appRouterObjects(fixture.organizationId);
+      assert.ok(theirs.objects.length > 0);
+      assert.ok(theirs.objects.every((object) => !owners.has(object.id)));
     } finally {
       await stranger.remove();
     }

@@ -30,6 +30,16 @@ const options = (...values: string[]): AttributeConfig => ({
   options: values.map((value) => ({ color: "gray", label: value, value })),
 });
 
+/** The BAD_REQUEST message a value gets, or null when it is accepted. */
+const message = (type: string, value: JsonValue, config: AttributeConfig = {}) => {
+  try {
+    parseFieldValue(fieldType(type), { config, isNullable: true, label: "Stage" }, value);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  return null;
+};
+
 describe("core field types", () => {
   test("register every core type with its filter variant and managed column", () => {
     const managedColumns = Object.fromEntries(
@@ -82,6 +92,37 @@ describe("value validation", () => {
     assert.equal(parse("select", "anything"), "anything");
     assert.deepEqual(parse("multi_select", ["a", "b", "a"], options("a", "b")), ["a", "b"]);
     rejects("multi_select", ["a", "c"], options("a", "b"));
+  });
+
+  test("errors list the accepted values and the expected number format", () => {
+    const stages: AttributeConfig = {
+      options: [
+        { color: "gray", label: "Lead", value: "lead" },
+        { color: "blue", label: "Qualified", value: "qualified" },
+        { color: "green", label: "won", value: "won" },
+      ],
+    };
+    const expected = "Stage: Pick one of: lead (Lead), qualified (Qualified), won";
+    assert.equal(message("select", "Won", stages), expected);
+    assert.equal(message("select", 3, stages), expected);
+    assert.equal(
+      message("multi_select", ["lead", "Lost"], stages),
+      "Stage: Pick any of: lead (Lead), qualified (Qualified), won",
+    );
+    const many: AttributeConfig = {
+      options: Array.from({ length: 12 }, (_, index) => ({
+        color: "gray" as const,
+        label: `Step ${index}`,
+        value: `s${index}`,
+      })),
+    };
+    assert.match(message("select", "nope", many) ?? "", /s9 \(Step 9\), …$/u);
+    assert.equal(message("number", "12 apples"), "Stage: enter a number like 12000 or 0.5");
+    assert.equal(message("number", true), "Stage: enter a number like 12000 or 0.5");
+    assert.equal(
+      message("currency", "$12"),
+      "Stage: enter an amount like 12000 or 99.95, without a currency sign",
+    );
   });
 
   test("numbers, ratings and checkboxes accept their text forms", () => {

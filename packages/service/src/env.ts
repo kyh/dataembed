@@ -41,8 +41,8 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().default("Dataembed <onboarding@resend.dev>"),
 
   // eve. The app proxies /eve/* to the service, so the origin is only needed
-  // for split deployments; the secret only for self-hosted server→eve auth.
-  EVE_CHANNEL_SECRET: z.string().optional(),
+  // for split deployments. The channel authenticates every request with an
+  // agent token, so there is no shared secret.
   EVE_ORIGIN: z.string().optional(),
 
   // "Continue with GitHub". Either half empty leaves the provider unregistered

@@ -1,8 +1,10 @@
 /**
  * Saved table views. A view's config is stored whole as jsonb and sanitized against the object's
- * attributes on every read and write: references to deleted attributes are dropped, and sorts
- * keep only column-stored attributes (overlay attributes are not sortable).
+ * attributes on every read and write: references to deleted attributes are dropped, filters keep
+ * only conditions the attribute's current type takes, and sorts keep only column-stored
+ * attributes (overlay attributes are not sortable).
  */
+import type { FilterCondition } from "@repo/contract/crm/filter-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig, viewConfigSchema } from "@repo/contract/crm/view-schema";
 import type { CreateViewInput, UpdateViewInput } from "@repo/contract/view/view-contract";
@@ -10,17 +12,21 @@ import { and, asc, count, eq, max } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { view } from "@repo/db/drizzle-schema";
 
+import { resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertScope } from "../workspace/workspace-context";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, ViewRow } from "./dto";
 import { toView } from "./dto";
 import { badRequest, notFound } from "./errors";
+import { isOperatorAllowed, isValueAllowed } from "./filter-operators";
 import { isColumnAttribute, loadAttributeRows, requireObjectRow } from "./metadata";
 
 /**
- * Drops references to attributes the object no longer has, filters on vanished columns, and
- * sorts on anything but live columns (overlay attributes are not sortable).
+ * Drops references to attributes the object no longer has, filters that can no longer run (on
+ * vanished columns, or with an operator or value the attribute's current type doesn't take —
+ * its column type changed upstream), and sorts on anything but live columns (overlay attributes
+ * are not sortable). Saved views keep loading whatever happened to their attributes.
  */
 const sanitizeViewConfig = (
   config: ViewConfig,
@@ -31,15 +37,21 @@ const sanitizeViewConfig = (
     const row = byId.get(attributeId);
     return row !== undefined && isColumnAttribute(row);
   };
-  // A filter on a column that vanished from the source table can't run; drop it.
-  const filterable = (attributeId: string) => {
-    const row = byId.get(attributeId);
-    return row !== undefined && (row.storage === "overlay" || isColumnAttribute(row));
+  const filterable = (condition: FilterCondition) => {
+    const row = byId.get(condition.attributeId);
+    const variant = row ? resolveFieldType(row.type)?.filterVariant : undefined;
+    return (
+      row !== undefined &&
+      variant !== undefined &&
+      (row.storage === "overlay" || isColumnAttribute(row)) &&
+      isOperatorAllowed(row.type, variant, condition.operator) &&
+      isValueAllowed(variant, condition)
+    );
   };
   return {
     columns: config.columns.filter((column) => byId.has(column.attributeId)),
     filter: {
-      conditions: config.filter.conditions.filter((condition) => filterable(condition.attributeId)),
+      conditions: config.filter.conditions.filter(filterable),
       join: config.filter.join,
     },
     rowHeight: config.rowHeight,

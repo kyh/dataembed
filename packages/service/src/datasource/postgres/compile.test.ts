@@ -7,6 +7,7 @@ import {
   compileCappedCount,
   compileDelete,
   compileGetMany,
+  compileKeyCheck,
   compileInsert,
   compileList,
   compileUpdate,
@@ -238,12 +239,11 @@ describe("number operators", () => {
 });
 
 describe("boolean operators", () => {
-  test("eq / ne take true or false; ne includes NULL", () => {
-    assert.deepEqual(one("won", "eq", "true"), {
-      params: ["true"],
-      text: `"won" = $1::text::bool`,
-    });
-    assert.equal(one("won", "ne", "true").text, `"won" IS DISTINCT FROM $1::text::bool`);
+  test("eq / ne take true or false; an empty checkbox counts as false", () => {
+    assert.deepEqual(one("won", "eq", "true"), { params: [], text: `"won" IS TRUE` });
+    assert.deepEqual(one("won", "eq", "false"), { params: [], text: `"won" IS NOT TRUE` });
+    assert.deepEqual(one("won", "ne", "true"), { params: [], text: `"won" IS NOT TRUE` });
+    assert.deepEqual(one("won", "ne", "false"), { params: [], text: `"won" IS TRUE` });
     assert.throws(() => one("won", "eq", "yes"), isValidationError);
     assert.throws(() => one("won", "lt", "true"), isValidationError);
   });
@@ -306,6 +306,13 @@ describe("date operators", () => {
         text: `("due" >= ((now() AT TIME ZONE $2::text)::date + make_interval(weeks => $1::text::int4))::date AND "due" < (((now() AT TIME ZONE $2::text)::date + make_interval(weeks => $1::text::int4))::date + make_interval(weeks => 1))::date)`,
       },
     );
+    // "-7 days" is the single day a week ago: [today - 7, today - 7 + 1 day).
+    const weekAgo = one("due", "isRelativeToToday", "-7 days");
+    assert.deepEqual(weekAgo.params, ["-7", "UTC"]);
+    assert.match(
+      weekAgo.text ?? "",
+      /make_interval\(days => \$1::text::int4\)\)::date \+ make_interval\(days => 1\)/u,
+    );
     assert.equal(one("due", "isRelativeToToday", "1 month").params[0], "1");
     assert.throws(() => one("due", "isRelativeToToday", "1 fortnight"), isValidationError);
   });
@@ -367,7 +374,7 @@ describe("groups", () => {
           join: "or",
         },
       ),
-      { params: ["1", "true"], text: `("score" = $1::text::int8 OR "won" = $2::text::bool)` },
+      { params: ["1"], text: `("score" = $1::text::int8 OR "won" IS TRUE)` },
     );
     assert.equal(where([condition("title", "eq", "")]).text, null);
     assert.equal(where([condition("tags", "inArray", [])]).text, null);
@@ -573,8 +580,8 @@ describe("other statements", () => {
       100,
     );
     assert.deepEqual(compiled, {
-      params: ["true", "101"],
-      text: `SELECT count(*)::text AS "n" FROM (SELECT 1 FROM "crm"."deals" WHERE "won" = $1::text::bool LIMIT $2::text::int8) AS capped`,
+      params: ["101"],
+      text: `SELECT count(*)::text AS "n" FROM (SELECT 1 FROM "crm"."deals" WHERE "won" IS TRUE LIMIT $1::text::int8) AS capped`,
     });
   });
 
@@ -603,10 +610,18 @@ describe("other statements", () => {
   });
 
   test("delete and getMany address records by id", () => {
-    assert.deepEqual(compileDelete(deals, ["1", "2"]), {
-      params: ['{"1","2"}'],
-      text: `DELETE FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[])`,
-    });
+    const deleted = compileDelete(deals, ["1", "2"]);
+    assert.deepEqual(deleted.params, ['{"1","2"}']);
+    assert.equal(
+      deleted.text,
+      `DELETE FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) RETURNING "id"::text AS "v0", ("id")::text AS "k0"`,
+    );
+    assert.match(
+      compileKeyCheck(deals, ["title"]).text,
+      /^SELECT count\(\*\) FILTER \(WHERE "title" IS NULL\)::text AS "nulls",\s+\(count\(\*\) FILTER \(WHERE NOT \("title" IS NULL\)\) - count\(DISTINCT "title"\) FILTER \(WHERE NOT \("title" IS NULL\)\)\)::text AS "duplicates"\s+FROM "crm"\."deals"$/u,
+    );
+    assert.throws(() => compileKeyCheck(deals, []), isValidationError);
+    assert.throws(() => compileKeyCheck(deals, ["nope"]), isValidationError);
     assert.equal(
       compileGetMany(deals, ["1"], ["title"]).text,
       `SELECT "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[])`,

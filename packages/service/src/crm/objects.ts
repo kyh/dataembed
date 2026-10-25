@@ -10,18 +10,29 @@ import type {
 } from "@repo/contract/object/object-schema";
 import { and, asc, eq, inArray, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
+import {
+  attribute,
+  crmObject,
+  dataSource,
+  recordEvent,
+  recordValue,
+} from "@repo/db/drizzle-schema";
+import { ORPCError } from "@orpc/server";
 
+import type { KeyCheck, ObjectBinding } from "../datasource/adapter";
+import { DataSourceError } from "../datasource/errors";
 import { mapAttributeType, pgTypeInfo } from "../datasource/postgres/type-map";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertScope } from "../workspace/workspace-context";
+import { assertAdmin, assertScope } from "../workspace/workspace-context";
+import { adapterForDataSource } from "./adapters";
 import { ensureWorkspace, findManagedSource } from "./bootstrap";
 import type { DbExecutor } from "./db-executor";
-import type { AttributeRow } from "./dto";
+import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, notFound } from "./errors";
-import { createManagedObject, dropManagedColumn, dropManagedTable } from "./managed-objects";
-import { isColumnAttribute, loadObjectSchema, requireObjectRow } from "./metadata";
+import { badRequest, conflict, notFound, toClientError } from "./errors";
+import { createManagedObject, dropManagedObject, ManagedNameTakenError } from "./managed-objects";
+import type { ColumnAttributeRow } from "./metadata";
+import { bindingOf, isColumnAttribute, loadObjectSchema, requireObjectRow } from "./metadata";
 import { listViews } from "./views";
 
 /** Every object of the workspace, in sidebar order (bootstrapping a brand-new workspace). */
@@ -77,18 +88,39 @@ export const createObject = async (
   if (!source) {
     throw notFound("This workspace has no managed data source.");
   }
-  const created = await db.transaction((tx) =>
-    createManagedObject(tx, {
-      attributes: [{ isLabel: true, label: "Name", slug: "name", type: "text" }],
-      createdBy: workspace.userId,
-      description: input.description ?? null,
-      icon: input.icon,
-      labelPlural: input.labelPlural,
-      labelSingular: input.labelSingular,
-      slug: input.slug,
-      source,
-    }),
-  );
+  /** One attempt; `taken` when a concurrent create claimed the slug first. */
+  const attempt = async (skipSlugs: ReadonlySet<string>) => {
+    try {
+      const result = await db.transaction((tx) =>
+        createManagedObject(tx, {
+          attributes: [{ isLabel: true, label: "Name", slug: "name", type: "text" }],
+          createdBy: workspace.userId,
+          description: input.description ?? null,
+          icon: input.icon,
+          labelPlural: input.labelPlural,
+          labelSingular: input.labelSingular,
+          skipSlugs,
+          slug: input.slug,
+          source,
+        }),
+      );
+      return { result, taken: null };
+    } catch (error) {
+      if (error instanceof ManagedNameTakenError) {
+        return { result: null, taken: error.slug };
+      }
+      throw error;
+    }
+  };
+  let outcome = await attempt(new Set());
+  // A derived slug lost a race ("Projects" twice at once): the next free one is fine.
+  if (outcome.taken !== null && input.slug === undefined) {
+    outcome = await attempt(new Set([outcome.taken]));
+  }
+  const created = outcome.result;
+  if (!created) {
+    throw conflict(`Another object already uses the slug "${outcome.taken ?? input.slug ?? ""}".`);
+  }
   return {
     attributes: created.attributes.map(toAttribute),
     object: toCrmObject(created.object, source),
@@ -101,10 +133,9 @@ const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: readonly
   if (new Set(primaryKey).size !== primaryKey.length) {
     throw badRequest("Each key column can appear once.");
   }
-  return primaryKey.map((column) => {
-    const row = attributes.find(
-      (candidate) => isColumnAttribute(candidate) && candidate.columnName === column,
-    );
+  const columns = attributes.filter(isColumnAttribute);
+  return primaryKey.map((column): ColumnAttributeRow => {
+    const row = columns.find((candidate) => candidate.columnName === column);
     if (!row) {
       throw badRequest(`"${column}" is not a column of this object.`);
     }
@@ -112,23 +143,117 @@ const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: readonly
   });
 };
 
+const sameKey = (a: readonly string[] | null, b: readonly string[]) =>
+  a !== null && a.length === b.length && a.every((column, index) => column === b[index]);
+
+/** Whether overlay values or timeline events are stored under the object's record ids. */
+const hasRecordData = async (organizationId: string, objectId: string) => {
+  const [value] = await db
+    .select({ recordId: recordValue.recordId })
+    .from(recordValue)
+    .where(and(eq(recordValue.organizationId, organizationId), eq(recordValue.objectId, objectId)))
+    .limit(1);
+  if (value) {
+    return true;
+  }
+  const [event] = await db
+    .select({ recordId: recordEvent.recordId })
+    .from(recordEvent)
+    .where(and(eq(recordEvent.organizationId, organizationId), eq(recordEvent.objectId, objectId)))
+    .limit(1);
+  return event !== undefined;
+};
+
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** The adapter's key check, with a timeout reported as `timeoutMessage()`. */
+const scanKey = async (
+  source: DataSourceRow,
+  binding: ObjectBinding,
+  columns: string[],
+  timeoutMessage: () => string,
+): Promise<KeyCheck> => {
+  try {
+    return await adapterForDataSource(source).checkKey(binding, columns);
+  } catch (error) {
+    if (error instanceof DataSourceError && error.code === "timeout") {
+      throw new ORPCError("GATEWAY_TIMEOUT", { cause: error, message: timeoutMessage() });
+    }
+    throw toClientError(error);
+  }
+};
+
+/**
+ * Checks a designated key against the live table: every row needs a value in each key column,
+ * and no two rows may share one. BAD_REQUEST names the problem; a scan that runs out of time
+ * says so instead of a bare timeout.
+ */
+const verifyKey = async (
+  source: DataSourceRow,
+  object: ObjectRow,
+  attributes: readonly AttributeRow[],
+  key: readonly ColumnAttributeRow[],
+) => {
+  const columns = key.map((row) => row.columnName);
+  const names = columns.map((column) => `"${column}"`);
+  const single = names.length === 1;
+  const subject = single ? names.join("") : names.join(" + ");
+  const check = await scanKey(source, bindingOf(object, attributes), columns, () => {
+    const verb = single ? "is" : "are";
+    return `Checking that ${subject} ${verb} unique took too long: the table may be too large to scan. Try again, or choose columns with a unique index.`;
+  });
+  if (check.duplicates > 0) {
+    throw badRequest(
+      `${subject} ${single ? "has" : "have"} ${plural(check.duplicates, "duplicate value")} — choose columns that are unique together.`,
+    );
+  }
+  if (check.nulls > 0) {
+    throw badRequest(
+      `${subject} ${single ? "has" : "have"} ${plural(check.nulls, "empty value")} — a key needs a value in every row.`,
+    );
+  }
+};
+
+/**
+ * The key an update designates, after its checks: only introspected objects take one; it must be
+ * unique and non-null in the live table; and an object that already has a key keeps it once
+ * overlay values or events are stored under its record ids (they would attach to other records).
+ * Null when the update leaves the key as it is.
+ */
+const designatedKey = async (
+  workspace: WorkspaceContext,
+  schema: { attributes: AttributeRow[]; dataSource: DataSourceRow; object: ObjectRow },
+  primaryKey: readonly string[] | undefined,
+) => {
+  const { attributes, object } = schema;
+  if (!primaryKey || sameKey(object.primaryKey, primaryKey)) {
+    return null;
+  }
+  assertAdmin(workspace, "change an object's key");
+  if (object.origin !== "introspected") {
+    throw badRequest("Only imported tables and views can have their key changed.");
+  }
+  const key = keyAttributes(attributes, primaryKey);
+  if (object.primaryKey !== null && (await hasRecordData(object.organizationId, object.id))) {
+    throw conflict(
+      "Field values and activity are stored under the current key; changing it would attach them to other records.",
+    );
+  }
+  await verifyKey(schema.dataSource, object, attributes, key);
+  return key;
+};
+
 export const updateObject = async (workspace: WorkspaceContext, input: UpdateObjectInput) => {
   assertScope(workspace, "schema:write");
-  const {
-    attributes,
-    dataSource: source,
-    object,
-  } = await loadObjectSchema(db, workspace.organizationId, input.id);
+  const schema = await loadObjectSchema(db, workspace.organizationId, input.id);
+  const { attributes, dataSource: source, object } = schema;
   if (
     input.labelAttributeId &&
     !attributes.some((candidate) => candidate.id === input.labelAttributeId)
   ) {
     throw badRequest("The label must be one of this object's attributes.");
   }
-  if (input.primaryKey && object.origin !== "introspected") {
-    throw badRequest("Only imported tables and views can have their key changed.");
-  }
-  const key = input.primaryKey ? keyAttributes(attributes, input.primaryKey) : null;
+  const key = await designatedKey(workspace, schema, input.primaryKey);
 
   const updated = await db.transaction(async (tx) => {
     if (key) {
@@ -152,7 +277,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
           input.labelAttributeId === undefined ? object.labelAttributeId : input.labelAttributeId,
         labelPlural: input.labelPlural ?? object.labelPlural,
         labelSingular: input.labelSingular ?? object.labelSingular,
-        primaryKey: input.primaryKey ?? object.primaryKey,
+        primaryKey: key ? key.map((keyRow) => keyRow.columnName) : object.primaryKey,
       })
       .where(
         and(eq(crmObject.organizationId, workspace.organizationId), eq(crmObject.id, object.id)),
@@ -193,11 +318,13 @@ const plainTypeOf = (row: AttributeRow) =>
 
 /**
  * Deletes an object. A managed object's table is dropped, and so are managed reference columns
- * pointing at it; references on connected tables fall back to their plain type (the column is
- * the customer's). Views, overlay values and the timeline go with the object.
+ * pointing at it — all in one DDL transaction, before any metadata changes, so a failure leaves
+ * everything as it was. References on connected tables fall back to their plain type (the column
+ * is the customer's). Views, overlay values and the timeline go with the object.
  */
 export const deleteObject = async (workspace: WorkspaceContext, id: string) => {
   assertScope(workspace, "schema:write");
+  assertAdmin(workspace, "delete objects");
   const object = await requireObjectRow(db, workspace.organizationId, id);
   const references = await referencesTo(db, workspace.organizationId, object.id);
   const referencingObjects = new Map(
@@ -220,14 +347,17 @@ export const deleteObject = async (workspace: WorkspaceContext, id: string) => {
   const managedReferences = references.filter(
     (row) => referencingObjects.get(row.objectId)?.origin === "managed",
   );
-  for (const row of managedReferences) {
-    const owner = referencingObjects.get(row.objectId);
-    if (owner && row.columnName) {
-      await dropManagedColumn(owner, row.columnName);
-    }
-  }
   if (object.origin === "managed") {
-    await dropManagedTable(object);
+    // One DDL transaction: if it fails (a lock timeout), no table or column has changed.
+    await dropManagedObject(
+      object,
+      managedReferences.flatMap((row) => {
+        const owner = referencingObjects.get(row.objectId);
+        return owner && row.columnName
+          ? [{ column: row.columnName, table: owner.sourceTable }]
+          : [];
+      }),
+    );
   }
   await db.transaction(async (tx) => {
     const dropped = new Set(managedReferences.map((row) => row.id));

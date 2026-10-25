@@ -13,10 +13,12 @@ import type {
   CountResult,
   DataSourceAdapter,
   ExternalConnection,
+  KeyCheck,
   ListQuery,
   ObjectBinding,
+  RowUpdate,
 } from "../adapter";
-import { DataSourceError, notFoundError, readOnlyError } from "../errors";
+import { DataSourceError, notFoundError, readOnlyError, validationError } from "../errors";
 import type { DataSourceSql, ExternalPoolOptions } from "../pool-cache";
 import { evictExternalPool, getExternalPool, getManagedPool } from "../pool-cache";
 import {
@@ -24,6 +26,7 @@ import {
   compileDelete,
   compileGetMany,
   compileInsert,
+  compileKeyCheck,
   compileList,
   compileRowEstimate,
   compileUpdate,
@@ -121,7 +124,44 @@ export const createPostgresAdapter = (
     });
   };
 
+  const checkKey = async (object: ObjectBinding, columns: string[]): Promise<KeyCheck> => {
+    const compiled = compileKeyCheck(object, columns);
+    const row = await runTransaction(
+      sql,
+      { accessMode: "read_only", statementTimeoutMs: options.statementTimeoutMs },
+      (scope) => firstRow(scope, compiled),
+    );
+    return { duplicates: Number(row?.duplicates ?? 0), nulls: Number(row?.nulls ?? 0) };
+  };
+
+  const updateMany = async (object: ObjectBinding, updates: RowUpdate[]) => {
+    if (updates.length === 0) {
+      return [];
+    }
+    const everyColumn = object.columns.map((column) => column.column);
+    // Compiled up front: a bad value fails before anything is written.
+    const statements = updates.map((update) =>
+      Object.keys(update.values).length === 0
+        ? compileGetMany(object, [update.recordId], everyColumn)
+        : compileUpdate(object, update.recordId, update.values),
+    );
+    return await write(async (scope) => {
+      const rows: AdapterRow[] = [];
+      for (const [index, compiled] of statements.entries()) {
+        const result = await scope.query(compiled);
+        const [row] = result;
+        // Throwing inside the transaction rolls every update back: all apply, or none.
+        if (result.length !== 1 || !row) {
+          throw notFoundError(`Record ${updates[index]?.recordId ?? ""} not found.`);
+        }
+        rows.push(readRow(compiled.plan, row));
+      }
+      return rows;
+    });
+  };
+
   return {
+    checkKey,
     close: async () => {
       await sql.end({ timeout: 2 });
     },
@@ -131,7 +171,18 @@ export const createPostgresAdapter = (
         return 0;
       }
       const compiled = compileDelete(object, recordIds);
-      return await write((scope) => scope.execute(compiled));
+      return await write(async (scope) => {
+        const rows = await scope.query(compiled);
+        const deletedIds = new Set(rows.map((row) => readRow(compiled.plan, row).id));
+        // More rows than ids (or several rows per key) means the key isn't unique: throwing
+        // inside the transaction rolls the delete back.
+        if (rows.length > new Set(recordIds).size || rows.length > deletedIds.size) {
+          throw validationError(
+            "Deleting would remove more rows than requested: this object's key isn't unique.",
+          );
+        }
+        return rows.length;
+      });
     },
     getMany,
     insert: async (object, values) => {
@@ -189,6 +240,7 @@ export const createPostgresAdapter = (
         return readRow(compiled.plan, row);
       });
     },
+    updateMany,
   };
 };
 
@@ -218,6 +270,7 @@ export const createExternalAdapter = (
     }
   };
   return {
+    checkKey: (object, columns) => call((adapter) => adapter.checkKey(object, columns)),
     close: () => evictExternalPool(connection.cacheKey),
     count: (query, cap) => call((adapter) => adapter.count(query, cap)),
     delete: (object, recordIds) => call((adapter) => adapter.delete(object, recordIds)),
@@ -235,6 +288,7 @@ export const createExternalAdapter = (
     },
     update: (object, recordId, values) =>
       call((adapter) => adapter.update(object, recordId, values)),
+    updateMany: (object, updates) => call((adapter) => adapter.updateMany(object, updates)),
   };
 };
 

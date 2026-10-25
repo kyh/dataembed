@@ -14,7 +14,8 @@
  *   `timestamp` without zone is treated as UTC wall time.
  * - `isRelativeToToday` takes `"<±n> day(s)|week(s)|month(s)"` and matches the one-unit window
  *   starting n units from today (calendar months, not 30 days).
- * - Booleans take `"true"`/`"false"`; `ne` includes NULL.
+ * - Booleans take `"true"`/`"false"`, and NULL counts as false (an empty checkbox is unchecked):
+ *   `eq true` / `ne false` is `IS TRUE`; `eq false` / `ne true` is `IS NOT TRUE`.
  * - Number values are validated decimals; integer columns compare against `int8` when the value
  *   is integral (index-friendly), else `numeric`.
  * - Overlay pushdown (`kind: "records"`) compares the key columns natively against the decoded
@@ -350,9 +351,9 @@ const booleanCondition = (
     return null;
   }
   requireValid(column, text === "true" || text === "false", '"true" or "false"');
-  const value = context.params.bind(text, "bool");
-  const identifier = quoteIdent(column.column);
-  return operator === "eq" ? `${identifier} = ${value}` : `${identifier} IS DISTINCT FROM ${value}`;
+  // An empty checkbox reads as unchecked: "is false" (and "is not true") include NULL.
+  const checked = (operator === "eq") === (text === "true");
+  return `${quoteIdent(column.column)} ${checked ? "IS TRUE" : "IS NOT TRUE"}`;
 };
 
 // ─── dates and timestamps ───────────────────────────────────────────────────

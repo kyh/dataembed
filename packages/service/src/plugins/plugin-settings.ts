@@ -13,6 +13,7 @@ import { badRequest } from "../crm/errors";
 
 const MAX_STRING_CHARS = 1000;
 const MAX_TEXT_CHARS = 20_000;
+const WHOLE_NUMBER = "must be a whole number";
 
 /** The schema a stored or submitted value must satisfy. */
 const valueSchemaOf = (descriptor: SettingDescriptor): z.ZodType<JsonValue> => {
@@ -24,9 +25,10 @@ const valueSchemaOf = (descriptor: SettingDescriptor): z.ZodType<JsonValue> => {
       return z.string().max(MAX_TEXT_CHARS);
     }
     case "number": {
-      const { max, min } = descriptor;
+      const { integer, max, min } = descriptor;
       return z
         .number()
+        .refine((value) => !integer || Number.isInteger(value), WHOLE_NUMBER)
         .refine((value) => min === undefined || value >= min, `must be at least ${min}`)
         .refine((value) => max === undefined || value <= max, `must be at most ${max}`);
     }
@@ -63,6 +65,7 @@ export const settingInfos = (manifest: PluginManifest, stored: JsonObject): Plug
   return Object.entries(manifest.settings).map(([key, descriptor]) => ({
     default: defaultOf(descriptor),
     description: descriptor.description ?? null,
+    integer: descriptor.type === "number" && descriptor.integer === true,
     key,
     label: descriptor.label,
     max: descriptor.type === "number" ? (descriptor.max ?? null) : null,
@@ -98,8 +101,11 @@ export const applySettingsUpdate = (
     }
     const parsed = valueSchemaOf(descriptor).safeParse(value);
     if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message ?? "invalid value";
       throw badRequest(
-        `${descriptor.label}: ${parsed.error.issues[0]?.message ?? "invalid value"}.`,
+        message === WHOLE_NUMBER
+          ? `${descriptor.label} ${WHOLE_NUMBER}.`
+          : `${descriptor.label}: ${message}.`,
       );
     }
     next.set(key, parsed.data);

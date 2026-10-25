@@ -5,8 +5,9 @@
  *
  * Idempotent and safe under concurrency: a workspace with a managed source is done; otherwise
  * the work runs in one metadata transaction holding a per-workspace advisory lock, re-checking
- * after taking it. Managed DDL is idempotent (`IF NOT EXISTS`), so a rolled-back attempt leaves
- * nothing a retry trips over. Sample rows are inserted after commit, once.
+ * after taking it. Managed DDL is idempotent and bootstrap adopts tables and columns that already
+ * exist, so a rolled-back attempt leaves nothing a retry trips over. Sample rows are inserted
+ * after commit, once.
  */
 import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
 import { sql } from "@repo/db";
@@ -112,6 +113,7 @@ const createManagedSource = async (tx: DbTransaction, organizationId: string) =>
 
 const createDefaultObjects = async (tx: DbTransaction, source: DataSourceRow) => {
   const companies = await createManagedObject(tx, {
+    adoptExisting: true,
     attributes: COMPANY_ATTRIBUTES,
     createdBy: null,
     description: "Organizations you work with.",
@@ -122,6 +124,7 @@ const createDefaultObjects = async (tx: DbTransaction, source: DataSourceRow) =>
     source,
   });
   const people = await createManagedObject(tx, {
+    adoptExisting: true,
     attributes: [
       { isLabel: true, label: "Name", slug: "name", type: "text" },
       { label: "Email", slug: "email", type: "email" },
@@ -139,6 +142,7 @@ const createDefaultObjects = async (tx: DbTransaction, source: DataSourceRow) =>
     source,
   });
   const deals = await createManagedObject(tx, {
+    adoptExisting: true,
     attributes: [
       { isLabel: true, label: "Name", slug: "name", type: "text" },
       { config: { currency: "USD" }, label: "Amount", slug: "amount", type: "currency" },

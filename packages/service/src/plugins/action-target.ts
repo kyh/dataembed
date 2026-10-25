@@ -2,8 +2,8 @@
  * Resolves what an action runs on (`{ object, attributeId, recordIds }` from the caller) into the
  * `ResolvedTarget` plugins receive: the object and all its attributes, the attribute (which must
  * belong to the object and, for typed actions, be of a type the action applies to) and the
- * de-duplicated record ids. Metadata is read directly: running an action needs `plugins:run`,
- * not `schema:read`.
+ * record ids — canonical ("01" → "1"), de-duplicated, NOT_FOUND for one with no record. Metadata
+ * is read directly: running an action needs `plugins:run`, not `schema:read`.
  */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { ActionTarget } from "@repo/contract/plugin/plugin-schema";
@@ -13,6 +13,8 @@ import type { ResolvedTarget } from "@repo/plugin-sdk/server";
 import { toAttribute, toCrmObject } from "../crm/dto";
 import { badRequest } from "../crm/errors";
 import { loadObjectSchema } from "../crm/metadata";
+import { canonicalRecordIds } from "../crm/records";
+import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { RegisteredAction } from "./registry";
 
 /** For actions declaring attribute types: whether `attribute` is one of them. */
@@ -20,7 +22,7 @@ export const appliesToAttribute = (action: RegisteredAction, attribute: Attribut
   action.attributeTypes.length === 0 || action.attributeTypes.includes(attribute.type);
 
 export const resolveActionTarget = async (
-  organizationId: string,
+  workspace: WorkspaceContext,
   action: RegisteredAction,
   target: ActionTarget,
 ): Promise<ResolvedTarget> => {
@@ -30,7 +32,7 @@ export const resolveActionTarget = async (
   if (!target.object) {
     throw badRequest(`"${action.title}" runs on an object: pass target.object.`);
   }
-  const schema = await loadObjectSchema(db, organizationId, target.object);
+  const schema = await loadObjectSchema(db, workspace.organizationId, target.object);
   const object = toCrmObject(schema.object, schema.dataSource);
   const attributes = schema.attributes.map(toAttribute);
   let attribute: Attribute | null = null;
@@ -49,6 +51,9 @@ export const resolveActionTarget = async (
     attribute,
     attributes,
     object,
-    recordIds: target.recordIds ? [...new Set(target.recordIds)] : [],
+    recordIds:
+      target.recordIds && target.recordIds.length > 0
+        ? await canonicalRecordIds(workspace, object.id, target.recordIds)
+        : [],
   };
 };

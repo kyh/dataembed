@@ -3,7 +3,9 @@
  * handlers, methods, status checks, instructions), built per call and scoped to one workspace.
  *
  * - Writes act as the plugin (`actor: { type: "plugin" }`) with the scopes of whoever started
- *   the work, so an API key without `records:write` can't write through a plugin either.
+ *   the work, so an API key without `records:write` can't write through a plugin's action either.
+ *   Event handlers are the exception: they start from an initiator with every scope (see
+ *   `event-dispatch.ts`), since enabling a plugin authorizes its automations.
  * - `settings` are the manifest defaults merged with the workspace's values; `secrets.get`
  *   decrypts the workspace's value, else reads the manifest's env fallback.
  * - `records` / `objects` are the record and metadata services, the same code path as the API.
@@ -45,7 +47,11 @@ export interface StartJobRequest {
 export type StartJob = (request: StartJobRequest) => Promise<Run>;
 
 export interface PluginContextOptions {
-  /** Who started the work: the workspace, the scopes the plugin acts with, the run's starter. */
+  /**
+   * Who started the work: the workspace, the scopes the plugin acts with, the run's starter. For
+   * actions and methods it is the caller, scopes included; for event handlers it is the event's
+   * causer with every scope (enabling a plugin authorizes its automations).
+   */
   initiator: WorkspaceContext;
   /** What started it, recorded on runs it starts (an action id, `event:record.created`, …). */
   origin: string;

@@ -13,7 +13,7 @@ import { user } from "@repo/db/drizzle-schema-auth";
 
 import { badRequest, notFound } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertPerson } from "../workspace/workspace-context";
+import { assertAdmin, assertPerson } from "../workspace/workspace-context";
 import { generateApiKey } from "./api-key-auth";
 
 /** Unrevoked keys a workspace may hold at once. */
@@ -51,6 +51,7 @@ export const createApiKey = async (
   input: CreateApiKeyInput,
 ): Promise<{ apiKey: ApiKey; token: string }> => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage API keys");
   const { organizationId } = workspace;
   const [active] = await db
     .select({ total: count() })
@@ -82,6 +83,7 @@ export const createApiKey = async (
 /** The workspace's keys, newest first, revoked ones included. */
 export const listApiKeys = async (workspace: WorkspaceContext): Promise<ApiKey[]> => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage API keys");
   const rows = await keysWithCreator(eq(apiKey.organizationId, workspace.organizationId)).orderBy(
     desc(apiKey.createdAt),
     desc(apiKey.id),
@@ -92,6 +94,7 @@ export const listApiKeys = async (workspace: WorkspaceContext): Promise<ApiKey[]
 /** Revokes a key at once; revoking it again changes nothing. */
 export const revokeApiKey = async (workspace: WorkspaceContext, id: string): Promise<ApiKey> => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage API keys");
   const { organizationId } = workspace;
   await db
     .update(apiKey)

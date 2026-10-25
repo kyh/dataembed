@@ -29,7 +29,7 @@ import { loadObjectSchema } from "../crm/metadata";
 import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertPerson, assertScope } from "../workspace/workspace-context";
+import { assertAdmin, assertPerson, assertScope } from "../workspace/workspace-context";
 import { resolveActionTarget } from "./action-target";
 import { withDeadline } from "./deadline";
 import type { InstallationState } from "./installation-store";
@@ -43,6 +43,7 @@ import { toActionInfo, toPluginInfo } from "./plugin-info";
 import { pluginFailureMessage, toPluginClientError } from "./plugin-errors";
 import { applySecretsUpdate, openPluginSecrets, sealPluginSecrets } from "./plugin-secrets";
 import { applySettingsUpdate } from "./plugin-settings";
+import type { PluginReadinessState } from "./readiness";
 import { pluginReadiness } from "./readiness";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
 import { getPluginRegistry } from "./registry";
@@ -155,35 +156,63 @@ const offeredActions = (
   });
 
 /**
- * Actions of enabled, ready plugins: for an object, its object/records/attribute actions (typed
- * ones only when the object has an attribute of their type); without one, workspace actions.
- * `forAgents` leaves out actions their plugin keeps from the copilot and MCP.
+ * Actions of enabled, ready plugins for several targets at once, in the order given: for an
+ * object ref, its object/records/attribute actions (typed ones only when the object has an
+ * attribute of their type); for `null`, workspace actions. `forAgents` leaves out actions their
+ * plugin keeps from the copilot and MCP. Installations and each plugin's readiness (which may
+ * call the plugin's status checks) are read once per call, however many targets.
  */
+export const listPluginActionsByTarget = async (
+  workspace: WorkspaceContext,
+  input: { forAgents?: boolean; targets: readonly (string | null)[] },
+  options: RuntimeOptions = {},
+): Promise<PluginActionInfo[][]> => {
+  const plugins = [...registryOf(options).plugins.values()];
+  const installations = await loadInstallations(
+    workspace.organizationId,
+    plugins.map((plugin) => plugin.manifest),
+  );
+  const readiness = new Map<string, Promise<PluginReadinessState>>();
+  const readinessOnce = (plugin: LoadedPlugin) => {
+    const known = readiness.get(plugin.manifest.id);
+    if (known) {
+      return known;
+    }
+    const checked = readinessOf(workspace, plugin, options);
+    readiness.set(plugin.manifest.id, checked);
+    return checked;
+  };
+  return await Promise.all(
+    input.targets.map(async (target) => {
+      const schema = target ? await loadObjectSchema(db, workspace.organizationId, target) : null;
+      const attributes = schema?.attributes ?? null;
+      const perPlugin = await Promise.all(
+        plugins.map(async (plugin) => {
+          const actions = offeredActions(plugin, attributes, input.forAgents ?? false);
+          if (actions.length === 0 || !installations.get(plugin.manifest.id)?.enabled) {
+            return [];
+          }
+          const state = await readinessOnce(plugin);
+          return state.status === "ready" ? actions.map(toActionInfo) : [];
+        }),
+      );
+      return perPlugin.flat();
+    }),
+  );
+};
+
+/** Actions of enabled, ready plugins for one object, or workspace-wide without one. */
 export const listPluginActions = async (
   workspace: WorkspaceContext,
   input: { forAgents?: boolean; object?: string },
   options: RuntimeOptions = {},
 ): Promise<PluginActionInfo[]> => {
-  const plugins = [...registryOf(options).plugins.values()];
-  const schema = input.object
-    ? await loadObjectSchema(db, workspace.organizationId, input.object)
-    : null;
-  const attributes = schema?.attributes ?? null;
-  const installations = await loadInstallations(
-    workspace.organizationId,
-    plugins.map((plugin) => plugin.manifest),
+  const [actions = []] = await listPluginActionsByTarget(
+    workspace,
+    { forAgents: input.forAgents, targets: [input.object || null] },
+    options,
   );
-  const perPlugin = await Promise.all(
-    plugins.map(async (plugin) => {
-      const actions = offeredActions(plugin, attributes, input.forAgents ?? false);
-      if (actions.length === 0 || !installations.get(plugin.manifest.id)?.enabled) {
-        return [];
-      }
-      const readiness = await readinessOf(workspace, plugin, options);
-      return readiness.status === "ready" ? actions.map(toActionInfo) : [];
-    }),
-  );
-  return perPlugin.flat();
+  return actions;
 };
 
 // ─── running ────────────────────────────────────────────────────────────────
@@ -247,7 +276,7 @@ export const runPluginAction = async (
   if (!parsed.success) {
     throw invalidInput(action, parsed.error);
   }
-  const target = await resolveActionTarget(workspace.organizationId, action, input.target);
+  const target = await resolveActionTarget(workspace, action, input.target);
   const ctx = await requestContext(workspace, plugin, action.id, ACTION_TIMEOUT_MS, options);
   try {
     const outcome = await withDeadline(
@@ -298,6 +327,7 @@ export const setPluginEnabled = async (
   options: RuntimeOptions = {},
 ): Promise<PluginInfo> => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage plugins");
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   await db.transaction(async (tx) => {
     const state = await lockInstallation(tx, workspace.organizationId, plugin.manifest);
@@ -319,6 +349,7 @@ export const updatePluginSettings = async (
   options: RuntimeOptions = {},
 ): Promise<PluginInfo> => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage plugins");
   const { organizationId } = workspace;
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const { manifest } = plugin;

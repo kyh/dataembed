@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 
 import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -15,9 +15,10 @@ import { appRouter } from "../root-router";
  * lacks the scope, not how its input was wrong. Moving it onto the procedure
  * would still typecheck and flip those answers to BAD_REQUEST.
  *
- * None of these calls reach a handler or a membership check, so nothing queries:
- * postgres-js connects lazily, and whatever `POSTGRES_URL` the `test` script
- * sets is never dialled.
+ * None of these calls but the last reach a handler or a membership check, so
+ * nothing queries: postgres-js connects lazily, and whatever `POSTGRES_URL` the
+ * `test` script sets is never dialled. The last looks up memberships, so it
+ * needs the test database.
  */
 
 const mockSession = {
@@ -53,6 +54,11 @@ const callerFor = (principal: Pick<ORPCContext, "apiKey" | "session">) =>
 const anonymous = callerFor({ apiKey: null, session: null });
 
 describe("procedure authorization", () => {
+  after(async () => {
+    // Only the membership lookup dials the database; end the client so the process can exit.
+    await db.$client.end({ timeout: 2 });
+  });
+
   test("rejects unauthenticated callers before validating input", async () => {
     await assert.rejects(anonymous.records.list({ limit: 0, object: "" }), {
       code: "UNAUTHORIZED",
@@ -95,8 +101,19 @@ describe("procedure authorization", () => {
     await assert.rejects(reader.records.list({ limit: 0, object: "" }), { code: "BAD_REQUEST" });
   });
 
-  test("asks a signed-in person without an active workspace to choose one", async () => {
-    const signedIn = callerFor({ apiKey: null, session: mockSession });
-    await assert.rejects(signedIn.records.list({ object: "people" }), { code: "FORBIDDEN" });
-  });
+  test(
+    "refuses a signed-in person who belongs to no workspace",
+    {
+      skip: process.env.TEST_POSTGRES_URL
+        ? false
+        : "looks up memberships: TEST_POSTGRES_URL is unset",
+    },
+    async () => {
+      const signedIn = callerFor({ apiKey: null, session: mockSession });
+      await assert.rejects(signedIn.records.list({ object: "people" }), {
+        code: "FORBIDDEN",
+        message: "You don't belong to any workspace.",
+      });
+    },
+  );
 });

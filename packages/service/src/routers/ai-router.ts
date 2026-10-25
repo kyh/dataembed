@@ -8,7 +8,9 @@ export const aiRouter = {
   getSettings: person.getSettings.handler(async ({ context }) => ({
     settings: await getAiSettings(context.workspace.organizationId),
   })),
-  testSettings: person.testSettings.handler(({ context }) => testAiSettings(context.workspace)),
+  testSettings: person.testSettings.handler(({ context, input }) =>
+    testAiSettings(context.workspace, input),
+  ),
   updateSettings: person.updateSettings.handler(async ({ context, input }) => ({
     settings: await updateAiSettings(context.workspace, input),
   })),

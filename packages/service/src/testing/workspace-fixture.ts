@@ -18,7 +18,7 @@ export interface TestWorkspace {
   /** Deletes the workspace (cascading to every CRM row) and drops its managed schema. */
   remove: () => Promise<void>;
   userId: string;
-  /** A context acting as the workspace's owner. */
+  /** A context acting as the workspace's owner (role `owner`). */
   workspace: ReturnType<typeof createWorkspaceContext>;
 }
 
@@ -50,6 +50,7 @@ export const createTestWorkspace = async (name = "Test User"): Promise<TestWorks
     workspace: createWorkspaceContext({
       actor: { id: userId, name, type: "user" },
       organizationId,
+      role: "owner",
       userId,
     }),
   };

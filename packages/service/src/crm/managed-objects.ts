@@ -14,7 +14,7 @@ import {
 } from "../datasource/managed/schema-manager";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
-import { badRequest, conflict, toClientError } from "./errors";
+import { badRequest, conflict, isUniqueViolation, toClientError } from "./errors";
 import type { FieldTypeDefinition } from "./field-types";
 import { getRegisteredFieldType, parseAttributeConfig } from "./field-types";
 import type { NewAttributeRow } from "./metadata-store";
@@ -26,7 +26,7 @@ import {
   nextObjectPosition,
   objectSlugsOf,
 } from "./metadata-store";
-import { toSlug, uniqueSlug } from "./slugs";
+import { POSTGRES_SYSTEM_COLUMNS, toSlug, uniqueSlug } from "./slugs";
 import { insertDefaultView } from "./views";
 
 export const schemaManager = createManagedSchemaManager();
@@ -40,13 +40,32 @@ const managedSchemaOf = (source: DataSourceRow) => {
 };
 
 /** Runs DDL, translating data-source failures for clients. */
-const ddl = async (work: () => Promise<void>) => {
+const ddl = async <T>(work: () => Promise<T>) => {
   try {
-    await work();
+    return await work();
   } catch (error) {
     throw toClientError(error);
   }
 };
+
+/**
+ * The table or column a new object or attribute would get already exists: another request
+ * created it a moment ago (its metadata may not be committed yet). The caller picks another slug
+ * or reports a conflict; the existing table or column is never touched.
+ */
+export class ManagedNameTakenError extends Error {
+  readonly slug: string;
+
+  constructor(slug: string) {
+    super(`"${slug}" is already taken in the workspace database.`);
+    this.name = "ManagedNameTakenError";
+    this.slug = slug;
+  }
+}
+
+/** Whether a create failed because its slug was claimed concurrently (worth one retry). */
+export const isSlugTaken = (cause: unknown) =>
+  cause instanceof ManagedNameTakenError || isUniqueViolation(cause);
 
 /** Best-effort rollback of DDL whose metadata write failed; the original error wins. */
 const undoDdl = async (work: () => Promise<void>) => {
@@ -101,6 +120,11 @@ const managedReferenceTarget = async (
 };
 
 export interface ManagedColumnOptions {
+  /**
+   * Take over a column that already exists (bootstrap re-running over tables a rolled-back
+   * attempt left). Otherwise an existing column means the slug is taken.
+   */
+  adoptExisting?: boolean;
   config: AttributeConfig;
   description: string | null;
   label: string;
@@ -114,7 +138,8 @@ export interface ManagedColumnOptions {
 /**
  * Adds a column-stored attribute to a managed object: `ALTER TABLE … ADD COLUMN` (with a foreign
  * key for references), then the attribute row. If the row can't be written, the column is
- * dropped again.
+ * dropped again — only when this call created it. A column that already exists is someone
+ * else's: `ManagedNameTakenError` (unless `adoptExisting`).
  */
 export const addManagedColumnAttribute = async (
   executor: DbExecutor,
@@ -130,7 +155,7 @@ export const addManagedColumnAttribute = async (
     references = { column: "id", schema, table: resolved.target.sourceTable };
   }
   const table = options.object.sourceTable;
-  await ddl(() =>
+  const { created } = await ddl(() =>
     schemaManager.addColumn({
       column: column.columnName,
       ddlType: column.ddlType,
@@ -139,6 +164,9 @@ export const addManagedColumnAttribute = async (
       table,
     }),
   );
+  if (!created && !options.adoptExisting) {
+    throw new ManagedNameTakenError(options.slug);
+  }
   try {
     return await insertAttributeRow(executor, {
       columnName: column.columnName,
@@ -155,8 +183,10 @@ export const addManagedColumnAttribute = async (
       type: options.type.type,
     });
   } catch (error) {
-    await undoDdl(() => schemaManager.dropColumn({ column: column.columnName, schema, table }));
-    throw error;
+    if (created) {
+      await undoDdl(() => schemaManager.dropColumn({ column: column.columnName, schema, table }));
+    }
+    throw isUniqueViolation(error) ? new ManagedNameTakenError(options.slug) : error;
   }
 };
 
@@ -172,6 +202,12 @@ export interface ManagedAttributeSpec {
 }
 
 export interface CreateManagedObjectOptions {
+  /**
+   * Take over a table (and columns) that already exist: bootstrap, which holds a workspace lock,
+   * re-running over what a rolled-back attempt left. Otherwise an existing table means the slug
+   * is taken (`ManagedNameTakenError`).
+   */
+  adoptExisting?: boolean;
   attributes: readonly ManagedAttributeSpec[];
   createdBy: string | null;
   description: string | null;
@@ -180,6 +216,8 @@ export interface CreateManagedObjectOptions {
   labelSingular: string;
   /** Explicit slug (CONFLICT when taken); derived from the plural label otherwise. */
   slug?: string;
+  /** Slugs a derived slug must avoid besides those in use (claimed by a concurrent create). */
+  skipSlugs?: ReadonlySet<string>;
   source: DataSourceRow;
 }
 
@@ -265,6 +303,7 @@ const writeManagedObjectRows = async (
     const attributeSlug = uniqueSlug(spec.slug ?? toSlug(spec.label, "field"), takenAttributeSlugs);
     takenAttributeSlugs.add(attributeSlug);
     const row = await addManagedColumnAttribute(executor, {
+      adoptExisting: options.adoptExisting,
       config: spec.config ?? {},
       description: spec.description ?? null,
       label: spec.label,
@@ -300,7 +339,7 @@ const writeManagedObjectRows = async (
 /**
  * Creates a managed object: its table (id, created_at, updated_at), the object row, the system
  * attributes, the given attributes as columns, the label attribute and the default view. When a
- * metadata write fails the new table is dropped again.
+ * metadata write fails the new table is dropped again — only when this call created it.
  */
 export const createManagedObject = async (
   executor: DbExecutor,
@@ -311,36 +350,72 @@ export const createManagedObject = async (
   if (options.slug && takenObjectSlugs.has(options.slug)) {
     throw conflict(`Another object already uses the slug "${options.slug}".`);
   }
-  const slug = options.slug ?? uniqueSlug(toSlug(options.labelPlural, "object"), takenObjectSlugs);
-  await ddl(() => schemaManager.createTable({ schema, table: slug }));
+  const slug =
+    options.slug ??
+    uniqueSlug(
+      toSlug(options.labelPlural, "object"),
+      new Set([...takenObjectSlugs, ...(options.skipSlugs ?? [])]),
+    );
+  const { created } = await ddl(() => schemaManager.createTable({ schema, table: slug }));
+  if (!created && !options.adoptExisting) {
+    throw new ManagedNameTakenError(slug);
+  }
   try {
     return await writeManagedObjectRows(executor, options, { schema, slug });
   } catch (error) {
-    await undoDdl(() => schemaManager.dropTable({ schema, table: slug }));
-    throw error;
+    if (created) {
+      await undoDdl(() => schemaManager.dropTable({ schema, table: slug }));
+    }
+    // A brand-new object's own rows can't collide with each other: the slug was claimed.
+    throw isUniqueViolation(error) ? new ManagedNameTakenError(slug) : error;
   }
 };
 
-/** Next free attribute slug and position for an object. */
+/** The CONFLICT for an attribute slug another field of the object already uses. */
+export const attributeSlugConflict = (object: ObjectRow, slug: string) =>
+  conflict(`Another field on ${object.labelPlural} already uses "${slug}".`);
+
+/**
+ * Next free attribute slug and position for an object. A derived slug also avoids `skipSlugs`
+ * (claimed by a concurrent create) and, on managed objects, Postgres system column names.
+ */
 export const attributeSlotFor = async (
   executor: DbExecutor,
   object: ObjectRow,
   label: string,
   slug: string | undefined,
+  skipSlugs: ReadonlySet<string> = new Set(),
 ) => {
   const taken = await attributeSlugsOf(executor, object.organizationId, object.id);
   if (slug && taken.has(slug)) {
-    throw conflict(`Another attribute of this object already uses the slug "${slug}".`);
+    throw attributeSlugConflict(object, slug);
+  }
+  const reserved = object.origin === "managed" ? POSTGRES_SYSTEM_COLUMNS : new Set<string>();
+  if (slug && reserved.has(slug)) {
+    throw badRequest(`${slug} is reserved by Postgres.`);
   }
   return {
     position: await nextAttributePosition(executor, object.organizationId, object.id),
-    slug: slug ?? uniqueSlug(toSlug(label, "field"), taken),
+    slug:
+      slug ?? uniqueSlug(toSlug(label, "field"), new Set([...taken, ...skipSlugs, ...reserved])),
   };
 };
 
-/** Drops a managed object's table (and the foreign keys pointing at it). */
-export const dropManagedTable = (object: ObjectRow) =>
-  ddl(() => schemaManager.dropTable({ schema: object.sourceSchema, table: object.sourceTable }));
+/**
+ * Drops a managed object's table and the managed reference columns pointing at it (other
+ * tables of the schema), in one DDL transaction.
+ */
+export const dropManagedObject = (
+  object: ObjectRow,
+  referenceColumns: readonly { column: string; table: string }[],
+) =>
+  ddl(() =>
+    schemaManager.dropObject({
+      referenceColumns,
+      schema: object.sourceSchema,
+      table: object.sourceTable,
+    }),
+  );
 
 /** Drops a managed attribute's column. */
 export const dropManagedColumn = (object: ObjectRow, column: string) =>

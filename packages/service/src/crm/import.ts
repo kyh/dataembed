@@ -14,7 +14,7 @@ import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/adapter";
 import { mapAttributeType } from "../datasource/postgres/type-map";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertPerson } from "../workspace/workspace-context";
+import { assertAdmin, assertPerson } from "../workspace/workspace-context";
 import { introspectDetail, tableKey } from "./data-sources";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
@@ -50,6 +50,12 @@ const plainTypeOf = (column: IntrospectedColumnDetail): AttributeType =>
         udt: column.pgType,
       })
     : column.attributeType;
+
+/** Whether `columns` are exactly `target`'s key, in order — the only columns a reference targets. */
+const isKeyOf = (target: Pick<ObjectRow, "primaryKey">, columns: readonly string[]) =>
+  target.primaryKey !== null &&
+  target.primaryKey.length === columns.length &&
+  target.primaryKey.every((column, index) => column === columns[index]);
 
 const configOf = (column: IntrospectedColumnDetail, type: AttributeType): AttributeConfig => {
   if ((type === "select" || type === "multi_select") && column.enumValues) {
@@ -179,8 +185,10 @@ const importedObjectsOf = (executor: DbExecutor, organizationId: string, sourceI
     .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.dataSourceId, sourceId)));
 
 /**
- * Turns single-column foreign keys between imported tables into `record_reference` attributes.
- * Only attributes still carrying their plain introspected type are upgraded.
+ * Turns single-column foreign keys between imported tables into `record_reference` attributes,
+ * when the foreign key targets the referenced object's key (a reference's value is a record id).
+ * A foreign key to another unique column stays a plain value. Only attributes still carrying
+ * their plain introspected type are upgraded.
  */
 const linkReferences = async (
   tx: DbTransaction,
@@ -204,7 +212,13 @@ const linkReferences = async (
         ? byTable.get(tableKey(column.references.schema, column.references.table))
         : undefined;
       const row = attributes.find((candidate) => candidate.columnName === column.name);
-      if (!target || !row || !column.references || row.type !== plainTypeOf(column)) {
+      if (
+        !target ||
+        !row ||
+        !column.references ||
+        row.type !== plainTypeOf(column) ||
+        !isKeyOf(target, [column.references.column])
+      ) {
         continue;
       }
       await tx
@@ -224,6 +238,56 @@ const linkReferences = async (
   }
 };
 
+/** Whether the column still has a foreign key to `reference`'s target column on `target`. */
+const stillReferences = (
+  column: IntrospectedColumnDetail,
+  target: ObjectRow,
+  targetColumns: readonly string[],
+) =>
+  column.references !== null &&
+  column.references.schema === target.sourceSchema &&
+  column.references.table === target.sourceTable &&
+  targetColumns.length === 1 &&
+  column.references.column === targetColumns[0];
+
+/**
+ * Turns reference attributes that no longer qualify back into plain columns: their target object
+ * is gone, their target columns aren't the target's key, or the foreign key was dropped
+ * upstream. Columns missing from the table are left to drift handling.
+ */
+const unlinkReferences = async (
+  tx: DbTransaction,
+  objects: readonly ObjectRow[],
+  tables: ReadonlyMap<string, IntrospectedTableDetail>,
+) => {
+  const byId = new Map(objects.map((object) => [object.id, object]));
+  for (const object of objects) {
+    const table = tables.get(tableKey(object.sourceSchema, object.sourceTable));
+    const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
+    const attributes = await loadAttributeRows(tx, object.organizationId, object.id);
+    for (const row of attributes) {
+      const reference = row.type === "record_reference" ? row.config.reference : undefined;
+      const column = row.columnName ? columns.get(row.columnName) : undefined;
+      if (!reference || !column || row.storage !== "column") {
+        continue;
+      }
+      const target = byId.get(reference.targetObjectId);
+      if (
+        target &&
+        isKeyOf(target, reference.targetColumns) &&
+        stillReferences(column, target, reference.targetColumns)
+      ) {
+        continue;
+      }
+      const type = plainTypeOf(column);
+      await tx
+        .update(attribute)
+        .set({ config: configOf(column, type), type })
+        .where(eq(attribute.id, row.id));
+    }
+  }
+};
+
 const requireConnectedSource = async (workspace: WorkspaceContext, id: string) => {
   const source = await requireDataSourceRow(db, workspace.organizationId, id);
   if (source.kind !== "postgres") {
@@ -235,6 +299,7 @@ const requireConnectedSource = async (workspace: WorkspaceContext, id: string) =
 /** Exposes tables of a connected database as objects (already-imported ones are returned as is). */
 export const importTables = async (workspace: WorkspaceContext, input: ImportTablesInput) => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage data sources");
   const source = await requireConnectedSource(workspace, input.id);
   const snapshot = await introspectDetail(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
@@ -263,6 +328,7 @@ export const importTables = async (workspace: WorkspaceContext, input: ImportTab
         byTable.set(key, await importTable(tx, source, table, taken));
       }
     }
+    await unlinkReferences(tx, [...byTable.values()], tables);
     await linkReferences(tx, [...byTable.values()], tables);
     return requested.flatMap((table) => {
       const object = byTable.get(tableKey(table.schema, table.name));
@@ -270,6 +336,49 @@ export const importTables = async (workspace: WorkspaceContext, input: ImportTab
     });
   });
   return { objects: objects.map((object) => toCrmObject(object, source)) };
+};
+
+/**
+ * The config a column's attribute gets on sync: fresh from introspection (enum and CHECK
+ * options, currency), keeping what the user set where it still applies — option labels and
+ * colours by value, a currency code.
+ */
+const syncedConfig = (
+  row: AttributeRow,
+  column: IntrospectedColumnDetail,
+  type: AttributeType,
+): AttributeConfig => {
+  const fresh = configOf(column, type);
+  if (fresh.options) {
+    const previous = new Map((row.config.options ?? []).map((option) => [option.value, option]));
+    return {
+      ...fresh,
+      options: fresh.options.map((option) => {
+        const kept = previous.get(option.value);
+        return kept ? { ...option, color: kept.color, label: kept.label } : option;
+      }),
+    };
+  }
+  if (type === "currency" && row.config.currency) {
+    return { currency: row.config.currency };
+  }
+  return fresh;
+};
+
+/**
+ * The type and config a synced column attribute should have: recomputed when the column's type
+ * changed upstream (references are re-linked afterwards), with options refreshed for enum and
+ * CHECK columns either way. Null when nothing changes.
+ */
+const typeChangeOf = (row: AttributeRow, column: IntrospectedColumnDetail) => {
+  if (row.pgType !== column.pgType || row.isArray !== column.isArray) {
+    const type = plainTypeOf(column);
+    return { config: syncedConfig(row, column, type), type };
+  }
+  if ((row.type === "select" || row.type === "multi_select") && column.enumValues) {
+    return { config: syncedConfig(row, column, row.type), type: row.type };
+  }
+  return null;
 };
 
 /** Brings one imported object's attributes in line with its table; returns what changed. */
@@ -294,6 +403,7 @@ const syncObject = async (
       .set(
         column
           ? {
+              ...typeChangeOf(row, column),
               drift: "ok",
               isArray: column.isArray,
               isNullable: column.isNullable,
@@ -330,10 +440,12 @@ const syncObject = async (
 
 /**
  * Re-introspects a connected source: new columns become attributes, vanished ones are flagged
- * `drift: missing` (never deleted), and references between imported tables are linked.
+ * `drift: missing` (never deleted), changed column types re-type their attributes, and references
+ * between imported tables are re-checked and linked.
  */
 export const syncDataSource = async (workspace: WorkspaceContext, id: string) => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage data sources");
   const source = await requireConnectedSource(workspace, id);
   const snapshot = await introspectDetail(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
@@ -350,6 +462,7 @@ export const syncDataSource = async (workspace: WorkspaceContext, id: string) =>
       added += result.added;
       missing += result.missing;
     }
+    await unlinkReferences(tx, objects, tables);
     await linkReferences(tx, objects, tables);
     return { added, missing };
   });

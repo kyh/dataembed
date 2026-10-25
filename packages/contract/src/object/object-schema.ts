@@ -73,7 +73,13 @@ export const updateObjectInput = z.object({
   labelAttributeId: z.uuid().nullable().optional(),
   labelPlural: z.string().trim().min(1).max(80).optional(),
   labelSingular: z.string().trim().min(1).max(80).optional(),
-  /** Key columns for a keyless table or view (makes it addressable). Introspected objects only. */
+  /**
+   * Key columns (column names, in order) for a keyless imported table or view, which makes its
+   * records addressable. Accepted for introspected objects only, and only when the columns are
+   * unique together and never NULL in the live table (BAD_REQUEST says which check failed). An
+   * object that already has a key can't be re-keyed once field values or activity are stored
+   * under its record ids (CONFLICT).
+   */
   primaryKey: z.array(z.string().min(1)).min(1).max(8).optional(),
 });
 export type UpdateObjectInput = z.infer<typeof updateObjectInput>;

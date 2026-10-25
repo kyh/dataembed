@@ -2,7 +2,9 @@
  * Turns a request's principal (a better-auth session or a workspace API key) into the
  * `WorkspaceContext` services run with, enforcing what the procedure requires.
  */
+import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { session as sessionTable } from "@repo/db/drizzle-schema-auth";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
@@ -42,6 +44,41 @@ const fromApiKey = (result: ApiKeyAuthResult, access: WorkspaceAccess): Workspac
 /** The organization plugin's session field (absent from better-auth's inferred session type). */
 const activeOrganizationSchema = z.object({ activeOrganizationId: z.string().min(1).nullish() });
 
+/**
+ * The membership a session acts through: its active organization's; else — no active
+ * organization, or the person was removed from it — their oldest membership, which becomes the
+ * session's active organization (the app has no workspace switcher, so this is how a removed
+ * member gets back to their own workspace). FORBIDDEN only for someone with no membership.
+ */
+const membershipOf = async (
+  userId: string,
+  sessionId: string,
+  activeOrganizationId: string | null,
+) => {
+  if (activeOrganizationId) {
+    const active = await db.query.member.findFirst({
+      columns: { organizationId: true, role: true },
+      where: { organizationId: activeOrganizationId, userId },
+    });
+    if (active) {
+      return active;
+    }
+  }
+  const oldest = await db.query.member.findFirst({
+    columns: { organizationId: true, role: true },
+    orderBy: { createdAt: "asc", id: "asc" },
+    where: { userId },
+  });
+  if (!oldest) {
+    throw new ORPCError("FORBIDDEN", { message: "You don't belong to any workspace." });
+  }
+  await db
+    .update(sessionTable)
+    .set({ activeOrganizationId: oldest.organizationId })
+    .where(eq(sessionTable.id, sessionId));
+  return oldest;
+};
+
 const fromSession = async (session: Session | null): Promise<WorkspaceContext> => {
   if (!session?.user) {
     throw new ORPCError("UNAUTHORIZED", {
@@ -49,28 +86,23 @@ const fromSession = async (session: Session | null): Promise<WorkspaceContext> =
     });
   }
   const parsed = activeOrganizationSchema.safeParse(session.session);
-  const organizationId = parsed.success ? parsed.data.activeOrganizationId : null;
-  if (!organizationId) {
-    throw new ORPCError("FORBIDDEN", { message: "Choose a workspace first." });
-  }
-  const membership = await db.query.member.findFirst({
-    columns: { id: true },
-    where: { organizationId, userId: session.user.id },
-  });
-  if (!membership) {
-    throw new ORPCError("FORBIDDEN", { message: "You are not a member of this workspace." });
-  }
+  const membership = await membershipOf(
+    session.user.id,
+    session.session.id,
+    parsed.success ? (parsed.data.activeOrganizationId ?? null) : null,
+  );
   return createWorkspaceContext({
     actor: { id: session.user.id, name: session.user.name, type: "user" },
-    organizationId,
+    organizationId: membership.organizationId,
+    role: membership.role,
     userId: session.user.id,
   });
 };
 
 /**
  * The caller's workspace. An API key acts in its own workspace with its scopes (session-only
- * procedures refuse it); a signed-in person acts in their active organization, after a
- * membership check, with every scope.
+ * procedures refuse it); a signed-in person acts in their active organization (or, when they
+ * no longer belong to it, their oldest one), with every scope and their membership role.
  */
 export const resolveWorkspace = async (
   principal: RequestPrincipal,

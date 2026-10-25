@@ -13,7 +13,14 @@ interface SettingBase {
 export type SettingDescriptor =
   | (SettingBase & { default?: string; placeholder?: string; type: "string" })
   | (SettingBase & { default?: string; placeholder?: string; type: "text" })
-  | (SettingBase & { default?: number; max?: number; min?: number; type: "number" })
+  | (SettingBase & {
+      default?: number;
+      /** Whole numbers only (counts, limits): saving 2.5 is refused. */
+      integer?: boolean;
+      max?: number;
+      min?: number;
+      type: "number";
+    })
   | (SettingBase & { default?: boolean; type: "boolean" })
   | (SettingBase & {
       default?: string;

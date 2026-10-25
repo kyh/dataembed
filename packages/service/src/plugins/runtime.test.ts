@@ -65,7 +65,7 @@ const manifest = definePluginManifest({
       ],
       type: "select",
     },
-    retries: { default: 2, label: "Retries", max: 5, min: 0, type: "number" },
+    retries: { default: 2, integer: true, label: "Retries", max: 5, min: 0, type: "number" },
     verbose: { label: "Verbose", type: "boolean" },
   },
 });
@@ -281,6 +281,24 @@ describe("plugin runtime", { skip }, () => {
   test("validates settings against the manifest", async () => {
     await assert.rejects(update({ unknown: "x" }), hasCode("BAD_REQUEST"));
     await assert.rejects(update({ retries: 9 }), /Retries: must be at most 5/u);
+    await assert.rejects(
+      update({ retries: 2.5 }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) && error.message === "Retries must be a whole number.",
+    );
+    const whole = await update({ retries: 3 });
+    const retries = whole.settings.find((setting) => setting.key === "retries");
+    assert.deepEqual([retries?.value, retries?.integer], [3, true]);
+    const info = await getPluginInfo(fixture.workspace, "test-kit", options);
+    assert.deepEqual(
+      info.settings.map((setting) => [setting.key, setting.integer]),
+      [
+        ["greeting", false],
+        ["mode", false],
+        ["retries", true],
+        ["verbose", false],
+      ],
+    );
     await assert.rejects(update({ mode: "warp" }), hasCode("BAD_REQUEST"));
     await assert.rejects(update({ verbose: "yes" }), hasCode("BAD_REQUEST"));
     const updated = await update({ greeting: "hi", retries: 4, verbose: true });

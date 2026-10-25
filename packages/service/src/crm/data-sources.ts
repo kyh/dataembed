@@ -22,10 +22,12 @@ import { ORPCError } from "@orpc/server";
 import { sealSecret } from "../crypto/secret-box";
 import type { IntrospectedTableDetail } from "../datasource/adapter";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertPerson } from "../workspace/workspace-context";
+import { assertAdmin, assertPerson } from "../workspace/workspace-context";
 import {
   adapterForConnection,
   adapterForDataSource,
+  canOpenSecret,
+  closeDataSourcePool,
   dataSourceSecretAad,
   storedPassword,
 } from "./adapters";
@@ -125,6 +127,7 @@ export const createDataSource = async (
   input: CreateDataSourceInput,
 ) => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage data sources");
   await assertNameFree(workspace.organizationId, input.name);
   assertConnects(await testConnection(workspace.organizationId, input));
   const id = randomUUID();
@@ -184,6 +187,7 @@ export const updateDataSource = async (
   input: UpdateDataSourceInput,
 ) => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage data sources");
   const row = await requireConnected(workspace, input.id);
   if (input.name && input.name !== row.name) {
     await assertNameFree(workspace.organizationId, input.name, row.id);
@@ -191,7 +195,8 @@ export const updateDataSource = async (
   const reconnect = CONNECTION_FIELDS.some((field) => input[field] !== undefined);
   let { secret } = row;
   if (reconnect) {
-    const current = adapterForDataSource(row);
+    // A new password is used as given: the stored one is only decrypted when it is kept, so a
+    // password that no longer decrypts (the encryption key changed) can be replaced.
     const password = input.password ?? storedPassword(row);
     assertConnects(
       await testConnection(workspace.organizationId, mergedConnection(row, input, password)),
@@ -199,7 +204,6 @@ export const updateDataSource = async (
     if (input.password !== undefined) {
       secret = seal(input.password, workspace.organizationId, row.id);
     }
-    await current.close();
   }
   const [updated] = await db
     .update(dataSource)
@@ -223,20 +227,24 @@ export const updateDataSource = async (
   if (!updated) {
     throw new Error("Updating the data source returned no row.");
   }
+  if (reconnect) {
+    // The old settings' pool; the next call opens one under the new secret version.
+    await closeDataSourcePool(row);
+  }
   return { dataSource: await dto(updated) };
 };
 
 /** Disconnects a source: its objects, views and overlay values go; the database is untouched. */
 export const deleteDataSource = async (workspace: WorkspaceContext, id: string) => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage data sources");
   const row = await requireConnected(workspace, id);
   await db
     .delete(dataSource)
     .where(and(eq(dataSource.organizationId, workspace.organizationId), eq(dataSource.id, row.id)));
   try {
-    await adapterForDataSource(row).close();
+    await closeDataSourcePool(row);
   } catch (error) {
-    // The pool may never have opened, or the stored secret no longer decrypts: nothing to close.
     console.error("[crm] closing a deleted data source's pool failed", error);
   }
   return { deleted: true };
@@ -253,18 +261,31 @@ const recordCheck = async (row: DataSourceRow, result: TestConnectionResult) => 
     .where(eq(dataSource.id, row.id));
 };
 
+/** Tests a stored source's connection; a password that no longer decrypts is a failed test. */
+const testStored = async (row: DataSourceRow): Promise<TestConnectionResult> => {
+  if (row.kind !== "managed" && row.secret !== null && !canOpenSecret(row)) {
+    return {
+      kind: "auth",
+      message: "The stored password can't be read anymore. Enter it again.",
+      ok: false,
+    };
+  }
+  return await adapterForDataSource(row).test();
+};
+
 /** Tests a stored source (recording the outcome on it) or unsaved connection details. */
 export const testDataSource = async (
   workspace: WorkspaceContext,
   input: TestDataSourceInput,
 ): Promise<TestConnectionResult> => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage data sources");
   if (!("id" in input)) {
     return await testConnection(workspace.organizationId, input);
   }
   const row = await requireDataSourceRow(db, workspace.organizationId, input.id);
   takeConnectionAttempt(workspace.organizationId);
-  const result = await adapterForDataSource(row).test();
+  const result = await testStored(row);
   await recordCheck(row, result);
   return result;
 };

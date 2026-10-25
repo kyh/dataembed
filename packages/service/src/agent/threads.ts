@@ -191,6 +191,29 @@ export const listThreads = async (workspace: WorkspaceContext): Promise<AgentThr
   return rows.map(toThread);
 };
 
+/**
+ * Marks a thread as active now (`updatedAt`), so the thread list puts it first after a follow-up
+ * message. Called by the eve channel for a verified copilot principal: the thread is the one its
+ * token names, scoped to the token's workspace and person. Best effort: logs, never throws.
+ */
+export const touchCopilotThread = async (principal: {
+  attributes: Readonly<Record<string, string>>;
+  principalId: string;
+}): Promise<void> => {
+  const { organizationId, threadId } = principal.attributes;
+  if (!organizationId || !threadId || !z.uuid().safeParse(threadId).success) {
+    return;
+  }
+  try {
+    await db
+      .update(agentThread)
+      .set({ updatedAt: new Date() })
+      .where(ownedBy({ organizationId, userId: principal.principalId }, threadId));
+  } catch (error) {
+    console.error("[agent] could not mark the copilot thread active", error);
+  }
+};
+
 export const renameThread = async (
   workspace: WorkspaceContext,
   input: { threadId: string; title: string },

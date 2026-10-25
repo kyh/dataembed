@@ -8,7 +8,7 @@
  * subquery that exposes each overlay value as a typed `"value"` column, so overlay and column
  * filters share one set of semantics. Records without a row count as empty: negative operators
  * (`ne`, `notILike`, `notInArray`, `isEmpty`) are evaluated as "not in the matches of the
- * positive operator", which includes them.
+ * positive operator", which includes them; likewise a checkbox "is false" is "not checked".
  */
 import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
 import type { FilterCondition, FilterOperator } from "@repo/contract/crm/filter-schema";
@@ -133,12 +133,39 @@ export interface OverlayFilterTarget {
  * null when the condition has no value (ignored, as the grid does). BAD_REQUEST when more than
  * `MAX_RECORD_IDS` records match.
  */
+/**
+ * The condition to evaluate in our database and whether to negate its matches. Negative
+ * operators go through their positive form; a checkbox condition through "is checked", since an
+ * empty checkbox (no row, or a non-true value) reads as unchecked, as it does for columns.
+ */
+interface EvaluatedCondition {
+  condition: FilterCondition;
+  /** Match the records outside the condition's matches (rows without a value included). */
+  negate: boolean;
+}
+
+const evaluatedForm = (variant: FilterVariant, condition: FilterCondition): EvaluatedCondition => {
+  const [text] = Array.isArray(condition.value) ? condition.value : [condition.value];
+  if (
+    variant === "boolean" &&
+    (condition.operator === "eq" || condition.operator === "ne") &&
+    (text === "true" || text === "false")
+  ) {
+    const checked = (condition.operator === "eq") === (text === "true");
+    return { condition: { ...condition, operator: "eq", value: "true" }, negate: !checked };
+  }
+  const positive = POSITIVE_OF[condition.operator];
+  return positive
+    ? { condition: { ...condition, operator: positive }, negate: true }
+    : { condition, negate: false };
+};
+
 export const overlayCondition = async (
   target: OverlayFilterTarget,
   condition: FilterCondition,
   timeZone: string,
 ): Promise<AdapterCondition | null> => {
-  const positive = POSITIVE_OF[condition.operator] ?? condition.operator;
+  const evaluated = evaluatedForm(target.filterVariant, condition);
   const overlay = overlayColumnOf(target.type, target.filterVariant);
   const params = createParamList();
   const organization = params.bind(target.organizationId, "text");
@@ -157,7 +184,12 @@ export const overlayCondition = async (
   try {
     predicate = compileFilter(context, {
       conditions: [
-        { column: OVERLAY_COLUMN, kind: "column", operator: positive, value: condition.value },
+        {
+          column: OVERLAY_COLUMN,
+          kind: "column",
+          operator: evaluated.condition.operator,
+          value: evaluated.condition.value,
+        },
       ],
       join: "and",
     });
@@ -181,7 +213,7 @@ export const overlayCondition = async (
   }
   return {
     kind: "records",
-    negate: positive !== condition.operator,
+    negate: evaluated.negate,
     recordIds: rows.map((row) => row.record_id),
   };
 };

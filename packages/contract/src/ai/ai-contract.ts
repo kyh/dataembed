@@ -8,6 +8,7 @@ import {
   createApiKeyInput,
   renameThreadInput,
   startThreadInput,
+  testAiSettingsInput,
   threadIdInput,
   updateAiSettingsInput,
 } from "./ai-schema";
@@ -20,10 +21,12 @@ export const aiContract = {
   testSettings: protectedBase
     .meta(
       openapi({
-        description: "Makes one tiny model call with the workspace's AI settings.",
+        description:
+          "Makes one tiny model call with the workspace's AI settings, or with the unsaved settings given (nothing is saved).",
         summary: "Test AI settings",
       }),
     )
+    .input(testAiSettingsInput.optional())
     .output(type<{ message: string; ok: boolean }>()),
 
   updateSettings: protectedBase

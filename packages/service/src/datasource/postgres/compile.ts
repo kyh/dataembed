@@ -325,9 +325,43 @@ export const compileUpdate = (
   };
 };
 
-/** `DELETE … WHERE key IN ids`. */
-export const compileDelete = (object: ObjectBinding, recordIds: readonly string[]): SqlQuery => {
+/**
+ * `DELETE … WHERE key IN ids RETURNING key`: the adapter reads the deleted keys back to refuse
+ * (by rolling back) a delete that matched more rows than it was asked to.
+ */
+export const compileDelete = (
+  object: ObjectBinding,
+  recordIds: readonly string[],
+): PlannedQuery => {
   const params = createParamList();
   const membership = recordMembership(params, object, recordIds);
-  return { params: params.values, text: `DELETE FROM ${tableOf(object)} WHERE ${membership}` };
+  const { list, plan } = selectPlan(object, []);
+  return {
+    params: params.values,
+    plan,
+    text: `DELETE FROM ${tableOf(object)} WHERE ${membership} RETURNING ${list}`,
+  };
+};
+
+/**
+ * How far `columns` are from being a key: rows with a NULL part (`nulls`), and rows beyond the
+ * first for each value they share (`duplicates`, counted over rows with no NULL part). Values
+ * compare as record ids do (`keyComparableOf`), so json and unmodelled types compare by text.
+ */
+export const compileKeyCheck = (object: ObjectBinding, columns: readonly string[]): SqlQuery => {
+  const parts = uniqueColumns(object, columns).map(keyComparableOf);
+  const [single] = parts;
+  if (!single) {
+    throw validationError("Choose at least one key column.");
+  }
+  const anyNull = parts.map((part) => `${part.expression} IS NULL`).join(" OR ");
+  const complete = `NOT (${anyNull})`;
+  const value =
+    parts.length === 1 ? single.expression : `(${parts.map((part) => part.expression).join(", ")})`;
+  return {
+    params: [],
+    text: `SELECT count(*) FILTER (WHERE ${anyNull})::text AS "nulls",
+  (count(*) FILTER (WHERE ${complete}) - count(DISTINCT ${value}) FILTER (WHERE ${complete}))::text AS "duplicates"
+FROM ${tableOf(object)}`,
+  };
 };

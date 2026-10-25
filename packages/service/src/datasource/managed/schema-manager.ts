@@ -85,10 +85,23 @@ const assertName = (name: string, label: string) => {
   return name;
 };
 
+/** Postgres' own system columns, present on every table. */
+const POSTGRES_SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
+  "tableoid",
+  "xmin",
+  "cmin",
+  "xmax",
+  "cmax",
+  "ctid",
+]);
+
 const assertAttributeColumn = (column: string) => {
   assertName(column, "Column");
   if (isSystemColumn(column)) {
     throw validationError(`"${column}" is a built-in column.`, column);
+  }
+  if (POSTGRES_SYSTEM_COLUMNS.has(column)) {
+    throw validationError(`"${column}" is reserved by Postgres.`, column);
   }
   return column;
 };
@@ -113,6 +126,11 @@ const runAll = async (scope: TransactionScope, statements: readonly SqlQuery[]) 
   }
 };
 
+const dropColumnStatement = (schema: string, table: string, column: string) =>
+  statement(
+    `ALTER TABLE ${qualifiedName(schema, table)} DROP COLUMN IF EXISTS ${quoteIdent(column)}`,
+  );
+
 export interface SchemaManagerOptions {
   /** Defaults to the managed pool on `POSTGRES_URL`. */
   sql?: DataSourceSql;
@@ -122,13 +140,13 @@ export interface SchemaManagerOptions {
 export const createManagedSchemaManager = (
   options: SchemaManagerOptions = {},
 ): ManagedSchemaManager => {
-  const ddl = (schema: string, work: (scope: TransactionScope) => Promise<void>) =>
+  const ddl = <T>(schema: string, work: (scope: TransactionScope) => Promise<T>) =>
     runTransaction(
       options.sql ?? getManagedPool(),
       { accessMode: "read_write", statementTimeoutMs: DDL_TIMEOUT_MS },
       async (scope) => {
         await scope.execute(statement("SELECT pg_advisory_xact_lock(hashtext($1))", [schema]));
-        await work(scope);
+        return await work(scope);
       },
     );
 
@@ -147,25 +165,38 @@ export const createManagedSchemaManager = (
         assertName(references.column, "Column");
         foreignKey = ` REFERENCES ${qualifiedName(references.schema, references.table)} (${quoteIdent(references.column)}) ON DELETE SET NULL`;
       }
-      await ddl(schema, (scope) =>
-        runAll(scope, [
+      const target = qualifiedName(schema, table);
+      return await ddl(schema, async (scope) => {
+        // Checked under the schema lock: a column another request just added is left alone, so
+        // that request's rollback can't be confused with ours.
+        const [existing] = await scope.query(
           statement(
-            `ALTER TABLE ${qualifiedName(schema, table)} ADD COLUMN IF NOT EXISTS ${quoteIdent(column)} ${ddlType}${foreignKey}`,
+            `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute WHERE attrelid = to_regclass($1) AND attname = $2 AND NOT attisdropped)::text AS "found"`,
+            [target, column],
           ),
-        ]),
-      );
+        );
+        if (existing?.found === "true") {
+          return { created: false };
+        }
+        await runAll(scope, [
+          statement(
+            `ALTER TABLE ${target} ADD COLUMN ${quoteIdent(column)} ${ddlType}${foreignKey}`,
+          ),
+        ]);
+        return { created: true };
+      });
     },
     createTable: async ({ schema, table }) => {
       assertSchema(schema);
       assertName(table, "Table");
       const target = qualifiedName(schema, table);
-      await ddl(schema, async (scope) => {
+      return await ddl(schema, async (scope) => {
         await runAll(scope, schemaStatements(schema));
         const [existing] = await scope.query(
           statement(`SELECT to_regclass($1)::text AS "oid"`, [target]),
         );
         if (existing?.oid) {
-          return;
+          return { created: false };
         }
         await runAll(scope, [
           statement(`CREATE TABLE ${target} (
@@ -177,18 +208,37 @@ export const createManagedSchemaManager = (
             `CREATE TRIGGER ${quoteIdent(TOUCH_FUNCTION)} BEFORE UPDATE ON ${target} FOR EACH ROW EXECUTE FUNCTION ${qualifiedName(schema, TOUCH_FUNCTION)}()`,
           ),
         ]);
+        return { created: true };
       });
     },
     dropColumn: async ({ column, schema, table }) => {
       assertSchema(schema);
       assertName(table, "Table");
       assertAttributeColumn(column);
+      await ddl(schema, (scope) => runAll(scope, [dropColumnStatement(schema, table, column)]));
+    },
+    // CASCADE drops foreign keys still pointing at the table (from columns not listed).
+    dropObject: async ({ referenceColumns, schema, table }) => {
+      assertSchema(schema);
+      assertName(table, "Table");
+      const columnDrops = referenceColumns.map((reference) =>
+        dropColumnStatement(
+          schema,
+          assertName(reference.table, "Table"),
+          assertAttributeColumn(reference.column),
+        ),
+      );
       await ddl(schema, (scope) =>
         runAll(scope, [
-          statement(
-            `ALTER TABLE ${qualifiedName(schema, table)} DROP COLUMN IF EXISTS ${quoteIdent(column)}`,
-          ),
+          ...columnDrops,
+          statement(`DROP TABLE IF EXISTS ${qualifiedName(schema, table)} CASCADE`),
         ]),
+      );
+    },
+    dropSchema: async (schema) => {
+      assertSchema(schema);
+      await ddl(schema, (scope) =>
+        runAll(scope, [statement(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)]),
       );
     },
     // CASCADE drops foreign-key constraints pointing at the table (the referencing columns and

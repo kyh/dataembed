@@ -54,6 +54,10 @@ const condition = (
   value: string | string[] = "",
 ): AdapterCondition => ({ column, kind: "column", operator, value });
 
+/** The UTC calendar day `offset` days from today, as YYYY-MM-DD. */
+const dayFromToday = (offset: number) =>
+  new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
 const hasCode = (code: DataSourceErrorCode) => (thrown: Error) =>
   thrown instanceof DataSourceError && thrown.code === code;
 
@@ -95,6 +99,8 @@ CREATE TABLE ${S}.deal_notes (
 );
 CREATE TABLE ${S}.regions (code text NOT NULL, region text NOT NULL, label text, UNIQUE (code, region));
 CREATE TABLE ${S}.events (at timestamptz, payload json, level text);
+CREATE TABLE ${S}.flags (id int PRIMARY KEY, done boolean);
+INSERT INTO ${S}.flags VALUES (1, true), (2, false), (3, NULL);
 CREATE VIEW ${S}.big_deals AS SELECT id, title, amount FROM ${S}.deals WHERE amount > 1000;
 CREATE VIEW ${S}.slow AS SELECT 1 AS id, pg_sleep(1)::text AS slept;
 INSERT INTO ${S}.companies (id, name, domain) VALUES
@@ -200,7 +206,9 @@ describe("postgres adapter (integration)", { skip }, () => {
     }
     await admin.unsafe(
       `ALTER TABLE ${S}.companies ADD COLUMN handle ${String(citext.schema)}.citext UNIQUE;
-       UPDATE ${S}.companies SET handle = upper(name);`,
+       UPDATE ${S}.companies SET handle = upper(name);
+       CREATE TABLE ${S}.handles (id int PRIMARY KEY, email ${String(citext.schema)}.citext);
+       INSERT INTO ${S}.handles VALUES (1, 'A'), (2, 'a'), (3, 'b'), (4, 'B'), (5, 'c');`,
     );
     return true;
   };
@@ -284,9 +292,29 @@ describe("postgres adapter (integration)", { skip }, () => {
       assert.equal(renamed.values.handle, "globex-corp");
     });
 
+    test("pages a citext sort without skipping rows", async (context) => {
+      if (!hasCitext) {
+        context.skip("citext is not available");
+        return;
+      }
+      for (const direction of ["asc", "desc"] as const) {
+        const query = {
+          object: bindingOf("handles"),
+          sorts: [{ column: "email", direction }],
+        };
+        const single = await listAll(query, 200);
+        const paged = await listAll(query, 2);
+        assert.equal(paged.pages, 3);
+        assert.deepEqual(paged.ids, single.ids);
+        assert.deepEqual(paged.ids.toSorted(), ["1", "2", "3", "4", "5"]);
+      }
+    });
+
     test("lists relations with kinds, keys and privileges", () => {
       const summary = Object.fromEntries(
-        tables.map((table) => [table.name, { kind: table.kind, primaryKey: table.primaryKey }]),
+        tables
+          .filter((table) => table.name !== "handles")
+          .map((table) => [table.name, { kind: table.kind, primaryKey: table.primaryKey }]),
       );
       assert.deepEqual(summary, {
         big_deals: { kind: "view", primaryKey: null },
@@ -294,6 +322,7 @@ describe("postgres adapter (integration)", { skip }, () => {
         deal_notes: { kind: "table", primaryKey: ["deal_id", "line"] },
         deals: { kind: "table", primaryKey: ["id"] },
         events: { kind: "table", primaryKey: null },
+        flags: { kind: "table", primaryKey: ["id"] },
         regions: { kind: "table", primaryKey: ["code", "region"] },
         slow: { kind: "view", primaryKey: null },
       });
@@ -448,6 +477,45 @@ describe("postgres adapter (integration)", { skip }, () => {
         assert.deepEqual(ids, await truthIds(predicate));
       });
     }
+
+    test("isRelativeToToday is one day; isBetween covers a range", async () => {
+      const relative = await listAll({
+        filter: { conditions: [condition("due", "isRelativeToToday", "-3 days")], join: "and" },
+        object: dealsBinding(),
+      });
+      assert.deepEqual(relative.ids, await truthIds("due = (now() AT TIME ZONE 'UTC')::date - 3"));
+      assert.ok(relative.ids.length > 0);
+      const range = await listAll({
+        filter: {
+          conditions: [condition("due", "isBetween", [dayFromToday(-3), dayFromToday(0)])],
+          join: "and",
+        },
+        object: dealsBinding(),
+      });
+      assert.deepEqual(
+        range.ids,
+        await truthIds(
+          "due BETWEEN (now() AT TIME ZONE 'UTC')::date - 3 AND (now() AT TIME ZONE 'UTC')::date",
+        ),
+      );
+      assert.ok(range.ids.length > relative.ids.length);
+    });
+
+    test("an empty checkbox counts as false", async () => {
+      const checkboxCases: ["eq" | "ne", string, string[]][] = [
+        ["eq", "false", ["2", "3"]],
+        ["eq", "true", ["1"]],
+        ["ne", "true", ["2", "3"]],
+        ["ne", "false", ["1"]],
+      ];
+      for (const [operator, value, expected] of checkboxCases) {
+        const { ids } = await listAll({
+          filter: { conditions: [condition("done", operator, value)], join: "and" },
+          object: bindingOf("flags"),
+        });
+        assert.deepEqual(ids, expected, `${operator} ${value}`);
+      }
+    });
 
     test("or-joined groups and record pushdown", async () => {
       const { ids } = await listAll({

@@ -12,6 +12,12 @@ export interface WorkspaceContext {
   /** Recorded on every write (`record_event.actor`, overlay provenance). */
   actor: Actor;
   organizationId: string;
+  /**
+   * The signed-in person's membership role as better-auth stores it (`owner`, `admin`, `member`,
+   * or a comma-separated list). Null for API keys, plugins and system work, which are governed
+   * by scopes, and for the copilot.
+   */
+  role: string | null;
   /** `"all"` for people signed in to the workspace and for core/plugin work on their behalf. */
   scopes: readonly ApiKeyScope[] | "all";
   /** The signed-in user, when there is one (null for API keys, plugins and system work). */
@@ -24,6 +30,8 @@ export type WorkspaceAccess = ApiKeyScope | "any" | "session";
 export interface CreateWorkspaceContextOptions {
   actor: Actor;
   organizationId: string;
+  /** The person's membership role (see `WorkspaceContext.role`); defaults to null. */
+  role?: string | null;
   /** Defaults to `"all"`. Pass an API key's scopes to act with exactly its rights. */
   scopes?: readonly ApiKeyScope[] | "all";
   userId?: string | null;
@@ -35,6 +43,7 @@ export const createWorkspaceContext = (
 ): WorkspaceContext => ({
   actor: options.actor,
   organizationId: options.organizationId,
+  role: options.role ?? null,
   scopes: options.scopes ?? "all",
   userId: options.userId ?? null,
 });
@@ -51,6 +60,23 @@ export const assertPerson = (workspace: WorkspaceContext) => {
     throw new ORPCError("FORBIDDEN", {
       message: "Only people signed in to the workspace can change this.",
     });
+  }
+};
+
+const ADMIN_ROLES: ReadonlySet<string> = new Set(["owner", "admin"]);
+
+/** Whether a better-auth role value (possibly a comma-separated list) includes owner or admin. */
+export const isAdminRole = (role: string | null) =>
+  role !== null && role.split(",").some((part) => ADMIN_ROLES.has(part.trim()));
+
+/**
+ * Throws FORBIDDEN unless an admin acts: a person (signed in, or through the copilot) must be the
+ * workspace's owner or an admin to `action` ("manage API keys", "delete objects", …). API keys
+ * and plugins aren't people: their scopes decide (callers check those separately).
+ */
+export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
+  if (workspace.userId !== null && !isAdminRole(workspace.role)) {
+    throw new ORPCError("FORBIDDEN", { message: `Only workspace admins can ${action}.` });
   }
 };
 

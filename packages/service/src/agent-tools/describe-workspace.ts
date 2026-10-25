@@ -6,13 +6,14 @@ import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { z } from "zod";
 
 import { getObject, listObjects } from "../crm/objects";
-import { listPluginActions } from "../plugins/runtime";
+import type { RuntimeOptions } from "../plugins/runtime";
+import { listPluginActionsByTarget } from "../plugins/runtime";
 import { resolveFieldType } from "../plugins/registry";
 import { hasScope } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { defineAgentTool } from "./agent-tool";
 import { compactValue, truncateText } from "./compact";
-import { objectReference } from "./references";
+import { objectReference, RELATIVE_DATE_HELP } from "./references";
 
 /** A workspace overview stays readable: at most this many objects... */
 const MAX_OBJECTS = 50;
@@ -135,22 +136,25 @@ const describeActions = (
   });
 };
 
-/** Workspace actions plus each object's actions, for the plugins the caller may run. */
-const agentActions = async (workspace: WorkspaceContext, objectSlugs: readonly string[]) => {
+/**
+ * Workspace actions plus each object's actions, for the plugins the caller may run — one runtime
+ * call, so each plugin's readiness is checked once however many objects there are.
+ */
+export const agentActions = async (
+  workspace: WorkspaceContext,
+  objectSlugs: readonly string[],
+  options: RuntimeOptions = {},
+) => {
   if (!hasScope(workspace, "plugins:run")) {
     return null;
   }
-  const lists = await Promise.all([
-    listPluginActions(workspace, { forAgents: true }).then((actions) =>
-      actions.map((action) => ({ action, object: null })),
+  const targets = [null, ...objectSlugs];
+  const lists = await listPluginActionsByTarget(workspace, { forAgents: true, targets }, options);
+  return describeActions(
+    lists.flatMap((actions, index) =>
+      actions.map((action) => ({ action, object: targets[index] ?? null })),
     ),
-    ...objectSlugs.map((slug) =>
-      listPluginActions(workspace, { forAgents: true, object: slug }).then((actions) =>
-        actions.map((action) => ({ action, object: slug })),
-      ),
-    ),
-  ]);
-  return describeActions(lists.flat());
+  );
 };
 
 /** Data sources the objects live in: the managed database, or a connected Postgres. */
@@ -184,7 +188,7 @@ export const describeWorkspace = defineAgentTool({
   description: [
     "Describes the CRM workspace: its objects (tables such as People, Companies, Deals) with their attributes (slug, label, type, select options, references), saved views, the data sources they live in, and the plugin actions you can run with run_action.",
     "Call it first in a session, before querying or changing records, and refer to attributes by the slugs it lists.",
-    "Each attribute's `filter` names its filter variant; `filterOperators` lists the operators each variant accepts.",
+    "Each attribute's `filter` names its filter variant; `filterOperators` lists the operators each variant accepts; `dateFilters` says what relative dates match (use isBetween with explicit dates for ranges).",
   ].join(" "),
   effects: { destructive: false, idempotent: true, openWorld: false, writes: false },
   execute: async (workspace, input) => {
@@ -197,6 +201,7 @@ export const describeWorkspace = defineAgentTool({
     const maxAttributes = input.object ? MAX_ATTRIBUTES_ONE_OBJECT : MAX_ATTRIBUTES;
     const described: JsonObject = {
       dataSources: describeDataSources(schemas),
+      dateFilters: RELATIVE_DATE_HELP,
       filterOperators: filterOperators(),
       objects: schemas.map((schema) => describeObject(schema, slugsById, maxAttributes)),
       recordLinks:

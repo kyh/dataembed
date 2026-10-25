@@ -63,6 +63,8 @@ export type PluginSettingType = "string" | "text" | "number" | "boolean" | "sele
 export interface PluginSettingInfo {
   default: JsonValue;
   description: string | null;
+  /** True for `number` settings that take whole numbers only. */
+  integer: boolean;
   key: string;
   label: string;
   /** Bounds for `number` settings. */

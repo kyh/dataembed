@@ -7,8 +7,9 @@ import { randomUUID } from "node:crypto";
 
 import type { ConnectionInput } from "@repo/contract/data-source/data-source-schema";
 
-import { openSecret } from "../crypto/secret-box";
+import { openSecret, SecretBoxError } from "../crypto/secret-box";
 import type { DataSourceAdapter, ExternalConnection } from "../datasource/adapter";
+import { evictExternalPool } from "../datasource/pool-cache";
 import { createExternalAdapter, createManagedAdapter } from "../datasource/postgres/adapter";
 import type { DataSourceRow } from "./dto";
 import { badRequest, toClientError } from "./errors";
@@ -41,6 +42,36 @@ export const storedPassword = (row: DataSourceRow) => {
   }
 };
 
+/** Whether a source's stored password still decrypts (false after the encryption key changed). */
+export const canOpenSecret = (row: DataSourceRow) => {
+  if (row.secret === null) {
+    return true;
+  }
+  try {
+    openSecret(row.secret, dataSourceSecretAad(row.organizationId, row.id));
+    return true;
+  } catch (error) {
+    if (error instanceof SecretBoxError) {
+      return false;
+    }
+    throw error;
+  }
+};
+
+/** The pool-cache key of a stored source's current connection settings. */
+const poolCacheKey = (row: DataSourceRow) => `${row.id}:${row.secretVersion}`;
+
+/**
+ * Closes the pool a stored source's current settings opened (if any), without reading its
+ * password: call it after the settings or password changed, or the source was deleted. The
+ * managed source's pool is process-wide and stays open.
+ */
+export const closeDataSourcePool = async (row: DataSourceRow) => {
+  if (row.kind !== "managed") {
+    await evictExternalPool(poolCacheKey(row));
+  }
+};
+
 /** The adapter for a stored data source. Cheap to create per call. */
 export const adapterForDataSource = (row: DataSourceRow): DataSourceAdapter => {
   if (row.kind === "managed") {
@@ -49,7 +80,7 @@ export const adapterForDataSource = (row: DataSourceRow): DataSourceAdapter => {
   const password = storedPassword(row);
   return createExternalAdapter({
     accessMode: row.accessMode,
-    cacheKey: `${row.id}:${row.secretVersion}`,
+    cacheKey: poolCacheKey(row),
     database: requireField(row.database, "database"),
     host: requireField(row.host, "host"),
     maxConnections: EXTERNAL_MAX_CONNECTIONS,

@@ -20,7 +20,6 @@ describe("pgTypeInfo", () => {
       ["text", "text", "text"],
       ["varchar", "text", "text"],
       ["bpchar", "text", "text"],
-      ["citext", "text", "text"],
       ["int2", "number", "int2"],
       ["int4", "number", "int4"],
       ["int8", "number", "int8"],
@@ -39,6 +38,19 @@ describe("pgTypeInfo", () => {
     for (const [pgType, kind, cast] of cases) {
       assert.deepEqual(pgTypeInfo(pgType), { cast, kind }, pgType);
     }
+  });
+
+  test("orders citext and name by their text", () => {
+    for (const pgType of ["citext", "name"]) {
+      assert.deepEqual(pgTypeInfo(pgType), { cast: "text", kind: "text", orderAsText: true });
+    }
+    assert.deepEqual(bindColumn({ isArray: false, name: "email", pgType: "citext" }), {
+      cast: "text",
+      column: "email",
+      isArray: false,
+      kind: "text",
+      orderAsText: true,
+    });
   });
 
   test("treats quoted qualified names as enums and anything else as other", () => {

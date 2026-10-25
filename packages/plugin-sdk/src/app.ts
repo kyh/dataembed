@@ -41,6 +41,11 @@ export interface FieldTypeAppDefinition {
   ConfigForm?: ComponentType<FieldConfigFormProps>;
   /** Local id, matching the server registration. */
   type: string;
+  /**
+   * Checks a draft of the field's plugin config (`config.plugin`) before it is saved: a message
+   * for the person ("Write a prompt"), or null when it can be saved. The server validates again.
+   */
+  validateConfig?: (config: JsonObject) => string | null;
 }
 
 export interface ActionFormProps {

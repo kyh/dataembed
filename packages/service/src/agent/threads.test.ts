@@ -6,7 +6,9 @@ import type { Server } from "node:http";
 import { createServer } from "node:http";
 import { after, before, describe, test } from "node:test";
 
+import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { agentThread } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { updateAiSettings } from "../ai/ai-settings";
@@ -17,6 +19,7 @@ import { verifyAgentToken } from "./agent-token";
 import {
   deleteThread,
   listThreads,
+  touchCopilotThread,
   renameThread,
   startThread,
   threadToken,
@@ -158,6 +161,37 @@ describe("copilot threads", { skip }, () => {
       listThreads(apiKeyWorkspace(fixture.organizationId, ["records:read"])),
       hasCode("FORBIDDEN"),
     );
+  });
+
+  test("a follow-up message moves its thread to the top", async () => {
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    const [older, newer] = await db
+      .insert(agentThread)
+      .values(
+        [hourAgo, new Date(Date.now() - 60_000)].map((updatedAt, index) => ({
+          organizationId: fixture.organizationId,
+          title: `Thread ${index}`,
+          updatedAt,
+          userId: fixture.userId,
+        })),
+      )
+      .returning();
+    assert.ok(older && newer);
+    const principal = (threadId: string, userId = fixture.userId) => ({
+      attributes: { organizationId: fixture.organizationId, threadId },
+      principalId: userId,
+    });
+    // Someone else's principal can't touch the thread.
+    await touchCopilotThread(principal(older.id, "someone-else"));
+    const untouched = await listThreads(fixture.workspace);
+    assert.notEqual(untouched[0]?.id, older.id);
+    await touchCopilotThread(principal(older.id));
+    const [first] = await listThreads(fixture.workspace);
+    assert.equal(first?.id, older.id);
+    // Malformed principals are ignored, never thrown.
+    await touchCopilotThread({ attributes: {}, principalId: fixture.userId });
+    await touchCopilotThread(principal("not-a-uuid"));
+    await db.delete(agentThread).where(inArray(agentThread.id, [older.id, newer.id]));
   });
 
   test("fails cleanly when eve can't start the session", async () => {

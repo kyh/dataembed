@@ -41,8 +41,16 @@ const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = 
   validation: "BAD_REQUEST",
 };
 
-const isUniqueViolation = (error: DataSourceError) =>
-  error.cause instanceof postgres.PostgresError && error.cause.code === UNIQUE_VIOLATION;
+/**
+ * Whether a failure is a unique-constraint violation (SQLSTATE 23505): a postgres.js error, or one
+ * wrapped as the `cause` of another (drizzle's query error, a `DataSourceError`).
+ */
+export const isUniqueViolation = (cause: unknown): boolean => {
+  if (cause instanceof postgres.PostgresError) {
+    return cause.code === UNIQUE_VIOLATION;
+  }
+  return cause instanceof Error && cause.cause !== cause && isUniqueViolation(cause.cause);
+};
 
 /** Names the attribute behind a column, for messages ("Amount: …"). */
 export type ColumnLabeler = (column: string) => string | null;
@@ -55,7 +63,7 @@ export type ColumnLabeler = (column: string) => string | null;
 export const toClientError = (cause: unknown, labelOf?: ColumnLabeler) => {
   if (cause instanceof DataSourceError) {
     const code =
-      cause.code === "constraint" && isUniqueViolation(cause)
+      cause.code === "constraint" && isUniqueViolation(cause.cause)
         ? "CONFLICT"
         : CODE_BY_DATA_SOURCE_ERROR[cause.code];
     const label = cause.column && labelOf ? labelOf(cause.column) : null;

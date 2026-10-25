@@ -36,6 +36,13 @@ export const attributeReference = z
 /** A record id: the primary key's text (a JSON array for composite keys). */
 export const recordIdInput = z.string().min(1).max(1000).describe("Record id");
 
+/**
+ * What `isRelativeToToday` matches, exactly as the compiler does it (`relativeCondition` in
+ * `datasource/postgres/compile-filter.ts`): one window of the unit, starting n units from today.
+ */
+export const RELATIVE_DATE_HELP =
+  'isRelativeToToday takes "<n> days|weeks|months" (n may be negative) and matches one window of that unit starting n units from today: "-7 days" is the single day 7 days ago (not the last 7 days), "0 days" is today, "1 week" is the 7 days starting a week from today, "-1 month" is the month before today. For a range such as "the last 7 days", use isBetween with explicit dates [from, to].';
+
 const scalarText = z.union([z.string().max(1000), z.number(), z.boolean()]).transform(String);
 
 export const filterInput = z
@@ -49,7 +56,7 @@ export const filterInput = z
             .union([scalarText, z.array(scalarText).max(100)])
             .optional()
             .describe(
-              'Text for most operators; a list for inArray/notInArray; [from, to] for isBetween; "-7 days" style for isRelativeToToday; omit for isEmpty/isNotEmpty. Dates are YYYY-MM-DD.',
+              `Text for most operators; a list for inArray/notInArray; [from, to] for isBetween (both ends included); omit for isEmpty/isNotEmpty. Dates are YYYY-MM-DD. ${RELATIVE_DATE_HELP}`,
             ),
         }),
       )
