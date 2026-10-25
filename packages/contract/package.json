@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo dist node_modules",
@@ -13,7 +14,6 @@
   "dependencies": {
     "@orpc/contract": "catalog:",
     "@orpc/openapi": "catalog:",
-    "@repo/db": "workspace:^",
     "zod": "catalog:"
   },
   "devDependencies": {

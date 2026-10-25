@@ -1,0 +1,32 @@
+{
+  "name": "@repo/plugin-ai-enrich",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./manifest": "./src/manifest.ts",
+    "./server": "./src/server.ts",
+    "./app": "./src/app.tsx"
+  },
+  "scripts": {
+    "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@repo/contract": "workspace:^",
+    "@repo/plugin-sdk": "workspace:^",
+    "@repo/ui": "workspace:*",
+    "ai": "^7.0.143",
+    "lucide-react": "^1.59.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kyh/tsconfig": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  }
+}

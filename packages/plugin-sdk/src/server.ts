@@ -1,0 +1,291 @@
+/**
+ * Server-side plugin API. A plugin's `src/server.ts` default-exports `definePluginServer(manifest,
+ * (api) => { ... })`; the runtime calls `setup` once at boot and every registration goes live for
+ * workspaces that enable the plugin. Plugins never import `@repo/service` or `@repo/db`: every
+ * capability arrives through `PluginContext`, the same services core routers use.
+ */
+import type { LanguageModel } from "ai";
+import type { z } from "zod";
+
+import type { Attribute, FilterVariant } from "@repo/contract/crm/attribute-schema";
+import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
+import type {
+  Actor,
+  CellStatus,
+  JsonObject,
+  JsonValue,
+  Provenance,
+  RecordRow,
+} from "@repo/contract/crm/value-schema";
+import type { CreateAttributeInput, CrmObject } from "@repo/contract/object/object-schema";
+import type { ActionTargetKind, Run } from "@repo/contract/plugin/plugin-schema";
+import type { RecordPage } from "@repo/contract/record/record-schema";
+
+import type { PluginManifest } from "./manifest";
+
+export interface PluginWorkspace {
+  id: string;
+  name: string;
+}
+
+export interface ListRecordsOptions {
+  attributeIds?: string[];
+  cursor?: string;
+  filter?: FilterGroup;
+  limit?: number;
+  /** Object id or slug. */
+  object: string;
+  search?: string;
+  sorts?: SortItem[];
+}
+
+export interface CellWrite {
+  attributeId: string;
+  error?: string | null;
+  provenance?: Provenance | null;
+  recordId: string;
+  status: CellStatus;
+  /** Omit to keep the current value (e.g. when only marking a cell `running`). */
+  value?: JsonValue;
+}
+
+/** The record service, scoped to the caller's workspace and actor. Same code path as the API. */
+export interface RecordsApi {
+  create: (options: { object: string; values: Record<string, JsonValue> }) => Promise<RecordRow>;
+  get: (options: { object: string; recordId: string }) => Promise<RecordRow | null>;
+  getMany: (options: { object: string; recordIds: string[] }) => Promise<RecordRow[]>;
+  list: (options: ListRecordsOptions) => Promise<RecordPage>;
+  /** Writes overlay cells (status, value, provenance) for overlay attributes. */
+  setCells: (options: { cells: CellWrite[]; object: string }) => Promise<void>;
+  update: (options: {
+    object: string;
+    recordId: string;
+    values: Record<string, JsonValue>;
+  }) => Promise<RecordRow>;
+}
+
+export interface ObjectSchema {
+  attributes: Attribute[];
+  object: CrmObject;
+}
+
+export interface ObjectsApi {
+  createAttribute: (input: CreateAttributeInput) => Promise<Attribute>;
+  /** Object id or slug. */
+  get: (object: string) => Promise<ObjectSchema | null>;
+  list: () => Promise<CrmObject[]>;
+}
+
+export interface FetchedPage {
+  /** Plain text, whitespace-collapsed, truncated to `maxChars`. */
+  text: string;
+  title: string | null;
+  url: string;
+}
+
+export interface PluginContext {
+  actor: Actor;
+  ai: {
+    /** The workspace's model (BYO key or AI Gateway), or null when AI isn't configured. */
+    model: () => Promise<LanguageModel | null>;
+    /** The model id, for provenance. */
+    modelId: () => Promise<string | null>;
+  };
+  kv: {
+    delete: (key: string) => Promise<void>;
+    get: (key: string) => Promise<JsonValue | null>;
+    set: (key: string, value: JsonValue) => Promise<void>;
+  };
+  log: {
+    error: (message: string) => void;
+    info: (message: string) => void;
+    warn: (message: string) => void;
+  };
+  objects: ObjectsApi;
+  pluginId: string;
+  records: RecordsApi;
+  runs: {
+    /** Queues a job registered by this plugin; the run engine drives it in the background. */
+    start: (options: {
+      input: JsonObject;
+      jobId: string;
+      objectId?: string;
+      title: string;
+    }) => Promise<Run>;
+  };
+  secrets: {
+    /** The workspace's stored secret, else the manifest's env fallback, else null. */
+    get: (key: string) => Promise<string | null>;
+  };
+  /** The workspace's settings for this plugin, defaults applied. Parse with your own schema. */
+  settings: Readonly<Record<string, JsonValue>>;
+  signal: AbortSignal;
+  web: {
+    /** SSRF-guarded HTML fetch → readable text. Null on non-HTML, errors and timeouts. */
+    fetchPage: (url: string, options?: { maxChars?: number }) => Promise<FetchedPage | null>;
+  };
+  workspace: PluginWorkspace;
+}
+
+export interface FieldTypeDefinition<
+  TConfig extends z.ZodType<JsonObject> = z.ZodType<JsonObject>,
+> {
+  /**
+   * Action (registered by this plugin) that computes one cell; the grid calls it with
+   * `{ object, recordIds: [id], attributeId }` when the user runs a cell.
+   */
+  cellAction?: string;
+  /** Validates `attribute.config.plugin` on create/update. */
+  config: TConfig;
+  description: string;
+  filterVariant: FilterVariant;
+  icon: string;
+  label: string;
+  /** Local id; the full type id is `<pluginId>/<type>`. */
+  type: string;
+}
+
+export interface ResolvedTarget {
+  attribute: Attribute | null;
+  /** All attributes of `object` (empty for workspace actions). */
+  attributes: Attribute[];
+  object: CrmObject | null;
+  recordIds: string[];
+}
+
+export type ActionOutcome =
+  | { data?: JsonValue; kind: "result"; message?: string }
+  | { kind: "run"; run: Run };
+
+export interface ActionDefinition<TInput extends z.ZodObject = z.ZodObject> {
+  /** Copilot and MCP can call it (default true). */
+  agent?: boolean;
+  /** For `attribute` targets: which attribute types it applies to (full ids; empty = any). */
+  attributeTypes?: string[];
+  description: string;
+  /** Writes or deletes customer data in a way that deserves a confirmation step. */
+  destructive?: boolean;
+  execute: (args: {
+    ctx: PluginContext;
+    input: z.output<TInput>;
+    target: ResolvedTarget;
+  }) => Promise<ActionOutcome>;
+  icon: string;
+  id: string;
+  input: TInput;
+  target: ActionTargetKind;
+  title: string;
+}
+
+export interface JobProgress {
+  done: number;
+  label?: string | null;
+  total?: number | null;
+}
+
+export interface JobStepResult<TState extends JsonValue> {
+  done: boolean;
+  progress?: JobProgress;
+  /** Stored on the run when `done`. */
+  result?: JsonValue;
+  state: TState;
+}
+
+export interface RunHandle {
+  id: string;
+  /** True once someone asked to cancel; stop at the next safe point. */
+  isCancelled: () => Promise<boolean>;
+  log: (level: "info" | "warn" | "error", message: string) => Promise<void>;
+}
+
+export interface JobDefinition<
+  TInput extends z.ZodObject = z.ZodObject,
+  TState extends z.ZodType<JsonValue> = z.ZodType<JsonValue>,
+> {
+  id: string;
+  input: TInput;
+  /** Resumable cursor between steps, persisted on the run. */
+  state: TState;
+  /**
+   * One bounded unit of work (aim for < 20 s). Called with `state: null` first, then with each
+   * returned state until `done`. Must be idempotent: a step interrupted by a crash re-runs.
+   */
+  step: (args: {
+    ctx: PluginContext;
+    input: z.output<TInput>;
+    run: RunHandle;
+    state: z.output<TState> | null;
+  }) => Promise<JobStepResult<z.output<TState>>>;
+}
+
+export interface PluginEventMap {
+  "attribute.created": { attribute: Attribute; object: CrmObject };
+  "record.created": { object: CrmObject; recordId: string };
+  "record.deleted": { object: CrmObject; recordIds: string[] };
+  "record.updated": { attributeIds: string[]; object: CrmObject; recordId: string };
+}
+
+export type PluginEventName = keyof PluginEventMap;
+
+export interface MethodDefinition<
+  TInput extends z.ZodType<JsonValue> = z.ZodType<JsonValue>,
+  TOutput extends z.ZodType<JsonValue> = z.ZodType<JsonValue>,
+> {
+  handler: (args: { ctx: PluginContext; input: z.output<TInput> }) => Promise<z.input<TOutput>>;
+  id: string;
+  input: TInput;
+  output: TOutput;
+}
+
+export interface PluginReadiness {
+  message?: string;
+  ready: boolean;
+}
+
+export interface PluginServerApi {
+  actions: {
+    register: <TInput extends z.ZodObject>(definition: ActionDefinition<TInput>) => void;
+  };
+  events: {
+    /** Fire-and-forget announcements after the write commits; errors are logged, not raised. */
+    on: <TEvent extends PluginEventName>(
+      event: TEvent,
+      handler: (args: { ctx: PluginContext; event: PluginEventMap[TEvent] }) => Promise<void>,
+    ) => void;
+  };
+  fieldTypes: {
+    register: <TConfig extends z.ZodType<JsonObject>>(
+      definition: FieldTypeDefinition<TConfig>,
+    ) => void;
+  };
+  instructions: {
+    /** Text appended to the built-in copilot's instructions for workspaces with the plugin on. */
+    contribute: (fn: (args: { ctx: PluginContext }) => Promise<string | null>) => void;
+  };
+  jobs: {
+    register: <TInput extends z.ZodObject, TState extends z.ZodType<JsonValue>>(
+      definition: JobDefinition<TInput, TState>,
+    ) => void;
+  };
+  manifest: PluginManifest;
+  methods: {
+    /** Plugin-private RPC for the plugin's own UI, reached through `plugins.call`. */
+    register: <TInput extends z.ZodType<JsonValue>, TOutput extends z.ZodType<JsonValue>>(
+      definition: MethodDefinition<TInput, TOutput>,
+    ) => void;
+  };
+  status: {
+    /** Extra readiness beyond declared secrets/AI (e.g. "needs one provider key"). */
+    check: (fn: (args: { ctx: PluginContext }) => Promise<PluginReadiness>) => void;
+  };
+}
+
+export interface PluginServerDefinition {
+  manifest: PluginManifest;
+  setup: (api: PluginServerApi) => void;
+}
+
+export const definePluginServer = (
+  manifest: PluginManifest,
+  setup: (api: PluginServerApi) => void,
+): PluginServerDefinition => ({ manifest, setup });

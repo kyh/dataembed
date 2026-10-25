@@ -1,0 +1,277 @@
+# Architecture
+
+dataembed is an AI-native CRM where everything is customizable: the objects, the fields, the
+views, the data source the records live in, the agent that works on them, and the features
+(plugins) bolted on. Think Attio or Salesforce, but the records can live in **your own
+Postgres**, the agent can be **yours or ours**, and features ship as **plugins** built on the
+same API core uses.
+
+This file is the map. `AGENTS.md` is the runnable guide; `CLAUDE.md` the Claude conventions.
+
+## Principles
+
+1. **Core uses the same API as plugins.** A plugin capability that performs a core action is the
+   path core uses for that action (borrowed from bb). Built-in field types register through the
+   same field-type registry plugin field types do; agent tools, MCP tools, the OpenAPI surface
+   and the UI all go through one record service.
+2. **Every UI feature is agent-callable.** Anything a person can do in the grid, the built-in
+   copilot, an external agent over MCP, or a script over `/api/v1` can do too, through the same
+   authorization.
+3. **The customer's database is the source of truth.** We never copy a connected source's rows
+   into ours. App-only data (views, AI values, plugin data, the activity log) lives in our
+   database in an **overlay** keyed by `(attributeId, recordId)`.
+4. **Missing configuration disables, never crashes.** No AI key → AI features say so. No search
+   key → the web-search plugin reports `needs-configuration`.
+5. **Workspace = better-auth organization.** Every app table carries `organization_id`, read from
+   `session.activeOrganizationId` (guaranteed at sign-up), never from client input.
+
+## Packages
+
+```
+apps/web/                 Next.js 16 app (cacheComponents) + the eve copilot under agent/
+packages/contract/        oRPC contract: zod inputs, type-only outputs, CRM value/filter/view schemas
+packages/db/              Drizzle schema (auth + app metadata tables) and the app client
+packages/service/         implements the contract: routers, auth, data sources, record service,
+                          plugin runtime, run engine, AI model factory, API keys, MCP server
+packages/plugin-sdk/      plugin authoring types + define helpers (server and app subpaths)
+packages/ui/              shadcn base-vega primitives + AI components (trace, shimmer, loader)
+packages/datagrid/        tablecn data-grid + data-table filter/sort menus (re-vendored, base UI)
+plugins/web-search/       "Find records" from the web (Exa, Parallel, Firecrawl, gateway search)
+plugins/ai-enrich/        AI attribute type: prompt → value per record, with evidence
+plugins/copilot-instructions/  workspace-level instructions for the built-in copilot
+```
+
+Dependency direction: `contract → db(types only)`, `plugin-sdk → contract`, `plugins/* →
+plugin-sdk, contract, ui, datagrid`, `service → contract, db, plugin-sdk, plugins/* (server
+entries)`, `web → everything`. Plugins never import `@repo/service` or `@repo/db`; they get
+capabilities through the `PluginContext` the runtime hands them.
+
+## Data model (our database)
+
+All tables are `pgTable.withRLS`, keyed by `organization_id → organization.id on delete cascade`.
+
+| Table                 | Purpose                                                                                                                                                                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data_source`         | A Postgres the workspace's objects live in. `kind: managed \| postgres`. Connection fields + `secret` (AES-256-GCM envelope of the password; never projected to clients), `ssl_mode`, `access_mode: read_only \| read_write`, `schemas[]`, `managed_schema`, status.                                                                        |
+| `object`              | A table exposed as a CRM object (People, Companies, Deals, or anything introspected). `source_schema/source_table`, `primary_key[]` (null ⇒ read-only, no record pages, no overlay), labels, icon, `label_attribute_id`, `can_insert/update/delete`, `approx_rows`, `origin: managed \| introspected`.                                      |
+| `attribute`           | A field on an object. `type` (core type id or `<pluginId>/<type>`), `storage: column \| overlay`, `column_name`/`pg_type`/`is_array` for column storage, flags (`is_nullable`, `is_primary_key`, `is_read_only`, `is_system`, `is_hidden`), `config` jsonb (per-type: select options, currency code, relation target, AI prompt…), `drift`. |
+| `record_value`        | The overlay: `(attribute_id, record_id)` → `value` jsonb + `status` (`idle/queued/running/done/failed`) + `error` + `provenance` (actor, sources, evidence, model). AI and plugin attribute values live here for every source kind.                                                                                                         |
+| `record_event`        | Activity timeline + audit log per record: `created/updated/deleted/enriched/comment`, actor (`user/agent/plugin/api_key`), `changes[]`.                                                                                                                                                                                                     |
+| `view`                | Saved table view per object: `config` jsonb (`ViewConfig`: columns, filter, sorts, row height).                                                                                                                                                                                                                                             |
+| `plugin_installation` | Per-workspace plugin state: `enabled`, `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API).                                                                                                                                                                                                      |
+| `plugin_kv`           | Small per-workspace plugin storage `(organization_id, plugin_id, key) → jsonb`.                                                                                                                                                                                                                                                             |
+| `run` / `run_event`   | Long-running plugin work (enrich a column, find records): status, progress, cursor `state`, lease + heartbeat, result; events are the run log.                                                                                                                                                                                              |
+| `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key.                                                                                                                                                                                                                                             |
+| `api_key`             | Workspace API keys for external agents and scripts: sha256 `hash`, display `prefix`, `scopes[]`, `last_used_at`, `revoked_at`.                                                                                                                                                                                                              |
+| `agent_thread`        | Copilot chat threads: owner user, title, `eve_session_id`.                                                                                                                                                                                                                                                                                  |
+
+### Records
+
+A **record id** is the canonical text of the object's primary key: the value itself for a
+single-column key (`"42"`, a uuid), a JSON array of text values for a composite key. Rows travel
+as:
+
+```ts
+interface RecordRow {
+  id: string; // record id
+  values: Record<AttributeId, JsonValue>; // column + overlay values, keyed by attribute id
+  cells: Record<AttributeId, CellMeta>; // overlay attributes only: status, error, provenance
+}
+```
+
+Values are normalized by the adapter: numbers → `number` (or string when not a safe integer),
+`date` → `YYYY-MM-DD`, `timestamp/timestamptz` → ISO string, arrays → arrays, json → `JsonValue`.
+
+### Attribute types
+
+Core types (registered through the same registry plugins use, `packages/service/src/crm/field-types`):
+
+| Type               | Managed column                        | Grid cell             | Filter variant                     |
+| ------------------ | ------------------------------------- | --------------------- | ---------------------------------- |
+| `text`             | `text`                                | short-text            | text                               |
+| `long_text`        | `text`                                | long-text             | text                               |
+| `number`           | `numeric`                             | number                | number                             |
+| `currency`         | `numeric` (+`config.currency`)        | number                | number                             |
+| `rating`           | `smallint` (1–5)                      | number                | number                             |
+| `checkbox`         | `boolean`                             | checkbox              | boolean                            |
+| `date`             | `date`                                | date                  | date                               |
+| `timestamp`        | `timestamptz`                         | date                  | date                               |
+| `select`           | `text` (+`config.options`)            | select                | multiSelect (scalar IN)            |
+| `multi_select`     | `text[]`                              | multi-select          | multiSelect (array overlap)        |
+| `email` / `phone`  | `text`                                | short-text            | text                               |
+| `url`              | `text`                                | url                   | text                               |
+| `record_reference` | `uuid` + FK (`config.targetObjectId`) | relation chip         | text (on label) — v1: isEmpty only |
+| `json`             | `jsonb`                               | long-text (read-only) | none                               |
+
+Plugin types are namespaced: `ai-enrich/ai` is an overlay attribute whose `config` carries the
+prompt, output type and grounding.
+
+Introspection maps Postgres types onto these (`packages/service/src/datasource/postgres/type-map.ts`);
+foreign keys become `record_reference` attributes; enums and `CHECK (c IN (...))` become `select`.
+
+### Filters, sorts, paging
+
+One AST, shared by the grid UI, the server compiler, the agent tools and MCP (`@repo/contract`
+`crm/filter-schema.ts`). Operators follow tablecn's data-table set plus `startsWith/endsWith`:
+
+```ts
+type FilterOperator =
+  | "iLike"
+  | "notILike"
+  | "startsWith"
+  | "endsWith"
+  | "eq"
+  | "ne"
+  | "inArray"
+  | "notInArray"
+  | "lt"
+  | "lte"
+  | "gt"
+  | "gte"
+  | "isBetween"
+  | "isRelativeToToday"
+  | "isEmpty"
+  | "isNotEmpty";
+interface FilterGroup {
+  join: "and" | "or";
+  conditions: FilterCondition[];
+} // ≤ 50
+interface FilterCondition {
+  attributeId: string;
+  operator: FilterOperator;
+  value: string | string[];
+}
+interface SortItem {
+  attributeId: string;
+  direction: "asc" | "desc";
+} // ≤ 5
+```
+
+The compiler (`datasource/postgres/compile.ts`) only emits identifiers that exist in the object's
+metadata (quoted by our own `quoteIdent`, never postgres.js `sql(name)`), binds every value as a
+`$n::cast` parameter, escapes LIKE wildcards, treats `ne/notInArray` as NULL-inclusive, and does
+date math in the viewer's time zone with half-open ranges. Overlay conditions are evaluated in our
+database first and pushed down as `pk = ANY($n)` (capped at 5,000 keys). Overlay attributes are
+not sortable in v1. Paging is keyset (`(sort cols…, pk)`, opaque base64url cursor), limit ≤ 200;
+counts are `reltuples` estimates without a filter and capped (`10,000+`) with one.
+
+## Data sources
+
+```
+packages/service/src/datasource/
+  adapter.ts               DataSourceAdapter interface + ObjectBinding
+  secret-box.ts            AES-256-GCM envelopes (key: DATA_ENCRYPTION_KEY or HKDF(BETTER_AUTH_SECRET))
+  pool-cache.ts            LRU of postgres.js pools keyed by dataSourceId:secretVersion
+  postgres/connect.ts      host parsing, SSRF guard (private ranges blocked unless
+                           DATA_SOURCE_ALLOW_PRIVATE_HOSTS), pinned IP + SNI, TLS modes
+  postgres/introspect.ts   pg_catalog introspection → IntrospectionSnapshot
+  postgres/type-map.ts     pg type → attribute type
+  postgres/compile.ts      FilterGroup/SortItem/cursor → parameterized SQL
+  postgres/adapter.ts      PostgresAdapter: test, introspect, list, count, get, getMany,
+                           insert, update (optimistic), delete — every call in a transaction with
+                           SET LOCAL statement_timeout (+ READ ONLY for read_only sources)
+  managed/schema-manager.ts  DDL for managed sources: CREATE SCHEMA ws_<id>, CREATE TABLE per
+                           object, ALTER TABLE ADD/DROP COLUMN per attribute, advisory-locked
+```
+
+- **Managed** (`kind: managed`): every workspace gets one at bootstrap — a schema `ws_<id>` in
+  our own Postgres, with People, Companies and Deals created as real tables. Creating objects and
+  attributes runs DDL. It uses the same `PostgresAdapter` on the app connection, so the code path
+  is identical to a connected database; "eject" is `pg_dump -n ws_<id>` + repoint.
+- **Postgres** (`kind: postgres`): the user's database. Connect → test → introspect → pick tables
+  → objects + attributes are created from the snapshot. Read-only by default. New attributes on
+  these objects are overlay-only; DDL never runs against a customer database.
+
+## Plugins
+
+First-party plugins are workspace packages compiled into the app and enabled per workspace — no
+runtime install, no third-party code in-process (that comes later via MCP/webhooks). A plugin is:
+
+```ts
+// plugins/<id>/src/manifest.ts — client-safe
+export const manifest = definePluginManifest({
+  id: "ai-enrich", name: "AI enrich", description, icon: "sparkles", category: "ai",
+  defaultEnabled: true,
+  settings: { model: { type: "string", label: "Model override", optional: true } },
+  secrets: { },                                // { exaApiKey: { label, env: "EXA_API_KEY" } }
+});
+
+// plugins/<id>/src/server.ts — server only
+export default definePluginServer(manifest, (api) => {
+  api.fieldTypes.register({ type: "ai", label: "AI", storage: "overlay", configSchema, ... });
+  api.actions.register({ id: "run-column", target: "attribute", title, description,
+                         input: z.object({...}), execute: async (input, ctx) => ctx.runs.start(...) });
+  api.jobs.register({ id: "fill-column", input, step: async (state, ctx) => ({ state, progress, done }) });
+  api.events.on("record.created", async (event, ctx) => { ... });
+  api.instructions.contribute(async (ctx) => "...");
+});
+
+// plugins/<id>/src/app.tsx — client
+export default definePluginApp(manifest, {
+  fieldTypes: [{ type: "ai", Cell, ConfigForm }],
+  actions: { "run-column": { Form? } },        // optional custom forms; default is schema-driven
+  settings: SettingsPanel,                      // optional; default form from the manifest
+});
+```
+
+`PluginContext` (handed to every execute/step/handler) is workspace-scoped: `workspace`, `actor`,
+`settings`, `secrets.get(key)` (falls back to the declared env var), `records` (the record
+service), `objects`, `ai.model(purpose)` (the workspace's model, BYO key or gateway), `web.fetch`
+(SSRF-guarded page fetch), `kv`, `runs.start(jobId, input)`, `log`, `signal`.
+
+Actions are the unit of capability: they appear in the grid (object toolbar, row/bulk menus,
+column menus by `target`), as built-in copilot tools, as MCP tools, and via
+`plugins.runAction` on `/api/v1`. Inputs are zod; UIs render a schema-driven form unless the app
+entry supplies one. Long work returns a `run` driven by the **run engine**
+(`packages/service/src/runs`): a DB lease + heartbeat, steps executed in `after()` with a time
+budget, re-kicked when a reader sees a stale lease, cooperatively cancellable.
+
+Registries: `packages/service/src/plugins/registry.ts` (server entries, static imports) and
+`apps/web/src/plugins/registry.ts` (app entries). Collisions (action ids, field types) fail
+`registry.test.ts`.
+
+## Agents
+
+**Built-in copilot** — the eve agent in `apps/web/agent`, a chat over the workspace:
+
+- Static core tools (`describe_workspace`, `query_records`, `get_record`, `create_record`,
+  `update_record`, `delete_records`, `run_action`, `get_run`) call the record service in-process
+  with the caller's workspace. Writes require approval in the UI.
+- Plugin actions reach the copilot through `run_action` (+ `describe_workspace` lists them), so
+  the tool list stays static and cache-friendly.
+- Auth: the browser asks oRPC `agent.token` for a short-lived HMAC token
+  `{userId, organizationId, threadId, exp}` and talks to `/eve/v1/*` with it as a bearer. The eve
+  channel verifies it and pins every session route to the thread the token names (eve does not
+  enforce session ownership itself).
+- Model: `ai_settings` per workspace — the AI Gateway by default, or a BYO Anthropic/OpenAI key,
+  resolved per step.
+
+**Bring your own agent** — external agents (Claude Code, Cursor, Codex, custom) operate the CRM:
+
+- `/api/mcp` — an MCP server (Streamable HTTP, stateless) exposing the same tools as the
+  copilot, authenticated with a workspace API key (`Authorization: Bearer de_…`).
+- `/api/v1` — the OpenAPI surface of the whole contract, same API keys (scopes gate writes).
+- Every write records its actor (`api_key:<name>`) on `record_event`.
+
+## Web app
+
+```
+(marketing)/                 landing
+(auth)/auth/*                login · register · password reset
+(app)/home                   workspace home: objects, recent activity, onboarding
+(app)/objects/[slug]         records grid (views, filter/sort, inline edit, AI columns, actions)
+(app)/objects/[slug]/[id]    record page: fields, related records, activity, AI cells
+(app)/settings/data-sources  connect Postgres, test, import tables
+(app)/settings/objects       objects + fields editor
+(app)/settings/plugins       enable/disable, settings, secrets
+(app)/settings/ai            model provider, BYO key, API keys, MCP setup
+```
+
+The copilot panel docks on the right of every `(app)` page and receives the current object, view
+and selection as client context.
+
+## Not in v1
+
+Kanban/calendar views, lists (Attio-style list entries), sorting by overlay attributes,
+third-party plugin install, OAuth for MCP, outbound webhooks, private-network data sources,
+real-time collaboration.

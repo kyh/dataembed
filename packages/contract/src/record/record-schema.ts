@@ -1,0 +1,122 @@
+import { z } from "zod";
+
+import { filterGroupSchema, sortListSchema } from "../crm/filter-schema";
+import type { Actor, JsonValue, RecordRow } from "../crm/value-schema";
+import { recordValuesInput } from "../crm/value-schema";
+import type { Attribute } from "../crm/attribute-schema";
+import type { CrmObject } from "../object/object-schema";
+
+const objectRef = z.string().min(1).max(100);
+const recordId = z.string().min(1).max(1000);
+
+export const listRecordsInput = z.object({
+  /** Restrict returned values to these attributes (default: all). */
+  attributeIds: z.array(z.uuid()).max(500).optional(),
+  /** Opaque keyset cursor from a previous page's `nextCursor`. */
+  cursor: z.string().max(4000).optional(),
+  /** Overrides the view's filter when given. */
+  filter: filterGroupSchema.optional(),
+  limit: z.number().int().min(1).max(200).default(50),
+  /** Object id or slug. */
+  object: objectRef,
+  /** Free-text search across the object's text attributes. Overrides the view's search. */
+  search: z.string().max(200).optional(),
+  /** Overrides the view's sorts when given. */
+  sorts: sortListSchema.optional(),
+  /** Start from a saved view's filter, sorts and search. */
+  viewId: z.uuid().optional(),
+});
+export type ListRecordsInput = z.infer<typeof listRecordsInput>;
+
+export const recordRefInput = z.object({ object: objectRef, recordId });
+export type RecordRefInput = z.infer<typeof recordRefInput>;
+
+export const createRecordInput = z.object({ object: objectRef, values: recordValuesInput });
+export type CreateRecordInput = z.infer<typeof createRecordInput>;
+
+export const updateRecordInput = z.object({
+  object: objectRef,
+  recordId,
+  values: recordValuesInput,
+});
+export type UpdateRecordInput = z.infer<typeof updateRecordInput>;
+
+export const updateRecordsInput = z.object({
+  object: objectRef,
+  updates: z
+    .array(z.object({ recordId, values: recordValuesInput }))
+    .min(1)
+    .max(500),
+});
+export type UpdateRecordsInput = z.infer<typeof updateRecordsInput>;
+
+export const deleteRecordsInput = z.object({
+  object: objectRef,
+  recordIds: z.array(recordId).min(1).max(500),
+});
+export type DeleteRecordsInput = z.infer<typeof deleteRecordsInput>;
+
+export const searchRecordsInput = z.object({
+  limit: z.number().int().min(1).max(50).default(10),
+  object: objectRef,
+  query: z.string().max(200).default(""),
+});
+export type SearchRecordsInput = z.infer<typeof searchRecordsInput>;
+
+export const recordEventsInput = recordRefInput.extend({
+  limit: z.number().int().min(1).max(200).default(50),
+});
+
+export const commentInput = recordRefInput.extend({
+  message: z.string().trim().min(1).max(10_000),
+});
+
+/** Labels of referenced records: target object id → record id → label. */
+export type ReferenceLabels = Record<string, Record<string, string>>;
+
+export interface RecordPage {
+  nextCursor: string | null;
+  referenceLabels: ReferenceLabels;
+  rows: RecordRow[];
+  /** `exact: false` means an estimate (no filter) or a capped count (`count` is the cap). */
+  total: { count: number; exact: boolean };
+}
+
+export interface RecordChange {
+  after: JsonValue;
+  attributeId: string;
+  before: JsonValue;
+}
+
+export const recordEventKindSchema = z.enum([
+  "created",
+  "updated",
+  "deleted",
+  "enriched",
+  "comment",
+]);
+export type RecordEventKind = z.infer<typeof recordEventKindSchema>;
+
+export interface RecordEvent {
+  actor: Actor;
+  changes: RecordChange[];
+  createdAt: string;
+  id: string;
+  kind: RecordEventKind;
+  message: string | null;
+  objectId: string;
+  recordId: string;
+}
+
+/** Records on other objects that reference this one (the inverse side of a reference). */
+export interface RelatedRecords {
+  attribute: Attribute;
+  object: CrmObject;
+  rows: RecordRow[];
+  total: number;
+}
+
+export interface RecordSearchResult {
+  id: string;
+  label: string;
+}

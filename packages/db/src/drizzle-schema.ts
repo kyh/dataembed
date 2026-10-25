@@ -1,284 +1,398 @@
 /**
- * Application schema
+ * Application schema: CRM metadata, the overlay, plugins, runs, AI settings, API keys and copilot
+ * threads. Every table is keyed by `organization_id` (the workspace). Customer records are never
+ * stored here — they live in the data source's tables; only app-only values (the overlay) do.
  */
+import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import type { Actor, JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
+import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { sql } from "drizzle-orm";
 import {
+  bigint,
+  boolean,
   index,
   integer,
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { user } from "./drizzle-schema-auth";
+import { organization, user } from "./drizzle-schema-auth";
 
-export const searchSessionStatusEnum = pgEnum("search_session_status", [
-  "pending",
-  "processing",
-  "completed",
+const organizationId = () =>
+  text("organization_id")
+    .notNull()
+    .references(() => organization.id, { onDelete: "cascade" });
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultNow().notNull();
+
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull();
+
+export const dataSourceKindEnum = pgEnum("data_source_kind", ["managed", "postgres"]);
+export const sslModeEnum = pgEnum("ssl_mode", ["verify-full", "require", "disable"]);
+export const accessModeEnum = pgEnum("access_mode", ["read_only", "read_write"]);
+export const dataSourceStatusEnum = pgEnum("data_source_status", ["ok", "error"]);
+export const objectOriginEnum = pgEnum("object_origin", ["managed", "introspected"]);
+export const attributeStorageEnum = pgEnum("attribute_storage", ["column", "overlay"]);
+export const attributeDriftEnum = pgEnum("attribute_drift", ["ok", "missing"]);
+export const cellStatusEnum = pgEnum("cell_status", [
+  "idle",
+  "queued",
+  "running",
+  "done",
   "failed",
 ]);
-
-export const searchQueryStatusEnum = pgEnum("search_query_status", [
-  "pending",
-  "processing",
+export const recordEventKindEnum = pgEnum("record_event_kind", [
+  "created",
+  "updated",
+  "deleted",
+  "enriched",
+  "comment",
+]);
+export const runStatusEnum = pgEnum("run_status", [
+  "queued",
+  "running",
   "completed",
   "failed",
+  "cancelled",
 ]);
+export const runEventLevelEnum = pgEnum("run_event_level", ["info", "warn", "error"]);
+export const aiProviderEnum = pgEnum("ai_provider", ["gateway", "anthropic", "openai"]);
 
-export const searchResultStatusEnum = pgEnum("search_result_status", [
-  "pending",
-  "verifying",
-  "completed",
-  "failed",
-]);
-
-export const matchVerdictEnum = pgEnum("match_verdict", [
-  "unknown",
-  "match",
-  "partial",
-  "no_match",
-  "needs_review",
-]);
-
-export const searchEnrichmentFormatEnum = pgEnum("search_enrichment_format", [
-  "text",
-  "url",
-  "number",
-  "date",
-]);
-
-export type SearchSessionStatus = (typeof searchSessionStatusEnum.enumValues)[number];
-export type SearchQueryStatus = (typeof searchQueryStatusEnum.enumValues)[number];
-export type SearchResultStatus = (typeof searchResultStatusEnum.enumValues)[number];
-export type MatchVerdict = (typeof matchVerdictEnum.enumValues)[number];
-export type SearchEnrichmentFormat = (typeof searchEnrichmentFormatEnum.enumValues)[number];
-
-/** Set only on anonymous sessions; the anon rate-limit index queries it via `->> 'ipHash'`. */
-export interface SearchSessionMetadata {
-  ipHash?: string;
-}
-export type SearchQueryMetadata = Record<string, never>;
-/** UI accent color assigned when the criterion is created. */
-export interface SearchCriterionMetadata {
-  color?: string;
-}
-/** UI accent color assigned when the enrichment is created. */
-export interface SearchEnrichmentMetadata {
-  color?: string;
-}
-/** verifyAttempts caps re-verification of rows that keep failing. */
-export interface SearchResultMetadata {
-  verifyAttempts?: number;
-}
-export type SearchResultEvaluationMetadata = Record<string, never>;
-export type SearchResultEnrichmentValueMetadata = Record<string, never>;
-
-export const searchSessions = pgTable(
-  "search_sessions",
+export const dataSource = pgTable.withRLS(
+  "data_source",
   {
-    category: text("category"),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    accessMode: accessModeEnum("access_mode").default("read_only").notNull(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    database: text("database"),
+    host: text("host"),
+    id: uuid("id").defaultRandom().primaryKey(),
+    introspectedAt: timestamp("introspected_at", { withTimezone: true }),
+    kind: dataSourceKindEnum("kind").notNull(),
+    lastError: text("last_error"),
+    /** `ws_<id>` schema in our own database, for `kind = managed`. */
+    managedSchema: text("managed_schema"),
+    name: text("name").notNull(),
+    organizationId: organizationId(),
+    port: integer("port"),
+    schemas: text("schemas")
+      .array()
+      .default(sql`'{public}'::text[]`)
+      .notNull(),
+    /** AES-256-GCM envelope of the password. Never projected to clients. */
+    secret: text("secret"),
+    /** Bumped on every credential change; part of the connection-pool cache key. */
+    secretVersion: integer("secret_version").default(1).notNull(),
+    sslMode: sslModeEnum("ssl_mode").default("verify-full").notNull(),
+    status: dataSourceStatusEnum("status").default("ok").notNull(),
+    updatedAt: updatedAt(),
+    username: text("username"),
+  },
+  (table) => [
+    uniqueIndex("data_source_org_name_idx").on(table.organizationId, table.name),
+    // One managed source per workspace.
+    uniqueIndex("data_source_org_managed_idx")
+      .on(table.organizationId)
+      .where(sql`${table.kind} = 'managed'`),
+  ],
+);
+
+export const crmObject = pgTable.withRLS(
+  "object",
+  {
+    approxRows: bigint("approx_rows", { mode: "number" }),
+    canDelete: boolean("can_delete").default(false).notNull(),
+    canInsert: boolean("can_insert").default(false).notNull(),
+    canUpdate: boolean("can_update").default(false).notNull(),
+    color: text("color"),
+    createdAt: createdAt(),
+    dataSourceId: uuid("data_source_id")
+      .notNull()
+      .references(() => dataSource.id, { onDelete: "cascade" }),
+    description: text("description"),
+    icon: text("icon").default("box").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    /** No FK: attribute → object → attribute would cycle. Cleared when the attribute is deleted. */
+    labelAttributeId: uuid("label_attribute_id"),
+    labelPlural: text("label_plural").notNull(),
+    labelSingular: text("label_singular").notNull(),
+    organizationId: organizationId(),
+    origin: objectOriginEnum("origin").notNull(),
+    position: integer("position").default(0).notNull(),
+    /** Key columns in order. Null ⇒ read-only, no record pages, no overlay. */
+    primaryKey: text("primary_key").array(),
+    slug: text("slug").notNull(),
+    sourceSchema: text("source_schema").notNull(),
+    sourceTable: text("source_table").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("object_org_slug_idx").on(table.organizationId, table.slug),
+    uniqueIndex("object_source_table_idx").on(
+      table.dataSourceId,
+      table.sourceSchema,
+      table.sourceTable,
+    ),
+  ],
+);
+
+export const attribute = pgTable.withRLS(
+  "attribute",
+  {
+    columnName: text("column_name"),
+    config: jsonb("config").$type<AttributeConfig>().default({}).notNull(),
+    createdAt: createdAt(),
+    description: text("description"),
+    drift: attributeDriftEnum("drift").default("ok").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    isArray: boolean("is_array").default(false).notNull(),
+    isHidden: boolean("is_hidden").default(false).notNull(),
+    isNullable: boolean("is_nullable").default(true).notNull(),
+    isPrimaryKey: boolean("is_primary_key").default(false).notNull(),
+    isReadOnly: boolean("is_read_only").default(false).notNull(),
+    /** Managed bookkeeping columns (id, created_at, updated_at): not deletable. */
+    isSystem: boolean("is_system").default(false).notNull(),
+    label: text("label").notNull(),
+    objectId: uuid("object_id")
+      .notNull()
+      .references(() => crmObject.id, { onDelete: "cascade" }),
+    organizationId: organizationId(),
+    pgType: text("pg_type"),
+    position: integer("position").default(0).notNull(),
+    slug: text("slug").notNull(),
+    storage: attributeStorageEnum("storage").notNull(),
+    /** Core type (`text`, `select`, …) or a plugin type (`ai-enrich/ai`). */
+    type: text("type").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("attribute_object_slug_idx").on(table.objectId, table.slug),
+    uniqueIndex("attribute_object_column_idx")
+      .on(table.objectId, table.columnName)
+      .where(sql`${table.columnName} is not null`),
+    index("attribute_org_idx").on(table.organizationId),
+  ],
+);
+
+/** The overlay: app-only values (AI, plugin, attributes added to connected tables). */
+export const recordValue = pgTable.withRLS(
+  "record_value",
+  {
+    attributeId: uuid("attribute_id")
+      .notNull()
+      .references(() => attribute.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+    error: text("error"),
+    objectId: uuid("object_id")
+      .notNull()
+      .references(() => crmObject.id, { onDelete: "cascade" }),
+    organizationId: organizationId(),
+    provenance: jsonb("provenance").$type<Provenance>(),
+    recordId: text("record_id").notNull(),
+    status: cellStatusEnum("status").default("done").notNull(),
+    updatedAt: updatedAt(),
+    value: jsonb("value").$type<JsonValue>(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.attributeId, table.recordId] }),
+    index("record_value_object_record_idx").on(table.objectId, table.recordId),
+  ],
+);
+
+export interface RecordEventChange {
+  after: JsonValue;
+  attributeId: string;
+  before: JsonValue;
+}
+
+export const recordEvent = pgTable.withRLS(
+  "record_event",
+  {
+    actor: jsonb("actor").$type<Actor>().notNull(),
+    changes: jsonb("changes").$type<RecordEventChange[]>().default([]).notNull(),
+    createdAt: createdAt(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    kind: recordEventKindEnum("kind").notNull(),
+    message: text("message"),
+    objectId: uuid("object_id")
+      .notNull()
+      .references(() => crmObject.id, { onDelete: "cascade" }),
+    organizationId: organizationId(),
+    recordId: text("record_id").notNull(),
+  },
+  (table) => [
+    index("record_event_record_idx").on(table.objectId, table.recordId, table.createdAt),
+    index("record_event_org_created_idx").on(table.organizationId, table.createdAt),
+  ],
+);
+
+export const view = pgTable.withRLS(
+  "view",
+  {
+    config: jsonb("config").$type<ViewConfig>().notNull(),
+    createdAt: createdAt(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    id: uuid("id").defaultRandom().primaryKey(),
+    name: text("name").notNull(),
+    objectId: uuid("object_id")
+      .notNull()
+      .references(() => crmObject.id, { onDelete: "cascade" }),
+    organizationId: organizationId(),
+    position: integer("position").default(0).notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("view_object_idx").on(table.objectId)],
+);
+
+export const pluginInstallation = pgTable.withRLS(
+  "plugin_installation",
+  {
+    createdAt: createdAt(),
+    enabled: boolean("enabled").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: organizationId(),
+    pluginId: text("plugin_id").notNull(),
+    /** AES-256-GCM envelope of a JSON object of secret values. Write-only over the API. */
+    secrets: text("secrets"),
+    settings: jsonb("settings").$type<JsonObject>().default({}).notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("plugin_installation_org_plugin_idx").on(table.organizationId, table.pluginId),
+  ],
+);
+
+export const pluginKv = pgTable.withRLS(
+  "plugin_kv",
+  {
+    key: text("key").notNull(),
+    organizationId: organizationId(),
+    pluginId: text("plugin_id").notNull(),
+    updatedAt: updatedAt(),
+    value: jsonb("value").$type<JsonValue>().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.organizationId, table.pluginId, table.key] })],
+);
+
+export interface RunProgressState {
+  done: number;
+  label: string | null;
+  total: number | null;
+}
+
+export const run = pgTable.withRLS(
+  "run",
+  {
+    actionId: text("action_id").notNull(),
+    /** Set by runs.cancel; the engine stops at the next step boundary. */
+    cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    error: text("error"),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
+    id: uuid("id").defaultRandom().primaryKey(),
+    input: jsonb("input").$type<JsonObject>().default({}).notNull(),
+    jobId: text("job_id").notNull(),
+    /** The engine holding the run owns it until this instant. */
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    objectId: uuid("object_id").references(() => crmObject.id, { onDelete: "cascade" }),
+    organizationId: organizationId(),
+    pluginId: text("plugin_id").notNull(),
+    progress: jsonb("progress")
+      .$type<RunProgressState>()
+      .default({ done: 0, label: null, total: null })
+      .notNull(),
+    result: jsonb("result").$type<JsonValue>(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    startedBy: jsonb("started_by").$type<Actor>().notNull(),
+    /** The job's resumable cursor between steps. */
+    state: jsonb("state").$type<JsonValue>(),
+    status: runStatusEnum("status").default("queued").notNull(),
+    title: text("title").notNull(),
+  },
+  (table) => [
+    index("run_org_created_idx").on(table.organizationId, table.createdAt),
+    index("run_object_idx").on(table.objectId),
+    index("run_active_idx")
+      .on(table.status, table.leaseUntil)
+      .where(sql`${table.status} in ('queued', 'running')`),
+  ],
+);
+
+export const runEvent = pgTable.withRLS(
+  "run_event",
+  {
+    createdAt: createdAt(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    level: runEventLevelEnum("level").default("info").notNull(),
+    message: text("message").notNull(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => run.id, { onDelete: "cascade" }),
+  },
+  (table) => [index("run_event_run_idx").on(table.runId, table.createdAt)],
+);
+
+export const aiSettings = pgTable.withRLS("ai_settings", {
+  model: text("model").notNull(),
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  provider: aiProviderEnum("provider").default("gateway").notNull(),
+  /** AES-256-GCM envelope of the BYO provider key. */
+  secret: text("secret"),
+  updatedAt: updatedAt(),
+});
+
+export const apiKey = pgTable.withRLS(
+  "api_key",
+  {
+    createdAt: createdAt(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    /** sha256 of the full token, hex. The token itself is never stored. */
+    hash: text("hash").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    name: text("name").notNull(),
+    organizationId: organizationId(),
+    prefix: text("prefix").notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    scopes: text("scopes").array().notNull(),
+  },
+  (table) => [
+    uniqueIndex("api_key_hash_idx").on(table.hash),
+    index("api_key_org_idx").on(table.organizationId),
+  ],
+);
+
+export const agentThread = pgTable.withRLS(
+  "agent_thread",
+  {
+    createdAt: createdAt(),
     eveSessionId: text("eve_session_id"),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
-    metadata: jsonb("metadata").$type<SearchSessionMetadata>().default({}).notNull(),
-    normalizedQuery: text("normalized_query"),
-    notes: text("notes"),
-    originalQuery: text("original_query").notNull(),
-    status: searchSessionStatusEnum("status").default("pending").notNull(),
-    /** User-provided display name; UI falls back to originalQuery when null. */
-    title: text("title"),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    id: uuid("id").defaultRandom().primaryKey(),
+    organizationId: organizationId(),
+    title: text("title").notNull(),
+    updatedAt: updatedAt(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
   },
   (table) => [
-    // Anonymous create rate limit: recent sessions by hashed IP.
-    index("search_sessions_anon_ip_idx")
-      .on(sql`(${table.metadata} ->> 'ipHash')`, table.createdAt)
-      .where(sql`${table.userId} is null`),
-    // listSessions: filter by owner, newest first.
-    index("search_sessions_user_created_idx").on(table.userId, table.createdAt),
-  ],
-);
-
-export const searchQueries = pgTable(
-  "search_queries",
-  {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    executedAt: timestamp("executed_at", { withTimezone: true }),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    metadata: jsonb("metadata").$type<SearchQueryMetadata>().default({}).notNull(),
-    orderIndex: integer("order_index").default(0).notNull(),
-    query: text("query").notNull(),
-    reasoning: text("reasoning"),
-    sessionId: uuid("session_id")
-      .notNull()
-      .references(() => searchSessions.id, { onDelete: "cascade" }),
-    status: searchQueryStatusEnum("status").default("pending").notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-  },
-  (table) => [index("search_queries_session_idx").on(table.sessionId)],
-);
-
-export const searchCriteria = pgTable(
-  "search_criteria",
-  {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    description: text("description"),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    label: text("label").notNull(),
-    metadata: jsonb("metadata").$type<SearchCriterionMetadata>().default({}).notNull(),
-    orderIndex: integer("order_index").default(0).notNull(),
-    sessionId: uuid("session_id")
-      .notNull()
-      .references(() => searchSessions.id, { onDelete: "cascade" }),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-  },
-  (table) => [uniqueIndex("search_criteria_session_label_idx").on(table.sessionId, table.label)],
-);
-
-export const searchEnrichments = pgTable(
-  "search_enrichments",
-  {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    description: text("description"),
-    format: searchEnrichmentFormatEnum("format").default("text").notNull(),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    label: text("label").notNull(),
-    metadata: jsonb("metadata").$type<SearchEnrichmentMetadata>().default({}).notNull(),
-    orderIndex: integer("order_index").default(0).notNull(),
-    sessionId: uuid("session_id")
-      .notNull()
-      .references(() => searchSessions.id, { onDelete: "cascade" }),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-  },
-  (table) => [uniqueIndex("search_enrichments_session_label_idx").on(table.sessionId, table.label)],
-);
-
-export const searchResults = pgTable(
-  "search_results",
-  {
-    contentFetchedAt: timestamp("content_fetched_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    matchVerdict: matchVerdictEnum("match_verdict").default("unknown").notNull(),
-    metadata: jsonb("metadata").$type<SearchResultMetadata>().default({}).notNull(),
-    normalizedUrl: text("normalized_url").notNull(),
-    pageContent: text("page_content"),
-    rank: integer("rank"),
-    rawData: jsonb("raw_data").$type<unknown>(),
-    sessionId: uuid("session_id")
-      .notNull()
-      .references(() => searchSessions.id, { onDelete: "cascade" }),
-    snippet: text("snippet"),
-    status: searchResultStatusEnum("status").default("pending").notNull(),
-    title: text("title"),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-    url: text("url").notNull(),
-  },
-  (table) => [
-    index("search_results_session_idx").on(table.sessionId),
-    uniqueIndex("search_results_session_url_idx").on(table.sessionId, table.normalizedUrl),
-  ],
-);
-
-export const searchResultSources = pgTable(
-  "search_result_sources",
-  {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    /** Search provider that surfaced this result (exa, parallel, firecrawl, gateway). */
-    provider: text("provider"),
-    queryId: uuid("query_id")
-      .notNull()
-      .references(() => searchQueries.id, { onDelete: "cascade" }),
-    /** Rank within that provider's result list for the query. */
-    rank: integer("rank"),
-    resultId: uuid("result_id")
-      .notNull()
-      .references(() => searchResults.id, { onDelete: "cascade" }),
-  },
-  (table) => [
-    // Cascade path: deleting a query scans sources by queryId.
-    index("search_result_sources_query_idx").on(table.queryId),
-    uniqueIndex("search_result_sources_unique_idx").on(
-      table.resultId,
-      table.queryId,
-      table.provider,
-    ),
-  ],
-);
-
-export const searchResultEvaluations = pgTable(
-  "search_result_evaluations",
-  {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    criterionId: uuid("criterion_id")
-      .notNull()
-      .references(() => searchCriteria.id, { onDelete: "cascade" }),
-    evidence: text("evidence"),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    metadata: jsonb("metadata").$type<SearchResultEvaluationMetadata>().default({}).notNull(),
-    resultId: uuid("result_id")
-      .notNull()
-      .references(() => searchResults.id, { onDelete: "cascade" }),
-    status: matchVerdictEnum("status").default("unknown").notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-  },
-  (table) => [
-    // Cascade path: deleting a criterion scans evaluations by criterionId.
-    index("search_result_evaluations_criterion_idx").on(table.criterionId),
-    uniqueIndex("search_result_evaluations_unique_idx").on(table.resultId, table.criterionId),
-  ],
-);
-
-export const searchResultEnrichmentValues = pgTable(
-  "search_result_enrichment_values",
-  {
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    enrichmentId: uuid("enrichment_id")
-      .notNull()
-      .references(() => searchEnrichments.id, { onDelete: "cascade" }),
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    metadata: jsonb("metadata").$type<SearchResultEnrichmentValueMetadata>().default({}).notNull(),
-    resultId: uuid("result_id")
-      .notNull()
-      .references(() => searchResults.id, { onDelete: "cascade" }),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
-    value: text("value"),
-  },
-  (table) => [
-    // Cascade path: deleting an enrichment scans values by enrichmentId.
-    index("search_result_enrichment_values_enrichment_idx").on(table.enrichmentId),
-    uniqueIndex("search_result_enrichment_values_unique_idx").on(
-      table.resultId,
-      table.enrichmentId,
-    ),
+    index("agent_thread_user_idx").on(table.organizationId, table.userId, table.updatedAt),
+    uniqueIndex("agent_thread_eve_session_idx")
+      .on(table.eveSessionId)
+      .where(sql`${table.eveSessionId} is not null`),
   ],
 );

@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - plugins/*
 
 catalog:
   "@better-auth/drizzle-adapter": ^1.7.10

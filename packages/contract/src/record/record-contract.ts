@@ -1,0 +1,107 @@
+import { type } from "@orpc/contract";
+import { openapi } from "@orpc/openapi";
+
+import { protectedBase } from "../base";
+import type { RecordRow } from "../crm/value-schema";
+import type {
+  RecordEvent,
+  RecordPage,
+  RecordSearchResult,
+  ReferenceLabels,
+  RelatedRecords,
+} from "./record-schema";
+import {
+  commentInput,
+  createRecordInput,
+  deleteRecordsInput,
+  listRecordsInput,
+  recordEventsInput,
+  recordRefInput,
+  searchRecordsInput,
+  updateRecordInput,
+  updateRecordsInput,
+} from "./record-schema";
+
+export const recordContract = {
+  comment: protectedBase
+    .meta(openapi({ summary: "Add a note to a record's timeline" }))
+    .input(commentInput)
+    .output(type<{ event: RecordEvent }>()),
+
+  create: protectedBase
+    .meta(
+      openapi({
+        description:
+          "Creates a record. Values are keyed by attribute id; overlay attributes are stored in dataembed, the rest in the object's table.",
+        summary: "Create a record",
+      }),
+    )
+    .input(createRecordInput)
+    .output(type<{ record: RecordRow }>()),
+
+  delete: protectedBase
+    .meta(openapi({ summary: "Delete records" }))
+    .input(deleteRecordsInput)
+    .output(type<{ deleted: number }>()),
+
+  events: protectedBase
+    .meta(
+      openapi({
+        description: "A record's activity: creates, edits (with before/after), enrichments, notes.",
+        summary: "Record timeline",
+      }),
+    )
+    .input(recordEventsInput)
+    .output(type<{ events: RecordEvent[] }>()),
+
+  get: protectedBase
+    .meta(openapi({ summary: "Get a record" }))
+    .input(recordRefInput)
+    .output(type<{ record: RecordRow; referenceLabels: ReferenceLabels }>()),
+
+  list: protectedBase
+    .meta(
+      openapi({
+        description:
+          "Pages through an object's records with filters, sorts and search (keyset paging). Pass viewId to start from a saved view.",
+        summary: "List records",
+      }),
+    )
+    .input(listRecordsInput)
+    .output(type<RecordPage>()),
+
+  related: protectedBase
+    .meta(
+      openapi({
+        description: "Records on other objects that reference this record, grouped by reference.",
+        summary: "Related records",
+      }),
+    )
+    .input(recordRefInput)
+    .output(type<{ related: RelatedRecords[] }>()),
+
+  search: protectedBase
+    .meta(
+      openapi({
+        description: "Finds records by their label, for pickers and mentions.",
+        summary: "Search records",
+      }),
+    )
+    .input(searchRecordsInput)
+    .output(type<{ results: RecordSearchResult[] }>()),
+
+  update: protectedBase
+    .meta(openapi({ summary: "Update a record" }))
+    .input(updateRecordInput)
+    .output(type<{ record: RecordRow }>()),
+
+  updateMany: protectedBase
+    .meta(
+      openapi({
+        description: "Applies several record updates (grid paste, bulk edit) in one call.",
+        summary: "Update records",
+      }),
+    )
+    .input(updateRecordsInput)
+    .output(type<{ records: RecordRow[] }>()),
+};
