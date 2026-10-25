@@ -211,8 +211,12 @@ export const CopilotChat = () => {
 
   const threads = useQuery(orpc.agent.listThreads.queryOptions());
   const ai = useQuery({ ...orpc.ai.getSettings.queryOptions(), staleTime: 30_000 });
-  const aiReady = ai.data?.settings.ready ?? true;
-  const aiStatusMessage = ai.data?.settings.statusMessage ?? null;
+  // Unknown until the settings load: never treat "not loaded" or "failed to load" as ready.
+  const aiChecking = ai.isPending;
+  const aiReady = ai.data?.settings.ready === true;
+  const aiStatusMessage =
+    ai.data?.settings.statusMessage ??
+    (ai.isError ? "Couldn't check the AI settings. Reload to try again." : null);
 
   const listed = threads.data?.threads ?? [];
   const startedThread = started?.thread.id === activeId ? started.thread : null;
@@ -240,6 +244,9 @@ export const CopilotChat = () => {
       return <LoadingState className="m-4" label="Loading conversation" />;
     }
     if (!active) {
+      if (aiChecking) {
+        return <LoadingState className="m-4" label="Checking AI setup" />;
+      }
       return (
         <NewConversation aiReady={aiReady} aiStatusMessage={aiStatusMessage} starter={starter} />
       );
@@ -250,7 +257,7 @@ export const CopilotChat = () => {
     }
     return (
       <>
-        {aiReady ? null : (
+        {aiReady || aiChecking ? null : (
           <div className="shrink-0 p-3 pb-0">
             <AiSetupNotice message={aiStatusMessage} />
           </div>
