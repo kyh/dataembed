@@ -41,6 +41,12 @@ const MAX_FAILURE_SUMMARIES = 3;
  * step budget can't loop the run forever.
  */
 const MAX_STALLS = 3;
+/**
+ * Steps a candidate may be cut short by the step's time. At this many it is given up as "took
+ * too long", whatever else its batches finished, so one slow page can't be fetched and read
+ * again (another model call each time) on every step until the queue drains.
+ */
+const MAX_INTERRUPTIONS = 3;
 
 export const findRecordsJobInput = z.object({
   limit: z.number().int().min(1).max(100),
@@ -57,6 +63,8 @@ const findRecordsState = z.object({
   failed: z.number().int(),
   /** Field slugs the plan chose; null = every extractable field. */
   fieldSlugs: z.array(z.string()).nullable(),
+  /** Queued candidates cut short by the step's time, by URL (see `MAX_INTERRUPTIONS`). */
+  interruptions: z.record(z.string(), z.number().int()).default({}),
   phase: z.enum(["search", "extract"]),
   /** Safe summaries of failed provider calls ("Exa timed out"), deduped, at most 3. */
   providerFailures: z.array(z.string()).default([]),
@@ -113,6 +121,7 @@ const initialState = (plan: {
   created: 0,
   failed: 0,
   fieldSlugs: plan.fieldSlugs,
+  interruptions: {},
   phase: "search",
   providerFailures: [],
   providerSuccesses: 0,
@@ -238,7 +247,14 @@ const searchStep = async (
     queryIndex,
     stalls: 0,
   };
-  if (searched && providerSuccesses === 0 && providerFailures.length > 0) {
+  // Fail only when nothing was found: a run from before `providerSuccesses` was counted may have
+  // candidates from earlier queries (and a count of 0), and those are still worth reading.
+  if (
+    searched &&
+    candidates.length === 0 &&
+    providerSuccesses === 0 &&
+    providerFailures.length > 0
+  ) {
     return {
       done: true,
       failure: `Every search provider failed: ${providerFailures.join("; ")}.`,
@@ -280,13 +296,11 @@ const logOutcome = async (run: RunHandle, url: string, outcome: FinishedOutcome)
   }
 };
 
-/** Not started (null) or cut short by the step's time: the candidate stays queued. */
-const isUnfinished = (outcome: CandidateOutcome | null | undefined) =>
-  !outcome || outcome.kind === "interrupted";
-
 /**
- * Counts the batch's finished candidates into the state. Unfinished ones (cancelled, or out of
- * step time) go back to the front of the queue, so the next step takes them first.
+ * Counts the batch's finished candidates into the state. Unfinished ones (not started, or cut
+ * short by the step's time) go back to the front of the queue, so the next step takes them
+ * first; one cut short `MAX_INTERRUPTIONS` times is given up instead (`givenUp`, counted as
+ * failed). `stalled`: the step's time ran out before any candidate of the batch finished.
  */
 const settleBatch = (
   state: FindRecordsState,
@@ -294,22 +308,46 @@ const settleBatch = (
   outcomes: readonly (CandidateOutcome | null)[],
 ) => {
   const next = { ...state };
-  for (const outcome of outcomes) {
-    if (outcome?.kind === "created") {
+  const interruptions = new Map(Object.entries(state.interruptions));
+  const requeued: FusedResult[] = [];
+  const givenUp: FusedResult[] = [];
+  for (const [index, candidate] of batch.entries()) {
+    const outcome = outcomes[index] ?? null;
+    if (outcome === null) {
+      requeued.push(candidate);
+      continue;
+    }
+    if (outcome.kind === "interrupted") {
+      const count = (interruptions.get(candidate.url) ?? 0) + 1;
+      if (count < MAX_INTERRUPTIONS) {
+        interruptions.set(candidate.url, count);
+        requeued.push(candidate);
+        continue;
+      }
+      givenUp.push(candidate);
+      next.failed += 1;
+    } else if (outcome.kind === "created") {
       next.created += 1;
       next.recordIds = [...next.recordIds, outcome.recordId];
-    } else if (outcome?.kind === "skipped") {
+    } else if (outcome.kind === "skipped") {
       next.skipped += 1;
-    } else if (outcome?.kind === "failed") {
+    } else {
       next.failed += 1;
     }
+    interruptions.delete(candidate.url);
   }
-  const unfinished = batch.filter((_, index) => isUnfinished(outcomes[index]));
-  next.candidates = [...unfinished, ...state.candidates.slice(batch.length)];
-  // Stalled: the step's time ran out before any candidate of the batch finished.
-  const stalled = unfinished.length > 0 && unfinished.length === batch.length;
+  next.candidates = [...requeued, ...state.candidates.slice(batch.length)];
+  next.interruptions = Object.fromEntries(interruptions);
+  const stalled = requeued.length > 0 && requeued.length === batch.length;
   next.stalls = stalled ? state.stalls + 1 : 0;
-  return { next, stalled, unfinished };
+  return { givenUp, next, requeued, stalled };
+};
+
+/** Candidates given up as out of time: logged as failed, dropped from the queue's head. */
+const logTookTooLong = async (run: RunHandle, candidates: readonly FusedResult[]) => {
+  for (const candidate of candidates) {
+    await logOutcome(run, candidate.url, { error: "took too long", kind: "failed" });
+  }
 };
 
 /** The same candidates ran out of time `MAX_STALLS` steps in a row: give up on them. */
@@ -318,13 +356,15 @@ const giveUpOnStalled = async (
   state: FindRecordsState,
   stalled: readonly FusedResult[],
 ): Promise<FindRecordsState> => {
-  for (const candidate of stalled) {
-    await logOutcome(run, candidate.url, { error: "took too long", kind: "failed" });
-  }
+  await logTookTooLong(run, stalled);
+  const urls = new Set(stalled.map((candidate) => candidate.url));
   return {
     ...state,
     candidates: state.candidates.slice(stalled.length),
     failed: state.failed + stalled.length,
+    interruptions: Object.fromEntries(
+      Object.entries(state.interruptions).filter(([url]) => !urls.has(url)),
+    ),
     stalls: 0,
   };
 };
@@ -361,14 +401,15 @@ const extractStep = async (
 
   const settled = settleBatch(state, batch, outcomes);
   let { next } = settled;
-  if (settled.unfinished.length > 0 && (await run.isCancelled())) {
+  await logTookTooLong(run, settled.givenUp);
+  if (settled.requeued.length > 0 && (await run.isCancelled())) {
     return finishCancelled(run, next);
   }
   if (settled.stalled && next.stalls < MAX_STALLS) {
     return { done: false, state: next };
   }
   if (settled.stalled) {
-    next = await giveUpOnStalled(run, next, settled.unfinished);
+    next = await giveUpOnStalled(run, next, settled.requeued);
   }
 
   const done = next.created >= input.limit || next.candidates.length === 0;
@@ -397,8 +438,9 @@ const extractStep = async (
  * seen at the start of a step (planning included) or between candidates finishes the run with
  * `result.cancelled: true`; records already created are kept. A step whose time budget runs out
  * (its signal aborts without a cancel) keeps its unfinished work for the next step, and what it
- * finished; after `MAX_STALLS` such steps in a row without progress the query or candidates are
- * given up as timed out. When every provider call failed, the run fails with their reasons.
+ * finished; a candidate cut short `MAX_INTERRUPTIONS` times, or a query or batch with
+ * `MAX_STALLS` such steps in a row without progress, is given up as timed out. When every
+ * provider call failed and nothing was found, the run fails with their reasons.
  */
 export const findRecordsJob: JobDefinition<typeof findRecordsJobInput, typeof findRecordsState> = {
   id: FIND_RECORDS_JOB_ID,

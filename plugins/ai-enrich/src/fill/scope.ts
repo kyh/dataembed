@@ -1,3 +1,4 @@
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
 import { AI_ATTRIBUTE_TYPE } from "../config";
@@ -34,10 +35,11 @@ export const resolveFillScope = async (
   };
 };
 
-/** Ids of the AI attributes among `attributeIds` that still exist on the scope's object. */
-export const liveAiAttributeIds = (scope: FillScope, attributeIds: readonly string[]): string[] =>
+/** Ids of the AI attributes among `attributeIds` that still exist among the object's `attributes`. */
+export const liveAiAttributeIds = (
+  attributes: readonly Attribute[],
+  attributeIds: readonly string[],
+): string[] =>
   attributeIds.filter((id) =>
-    scope.attributes.some(
-      (attribute) => attribute.id === id && attribute.type === AI_ATTRIBUTE_TYPE,
-    ),
+    attributes.some((attribute) => attribute.id === id && attribute.type === AI_ATTRIBUTE_TYPE),
   );

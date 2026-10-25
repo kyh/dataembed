@@ -17,11 +17,21 @@ import { hostKey } from "../search/url";
 /** Page text handed to the model: enough for an about page, small enough for 4 in parallel. */
 const PAGE_MAX_CHARS = 12_000;
 const LABEL_MAX_CHARS = 200;
+
 /**
- * Ceiling for one extraction call, below the run engine's step budget (~25 s): a page the model
- * can't read in time fails on its own instead of holding the whole batch past the budget.
+ * Time for one candidate, page fetch and extraction together. The fetch has its own deadline
+ * (10 s); the extraction gets whatever is left of `totalMs`, and at least `minExtractMs`.
  */
-const EXTRACT_TIMEOUT_MS = 20_000;
+export interface CandidateBudget {
+  minExtractMs: number;
+  totalMs: number;
+}
+
+/**
+ * Below the run engine's step budget (~25 s), so a page the model can't read in time fails on
+ * its own ("the model took too long") instead of holding the batch until the step is cut short.
+ */
+export const CANDIDATE_BUDGET: CandidateBudget = { minExtractMs: 2000, totalMs: 20_000 };
 
 /** Label types a page title or extracted name can be written into. */
 const LABEL_TYPES = new Set(["text", "long_text"]);
@@ -76,15 +86,17 @@ interface Extraction {
   values: Record<string, JsonValue>;
 }
 
-const extract = async (
-  target: ExtractTarget,
-  model: LanguageModel,
-  page: FetchedPage,
-  signal: AbortSignal,
-): Promise<Extraction> => {
+const extract = async (options: {
+  model: LanguageModel;
+  page: FetchedPage;
+  signal: AbortSignal;
+  target: ExtractTarget;
+  timeoutMs: number;
+}): Promise<Extraction> => {
+  const { model, page, signal, target } = options;
   const { object } = target;
   const { output } = await generateText({
-    abortSignal: AbortSignal.any([signal, AbortSignal.timeout(EXTRACT_TIMEOUT_MS)]),
+    abortSignal: AbortSignal.any([signal, AbortSignal.timeout(options.timeoutMs)]),
     model,
     output: Output.object({ schema: buildExtractionSchema(target.fields, object.labelSingular) }),
     prompt: [
@@ -106,14 +118,18 @@ type Reading =
 
 /**
  * Reads the candidate's page. With a model, the page must load and be about one matching
- * entity, and fields are extracted from it; without one, the title is all there is.
+ * entity, and fields are extracted from it, in what is left of the candidate's budget once the
+ * page has loaded; without one, the title is all there is.
  */
-const readCandidate = async (
-  candidate: FusedResult,
-  ctx: PluginContext,
-  signal: AbortSignal,
-  target: ExtractTarget,
-): Promise<Reading> => {
+const readCandidate = async (options: {
+  budget: CandidateBudget;
+  candidate: FusedResult;
+  ctx: PluginContext;
+  signal: AbortSignal;
+  startedAt: number;
+  target: ExtractTarget;
+}): Promise<Reading> => {
+  const { budget, candidate, ctx, signal, startedAt, target } = options;
   const { model, object } = target;
   const page = await ctx.web.fetchPage(candidate.url, { maxChars: PAGE_MAX_CHARS });
   if (!model) {
@@ -123,7 +139,14 @@ const readCandidate = async (
   if (!page) {
     return { kind: "skipped", reason: "the page could not be read" };
   }
-  const extraction = await extract(target, model, page, signal);
+  const left = budget.totalMs - (Date.now() - startedAt);
+  const extraction = await extract({
+    model,
+    page,
+    signal,
+    target,
+    timeoutMs: Math.max(budget.minExtractMs, left),
+  });
   if (!extraction.isMatch) {
     return { kind: "skipped", reason: `not a page about one ${object.labelSingular}` };
   }
@@ -138,19 +161,22 @@ const readCandidate = async (
  * Turns one search result into a record: skip it when its page or site is already stored,
  * read it (see `readCandidate`), then create the record with its label and URL set. Re-running
  * a candidate after a crash finds the stored URL and skips, which keeps job steps idempotent
- * whenever the object has a URL attribute. Never throws: when `signal` aborts (the step's time
- * ran out) before the record is written, the candidate is `interrupted` and nothing was written,
- * so the next step can take it again. Failures carry safe text; the raw error is logged
- * server-side.
+ * whenever the object has a URL attribute. Reading fits in `budget` (default
+ * {@link CANDIDATE_BUDGET}), so a slow candidate fails within its step. Never throws: when
+ * `signal` aborts (the step's time ran out) before the record is written, the candidate is
+ * `interrupted` and nothing was written, so the next step can take it again. Failures carry safe
+ * text; the raw error is logged server-side.
  */
 export const processCandidate = async (options: {
+  budget?: CandidateBudget;
   candidate: FusedResult;
   ctx: PluginContext;
   signal: AbortSignal;
   target: ExtractTarget;
 }): Promise<CandidateOutcome> => {
-  const { candidate, ctx, signal, target } = options;
+  const { budget = CANDIDATE_BUDGET, candidate, ctx, signal, target } = options;
   const { labelAttribute, object, urlAttribute } = target;
+  const startedAt = Date.now();
   try {
     if (
       urlAttribute &&
@@ -158,7 +184,7 @@ export const processCandidate = async (options: {
     ) {
       return { kind: "skipped", reason: `already in ${object.labelPlural}` };
     }
-    const reading = await readCandidate(candidate, ctx, signal, target);
+    const reading = await readCandidate({ budget, candidate, ctx, signal, startedAt, target });
     // A page fetch cut short reads as "couldn't load"; don't write after the step's time ran out.
     if (signal.aborted) {
       return INTERRUPTED;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { describe, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
@@ -10,6 +11,7 @@ import type { PluginContext, RunHandle } from "@repo/plugin-sdk/server";
 
 import { makeContext, makeRecordStore, makeRun } from "../testing/context";
 import { makeAttribute, makeObject } from "../testing/fixtures";
+import { processCandidate } from "./extract";
 import type { FindRecordsJobInput } from "./job";
 import { findRecordsJob } from "./job";
 
@@ -439,6 +441,41 @@ describe("findRecordsJob", () => {
       assert.equal(findRecordsJob.state.parse(outcome.state).providerSuccesses, 1);
     });
 
+    it("reads the candidates earlier queries found when the last query's providers fail", async () => {
+      const { log, run } = makeRun();
+      // A run persisted before provider calls were counted: query 1 of 2 found two pages.
+      const state = findRecordsJob.state.parse({
+        candidates: [candidate("https://acme.example/"), candidate("https://beta.example/")],
+        created: 0,
+        failed: 0,
+        fieldSlugs: null,
+        phase: "search",
+        queries: ["q1", "q2"],
+        queryIndex: 1,
+        recordIds: [],
+        skipped: 0,
+      });
+      const outcome = await withFetch(
+        () => Promise.resolve(new Response("rate limited", { status: 429 })),
+        () =>
+          findRecordsJob.step({
+            ctx: makeContext({ schema, secrets: exaOnly }),
+            input,
+            run,
+            state,
+          }),
+      );
+      assert.equal(outcome.failure, undefined);
+      assert.equal(outcome.done, false);
+      const next = findRecordsJob.state.parse(outcome.state);
+      assert.equal(next.phase, "extract");
+      assert.deepEqual(
+        next.candidates.map((queued) => queued.url),
+        ["https://acme.example/", "https://beta.example/"],
+      );
+      assert.ok(log.includes("warn: Exa rate-limited the search."));
+    });
+
     it("gives up a query whose search outlasts every step's time, as timed out", async () => {
       let current = new AbortController();
       let providerCalls = 0;
@@ -589,6 +626,131 @@ describe("findRecordsJob", () => {
       });
       assert.deepEqual(store.rows, []);
       assert.ok(log.includes("warn: Failed on https://a.example/: took too long"));
+    });
+  });
+
+  describe("slow candidates", () => {
+    const schema = { attributes: [makeAttribute({ slug: "name" })], object: makeObject() };
+    const slowUrl = "https://slow.example/";
+
+    it("gives up a candidate cut short 3 times, while the rest of its batches finish", async () => {
+      const store = makeRecordStore();
+      const { log, run } = makeRun();
+      const fast = Array.from({ length: 9 }, (_, index) => candidate(`https://c${index}.example/`));
+      let slowFetches = 0;
+      let slowModelCalls = 0;
+      // The slow page's extraction always outlasts the step: the step's time runs out mid-call.
+      const model = (step: AbortController) =>
+        new MockLanguageModelV4({
+          doGenerate: (options) => {
+            if (JSON.stringify(options.prompt).includes(slowUrl) && options.abortSignal) {
+              slowModelCalls += 1;
+              setTimeout(() => step.abort(), 20);
+              return abortRejection(options.abortSignal);
+            }
+            return Promise.resolve({
+              content: [
+                { text: JSON.stringify({ isMatch: true, name: "X", values: {} }), type: "text" },
+              ],
+              finishReason,
+              usage,
+              warnings: [],
+            });
+          },
+        });
+      const { outcome, steps } = await stepToEnd({
+        context: (step) => {
+          const stepModel = model(step);
+          return makeContext({
+            ai: { model: () => Promise.resolve(stepModel), modelId: () => Promise.resolve("m") },
+            records: store.records,
+            schema,
+            signal: step.signal,
+            web: {
+              fetchPage: (url) => {
+                if (url === slowUrl) {
+                  slowFetches += 1;
+                }
+                return loadedPage(url);
+              },
+            },
+          });
+        },
+        input: { limit: 100, object: "object-1", query: "q" },
+        run,
+        state: {
+          candidates: [candidate(slowUrl), ...fast],
+          created: 0,
+          failed: 0,
+          fieldSlugs: null,
+          phase: "extract",
+          queries: ["q"],
+          queryIndex: 1,
+          recordIds: [],
+          skipped: 0,
+        },
+      });
+      assert.equal(steps, 3);
+      assert.equal(slowFetches, 3);
+      assert.equal(slowModelCalls, 3);
+      assert.deepEqual(outcome.result, {
+        cancelled: false,
+        created: 9,
+        failed: 1,
+        recordIds: ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+        skipped: 0,
+      });
+      assert.deepEqual(findRecordsJob.state.parse(outcome.state).interruptions, {});
+      assert.ok(log.includes(`warn: Failed on ${slowUrl}: took too long`));
+    });
+
+    it("fails a slow page fetch plus a slow extraction within the step", async () => {
+      const step = new AbortController();
+      let extractionSignal: AbortSignal | undefined;
+      const hangingModel = new MockLanguageModelV4({
+        doGenerate: async (options) => {
+          extractionSignal = options.abortSignal;
+          if (options.abortSignal) {
+            await once(options.abortSignal, "abort");
+          }
+          throw options.abortSignal?.reason;
+        },
+      });
+      const budget = { minExtractMs: 10, totalMs: 400 };
+      // AbortSignal.timeout doesn't keep the process alive; a server would.
+      const keepAlive = setInterval(() => null, 50);
+      const startedAt = Date.now();
+      const outcome = await processCandidate({
+        budget,
+        candidate: candidate("https://a.example/"),
+        ctx: makeContext({
+          schema,
+          signal: step.signal,
+          web: {
+            fetchPage: async (url) => {
+              await sleep(200);
+              return loadedPage(url);
+            },
+          },
+        }),
+        signal: step.signal,
+        target: {
+          fields: [],
+          labelAttribute: null,
+          model: hangingModel,
+          object: makeObject(),
+          query: "q",
+          urlAttribute: null,
+        },
+      });
+      const elapsed = Date.now() - startedAt;
+      clearInterval(keepAlive);
+      assert.deepEqual(outcome, { error: "the model took too long", kind: "failed" });
+      assert.equal(step.signal.aborted, false);
+      assert.ok(extractionSignal?.aborted);
+      // The extraction got what the fetch left of the budget, not a budget of its own.
+      assert.ok(elapsed >= budget.totalMs - 20, `took ${elapsed} ms`);
+      assert.ok(elapsed < budget.totalMs + 150, `took ${elapsed} ms`);
     });
   });
 

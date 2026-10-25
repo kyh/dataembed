@@ -11,6 +11,9 @@ import type { AiConfig } from "../config";
 export const MODEL_ERROR_MESSAGES = {
   failed: "The model call failed. Try again.",
   rateLimited: "The model provider is rate limiting requests. Try again in a few minutes.",
+  /** The AI Gateway's credentials are the deployment's (`AI_GATEWAY_API_KEY`), not a setting. */
+  rejectedGatewayKey:
+    "The AI Gateway rejected this deployment's credentials. Ask whoever runs dataembed to check AI_GATEWAY_API_KEY, or add your own Anthropic or OpenAI key in Settings → AI & agents.",
   rejectedKey: "The model provider rejected the API key. Check Settings → AI & agents.",
   timedOut: "The model took too long to answer.",
 } as const;
@@ -21,11 +24,21 @@ const TIMEOUT_ERROR_NAMES = new Set(["AbortError", "TimeoutError"]);
 
 /** What a failed call tells us: `APICallError` and the AI Gateway's errors carry a status. */
 const callFailure = z.object({
+  message: z.string().default(""),
   name: z.string().default("Error"),
   statusCode: z.number().int().optional(),
 });
 /** `RetryError` (after retries) keeps the last attempt's error, which explains the failure. */
 const modelFailure = callFailure.extend({ lastError: z.unknown().optional() });
+
+/**
+ * The AI SDK replaces the AI Gateway's authentication error with one that has no status: a plain
+ * `Error` named `GatewayAuthenticationError` in development, and in production a `GatewayError`
+ * whose message starts "Unauthenticated".
+ */
+const isGatewayAuthFailure = (failure: { message: string; name: string }) =>
+  failure.name === "GatewayAuthenticationError" ||
+  (failure.name === "GatewayError" && failure.message.startsWith("Unauthenticated"));
 
 /** The message a failed cell stores for a model call that threw `cause`. */
 export const describeModelError = (cause: unknown, outputType: AiConfig["outputType"]): string => {
@@ -37,9 +50,15 @@ export const describeModelError = (cause: unknown, outputType: AiConfig["outputT
     return MODEL_ERROR_MESSAGES.failed;
   }
   const lastAttempt = callFailure.safeParse(parsed.data.lastError);
-  const { name, statusCode } = lastAttempt.success ? lastAttempt.data : parsed.data;
+  const failure = lastAttempt.success ? lastAttempt.data : parsed.data;
+  const { name, statusCode } = failure;
+  if (isGatewayAuthFailure(failure)) {
+    return MODEL_ERROR_MESSAGES.rejectedGatewayKey;
+  }
   if (statusCode !== undefined && REJECTED_KEY_STATUSES.has(statusCode)) {
-    return MODEL_ERROR_MESSAGES.rejectedKey;
+    return name.startsWith("Gateway")
+      ? MODEL_ERROR_MESSAGES.rejectedGatewayKey
+      : MODEL_ERROR_MESSAGES.rejectedKey;
   }
   if (statusCode === 429) {
     return MODEL_ERROR_MESSAGES.rateLimited;

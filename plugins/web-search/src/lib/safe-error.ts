@@ -15,19 +15,26 @@ const MESSAGE_MAX_CHARS = 300;
 
 /** Where a person fixes the workspace model's key. */
 const MODEL_KEY_LOCATION = "Settings → AI & agents";
+/** The AI Gateway's credentials belong to the deployment, not to a workspace's settings. */
+const GATEWAY_KEY_FIX = "ask whoever runs dataembed to check AI_GATEWAY_API_KEY";
 
 export const MODEL_FAILURES = {
   failed: "the model call failed",
   format: "the model's answer didn't fit the expected format",
   rateLimited: "the model provider is rate limiting requests",
+  rejectedGatewayKey: `the AI Gateway rejected this deployment's credentials — ${GATEWAY_KEY_FIX}, or add your own Anthropic or OpenAI key in ${MODEL_KEY_LOCATION}`,
   rejectedKey: `the model provider rejected the API key — check ${MODEL_KEY_LOCATION}`,
   timedOut: "the model took too long",
 } as const;
+
+/** The gateway search provider's words for rejected credentials (see `SearchProvider`). */
+export const GATEWAY_SEARCH_REJECTED = `AI Gateway rejected this deployment's credentials — ${GATEWAY_KEY_FIX}`;
 
 export const UNEXPECTED_FAILURE = "unexpected error";
 
 /** What a failed call tells us: HTTP errors and the AI SDK's call errors carry a status. */
 const callFailure = z.object({
+  message: z.string().default(""),
   name: z.string().default("Error"),
   status: z.number().int().optional(),
   statusCode: z.number().int().optional(),
@@ -43,7 +50,7 @@ const serviceError = z.object({
   name: z.literal("ORPCError"),
 });
 
-type FailureKind = "failed" | "rateLimited" | "rejectedKey" | "timedOut";
+type FailureKind = "failed" | "rateLimited" | "rejectedGatewayKey" | "rejectedKey" | "timedOut";
 
 interface Classified {
   kind: FailureKind;
@@ -52,21 +59,34 @@ interface Classified {
   status: number | undefined;
 }
 
+/**
+ * The AI SDK replaces the AI Gateway's authentication error with one that has no status: a plain
+ * `Error` named `GatewayAuthenticationError` in development, and in production a `GatewayError`
+ * whose message starts "Unauthenticated".
+ */
+const isGatewayAuthFailure = (failure: { message: string; name: string }) =>
+  failure.name === "GatewayAuthenticationError" ||
+  (failure.name === "GatewayError" && failure.message.startsWith("Unauthenticated"));
+
 const classify = (cause: unknown): Classified => {
   const parsed = retriedFailure.safeParse(cause);
   if (!parsed.success) {
     return { kind: "failed", model: false, status: undefined };
   }
   const lastAttempt = callFailure.safeParse(parsed.data.lastError);
-  const {
-    name,
-    status: httpStatus,
-    statusCode,
-  } = lastAttempt.success ? lastAttempt.data : parsed.data;
+  const failure = lastAttempt.success ? lastAttempt.data : parsed.data;
+  const { name, status: httpStatus, statusCode } = failure;
   const status = statusCode ?? httpStatus;
   const model = parsed.data.name.startsWith("AI_") || parsed.data.name.startsWith("Gateway");
+  if (isGatewayAuthFailure(failure)) {
+    return { kind: "rejectedGatewayKey", model: true, status };
+  }
   if (status !== undefined && REJECTED_KEY_STATUSES.has(status)) {
-    return { kind: "rejectedKey", model, status };
+    return {
+      kind: name.startsWith("Gateway") ? "rejectedGatewayKey" : "rejectedKey",
+      model,
+      status,
+    };
   }
   if (status === 429) {
     return { kind: "rateLimited", model, status };
@@ -87,14 +107,15 @@ export const describeModelError = (cause: unknown): string => {
 
 /** Why one search provider failed, named after it ("Exa rate-limited the search"). */
 export const describeProviderError = (
-  provider: { keyLocation: string; label: string },
+  provider: { label: string; rejectedKey: string },
   cause: unknown,
 ): string => {
   const { label } = provider;
   const { kind, status } = classify(cause);
   switch (kind) {
+    case "rejectedGatewayKey":
     case "rejectedKey": {
-      return `${label} rejected the API key — update it in ${provider.keyLocation}`;
+      return provider.rejectedKey;
     }
     case "rateLimited": {
       return `${label} rate-limited the search`;

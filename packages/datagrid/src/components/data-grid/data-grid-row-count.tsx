@@ -8,7 +8,8 @@ import { cn } from "cn";
 import { useDataGridCounts } from "../../hooks/use-data-grid-counts";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 
-const numberFormat = new Intl.NumberFormat();
+/** Pinned, so the server's render and the viewer's hydration agree (any locale's digits differ). */
+const numberFormat = new Intl.NumberFormat("en-US");
 const ROW_NOUN = { one: "row", other: "rows" };
 
 interface DataGridRowCountProps<TData extends RowData> extends React.ComponentProps<"p"> {

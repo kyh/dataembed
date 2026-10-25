@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 
 import { MockLanguageModelV4 } from "ai/test";
 
@@ -9,6 +9,7 @@ import type { ObjectSchema, PluginContext, RunHandle } from "@repo/plugin-sdk/se
 import { makeCellStore, makeRun } from "../testing/cell-store";
 import { makeContext } from "../testing/context";
 import { makeAiAttribute, makeAttribute } from "../testing/fixtures";
+import { cellsOf, queuedWrites } from "./fill-cells";
 import type { FillJobInput } from "./job";
 import { fillJob } from "./job";
 import { AI_NOT_CONFIGURED } from "./scope";
@@ -170,5 +171,176 @@ describe("fillJob", () => {
       [`2:${shout.id}`]: "idle",
       [`3:${shout.id}`]: "idle",
     });
+  });
+});
+
+/** A run over explicit cells: these records × the shout attribute. */
+const explicit = (recordIds: string[]): FillJobInput => ({
+  attributeIds: [shout.id],
+  object: "object-1",
+  onlyEmpty: false,
+  recordIds,
+});
+
+/** Marks the records' shout cells queued, as an action does before it starts a run. */
+const queue = (store: ReturnType<typeof makeCellStore>, recordIds: string[]) =>
+  store.records.setCells({
+    cells: queuedWrites(cellsOf(recordIds, [shout.id])),
+    object: "object-1",
+  });
+
+describe("fillJob.onAbandon", () => {
+  const { onAbandon } = fillJob;
+  const fourRows = ["1", "2", "3", "4"].map((id) => ({
+    cells: {},
+    id,
+    values: { [name.id]: `company${id}`, [shout.id]: null },
+  }));
+
+  it("fails the queued cells of a run that never stepped, with the run's error", async () => {
+    assert.ok(onAbandon);
+    const store = makeCellStore(fourRows);
+    await queue(store, ["1", "2", "3", "4"]);
+    await onAbandon({
+      ctx: contextWith(store.records),
+      error: "The API key that started this run was revoked.",
+      input: explicit(["1", "2", "3", "4"]),
+      outcome: "failed",
+      state: null,
+    });
+    for (const row of store.rows) {
+      assert.equal(row.cells[shout.id]?.status, "failed");
+      assert.equal(row.cells[shout.id]?.error, "The API key that started this run was revoked.");
+    }
+  });
+
+  it("returns them to idle when the run was cancelled", async () => {
+    assert.ok(onAbandon);
+    const store = makeCellStore(fourRows);
+    await queue(store, ["1", "2", "3", "4"]);
+    await onAbandon({
+      ctx: contextWith(store.records),
+      error: null,
+      input: explicit(["1", "2", "3", "4"]),
+      outcome: "cancelled",
+      state: null,
+    });
+    assert.deepEqual(
+      store.rows.map((row) => [row.cells[shout.id]?.status, row.cells[shout.id]?.error]),
+      Array.from({ length: 4 }, () => ["idle", null]),
+    );
+  });
+
+  it("releases the in-flight batch's running cells and leaves its finished ones", async () => {
+    assert.ok(onAbandon);
+    const ids = Array.from({ length: 10 }, (_, index) => String(index + 1));
+    const store = makeCellStore(
+      ids.map((id) => ({ cells: {}, id, values: { [name.id]: `company${id}`, [shout.id]: null } })),
+    );
+    await queue(store, ids);
+    // The step that never saved its state got through the first three cells of its batch.
+    await store.records.setCells({
+      cells: [
+        { attributeId: shout.id, error: null, recordId: "1", status: "done", value: "ONE" },
+        { attributeId: shout.id, error: "Model failed.", recordId: "2", status: "failed" },
+        { attributeId: shout.id, error: null, recordId: "3", status: "running" },
+      ],
+      object: "object-1",
+    });
+    const state = fillJob.state.parse({
+      cursor: null,
+      exhausted: true,
+      failed: 0,
+      filled: 0,
+      offset: 10,
+      pending: ids.map((recordId) => ({ attributeId: shout.id, recordId })),
+      processed: 0,
+      total: 10,
+    });
+    await onAbandon({
+      ctx: contextWith(store.records),
+      error: null,
+      input: explicit(ids),
+      outcome: "failed",
+      state,
+    });
+    assert.deepEqual(
+      store.rows.map((row) => row.cells[shout.id]?.status),
+      ["done", "failed", ...Array.from({ length: 8 }, () => "failed")],
+    );
+    assert.equal(store.rows[0]?.values[shout.id], "ONE");
+    assert.equal(store.rows[1]?.cells[shout.id]?.error, "Model failed.");
+    assert.equal(store.rows[2]?.cells[shout.id]?.error, "The run stopped.");
+  });
+
+  it("releases the cells a column scan's unsaved step loaded", async () => {
+    assert.ok(onAbandon);
+    const store = makeCellStore(rows);
+    // The step loaded the first page (rows 1 and 2), started row 1 and finished row 2.
+    await store.records.setCells({
+      cells: [
+        { attributeId: shout.id, error: null, recordId: "1", status: "running" },
+        { attributeId: shout.id, error: null, recordId: "2", status: "done", value: "BETA" },
+      ],
+      object: "object-1",
+    });
+    await onAbandon({
+      ctx: contextWith(store.records),
+      error: "AI attributes was turned off for this workspace.",
+      input: { attributeIds: [shout.id], object: "object-1", onlyEmpty: true, recordIds: null },
+      outcome: "failed",
+      state: null,
+    });
+    assert.deepEqual(store.statuses(), { [`1:${shout.id}`]: "failed", [`2:${shout.id}`]: "done" });
+  });
+
+  it("keeps releasing after a chunk can't be written", async () => {
+    assert.ok(onAbandon);
+    // 300 records × 2 attributes: two chunks of cells.
+    const other = makeAiAttribute("whisper", { prompt: "Whisper {{name}}" });
+    const ids = Array.from({ length: 300 }, (_, index) => String(index + 1));
+    const store = makeCellStore(ids.map((id) => ({ cells: {}, id, values: {} })));
+    await store.records.setCells({
+      cells: queuedWrites(cellsOf(ids, [shout.id, other.id])),
+      object: "object-1",
+    });
+    let calls = 0;
+    const warnings: string[] = [];
+    const serverLog = mock.method(console, "warn", () => null);
+    try {
+      await onAbandon({
+        ctx: makeContext({
+          log: { error: () => null, info: () => null, warn: (message) => warnings.push(message) },
+          objects: {
+            createAttribute: () => Promise.reject(new Error("unused")),
+            get: () => Promise.resolve({ ...schema, attributes: [name, shout, other] }),
+            list: () => Promise.resolve([schema.object]),
+          },
+          records: {
+            ...store.records,
+            getMany: () => Promise.reject(new Error("connection reset")),
+            setCells: (options) => {
+              calls += 1;
+              return calls === 1
+                ? Promise.reject(new Error("connection reset"))
+                : store.records.setCells(options);
+            },
+          },
+        }),
+        error: null,
+        input: { ...explicit(ids), attributeIds: [shout.id, other.id] },
+        outcome: "cancelled",
+        state: null,
+      });
+      assert.equal(calls, 2);
+      const statuses = Object.values(store.statuses());
+      assert.equal(statuses.filter((status) => status === "queued").length, 500);
+      assert.equal(statuses.filter((status) => status === "idle").length, 100);
+      // The run log gets safe words; the raw errors go to the server log.
+      assert.deepEqual(warnings, ["500 cells couldn't be released; run them again to clear them."]);
+      assert.equal(serverLog.mock.callCount(), 2);
+    } finally {
+      serverLog.mock.restore();
+    }
   });
 });

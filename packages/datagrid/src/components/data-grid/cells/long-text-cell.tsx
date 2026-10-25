@@ -74,6 +74,8 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
     pendingCharRef.current = null;
     if (pendingChar) {
       insertTextAtSelection(textarea, pendingChar);
+      // Recorded here too, not only by the input event the insert fires.
+      typedRef.current = textarea.value;
     }
     textarea.scrollTop = textarea.scrollHeight;
     return false;

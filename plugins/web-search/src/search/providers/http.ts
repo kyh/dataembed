@@ -3,8 +3,9 @@ import type { z } from "zod";
 /** Per-call ceiling, so one slow provider can't hold a job step past its budget. */
 export const PROVIDER_TIMEOUT_MS = 15_000;
 
-/** Where the search providers' keys are set, for the rejected-key message. */
-export const PLUGIN_KEY_LOCATION = "Settings → Plugins";
+/** The rejected-key message of a provider whose key is one of this plugin's secrets. */
+export const pluginKeyRejected = (label: string) =>
+  `${label} rejected the API key — update it in Settings → Plugins`;
 
 const ERROR_BODY_MAX_CHARS = 300;
 

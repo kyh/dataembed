@@ -5,10 +5,15 @@ const unavailable = () => Promise.reject(new Error("Not available in this test")
 
 /**
  * Records and overlay cell writes kept in memory: `list` pages through the rows two at a time
- * (so tests cross page boundaries), `setCells` records every write in order and applies values.
+ * (so tests cross page boundaries), `setCells` records every write in order and applies its
+ * value and status (read back through `cells`, like the record service's rows).
  */
 export const makeCellStore = (initial: RecordRow[]) => {
-  const rows = initial.map((row) => ({ ...row, values: { ...row.values } }));
+  const rows = initial.map((row) => ({
+    ...row,
+    cells: { ...row.cells },
+    values: { ...row.values },
+  }));
   const writes: CellWrite[] = [];
   const pageSize = 2;
   const records: PluginContext["records"] = {
@@ -31,6 +36,15 @@ export const makeCellStore = (initial: RecordRow[]) => {
         const row = rows.find((candidate) => candidate.id === cell.recordId);
         if (row && cell.value !== undefined) {
           row.values[cell.attributeId] = cell.value;
+        }
+        if (row) {
+          const previous = row.cells[cell.attributeId];
+          row.cells[cell.attributeId] = {
+            error: cell.error === undefined ? (previous?.error ?? null) : cell.error,
+            provenance: cell.provenance ?? previous?.provenance ?? null,
+            status: cell.status,
+            updatedAt: new Date().toISOString(),
+          };
         }
       }
       return Promise.resolve();

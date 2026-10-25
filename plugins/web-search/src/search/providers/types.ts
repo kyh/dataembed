@@ -13,9 +13,12 @@ export interface SearchOptions {
 export interface SearchProvider {
   /** Stable id shown as the result's attribution (`exa`, `parallel`, `firecrawl`, `gateway`). */
   id: string;
-  /** Where a person fixes the provider's key, named in the rejected-key message. */
-  keyLocation: string;
   /** The provider's name in messages people read ("Exa"). */
   label: string;
+  /**
+   * What people read when the provider rejects its credentials, naming who fixes them and where
+   * ("Exa rejected the API key — update it in Settings → Plugins").
+   */
+  rejectedKey: string;
   search: (query: string, options: SearchOptions) => Promise<SearchCandidate[]>;
 }

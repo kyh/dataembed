@@ -36,6 +36,8 @@ export const findRecordsAction: ActionDefinition<typeof findRecordsActionInput> 
     if (!object) {
       return { kind: "result", message: "Choose an object to add the records to." };
     }
+    // `requires` keeps the action off objects that don't accept records; this covers a
+    // capability that changed between listing and running.
     if (!object.canInsert) {
       return {
         kind: "result",
@@ -64,6 +66,7 @@ export const findRecordsAction: ActionDefinition<typeof findRecordsActionInput> 
   icon: "globe",
   id: "find-records",
   input: findRecordsActionInput,
+  requires: ["insert"],
   target: "object",
   title: "Find records from the web",
 };

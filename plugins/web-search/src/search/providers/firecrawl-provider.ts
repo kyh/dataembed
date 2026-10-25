@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PLUGIN_KEY_LOCATION, postJson } from "./http";
+import { pluginKeyRejected, postJson } from "./http";
 import type { SearchProvider } from "./types";
 
 const firecrawlResultSchema = z.object({
@@ -23,8 +23,8 @@ const firecrawlResponseSchema = z.object({
  */
 export const createFirecrawlProvider = (apiKey: string): SearchProvider => ({
   id: "firecrawl",
-  keyLocation: PLUGIN_KEY_LOCATION,
   label: "Firecrawl",
+  rejectedKey: pluginKeyRejected("Firecrawl"),
   search: async (query, options) => {
     const response = await postJson({
       body: JSON.stringify({ limit: options.limit, query }),

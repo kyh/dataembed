@@ -2,6 +2,7 @@ import { gateway, generateText } from "ai";
 import type { LanguageModel } from "ai";
 import { z } from "zod";
 
+import { GATEWAY_SEARCH_REJECTED } from "../../lib/safe-error";
 import { withTimeout } from "./http";
 import type { SearchCandidate, SearchProvider } from "./types";
 
@@ -36,8 +37,8 @@ export const isGatewayModel = (model: LanguageModel): boolean =>
  */
 export const createGatewayProvider = (model: LanguageModel): SearchProvider => ({
   id: "gateway",
-  keyLocation: "Settings → AI & agents",
   label: "AI Gateway search",
+  rejectedKey: GATEWAY_SEARCH_REJECTED,
   search: async (query, options) => {
     const limit = Math.min(options.limit, MAX_RESULTS);
     const result = await generateText({
