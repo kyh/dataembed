@@ -10,53 +10,60 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
 import { ensureWorkspace } from "./bootstrap";
-import { createObject, getObject } from "./objects";
+import { createObject, getObject, listObjects } from "./objects";
 import { listRecords } from "./records";
 
 /**
- * Concurrent creates on the managed source: two requests deriving the same slug at once both
- * succeed with distinct slugs (or one gets CONFLICT), and no request's rollback drops the table
- * or column another request's metadata uses.
+ * Concurrent creates on the managed source: three requests deriving the same slug at once all
+ * succeed with distinct slugs, no request's rollback drops the table or column another request's
+ * metadata uses, and no table or column is left without metadata.
  */
 const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
 const ROUNDS = 4;
 
 const isConflict = (reason: Error) => "code" in reason && reason.code === "CONFLICT";
 
-/** Column names of a managed table, from the catalog. */
-const physicalColumns = async (schema: string, table: string) => {
-  const rows = await getManagedPool().unsafe(
-    "SELECT column_name::text AS name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2",
-    [schema, table],
-  );
+/** Names of a managed schema's tables, or of a table's columns, from the catalog. */
+const catalogNames = async (sql: string, params: string[]) => {
+  const rows = await getManagedPool().unsafe(sql, params);
   return new Set(rows.map((row) => String(row.name)));
 };
 
-/** Every outcome succeeded or is a CONFLICT, and at least one succeeded. */
-const assertSettled = (outcomes: PromiseSettledResult<unknown>[]) => {
-  for (const outcome of outcomes) {
-    if (outcome.status === "rejected") {
-      assert.ok(
-        outcome.reason instanceof Error && isConflict(outcome.reason),
-        String(outcome.reason),
-      );
-    }
-  }
-  assert.ok(outcomes.some((outcome) => outcome.status === "fulfilled"));
-};
+const physicalColumns = (schema: string, table: string) =>
+  catalogNames(
+    "SELECT column_name::text AS name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2",
+    [schema, table],
+  );
 
-/** The same "Score" attribute requested twice at once. */
+const physicalTables = (schema: string) =>
+  catalogNames(
+    "SELECT table_name::text AS name FROM information_schema.tables WHERE table_schema = $1",
+    [schema],
+  );
+
+/** Every create succeeded; returns what they made. */
+const assertAllCreated = <T>(outcomes: PromiseSettledResult<T>[]) =>
+  outcomes.map((outcome) => {
+    assert.equal(
+      outcome.status,
+      "fulfilled",
+      outcome.status === "rejected" ? String(outcome.reason) : "",
+    );
+    return outcome.status === "fulfilled" ? outcome.value : null;
+  });
+
+/** The same "Score" attribute requested three times at once. */
 const createScoresAtOnce = (workspace: WorkspaceContext, objectId: string) =>
   Promise.allSettled(
-    [0, 1].map(() =>
+    [0, 1, 2].map(() =>
       createAttribute(workspace, { config: {}, label: "Score", objectId, type: "number" }),
     ),
   );
 
-/** The same "Projects" object requested twice at once. */
+/** The same "Projects" object requested three times at once. */
 const createProjectsAtOnce = (workspace: WorkspaceContext) =>
   Promise.allSettled(
-    [0, 1].map(() =>
+    [0, 1, 2].map(() =>
       createObject(workspace, {
         icon: "folder",
         labelPlural: "Projects",
@@ -78,43 +85,54 @@ describe("concurrent creates on the managed source", { skip }, () => {
     await closeTestPools();
   });
 
-  test("two attributes with one label get their own columns", async () => {
+  test("three attributes with one label get their own columns", async () => {
     const companies = await getObject(fixture.workspace, "companies");
     for (let round = 0; round < ROUNDS; round += 1) {
-      assertSettled(await createScoresAtOnce(fixture.workspace, companies.object.id));
+      assertAllCreated(await createScoresAtOnce(fixture.workspace, companies.object.id));
     }
     const updated = await getObject(fixture.workspace, "companies");
     const scores = updated.attributes.filter((row) => row.label === "Score");
-    assert.ok(scores.length >= ROUNDS, `created ${scores.length}`);
+    assert.equal(scores.length, ROUNDS * 3);
     assert.equal(new Set(scores.map((row) => row.slug)).size, scores.length);
     assert.ok(scores.some((row) => row.slug === "score"));
-    assert.ok(scores.some((row) => row.slug === "score_2"));
+    assert.ok(scores.some((row) => row.slug === "score_3"));
     const columns = await physicalColumns(updated.object.sourceSchema, updated.object.sourceTable);
-    for (const row of updated.attributes) {
-      if (row.storage === "column" && row.columnName) {
-        assert.ok(columns.has(row.columnName), `column ${row.columnName} exists`);
-      }
-    }
+    const described = new Set(updated.attributes.flatMap((row) => row.columnName ?? []));
+    assert.deepEqual(
+      [...described].filter((column) => !columns.has(column)),
+      [],
+      "missing",
+    );
+    assert.deepEqual(
+      [...columns].filter((column) => !described.has(column)),
+      [],
+      "orphaned",
+    );
     const page = await listRecords(fixture.workspace, { object: "companies" });
     assert.ok(page.rows.length > 0);
   });
 
-  test("two objects with one name get their own tables", async () => {
+  test("three objects with one name get their own tables", async () => {
     for (let round = 0; round < ROUNDS; round += 1) {
-      const outcomes = await createProjectsAtOnce(fixture.workspace);
-      assertSettled(outcomes);
-      for (const outcome of outcomes) {
-        if (outcome.status === "fulfilled") {
-          const page = await listRecords(fixture.workspace, { object: outcome.value.object.id });
-          assert.deepEqual(page.rows, []);
-          const columns = await physicalColumns(
-            outcome.value.object.sourceSchema,
-            outcome.value.object.sourceTable,
-          );
-          assert.ok(columns.has("name"));
-        }
+      const created = assertAllCreated(await createProjectsAtOnce(fixture.workspace));
+      assert.equal(new Set(created.map((made) => made?.object.slug)).size, 3);
+      for (const made of created) {
+        assert.ok(made);
+        const page = await listRecords(fixture.workspace, { object: made.object.id });
+        assert.deepEqual(page.rows, []);
+        const columns = await physicalColumns(made.object.sourceSchema, made.object.sourceTable);
+        assert.ok(columns.has("name"));
       }
     }
+    const { objects } = await listObjects(fixture.workspace);
+    const [managed] = objects;
+    assert.ok(managed);
+    const tables = await physicalTables(managed.sourceSchema);
+    assert.deepEqual(
+      [...tables].filter((table) => !objects.some((object) => object.sourceTable === table)),
+      [],
+      "no table without its object",
+    );
   });
 
   test("an explicit slug that is taken is a CONFLICT naming the object", async () => {

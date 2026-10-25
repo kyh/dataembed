@@ -365,6 +365,29 @@ describe("connected Postgres data source", { skip }, () => {
     );
   });
 
+  test("sync turns a select whose CHECK list was dropped back into plain text", async () => {
+    const imported = await getObject(fixture.workspace, "contacts");
+    assert.equal(attributeOf(imported, "status").type, "select");
+    await customer.unsafe(`ALTER TABLE ${S}.contacts DROP CONSTRAINT contacts_status_check`);
+    await syncDataSource(fixture.workspace, dataSourceId);
+    const synced = await getObject(fixture.workspace, "contacts");
+    const status = attributeOf(synced, "status");
+    assert.equal(status.type, "text");
+    assert.equal(status.config.options, undefined);
+    const tier = attributeOf(await getObject(fixture.workspace, "accounts"), "tier");
+    assert.equal(tier.type, "select", "an enum keeps its options");
+    await updateDataSource(fixture.workspace, { accessMode: "read_write", id: dataSourceId });
+    const page = await listRecords(fixture.workspace, { object: "contacts" });
+    const [first] = page.rows;
+    assert.ok(first);
+    const { record } = await updateRecord(fixture.workspace, {
+      object: "contacts",
+      recordId: first.id,
+      values: { [status.id]: "waiting" },
+    });
+    assert.equal(record.values[status.id], "waiting");
+  });
+
   test("sync adds new columns and flags vanished ones", async () => {
     await customer.unsafe(
       `ALTER TABLE ${S}.contacts ADD COLUMN phone text; ALTER TABLE ${S}.contacts DROP COLUMN tags`,

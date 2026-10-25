@@ -326,20 +326,27 @@ export const compileUpdate = (
 };
 
 /**
- * `DELETE … WHERE key IN ids RETURNING key`: the adapter reads the deleted keys back to refuse
- * (by rolling back) a delete that matched more rows than it was asked to.
+ * A delete of the rows with these ids, in two statements for one transaction: `check` selects
+ * their keys first, so the adapter can refuse a delete that would match more rows than it was
+ * asked to, and `remove` is a plain `DELETE … WHERE key IN ids`. No `RETURNING`: Postgres refuses
+ * it on a view whose `ON DELETE … DO INSTEAD` rule has none (a soft-delete view, say).
  */
+export interface CompiledDelete {
+  /** Selects the keys of the rows the delete would remove. */
+  check: PlannedQuery;
+  /** The delete itself. */
+  remove: SqlQuery;
+}
+
 export const compileDelete = (
   object: ObjectBinding,
   recordIds: readonly string[],
-): PlannedQuery => {
+): CompiledDelete => {
   const params = createParamList();
   const membership = recordMembership(params, object, recordIds);
-  const { list, plan } = selectPlan(object, []);
   return {
-    params: params.values,
-    plan,
-    text: `DELETE FROM ${tableOf(object)} WHERE ${membership} RETURNING ${list}`,
+    check: compileGetMany(object, recordIds, []),
+    remove: { params: params.values, text: `DELETE FROM ${tableOf(object)} WHERE ${membership}` },
   };
 };
 

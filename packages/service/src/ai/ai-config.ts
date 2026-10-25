@@ -64,15 +64,15 @@ export const aiUnavailableReason = (config: AiConfig): string | null => {
   if (config.provider === "gateway") {
     return config.gatewayAvailable
       ? null
-      : "AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in Settings → AI.";
+      : "AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in Settings → AI & agents.";
   }
   const name = PROVIDER_NAMES[config.provider];
   if (config.apiKeyState === "unreadable") {
-    return `The stored ${name} API key can't be read anymore (the encryption key changed). Enter it again in Settings → AI.`;
+    return `The stored ${name} API key can't be read anymore (the encryption key changed). Enter it again in Settings → AI & agents.`;
   }
   return config.apiKeyState === "set"
     ? null
-    : `AI is not configured: add your ${name} API key in Settings → AI.`;
+    : `AI is not configured: add your ${name} API key in Settings → AI & agents.`;
 };
 
 /** The settings DTO: never the key itself, only whether one is stored. */

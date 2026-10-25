@@ -3,6 +3,7 @@ import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { session as sessionSchema, user as userSchema } from "@repo/db/drizzle-schema-auth";
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 // The default adapter entry reads `db._.fullSchema`, gone in drizzle 1.0; relations-v2 reads `db._.relations`.
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { nextCookies } from "better-auth/next-js";
@@ -10,6 +11,7 @@ import { admin, oAuthProxy, organization } from "better-auth/plugins";
 
 import { env } from "../env";
 import {
+  leftMembershipSchema,
   prepareWorkspaceTeardown,
   revokeMemberApiKeys,
   tearDownWorkspace,
@@ -110,6 +112,19 @@ export const auth = betterAuth({
         to: user.email,
       });
     },
+  },
+  hooks: {
+    // Leaving a workspace doesn't run `afterRemoveMember`, so the leaver's keys are revoked here
+    // (`authenticateApiKey` also refuses keys made before their creator's current membership).
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/organization/leave") {
+        return;
+      }
+      const left = leftMembershipSchema.safeParse(ctx.context.returned);
+      if (left.success) {
+        await revokeMemberApiKeys(left.data.organizationId, left.data.userId);
+      }
+    }),
   },
   plugins: [
     ...(oAuthProxyProductionUrl

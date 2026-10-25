@@ -327,9 +327,13 @@ const toIntrospectedTable = (
   schema: table.schema,
 });
 
-/** The tables a source exposes, each marked with the object it is imported as (if any). */
+/**
+ * The tables a source exposes, each marked with the object it is imported as (if any). Admins
+ * only: it lists every table and column of the database, including ones never imported.
+ */
 export const introspectDataSource = async (workspace: WorkspaceContext, id: string) => {
   assertPerson(workspace);
+  assertAdmin(workspace, "manage data sources");
   const row = await requireDataSourceRow(db, workspace.organizationId, id);
   const [tables, objects] = await Promise.all([
     introspectDetail(row),

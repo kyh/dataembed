@@ -6,7 +6,8 @@
  * types go straight into the field-type registry through `registerFieldType`, the function core
  * types use. Actions, jobs and methods are stored with their generics erased behind closures
  * that parse JSON input with the plugin's own schemas, so the runtime can dispatch them from
- * plain JSON. Duplicate plugin, action, job, method or field-type ids throw at load.
+ * plain JSON. Duplicate plugin, action, job, method or field-type ids throw at load. Loading a
+ * plugin again (a re-evaluated module in development) replaces the field types it registered.
  */
 import aiEnrich from "@repo/plugin-ai-enrich/server";
 import copilotInstructions from "@repo/plugin-copilot-instructions/server";
@@ -30,7 +31,11 @@ import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { z } from "zod";
 
 import { badRequest } from "../crm/errors";
-import { getRegisteredFieldType, registerFieldType } from "../crm/field-types";
+import {
+  getRegisteredFieldType,
+  registerFieldType,
+  unregisterPluginFieldTypes,
+} from "../crm/field-types";
 
 /** Every first-party plugin's server entry, in display order. */
 export const PLUGIN_SERVERS = [webSearch, aiEnrich, copilotInstructions] as const;
@@ -124,6 +129,8 @@ const parseOrBadRequest = <TSchema extends z.ZodType>(
 const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEventHandlers) => {
   const { manifest } = definition;
   const pluginId = manifest.id;
+  // Types a previous load of this plugin registered (a re-evaluated module in development).
+  unregisterPluginFieldTypes(pluginId);
   const actions = new Map<string, RegisteredAction>();
   const jobs = new Map<string, RegisteredJob>();
   const methods = new Map<string, RegisteredMethod>();

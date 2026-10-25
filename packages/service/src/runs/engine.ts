@@ -9,9 +9,12 @@
  *   are persisted — extending the lease (heartbeat) — before the next one. Every write checks the
  *   lease token, so an invocation that lost its lease stops instead of overwriting.
  * - A step that throws is logged and retried; three failures in a row fail the run (at once for
- *   permanent errors such as a missing scope). A cancel request lets the job run one more step
+ *   permanent errors such as a missing scope). A step that returns a `failure` message ends the
+ *   run failed with it, without retrying. A cancel request lets the job run one more step
  *   that sees `run.isCancelled()` and cleans up; jobs that stop early report
  *   `result.cancelled: true`, and the run ends `cancelled`.
+ * - Before each step the run's starter is checked again: a run started by an API key that was
+ *   since revoked, or by a person who left the workspace, fails instead of writing on.
  * - When the invocation's budget (~240 s) is spent, the lease is released and the run continues
  *   in a new invocation (`POST /api/runs/:id/continue`, see `continuation.ts`). Readers re-kick
  *   runs whose lease expired (`recoverStaleRuns`), so a crashed invocation resumes on next view.
@@ -30,6 +33,7 @@ import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { JobStepResult, PluginContext, RunHandle } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
+import { apiKeyStillValid } from "../api-keys/api-key-auth";
 import { badRequest, notFound } from "../crm/errors";
 import type { PluginContextOptions, StartJobRequest } from "../plugins/context";
 import { createPluginContext } from "../plugins/context";
@@ -38,6 +42,7 @@ import { withDeadline } from "../plugins/deadline";
 import { isPermanentFailure, pluginFailureMessage } from "../plugins/plugin-errors";
 import type { LoadedPlugin, PluginRegistry, RegisteredJob } from "../plugins/registry";
 import { getPluginRegistry } from "../plugins/registry";
+import { isWorkspaceMember } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { scheduleBackground } from "./background";
@@ -353,13 +358,29 @@ const recordFailure = async (invocation: Invocation, row: RunRow, cause: unknown
   });
 };
 
-/** Persists a successful step; returns the run to continue with, or null when it is over. */
+/**
+ * Persists a step that returned; returns the run to continue with, or null when it is over. A
+ * step that reports a `failure` ends the run failed with that message at once (no retry), or
+ * cancelled when a cancel was requested; its state and progress are kept either way.
+ */
 const recordStep = async (
   invocation: Invocation,
   row: RunRow,
   result: JobStepResult<JsonValue>,
 ) => {
   const values = { consecutiveFailures: 0, progress: progressOf(result, row), state: result.state };
+  const failure = oneLine(result.failure ?? "", MAX_ERROR_CHARS);
+  if (failure) {
+    await appendRunEvent(row.organizationId, row.id, "error", failure);
+    await updateLeased(
+      row.id,
+      invocation.token,
+      row.cancelRequestedAt === null
+        ? finishValues("failed", { ...values, error: failure })
+        : finishValues("cancelled", values),
+    );
+    return null;
+  }
   const status = settledStatus(result, row.cancelRequestedAt !== null);
   if (status) {
     await updateLeased(
@@ -388,6 +409,24 @@ const handOff = async (invocation: Invocation, row: RunRow) => {
   }
 };
 
+const STARTER_LOST_ACCESS =
+  "The key or person that started this run no longer has access to this workspace.";
+
+/**
+ * Whether whoever started the run may still act in its workspace: an API key that is still valid
+ * (`apiKeyStillValid`), or a person — signed in, or through the copilot — who is still a member.
+ * Plugins and system work have no standing to lose.
+ */
+const starterHasAccess = async ({ organizationId, startedBy }: RunRow) => {
+  if (startedBy.type === "api_key") {
+    return await apiKeyStillValid(startedBy.id, organizationId);
+  }
+  if (startedBy.type === "user" || startedBy.type === "agent") {
+    return await isWorkspaceMember(organizationId, startedBy.id);
+  }
+  return true;
+};
+
 /** Steps a claimed run until it settles, loses its lease or spends the invocation's budget. */
 const stepUntilSettled = async (invocation: Invocation, claimed: RunRow) => {
   const { options } = invocation;
@@ -405,6 +444,15 @@ const stepUntilSettled = async (invocation: Invocation, claimed: RunRow) => {
       const error = `${invocation.plugin.manifest.name} was turned off for this workspace.`;
       await appendRunEvent(row.organizationId, row.id, "error", error);
       await updateLeased(row.id, invocation.token, finishValues("failed", { error }));
+      return;
+    }
+    if (!(await starterHasAccess(row))) {
+      await appendRunEvent(row.organizationId, row.id, "error", STARTER_LOST_ACCESS);
+      await updateLeased(
+        row.id,
+        invocation.token,
+        finishValues("failed", { error: STARTER_LOST_ACCESS }),
+      );
       return;
     }
     const signal = AbortSignal.timeout(Math.max(1000, Math.min(stepTimeoutMs, remaining)));

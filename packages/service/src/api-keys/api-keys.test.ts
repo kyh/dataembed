@@ -43,6 +43,7 @@ describe("API keys", { skip }, () => {
     const auth = await authenticateApiKey(token);
     assert.deepEqual(auth, {
       key: {
+        creatorRole: "owner",
         id: apiKey.id,
         name: "Claude Code",
         organizationId: fixture.organizationId,

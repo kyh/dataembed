@@ -16,6 +16,11 @@ import { createWorkspaceContext } from "./workspace-context";
 export interface RequestPrincipal {
   /** Set when the request carried a `de_…` bearer token. */
   apiKey: ApiKeyAuthResult | null;
+  /**
+   * The organization the caller's page shows (the browser's `WORKSPACE_HEADER`), when it sent
+   * one: a session that resolves to another workspace is refused rather than acting there.
+   */
+  expectedOrganizationId?: string | null;
   session: Session | null;
 }
 
@@ -37,6 +42,7 @@ const fromApiKey = (result: ApiKeyAuthResult, access: WorkspaceAccess): Workspac
   return createWorkspaceContext({
     actor: { id: key.id, name: key.name, type: "api_key" },
     organizationId: key.organizationId,
+    role: key.creatorRole,
     scopes: key.scopes,
   });
 };
@@ -79,7 +85,16 @@ const membershipOf = async (
   return oldest;
 };
 
-const fromSession = async (session: Session | null): Promise<WorkspaceContext> => {
+/**
+ * The session's workspace (see `membershipOf`). When the page that sent the request was showing
+ * another workspace — the person was removed from it, and the session fell back to their own —
+ * CONFLICT: the request was meant for that workspace and must not act in this one. The session
+ * already points at the new workspace, so a reload shows it.
+ */
+const fromSession = async (
+  session: Session | null,
+  expectedOrganizationId: string | null,
+): Promise<WorkspaceContext> => {
   if (!session?.user) {
     throw new ORPCError("UNAUTHORIZED", {
       message: "You must be logged in to access this resource",
@@ -91,6 +106,11 @@ const fromSession = async (session: Session | null): Promise<WorkspaceContext> =
     session.session.id,
     parsed.success ? (parsed.data.activeOrganizationId ?? null) : null,
   );
+  if (expectedOrganizationId && expectedOrganizationId !== membership.organizationId) {
+    throw new ORPCError("CONFLICT", {
+      message: "This tab is showing a workspace you're no longer a member of. Reload the page.",
+    });
+  }
   return createWorkspaceContext({
     actor: { id: session.user.id, name: session.user.name, type: "user" },
     organizationId: membership.organizationId,
@@ -100,12 +120,15 @@ const fromSession = async (session: Session | null): Promise<WorkspaceContext> =
 };
 
 /**
- * The caller's workspace. An API key acts in its own workspace with its scopes (session-only
- * procedures refuse it); a signed-in person acts in their active organization (or, when they
- * no longer belong to it, their oldest one), with every scope and their membership role.
+ * The caller's workspace. An API key acts in its own workspace with its scopes and its creator's
+ * current role (session-only procedures refuse it); a signed-in person acts in their active
+ * organization (or, when they no longer belong to it, their oldest one), with every scope and
+ * their membership role — unless the request names another workspace it was meant for.
  */
 export const resolveWorkspace = async (
   principal: RequestPrincipal,
   access: WorkspaceAccess,
 ): Promise<WorkspaceContext> =>
-  principal.apiKey ? fromApiKey(principal.apiKey, access) : await fromSession(principal.session);
+  principal.apiKey
+    ? fromApiKey(principal.apiKey, access)
+    : await fromSession(principal.session, principal.expectedOrganizationId ?? null);

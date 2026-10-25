@@ -453,6 +453,27 @@ describe("plugin runtime", { skip }, () => {
     assert.ok(recordEvent);
   });
 
+  test("naming records needs records:read, whether or not they exist", async () => {
+    const runner = apiKeyWorkspace(fixture.organizationId, ["plugins:run"]);
+    for (const recordId of [await firstCompanyId(), crypto.randomUUID()]) {
+      await assert.rejects(
+        runPluginAction(
+          runner,
+          {
+            actionId: "score",
+            input: {},
+            pluginId: "test-kit",
+            target: { attributeId: aiAttributeId, object: "companies", recordIds: [recordId] },
+          },
+          options,
+        ),
+        (error: Error) =>
+          hasCode("FORBIDDEN")(error) &&
+          error.message === 'This API key is missing the "records:read" scope.',
+      );
+    }
+  });
+
   test("keeps a cell's provenance when a status-only write leaves it out", async () => {
     const recordId = await firstCompanyId();
     const result = await runPluginAction(

@@ -13,10 +13,10 @@
  * `WorkspaceContext` the copilot's tools run with: the person's own workspace and permissions,
  * recorded as the copilot acting for them.
  */
-import { db } from "@repo/db/drizzle-client";
 import { z } from "zod";
 
 import { verifyAgentToken } from "../agent/agent-token";
+import { isWorkspaceMember } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 
@@ -127,11 +127,7 @@ export const copilotPrincipalIsMember = async (principal: {
   if (!organizationId) {
     return false;
   }
-  const membership = await db.query.member.findFirst({
-    columns: { id: true },
-    where: { organizationId, userId: principal.principalId },
-  });
-  return membership !== undefined;
+  return await isWorkspaceMember(organizationId, principal.principalId);
 };
 
 /** The verified caller of a copilot turn, as eve hands it to tools. */

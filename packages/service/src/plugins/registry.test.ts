@@ -6,7 +6,7 @@ import type { PluginServerApi } from "@repo/plugin-sdk/server";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { listRegisteredFieldTypes } from "../crm/field-types";
+import { listRegisteredFieldTypes, registerFieldType } from "../crm/field-types";
 import {
   createPluginRegistry,
   getPluginRegistry,
@@ -40,6 +40,19 @@ const noopAction = (id: string) => ({
   target: "workspace" as const,
   title: id,
 });
+
+/** A plugin registering one field type. */
+const withType = (pluginId: string, type: string) =>
+  fakePlugin(pluginId, (api) => {
+    api.fieldTypes.register({
+      config: z.object({}),
+      description: "Test type",
+      filterVariant: "text",
+      icon: "box",
+      label: "Gauge",
+      type,
+    });
+  });
 
 describe("plugin registry", () => {
   test("loads every first-party plugin once, keyed by its manifest id", () => {
@@ -92,5 +105,24 @@ describe("plugin registry", () => {
       api.fieldTypes.register(fieldType);
     });
     assert.throws(() => createPluginRegistry([plugin]), /already registered/u);
+  });
+
+  test("loading a plugin again replaces its field types; another plugin can't claim them", () => {
+    createPluginRegistry([withType("zz-reloaded", "gauge")]);
+    // A re-evaluated registry module loads the same plugin again.
+    const reloaded = createPluginRegistry([withType("zz-reloaded", "gauge")]);
+    assert.deepEqual(reloaded.plugins.get("zz-reloaded")?.fieldTypes, ["zz-reloaded/gauge"]);
+    assert.equal(resolveFieldType("zz-reloaded/gauge")?.pluginId, "zz-reloaded");
+    // The first-party plugins load again too (what the dev server does after an edit).
+    assert.doesNotThrow(() => createPluginRegistry(PLUGIN_SERVERS));
+
+    // Another plugin's load doesn't free them: the id is still taken.
+    createPluginRegistry([withType("zz-other", "dial")]);
+    const gauge = resolveFieldType("zz-reloaded/gauge");
+    assert.ok(gauge);
+    assert.throws(
+      () => registerFieldType({ ...gauge, pluginId: "zz-other" }),
+      /Field type "zz-reloaded\/gauge" is already registered\./u,
+    );
   });
 });

@@ -3,7 +3,9 @@
  * `ResolvedTarget` plugins receive: the object and all its attributes, the attribute (which must
  * belong to the object and, for typed actions, be of a type the action applies to) and the
  * record ids — canonical ("01" → "1"), de-duplicated, NOT_FOUND for one with no record. Metadata
- * is read directly: running an action needs `plugins:run`, not `schema:read`.
+ * is read directly: running an action needs `plugins:run`, not `schema:read`. Naming records
+ * needs `records:read` as well, since whether an id exists is record data (the plugin's own
+ * record reads need it too).
  */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { ActionTarget } from "@repo/contract/plugin/plugin-schema";
@@ -15,6 +17,7 @@ import { badRequest } from "../crm/errors";
 import { loadObjectSchema } from "../crm/metadata";
 import { canonicalRecordIds } from "../crm/records";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { assertScope } from "../workspace/workspace-context";
 import type { RegisteredAction } from "./registry";
 
 /** For actions declaring attribute types: whether `attribute` is one of them. */
@@ -47,13 +50,14 @@ export const resolveActionTarget = async (
   } else if (action.target === "attribute") {
     throw badRequest(`"${action.title}" runs on an attribute: pass target.attributeId.`);
   }
+  const named = target.recordIds ?? [];
+  if (named.length > 0) {
+    assertScope(workspace, "records:read");
+  }
   return {
     attribute,
     attributes,
     object,
-    recordIds:
-      target.recordIds && target.recordIds.length > 0
-        ? await canonicalRecordIds(workspace, object.id, target.recordIds)
-        : [],
+    recordIds: named.length > 0 ? await canonicalRecordIds(workspace, object.id, named) : [],
   };
 };

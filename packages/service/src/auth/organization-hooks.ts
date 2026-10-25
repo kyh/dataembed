@@ -1,7 +1,9 @@
 /**
  * What happens to a workspace's own data when better-auth changes its organization (wired as
  * `organizationHooks` in `auth.ts`):
- * - a removed member's API keys are revoked — keys act for the person who made them;
+ * - a removed member's API keys are revoked — keys act for the person who made them — and so are
+ *   the keys of a member who leaves on their own (`/organization/leave` skips better-auth's
+ *   member-removal hooks, so `auth.ts` catches it with an after hook);
  * - a deleted workspace's managed schema (`ws_…`, its People, Companies, Deals and custom
  *   objects) is dropped and its connected sources' pools are closed. The data-source rows are
  *   read before the delete (the cascade removes them) and acted on after it succeeded.
@@ -13,6 +15,7 @@ import { apiKey } from "@repo/db/drizzle-schema";
 import { closeDataSourcePool } from "../crm/adapters";
 import type { DataSourceRow } from "../crm/dto";
 import { createManagedSchemaManager } from "../datasource/managed/schema-manager";
+import { z } from "zod";
 
 const schemaManager = createManagedSchemaManager();
 
@@ -32,6 +35,15 @@ export const revokeMemberApiKeys = async (organizationId: string, userId: string
       ),
     );
 };
+
+/**
+ * What `/organization/leave` returns on success: the membership that ended (on failure it returns
+ * an error, which doesn't parse).
+ */
+export const leftMembershipSchema = z.object({
+  organizationId: z.string().min(1),
+  userId: z.string().min(1),
+});
 
 /** Before a workspace is deleted: remembers its data sources (the delete cascades to them). */
 export const prepareWorkspaceTeardown = async (organizationId: string) => {

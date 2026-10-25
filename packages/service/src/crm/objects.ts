@@ -33,6 +33,8 @@ import { badRequest, conflict, notFound, toClientError } from "./errors";
 import { createManagedObject, dropManagedObject, ManagedNameTakenError } from "./managed-objects";
 import type { ColumnAttributeRow } from "./metadata";
 import { bindingOf, isColumnAttribute, loadObjectSchema, requireObjectRow } from "./metadata";
+import type { SlugAttempt } from "./slugs";
+import { createWithSlug } from "./slugs";
 import { listViews } from "./views";
 
 /** Every object of the workspace, in sidebar order (bootstrapping a brand-new workspace). */
@@ -89,7 +91,9 @@ export const createObject = async (
     throw notFound("This workspace has no managed data source.");
   }
   /** One attempt; `taken` when a concurrent create claimed the slug first. */
-  const attempt = async (skipSlugs: ReadonlySet<string>) => {
+  const attempt = async (
+    skipSlugs: ReadonlySet<string>,
+  ): Promise<SlugAttempt<Awaited<ReturnType<typeof createManagedObject>>>> => {
     try {
       const result = await db.transaction((tx) =>
         createManagedObject(tx, {
@@ -112,11 +116,8 @@ export const createObject = async (
       throw error;
     }
   };
-  let outcome = await attempt(new Set());
-  // A derived slug lost a race ("Projects" twice at once): the next free one is fine.
-  if (outcome.taken !== null && input.slug === undefined) {
-    outcome = await attempt(new Set([outcome.taken]));
-  }
+  // A derived slug that loses a race ("Projects" thrice at once) moves on to the next free one.
+  const outcome = await createWithSlug(input.slug !== undefined, attempt);
   const created = outcome.result;
   if (!created) {
     throw conflict(`Another object already uses the slug "${outcome.taken ?? input.slug ?? ""}".`);

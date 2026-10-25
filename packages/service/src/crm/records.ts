@@ -36,15 +36,24 @@ import type {
 } from "../datasource/adapter";
 import { escapeLike, LIKE_ESCAPE } from "../datasource/postgres/sql";
 import { decodeRecordId } from "../datasource/record-id";
+import { mapWithConcurrency } from "../lib/concurrency";
 import { emitWorkspaceEvent } from "../plugins/events";
 import { resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertScope } from "../workspace/workspace-context";
 import { adapterForDataSource } from "./adapters";
+import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject, toRecordEvent } from "./dto";
 import type { ColumnLabeler } from "./errors";
-import { badRequest, forbidden, notFound, toClientError, withClientErrors } from "./errors";
+import {
+  badRequest,
+  forbidden,
+  isSourceUnavailable,
+  notFound,
+  toClientError,
+  withClientErrors,
+} from "./errors";
 import type { FieldTypeDefinition } from "./field-types";
 import { parseFieldValue } from "./field-types";
 import { isOperatorAllowed } from "./filter-operators";
@@ -436,10 +445,18 @@ export const listRecords = async (
 /** A row as stored, with its canonical record id. */
 type StoredRow = AdapterRow & { id: string };
 
+/** How many single-id lookups `lookUpRows` runs at once for ids the batch didn't settle. */
+const SINGLE_LOOKUP_CONCURRENCY = 8;
+
 /**
  * Stored rows for record ids, keyed by the id as given. Ids match the way the database compares
  * them, so "01" finds the row whose canonical id is "1" and an upper-case UUID its lower-case
  * form: writes then go under `row.id`, never the id as typed. Ids with no row are left out.
+ *
+ * One batch query settles every id given in canonical form. An id that isn't is matched to the
+ * one row left over when that is certain (as many rows came back as ids were asked, and only
+ * this id is unmatched); otherwise each unmatched id is looked up on its own, since a
+ * non-canonical id may name the same row as a canonical one ("1" and "01") or no row at all.
  */
 const lookUpRows = async (
   scope: RecordScope,
@@ -458,16 +475,33 @@ const lookUpRows = async (
   };
   const rows = await fetchRows(unique);
   const byCanonical = new Map(rows.map((row) => [row.id, row]));
-  // Rows no id named canonically were matched by a non-canonical id ("01" for "1"); without
-  // any, the ids left unmatched have no row and need no further lookup.
-  const requested = new Set(unique);
-  const matchedOtherwise = rows.some((row) => !requested.has(row.id));
+  const unmatched: string[] = [];
   for (const id of unique) {
-    let row = byCanonical.get(id);
-    if (!row && matchedOtherwise) {
-      // A non-canonical id is matched on its own (one id: the single row that came back).
-      [row] = unique.length === 1 ? rows : await fetchRows([id]);
+    const row = byCanonical.get(id);
+    if (row) {
+      found.set(id, row);
+    } else {
+      unmatched.push(id);
     }
+  }
+  if (unmatched.length === 0) {
+    return found;
+  }
+  const requested = new Set(unique);
+  const [onlyUnmatched] = unmatched;
+  if (byCanonical.size === unique.length && unmatched.length === 1 && onlyUnmatched) {
+    // Every id matched one row and no row two ids: the one row left over is this id's.
+    const row = rows.find((candidate) => !requested.has(candidate.id));
+    if (row) {
+      found.set(onlyUnmatched, row);
+    }
+    return found;
+  }
+  const singles = await mapWithConcurrency(unmatched, SINGLE_LOOKUP_CONCURRENCY, async (id) => {
+    const [row] = await fetchRows([id]);
+    return { id, row };
+  });
+  for (const { id, row } of singles) {
     if (row) {
       found.set(id, row);
     }
@@ -600,8 +634,9 @@ const insertEvent = async (
   recordId: string,
   kind: "created" | "updated" | "deleted" | "enriched",
   changes: RecordChange[],
+  executor: DbExecutor = db,
 ) => {
-  await db.insert(recordEvent).values({
+  await executor.insert(recordEvent).values({
     actor: scope.workspace.actor,
     changes,
     kind,
@@ -611,6 +646,34 @@ const insertEvent = async (
   });
 };
 
+/**
+ * Undoes a source write whose overlay values or timeline event couldn't be saved, then rethrows
+ * that failure: the caller sees the write fail and the source is back as it was. A failing undo
+ * is logged next to the original error, which is still the one thrown.
+ */
+const undoSourceWrite = async (
+  scope: RecordScope,
+  cause: unknown,
+  undo: () => Promise<void>,
+): Promise<never> => {
+  const what = `[records] ${scope.object.labelPlural} (${scope.object.id})`;
+  console.error(
+    `${what}: saving overlay values or activity failed; undoing the source write`,
+    cause,
+  );
+  try {
+    await undo();
+  } catch (undoError) {
+    console.error(`${what}: undoing the source write failed too`, undoError);
+  }
+  throw cause;
+};
+
+/**
+ * Creates a record: the source row is inserted, then its overlay values and `created` event are
+ * written in one transaction of ours. If that fails, the inserted row is deleted again (when the
+ * object allows deletes), so a failed create leaves no row behind.
+ */
 export const createRecord = async (
   workspace: WorkspaceContext,
   input: { object: string; values: Readonly<Record<string, JsonValue>> },
@@ -625,12 +688,6 @@ export const createRecord = async (
   if (!recordId) {
     throw new Error("The inserted record has no id.");
   }
-  await writeOverlayRows(
-    db,
-    workspace.organizationId,
-    scope.object.id,
-    overlayWritesOf(scope, recordId, writes),
-  );
   const changes = [
     ...writes.columnTargets.map((target) => ({
       after: inserted.values[target.columnName] ?? null,
@@ -643,7 +700,23 @@ export const createRecord = async (
       before: null,
     })),
   ];
-  await insertEvent(scope, recordId, "created", changes);
+  try {
+    await db.transaction(async (tx) => {
+      await writeOverlayRows(
+        tx,
+        workspace.organizationId,
+        scope.object.id,
+        overlayWritesOf(scope, recordId, writes),
+      );
+      await insertEvent(scope, recordId, "created", changes, tx);
+    });
+  } catch (error) {
+    await undoSourceWrite(scope, error, async () => {
+      if (scope.dto.canDelete) {
+        await run(scope, () => scope.adapter.delete(scope.binding, [recordId]));
+      }
+    });
+  }
   void emitWorkspaceEvent({
     name: "record.created",
     payload: { object: scope.dto, recordId },
@@ -656,7 +729,8 @@ export const createRecord = async (
 /**
  * Canonical ids for records of an object, in the order given and without duplicates; NOT_FOUND
  * for an id with no record. For ids that arrive from outside the record service (action
- * targets); it needs no records scope, since it reveals only whether the ids exist.
+ * targets). It checks no scope itself: whether an id exists is record data, so callers require
+ * `records:read` first (`resolveActionTarget` does).
  */
 export const canonicalRecordIds = async (
   workspace: WorkspaceContext,
@@ -689,33 +763,24 @@ interface PlannedUpdate {
 
 const cellKey = (recordId: string, attributeId: string) => `${recordId}\u0000${attributeId}`;
 
+/** A record an update changed, with what changed (for its event and `record.updated`). */
+interface ChangedRecord {
+  changes: RecordChange[];
+  recordId: string;
+}
+
 /**
- * Applies validated updates of one object, all or nothing: every column update runs in one
- * transaction of the source (each must match exactly one row), and only after it commits are the
- * overlay values and timeline events written, in one transaction of ours; then `record.updated`
- * is announced for each record that changed. Updates of the same record apply in order.
- * `before` holds each record's stored row (canonical id → row with the written columns).
+ * The bookkeeping half of `applyUpdates`, after the source write: diffs each update against the
+ * values before it, then writes the overlay values and `updated` events in one transaction of
+ * ours. Returns the records that changed.
  */
-const applyUpdates = async (
+const recordUpdates = async (
   scope: RecordScope,
   planned: readonly PlannedUpdate[],
   before: ReadonlyMap<string, AdapterRow>,
-) => {
+  afterOf: ReadonlyMap<PlannedUpdate, AdapterRow | undefined>,
+): Promise<ChangedRecord[]> => {
   const { organizationId } = scope.workspace;
-  const columnUpdates = planned.filter((update) => hasColumnWrites(update.writes));
-  const updatedRows =
-    columnUpdates.length === 0
-      ? []
-      : await run(scope, () =>
-          scope.adapter.updateMany(
-            scope.binding,
-            columnUpdates.map((update) => ({
-              recordId: update.recordId,
-              values: update.writes.columns,
-            })),
-          ),
-        );
-  const afterOf = new Map(columnUpdates.map((update, index) => [update, updatedRows[index]]));
   const overlayBefore = await loadOverlayRows(
     organizationId,
     scope.object.id,
@@ -726,7 +791,7 @@ const applyUpdates = async (
   const rows = new Map(before);
   const cells = new Map<string, JsonValue>();
   const overlayWrites = new Map<string, OverlayWrite>();
-  const changed: { changes: RecordChange[]; recordId: string }[] = [];
+  const changed: ChangedRecord[] = [];
   for (const update of planned) {
     const beforeRow = rows.get(update.recordId);
     const afterRow = afterOf.get(update) ?? beforeRow;
@@ -771,6 +836,75 @@ const applyUpdates = async (
       );
     }
   });
+  return changed;
+};
+
+/**
+ * Puts back the columns `updates` wrote, from each record's stored row before them (`before`):
+ * one source transaction, one update per record with the union of its written columns.
+ */
+const restoreColumns = async (
+  scope: RecordScope,
+  updates: readonly PlannedUpdate[],
+  before: ReadonlyMap<string, AdapterRow>,
+) => {
+  const restores = new Map<string, Record<string, JsonValue>>();
+  for (const update of updates) {
+    const stored = before.get(update.recordId);
+    const values = restores.get(update.recordId) ?? {};
+    for (const column of Object.keys(update.writes.columns)) {
+      values[column] = stored?.values[column] ?? null;
+    }
+    restores.set(update.recordId, values);
+  }
+  await run(scope, () =>
+    scope.adapter.updateMany(
+      scope.binding,
+      [...restores].map(([recordId, values]) => ({ recordId, values })),
+    ),
+  );
+};
+
+/**
+ * Applies validated updates of one object. Every column update runs in one transaction of the
+ * source (each must match exactly one row), so the source's rows change all together or not at
+ * all. Once it commits, the overlay values and timeline events are written in one transaction of
+ * ours; if that fails, the written columns are put back to their values from `before` (each
+ * record's stored row: canonical id → row with the written columns) and the failure is rethrown,
+ * so a failed update leaves no column change without its event. (A source change between the two
+ * writes could still be overwritten by that undo; the undo itself failing is logged.) Then
+ * `record.updated` is announced for each record that changed. Updates of the same record apply
+ * in order.
+ */
+const applyUpdates = async (
+  scope: RecordScope,
+  planned: readonly PlannedUpdate[],
+  before: ReadonlyMap<string, AdapterRow>,
+) => {
+  const columnUpdates = planned.filter((update) => hasColumnWrites(update.writes));
+  const updatedRows =
+    columnUpdates.length === 0
+      ? []
+      : await run(scope, () =>
+          scope.adapter.updateMany(
+            scope.binding,
+            columnUpdates.map((update) => ({
+              recordId: update.recordId,
+              values: update.writes.columns,
+            })),
+          ),
+        );
+  const afterOf = new Map(columnUpdates.map((update, index) => [update, updatedRows[index]]));
+  let changed: ChangedRecord[] = [];
+  try {
+    changed = await recordUpdates(scope, planned, before, afterOf);
+  } catch (error) {
+    await undoSourceWrite(scope, error, async () => {
+      if (columnUpdates.length > 0) {
+        await restoreColumns(scope, columnUpdates, before);
+      }
+    });
+  }
   for (const { changes, recordId } of changed) {
     void emitWorkspaceEvent({
       name: "record.updated",
@@ -783,11 +917,10 @@ const applyUpdates = async (
     });
   }
 };
-
 /**
  * Validates and applies updates of one object (see `applyUpdates`): every value is checked and
- * every record looked up before anything is written — NOT_FOUND for a missing record changes
- * nothing. Returns the canonical id of each updated record, in order.
+ * every record looked up before anything is written, so a bad value or NOT_FOUND for a missing
+ * record changes nothing. Returns the canonical id of each updated record, in order.
  */
 const updateAll = async (
   scope: RecordScope,
@@ -832,9 +965,10 @@ export const updateRecord = async (
 };
 
 /**
- * Several updates of one object (grid paste, bulk edit), all or nothing: every value is
- * validated and every record looked up first, the source's rows change in one transaction, and
- * a failure anywhere leaves every record as it was.
+ * Several updates of one object (grid paste, bulk edit). Every value is validated and every
+ * record looked up first; the source's rows then change in one transaction, so a constraint
+ * failure on any row changes none. When saving the overlay values or activity fails after that,
+ * the written columns are put back (see `applyUpdates`) and the call fails.
  */
 export const updateRecords = async (
   workspace: WorkspaceContext,
@@ -926,6 +1060,29 @@ const mergeCellWrites = (writes: readonly OverlayWrite[]) => {
 };
 
 /**
+ * The stored rows cell writes go under (see `lookUpRows`). Status-only writes — a job marking
+ * cells queued, running or failed — don't depend on the source: when it can't be reached or
+ * times out, they are written under the ids as given, which come from the record service and so
+ * are canonical. Otherwise cells reaching e.g. "failed" during an outage would stay "running".
+ */
+const cellRecordRows = async (scope: RecordScope, writes: readonly OverlayWrite[]) => {
+  const recordIds = writes.map((write) => write.recordId);
+  try {
+    return await lookUpRows(scope, recordIds, []);
+  } catch (error) {
+    const statusOnly = writes.every((write) => write.value === undefined);
+    if (!statusOnly || !isSourceUnavailable(error)) {
+      throw error;
+    }
+    console.warn(
+      `[records] ${scope.object.labelPlural} (${scope.object.id}): the source is unavailable; writing cell status under the ids as given`,
+      error,
+    );
+    return new Map(recordIds.map((id): [string, StoredRow] => [id, { id, values: {} }]));
+  }
+};
+
+/**
  * Writes overlay cells (status, value, provenance) — how AI and plugin attributes report work.
  * Provenance always names an actor (the caller's, unless given). A cell reaching `done` with a
  * new value adds an `enriched` event to its record's timeline. Cells are stored under each
@@ -961,11 +1118,7 @@ export const setRecordCells = async (
       value,
     };
   });
-  const rows = await lookUpRows(
-    scope,
-    requested.map((write) => write.recordId),
-    [],
-  );
+  const rows = await cellRecordRows(scope, requested);
   // Cells go under canonical ids; cells of records that no longer exist are dropped.
   const writes = mergeCellWrites(
     requested.flatMap((write) => {

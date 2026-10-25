@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { createRouterClient } from "@orpc/server";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
@@ -24,10 +26,12 @@ import { ensureWorkspace } from "../crm/bootstrap";
 import { deleteObject, getObject } from "../crm/objects";
 import { listRecords } from "../crm/records";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
+import { appRouter } from "../root-router";
 import { getManagedPool } from "../datasource/pool-cache";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { resolveWorkspace } from "./resolve-workspace";
+import type { WorkspaceContext } from "./workspace-context";
 import { createWorkspaceContext } from "./workspace-context";
 
 /**
@@ -84,6 +88,12 @@ const insertKey = async (organizationId: string, createdBy: string) => {
   return generated.token;
 };
 
+/** How many companies a workspace has (a page holds them all here). */
+const companiesOf = async (workspace: WorkspaceContext) => {
+  const page = await listRecords(workspace, { limit: 200, object: "companies" });
+  return page.rows.length;
+};
+
 const schemaExists = async (schema: string) => {
   const [row] = await getManagedPool().unsafe("SELECT to_regnamespace($1)::text AS oid", [schema]);
   return row?.oid !== null && row?.oid !== undefined;
@@ -107,7 +117,7 @@ describe("workspace membership", { skip }, () => {
     bob = await createTestWorkspace("Bob");
     await ensureWorkspace(alice.organizationId);
     await db.insert(member).values({
-      createdAt: new Date(Date.now() + 1000),
+      createdAt: new Date(),
       id: randomUUID(),
       organizationId: alice.organizationId,
       role: "member",
@@ -248,6 +258,36 @@ describe("workspace membership", { skip }, () => {
     } finally {
       await loner.remove();
     }
+  });
+
+  test("a tab still showing a workspace the person left can't act in another one", async () => {
+    // Bob is no longer a member of Alice's workspace (see above); his tab still shows it.
+    await ensureWorkspace(bob.organizationId);
+    const session = sessionOf(bob, randomUUID(), alice.organizationId);
+    const tabShowing = (organizationId: string | null) =>
+      createRouterClient(appRouter, {
+        context: {
+          apiKey: null,
+          db,
+          headers: new Headers(organizationId ? { [WORKSPACE_HEADER]: organizationId } : {}),
+          session,
+        },
+      });
+    const companies = await companiesOf(bob.workspace);
+
+    await assert.rejects(
+      tabShowing(alice.organizationId).records.create({ object: "companies", values: {} }),
+      hasCode(
+        "CONFLICT",
+        /^This tab is showing a workspace you're no longer a member of\. Reload the page\.$/u,
+      ),
+    );
+    assert.equal(await companiesOf(bob.workspace), companies, "nothing was written");
+
+    const own = await tabShowing(bob.organizationId).workspace.get();
+    assert.equal(own.workspace.id, bob.organizationId);
+    const unlabeled = await tabShowing(null).workspace.get();
+    assert.equal(unlabeled.workspace.id, bob.organizationId, "no header: the fallback applies");
   });
 
   test("deleting a workspace drops its managed schema", async () => {

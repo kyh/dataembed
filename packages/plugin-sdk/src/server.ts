@@ -190,6 +190,12 @@ export interface JobProgress {
 
 export interface JobStepResult<TState extends JsonValue> {
   done: boolean;
+  /**
+   * When set, the run ends failed with this user-safe message; state and progress are stored;
+   * no retry; `done` is ignored. For a failure the job has recognized as final (e.g. every search
+   * provider failed); throw instead for one a retry may fix.
+   */
+  failure?: string;
   progress?: JobProgress;
   /** Stored on the run when `done`. */
   result?: JsonValue;

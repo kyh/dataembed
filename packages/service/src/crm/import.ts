@@ -368,17 +368,24 @@ const syncedConfig = (
 /**
  * The type and config a synced column attribute should have: recomputed when the column's type
  * changed upstream (references are re-linked afterwards), with options refreshed for enum and
- * CHECK columns either way. Null when nothing changes.
+ * CHECK columns either way. A select whose enum or CHECK list is gone upstream becomes the
+ * column's plain type again, so values the database now accepts can be written. Null when
+ * nothing changes.
  */
 const typeChangeOf = (row: AttributeRow, column: IntrospectedColumnDetail) => {
+  const plain = plainTypeOf(column);
   if (row.pgType !== column.pgType || row.isArray !== column.isArray) {
-    const type = plainTypeOf(column);
-    return { config: syncedConfig(row, column, type), type };
+    return { config: syncedConfig(row, column, plain), type: plain };
   }
-  if ((row.type === "select" || row.type === "multi_select") && column.enumValues) {
+  if (row.type !== "select" && row.type !== "multi_select") {
+    return null;
+  }
+  if (column.enumValues && column.enumValues.length > 0) {
     return { config: syncedConfig(row, column, row.type), type: row.type };
   }
-  return null;
+  // No list upstream: the options came from one that was dropped (an array column that is a
+  // multi-select by its own type keeps its options).
+  return plain === row.type ? null : { config: syncedConfig(row, column, plain), type: plain };
 };
 
 /** Brings one imported object's attributes in line with its table; returns what changed. */

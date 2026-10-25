@@ -49,6 +49,32 @@ export const uniqueSlug = (base: string, taken: ReadonlySet<string>) => {
   }
 };
 
+/** How many tries a create with a derived slug gets in all (each skips the slugs lost so far). */
+const DERIVED_SLUG_ATTEMPTS = 5;
+
+/** One create attempt: what it made, or the slug a concurrent create claimed first. */
+export type SlugAttempt<T> = { result: T; taken: null } | { result: null; taken: string };
+
+/**
+ * Runs a create until it claims a slug. An explicit slug gets one try (the caller reports the
+ * CONFLICT); a derived one ("Score" → `score`) is retried while concurrent creates keep claiming
+ * it, each try skipping every slug lost so far (`score`, then `score_2`, …), up to
+ * `DERIVED_SLUG_ATTEMPTS` tries.
+ */
+export const createWithSlug = async <T>(
+  explicit: boolean,
+  attempt: (skipSlugs: ReadonlySet<string>) => Promise<SlugAttempt<T>>,
+): Promise<SlugAttempt<T>> => {
+  const lost = new Set<string>();
+  let outcome = await attempt(lost);
+  const tries = explicit ? 1 : DERIVED_SLUG_ATTEMPTS;
+  for (let tried = 1; outcome.taken !== null && tried < tries; tried += 1) {
+    lost.add(outcome.taken);
+    outcome = await attempt(new Set(lost));
+  }
+  return outcome;
+};
+
 /** "deal_notes" / "dealNotes" → "Deal notes". */
 export const humanize = (name: string) => {
   const words = name

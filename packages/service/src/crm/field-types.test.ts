@@ -156,4 +156,13 @@ describe("value validation", () => {
     assert.equal(parse("text", ""), "");
     assert.throws(() => parse("text", null, {}, false), { code: "BAD_REQUEST" });
   });
+
+  test("no type stores a NUL character, in a string or a json key", () => {
+    const nul = "Stage: text can't contain a NUL character.";
+    assert.equal(message("text", "a\u0000b"), nul);
+    assert.equal(message("multi_select", ["ok", "x\u0000"]), nul);
+    assert.equal(message("json", { nested: [{ "k\u0000": 1 }] }), nul);
+    assert.equal(message("json", { nested: ["\u0000"] }), nul);
+    assert.equal(message("json", { "back\\slash": "\\u0000 is fine as text" }), null);
+  });
 });

@@ -30,10 +30,10 @@ const byStatus = (status: number, gateway: boolean, message: string) => {
   if (status === 401 || status === 403) {
     return gateway
       ? "The AI Gateway rejected this deployment's credentials."
-      : "The provider rejected the API key. Check it in Settings → AI.";
+      : "The provider rejected the API key. Check it in Settings → AI & agents.";
   }
   if (status === 404) {
-    return "The model isn't available from this provider. Check the model id in Settings → AI.";
+    return "The model isn't available from this provider. Check the model id in Settings → AI & agents.";
   }
   if (status === 429) {
     return "The provider is rate limiting requests. Try again in a moment.";
@@ -58,7 +58,7 @@ export const describeModelError = (cause: unknown): string => {
     return "No API key is configured for this provider.";
   }
   if (name.includes("ModelNotFound")) {
-    return "The model isn't available from this provider. Check the model id in Settings → AI.";
+    return "The model isn't available from this provider. Check the model id in Settings → AI & agents.";
   }
   if (statusCode !== undefined) {
     return byStatus(statusCode, name.startsWith("Gateway"), message);

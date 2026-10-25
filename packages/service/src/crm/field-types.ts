@@ -58,6 +58,20 @@ export const registerFieldType = (definition: FieldTypeDefinition) => {
 };
 
 /**
+ * Removes every type `pluginId` registered, so its server entry can register them again: the
+ * plugin registry calls it before loading a plugin, which keeps a re-evaluated registry module
+ * (Next's dev server does that) from colliding with the types its previous evaluation left here.
+ * Types of core and of other plugins stay, so their ids still can't be claimed twice.
+ */
+export const unregisterPluginFieldTypes = (pluginId: string) => {
+  for (const [type, definition] of registry) {
+    if (definition.pluginId === pluginId) {
+      registry.delete(type);
+    }
+  }
+};
+
+/**
  * The registered definition of a type. Plugin types are only present once the plugin registry
  * has loaded — resolve through `plugins/registry` (`resolveFieldType`) outside this module.
  */
@@ -351,6 +365,31 @@ export interface ValueTarget {
 
 const TEXT_TYPES: ReadonlySet<string> = new Set(["text", "long_text"]);
 
+const NUL = "\u0000";
+
+/**
+ * Whether any string in a value — json object keys included — holds a NUL character, which
+ * Postgres text and jsonb refuse. Checked for every type, so such a write fails validation before
+ * anything is written instead of half-way through.
+ */
+const isText = (value: JsonValue): value is string => typeof value === "string";
+
+const isJsonObject = (value: JsonValue): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const containsNul = (value: JsonValue): boolean => {
+  if (isText(value)) {
+    return value.includes(NUL);
+  }
+  if (Array.isArray(value)) {
+    return value.some(containsNul);
+  }
+  if (isJsonObject(value)) {
+    return Object.entries(value).some(([key, inner]) => key.includes(NUL) || containsNul(inner));
+  }
+  return false;
+};
+
 /**
  * Validates one written value for an attribute and returns what to store. `""` clears non-text
  * fields (the grid sends it when a cell is emptied). Throws BAD_REQUEST naming the attribute.
@@ -370,6 +409,9 @@ export const parseFieldValue = (
   const parsed = definition.valueSchema(target.config).safeParse(value);
   if (!parsed.success) {
     throw badRequest(`${target.label}: ${parsed.error.issues[0]?.message ?? "Invalid value"}`);
+  }
+  if (containsNul(parsed.data)) {
+    throw badRequest(`${target.label}: text can't contain a NUL character.`);
   }
   return parsed.data;
 };

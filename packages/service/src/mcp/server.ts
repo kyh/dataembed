@@ -104,7 +104,7 @@ export const handleMcpRequest = async (request: Request): Promise<Response> => {
   const token = bearerApiKey(request.headers);
   if (!token) {
     return unauthorized(
-      "Authenticate with a dataembed API key: Authorization: Bearer de_… (create one in Settings → AI).",
+      "Authenticate with a dataembed API key: Authorization: Bearer de_… (create one in Settings → AI & agents).",
       false,
     );
   }
@@ -120,6 +120,7 @@ export const handleMcpRequest = async (request: Request): Promise<Response> => {
   const workspace = createWorkspaceContext({
     actor: { id: auth.key.id, name: auth.key.name, type: "api_key" },
     organizationId: auth.key.organizationId,
+    role: auth.key.creatorRole,
     scopes: auth.key.scopes,
   });
   const server = createMcpServer(workspace);

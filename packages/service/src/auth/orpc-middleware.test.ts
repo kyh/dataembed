@@ -44,7 +44,7 @@ const mockSession = {
 } satisfies NonNullable<ORPCContext["session"]>;
 
 const keyWith = (scopes: ApiKeyScope[]): ApiKeyAuthResult => ({
-  key: { id: "key-1", name: "Script", organizationId: "org-1", scopes },
+  key: { creatorRole: "admin", id: "key-1", name: "Script", organizationId: "org-1", scopes },
   ok: true,
 });
 

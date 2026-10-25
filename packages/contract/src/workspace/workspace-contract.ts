@@ -4,6 +4,13 @@ import { openapi } from "@orpc/openapi";
 import { protectedBase } from "../base";
 import type { RecordEventKind } from "../record/record-schema";
 
+/**
+ * Request header the browser sends with the organization id its page was rendered for. A session
+ * whose workspace has since changed (the person was removed from that one) gets CONFLICT instead
+ * of acting in another workspace; API keys and requests without it are unaffected.
+ */
+export const WORKSPACE_HEADER = "x-dataembed-workspace";
+
 export type WorkspaceRole = "owner" | "admin" | "member" | "api_key";
 
 export interface Workspace {

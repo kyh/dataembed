@@ -13,11 +13,13 @@ import { definePluginServer } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
+import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
 import { ensureWorkspace } from "../crm/bootstrap";
 import { createPluginRegistry } from "../plugins/registry";
 import { apiKeyWorkspace, hasCode, waitFor, waitForSettledRun } from "../plugins/testing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { createWorkspaceContext } from "../workspace/workspace-context";
 import { continueRunHandler } from "./continue-handler";
 import { continuationToken } from "./continuation";
 import type { EngineOptions } from "./engine";
@@ -26,8 +28,9 @@ import { cancelRun, getRun, listRuns } from "./runs";
 
 /**
  * The run engine on a real database with test-only jobs: multi-step progress, lease exclusivity,
- * retries and failure, cancellation (running and queued), stale-lease recovery, hand-off between
- * invocations, persisted scopes and the continuation route's authorization.
+ * retries and failure, failures a step reports, cancellation (running and queued), stale-lease
+ * recovery, hand-off between invocations, persisted scopes, starters losing access and the
+ * continuation route's authorization.
  */
 const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
 
@@ -82,6 +85,21 @@ const jobsKit = definePluginServer(manifest, (api) => {
           ? new ORPCError("BAD_REQUEST", { message: "The input can never work." })
           : new Error("The provider is down\n  at internal.ts:1"),
       ),
+  });
+  api.jobs.register({
+    id: "give-up",
+    input: z.object({}),
+    state: countState,
+    step: async ({ run: handle }) => {
+      stepsTaken.set(handle.id, (stepsTaken.get(handle.id) ?? 0) + 1);
+      await handle.log("info", "searching");
+      return {
+        done: false,
+        failure: "Every search provider failed:\n  Exa is down.",
+        progress: { done: 1, label: "1 search", total: 3 },
+        state: { n: 1 },
+      };
+    },
   });
   api.jobs.register({
     id: "write-cells",
@@ -284,8 +302,62 @@ describe("run engine", { skip }, () => {
     assert.equal(stepsTaken.get(row.id), 5);
   });
 
+  test("a step that reports a failure ends the run failed, without a retry", async () => {
+    const started = await start({}, "give-up");
+    const settled = await waitForSettledRun(started.id);
+    assert.equal(settled.status, "failed");
+    assert.equal(settled.error, "Every search provider failed: Exa is down.");
+    assert.equal(settled.consecutiveFailures, 0);
+    assert.deepEqual(settled.state, { n: 1 });
+    assert.deepEqual(settled.progress, { done: 1, label: "1 search", total: 3 });
+    assert.equal(settled.result, null);
+    await driveRun(started.id, options);
+    assert.equal(stepsTaken.get(started.id), 1, "the step ran once");
+    const { events } = await getRun(fixture.workspace, started.id, options);
+    assert.deepEqual(
+      events.map((event) => [event.level, event.message]),
+      [
+        ["info", "searching"],
+        ["error", "Every search provider failed: Exa is down."],
+      ],
+    );
+  });
+
+  test("a run stops once the key or person that started it loses access", async () => {
+    const lostAccess =
+      "The key or person that started this run no longer has access to this workspace.";
+    const { apiKey: created } = await createApiKey(fixture.workspace, {
+      name: "Runner",
+      scopes: ["plugins:run"],
+    });
+    const byKey = await insertQueued(
+      { to: 2 },
+      { scopes: ["plugins:run"], startedBy: { id: created.id, name: "Runner", type: "api_key" } },
+    );
+    await revokeApiKey(fixture.workspace, created.id);
+    const byLeaver = await insertQueued(
+      { to: 2 },
+      { startedBy: { id: crypto.randomUUID(), name: "Gone", type: "user" } },
+    );
+    for (const row of [byKey, byLeaver]) {
+      await driveRun(row.id, options);
+      const settled = await waitForSettledRun(row.id);
+      assert.equal(settled.status, "failed");
+      assert.equal(settled.error, lostAccess);
+      assert.equal(stepsTaken.get(row.id), undefined, "the job's step never ran");
+    }
+  });
+
   test("acts with the starter's scopes: a key without records:write can't write via a run", async () => {
-    const key = apiKeyWorkspace(fixture.organizationId, ["plugins:run", "records:read"]);
+    const { apiKey: created } = await createApiKey(fixture.workspace, {
+      name: "Reader",
+      scopes: ["plugins:run", "records:read"],
+    });
+    const key = createWorkspaceContext({
+      actor: { id: created.id, name: created.name, type: "api_key" },
+      organizationId: fixture.organizationId,
+      scopes: created.scopes,
+    });
     const started = await startRun(
       {
         input: { attributeId: crypto.randomUUID(), object: "companies", recordId: "1" },
@@ -297,7 +369,7 @@ describe("run engine", { skip }, () => {
       options,
     );
     const stored = await db.query.run.findFirst({ where: { id: started.id } });
-    assert.deepEqual(stored?.scopes, ["plugins:run", "records:read"]);
+    assert.deepEqual(stored?.scopes, created.scopes);
     assert.deepEqual(stored?.startedBy, key.actor);
     const settled = await waitForSettledRun(started.id);
     assert.equal(settled.status, "failed");

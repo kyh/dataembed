@@ -611,10 +611,16 @@ describe("other statements", () => {
 
   test("delete and getMany address records by id", () => {
     const deleted = compileDelete(deals, ["1", "2"]);
-    assert.deepEqual(deleted.params, ['{"1","2"}']);
+    assert.deepEqual(deleted.remove.params, ['{"1","2"}']);
     assert.equal(
-      deleted.text,
-      `DELETE FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) RETURNING "id"::text AS "v0", ("id")::text AS "k0"`,
+      deleted.remove.text,
+      `DELETE FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[])`,
+      "no RETURNING: rule-based views refuse it",
+    );
+    assert.deepEqual(deleted.check.params, ['{"1","2"}']);
+    assert.equal(
+      deleted.check.text,
+      `SELECT "id"::text AS "v0", ("id")::text AS "k0" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[])`,
     );
     assert.match(
       compileKeyCheck(deals, ["title"]).text,

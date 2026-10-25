@@ -13,9 +13,9 @@ export interface WorkspaceContext {
   actor: Actor;
   organizationId: string;
   /**
-   * The signed-in person's membership role as better-auth stores it (`owner`, `admin`, `member`,
-   * or a comma-separated list). Null for API keys, plugins and system work, which are governed
-   * by scopes, and for the copilot.
+   * The membership role as better-auth stores it (`owner`, `admin`, `member`, or a
+   * comma-separated list): the signed-in person's, or for an API key its creator's current one.
+   * Null for plugins and system work, which are governed by scopes, and for the copilot.
    */
   role: string | null;
   /** `"all"` for people signed in to the workspace and for core/plugin work on their behalf. */
@@ -71,11 +71,13 @@ export const isAdminRole = (role: string | null) =>
 
 /**
  * Throws FORBIDDEN unless an admin acts: a person (signed in, or through the copilot) must be the
- * workspace's owner or an admin to `action` ("manage API keys", "delete objects", …). API keys
- * and plugins aren't people: their scopes decide (callers check those separately).
+ * workspace's owner or an admin to `action` ("manage API keys", "delete objects", …), and an API
+ * key acts with its creator's current role, so a key made by an admin who was since demoted can't.
+ * Plugins and system work aren't people: their scopes decide (callers check those separately).
  */
 export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
-  if (workspace.userId !== null && !isAdminRole(workspace.role)) {
+  const actsForPerson = workspace.userId !== null || workspace.actor.type === "api_key";
+  if (actsForPerson && !isAdminRole(workspace.role)) {
     throw new ORPCError("FORBIDDEN", { message: `Only workspace admins can ${action}.` });
   }
 };

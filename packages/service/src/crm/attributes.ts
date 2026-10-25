@@ -32,6 +32,8 @@ import {
 } from "./managed-objects";
 import { loadObjectSchema, requireObjectRow } from "./metadata";
 import { insertAttributeRow } from "./metadata-store";
+import type { SlugAttempt } from "./slugs";
+import { createWithSlug } from "./slugs";
 
 /** A field type by id; BAD_REQUEST for types nothing registered. */
 const requireFieldType = (type: string) => {
@@ -70,7 +72,7 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
     throw badRequest("Set a key for this object first: its records need ids to hold values.");
   }
   /** One attempt; `taken` when a concurrent create claimed the slug first. */
-  const attempt = async (skipSlugs: ReadonlySet<string>) => {
+  const attempt = async (skipSlugs: ReadonlySet<string>): Promise<SlugAttempt<AttributeRow>> => {
     const { position, slug } = await attributeSlotFor(
       db,
       object,
@@ -101,23 +103,20 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
             storage: "overlay",
             type: definition.type,
           });
-      return { row, taken: null };
+      return { result: row, taken: null };
     } catch (error) {
       if (isSlugTaken(error)) {
-        return { row: null, taken: slug };
+        return { result: null, taken: slug };
       }
       throw error;
     }
   };
-  let outcome = await attempt(new Set());
-  // A derived slug lost a race ("Score" twice at once): the next free one is fine.
-  if (outcome.taken !== null && input.slug === undefined) {
-    outcome = await attempt(new Set([outcome.taken]));
-  }
-  if (!outcome.row) {
+  // A derived slug that loses a race ("Score" thrice at once) moves on to the next free one.
+  const outcome = await createWithSlug(input.slug !== undefined, attempt);
+  if (!outcome.result) {
     throw attributeSlugConflict(object, outcome.taken ?? input.slug ?? input.label);
   }
-  const created = toAttribute(outcome.row);
+  const created = toAttribute(outcome.result);
   void emitWorkspaceEvent({
     name: "attribute.created",
     payload: { attribute: created, object: toCrmObject(object, source) },

@@ -29,7 +29,7 @@ import { hasCode, waitForSettledRun } from "./testing";
 const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
 
 const AI_NOT_CONFIGURED =
-  "AI is not configured for this workspace. Choose a model in Settings → AI, then run the cells again.";
+  "AI is not configured for this workspace. Choose a model in Settings → AI & agents, then run the cells again.";
 const NO_PROVIDER =
   "Add an Exa, Parallel or Firecrawl API key, or run the workspace model on the AI Gateway, to search the web.";
 
@@ -69,7 +69,7 @@ describe("first-party plugins without AI or search keys", { skip }, () => {
           "ai-enrich",
           true,
           "needs_configuration",
-          "AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in Settings → AI.",
+          "AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in Settings → AI & agents.",
         ],
         ["copilot-instructions", true, "ready", null],
       ],

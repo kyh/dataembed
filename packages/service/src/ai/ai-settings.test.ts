@@ -47,7 +47,7 @@ describe("AI settings", { skip }, () => {
       provider: "gateway",
       ready: false,
       statusMessage:
-        "AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in Settings → AI.",
+        "AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in Settings → AI & agents.",
     });
     assert.equal(await getWorkspaceModel(fixture.organizationId), null);
     assert.deepEqual(await testAiSettings(fixture.workspace), {
@@ -78,7 +78,10 @@ describe("AI settings", { skip }, () => {
     // Without a key and with another provider than the stored one, there's nothing to test with.
     assert.deepEqual(
       await testAiSettings(fixture.workspace, { model: "gpt-5", provider: "openai" }),
-      { message: "AI is not configured: add your OpenAI API key in Settings → AI.", ok: false },
+      {
+        message: "AI is not configured: add your OpenAI API key in Settings → AI & agents.",
+        ok: false,
+      },
     );
     await assert.rejects(
       testAiSettings(fixture.workspace, {
@@ -134,7 +137,7 @@ describe("AI settings", { skip }, () => {
     assert.equal(switched.ready, false);
     assert.equal(
       switched.statusMessage,
-      "AI is not configured: add your OpenAI API key in Settings → AI.",
+      "AI is not configured: add your OpenAI API key in Settings → AI & agents.",
     );
     await updateAiSettings(fixture.workspace, {
       apiKey: "sk-openai-test",
@@ -202,7 +205,7 @@ describe("describeModelError", () => {
   test("turns provider failures into actionable messages without their details", () => {
     assert.equal(
       describeModelError(apiError(401)),
-      "The provider rejected the API key. Check it in Settings → AI.",
+      "The provider rejected the API key. Check it in Settings → AI & agents.",
     );
     assert.match(describeModelError(apiError(404)), /model isn't available/u);
     assert.match(describeModelError(apiError(429)), /rate limiting/u);

@@ -78,6 +78,11 @@ const TEST_QUERY: SqlQuery = {
   coalesce((SELECT (rolsuper OR rolbypassrls)::text FROM pg_catalog.pg_roles WHERE rolname = current_user), 'false') AS "overprivileged"`,
 };
 
+const keyNotUnique = () =>
+  validationError(
+    "Deleting would remove more rows than requested: this object's key isn't unique.",
+  );
+
 /** Builds an adapter over a pool the caller owns (`close` ends it). */
 export const createPostgresAdapter = (
   sql: DataSourceSql,
@@ -170,16 +175,20 @@ export const createPostgresAdapter = (
       if (recordIds.length === 0) {
         return 0;
       }
-      const compiled = compileDelete(object, recordIds);
+      const { check, remove } = compileDelete(object, recordIds);
       return await write(async (scope) => {
-        const rows = await scope.query(compiled);
-        const deletedIds = new Set(rows.map((row) => readRow(compiled.plan, row).id));
-        // More rows than ids (or several rows per key) means the key isn't unique: throwing
-        // inside the transaction rolls the delete back.
-        if (rows.length > new Set(recordIds).size || rows.length > deletedIds.size) {
-          throw validationError(
-            "Deleting would remove more rows than requested: this object's key isn't unique.",
-          );
+        const rows = await scope.query(check);
+        const keys = new Set(rows.map((row) => readRow(check.plan, row).id));
+        // More rows than ids (or several rows per key) means the key isn't unique.
+        if (rows.length > new Set(recordIds).size || rows.length > keys.size) {
+          throw keyNotUnique();
+        }
+        // A rule-rewritten delete reports what its rule did (often 0 rows), so the count read
+        // first is the answer; more than that means rows arrived since: throwing inside the
+        // transaction rolls the delete back.
+        const deleted = await scope.execute(remove);
+        if (deleted > rows.length) {
+          throw keyNotUnique();
         }
         return rows.length;
       });

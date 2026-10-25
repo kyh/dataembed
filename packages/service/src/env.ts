@@ -20,8 +20,9 @@ const envSchema = z.object({
   // instead (ai_settings); without either, AI features report "not configured".
   AI_GATEWAY_API_KEY: z.string().optional(),
 
-  // better-auth's signing key; also the root for derived keys (agent tokens, eve channel secret,
-  // and the data encryption key when DATA_ENCRYPTION_KEY is unset).
+  // better-auth's signing key; also the root for derived keys: copilot agent tokens
+  // (deriveSecret("agent-token")), run-engine continuation tokens (deriveSecret("run-engine")),
+  // and the data encryption key when DATA_ENCRYPTION_KEY is unset.
   BETTER_AUTH_SECRET: z.string().optional(),
   // Explicit auth origin. Unset, it's derived from the Vercel/localhost URL.
   BETTER_AUTH_URL: z.string().optional(),

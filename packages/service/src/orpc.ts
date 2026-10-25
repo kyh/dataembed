@@ -1,5 +1,6 @@
 import { db } from "@repo/db/drizzle-client";
 import { contract } from "@repo/contract";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
 import { implement, ORPCError, os as builder } from "@orpc/server";
 
 import type { ApiKeyAuthResult } from "./api-keys/api-key-auth";
@@ -59,13 +60,17 @@ const base = builder.$context<ORPCContext>();
 
 /**
  * Backstop for unique-constraint races the services don't resolve themselves (two requests
- * claiming one name at once): a unique violation reaching the API is a CONFLICT the caller can
- * retry, not an internal error.
+ * claiming one name at once): a raw unique violation reaching the API is a CONFLICT the caller can
+ * retry, not an internal error. Errors a service already translated (an `ORPCError`, whose cause
+ * may be the violation) pass through with their own, more precise message.
  */
 const uniqueViolationsAsConflict = base.middleware(async ({ next }) => {
   try {
     return await next();
   } catch (error) {
+    if (error instanceof ORPCError) {
+      throw error;
+    }
     if (isUniqueViolation(error)) {
       throw new ORPCError("CONFLICT", {
         cause: error,
@@ -113,12 +118,17 @@ export const requireSession = base.middleware(({ context, next }) => {
  * sources, API keys, AI). Apply it on the implementer — e.g.
  * `os.records.use(requireWorkspace("records:read")).list` — so it runs before
  * input validation: anonymous callers get UNAUTHORIZED and under-scoped keys
- * FORBIDDEN without learning anything about the input.
+ * FORBIDDEN without learning anything about the input. A browser request names the workspace
+ * its page shows (`WORKSPACE_HEADER`); a session now in another one gets CONFLICT.
  */
 export const requireWorkspace = (access: WorkspaceAccess) =>
   base.middleware(async ({ context, next }) => {
     const workspace = await resolveWorkspace(
-      { apiKey: context.apiKey, session: context.session },
+      {
+        apiKey: context.apiKey,
+        expectedOrganizationId: context.headers.get(WORKSPACE_HEADER),
+        session: context.session,
+      },
       access,
     );
     return next({ context: { workspace } });

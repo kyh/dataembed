@@ -808,6 +808,37 @@ describe("postgres adapter (integration)", { skip }, () => {
       assert.deepEqual(await adapter.getMany(deals, [created.id], ["title"]), []);
       assert.equal(await adapter.delete(deals, []), 0);
     });
+
+    test("delete works through a view whose rule archives rows instead", async () => {
+      // Postgres refuses DELETE … RETURNING here: the rule has no RETURNING of its own.
+      await admin.unsafe(
+        `CREATE TABLE ${S}.base (id int PRIMARY KEY, name text NOT NULL, archived boolean NOT NULL DEFAULT false);
+         INSERT INTO ${S}.base VALUES (1, 'A', false), (2, 'B', false), (3, 'C', false);
+         CREATE VIEW ${S}.active AS SELECT id, name FROM ${S}.base WHERE NOT archived;
+         CREATE RULE active_delete AS ON DELETE TO ${S}.active
+           DO INSTEAD UPDATE ${S}.base SET archived = true WHERE id = OLD.id;`,
+      );
+      const active: ObjectBinding = {
+        columns: [
+          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
+          bindColumn({ isArray: false, name: "name", pgType: "text" }),
+        ],
+        primaryKey: ["id"],
+        schema,
+        table: "active",
+      };
+      assert.equal(await adapter.delete(active, ["2", "99"]), 1);
+      const rows = await admin.unsafe(`SELECT id, archived FROM ${S}.base ORDER BY id`);
+      assert.deepEqual(
+        rows.map((row) => [row.id, row.archived]),
+        [
+          [1, false],
+          [2, true],
+          [3, false],
+        ],
+      );
+      assert.deepEqual(await adapter.getMany(active, ["2"], []), []);
+    });
   });
 
   describe("safety", () => {
