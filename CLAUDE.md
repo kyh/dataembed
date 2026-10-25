@@ -3,8 +3,9 @@
 ## Agent-driven development
 
 Read [AGENTS.md](./AGENTS.md) first — it is the runnable guide: quickstart, env matrix, how to
-sign in without a browser, and the agent-browser recipe for verifying a change against the real
-UI. This file only adds the Claude-specific conventions below.
+sign in without a browser, and how to verify a change against the real UI. Read
+[ARCHITECTURE.md](./ARCHITECTURE.md) before changing data sources, the record service, plugins or
+agents. This file only adds the Claude-specific conventions below.
 
 Gate every change with `pnpm verify` (typecheck · lint · format · test). CI runs the same steps
 plus `pnpm build` (`.github/workflows/ci.yml`, on every PR and every push to main).
@@ -15,48 +16,49 @@ next, anti-slop); every rule is an error. Fix the code, don't add config overrid
 
 ## Project Overview
 
-Turborepo monorepo with pnpm. Next.js app with oRPC, Drizzle ORM on Postgres, better-auth, and
-an eve agent that builds websets.
+Turborepo monorepo with pnpm. An AI-native, customizable CRM: a Next.js app with oRPC, Drizzle on
+Postgres, better-auth (workspace = organization), customer Postgres data sources, plugins, and an
+eve copilot; external agents connect over MCP.
 
 ## Structure
 
-- `apps/web/` - Next.js app (fumadocs for docs, eve agent under `agent/`)
-- `packages/contract` - oRPC contract: zod inputs, outputs, OpenAPI meta (client-safe)
-- `packages/service` - implements the contract: oRPC routers, better-auth, parsed `env.ts`, the
-  search pipeline (`src/search`)
+- `apps/web/` - Next.js app (fumadocs for docs, the eve copilot under `agent/`)
+- `packages/contract` - oRPC contract: zod inputs, DTO outputs, OpenAPI meta, and the shared CRM
+  schemas in `src/crm/` (values, attributes, filters, views) (client-safe)
+- `packages/service` - implements the contract: routers (`src/routers`), auth, parsed `env.ts`,
+  data sources (`src/datasource`), the record service and metadata (`src/crm`), the plugin runtime
+  (`src/plugins`), run engine (`src/runs`), AI model factory (`src/ai`), API keys, agent tools and
+  the MCP server
+- `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`
+- `plugins/*` - first-party plugins (web-search, ai-enrich, copilot-instructions)
 - `packages/db` - Drizzle schema + client
-- `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner)
+- `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner) + `components/ai`
   - `src/components/*` — primitives, `src/lib/*` — utils, `src/styles/globals.css` — tokens
   - Add components: `cd packages/ui && pnpm dlx shadcn@latest add <name>`
-- `packages/datagrid` - vendored TanStack-table grid
+- `packages/datagrid` - vendored tablecn data grid (TanStack Table v9)
 
 ### Contract-first API
 
-`@repo/contract` is the single source of truth: `search/search-schema.ts` holds the zod inputs and
-`search/search-contract.ts` the procedures, built on `publicBase` / `protectedBase` from `base.ts`
-(both plain `oc` — the contract declares no errors) and registered in `src/index.ts`. Outputs are
-`.output(type<T>())`: a compile-time-only type written in the contract, so nothing validates it at
-runtime and `/openapi.json` describes no response body. `@repo/service` implements it with
-`os = implement(contract)`: session-bound procedures go through
-`const authed = os.search.use(requireSession)` (`authed.<proc>.handler(...)`), public ones implement
-`os.search.<proc>` directly and check webset access in the handler. Mount in `root-router.ts`;
-`os.router` fails to compile if a procedure is missing or mistyped. Implementer-level `.use` runs
-before input validation (anonymous → UNAUTHORIZED); procedure-level `.use` runs after. Feature
-routers stay plain objects — `os.search.router()` re-applies implementer middleware, so it would
-run twice. Clients type against `ContractClient` / `RouterInputs` / `RouterOutputs` from
-`@repo/contract`; only server code (route handlers, RSC, the eve agent's tools) imports
-`@repo/service`, through the subpaths its `exports` map lists. Layout follows oRPC's Hybrid
-monorepo recipe.
+`@repo/contract` is the single source of truth: each feature has a `<feature>-schema.ts` (zod
+inputs, DTO interfaces) and a `<feature>-contract.ts` (procedures on `publicBase` /
+`protectedBase` from `base.ts`, both plain `oc`), registered in `src/index.ts`. Outputs are
+`.output(type<T>())`: compile-time only, so nothing validates them at runtime — handlers must
+return explicit projections (see `packages/service/src/crm/dto.ts`) so secrets never leak.
+`@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
+through `os.<ns>.use(requireWorkspace(scope))`, which resolves a session or an API key into
+`context.workspace` before input validation. Mount routers in `root-router.ts`; `os.router` fails
+to compile if a procedure is missing or mistyped. Feature routers stay plain objects. Clients type
+against `ContractClient` / `RouterInputs` / `RouterOutputs`; only server code (route handlers,
+RSC, the eve copilot's tools, the MCP route) imports `@repo/service`.
 
 ### Mutation path
 
 Mutations go through oRPC or the better-auth client — never Next Server Actions. Each mutation
 invalidates the specific query keys it affects in its own `onSuccess` (e.g.
-`queryClient.invalidateQueries({ queryKey: orpc.search.listSessions.key() })`). Always the
-partial-match `.key()`, never `queryKey({ input })` — the latter matches only a query registered
-with that exact input. There is no global invalidate-everything cache in
-`apps/web/src/orpc/query-client.ts`. Raw `client.search.*()` calls bypass react-query entirely, so
-they must invalidate by hand.
+`queryClient.invalidateQueries({ queryKey: orpc.records.list.key() })`). Always the partial-match
+`.key()`, never `queryKey({ input })`. There is no global invalidate-everything cache in
+`apps/web/src/orpc/query-client.ts`. Raw `client.*()` calls bypass react-query, so they must
+invalidate by hand.
 
 ## Commands
 
@@ -84,5 +86,7 @@ instead of crashing boot. Anything added there also belongs in `turbo.json` `glo
 
 Required: `POSTGRES_URL`, `BETTER_AUTH_SECRET`
 
-Optional: `AI_GATEWAY_API_KEY` (required for a webset to actually run), `EXA_*`/`PARALLEL_*`/
-`FIRECRAWL_*` search providers, `GITHUB_*` for OAuth, `RESEND_API_KEY` for reset email.
+Recommended in production: `DATA_ENCRYPTION_KEY`. Optional: `AI_GATEWAY_API_KEY` /
+`AI_DEFAULT_MODEL` (workspaces can bring their own Anthropic/OpenAI key instead), `EXA_*` /
+`PARALLEL_*` / `FIRECRAWL_*` (web-search plugin fallbacks), `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`
+(dev only), `GITHUB_*` for OAuth, `RESEND_API_KEY` for reset email.

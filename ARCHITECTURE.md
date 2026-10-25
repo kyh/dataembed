@@ -158,18 +158,24 @@ counts are `reltuples` estimates without a filter and capped (`10,000+`) with on
 ## Data sources
 
 ```
+packages/service/src/crypto/
+  secret-box.ts            AES-256-GCM envelopes (key ring: DATA_ENCRYPTION_KEY, and the
+                           HKDF(BETTER_AUTH_SECRET) fallback so old envelopes still open)
+  derive-secret.ts         HKDF helpers for derived keys (agent tokens, run engine)
 packages/service/src/datasource/
   adapter.ts               DataSourceAdapter interface + ObjectBinding
-  secret-box.ts            AES-256-GCM envelopes (key: DATA_ENCRYPTION_KEY, else HKDF(BETTER_AUTH_SECRET))
+  record-id.ts             canonical record ids (single key value, or JSON array for composites)
   pool-cache.ts            LRU of postgres.js pools keyed by dataSourceId:secretVersion
   postgres/connect.ts      host parsing, SSRF guard (private ranges blocked unless
-                           DATA_SOURCE_ALLOW_PRIVATE_HOSTS), pinned IP + SNI, TLS modes
-  postgres/introspect.ts   pg_catalog introspection → IntrospectionSnapshot
-  postgres/type-map.ts     pg type → attribute type
-  postgres/compile.ts      FilterGroup/SortItem/cursor → parameterized SQL
-  postgres/adapter.ts      PostgresAdapter: test, introspect, list, count, get, getMany,
-                           insert, update (optimistic), delete — every call in a transaction with
-                           SET LOCAL statement_timeout (+ READ ONLY for read_only sources)
+                           DATA_SOURCE_ALLOW_PRIVATE_HOSTS), pinned IP + verified TLS name
+  postgres/introspect.ts   pg_catalog introspection (tables, columns, keys, FKs, enums, CHECK lists)
+  postgres/type-map.ts     pg type → column kind, allowlisted cast and attribute type
+  postgres/binding.ts      every identifier checked against the ObjectBinding
+  postgres/compile*.ts     filters, sorts, search, keyset cursors → parameterized SQL
+  postgres/normalize.ts    text ↔ JSON values per column kind
+  postgres/adapter.ts      test, introspect, list, count, getMany, insert, update, delete — each in
+                           a transaction with SET LOCAL timeouts (READ ONLY for read_only sources)
+                           and a client-side deadline
   managed/schema-manager.ts  DDL for managed sources: CREATE SCHEMA ws_<id>, CREATE TABLE per
                            object, ALTER TABLE ADD/DROP COLUMN per attribute, advisory-locked
 ```

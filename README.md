@@ -1,19 +1,24 @@
 # Dataembed
 
-> Search the web like a database
+> The CRM you can rebuild — your data, your agent, your plugins.
 
-Dataembed is an open source alternative to [Exa Websets](https://exa.ai/websets): describe what you're looking for in plain English and get back a table of real web entities — each row verified against your criteria (with evidence quotes) and enriched with extracted data columns.
+Dataembed is an open source, AI-native CRM in the spirit of Attio and Salesforce, where every part
+is customizable:
 
-## How it works
+- **Your data.** Records live in Postgres. Start on the built-in workspace database, or connect
+  your own: dataembed introspects it, turns tables into objects and foreign keys into
+  relationships, and never copies your rows. Connections are read-only by default.
+- **Your schema.** Objects, fields (text, numbers, currency, selects, relations, …) and saved views
+  with filters and sorts — all editable from the UI or the API.
+- **Your agent — or ours.** A built-in copilot works across your records with approval for
+  writes. Bring your own model key (Anthropic, OpenAI or the AI Gateway), or connect your own agent
+  (Claude Code, Cursor, anything that speaks MCP) to `/api/mcp` with a workspace API key.
+- **Your features.** Plugins add field types, actions, background jobs and copilot instructions on
+  the same API core uses. Built in: **AI enrich** (AI columns with evidence and sources),
+  **Web search** (find new records from the web across Exa, Parallel, Firecrawl and the AI
+  Gateway) and **Copilot instructions**.
 
-A durable agent built on [eve](https://eve.dev) (Vercel's agent framework) runs the build:
-
-1. **Plan** — your query becomes 3–6 diverse search queries, verifiable yes/no criteria, and enrichment columns.
-2. **Search** — each query fans out across every configured provider: search-grounded models via the Vercel AI Gateway (always on), plus Exa, Parallel, and Firecrawl when their API keys are set. Ranked lists merge via reciprocal rank fusion and dedupe by URL with per-provider provenance.
-3. **Verify + extract** — each candidate page is fetched, checked against every criterion (verdict + verbatim evidence quote), and mined for enrichment values.
-4. **Stream** — rows land in Postgres as they complete and stream into a live results table. Runs are durable: refreshes, crashes, and timeouts resume from checkpoints.
-
-Add a criterion or column later and only the missing cells get verified. Export any webset as CSV or JSON.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how it fits together.
 
 ## Quick Start
 
@@ -23,17 +28,22 @@ cd dataembed
 pnpm install
 
 cp .env.example .env
-# set POSTGRES_URL (any Postgres), BETTER_AUTH_SECRET, AI_GATEWAY_API_KEY
+# set POSTGRES_URL (any Postgres) and BETTER_AUTH_SECRET; optionally AI_GATEWAY_API_KEY
 
 pnpm db:push   # create tables
-pnpm dev       # app + eve agent on one dev server
+pnpm dev       # app + copilot on one dev server
 ```
 
-Anonymous sessions are capped (3 queries / 10 results, 3 sessions per hour per IP); signed-in users get higher caps. See `.env.example` for optional extras: search provider keys (`EXA_API_KEY`, `PARALLEL_API_KEY`, `FIRECRAWL_API_KEY`), model overrides, cap tuning, GitHub OAuth (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET`), and password-reset email via Resend (`RESEND_API_KEY`, `EMAIL_FROM`). Full reference: [AGENTS.md](AGENTS.md#environment).
+Sign up at http://localhost:3000/auth/register. Your workspace starts with People, Companies and
+Deals. Connect a database at **Settings → Data sources**, turn plugins on at **Settings →
+Plugins**, and set up models, API keys and MCP at **Settings → AI & agents**. Full reference:
+[AGENTS.md](AGENTS.md#environment).
 
 ## Deployment
 
-Deploys to Vercel as a single project — the eve agent ships as a private service alongside the Next.js app with zero extra configuration, durable via Vercel Workflow. Self-hosting works too (Postgres-backed durability; set `EVE_CHANNEL_SECRET` for server→agent auth).
+Deploys to Vercel as a single project — the eve copilot ships as a private service alongside the
+Next.js app. Set `DATA_ENCRYPTION_KEY` (32 random bytes, base64) so stored credentials survive an
+auth-secret rotation. Self-hosting works too.
 
 ## License
 
