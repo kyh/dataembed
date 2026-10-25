@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { createContext, use, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { BotIcon, DatabaseIcon, HouseIcon, LayersIcon, PlugIcon, PlusIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import { CreateObjectDialog } from "@/components/objects/create-object-dialog";
-import { orpc } from "@/orpc/react";
+import { orpc, rememberTabWorkspace } from "@/orpc/react";
 
 import { AppIcon } from "./app-icon";
 import { NavLink } from "./nav-link";
@@ -28,33 +28,60 @@ const SectionLabel = ({ action, children }: { action?: ReactNode; children: Reac
   </div>
 );
 
-const WorkspaceName = () => {
+/**
+ * Closes the mobile navigation sheet after a link is followed. A context rather than a prop: the
+ * object links are rendered by the layout on the server, which can't hand them a callback.
+ */
+const SidebarNavigate = createContext<(() => void) | undefined>(undefined);
+
+const WorkspaceNameView = ({ name }: { name: string | undefined }) => (
+  <div className="flex h-12 items-center gap-2 px-3">
+    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
+      {name ? name.charAt(0).toUpperCase() : ""}
+    </span>
+    {name ? (
+      <span className="truncate text-sm font-semibold">{name}</span>
+    ) : (
+      <Skeleton className="h-4 w-28" />
+    )}
+  </div>
+);
+
+/** The workspace name before the layout's server snapshot streams in. */
+export const WorkspaceNameSkeleton = () => <WorkspaceNameView name={undefined} />;
+
+/**
+ * The workspace's name. The layout renders it inside `HydrateClient` with `workspace.get` already
+ * fetched, so it hydrates from the server's snapshot rather than fetching again — the page's own
+ * reads of that query then hydrate against the same data. It also tells the RPC link which
+ * workspace this tab shows.
+ */
+export const WorkspaceName = () => {
   const workspace = useQuery(orpc.workspace.get.queryOptions());
-  const name = workspace.data?.workspace.name;
-  return (
-    <div className="flex h-12 items-center gap-2 px-3">
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
-        {name ? name.charAt(0).toUpperCase() : ""}
-      </span>
-      {name ? (
-        <span className="truncate text-sm font-semibold">{name}</span>
-      ) : (
-        <Skeleton className="h-4 w-28" />
-      )}
-    </div>
-  );
+  const id = workspace.data?.workspace.id;
+  useEffect(() => {
+    if (id) {
+      rememberTabWorkspace(id);
+    }
+  }, [id]);
+  return <WorkspaceNameView name={workspace.data?.workspace.name} />;
 };
 
-const ObjectLinks = ({ onNavigate }: { onNavigate?: () => void }) => {
+/** The object links before the layout's server snapshot streams in. */
+export const ObjectLinksSkeleton = () => (
+  <div className="flex flex-col gap-1.5 px-2 py-1">
+    <Skeleton className="h-5 w-32" />
+    <Skeleton className="h-5 w-24" />
+    <Skeleton className="h-5 w-28" />
+  </div>
+);
+
+/** A link per object; hydrated from the layout's snapshot of `objects.list`, like `WorkspaceName`. */
+export const ObjectLinks = () => {
+  const onNavigate = use(SidebarNavigate);
   const objects = useQuery(orpc.objects.list.queryOptions());
   if (objects.isPending) {
-    return (
-      <div className="flex flex-col gap-1.5 px-2 py-1">
-        <Skeleton className="h-5 w-32" />
-        <Skeleton className="h-5 w-24" />
-        <Skeleton className="h-5 w-28" />
-      </div>
-    );
+    return <ObjectLinksSkeleton />;
   }
   if (objects.isError) {
     return <p className="px-2 text-xs text-muted-foreground">Couldn&apos;t load objects.</p>;
@@ -76,20 +103,29 @@ const ObjectLinks = ({ onNavigate }: { onNavigate?: () => void }) => {
   );
 };
 
+/** The sidebar's request-time parts, streamed in by the layout. */
+export interface SidebarSlots {
+  /** The object links (`ObjectLinks` with the layout's snapshot). */
+  objects: ReactNode;
+  /** The signed-in person's menu, rendered at the bottom. */
+  user: ReactNode;
+  /** The workspace name (`WorkspaceName` with the layout's snapshot). */
+  workspace: ReactNode;
+}
+
 interface AppSidebarProps {
   /** Called after a link is followed (closes the mobile sheet). */
   onNavigate?: () => void;
-  /** The signed-in person's menu, rendered at the bottom. */
-  user: ReactNode;
+  slots: SidebarSlots;
 }
 
 /** Workspace navigation: home, the workspace's objects, settings, and the user menu. */
-export const AppSidebar = ({ onNavigate, user }: AppSidebarProps) => {
+export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
   const [creating, setCreating] = useState(false);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
-      <WorkspaceName />
+      {slots.workspace}
       <nav
         aria-label="Workspace"
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-2"
@@ -122,7 +158,7 @@ export const AppSidebar = ({ onNavigate, user }: AppSidebarProps) => {
           >
             Objects
           </SectionLabel>
-          <ObjectLinks onNavigate={onNavigate} />
+          <SidebarNavigate value={onNavigate}>{slots.objects}</SidebarNavigate>
         </div>
         <div className="flex flex-col gap-px">
           <SectionLabel>Settings</SectionLabel>
@@ -134,7 +170,7 @@ export const AppSidebar = ({ onNavigate, user }: AppSidebarProps) => {
           ))}
         </div>
       </nav>
-      <div className="border-t border-sidebar-border p-2">{user}</div>
+      <div className="border-t border-sidebar-border p-2">{slots.user}</div>
       <CreateObjectDialog open={creating} onOpenChange={setCreating} />
     </div>
   );

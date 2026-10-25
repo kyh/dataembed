@@ -1,4 +1,5 @@
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
+import { viewConfigSchema } from "@repo/contract/crm/view-schema";
 import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
 
 /**
@@ -23,3 +24,22 @@ export const withoutAttribute = (config: ViewConfig, attributeId: string): ViewC
   },
   sorts: config.sorts.filter((sort) => sort.attributeId !== attributeId),
 });
+
+/**
+ * The view as the server stores it, as JSON: parsing with the view schema drops what isn't saved
+ * and fixes the key order (Postgres jsonb hands a saved config back with keys in its own order).
+ * A draft that doesn't parse can't be compared; it counts as changed, for the server to judge.
+ */
+const storedJson = (config: ViewConfig) => {
+  const parsed = viewConfigSchema.safeParse(savableConfig(config));
+  return parsed.success ? JSON.stringify(parsed.data) : null;
+};
+
+/**
+ * Whether saving `next` would change what the view stores (`saved`): the draft can differ from
+ * it only in what is never saved — an unfinished filter row, the search text, key order.
+ */
+export const changesSavedView = (saved: ViewConfig, next: ViewConfig) => {
+  const json = storedJson(next);
+  return json === null || json !== storedJson(saved);
+};

@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 
-import { savableConfig, withoutAttribute } from "./view-config";
+import { changesSavedView, savableConfig, withoutAttribute } from "./view-config";
 
 const KEEP = "00000000-0000-4000-8000-000000000001";
 const GONE = "00000000-0000-4000-8000-000000000002";
@@ -68,5 +68,38 @@ describe("savableConfig", () => {
     assert.deepEqual(savableConfig(draft).filter.conditions, [
       { attributeId: KEEP, operator: "iLike", value: "acme" },
     ]);
+  });
+});
+
+describe("changesSavedView", () => {
+  test("ignores what is never saved: unfinished filter rows, search, key order", () => {
+    const draft: ViewConfig = {
+      ...config,
+      filter: {
+        conditions: [
+          ...config.filter.conditions,
+          { attributeId: KEEP, operator: "iLike", value: "" },
+        ],
+        join: config.filter.join,
+      },
+      search: "acme",
+    };
+    assert.equal(changesSavedView(config, draft), false);
+    // Postgres jsonb hands the saved config back with its keys in its own order.
+    // oxlint-disable-next-line sort-keys -- the point of the test: the same config, keys reordered
+    const reordered: ViewConfig = {
+      sorts: config.sorts,
+      search: config.search,
+      rowHeight: config.rowHeight,
+      // oxlint-disable-next-line sort-keys -- reordered on purpose, as above
+      filter: { join: config.filter.join, conditions: config.filter.conditions },
+      columns: config.columns,
+    };
+    assert.equal(changesSavedView(config, reordered), false);
+  });
+
+  test("sees a real change", () => {
+    assert.equal(changesSavedView(config, { ...config, sorts: [] }), true);
+    assert.equal(changesSavedView(config, { ...config, rowHeight: "tall" }), true);
   });
 });

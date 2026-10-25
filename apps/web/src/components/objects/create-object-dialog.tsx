@@ -67,6 +67,11 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
         toast.success(`${object.labelPlural} created`);
         onOpenChange(false);
         reset();
+        // A visit to this slug before it existed cached "Not found": drop it, so the page reads
+        // the new object rather than throwing the old error.
+        queryClient.removeQueries({
+          queryKey: orpc.objects.get.key({ input: { object: object.slug } }),
+        });
         router.push(`/objects/${object.slug}`);
       },
     }),

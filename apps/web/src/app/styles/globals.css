@@ -2,6 +2,9 @@
 @import "@repo/datagrid/styles.css";
 @import "fumadocs-ui/css/black.css";
 @import "fumadocs-ui/css/preset.css";
+/* Streamdown's keyframes for the copilot's word-by-word reveal (`animated` in CopilotMarkdown).
+   Imported here rather than by the component, so node tests never load CSS. */
+@import "streamdown/styles.css";
 
 /* Plugin app entries (cells, config forms, action forms) render inside the app. Tailwind cannot
    auto-detect them through the node_modules symlink, so scan their sources from here

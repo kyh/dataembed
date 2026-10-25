@@ -19,13 +19,24 @@ const failureDetailsSchema = z.object({
 
 const AUTH_STATUS = new Set([401, 403]);
 
-/** The most recent turn or session failure in an eve event stream, if any. */
+const FAILURE_TYPES: ReadonlySet<string> = new Set(["session.failed", "turn.failed"]);
+
+/** Parking, not progress: eve reports these after a turn ends, failed or not. */
+const PARK_TYPES: ReadonlySet<string> = new Set(["session.waiting", "turn.waiting"]);
+
+const isTurnOrSession = (type: string) =>
+  (type.startsWith("turn.") || type.startsWith("session.")) && !PARK_TYPES.has(type);
+
+/**
+ * The failure the conversation is stuck on, if any: the latest turn or session event, when that
+ * is a failure. A failure followed by a turn that went on to run (`turn.started`,
+ * `turn.completed`, `session.completed`) is history, not the state to report.
+ */
 export const latestFailure = (
   events: readonly { data?: unknown; type: string }[],
 ): TurnFailure | null => {
-  const event = events.findLast(
-    (candidate) => candidate.type === "turn.failed" || candidate.type === "session.failed",
-  );
+  const latest = events.findLast((candidate) => isTurnOrSession(candidate.type));
+  const event = latest && FAILURE_TYPES.has(latest.type) ? latest : undefined;
   const parsed = z
     .object({ code: z.string(), details: z.unknown().optional(), message: z.string() })
     .safeParse(event?.data);
@@ -57,26 +68,41 @@ const PROVIDER_NAMES: Record<Exclude<AiProvider, "gateway">, string> = {
 
 export interface FailureNotice {
   message: string;
-  /** Show a link to Settings → AI (the workspace's own key needs replacing). */
+  /** Show a link to Settings → AI & agents (credentials need fixing there). */
   linkToSettings: boolean;
 }
 
 /**
- * What to tell the person about a failed turn. With the workspace's own provider key, eve's
- * gateway-flavoured text would point at the wrong fix: a rejected key says so, other failures
- * show the provider's own message.
+ * What to tell the person about a failed turn. eve words every rejected credential as the AI
+ * Gateway's, so a rejection is described by the provider the workspace actually uses: the
+ * deployment's gateway credentials, the workspace's own key, or (provider not known yet) neither.
+ * Other failures show the provider's own message on a workspace key, and eve's on the gateway.
  */
 export const describeFailure = (
   failure: TurnFailure,
   provider: AiProvider | null,
 ): FailureNotice => {
-  if (provider === null || provider === "gateway") {
-    return { linkToSettings: false, message: failure.message };
+  if (provider === "gateway") {
+    return isAuthFailure(failure)
+      ? {
+          linkToSettings: true,
+          message:
+            "The AI Gateway rejected this deployment's credentials. Ask whoever runs dataembed to check AI_GATEWAY_API_KEY, or add your own Anthropic or OpenAI key in Settings → AI & agents.",
+        }
+      : { linkToSettings: false, message: failure.message };
+  }
+  if (provider === null) {
+    return isAuthFailure(failure)
+      ? {
+          linkToSettings: true,
+          message: "The model provider rejected the credentials. Check Settings → AI & agents.",
+        }
+      : { linkToSettings: false, message: failure.message };
   }
   if (isAuthFailure(failure)) {
     return {
       linkToSettings: true,
-      message: `Your ${PROVIDER_NAMES[provider]} key was rejected. Update it in Settings → AI, then start a new conversation.`,
+      message: `Your ${PROVIDER_NAMES[provider]} key was rejected. Update it in Settings → AI & agents, then start a new conversation.`,
     };
   }
   const upstream = failureDetailsSchema.safeParse(failure.details).data?.upstreamMessage;

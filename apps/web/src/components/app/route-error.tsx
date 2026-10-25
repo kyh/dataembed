@@ -1,19 +1,23 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
-import { ORPCError } from "@orpc/client";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
-import { PageHeader } from "./page-header";
+import { ErrorState } from "./error-state";
+import { routeErrorKind } from "./route-error-kind";
 
 export interface RouteErrorProps {
   error: Error & { digest?: string };
   reset: () => void;
 }
 
-/** A page whose data failed to load: unknown ids and slugs say so; anything else offers a retry. */
+const reload = () => window.location.reload();
+
+/**
+ * A page whose data failed to load. Answers that won't change (an unknown id, no access) say so
+ * with nothing to retry; an out-of-date tab offers a reload; anything else offers a retry.
+ */
 export const RouteError = ({
   error,
   reset,
@@ -28,32 +32,41 @@ export const RouteError = ({
     console.error(error);
   }, [error]);
 
-  const notFound = error instanceof ORPCError && error.code === "NOT_FOUND";
-  const title = notFound ? "Not found" : "Something went wrong";
+  const kind = routeErrorKind(error);
+  if (kind === "missing") {
+    return <ErrorState title="Not found" message={error.message} withHeader={withHeader} />;
+  }
+  if (kind === "forbidden") {
+    return <ErrorState title="Not allowed" message={error.message} withHeader={withHeader} />;
+  }
+  if (kind === "stale") {
+    return (
+      <ErrorState
+        title="Out of date"
+        message={error.message}
+        withHeader={withHeader}
+        actions={
+          <Button variant="outline" size="sm" onClick={reload}>
+            Reload
+          </Button>
+        }
+      />
+    );
+  }
   const retry = () => {
     queries.reset();
     reset();
   };
-
   return (
-    <>
-      {withHeader ? <PageHeader title={title} /> : null}
-      <div className="flex flex-col items-center gap-3 p-12 text-center text-sm text-muted-foreground">
-        {withHeader ? null : <p className="font-medium text-foreground">{title}</p>}
-        <p className="max-w-md text-balance">
-          {notFound ? error.message : "This page couldn't load. Trying again usually fixes it."}
-        </p>
-        <div className="flex items-center gap-2">
-          {notFound ? null : (
-            <Button variant="outline" size="sm" onClick={retry}>
-              Try again
-            </Button>
-          )}
-          <Button variant="outline" size="sm" render={<Link href="/home" />} nativeButton={false}>
-            Back to home
-          </Button>
-        </div>
-      </div>
-    </>
+    <ErrorState
+      title="Something went wrong"
+      message="This page couldn't load. Trying again usually fixes it."
+      withHeader={withHeader}
+      actions={
+        <Button variant="outline" size="sm" onClick={retry}>
+          Try again
+        </Button>
+      }
+    />
   );
 };

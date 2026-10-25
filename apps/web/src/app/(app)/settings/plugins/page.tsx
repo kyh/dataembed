@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { requireUser } from "@/auth/require-user";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
 
 import { PluginList } from "./_components/plugin-list";
 
@@ -14,6 +14,8 @@ export const metadata: Metadata = {
 const Gated = async () => {
   await requireUser("/settings/plugins");
   prefetch(orpc.plugins.list.queryOptions());
+  // Settled before rendering: the admin-only controls render from it (useIsWorkspaceAdmin).
+  await prefetchSettled(orpc.workspace.get.queryOptions());
   return (
     <HydrateClient>
       <PluginList />

@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { requireUser } from "@/auth/require-user";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { isAdminRole } from "@/lib/workspace-role";
+import { fetchQuery, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 import { AiSettingsView } from "./_components/ai-settings-view";
 
@@ -11,10 +12,15 @@ export const metadata: Metadata = {
   title: "AI & agents",
 };
 
+// Members see the model settings read-only and the MCP setup; only admins get the API keys,
+// which only they may list.
 const Gated = async () => {
   await requireUser("/settings/ai");
   prefetch(orpc.ai.getSettings.queryOptions());
-  prefetch(orpc.apiKeys.list.queryOptions());
+  const { workspace } = await fetchQuery(orpc.workspace.get.queryOptions());
+  if (isAdminRole(workspace.role)) {
+    prefetch(orpc.apiKeys.list.queryOptions());
+  }
   return (
     <HydrateClient>
       <AiSettingsView />

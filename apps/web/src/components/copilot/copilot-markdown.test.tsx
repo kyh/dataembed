@@ -21,6 +21,16 @@ describe("CopilotMarkdown", () => {
     assert.match(render("![](https://cdn.example/a.png)"), />cdn\.example<\/a>/u);
   });
 
+  test("a linked image is the link's text, not a link of its own", () => {
+    const html = render("[![Acme logo](https://cdn.example/logo.png)](https://acme.example)");
+    assert.doesNotMatch(html, /<img/u);
+    const links = html.match(/<a [^>]*>.*?<\/a>/gu) ?? [];
+    assert.equal(links.length, 1);
+    assert.match(links[0] ?? "", /^<a [^>]*href="https:\/\/acme\.example\/"/u);
+    assert.match(links[0] ?? "", /Acme logo/u);
+    assert.doesNotMatch(html, /cdn\.example/u);
+  });
+
   test("never loads raw HTML images either", () => {
     const html = render('<img src="https://attacker.example/p.gif" alt="p">');
     assert.doesNotMatch(html, /<img/u);

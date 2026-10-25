@@ -16,6 +16,34 @@ describe("latestFailure", () => {
     assert.deepEqual(latestFailure(events), { code: "B", details: { x: 1 }, message: "second" });
     assert.equal(latestFailure([{ type: "turn.completed" }]), null);
   });
+
+  test("forgets a failure a later turn got past", () => {
+    const events = [
+      { data: { code: "MODEL_CALL_FAILED", message: GATEWAY_TEXT }, type: "turn.failed" },
+      { data: {}, type: "turn.started" },
+      { data: {}, type: "message.delta" },
+      { data: {}, type: "turn.completed" },
+      { data: {}, type: "session.completed" },
+    ];
+    assert.equal(latestFailure(events), null);
+    assert.equal(latestFailure(events.slice(0, 2)), null);
+  });
+
+  test("still reports a failure the session parked after", () => {
+    const events = [
+      { data: { code: "MODEL_CALL_FAILED", message: GATEWAY_TEXT }, type: "turn.failed" },
+      { data: {}, type: "session.waiting" },
+    ];
+    assert.deepEqual(latestFailure(events), { code: "MODEL_CALL_FAILED", message: GATEWAY_TEXT });
+  });
+
+  test("ignores events that aren't about turns or sessions", () => {
+    const events = [
+      { data: { code: "A", message: "failed" }, type: "turn.failed" },
+      { data: {}, type: "message.delta" },
+    ];
+    assert.deepEqual(latestFailure(events), { code: "A", message: "failed" });
+  });
 });
 
 describe("isAuthFailure", () => {
@@ -58,9 +86,26 @@ describe("describeFailure", () => {
     assert.deepEqual(describeFailure(rejected, "anthropic"), {
       linkToSettings: true,
       message:
-        "Your Anthropic key was rejected. Update it in Settings → AI, then start a new conversation.",
+        "Your Anthropic key was rejected. Update it in Settings → AI & agents, then start a new conversation.",
     });
     assert.match(describeFailure(rejected, "openai").message, /^Your OpenAI key was rejected\./u);
+    // A workspace key's owner never sees the gateway's wording.
+    assert.doesNotMatch(describeFailure(rejected, "anthropic").message, /Gateway/u);
+  });
+
+  test("points a rejected gateway credential at the deployment, or at a key of one's own", () => {
+    assert.deepEqual(describeFailure(rejected, "gateway"), {
+      linkToSettings: true,
+      message:
+        "The AI Gateway rejected this deployment's credentials. Ask whoever runs dataembed to check AI_GATEWAY_API_KEY, or add your own Anthropic or OpenAI key in Settings → AI & agents.",
+    });
+  });
+
+  test("words a rejection neutrally while the provider isn't known", () => {
+    assert.deepEqual(describeFailure(rejected, null), {
+      linkToSettings: true,
+      message: "The model provider rejected the credentials. Check Settings → AI & agents.",
+    });
   });
 
   test("prefers the provider's own message over eve's for other failures", () => {
@@ -75,10 +120,19 @@ describe("describeFailure", () => {
     });
   });
 
-  test("keeps eve's text on the AI Gateway, where it is accurate", () => {
-    assert.deepEqual(describeFailure(rejected, "gateway"), {
+  test("keeps eve's text for other failures on the AI Gateway", () => {
+    const limited = {
+      code: "MODEL_CALL_FAILED",
+      details: { upstreamStatusCode: 429 },
+      message: "Rate limited.",
+    };
+    assert.deepEqual(describeFailure(limited, "gateway"), {
       linkToSettings: false,
-      message: GATEWAY_TEXT,
+      message: "Rate limited.",
+    });
+    assert.deepEqual(describeFailure(limited, null), {
+      linkToSettings: false,
+      message: "Rate limited.",
     });
   });
 });

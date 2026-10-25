@@ -7,6 +7,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { ContractClient } from "@repo/contract";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
 import { createQueryClient } from "./query-client";
 
 let clientQueryClientSingleton: QueryClient | undefined;
@@ -29,7 +30,32 @@ const getBaseUrl = () => {
   return `http://localhost:${process.env.PORT ?? 3000}`;
 };
 
+/**
+ * The workspace this tab rendered, once known: the first `workspace.get` answer it showed. Sent
+ * as `WORKSPACE_HEADER` with every call, so the server refuses (CONFLICT) a call meant for a
+ * workspace the person was removed from in the meantime, instead of quietly acting in another
+ * workspace than the one on screen.
+ */
+let tabWorkspaceId: string | null = null;
+
+/**
+ * Remembers the workspace this tab shows; later calls keep the first one. Browser only: on the
+ * server this module is shared by every request.
+ */
+export const rememberTabWorkspace = (workspaceId: string) => {
+  if (typeof window !== "undefined") {
+    tabWorkspaceId ??= workspaceId;
+  }
+};
+
+/** Someone signed in without a page load: the workspace they open next is the tab's. */
+export const forgetTabWorkspace = () => {
+  tabWorkspaceId = null;
+};
+
 const link = new RPCLink({
+  // Until the tab knows its workspace, calls go without the header (the server uses the active one).
+  headers: () => (tabWorkspaceId === null ? {} : { [WORKSPACE_HEADER]: tabWorkspaceId }),
   interceptors: [
     // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
     onError((error) => {

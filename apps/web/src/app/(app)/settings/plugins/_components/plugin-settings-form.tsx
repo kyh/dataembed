@@ -188,8 +188,17 @@ const changedValues = (settings: PluginSettingInfo[], draft: JsonObject): JsonOb
     }),
   );
 
-/** The plugin's non-secret settings, as its manifest declares them. Saves only what changed. */
-export const PluginSettingsForm = ({ plugin }: { plugin: PluginInfo }) => {
+/**
+ * The plugin's non-secret settings, as its manifest declares them. Saves only what changed.
+ * Read-only for members: only admins may change them.
+ */
+export const PluginSettingsForm = ({
+  plugin,
+  readOnly,
+}: {
+  plugin: PluginInfo;
+  readOnly: boolean;
+}) => {
   const update = useUpdatePluginSettings();
   const [draft, setDraft] = useState<JsonObject>(() => valuesOf(plugin.settings));
   const changes = changedValues(plugin.settings, draft);
@@ -204,7 +213,7 @@ export const PluginSettingsForm = ({ plugin }: { plugin: PluginInfo }) => {
       className="flex flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault();
-        if (invalid) {
+        if (invalid || readOnly) {
           return;
         }
         update.mutate(
@@ -218,36 +227,41 @@ export const PluginSettingsForm = ({ plugin }: { plugin: PluginInfo }) => {
         );
       }}
     >
-      <FieldGroup>
-        {plugin.settings.map((setting) => (
-          <SettingInput
-            key={setting.key}
-            error={errors.get(setting.key) ?? null}
-            setting={setting}
-            value={draft[setting.key]}
-            onChange={(value) => setDraft((previous) => ({ ...previous, [setting.key]: value }))}
-          />
-        ))}
-      </FieldGroup>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {update.error ? (
-          <p role="alert" className="mr-auto text-sm text-destructive">
-            {update.error.message}
-          </p>
-        ) : null}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={!dirty || update.isPending}
-          onClick={() => setDraft(valuesOf(plugin.settings))}
-        >
-          Discard
-        </Button>
-        <Button type="submit" size="sm" disabled={!dirty || invalid} loading={update.isPending}>
-          Save settings
-        </Button>
-      </div>
+      {/* A disabled fieldset disables every input inside it. */}
+      <fieldset disabled={readOnly} className="min-w-0">
+        <FieldGroup>
+          {plugin.settings.map((setting) => (
+            <SettingInput
+              key={setting.key}
+              error={errors.get(setting.key) ?? null}
+              setting={setting}
+              value={draft[setting.key]}
+              onChange={(value) => setDraft((previous) => ({ ...previous, [setting.key]: value }))}
+            />
+          ))}
+        </FieldGroup>
+      </fieldset>
+      {readOnly ? null : (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {update.error ? (
+            <p role="alert" className="mr-auto text-sm text-destructive">
+              {update.error.message}
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!dirty || update.isPending}
+            onClick={() => setDraft(valuesOf(plugin.settings))}
+          >
+            Discard
+          </Button>
+          <Button type="submit" size="sm" disabled={!dirty || invalid} loading={update.isPending}>
+            Save settings
+          </Button>
+        </div>
+      )}
     </form>
   );
 };

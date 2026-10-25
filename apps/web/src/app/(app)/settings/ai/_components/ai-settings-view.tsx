@@ -5,7 +5,9 @@ import type { ReactNode } from "react";
 
 import { Skeleton } from "@repo/ui/components/skeleton";
 
+import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
+import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { siteConfig } from "@/lib/site-config";
 
 import { ApiKeysPanel } from "./api-keys-panel";
@@ -54,6 +56,7 @@ const Panel = ({
 /** Settings → AI & agents: the workspace model, and keys + setup for bring-your-own agents. */
 export const AiSettingsView = () => {
   const origin = useOrigin();
+  const admin = useIsWorkspaceAdmin();
   return (
     <SettingsSection
       title="AI & agents"
@@ -65,7 +68,7 @@ export const AiSettingsView = () => {
         description="Used for every AI feature in this workspace. Changes apply to the next model call."
       >
         <Suspense fallback={<Skeleton className="h-72" />}>
-          <ModelSettings />
+          <ModelSettings readOnly={!admin} />
         </Suspense>
       </Panel>
       <Panel
@@ -73,9 +76,13 @@ export const AiSettingsView = () => {
         title="Bring your own agent"
         description="Claude Code, Cursor, Codex or your own scripts can read and change records with a workspace API key. Each key has its own scopes and shows up by name in record activity."
       >
-        <Suspense fallback={<Skeleton className="h-32" />}>
-          <ApiKeysPanel origin={origin} />
-        </Suspense>
+        {admin ? (
+          <Suspense fallback={<Skeleton className="h-32" />}>
+            <ApiKeysPanel origin={origin} />
+          </Suspense>
+        ) : (
+          <AdminOnlyNote>Only workspace admins can create and revoke API keys.</AdminOnlyNote>
+        )}
         <div className="border-t pt-5">
           <ConnectAgent origin={origin} />
         </div>

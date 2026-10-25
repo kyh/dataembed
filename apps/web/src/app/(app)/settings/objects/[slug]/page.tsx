@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { requireUser } from "@/auth/require-user";
+import { NotFoundState } from "@/components/app/error-state";
 import { ObjectSettings } from "@/components/objects/object-settings";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { fetchOrMissing, HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Object settings",
@@ -17,7 +18,14 @@ interface PageProps {
 const Gated = async ({ params }: PageProps) => {
   const { slug } = await params;
   await requireUser(`/settings/objects/${slug}`);
-  prefetch(orpc.objects.get.queryOptions({ input: { object: slug } }));
+  // workspace.get settles first: the admin-only controls render from it (useIsWorkspaceAdmin).
+  const [schema] = await Promise.all([
+    fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } })),
+    prefetchSettled(orpc.workspace.get.queryOptions()),
+  ]);
+  if (schema.missing !== undefined) {
+    return <NotFoundState message={schema.missing} withHeader={false} />;
+  }
   return (
     <HydrateClient>
       <ObjectSettings slug={slug} />

@@ -35,7 +35,7 @@ export const whenToUse = (origin: string): ProseListItem[] => [
   },
   {
     label: "Letting your own agent operate the CRM",
-    text: `create a workspace API key in Settings → AI and point an MCP client at ${origin}/api/mcp, or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json`,
+    text: `create a workspace API key in Settings → AI & agents and point an MCP client at ${origin}/api/mcp, or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json`,
   },
   {
     label: "Not a fit",

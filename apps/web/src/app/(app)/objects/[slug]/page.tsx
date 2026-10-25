@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { requireUser } from "@/auth/require-user";
+import { NotFoundState } from "@/components/app/error-state";
 import { RecordsView, RecordsViewSkeleton } from "@/components/records/records-view";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { fetchOrMissing, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Records",
@@ -14,12 +15,16 @@ interface PageProps {
 }
 
 // The slug is URL data and the records are per-viewer, so the gate, the prefetch and the grid
-// stream in behind Suspense; the shell and the skeleton prerender.
+// stream in behind Suspense; the shell and the skeleton prerender. An unknown slug renders its
+// not-found state here, on the server, rather than failing the grid's read during SSR.
 const Gated = async ({ params }: PageProps) => {
   const { slug } = await params;
   await requireUser(`/objects/${slug}`);
-  prefetch(orpc.objects.get.queryOptions({ input: { object: slug } }));
   prefetch(orpc.objects.list.queryOptions());
+  const schema = await fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } }));
+  if (schema.missing !== undefined) {
+    return <NotFoundState message={schema.missing} withHeader />;
+  }
   return (
     <HydrateClient>
       <RecordsView slug={slug} />

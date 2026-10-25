@@ -7,6 +7,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
 import { SettingsSection } from "@/components/settings/settings-nav";
+import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { formatCount } from "@/lib/format";
 import { orpc } from "@/orpc/react";
 
@@ -20,16 +21,20 @@ import { AccessPill, connectionSummary, KindPill, StatusPill } from "./data-sour
 export const DataSourceList = () => {
   const [connecting, setConnecting] = useState(false);
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions());
+  // Connecting a database is for admins only.
+  const admin = useIsWorkspaceAdmin();
 
   return (
     <SettingsSection
       title="Data sources"
       description="Where your records live. The built-in database holds the objects you create here; connect your own Postgres to work on its tables in place — rows are read live, never copied."
       actions={
-        <Button size="sm" onClick={() => setConnecting(true)}>
-          <PlusIcon />
-          Connect Postgres
-        </Button>
+        admin ? (
+          <Button size="sm" onClick={() => setConnecting(true)}>
+            <PlusIcon />
+            Connect Postgres
+          </Button>
+        ) : null
       }
     >
       {sources.data.dataSources.length > 0 ? (
@@ -64,7 +69,7 @@ export const DataSourceList = () => {
           ))}
         </ul>
       ) : null}
-      <ConnectionDialog open={connecting} onOpenChange={setConnecting} />
+      {admin ? <ConnectionDialog open={connecting} onOpenChange={setConnecting} /> : null}
     </SettingsSection>
   );
 };

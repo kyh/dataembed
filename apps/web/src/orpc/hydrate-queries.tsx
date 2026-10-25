@@ -15,8 +15,12 @@ import type { DehydratedState, QueryClient } from "@tanstack/react-query";
  * - A query another component is already fetching gets the server's data if it has arrived, so
  *   the hydrating render shows what the server rendered rather than a newer answer that would
  *   no longer match the HTML.
+ * - A failed query nobody is watching (a "Not found" from before the object was created, a
+ *   transient error) is dropped, so the server's fresh prefetch hydrates in its place. Left in
+ *   the cache, a suspense read would throw the old error again before `HydrationBoundary` got
+ *   to it (it updates existing queries only after render).
  *
- * Settled queries are left to `HydrationBoundary`. Idempotent, so it runs during render, as
+ * Successful queries are left to `HydrationBoundary`. Idempotent, so it runs during render, as
  * `HydrationBoundary` hydrates new queries: before the children read the cache.
  */
 export const adoptPrefetched = (queryClient: QueryClient, state: DehydratedState) => {
@@ -24,6 +28,10 @@ export const adoptPrefetched = (queryClient: QueryClient, state: DehydratedState
   const inFlight: DehydratedState["queries"] = [];
   for (const dehydrated of state.queries) {
     const existing = cache.get(dehydrated.queryHash);
+    if (existing?.state.status === "error" && existing.getObserversCount() === 0) {
+      cache.remove(existing);
+      continue;
+    }
     if (existing?.state.status !== "pending") {
       continue;
     }

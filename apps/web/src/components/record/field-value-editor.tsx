@@ -24,13 +24,13 @@ import type { CellMeta, JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
+import { formatDateForDisplay } from "@repo/datagrid/lib/data-grid-values";
 import { GenericOverlayValue } from "@/components/records/grid-cells";
 import { RecordPicker } from "@/components/records/record-picker";
 import { ReferenceChip, referenceIdOf } from "@/components/records/reference-chip";
 import { referenceLabelOf } from "@/components/records/records-context";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { canEditAttribute } from "@/lib/attribute-types";
-import { formatLocalDateTime } from "@/lib/format";
 import { formatAttributeValue } from "@/lib/format-value";
 import { valueText } from "@/lib/record-values";
 import { getFieldTypeApp } from "@/plugins/registry";
@@ -381,6 +381,19 @@ export interface FieldValueEditorProps {
 }
 
 /**
+ * A read-only field's text. Dates and timestamps read as the grid shows them (the viewer's locale
+ * and zone, `formatDateForDisplay`) once hydrated; before that, the pinned UTC text the server
+ * rendered, so hydration matches.
+ */
+const readOnlyText = (attribute: Attribute, value: JsonValue | undefined, hydrated: boolean) => {
+  const isDate = attribute.type === "date" || attribute.type === "timestamp";
+  const text = valueText(value);
+  return isDate && hydrated && text !== ""
+    ? formatDateForDisplay(text, { withTime: attribute.type === "timestamp" })
+    : formatAttributeValue(attribute, value);
+};
+
+/**
  * One field of a record, editable in place by type: text-like inputs save on blur, selects and
  * checkboxes on change, references through a record picker. Plugin fields render their plugin's
  * cell (e.g. AI values with run/rerun and evidence); read-only fields render as text.
@@ -432,10 +445,7 @@ export const FieldValueEditor = (props: FieldValueEditorProps) => {
     );
   }
   if (!editable) {
-    const text =
-      attribute.type === "timestamp" && hydrated && valueText(value) !== ""
-        ? formatLocalDateTime(valueText(value))
-        : formatAttributeValue(attribute, value);
+    const text = readOnlyText(attribute, value, hydrated);
     return (
       <div className="flex min-h-8 items-start gap-1.5 px-2 py-1.5 text-sm" title="Read-only">
         <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">

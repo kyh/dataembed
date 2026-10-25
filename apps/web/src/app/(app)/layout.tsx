@@ -1,10 +1,18 @@
 import { Suspense } from "react";
+import type { ReactNode } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { AppShell } from "@/components/app/app-shell";
+import {
+  ObjectLinks,
+  ObjectLinksSkeleton,
+  WorkspaceName,
+  WorkspaceNameSkeleton,
+} from "@/components/app/app-sidebar";
 import { PageContextProvider } from "@/components/app/page-context";
 import { UserMenu } from "@/components/app/user-menu";
 import { getSession } from "@/lib/auth-server";
+import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -12,8 +20,8 @@ interface LayoutProps {
 
 // Auth gating lives in each page via requireUser (a layout can't know the current pathname, and
 // the proxy's cookie check is only an optimistic redirect): every page under (app) calls
-// requireUser itself. The session read sits behind Suspense so the shell prerenders; only the
-// user menu waits on the request.
+// requireUser itself. Session reads sit behind Suspense so the shell prerenders; only the
+// sidebar's workspace name, object links and user menu wait on the request.
 const SidebarUser = async () => {
   const session = await getSession();
   return session?.user ? <UserMenu email={session.user.email} name={session.user.name} /> : null;
@@ -26,14 +34,47 @@ const UserMenuFallback = () => (
   </div>
 );
 
+/**
+ * Hands the sidebar the server's own snapshot of `workspace.get` and `objects.list`. Fetched here
+ * rather than by the sidebar in the browser: a client fetch could answer before the page's
+ * boundary hydrates, and the page (which prefetches the same queries in this request's cache)
+ * would then hydrate with data the server never rendered.
+ */
+const SidebarData = async ({ children }: { children: ReactNode }) => {
+  const session = await getSession();
+  if (session?.user) {
+    await Promise.all([
+      prefetchSettled(orpc.workspace.get.queryOptions()),
+      prefetchSettled(orpc.objects.list.queryOptions()),
+    ]);
+  }
+  return <HydrateClient settledOnly>{children}</HydrateClient>;
+};
+
 const Layout = (props: LayoutProps) => (
   <PageContextProvider>
     <AppShell
-      user={
-        <Suspense fallback={<UserMenuFallback />}>
-          <SidebarUser />
-        </Suspense>
-      }
+      sidebar={{
+        objects: (
+          <Suspense fallback={<ObjectLinksSkeleton />}>
+            <SidebarData>
+              <ObjectLinks />
+            </SidebarData>
+          </Suspense>
+        ),
+        user: (
+          <Suspense fallback={<UserMenuFallback />}>
+            <SidebarUser />
+          </Suspense>
+        ),
+        workspace: (
+          <Suspense fallback={<WorkspaceNameSkeleton />}>
+            <SidebarData>
+              <WorkspaceName />
+            </SidebarData>
+          </Suspense>
+        ),
+      }}
     >
       {props.children}
     </AppShell>

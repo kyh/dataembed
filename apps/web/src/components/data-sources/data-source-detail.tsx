@@ -14,7 +14,9 @@ import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { AppIcon } from "@/components/app/app-icon";
 import { TimeAgo } from "@/components/app/time-ago";
+import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
+import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { orpc } from "@/orpc/react";
 
 import { ConnectionDialog } from "./connection-dialog";
@@ -152,13 +154,33 @@ const PostgresActions = ({ source }: { source: DataSource }) => {
   );
 };
 
+/** The tables to import as objects; browsing them (introspection) is for admins only. */
+const ImportTables = ({
+  admin,
+  dataSource,
+  objects,
+}: {
+  admin: boolean;
+  dataSource: DataSource;
+  objects: CrmObject[];
+}) =>
+  admin ? (
+    <TablePicker dataSourceId={dataSource.id} objects={objects} />
+  ) : (
+    <AdminOnlyNote>
+      Only workspace admins can edit, sync or disconnect this database and import its tables.
+    </AdminOnlyNote>
+  );
+
 /**
  * One data source: its connection, its objects, and (for Postgres) the tables to import. The page
- * prefetches the source and objects; its Suspense fallback is the skeleton.
+ * prefetches the source and objects; its Suspense fallback is the skeleton. Editing, syncing,
+ * disconnecting and importing are for admins; members see the connection and its objects.
  */
 export const DataSourceDetail = ({ id }: { id: string }) => {
   const source = useSuspenseQuery(orpc.dataSources.get.queryOptions({ input: { id } }));
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
+  const admin = useIsWorkspaceAdmin();
 
   const { dataSource } = source.data;
   const ownObjects = objects.data.objects.filter((object) => object.dataSourceId === dataSource.id);
@@ -186,14 +208,14 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
           ? "Built into every workspace: a schema in dataembed's own Postgres. Objects you create here get real tables in it, with real columns for their fields. It can't be disconnected."
           : "A Postgres database you connected. Records are read live; dataembed never copies rows or alters your tables — fields you add are stored in dataembed."
       }
-      actions={managed ? null : <PostgresActions source={dataSource} />}
+      actions={managed || !admin ? null : <PostgresActions source={dataSource} />}
     >
       {managed ? null : <ConnectionCard source={dataSource} />}
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Objects</h3>
         <ObjectLinks objects={ownObjects} />
       </section>
-      {managed ? null : <TablePicker dataSourceId={dataSource.id} objects={ownObjects} />}
+      {managed ? null : <ImportTables admin={admin} dataSource={dataSource} objects={ownObjects} />}
     </SettingsSection>
   );
 };

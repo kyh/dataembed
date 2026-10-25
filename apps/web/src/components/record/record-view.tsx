@@ -28,6 +28,7 @@ import { orpc } from "@/orpc/react";
 import { ActivityTimeline } from "./activity-timeline";
 import { FieldValueEditor } from "./field-value-editor";
 import { RelatedRecords } from "./related-records";
+import { revertFields } from "./revert-fields";
 
 export const RecordViewSkeleton = () => (
   <>
@@ -73,9 +74,12 @@ const useCellRunner = (object: CrmObject, recordId: string) => {
   return { dialog: runner.dialog, plugins, runFor };
 };
 
-/** What `records.get` held before an optimistic edit, to put back if the save fails. */
+/** What a save changed in `records.get`, to undo if it fails. */
 interface UpdateSnapshot {
+  /** What `records.get` held when the save started. */
   previous: { record: RecordRow; referenceLabels: ReferenceLabels } | undefined;
+  /** The values the save wrote into it (shown at once, before the server answers). */
+  written: Record<string, JsonValue>;
 }
 
 interface RecordPageProps {
@@ -113,11 +117,30 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
   }, [picked, record.data]);
 
   const updateKey = orpc.records.update.mutationKey();
+  /** Saves still running, this one included (a mutation counts until its callbacks finish). */
+  const savesInFlight = () => queryClient.isMutating({ mutationKey: updateKey });
   const update = useMutation(
     orpc.records.update.mutationOptions<UpdateSnapshot>({
+      // Undo only this save's fields, and only where they still show its value: another save
+      // may have written other fields (or this one) since, and restoring the whole snapshot
+      // taken when this save started would wipe those edits.
       onError: (error, _variables, context) => {
         if (context) {
-          queryClient.setQueryData(recordOptions.queryKey, context.previous);
+          queryClient.setQueryData(recordOptions.queryKey, (current) =>
+            current
+              ? {
+                  ...current,
+                  record: {
+                    ...current.record,
+                    values: revertFields(
+                      current.record.values,
+                      context.previous?.record.values,
+                      context.written,
+                    ),
+                  },
+                }
+              : current,
+          );
         }
         toast.error(error.message);
       },
@@ -126,25 +149,25 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
         await queryClient.cancelQueries({ queryKey: recordOptions.queryKey });
         const previous = queryClient.getQueryData(recordOptions.queryKey);
         const parsed = recordValuesInput.safeParse(variables.values);
-        if (parsed.success) {
-          const values = parsed.data;
-          queryClient.setQueryData(recordOptions.queryKey, (current) =>
-            current
-              ? {
-                  ...current,
-                  record: { ...current.record, values: { ...current.record.values, ...values } },
-                }
-              : current,
-          );
-        }
-        return { previous };
+        const written = parsed.success ? parsed.data : {};
+        queryClient.setQueryData(recordOptions.queryKey, (current) =>
+          current
+            ? {
+                ...current,
+                record: { ...current.record, values: { ...current.record.values, ...written } },
+              }
+            : current,
+        );
+        return { previous, written };
       },
-      onSettled: async () => {
-        // A save that lands while another is in flight would put back the other's old value.
-        if (queryClient.isMutating({ mutationKey: updateKey }) > 1) {
+      // Only the last save to settle refreshes (one settling while another runs would put back
+      // the other's old value). Not awaited: a save waiting on its refetches would still count
+      // as running, and the next one to settle would skip its refresh.
+      onSettled: () => {
+        if (savesInFlight() > 1) {
           return;
         }
-        await Promise.all([
+        void Promise.all([
           queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
           queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
           queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
@@ -153,7 +176,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
         ]);
       },
       onSuccess: ({ record: saved }) => {
-        if (queryClient.isMutating({ mutationKey: updateKey }) > 1) {
+        if (savesInFlight() > 1) {
           return;
         }
         queryClient.setQueryData(recordOptions.queryKey, (previous) =>

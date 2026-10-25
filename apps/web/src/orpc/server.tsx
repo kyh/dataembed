@@ -4,9 +4,10 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { appRouter, createORPCContext } from "@repo/service";
 import { getSession } from "@/lib/auth-server";
+import { ORPCError } from "@orpc/client";
 import { createRouterClient } from "@orpc/server";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { dehydrate } from "@tanstack/react-query";
+import { defaultShouldDehydrateQuery, dehydrate } from "@tanstack/react-query";
 
 import type { FetchQueryOptions, QueryKey } from "@tanstack/react-query";
 import { HydrateQueries } from "./hydrate-queries";
@@ -34,13 +35,67 @@ const caller = createRouterClient(appRouter, { context: createContext });
 
 export const orpc = createTanstackQueryUtils(caller);
 
-export const HydrateClient = (props: { children: React.ReactNode }) => {
+/**
+ * Hands the client components below this request's prefetched queries. `settledOnly` leaves out
+ * queries still in flight: a boundary that awaited its own reads (the sidebar) would otherwise
+ * also carry the page's pending reads, whose failures — a "Not found" the page renders itself —
+ * would then reject inside the stream and be logged as render errors.
+ */
+export const HydrateClient = ({
+  children,
+  settledOnly = false,
+}: {
+  children: React.ReactNode;
+  settledOnly?: boolean;
+}) => {
   const queryClient = getQueryClient();
-  return <HydrateQueries state={dehydrate(queryClient)}>{props.children}</HydrateQueries>;
+  const state = dehydrate(
+    queryClient,
+    settledOnly ? { shouldDehydrateQuery: defaultShouldDehydrateQuery } : undefined,
+  );
+  return <HydrateQueries state={state}>{children}</HydrateQueries>;
 };
 
+/** Starts a query in this request's cache; `HydrateClient` hands it over pending or settled. */
 export const prefetch = <TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
   queryOptions: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey>,
 ) => {
   void getQueryClient().prefetchQuery(queryOptions);
+};
+
+/**
+ * Waits for a query to settle in this request's cache, so `HydrateClient` hands over its data and
+ * the server and the browser render the same thing. Never throws: a failed query isn't
+ * dehydrated, and the browser asks again.
+ */
+export const prefetchSettled = <TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
+  queryOptions: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey>,
+) => getQueryClient().prefetchQuery(queryOptions);
+
+/** Fetches a query into this request's cache and returns its data; throws what the call throws. */
+export const fetchQuery = <TQueryFnData, TError, TQueryKey extends QueryKey>(
+  queryOptions: FetchQueryOptions<TQueryFnData, TError, TQueryFnData, TQueryKey>,
+): Promise<TQueryFnData> => getQueryClient().fetchQuery(queryOptions);
+
+/** The answers that mean "there is no such thing here": an unknown id or slug, or a malformed one. */
+const MISSING_CODES: ReadonlySet<string> = new Set(["BAD_REQUEST", "NOT_FOUND"]);
+
+export type Fetched<TData> = { data: TData; missing?: never } | { data?: never; missing: string };
+
+/**
+ * Fetches a page's primary read. An unknown id or slug comes back as `{ missing: message }`, so the
+ * page renders its not-found state on the server instead of handing the client view a query that
+ * throws during SSR. Any other failure is rethrown, for the route's error boundary.
+ */
+export const fetchOrMissing = async <TQueryFnData, TError, TQueryKey extends QueryKey>(
+  queryOptions: FetchQueryOptions<TQueryFnData, TError, TQueryFnData, TQueryKey>,
+): Promise<Fetched<TQueryFnData>> => {
+  try {
+    return { data: await getQueryClient().fetchQuery(queryOptions) };
+  } catch (error) {
+    if (error instanceof ORPCError && MISSING_CODES.has(error.code)) {
+      return { missing: error.message };
+    }
+    throw error;
+  }
 };

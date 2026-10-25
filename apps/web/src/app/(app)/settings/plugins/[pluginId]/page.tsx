@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Link from "next/link";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { requireUser } from "@/auth/require-user";
-import { SettingsSection } from "@/components/settings/settings-nav";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
-import { getPluginApp } from "@/plugins/registry";
+import { NotFoundState } from "@/components/app/error-state";
+import { fetchOrMissing, HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 
 import { PluginDetail } from "../_components/plugin-detail";
 
@@ -21,17 +19,14 @@ interface PageProps {
 const Gated = async ({ params }: PageProps) => {
   const { pluginId } = await params;
   await requireUser(`/settings/plugins/${pluginId}`);
-  // Every plugin ships an app entry, so the client registry knows every id there is.
-  if (!getPluginApp(pluginId)) {
-    return (
-      <SettingsSection title="Plugin not found" description={`There is no plugin "${pluginId}".`}>
-        <Link href="/settings/plugins" className="text-sm font-medium underline underline-offset-2">
-          All plugins
-        </Link>
-      </SettingsSection>
-    );
+  // workspace.get settles first: the admin-only controls render from it (useIsWorkspaceAdmin).
+  const [plugin] = await Promise.all([
+    fetchOrMissing(orpc.plugins.get.queryOptions({ input: { pluginId } })),
+    prefetchSettled(orpc.workspace.get.queryOptions()),
+  ]);
+  if (plugin.missing !== undefined) {
+    return <NotFoundState message={plugin.missing} withHeader={false} />;
   }
-  prefetch(orpc.plugins.get.queryOptions({ input: { pluginId } }));
   return (
     <HydrateClient>
       <PluginDetail pluginId={pluginId} />

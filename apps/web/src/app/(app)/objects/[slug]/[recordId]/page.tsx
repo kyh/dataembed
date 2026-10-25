@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { requireUser } from "@/auth/require-user";
+import { NotFoundState } from "@/components/app/error-state";
 import { RecordView, RecordViewSkeleton } from "@/components/record/record-view";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { fetchOrMissing, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Record",
@@ -13,12 +14,23 @@ interface PageProps {
   params: Promise<{ recordId: string; slug: string }>;
 }
 
-// URL data and per-viewer records: everything below the shell streams in behind Suspense.
+// URL data and per-viewer records: everything below the shell streams in behind Suspense. An
+// unknown object or record renders its not-found state here, on the server.
 const Gated = async ({ params }: PageProps) => {
   const { recordId, slug } = await params;
   await requireUser(`/objects/${slug}/${encodeURIComponent(recordId)}`);
-  prefetch(orpc.objects.get.queryOptions({ input: { object: slug } }));
   prefetch(orpc.objects.list.queryOptions());
+  const schema = await fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } }));
+  if (schema.missing !== undefined) {
+    return <NotFoundState message={schema.missing} withHeader />;
+  }
+  // The record page reads the record by object id (see RecordView), so the key matches here.
+  const record = await fetchOrMissing(
+    orpc.records.get.queryOptions({ input: { object: schema.data.object.id, recordId } }),
+  );
+  if (record.missing !== undefined) {
+    return <NotFoundState message={record.missing} withHeader />;
+  }
   return (
     <HydrateClient>
       <RecordView slug={slug} recordId={recordId} />

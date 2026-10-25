@@ -39,7 +39,9 @@ import {
   useDeleteAttribute,
 } from "@/components/fields/use-attribute-mutations";
 import { usePluginCatalog } from "@/components/plugins/use-plugins";
+import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
+import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { client, orpc } from "@/orpc/react";
 
@@ -180,7 +182,16 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   );
 };
 
-const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
+const FieldsTable = ({
+  admin,
+  attributes,
+  object,
+}: {
+  /** Deleting a field is for admins only. */
+  admin: boolean;
+  attributes: Attribute[];
+  object: CrmObject;
+}) => {
   const queryClient = useQueryClient();
   const catalog = usePluginCatalog();
   const deleteAttribute = useDeleteAttribute();
@@ -360,7 +371,7 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
                           {attribute.isHidden ? "Show everywhere" : "Hide everywhere"}
                         </TooltipContent>
                       </Tooltip>
-                      {attribute.isSystem || attribute.isPrimaryKey ? null : (
+                      {!admin || attribute.isSystem || attribute.isPrimaryKey ? null : (
                         <Tooltip>
                           <TooltipTrigger
                             render={
@@ -451,10 +462,12 @@ const DangerZone = ({ object }: { object: CrmObject }) => {
 
 /**
  * One object's settings: names and icon, the record-name field, its fields, and deletion. The page
- * prefetches the object; its Suspense fallback is the skeleton.
+ * prefetches the object; its Suspense fallback is the skeleton. Deleting the object or a field and
+ * choosing a record key are for admins only.
  */
 export const ObjectSettings = ({ slug }: { slug: string }) => {
   const schema = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
+  const admin = useIsWorkspaceAdmin();
   const { attributes, object } = schema.data;
   return (
     <SettingsSection
@@ -487,12 +500,16 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
         </Button>
       }
     >
-      {object.origin === "introspected" && object.primaryKey === null ? (
+      {admin && object.origin === "introspected" && object.primaryKey === null ? (
         <RecordKeyForm object={object} attributes={attributes} />
       ) : null}
       <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
-      <FieldsTable object={object} attributes={attributes} />
-      <DangerZone object={object} />
+      <FieldsTable admin={admin} object={object} attributes={attributes} />
+      {admin ? (
+        <DangerZone object={object} />
+      ) : (
+        <AdminOnlyNote>Only workspace admins can delete this object or its fields.</AdminOnlyNote>
+      )}
     </SettingsSection>
   );
 };

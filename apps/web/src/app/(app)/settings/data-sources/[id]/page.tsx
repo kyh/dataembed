@@ -3,8 +3,9 @@ import { Suspense } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { requireUser } from "@/auth/require-user";
+import { NotFoundState } from "@/components/app/error-state";
 import { DataSourceDetail } from "@/components/data-sources/data-source-detail";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { fetchOrMissing, HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Data source",
@@ -17,8 +18,15 @@ interface PageProps {
 const Gated = async ({ params }: PageProps) => {
   const { id } = await params;
   await requireUser(`/settings/data-sources/${id}`);
-  prefetch(orpc.dataSources.get.queryOptions({ input: { id } }));
   prefetch(orpc.objects.list.queryOptions());
+  // workspace.get settles first: the admin-only controls render from it (useIsWorkspaceAdmin).
+  const [source] = await Promise.all([
+    fetchOrMissing(orpc.dataSources.get.queryOptions({ input: { id } })),
+    prefetchSettled(orpc.workspace.get.queryOptions()),
+  ]);
+  if (source.missing !== undefined) {
+    return <NotFoundState message={source.missing} withHeader={false} />;
+  }
   return (
     <HydrateClient>
       <DataSourceDetail id={id} />

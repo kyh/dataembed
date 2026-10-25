@@ -8,12 +8,15 @@ import { Badge } from "@repo/ui/components/badge";
 
 import type { ActionTargetKind, PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { AppIcon } from "@/components/app/app-icon";
+import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
+import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { orpc } from "@/orpc/react";
 import { getPluginApp } from "@/plugins/registry";
 
 import { categoryLabel, PluginStatusBadge } from "./plugin-badges";
 import { PluginEnabledSwitch } from "./plugin-list";
+import { usePluginToggle } from "./plugin-mutations";
 import { PluginSecrets } from "./plugin-secrets";
 import { PluginSettingsForm } from "./plugin-settings-form";
 
@@ -96,9 +99,14 @@ const BackLink = () => (
   </Link>
 );
 
+/** Where a plugin that needs the workspace's model sends people (`Settings → AI & agents`). */
+const AI_SETTINGS_HINT = "Settings → AI & agents";
+
 /** A plugin's page: switch, readiness, its own panel, settings, secrets and what it adds. */
 export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const { plugin } = useSuspenseQuery(orpc.plugins.get.queryOptions({ input: { pluginId } })).data;
+  const admin = useIsWorkspaceAdmin();
+  const toggle = usePluginToggle(plugin);
   const SettingsPanel = getPluginApp(plugin.id)?.SettingsPanel;
 
   return (
@@ -116,16 +124,22 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
         description={plugin.description}
         actions={
           <label className="flex items-center gap-2 text-sm">
-            {plugin.enabled ? "On" : "Off"}
-            <PluginEnabledSwitch plugin={plugin} />
+            {toggle.enabled ? "On" : "Off"}
+            <PluginEnabledSwitch admin={admin} plugin={plugin} toggle={toggle} />
           </label>
         }
       >
         <div className="-mt-3 flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{categoryLabel(plugin.category)}</Badge>
-          <PluginStatusBadge plugin={plugin} />
+          <PluginStatusBadge enabled={toggle.enabled} plugin={plugin} />
         </div>
-        {plugin.status === "needs_configuration" ? (
+        {admin ? null : (
+          <AdminOnlyNote>
+            Only workspace admins can turn this plugin on or off and change its settings.
+          </AdminOnlyNote>
+        )}
+        {/* A plugin that's off needs nothing yet; its readiness shows once it's turned on. */}
+        {toggle.enabled && plugin.status === "needs_configuration" ? (
           <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
             <TriangleAlertIcon
               className="mt-0.5 size-4 shrink-0 text-amber-500"
@@ -133,7 +147,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
             />
             <span>
               {plugin.statusMessage ?? "This plugin needs configuration before it can run."}{" "}
-              {plugin.statusMessage?.includes("Settings → AI") ? (
+              {plugin.statusMessage?.includes(AI_SETTINGS_HINT) ? (
                 <Link href="/settings/ai" className="font-medium underline underline-offset-2">
                   Open AI settings
                 </Link>
@@ -144,7 +158,11 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
         {SettingsPanel ? <SettingsPanel plugin={plugin} /> : null}
         {plugin.settings.length > 0 ? (
           <Panel title="Settings">
-            <PluginSettingsForm key={JSON.stringify(plugin.settings)} plugin={plugin} />
+            <PluginSettingsForm
+              key={JSON.stringify(plugin.settings)}
+              plugin={plugin}
+              readOnly={!admin}
+            />
           </Panel>
         ) : null}
         {plugin.secrets.length > 0 ? (
@@ -152,7 +170,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
             title="API keys"
             description="Stored encrypted and never shown again. A key set for the whole deployment is used when the workspace has none."
           >
-            <PluginSecrets plugin={plugin} />
+            <PluginSecrets plugin={plugin} readOnly={!admin} />
           </Panel>
         ) : null}
         <PluginContributions plugin={plugin} />

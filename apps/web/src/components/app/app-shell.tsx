@@ -9,24 +9,25 @@ import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 import { CopilotPanel } from "@/components/copilot/copilot-panel";
 
 import { AppSidebar } from "./app-sidebar";
+import type { SidebarSlots } from "./app-sidebar";
 
 interface AppShellProps {
   children: ReactNode;
-  /** The user menu, streamed in by the layout. */
-  user: ReactNode;
+  /** The sidebar's workspace name, object links and user menu, streamed in by the layout. */
+  sidebar: SidebarSlots;
 }
 
 /**
  * The app frame: the sidebar on the left (a sheet on small screens), the page in the middle, and
  * the copilot docked on the right.
  */
-export const AppShell = ({ children, user }: AppShellProps) => {
+export const AppShell = ({ children, sidebar }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background">
       <aside className="hidden w-60 shrink-0 border-r border-sidebar-border md:block">
-        <AppSidebar user={user} />
+        <AppSidebar slots={sidebar} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b px-2 md:hidden">
@@ -46,7 +47,7 @@ export const AppShell = ({ children, user }: AppShellProps) => {
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" className="w-72 p-0" showCloseButton={false}>
           <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <AppSidebar user={user} onNavigate={() => setMenuOpen(false)} />
+          <AppSidebar slots={sidebar} onNavigate={() => setMenuOpen(false)} />
         </SheetContent>
       </Sheet>
     </div>

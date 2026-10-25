@@ -12,6 +12,7 @@ import { useForm } from "@tanstack/react-form";
 import { z } from "zod";
 
 import { authClient } from "@/auth/auth-client";
+import { forgetTabWorkspace } from "@/orpc/react";
 
 // TanStack validators return either a raw string or a `{ message }` issue;
 // FieldError reads `.message`, so normalize both shapes to it.
@@ -32,6 +33,8 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
   const [submittingGithub, setSubmittingGithub] = useState(false);
 
   const handleAuthSuccess = () => {
+    // A tab that showed another account's workspace (its session expired) now shows this one's.
+    forgetTabWorkspace();
     router.replace(nextPath);
   };
 

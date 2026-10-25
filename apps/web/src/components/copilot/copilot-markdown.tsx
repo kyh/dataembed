@@ -1,5 +1,6 @@
 "use client";
 
+import { createContext, use } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Streamdown } from "streamdown";
@@ -34,18 +35,22 @@ interface MarkdownLinkProps {
   href?: string;
 }
 
+/** Set inside a link, where an image must not render a link of its own (`<a>` in `<a>`). */
+const InsideLink = createContext(false);
+
 const MarkdownLink = ({ children, className, href }: MarkdownLinkProps) => {
   const classes = cn(LINK_CLASSES, className);
+  const content = <InsideLink value>{children}</InsideLink>;
   if (isAppPath(href)) {
     return (
       <Link href={href} className={classes}>
-        {children}
+        {content}
       </Link>
     );
   }
   return (
     <a href={href} target="_blank" rel="noreferrer" className={classes}>
-      {children}
+      {content}
     </a>
   );
 };
@@ -71,12 +76,17 @@ interface MarkdownImageProps {
 /**
  * Model output never loads images: a remote `![](https://…?d=<secret>)` would send whatever the
  * model put in the URL to that host the moment the reply renders. A web image becomes a link the
- * person can choose to open; anything else shows its alt text.
+ * person can choose to open; anything else shows its alt text. Inside a link (a linked logo) it is
+ * that link's text: the link goes where the markdown pointed, not to the image host.
  */
 const MarkdownImage = ({ alt, src }: MarkdownImageProps) => {
+  const insideLink = use(InsideLink);
   const url = webUrl(src);
   if (!url) {
     return alt ? <span>{alt}</span> : null;
+  }
+  if (insideLink) {
+    return <span>{alt || url.host}</span>;
   }
   return (
     <a href={url.href} target="_blank" rel="noreferrer" className={LINK_CLASSES}>

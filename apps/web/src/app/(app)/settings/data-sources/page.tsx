@@ -4,7 +4,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { requireUser } from "@/auth/require-user";
 import { DataSourceList } from "@/components/data-sources/data-source-list";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Data sources",
@@ -13,6 +13,8 @@ export const metadata: Metadata = {
 const Gated = async () => {
   await requireUser("/settings/data-sources");
   prefetch(orpc.dataSources.list.queryOptions());
+  // Settled before rendering: the admin-only controls render from it (useIsWorkspaceAdmin).
+  await prefetchSettled(orpc.workspace.get.queryOptions());
   return (
     <HydrateClient>
       <DataSourceList />

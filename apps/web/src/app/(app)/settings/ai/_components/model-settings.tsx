@@ -12,6 +12,7 @@ import { cn } from "cn";
 
 import type { AiProvider, AiSettings } from "@repo/contract/ai/ai-schema";
 import { aiProviderSchema } from "@repo/contract/ai/ai-schema";
+import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { orpc } from "@/orpc/react";
 
 import { MODEL_SUGGESTIONS, modelFitsProvider, PROVIDER_LABELS } from "./connect-snippets";
@@ -40,10 +41,12 @@ const AiStatus = ({ settings }: { settings: AiSettings }) =>
 const ProviderPicker = ({
   gatewayAvailable,
   onChange,
+  readOnly,
   value,
 }: {
   gatewayAvailable: boolean;
   onChange: (provider: AiProvider) => void;
+  readOnly: boolean;
   value: AiProvider;
 }) => (
   <fieldset className="flex flex-col gap-2">
@@ -53,8 +56,10 @@ const ProviderPicker = ({
         <label
           key={provider}
           className={cn(
-            "flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-sm transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-            value === provider ? "border-foreground/40 bg-accent" : "hover:bg-accent/50",
+            "flex flex-col gap-1 rounded-lg border p-3 text-sm transition-colors has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+            readOnly ? "cursor-default" : "cursor-pointer",
+            value === provider && "border-foreground/40 bg-accent",
+            value !== provider && !readOnly && "hover:bg-accent/50",
           )}
         >
           <span className="flex items-center gap-2 font-medium">
@@ -100,7 +105,13 @@ const TestResult = ({ result }: { result: { message: string; ok: boolean } }) =>
   </p>
 );
 
-const ModelForm = ({ settings }: { settings: AiSettings }) => {
+interface ModelFormProps {
+  /** Members see the settings without the controls to change or test them. */
+  readOnly: boolean;
+  settings: AiSettings;
+}
+
+const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
   const queryClient = useQueryClient();
   const modelId = useId();
   const keyId = useId();
@@ -156,137 +167,160 @@ const ModelForm = ({ settings }: { settings: AiSettings }) => {
       className="flex flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
-        save(ownKey && apiKey.trim() ? { apiKey: apiKey.trim() } : {});
+        if (!readOnly) {
+          save(ownKey && apiKey.trim() ? { apiKey: apiKey.trim() } : {});
+        }
       }}
     >
-      <ProviderPicker
-        value={provider}
-        onChange={pickProvider}
-        gatewayAvailable={settings.gatewayAvailable}
-      />
-      <FieldGroup>
-        <Field data-invalid={!modelOk}>
-          <FieldLabel htmlFor={modelId}>Model</FieldLabel>
-          <Input
-            id={modelId}
-            value={model}
-            spellCheck={false}
-            autoComplete="off"
-            className="w-full font-mono sm:w-96"
-            aria-invalid={!modelOk}
-            onChange={(event) => {
-              setModel(event.target.value);
-              test.reset();
-            }}
-          />
-          <div className="flex flex-wrap items-center gap-1.5">
-            {MODEL_SUGGESTIONS[provider].map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                onClick={() => {
-                  setModel(suggestion);
-                  test.reset();
-                }}
-                className={cn(
-                  "rounded-md border px-2 py-0.5 font-mono text-xs transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
-                  suggestion === model.trim() && "bg-accent",
-                )}
-              >
-                {suggestion}
-              </button>
-            ))}
-          </div>
-          <FieldDescription>
-            {provider === "gateway"
-              ? "AI Gateway ids are vendor/model, like anthropic/claude-sonnet-5."
-              : `The ${PROVIDER_LABELS[provider]} model id, without a vendor prefix.`}
-          </FieldDescription>
-        </Field>
-        {ownKey ? (
-          <Field>
-            <div className="flex items-center gap-2">
-              <FieldLabel htmlFor={keyId}>{PROVIDER_LABELS[provider]} API key</FieldLabel>
-              {storedKeyApplies ? (
-                <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400">
-                  <CircleCheckIcon data-icon="inline-start" />
-                  Stored
-                </Badge>
-              ) : (
-                <Badge variant="secondary">Not set</Badge>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                id={keyId}
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                className="w-full sm:w-96"
-                placeholder={storedKeyApplies ? "Enter a new key to replace it" : "Paste your key"}
-                value={apiKey}
-                onChange={(event) => {
-                  setApiKey(event.target.value);
-                  test.reset();
-                }}
-              />
-              {storedKeyApplies ? (
-                <Button
+      {/* A disabled fieldset disables every control inside it, suggestions and key included. */}
+      <fieldset disabled={readOnly} className="flex min-w-0 flex-col gap-6">
+        <ProviderPicker
+          value={provider}
+          onChange={pickProvider}
+          readOnly={readOnly}
+          gatewayAvailable={settings.gatewayAvailable}
+        />
+        <FieldGroup>
+          <Field data-invalid={!modelOk}>
+            <FieldLabel htmlFor={modelId}>Model</FieldLabel>
+            <Input
+              id={modelId}
+              value={model}
+              spellCheck={false}
+              autoComplete="off"
+              className="w-full font-mono sm:w-96"
+              aria-invalid={!modelOk}
+              onChange={(event) => {
+                setModel(event.target.value);
+                test.reset();
+              }}
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              {MODEL_SUGGESTIONS[provider].map((suggestion) => (
+                <button
+                  key={suggestion}
                   type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={update.isPending}
-                  onClick={() => save({ apiKey: null })}
+                  onClick={() => {
+                    setModel(suggestion);
+                    test.reset();
+                  }}
+                  className={cn(
+                    "rounded-md border px-2 py-0.5 font-mono text-xs transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
+                    suggestion === model.trim() && "bg-accent",
+                  )}
                 >
-                  Remove key
-                </Button>
-              ) : null}
+                  {suggestion}
+                </button>
+              ))}
             </div>
             <FieldDescription>
-              Write-only: stored encrypted, used for this workspace&apos;s model calls, never shown
-              again.
+              {provider === "gateway"
+                ? "AI Gateway ids are vendor/model, like anthropic/claude-sonnet-5."
+                : `The ${PROVIDER_LABELS[provider]} model id, without a vendor prefix.`}
             </FieldDescription>
           </Field>
-        ) : null}
-      </FieldGroup>
-      <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          {test.data ? <TestResult result={test.data} /> : null}
-          {test.error ? <TestResult result={{ message: test.error.message, ok: false }} /> : null}
-          {!test.data && !test.error && dirty ? (
-            <p className="text-sm text-muted-foreground">
-              Unsaved changes: test them first, or save to start using them.
-            </p>
+          {ownKey ? (
+            <Field>
+              <div className="flex items-center gap-2">
+                <FieldLabel htmlFor={keyId}>{PROVIDER_LABELS[provider]} API key</FieldLabel>
+                {storedKeyApplies ? (
+                  <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400">
+                    <CircleCheckIcon data-icon="inline-start" />
+                    Stored
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary">Not set</Badge>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  id={keyId}
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full sm:w-96"
+                  placeholder={
+                    storedKeyApplies ? "Enter a new key to replace it" : "Paste your key"
+                  }
+                  value={apiKey}
+                  onChange={(event) => {
+                    setApiKey(event.target.value);
+                    test.reset();
+                  }}
+                />
+                {storedKeyApplies ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={update.isPending}
+                    onClick={() => save({ apiKey: null })}
+                  >
+                    Remove key
+                  </Button>
+                ) : null}
+              </div>
+              <FieldDescription>
+                Write-only: stored encrypted, used for this workspace&apos;s model calls, never
+                shown again.
+              </FieldDescription>
+            </Field>
           ) : null}
+        </FieldGroup>
+      </fieldset>
+      {readOnly ? (
+        <AdminOnlyNote className="border-t pt-4">
+          Only workspace admins can change AI settings.
+        </AdminOnlyNote>
+      ) : (
+        <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            {test.data ? <TestResult result={test.data} /> : null}
+            {test.error ? <TestResult result={{ message: test.error.message, ok: false }} /> : null}
+            {!test.data && !test.error && dirty ? (
+              <p className="text-sm text-muted-foreground">
+                Unsaved changes: test them first, or save to start using them.
+              </p>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!modelOk}
+              loading={test.isPending}
+              onClick={runTest}
+            >
+              Test connection
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!dirty || !modelOk}
+              loading={update.isPending}
+            >
+              Save
+            </Button>
+          </div>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!modelOk}
-            loading={test.isPending}
-            onClick={runTest}
-          >
-            Test connection
-          </Button>
-          <Button type="submit" size="sm" disabled={!dirty || !modelOk} loading={update.isPending}>
-            Save
-          </Button>
-        </div>
-      </div>
+      )}
     </form>
   );
 };
 
-/** The workspace model: provider, model id, the workspace's own key, and a live test. */
-export const ModelSettings = () => {
+/**
+ * The workspace model: provider, model id, the workspace's own key, and a live test. Read-only
+ * for members: only admins may change or test it.
+ */
+export const ModelSettings = ({ readOnly }: { readOnly: boolean }) => {
   const { settings } = useSuspenseQuery(orpc.ai.getSettings.queryOptions()).data;
   return (
     <div className="flex flex-col gap-5">
       <AiStatus settings={settings} />
       <ModelForm
         key={`${settings.provider}:${settings.model}:${String(settings.hasApiKey)}`}
+        readOnly={readOnly}
         settings={settings}
       />
     </div>

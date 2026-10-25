@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import { CircleCheckIcon, ServerIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
@@ -33,8 +33,8 @@ export const SecretBadge = ({ secret }: { secret: PluginSecretInfo }) => {
   return <Badge variant="secondary">Not set</Badge>;
 };
 
-const SecretRow = ({ plugin, secret }: { plugin: PluginInfo; secret: PluginSecretInfo }) => {
-  const id = useId();
+/** Changes one secret: replace or remove it. Admins only. */
+const SecretForm = ({ plugin, secret }: { plugin: PluginInfo; secret: PluginSecretInfo }) => {
   const update = useUpdatePluginSettings();
   const [value, setValue] = useState("");
 
@@ -64,67 +64,78 @@ const SecretRow = ({ plugin, secret }: { plugin: PluginInfo; secret: PluginSecre
   };
 
   return (
-    <li className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor={id} className="text-sm font-medium">
-          {secret.label}
-        </label>
-        <SecretBadge secret={secret} />
-      </div>
-      {secret.description ? (
-        <p className="text-sm text-muted-foreground">{secret.description}</p>
-      ) : null}
-      <form
-        className="flex flex-wrap items-center gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (value.trim().length > 0) {
-            void save(value.trim(), `${secret.label} saved`);
-          }
-        }}
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (value.trim().length > 0) {
+          void save(value.trim(), `${secret.label} saved`);
+        }
+      }}
+    >
+      <Input
+        type="password"
+        aria-label={secret.label}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={secret.isSet ? "Enter a new value to replace it" : "Paste the key"}
+        className="w-full sm:w-96"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+      />
+      <Button
+        type="submit"
+        size="sm"
+        disabled={value.trim().length === 0}
+        loading={update.isPending}
       >
-        <Input
-          id={id}
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={secret.isSet ? "Enter a new value to replace it" : "Paste the key"}
-          className="w-full sm:w-96"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-        />
+        {secret.isSet ? "Replace" : "Save"}
+      </Button>
+      {secret.isSet ? (
         <Button
-          type="submit"
+          type="button"
           size="sm"
-          disabled={value.trim().length === 0}
-          loading={update.isPending}
+          variant="ghost"
+          disabled={update.isPending}
+          onClick={confirmClear}
         >
-          {secret.isSet ? "Replace" : "Save"}
+          Remove
         </Button>
-        {secret.isSet ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={update.isPending}
-            onClick={confirmClear}
-          >
-            Remove
-          </Button>
-        ) : null}
-      </form>
-    </li>
+      ) : null}
+    </form>
   );
 };
 
+/** One secret: whether it's set (and where from), and for admins the form to change it. */
+const SecretRow = ({
+  plugin,
+  readOnly,
+  secret,
+}: {
+  plugin: PluginInfo;
+  readOnly: boolean;
+  secret: PluginSecretInfo;
+}) => (
+  <li className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-sm font-medium">{secret.label}</span>
+      <SecretBadge secret={secret} />
+    </div>
+    {secret.description ? (
+      <p className="text-sm text-muted-foreground">{secret.description}</p>
+    ) : null}
+    {readOnly ? null : <SecretForm plugin={plugin} secret={secret} />}
+  </li>
+);
+
 /**
  * The plugin's secrets: write-only. The page only ever learns whether one is set (by the
- * workspace, or by the deployment's environment), never the value.
+ * workspace, or by the deployment's environment), never the value. Members only see that.
  */
-export const PluginSecrets = ({ plugin }: { plugin: PluginInfo }) => (
+export const PluginSecrets = ({ plugin, readOnly }: { plugin: PluginInfo; readOnly: boolean }) => (
   <ul className="flex flex-col divide-y">
     {plugin.secrets.map((secret) => (
-      <SecretRow key={secret.key} plugin={plugin} secret={secret} />
+      <SecretRow key={secret.key} plugin={plugin} readOnly={readOnly} secret={secret} />
     ))}
   </ul>
 );

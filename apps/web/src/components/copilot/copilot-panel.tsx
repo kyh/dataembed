@@ -4,9 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 
 import { CopilotChat } from "./copilot-chat";
-import { setCopilotOpen, toggleCopilot, useCopilotOpen } from "./copilot-store";
-
-const DESKTOP_QUERY = "(min-width: 768px)";
+import { DESKTOP_QUERY, setCopilotOpen, toggleCopilot, useCopilotOpen } from "./copilot-store";
 
 const subscribeToViewport = (onChange: () => void) => {
   const query = window.matchMedia(DESKTOP_QUERY);
