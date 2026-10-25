@@ -5,19 +5,27 @@ import { z } from "zod";
 import { generateOpenAPISpec } from "./openapi-spec";
 
 const operationSchema = z.object({
-  description: z.string().min(1),
+  description: z.string().min(1).optional(),
   operationId: z.string().min(1),
   security: z.array(z.record(z.string(), z.array(z.string()))).optional(),
   summary: z.string().min(1),
 });
 
 const specSchema = z.object({
+  components: z.object({
+    securitySchemes: z.record(
+      z.string(),
+      z.object({ scheme: z.string().optional(), type: z.string() }),
+    ),
+  }),
+  info: z.object({ description: z.string() }),
   paths: z.record(z.string(), z.record(z.string(), operationSchema)),
+  security: z.array(z.record(z.string(), z.array(z.string()))),
   servers: z.array(z.object({ url: z.string() })),
 });
 
 describe("OpenAPI spec", async () => {
-  // Parsing is the assertion that every operation carries an id, a summary and a description.
+  // Parsing is the assertion that every operation carries an id and a summary.
   const spec = specSchema.parse(await generateOpenAPISpec());
   const operations = Object.entries(spec.paths).flatMap(([path, item]) =>
     Object.values(item).map((operation) => ({ operation, path })),
@@ -28,8 +36,12 @@ describe("OpenAPI spec", async () => {
       spec.servers.map((server) => server.url),
       ["https://www.dataembed.com/api/v1"],
     );
-    assert.ok(operations.some(({ path }) => path === "/search/createSession"));
-    assert.ok(operations.length >= 10, `expected >= 10, got ${operations.length}`);
+    for (const path of ["/records/list", "/records/create", "/objects/get", "/plugins/runAction"]) {
+      assert.ok(
+        operations.some((operation) => operation.path === path),
+        path,
+      );
+    }
   });
 
   test("gives every operation a unique id", () => {
@@ -37,11 +49,30 @@ describe("OpenAPI spec", async () => {
     assert.equal(new Set(ids).size, ids.length);
   });
 
-  test("marks only the session-bound operations as needing the cookie", () => {
-    const secured = operations
+  test("accepts a workspace API key or the session cookie, and says how scopes work", () => {
+    assert.deepEqual(spec.components.securitySchemes.apiKey, { scheme: "bearer", type: "http" });
+    assert.equal(spec.components.securitySchemes.sessionCookie?.type, "apiKey");
+    assert.deepEqual(spec.security, [{ apiKey: [] }, { sessionCookie: [] }]);
+    assert.match(spec.info.description, /Authorization: Bearer de_/u);
+    assert.match(spec.info.description, /records:write/u);
+    assert.doesNotMatch(spec.info.description, /there are no API keys/u);
+  });
+
+  test("marks the operations only a signed-in person may call as needing the cookie", () => {
+    const sessionOnly = operations
       .filter(({ operation }) => operation.security !== undefined)
+      .map(({ path }) => path.split("/")[1])
+      .filter((namespace, index, all) => all.indexOf(namespace) === index);
+    assert.deepEqual(sessionOnly.toSorted(), ["agent", "ai", "apiKeys", "dataSources", "plugins"]);
+    for (const { operation, path } of operations) {
+      if (operation.security) {
+        assert.deepEqual(operation.security, [{ sessionCookie: [] }], path);
+      }
+    }
+    const plugins = operations
+      .filter(({ operation, path }) => path.startsWith("/plugins/") && operation.security)
       .map(({ path }) => path)
       .toSorted();
-    assert.deepEqual(secured, ["/search/claimSessions", "/search/listSessions"]);
+    assert.deepEqual(plugins, ["/plugins/setEnabled", "/plugins/updateSettings"]);
   });
 });

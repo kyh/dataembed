@@ -1,0 +1,474 @@
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+
+import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import { z } from "zod";
+
+import { ensureWorkspace } from "../crm/bootstrap";
+import { hasCode } from "../plugins/testing";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { createWorkspaceContext } from "../workspace/workspace-context";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import { COPILOT_AUTHENTICATOR, copilotWorkspace } from "./copilot-auth";
+import { agentToolsFor, AGENT_TOOLS, findAgentTool } from "./registry";
+
+/**
+ * The agent tools end to end on a fresh workspace (managed People/Companies/Deals with sample
+ * rows): slugs in, compact JSON out, scopes enforced, writes attributed to the acting agent.
+ * The test environment has no AI or search keys, so plugin actions report what they need.
+ */
+const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
+
+const call = async (workspace: WorkspaceContext, name: string, input: JsonObject) => {
+  const tool = findAgentTool(name);
+  assert.ok(tool, `tool ${name}`);
+  return jsonObjectSchema.parse(await tool.invoke(workspace, input));
+};
+
+const compactRecordSchema = z.object({
+  cells: z.record(z.string(), z.string()).optional(),
+  id: z.string(),
+  label: z.string().nullable(),
+  path: z.string().nullable(),
+  values: z.record(z.string(), z.json()),
+});
+const pageSchema = z.object({
+  nextCursor: z.string().nullable(),
+  object: z.string(),
+  records: z.array(compactRecordSchema),
+  total: z.object({ count: z.number(), exact: z.boolean() }),
+});
+const describedSchema = z.object({
+  actions: z
+    .array(
+      z.object({
+        actionId: z.string(),
+        input: z.record(z.string(), z.json()),
+        objects: z.array(z.string()).optional(),
+        pluginId: z.string(),
+        target: z.string(),
+      }),
+    )
+    .optional(),
+  dataSources: z.array(
+    z.object({ id: z.string(), kind: z.string(), objects: z.array(z.string()) }),
+  ),
+  filterOperators: z.record(z.string(), z.array(z.string())),
+  objects: z.array(
+    z.object({
+      attributes: z.array(
+        z.object({
+          filter: z.string(),
+          label: z.string(),
+          options: z.array(z.string()).optional(),
+          references: z.string().optional(),
+          slug: z.string(),
+          type: z.string(),
+        }),
+      ),
+      labelAttribute: z.string().nullable(),
+      slug: z.string(),
+      views: z.array(z.object({ id: z.string(), name: z.string() })),
+    }),
+  ),
+});
+
+const labels = (page: z.infer<typeof pageSchema>) => page.records.map((record) => record.label);
+
+describe("agent tools", { skip }, () => {
+  let fixture: TestWorkspace;
+  let copilot: WorkspaceContext;
+
+  before(async () => {
+    for (const key of ["EXA_API_KEY", "PARALLEL_API_KEY", "FIRECRAWL_API_KEY"]) {
+      process.env[key] = "";
+    }
+    fixture = await createTestWorkspace("Dana");
+    await ensureWorkspace(fixture.organizationId);
+    copilot = copilotWorkspace({
+      attributes: {
+        organizationId: fixture.organizationId,
+        threadId: "6f1c1a6e-7f0e-4c1e-9a43-1b2f0d6c9e11",
+      },
+      authenticator: COPILOT_AUTHENTICATOR,
+      principalId: fixture.userId,
+      principalType: "user",
+    });
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await closeTestPools();
+  });
+
+  test("names every tool once, in snake_case, with a scope and description", () => {
+    const names = AGENT_TOOLS.map((tool) => tool.name);
+    assert.deepEqual(names, [
+      "describe_workspace",
+      "query_records",
+      "get_record",
+      "create_record",
+      "update_record",
+      "delete_records",
+      "list_actions",
+      "run_action",
+      "get_run",
+    ]);
+    for (const tool of AGENT_TOOLS) {
+      assert.match(tool.name, /^[a-z]+(?:_[a-z]+)*$/u);
+      assert.ok(tool.description.length > 40, tool.name);
+      assert.equal(
+        tool.effects.writes,
+        !["describe", "query", "get", "list"].some((verb) => tool.name.startsWith(verb)),
+      );
+    }
+  });
+
+  test("describes objects, attributes, options, references and data sources", async () => {
+    const described = describedSchema.parse(await call(copilot, "describe_workspace", {}));
+    assert.deepEqual(
+      described.objects.map((object) => object.slug),
+      ["companies", "people", "deals"],
+    );
+    const companies = described.objects.find((object) => object.slug === "companies");
+    assert.equal(companies?.labelAttribute, "name");
+    const industry = companies?.attributes.find((attribute) => attribute.slug === "industry");
+    assert.equal(industry?.filter, "select");
+    assert.ok(industry?.options?.some((option) => option.startsWith("software")));
+    const people = described.objects.find((object) => object.slug === "people");
+    const company = people?.attributes.find((attribute) => attribute.slug === "company");
+    assert.equal(company?.references, "companies");
+    assert.ok(people?.views.length);
+    assert.deepEqual(
+      described.dataSources.map((source) => source.kind),
+      ["managed"],
+    );
+    assert.deepEqual(described.filterOperators.boolean, ["eq", "ne"]);
+    // Neither AI nor a search provider is configured: no plugin action is offered yet.
+    assert.deepEqual(described.actions, []);
+  });
+
+  test("describes one object by any spelling, and lists ready actions with their schema", async () => {
+    process.env.EXA_API_KEY = "exa-from-env";
+    try {
+      const described = describedSchema.parse(
+        await call(copilot, "describe_workspace", { object: "Companies" }),
+      );
+      assert.deepEqual(
+        described.objects.map((object) => object.slug),
+        ["companies"],
+      );
+      const actions = described.actions?.map((action) => [
+        `${action.pluginId}/${action.actionId}`,
+        action.target,
+        action.objects ?? null,
+      ]);
+      assert.deepEqual(actions, [
+        ["web-search/web-search", "workspace", null],
+        ["web-search/find-records", "object", ["companies"]],
+      ]);
+      const webSearch = described.actions?.[0];
+      assert.equal(webSearch?.input.type, "object");
+    } finally {
+      process.env.EXA_API_KEY = "";
+    }
+  });
+
+  test("queries by attribute slug with filters, search, sorts and paging", async () => {
+    const software = pageSchema.parse(
+      await call(copilot, "query_records", {
+        filter: {
+          conditions: [{ attribute: "industry", operator: "inArray", value: ["software"] }],
+        },
+        object: "companies",
+      }),
+    );
+    assert.deepEqual(labels(software), ["Acme Corp"]);
+    const [acme] = software.records;
+    assert.equal(acme?.values.domain, "acme.example");
+    assert.equal(acme?.path, `/objects/companies/${encodeURIComponent(acme?.id ?? "")}`);
+
+    const big = pageSchema.parse(
+      await call(copilot, "query_records", {
+        filter: {
+          conditions: [{ attribute: "Employees", operator: "gt", value: 100 }],
+          join: "and",
+        },
+        object: "companies",
+        sorts: [{ attribute: "employees", direction: "desc" }],
+      }),
+    );
+    assert.deepEqual(labels(big), ["Globex", "Acme Corp"]);
+
+    const first = pageSchema.parse(
+      await call(copilot, "query_records", {
+        attributes: ["email"],
+        limit: 2,
+        object: "people",
+        sorts: [{ attribute: "name", direction: "asc" }],
+      }),
+    );
+    assert.deepEqual(labels(first), ["Ava Patel", "Leo Okafor"]);
+    assert.deepEqual(Object.keys(first.records[0]?.values ?? {}), ["email"]);
+    assert.ok(first.nextCursor);
+    const second = pageSchema.parse(
+      await call(copilot, "query_records", {
+        cursor: first.nextCursor,
+        limit: 2,
+        object: "people",
+        sorts: [{ attribute: "name", direction: "asc" }],
+      }),
+    );
+    assert.deepEqual(labels(second), ["Maya Rossi", "Noah Kim"]);
+
+    const searched = pageSchema.parse(
+      await call(copilot, "query_records", { object: "people", search: "rossi" }),
+    );
+    assert.deepEqual(labels(searched), ["Maya Rossi"]);
+    // References come with the target's label.
+    assert.deepEqual(searched.records[0]?.values.company, {
+      id: z.object({ id: z.string() }).parse(searched.records[0]?.values.company).id,
+      label: "Globex",
+    });
+  });
+
+  test("explains unknown attributes and invalid filters", async () => {
+    await assert.rejects(
+      call(copilot, "query_records", {
+        filter: { conditions: [{ attribute: "revenue", operator: "gt", value: "1" }] },
+        object: "companies",
+      }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) &&
+        error.message.startsWith('Companies has no attribute "revenue". Its attributes: name,'),
+    );
+    await assert.rejects(
+      call(copilot, "query_records", {
+        filter: { conditions: [{ attribute: "industry", operator: "inArray", value: "software" }] },
+        object: "companies",
+      }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) && error.message.includes("inArray takes a non-empty list"),
+    );
+    await assert.rejects(
+      call(copilot, "query_records", { limit: 500, object: "companies" }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) &&
+        error.message.startsWith("Invalid input for query_records: limit"),
+    );
+    await assert.rejects(
+      call(copilot, "query_records", { object: "planets" }),
+      hasCode("NOT_FOUND"),
+    );
+  });
+
+  test("creates, updates, reads and deletes a record as the copilot", async () => {
+    const companies = pageSchema.parse(
+      await call(copilot, "query_records", {
+        filter: { conditions: [{ attribute: "name", operator: "eq", value: "Initech" }] },
+        object: "companies",
+      }),
+    );
+    const initech = companies.records[0]?.id ?? "";
+    const created = z.object({ created: compactRecordSchema, object: z.literal("people") }).parse(
+      await call(copilot, "create_record", {
+        object: "people",
+        values: {
+          "Job title": "CFO",
+          company: initech,
+          email: "sam@initech.example",
+          name: "Sam Lee",
+        },
+      }),
+    );
+    assert.equal(created.created.label, "Sam Lee");
+    assert.equal(created.created.values.job_title, "CFO");
+
+    const updated = z.object({ updated: compactRecordSchema }).parse(
+      await call(copilot, "update_record", {
+        object: "people",
+        recordId: created.created.id,
+        values: { job_title: "CEO" },
+      }),
+    );
+    assert.equal(updated.updated.values.job_title, "CEO");
+
+    const read = z
+      .object({
+        activity: z.array(
+          z.object({
+            actor: z.string(),
+            changed: z.array(z.string()).optional(),
+            kind: z.string(),
+          }),
+        ),
+        record: compactRecordSchema,
+        related: z.array(z.json()),
+      })
+      .parse(
+        await call(copilot, "get_record", {
+          include: ["activity", "related"],
+          object: "people",
+          recordId: created.created.id,
+        }),
+      );
+    assert.deepEqual(read.record.values.company, { id: initech, label: "Initech" });
+    assert.deepEqual(
+      read.activity.map((event) => [event.kind, event.actor, event.changed?.toSorted() ?? null]),
+      [
+        ["updated", "Copilot (agent)", ["job_title"]],
+        ["created", "Copilot (agent)", ["company", "email", "job_title", "name"]],
+      ],
+    );
+
+    const company = z
+      .object({
+        related: z.array(
+          z.object({
+            object: z.string(),
+            records: z.array(z.object({ label: z.string().nullable() })),
+            via: z.string(),
+          }),
+        ),
+      })
+      .parse(
+        await call(copilot, "get_record", {
+          include: ["related"],
+          object: "companies",
+          recordId: initech,
+        }),
+      );
+    const people = company.related.find((group) => group.object === "people");
+    assert.equal(people?.via, "company");
+    assert.deepEqual(people?.records.map((record) => record.label).toSorted(), [
+      "Leo Okafor",
+      "Sam Lee",
+    ]);
+
+    const deleted = await call(copilot, "delete_records", {
+      object: "people",
+      recordIds: [created.created.id, "00000000-0000-4000-8000-000000000000"],
+    });
+    assert.deepEqual(deleted, { deleted: 1, object: "people", requested: 2 });
+    await assert.rejects(
+      call(copilot, "get_record", { object: "people", recordId: created.created.id }),
+      hasCode("NOT_FOUND"),
+    );
+  });
+
+  test("rejects values for unknown or read-only attributes", async () => {
+    await assert.rejects(
+      call(copilot, "create_record", { object: "people", values: { nickname: "Sam" } }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) && error.message.includes('no attribute "nickname"'),
+    );
+    await assert.rejects(
+      call(copilot, "create_record", {
+        object: "people",
+        values: { created_at: "2020-01-01T00:00:00Z", name: "Sam" },
+      }),
+      (error: Error) => hasCode("BAD_REQUEST")(error) && error.message.endsWith("is read-only."),
+    );
+  });
+
+  test("plugin actions say what they need, and refuse malformed targets", async () => {
+    const listed = await call(copilot, "list_actions", { object: "companies" });
+    assert.deepEqual(listed, { actions: [] });
+    await assert.rejects(
+      call(copilot, "run_action", {
+        actionId: "web-search",
+        input: { query: "dataembed" },
+        pluginId: "web-search",
+      }),
+      (error: Error) =>
+        hasCode("PRECONDITION_FAILED")(error) && error.message.startsWith("Add an Exa"),
+    );
+    await assert.rejects(
+      call(copilot, "run_action", {
+        actionId: "run-column",
+        pluginId: "ai-enrich",
+        target: { attribute: "name" },
+      }),
+      (error: Error) => hasCode("BAD_REQUEST")(error) && error.message.includes("target.object"),
+    );
+    await assert.rejects(
+      call(copilot, "run_action", { actionId: "nope", pluginId: "no-such-plugin" }),
+      hasCode("NOT_FOUND"),
+    );
+    await assert.rejects(
+      call(copilot, "get_run", { runId: "00000000-0000-4000-8000-000000000000" }),
+      hasCode("NOT_FOUND"),
+    );
+  });
+
+  test("an API key gets the tools of its scopes, acting under its own name", async () => {
+    const reader = createWorkspaceContext({
+      actor: { id: "key-1", name: "Reporting script", type: "api_key" },
+      organizationId: fixture.organizationId,
+      scopes: ["records:read"],
+    });
+    assert.deepEqual(
+      agentToolsFor(reader).map((tool) => tool.name),
+      ["query_records", "get_record"],
+    );
+    const page = pageSchema.parse(await call(reader, "query_records", { object: "deals" }));
+    assert.equal(page.records.length, 3);
+    await assert.rejects(
+      call(reader, "create_record", { object: "deals", values: { name: "Nope" } }),
+      (error: Error) => hasCode("FORBIDDEN")(error) && error.message.includes('"records:write"'),
+    );
+    await assert.rejects(call(reader, "describe_workspace", {}), hasCode("FORBIDDEN"));
+
+    const writer = createWorkspaceContext({
+      actor: { id: "key-2", name: "Claude Code", type: "api_key" },
+      organizationId: fixture.organizationId,
+      scopes: ["records:read", "records:write"],
+    });
+    const created = z
+      .object({ created: compactRecordSchema })
+      .parse(
+        await call(writer, "create_record", { object: "deals", values: { name: "Agent deal" } }),
+      );
+    const read = z.object({ activity: z.array(z.object({ actor: z.string() })) }).parse(
+      await call(writer, "get_record", {
+        include: ["activity"],
+        object: "deals",
+        recordId: created.created.id,
+      }),
+    );
+    assert.deepEqual(
+      read.activity.map((event) => event.actor),
+      ["Claude Code (api_key)"],
+    );
+  });
+
+  test("the copilot acts with the person's rights only for a verified copilot caller", () => {
+    assert.deepEqual(copilot.actor, { id: fixture.userId, name: "Copilot", type: "agent" });
+    assert.equal(copilot.scopes, "all");
+    assert.equal(copilot.userId, fixture.userId);
+    assert.throws(() => copilotWorkspace(null));
+    assert.throws(() =>
+      copilotWorkspace({
+        attributes: { organizationId: fixture.organizationId, threadId: "not-a-uuid" },
+        authenticator: COPILOT_AUTHENTICATOR,
+        principalId: fixture.userId,
+        principalType: "user",
+      }),
+    );
+    assert.throws(() =>
+      copilotWorkspace({
+        attributes: {
+          organizationId: fixture.organizationId,
+          threadId: "6f1c1a6e-7f0e-4c1e-9a43-1b2f0d6c9e11",
+        },
+        authenticator: "local-dev",
+        principalId: fixture.userId,
+        principalType: "user",
+      }),
+    );
+  });
+});

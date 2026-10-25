@@ -10,11 +10,42 @@ const generator = new OpenAPIGenerator({
   converters: [new ZodToJsonSchemaConverter()],
 });
 
-export const generateOpenAPISpec = () =>
+const DESCRIPTION = [
+  `The ${siteConfig.name} API: the CRM's whole surface — objects and their attributes, records, saved views, data sources, plugins and their runs — the same operations the app and its copilot use.`,
+  "Every operation is a POST with a JSON body; errors are JSON with `code` and `message`.",
+  "Authenticate scripts and agents with a workspace API key (`Authorization: Bearer de_…`, created in Settings → AI). A key acts in its own workspace with the scopes it was given: `records:read` and `records:write` for records, `schema:read` to read objects and `schema:write` to change objects, attributes and views, `plugins:run` to run plugin actions and read their runs. Changes are recorded under the key's name.",
+  "Data sources, plugin settings, AI settings, API keys and copilot threads handle credentials or belong to a person: they need a signed-in session (the `sessionCookie` scheme) and refuse API keys.",
+  "Agents that speak MCP can use the same API key at /api/mcp instead.",
+].join("\n\n");
+
+/**
+ * Operations only a signed-in person may call — the service routers guard them with
+ * `requireWorkspace("session")`; `api/v1/[[...rest]]/api-key.test.ts` checks this list against them.
+ */
+const SESSION_ONLY_OPERATIONS: readonly string[] = [
+  "/agent/",
+  "/ai/",
+  "/apiKeys/",
+  "/dataSources/",
+  "/plugins/setEnabled",
+  "/plugins/updateSettings",
+];
+
+export const isSessionOnlyOperation = (path: string) =>
+  SESSION_ONLY_OPERATIONS.some((prefix) => path.startsWith(prefix));
+
+const generate = () =>
   generator.generate(appRouter, {
     base: {
       components: {
         securitySchemes: {
+          apiKey: {
+            bearerFormat: "de_…",
+            description:
+              "A workspace API key, sent as `Authorization: Bearer de_…`. Its scopes decide what it may do.",
+            scheme: "bearer",
+            type: "http",
+          },
           sessionCookie: {
             description: "better-auth session cookie, set by signing in at /auth/login.",
             in: "cookie",
@@ -26,18 +57,25 @@ export const generateOpenAPISpec = () =>
       externalDocs: { description: "API guide", url: `${siteConfig.url}/docs/api` },
       info: {
         contact: { email: siteConfig.email, url: `${siteConfig.url}/contact` },
-        description: [
-          `${siteConfig.name} turns a plain-English query into a verified, structured dataset (a "webset").`,
-          "Create a webset, start a run, then poll getSession until runAlive is false.",
-          "Every operation is a POST with a JSON body; errors are JSON with `code` and `message`.",
-          "Anonymous websets need no credentials: the webset id is the capability to read and edit it, and anonymous creation is rate limited per IP.",
-          "Operations marked with sessionCookie need a better-auth session cookie; there are no API keys.",
-        ].join("\n\n"),
+        description: DESCRIPTION,
         title: `${siteConfig.name} API`,
         version: "1.0.0",
       },
+      // Either credential, except where an operation requires the session cookie.
+      security: [{ apiKey: [] }, { sessionCookie: [] }],
       servers: [{ url: `${siteConfig.url}${OPENAPI_PREFIX}` }],
     },
     // The generator builds 3.2 and downgrades; 3.1.2 is what this document has always declared.
     version: "3.1.2",
   });
+
+/** The spec, with session-only operations requiring the cookie instead of either credential. */
+export const generateOpenAPISpec = async () => {
+  const spec = await generate();
+  for (const [path, item] of Object.entries(spec.paths ?? {})) {
+    if (item?.post && isSessionOnlyOperation(path)) {
+      item.post.security = [{ sessionCookie: [] }];
+    }
+  }
+  return spec;
+};

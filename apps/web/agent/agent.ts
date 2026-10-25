@@ -1,23 +1,32 @@
-import { defineAgent } from "eve";
+import { defineAgent, defineDynamic } from "eve";
+
+import { sessionModel, stepModel } from "./lib/copilot-model";
 
 /**
- * Webset builder — a thin orchestrator over four deterministic tools
- * (get_webset → save_plan → run_searches → verify_results). All judgment
- * beyond planning happens inside tool code; the default file/shell harness
- * is disabled (see tools/*.ts disableTool files), so no sandbox is needed.
+ * The built-in CRM copilot: a chat over the caller's workspace. Its only capabilities are the
+ * shared agent tools in `tools/` (the same ones external agents get over MCP); the default
+ * harness — shell, files, web, skills and the `agent` delegation tool — is off, so no sandbox is
+ * needed. Who the caller is and which workspace they act in come from the verified agent token
+ * (`channels/eve.ts`), never from the conversation.
  */
 export default defineAgent({
   build: {
-    // The AI SDK uses dynamic imports internally, which breaks eve's
-    // single-chunk authored-module bundling. Keep it external — Nitro
-    // traces it from node_modules instead. Must be a direct app dep.
+    // The AI SDK uses dynamic imports internally, which breaks eve's single-chunk authored-module
+    // bundling. Keep it external — Nitro traces it from node_modules. Must be a direct app dep.
     externalDependencies: ["ai"],
   },
+  defaultTools: false,
   limits: {
-    // Cost backstop: a webset run is a handful of tool calls, nowhere near
-    // these ceilings unless the model is looping.
-    maxInputTokensPerSession: 2_000_000,
-    maxOutputTokensPerSession: 100_000,
+    // Backstops against a looping model: a long CRM chat stays far below these.
+    maxInputTokensPerSession: 4_000_000,
+    maxOutputTokensPerSession: 200_000,
+    // Counts gateway-reported cost only (a workspace's own key reports none).
+    maxTokenCostUsdPerSession: 10,
   },
-  model: process.env.AI_DEFAULT_MODEL ?? "anthropic/claude-sonnet-5",
+  model: defineDynamic({
+    events: {
+      "session.started": (_event, ctx) => sessionModel(ctx.session.auth.current),
+      "step.started": (_event, ctx) => stepModel(ctx.session.auth.current),
+    },
+  }),
 });
