@@ -19,6 +19,9 @@ import type { z } from "zod";
 
 import { assertStillMember, memberWorkspace } from "./copilot-member";
 
+/** What eve hands a tool's `execute`: its input schema's output, as Standard Schema spells it. */
+type ToolInput<TInput extends z.ZodObject> = NonNullable<TInput["~standard"]["types"]>["output"];
+
 /** eve's approval outcomes: hold the call for the person, or run it without asking. */
 type CopilotApprovalStatus = "not-applicable" | "user-approval";
 
@@ -35,8 +38,8 @@ const verifiedWorkspace = (caller: CopilotCaller | null): WorkspaceContext | nul
  * Whether one call of a tool whose approval depends on its input (`requiresApproval`, e.g.
  * run_action: read-only plugin actions run without asking) waits for the person. Input that
  * doesn't parse, an unverified caller or a failed check all require approval: the gate fails
- * closed, and `execute` still refuses whatever it must. A person no longer in the workspace gets
- * an error instead, which ends the turn.
+ * closed, and `execute` still refuses whatever it must. A person no longer in the workspace (or
+ * a membership check that fails) gets a safe error instead, which ends the turn.
  */
 export const callApprovalStatus = async <TInput extends z.ZodObject>(
   tool: AgentToolDefinition<TInput>,
@@ -72,20 +75,30 @@ export const copilotApproval = <TInput extends z.ZodObject>(tool: AgentToolDefin
     callApprovalStatus(tool, ctx.session.auth.current, ctx.toolInput);
 };
 
+/**
+ * One call of a copilot tool. The workspace comes from the verified caller only, never from tool
+ * input, and only while that person is still a member (they may have been removed mid-turn).
+ * Whatever it throws reaches the model and the tool-step UI: the membership check's own safe
+ * messages, or the tool's error mapped by `agentToolErrorMessage`.
+ */
+export const executeCopilotCall = async <TInput extends z.ZodObject>(
+  tool: AgentToolDefinition<TInput>,
+  caller: CopilotCaller | null,
+  input: ToolInput<TInput>,
+) => {
+  const workspace = await memberWorkspace(caller);
+  try {
+    return await tool.execute(workspace, await tool.inputSchema.parseAsync(input));
+  } catch (error) {
+    throw new Error(agentToolErrorMessage(tool.name, error), { cause: error });
+  }
+};
+
 export const copilotTool = <TInput extends z.ZodObject>(tool: AgentToolDefinition<TInput>) =>
   defineTool({
     approval: copilotApproval(tool),
     description: tool.description,
-    execute: async (input, ctx) => {
-      // The workspace comes from the verified principal only, never from tool input, and only
-      // while that person is still a member (they may have been removed mid-turn).
-      const workspace = await memberWorkspace(ctx.session.auth.current);
-      try {
-        return await tool.execute(workspace, await tool.inputSchema.parseAsync(input));
-      } catch (error) {
-        throw new Error(agentToolErrorMessage(tool.name, error), { cause: error });
-      }
-    },
+    execute: (input, ctx) => executeCopilotCall(tool, ctx.session.auth.current, input),
     inputSchema: tool.inputSchema,
     label: {
       start: (input) => {

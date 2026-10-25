@@ -50,15 +50,17 @@ Send a workspace API key as a bearer token:
 
 Create keys in **Settings → AI & agents** ([how](./agents.mdx#1-create-an-api-key)). A key acts in its own workspace with the scopes it was given, and its changes are recorded under its name. Browser requests from another origin are refused.
 
-| Operations                                                                                      | Needs                                      |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `records.list`, `get`, `search`, `related`, `events`                                            | `records:read`                             |
-| `records.create`, `update`, `updateMany`, `delete`, `comment`                                   | `records:write`                            |
-| `objects.list`, `objects.get`                                                                   | `schema:read`                              |
-| other `objects.*`, `attributes.*`, `views.*`                                                    | `schema:write`                             |
-| `plugins.runAction`, `plugins.call`, `runs.*`                                                   | `plugins:run`                              |
-| `workspace.get`, `plugins.list`, `get`, `listActions`                                           | any key                                    |
-| `dataSources.*`, `plugins.setEnabled`, `plugins.updateSettings`, `ai.*`, `apiKeys.*`, `agent.*` | a signed-in person (not available to keys) |
+| Operations                                                                                      | Needs                                                      |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `records.list`, `get`, `search`, `related`, `events`                                            | `records:read`                                             |
+| `records.create`, `update`, `updateMany`, `delete`, `comment`                                   | `records:write`                                            |
+| `objects.list`, `objects.get`                                                                   | `schema:read`                                              |
+| other `objects.*`, `attributes.*`, `views.*`                                                    | `schema:write`                                             |
+| `plugins.runAction`, `plugins.call`, `runs.*`                                                   | `plugins:run`; actions on records also need `records:read` |
+| `workspace.get`, `plugins.list`, `get`, `listActions`                                           | any key                                                    |
+| `dataSources.*`, `plugins.setEnabled`, `plugins.updateSettings`, `ai.*`, `apiKeys.*`, `agent.*` | a signed-in person (not available to keys)                 |
+
+A key without `records:read` gets back only the ids of the records it creates or updates; a missing id still answers not found.
 
 ## Examples
 

@@ -6,8 +6,8 @@
  * - `authorizeCopilotRequest`: session creation only with the server's creation token for the
  *   thread named as `operationId`, session routes only with a token pinned to that session, and
  *   nothing else;
- * - `copilotPrincipalIsMember`: the token's person must still belong to its workspace, so someone
- *   removed from it loses the copilot at once rather than when their token expires.
+ * - `copilotPrincipalIsMember`: the token's person must still belong to its workspace, unbanned,
+ *   so someone removed from it loses the copilot at once rather than when their token expires.
  *
  * A follow-up message (or approval) posted to a session marks its thread active
  * (`touchCopilotThread`, best effort), so the thread list shows the latest conversation first.
@@ -31,6 +31,8 @@ import {
 } from "eve/channels/auth";
 import { eveChannel } from "eve/channels/eve";
 import { z } from "zod";
+
+import { NOT_A_MEMBER_MESSAGE } from "../lib/copilot-member";
 
 const createBody = z.object({ operationId: z.string() });
 
@@ -61,7 +63,7 @@ const agentToken: AuthFn<Request> = withAuthChallenges(
     });
     if (decision.ok) {
       if (!(await copilotPrincipalIsMember(decision.principal))) {
-        throw new ForbiddenError({ message: "You are no longer a member of this workspace." });
+        throw new ForbiddenError({ message: NOT_A_MEMBER_MESSAGE });
       }
       if (isSessionMessage(request.method, pathname)) {
         await touchCopilotThread(decision.principal);

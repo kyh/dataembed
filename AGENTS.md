@@ -157,8 +157,9 @@ Don't stop at typecheck — open the flow and look at it.
   exception). Kebab-case filenames. Model state so illegal states can't be represented.
 - **`pnpm db:push` is destructive on a dirty database.** `pnpm db:push-remote` targets production;
   never run it from an agent session.
-- Dates rendered in `apps/web` go through `apps/web/src/lib/format.ts`. The vendored
-  `packages/datagrid` keeps its own formatters.
+- **Dates.** Record and grid values use `formatDateForDisplay` from
+  `@repo/datagrid/lib/data-grid-values` (the viewer's locale and time zone, 4-digit year).
+  `apps/web/src/lib/format.ts` is for pinned-UTC text, such as an API key's expiry.
 
 ## Map
 

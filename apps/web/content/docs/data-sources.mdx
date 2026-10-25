@@ -5,6 +5,8 @@ description: Connect your own Postgres, choose what Dataembed may do with it, an
 
 Every workspace has a **managed** data source: a schema in Dataembed's own Postgres that holds People, Companies, Deals and any object you create from scratch. You can also connect **your own Postgres**. Its tables become objects you work on in the grid, and the rows stay where they are.
 
+Connecting and managing data sources is for owners and admins. Members see each data source's name, status and imported objects, but not its connection details.
+
 ## What happens to your database
 
 - **Rows are read and written in place.** Dataembed never copies a connected table's rows into its own database. Each request runs a parameterized query in its own short transaction with a statement timeout.
