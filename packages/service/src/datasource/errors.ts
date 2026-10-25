@@ -1,0 +1,84 @@
+/**
+ * Typed failures of the data-source layer. Every message is safe to show the workspace user:
+ * raw driver errors (which can carry query text, parameters or network details) stay in `cause`
+ * for server logs and never become a message. One class with a `code` keeps `instanceof` checks
+ * simple; the factories below are how errors are made.
+ */
+import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
+
+export type DataSourceErrorCode =
+  /** Could not connect, or the connection broke (`connectionKind` says why). */
+  | "connection"
+  /** A unique, foreign-key, not-null or check constraint rejected a write. */
+  | "constraint"
+  /** The record to update does not exist (or matched more than one row and was rolled back). */
+  | "not_found"
+  /** The database role lacks a privilege for this operation. */
+  | "permission"
+  /** Any other database failure. */
+  | "query"
+  /** A write against a read-only source, transaction or replica. */
+  | "read_only"
+  /** A table, column or type our metadata names no longer exists: the object needs a sync. */
+  | "schema_mismatch"
+  /** The statement, lock wait or client-side deadline ran out. */
+  | "timeout"
+  /** A value, filter, cursor or record id is not acceptable (`column` names the culprit). */
+  | "validation";
+
+export interface DataSourceErrorDetails {
+  cause?: Error;
+  column?: string | null;
+  connectionKind?: ConnectionErrorKind | null;
+  constraint?: string | null;
+}
+
+export class DataSourceError extends Error {
+  readonly code: DataSourceErrorCode;
+  /** The column a validation or constraint error is about, when known. */
+  readonly column: string | null;
+  /** Set for `code: "connection"`. */
+  readonly connectionKind: ConnectionErrorKind | null;
+  /** The violated constraint's name, for `code: "constraint"`. */
+  readonly constraint: string | null;
+
+  constructor(code: DataSourceErrorCode, message: string, details: DataSourceErrorDetails = {}) {
+    super(message, details.cause ? { cause: details.cause } : undefined);
+    this.name = "DataSourceError";
+    this.code = code;
+    this.column = details.column ?? null;
+    this.connectionKind = details.connectionKind ?? null;
+    this.constraint = details.constraint ?? null;
+  }
+}
+
+export const isDataSourceError = (error: Error, code?: DataSourceErrorCode) =>
+  error instanceof DataSourceError && (code === undefined || error.code === code);
+
+export const connectionError = (kind: ConnectionErrorKind, message: string, cause?: Error) =>
+  new DataSourceError("connection", message, { cause, connectionKind: kind });
+
+export const validationError = (message: string, column: string | null = null, cause?: Error) =>
+  new DataSourceError("validation", message, { cause, column });
+
+export const notFoundError = (message = "Record not found.") =>
+  new DataSourceError("not_found", message);
+
+export const timeoutError = (cause?: Error) =>
+  new DataSourceError("timeout", "The database took too long to respond.", { cause });
+
+export const readOnlyError = (cause?: Error) =>
+  new DataSourceError("read_only", "This data source is read-only.", { cause });
+
+export const permissionError = (cause?: Error) =>
+  new DataSourceError("permission", "The database user is not allowed to do this.", { cause });
+
+export const schemaMismatchError = (cause?: Error) =>
+  new DataSourceError(
+    "schema_mismatch",
+    "The table no longer matches its saved definition. Sync the data source.",
+    { cause },
+  );
+
+export const queryError = (message = "The database rejected the query.", cause?: Error) =>
+  new DataSourceError("query", message, { cause });

@@ -1,0 +1,615 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import type { AdapterCondition, ListQuery, ObjectBinding } from "../adapter";
+import { DataSourceError } from "../errors";
+import {
+  compileCappedCount,
+  compileDelete,
+  compileGetMany,
+  compileInsert,
+  compileList,
+  compileUpdate,
+  nextCursorOf,
+  readRow,
+} from "./compile";
+import {
+  compileFilter,
+  compileSearch,
+  createFilterContext,
+  MAX_RECORD_IDS,
+} from "./compile-filter";
+import { encodeCursor } from "./cursor";
+import { arrayLiteral, createParamList, escapeLike, quoteIdent } from "./sql";
+
+const deals: ObjectBinding = {
+  columns: [
+    { cast: "int8", column: "id", isArray: false, kind: "number" },
+    { cast: "text", column: "title", isArray: false, kind: "text" },
+    { cast: "int4", column: "score", isArray: false, kind: "number" },
+    { cast: "float8", column: "probability", isArray: false, kind: "number" },
+    { cast: "numeric", column: "amount", isArray: false, kind: "number" },
+    { cast: "bool", column: "won", isArray: false, kind: "boolean" },
+    { cast: "date", column: "due", isArray: false, kind: "date" },
+    { cast: "timestamptz", column: "closed_at", isArray: false, kind: "timestamp" },
+    { cast: "timestamp", column: "local_at", isArray: false, kind: "timestamp" },
+    { cast: "uuid", column: "owner_id", isArray: false, kind: "uuid" },
+    { cast: '"crm"."stage"', column: "stage", isArray: false, kind: "enum" },
+    { cast: "text", column: "tags", isArray: true, kind: "text" },
+    { cast: '"crm"."stage"', column: "stages", isArray: true, kind: "enum" },
+    { cast: "jsonb", column: "meta", isArray: false, kind: "json" },
+    { cast: "inet", column: "ip", isArray: false, kind: "other" },
+    { cast: "text", column: 'we"ird', isArray: false, kind: "text" },
+  ],
+  primaryKey: ["id"],
+  schema: "crm",
+  table: "deals",
+};
+
+const notes: ObjectBinding = {
+  columns: [
+    { cast: "int8", column: "deal_id", isArray: false, kind: "number" },
+    { cast: "date", column: "day", isArray: false, kind: "date" },
+    { cast: "text", column: "body", isArray: false, kind: "text" },
+  ],
+  primaryKey: ["deal_id", "day"],
+  schema: "crm",
+  table: "notes",
+};
+
+const isValidationError = (error: Error) =>
+  error instanceof DataSourceError && error.code === "validation";
+
+const where = (
+  conditions: AdapterCondition[],
+  options: { join?: "and" | "or"; object?: ObjectBinding; timeZone?: string } = {},
+) => {
+  const params = createParamList();
+  const context = createFilterContext(options.object ?? deals, params, options.timeZone ?? "UTC");
+  const text = compileFilter(context, { conditions, join: options.join ?? "and" });
+  return { params: params.values, text };
+};
+
+const condition = (
+  column: string,
+  operator: Extract<AdapterCondition, { kind: "column" }>["operator"],
+  value: string | string[] = "",
+): AdapterCondition => ({ column, kind: "column", operator, value });
+
+const one = (
+  column: string,
+  operator: Parameters<typeof condition>[1],
+  value?: string | string[],
+) => where([condition(column, operator, value)]);
+
+const listQuery = (overrides: Partial<ListQuery> = {}): ListQuery => ({
+  cursor: null,
+  filter: null,
+  limit: 2,
+  object: deals,
+  search: null,
+  select: ["title"],
+  sorts: [],
+  timeZone: "UTC",
+  ...overrides,
+});
+
+const records = (recordIds: string[], negate = false, object = deals) =>
+  where([{ kind: "records", negate, recordIds }], { object });
+
+const sorted = (cursor: string | null) =>
+  listQuery({
+    cursor,
+    limit: 1,
+    sorts: [
+      { column: "amount", direction: "desc" },
+      { column: "title", direction: "asc" },
+    ],
+  });
+
+const cursorAfter = (sorts: (string | null)[], key: string[]) => {
+  const first = compileList(sorted(null));
+  return nextCursorOf(first, [
+    { k0: key[0] ?? "", s0: sorts[0] ?? null, s1: sorts[1] ?? null, v0: "x", v1: "x" },
+    { k0: "999", s0: null, s1: null, v0: "y", v1: "y" },
+  ]);
+};
+
+describe("sql helpers", () => {
+  test("quoteIdent doubles quotes and rejects NUL and empty names", () => {
+    assert.equal(quoteIdent("plain"), '"plain"');
+    assert.equal(quoteIdent('we"ird'), '"we""ird"');
+    assert.equal(quoteIdent("a.b"), '"a.b"');
+    assert.throws(() => quoteIdent(""), isValidationError);
+    assert.throws(() => quoteIdent("a\u0000b"), isValidationError);
+  });
+
+  test("escapeLike escapes wildcards and the escape character", () => {
+    assert.equal(escapeLike("50%_off!"), "50!%!_off!!");
+  });
+
+  test("arrayLiteral quotes every element", () => {
+    assert.equal(arrayLiteral(["a", 'b"c', "d\\e", null, ""]), '{"a","b\\"c","d\\\\e",NULL,""}');
+    assert.equal(arrayLiteral([]), "{}");
+  });
+});
+
+describe("text operators", () => {
+  test("iLike escapes wildcards and is case-insensitive", () => {
+    assert.deepEqual(one("title", "iLike", "50%_off"), {
+      params: ["%50!%!_off%"],
+      text: `"title" ILIKE $1::text ESCAPE '!'`,
+    });
+  });
+
+  test("notILike includes NULL rows", () => {
+    assert.deepEqual(one("title", "notILike", "x"), {
+      params: ["%x%"],
+      text: `("title" IS NULL OR "title" NOT ILIKE $1::text ESCAPE '!')`,
+    });
+  });
+
+  test("startsWith / endsWith anchor the pattern", () => {
+    assert.deepEqual(one("title", "startsWith", "ac").params, ["ac%"]);
+    assert.deepEqual(one("title", "endsWith", "me").params, ["%me"]);
+  });
+
+  test("eq is exact; ne includes NULL", () => {
+    assert.deepEqual(one("title", "eq", "Acme"), { params: ["Acme"], text: `"title" = $1::text` });
+    assert.deepEqual(one("title", "ne", "Acme"), {
+      params: ["Acme"],
+      text: `"title" IS DISTINCT FROM $1::text`,
+    });
+  });
+
+  test("inArray / notInArray bind one array; notInArray includes NULL", () => {
+    assert.deepEqual(one("title", "inArray", ["a", "b"]), {
+      params: ['{"a","b"}'],
+      text: `"title" = ANY($1::text::text[])`,
+    });
+    assert.deepEqual(one("title", "notInArray", ["a"]), {
+      params: ['{"a"}'],
+      text: `("title" IS NULL OR NOT ("title" = ANY($1::text::text[])))`,
+    });
+  });
+
+  test("enums and unknown types compare by text; LIKE casts to text", () => {
+    assert.equal(one("stage", "eq", "won").text, `"stage"::text = $1::text`);
+    assert.equal(one("ip", "inArray", ["10.0.0.1"]).text, `"ip"::text = ANY($1::text::text[])`);
+    assert.equal(one("stage", "iLike", "w").text, `"stage"::text ILIKE $1::text ESCAPE '!'`);
+    assert.equal(one("meta", "iLike", "w").text, `"meta"::text ILIKE $1::text ESCAPE '!'`);
+  });
+
+  test("uuid compares natively and validates values", () => {
+    const id = "0b6f3d1e-6a4b-4b1e-9f43-6f1c2f2d9a10";
+    assert.deepEqual(one("owner_id", "eq", id), {
+      params: [id],
+      text: `"owner_id" = $1::text::uuid`,
+    });
+    assert.throws(() => one("owner_id", "eq", "nope"), isValidationError);
+    assert.throws(() => one("owner_id", "inArray", [id, "nope"]), isValidationError);
+  });
+
+  test("operators that do not apply are rejected", () => {
+    assert.throws(() => one("title", "gt", "a"), isValidationError);
+    assert.throws(() => one("meta", "eq", "{}"), isValidationError);
+    assert.throws(() => one("stage", "isRelativeToToday", "1 days"), isValidationError);
+  });
+});
+
+describe("number operators", () => {
+  test("integer columns compare against int8 for integral values, else numeric", () => {
+    assert.deepEqual(one("score", "eq", "5"), { params: ["5"], text: `"score" = $1::text::int8` });
+    assert.deepEqual(one("score", "lt", "2.5"), {
+      params: ["2.5"],
+      text: `"score" < $1::text::numeric`,
+    });
+    assert.equal(one("score", "gte", "99999999999999999999").text, `"score" >= $1::text::numeric`);
+    assert.equal(one("probability", "lte", "0.5").text, `"probability" <= $1::text::float8`);
+    assert.equal(one("amount", "gt", "100").text, `"amount" > $1::text::numeric`);
+    assert.equal(one("amount", "ne", "1").text, `"amount" IS DISTINCT FROM $1::text::numeric`);
+  });
+
+  test("isBetween is inclusive and either side may be open", () => {
+    assert.deepEqual(one("amount", "isBetween", ["10", "20"]), {
+      params: ["10", "20"],
+      text: `("amount" >= $1::text::numeric AND "amount" <= $2::text::numeric)`,
+    });
+    assert.deepEqual(one("amount", "isBetween", ["", "20"]), {
+      params: ["20"],
+      text: `"amount" <= $1::text::numeric`,
+    });
+    assert.equal(one("amount", "isBetween", ["", ""]).text, null);
+    assert.throws(() => one("amount", "isBetween", "10"), isValidationError);
+  });
+
+  test("lists validate every value", () => {
+    assert.deepEqual(one("score", "notInArray", ["1", "2"]), {
+      params: ['{"1","2"}'],
+      text: `("score" IS NULL OR NOT ("score" = ANY($1::text::int8[])))`,
+    });
+  });
+
+  test("rejects NaN, text and infinity", () => {
+    for (const value of ["NaN", "abc", "Infinity", "1e", "--1"]) {
+      assert.throws(() => one("amount", "eq", value), isValidationError, value);
+    }
+  });
+});
+
+describe("boolean operators", () => {
+  test("eq / ne take true or false; ne includes NULL", () => {
+    assert.deepEqual(one("won", "eq", "true"), {
+      params: ["true"],
+      text: `"won" = $1::text::bool`,
+    });
+    assert.equal(one("won", "ne", "true").text, `"won" IS DISTINCT FROM $1::text::bool`);
+    assert.throws(() => one("won", "eq", "yes"), isValidationError);
+    assert.throws(() => one("won", "lt", "true"), isValidationError);
+  });
+});
+
+describe("date operators", () => {
+  test("date columns compare calendar days with half-open ranges", () => {
+    assert.deepEqual(one("due", "eq", "2024-03-09"), {
+      params: ["2024-03-09"],
+      text: `("due" >= $1::text::date AND "due" < $1::text::date + 1)`,
+    });
+    assert.equal(
+      one("due", "ne", "2024-03-09").text,
+      `("due" IS NULL OR "due" < $1::text::date OR "due" >= $1::text::date + 1)`,
+    );
+    assert.equal(one("due", "lt", "2024-03-09").text, `"due" < $1::text::date`);
+    assert.equal(one("due", "lte", "2024-03-09").text, `"due" < $1::text::date + 1`);
+    assert.equal(one("due", "gt", "2024-03-09").text, `"due" >= $1::text::date + 1`);
+    assert.equal(one("due", "gte", "2024-03-09").text, `"due" >= $1::text::date`);
+    assert.throws(() => one("due", "eq", "2024-02-30"), isValidationError);
+    assert.throws(() => one("due", "eq", "2024-03-09T10:00:00Z"), isValidationError);
+  });
+
+  test("timestamptz day bounds are local midnights in the query's zone", () => {
+    assert.deepEqual(
+      where([condition("closed_at", "eq", "2024-03-09")], { timeZone: "America/New_York" }),
+      {
+        params: ["2024-03-09", "America/New_York"],
+        text: `("closed_at" >= (($1::text::date)::timestamp AT TIME ZONE $2::text) AND "closed_at" < (($1::text::date + 1)::timestamp AT TIME ZONE $2::text))`,
+      },
+    );
+  });
+
+  test("timestamp without zone is treated as UTC wall time", () => {
+    assert.equal(
+      one("local_at", "gte", "2024-03-09").text,
+      `"local_at" >= ((($1::text::date)::timestamp AT TIME ZONE $2::text) AT TIME ZONE 'UTC')`,
+    );
+  });
+
+  test("timestamp columns also accept exact instants", () => {
+    assert.deepEqual(one("closed_at", "gt", "2024-03-09T10:00:00Z"), {
+      params: ["2024-03-09T10:00:00Z"],
+      text: `"closed_at" > $1::text::timestamptz`,
+    });
+  });
+
+  test("isBetween covers both days", () => {
+    assert.deepEqual(one("due", "isBetween", ["2024-01-01", "2024-01-31"]), {
+      params: ["2024-01-01", "2024-01-31"],
+      text: `("due" >= $1::text::date AND "due" < $2::text::date + 1)`,
+    });
+  });
+
+  test("isRelativeToToday is a one-unit window in the query's zone", () => {
+    assert.deepEqual(
+      where([condition("due", "isRelativeToToday", "-2 weeks")], { timeZone: "Europe/Paris" }),
+      {
+        params: ["-2", "Europe/Paris"],
+        text: `("due" >= ((now() AT TIME ZONE $2::text)::date + make_interval(weeks => $1::text::int4))::date AND "due" < (((now() AT TIME ZONE $2::text)::date + make_interval(weeks => $1::text::int4))::date + make_interval(weeks => 1))::date)`,
+      },
+    );
+    assert.equal(one("due", "isRelativeToToday", "1 month").params[0], "1");
+    assert.throws(() => one("due", "isRelativeToToday", "1 fortnight"), isValidationError);
+  });
+
+  test("unknown time zones are rejected", () => {
+    assert.throws(
+      () => compileList(listQuery({ timeZone: "Mars/Olympus_Mons" })),
+      isValidationError,
+    );
+    assert.throws(() => compileList(listQuery({ timeZone: "UTC'; --" })), isValidationError);
+  });
+});
+
+describe("array operators", () => {
+  test("inArray means overlap; notInArray includes NULL", () => {
+    assert.deepEqual(one("tags", "inArray", ["a", "b"]), {
+      params: ['{"a","b"}'],
+      text: `"tags" && $1::text::text[]`,
+    });
+    assert.equal(
+      one("tags", "notInArray", ["a"]).text,
+      `("tags" IS NULL OR NOT ("tags" && $1::text::text[]))`,
+    );
+  });
+
+  test("enum arrays overlap by text", () => {
+    assert.equal(one("stages", "inArray", ["won"]).text, `"stages"::text[] && $1::text::text[]`);
+  });
+
+  test("other operators are rejected", () => {
+    assert.throws(() => one("tags", "eq", "a"), isValidationError);
+  });
+});
+
+describe("emptiness", () => {
+  test("per kind", () => {
+    assert.equal(one("title", "isEmpty").text, `("title" IS NULL OR "title"::text = '')`);
+    assert.equal(one("title", "isNotEmpty").text, `NOT ("title" IS NULL OR "title"::text = '')`);
+    assert.equal(one("tags", "isEmpty").text, `("tags" IS NULL OR cardinality("tags") = 0)`);
+    assert.equal(
+      one("meta", "isEmpty").text,
+      `("meta" IS NULL OR "meta"::jsonb IN ('null'::jsonb, '""'::jsonb, '[]'::jsonb, '{}'::jsonb))`,
+    );
+    assert.equal(one("amount", "isEmpty").text, `"amount" IS NULL`);
+    assert.equal(one("amount", "isNotEmpty").text, `"amount" IS NOT NULL`);
+  });
+});
+
+describe("groups", () => {
+  test("joins with and/or and ignores conditions without a value", () => {
+    assert.deepEqual(
+      where(
+        [
+          condition("title", "iLike", ""),
+          condition("score", "eq", "1"),
+          condition("won", "eq", "true"),
+        ],
+        {
+          join: "or",
+        },
+      ),
+      { params: ["1", "true"], text: `("score" = $1::text::int8 OR "won" = $2::text::bool)` },
+    );
+    assert.equal(where([condition("title", "eq", "")]).text, null);
+    assert.equal(where([condition("tags", "inArray", [])]).text, null);
+  });
+
+  test("only binding columns may be named", () => {
+    assert.throws(() => one("missing", "eq", "x"), isValidationError);
+    assert.throws(() => one('title"; DROP TABLE x; --', "eq", "x"), isValidationError);
+  });
+
+  test("columns with unexpected casts are rejected", () => {
+    const tampered: ObjectBinding = {
+      ...deals,
+      columns: [{ cast: "text); DROP TABLE x; --", column: "title", isArray: false, kind: "text" }],
+    };
+    assert.throws(
+      () => where([condition("title", "eq", "x")], { object: tampered }),
+      isValidationError,
+    );
+  });
+
+  test("identifiers are quoted", () => {
+    assert.equal(one('we"ird', "eq", "x").text, `"we""ird" = $1::text`);
+  });
+});
+
+describe("records (overlay pushdown)", () => {
+  test("single-column keys compare natively", () => {
+    assert.deepEqual(records(["1", "2"]), {
+      params: ['{"1","2"}'],
+      text: `"id" = ANY($1::text::int8[])`,
+    });
+    assert.equal(records(["1"], true).text, `NOT ("id" = ANY($1::text::int8[]))`);
+  });
+
+  test("composite keys match tuples", () => {
+    assert.deepEqual(records(['["1","2024-01-01"]', '["2","2024-01-02"]'], false, notes), {
+      params: ['{"1","2"}', '{"2024-01-01","2024-01-02"}'],
+      text: `("deal_id", "day") IN (SELECT * FROM unnest($1::text::int8[], $2::text::date[]))`,
+    });
+  });
+
+  test("empty sets match nothing (or everything, negated)", () => {
+    assert.equal(records([]).text, "FALSE");
+    assert.equal(records([], true).text, "TRUE");
+  });
+
+  test("validates ids and caps their number", () => {
+    assert.throws(() => records(["abc"]), isValidationError);
+    assert.throws(() => records(['["1"]'], false, notes), isValidationError);
+    const tooMany = Array.from({ length: MAX_RECORD_IDS + 1 }, (_, index) => String(index));
+    assert.throws(() => records(tooMany), isValidationError);
+    assert.throws(() => records(["1"], false, { ...deals, primaryKey: null }), isValidationError);
+  });
+});
+
+describe("search", () => {
+  test("ORs a case-insensitive match across columns by their text", () => {
+    const params = createParamList();
+    const text = compileSearch(createFilterContext(deals, params, "UTC"), {
+      columns: ["title", "score"],
+      text: " 5%_ ",
+    });
+    assert.equal(
+      text,
+      `("title"::text ILIKE $1::text ESCAPE '!' OR "score"::text ILIKE $1::text ESCAPE '!')`,
+    );
+    assert.deepEqual(params.values, ["%5!%!_%"]);
+  });
+
+  test("blank search is no condition", () => {
+    const context = createFilterContext(deals, createParamList(), "UTC");
+    assert.equal(compileSearch(context, { columns: ["title"], text: "  " }), null);
+    assert.equal(compileSearch(context, null), null);
+  });
+});
+
+describe("list", () => {
+  test("orders by sorts then key, NULL as the largest value", () => {
+    const compiled = compileList(
+      listQuery({
+        sorts: [
+          { column: "amount", direction: "desc" },
+          { column: "title", direction: "asc" },
+        ],
+      }),
+    );
+    assert.equal(
+      compiled.text,
+      `SELECT "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0", ("amount")::text AS "s0", ("title")::text AS "s1" FROM "crm"."deals" ORDER BY "amount" DESC NULLS FIRST, "title" ASC NULLS LAST, "id" ASC LIMIT $1::text::int8`,
+    );
+    assert.deepEqual(compiled.params, ["3"]);
+  });
+
+  test("selects arrays as JSON of element texts and unknown types by text", () => {
+    const compiled = compileList(listQuery({ select: ["tags", "ip", "meta"] }));
+    assert.match(compiled.text, /array_to_json\("tags"::text\[\]\)::text AS "v0"/u);
+    assert.match(compiled.text, /"ip"::text AS "v1"/u);
+  });
+
+  test("validates the page size and sorts", () => {
+    assert.throws(() => compileList(listQuery({ limit: 0 })), isValidationError);
+    assert.throws(() => compileList(listQuery({ limit: 201 })), isValidationError);
+    assert.throws(
+      () => compileList(listQuery({ sorts: [{ column: "nope", direction: "asc" }] })),
+      isValidationError,
+    );
+    assert.throws(
+      () =>
+        compileList(
+          listQuery({
+            sorts: Array.from({ length: 6 }, () => ({
+              column: "title",
+              direction: "asc" as const,
+            })),
+          }),
+        ),
+      isValidationError,
+    );
+  });
+
+  test("reads rows back into ids and normalized values", () => {
+    const compiled = compileList(listQuery({ select: ["title", "amount", "tags"] }));
+    const row = readRow(compiled.plan, {
+      k0: "7",
+      v0: "Acme",
+      v1: "12.50",
+      v2: '["a"]',
+      v3: "7",
+    });
+    assert.deepEqual(row, { id: "7", values: { amount: 12.5, id: 7, tags: ["a"], title: "Acme" } });
+  });
+});
+
+describe("keyset paging", () => {
+  test("no next cursor on the last page", () => {
+    const first = compileList(sorted(null));
+    assert.equal(nextCursorOf(first, [{ k0: "1", s0: "1", s1: "a", v0: "a", v1: "1" }]), null);
+  });
+
+  test("builds an OR chain respecting directions (values set)", () => {
+    const compiled = compileList(sorted(cursorAfter(["10", "b"], ["5"])));
+    assert.match(
+      compiled.text,
+      / WHERE \("amount" < \$1::text::numeric OR \("amount" = \$1::text::numeric AND \("title" > \$2::text OR "title" IS NULL\)\) OR \("amount" = \$1::text::numeric AND "title" = \$2::text AND "id" > \$3::text::int8\)\) ORDER BY/u,
+    );
+    assert.deepEqual(compiled.params, ["10", "b", "5", "2"]);
+  });
+
+  test("handles NULL cursor values (NULL sorts last ascending, first descending)", () => {
+    const compiled = compileList(sorted(cursorAfter([null, null], ["5"])));
+    assert.match(
+      compiled.text,
+      / WHERE \("amount" IS NOT NULL OR \("amount" IS NULL AND "title" IS NULL AND "id" > \$1::text::int8\)\) ORDER BY/u,
+    );
+  });
+
+  test("composite keys compare as a row", () => {
+    const first = compileList(listQuery({ limit: 1, object: notes, select: ["body"] }));
+    const cursor = nextCursorOf(first, [
+      { k0: "1", k1: "2024-01-01", v0: "a", v1: "1", v2: "2024-01-01" },
+      { k0: "2", k1: "2024-01-02", v0: "b", v1: "2", v2: "2024-01-02" },
+    ]);
+    const next = compileList(listQuery({ cursor, limit: 1, object: notes, select: ["body"] }));
+    assert.match(
+      next.text,
+      / WHERE \("deal_id", "day"\) > \(\$1::text::int8, \$2::text::date\) ORDER BY "deal_id" ASC, "day" ASC/u,
+    );
+  });
+
+  test("rejects tampered, foreign or oversized cursors", () => {
+    const cursor = cursorAfter(["10", "b"], ["5"]);
+    assert.ok(cursor);
+    const otherSorts = listQuery({ cursor, sorts: [{ column: "title", direction: "asc" }] });
+    assert.throws(() => compileList(otherSorts), isValidationError);
+    assert.throws(() => compileList(sorted(`${cursor}x`)), isValidationError);
+    assert.throws(() => compileList(sorted("not a cursor!")), isValidationError);
+    assert.throws(() => compileList(sorted("a".repeat(9000))), isValidationError);
+    const mismatchedCursor = encodeCursor({ key: ["1", "2"], kind: "keyset", sorts: [null] }, "x");
+    assert.throws(() => compileList(sorted(mismatchedCursor)), isValidationError);
+  });
+
+  test("keyless objects page by offset", () => {
+    const keyless = { ...deals, primaryKey: null };
+    const first = compileList(listQuery({ limit: 1, object: keyless }));
+    const cursor = nextCursorOf(first, [{ v0: "a" }, { v0: "b" }]);
+    const next = compileList(listQuery({ cursor, limit: 1, object: keyless }));
+    assert.match(next.text, / LIMIT \$1::text::int8 OFFSET \$2::text::int8$/u);
+    assert.deepEqual(next.params.slice(-1), ["1"]);
+    assert.throws(() => compileList(listQuery({ cursor, limit: 1 })), isValidationError);
+  });
+});
+
+describe("other statements", () => {
+  test("capped count", () => {
+    const compiled = compileCappedCount(
+      {
+        filter: { conditions: [condition("won", "eq", "true")], join: "and" },
+        object: deals,
+        search: null,
+        timeZone: "UTC",
+      },
+      100,
+    );
+    assert.deepEqual(compiled, {
+      params: ["true", "101"],
+      text: `SELECT count(*)::text AS "n" FROM (SELECT 1 FROM "crm"."deals" WHERE "won" = $1::text::bool LIMIT $2::text::int8) AS capped`,
+    });
+  });
+
+  test("insert binds only the given columns", () => {
+    const compiled = compileInsert(deals, { tags: ["a", "b"], title: "Acme" });
+    assert.match(
+      compiled.text,
+      /^INSERT INTO "crm"\."deals" \("tags", "title"\) VALUES \(\$1::text::text\[\], \$2::text\) RETURNING /u,
+    );
+    assert.deepEqual(compiled.params, ['{"a","b"}', "Acme"]);
+    assert.match(
+      compileInsert(deals, {}).text,
+      /^INSERT INTO "crm"\."deals" DEFAULT VALUES RETURNING /u,
+    );
+    assert.throws(() => compileInsert(deals, { nope: 1 }), isValidationError);
+    assert.throws(() => compileInsert(deals, { amount: "lots" }), isValidationError);
+  });
+
+  test("update targets one key", () => {
+    const compiled = compileUpdate(notes, '["1","2024-01-01"]', { body: "x" });
+    assert.match(
+      compiled.text,
+      /^UPDATE "crm"\."notes" SET "body" = \$1::text WHERE \("deal_id", "day"\) IN \(SELECT \* FROM unnest\(\$2::text::int8\[\], \$3::text::date\[\]\)\) RETURNING /u,
+    );
+    assert.throws(() => compileUpdate(deals, "1", {}), isValidationError);
+  });
+
+  test("delete and getMany address records by id", () => {
+    assert.deepEqual(compileDelete(deals, ["1", "2"]), {
+      params: ['{"1","2"}'],
+      text: `DELETE FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[])`,
+    });
+    assert.equal(
+      compileGetMany(deals, ["1"], ["title"]).text,
+      `SELECT "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[])`,
+    );
+  });
+});

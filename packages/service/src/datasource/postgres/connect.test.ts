@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import { DataSourceError } from "../errors";
+import {
+  classifyConnectionError,
+  isConnectionFailure,
+  normalizeHost,
+  resolveHost,
+  tlsOptionsFor,
+} from "./connect";
+import { isBlockedAddress, parseIpv4, parseIpv6 } from "./ip-address";
+
+const connectionKindOf = (error: Error) =>
+  error instanceof DataSourceError ? error.connectionKind : null;
+
+const hasConnectionKind = (kind: string) => (thrown: Error) => connectionKindOf(thrown) === kind;
+
+const lookupTo = (addresses: string[]) => () => Promise.resolve(addresses);
+
+const withCode = (code: string) => Object.assign(new Error(`failure ${code}`), { code });
+
+describe("normalizeHost", () => {
+  test("accepts bare names and IP literals", () => {
+    assert.equal(normalizeHost("  DB.Example.com "), "db.example.com");
+    assert.equal(normalizeHost("203.0.113.9"), "203.0.113.9");
+    assert.equal(normalizeHost("2001:4860::8888"), "2001:4860::8888");
+    assert.equal(normalizeHost("[2001:4860::8888]"), "2001:4860::8888");
+  });
+
+  test("rejects sockets, host lists, URL syntax, whitespace and empties", () => {
+    for (const host of [
+      "",
+      "   ",
+      "/var/run/postgresql",
+      "a.com,b.com",
+      "user@a.com",
+      "a.com?sslmode=disable",
+      "a.com#x",
+      "a .com",
+      "a\tcom",
+      "fe80::1%eth0",
+      "a.com:5432",
+      "[a.com]",
+      "x".repeat(254),
+      "a\u0000b",
+    ]) {
+      assert.throws(() => normalizeHost(host), hasConnectionKind("blocked_host"), host);
+    }
+  });
+});
+
+describe("IP classification", () => {
+  test("parses IPv4 and IPv6 literals", () => {
+    assert.equal(parseIpv4("10.0.0.1"), 167_772_161);
+    assert.equal(parseIpv4("256.0.0.1"), null);
+    assert.equal(parseIpv6("::1"), 1n);
+    assert.equal(parseIpv6("::ffff:127.0.0.1"), 0xff_ff_7f_00_00_01n);
+    assert.equal(parseIpv6("not-an-ip"), null);
+  });
+
+  test("blocks private, loopback, link-local, CGNAT, multicast and reserved IPv4", () => {
+    for (const address of [
+      "0.0.0.0",
+      "10.1.2.3",
+      "100.64.0.1",
+      "100.127.255.255",
+      "127.0.0.1",
+      "169.254.169.254",
+      "172.16.0.1",
+      "172.31.255.255",
+      "192.0.0.8",
+      "192.0.2.1",
+      "192.168.1.1",
+      "198.18.0.1",
+      "198.51.100.7",
+      "203.0.113.7",
+      "224.0.0.1",
+      "239.255.255.250",
+      "240.0.0.1",
+      "255.255.255.255",
+    ]) {
+      assert.equal(isBlockedAddress(address), true, address);
+    }
+  });
+
+  test("allows public IPv4", () => {
+    for (const address of [
+      "8.8.8.8",
+      "1.1.1.1",
+      "100.63.255.255",
+      "100.128.0.0",
+      "172.15.255.255",
+      "172.32.0.0",
+      "52.1.2.3",
+    ]) {
+      assert.equal(isBlockedAddress(address), false, address);
+    }
+  });
+
+  test("blocks reserved IPv6 and IPv6 forms that embed a private IPv4", () => {
+    for (const address of [
+      "::",
+      "::1",
+      "::ffff:127.0.0.1",
+      "::ffff:7f00:1",
+      "::ffff:10.0.0.1",
+      "::ffff:0:a00:1",
+      "::127.0.0.1",
+      "64:ff9b::a9fe:a9fe",
+      "64:ff9b:1::1",
+      "2002:c0a8:0101::1",
+      "2001:db8::1",
+      "2001::1",
+      "fc00::1",
+      "fd12:3456::1",
+      "fe80::1",
+      "fec0::1",
+      "ff02::1",
+      "100::1",
+    ]) {
+      assert.equal(isBlockedAddress(address), true, address);
+    }
+  });
+
+  test("allows public IPv6, including embeddings of public IPv4", () => {
+    for (const address of [
+      "2001:4860:4860::8888",
+      "2606:4700::1111",
+      "::ffff:8.8.8.8",
+      "64:ff9b::808:808",
+      "2002:0808:0808::1",
+    ]) {
+      assert.equal(isBlockedAddress(address), false, address);
+    }
+  });
+
+  test("fails closed on anything that is not an IP literal", () => {
+    assert.equal(isBlockedAddress("example.com"), true);
+    assert.equal(isBlockedAddress(""), true);
+  });
+});
+
+describe("resolveHost", () => {
+  test("pins the first address and keeps the name for TLS", async () => {
+    const resolved = await resolveHost("DB.example.com", {
+      allowPrivate: false,
+      lookup: lookupTo(["8.8.8.8", "2001:4860:4860::8888"]),
+    });
+    assert.deepEqual(resolved, {
+      address: "8.8.8.8",
+      addresses: ["8.8.8.8", "2001:4860:4860::8888"],
+      servername: "db.example.com",
+    });
+  });
+
+  test("uses IP literals as-is, without a server name", async () => {
+    const resolved = await resolveHost("8.8.4.4", { allowPrivate: false });
+    assert.deepEqual(resolved, { address: "8.8.4.4", addresses: ["8.8.4.4"], servername: null });
+  });
+
+  test("blocks a name if any address is private", async () => {
+    await assert.rejects(
+      resolveHost("rebind.example.com", {
+        allowPrivate: false,
+        lookup: lookupTo(["8.8.8.8", "127.0.0.1"]),
+      }),
+      hasConnectionKind("blocked_host"),
+    );
+    await assert.rejects(
+      resolveHost("169.254.169.254", { allowPrivate: false }),
+      hasConnectionKind("blocked_host"),
+    );
+  });
+
+  test("allows private addresses when configured to", async () => {
+    const resolved = await resolveHost("localhost", {
+      allowPrivate: true,
+      lookup: lookupTo(["127.0.0.1"]),
+    });
+    assert.equal(resolved.address, "127.0.0.1");
+  });
+
+  test("reports resolution failures as unreachable", async () => {
+    await assert.rejects(
+      resolveHost("missing.example.com", {
+        allowPrivate: false,
+        lookup: () => Promise.reject(withCode("ENOTFOUND")),
+      }),
+      hasConnectionKind("unreachable"),
+    );
+    await assert.rejects(
+      resolveHost("empty.example.com", { allowPrivate: false, lookup: lookupTo([]) }),
+      hasConnectionKind("unreachable"),
+    );
+  });
+});
+
+describe("tlsOptionsFor", () => {
+  const named = { address: "203.0.113.9", servername: "db.example.com" };
+  const literal = { address: "203.0.113.9", servername: null };
+
+  test("verify-full verifies the host name (sent as SNI) or the IP literal", () => {
+    assert.deepEqual(tlsOptionsFor("verify-full", named, false), {
+      rejectUnauthorized: true,
+      servername: "db.example.com",
+    });
+    assert.deepEqual(tlsOptionsFor("verify-full", literal, false), {
+      host: "203.0.113.9",
+      rejectUnauthorized: true,
+    });
+  });
+
+  test("require encrypts without verifying", () => {
+    assert.deepEqual(tlsOptionsFor("require", named, false), {
+      rejectUnauthorized: false,
+      servername: "db.example.com",
+    });
+  });
+
+  test("disable is plaintext, and refused in production", () => {
+    assert.equal(tlsOptionsFor("disable", named, false), false);
+    assert.throws(() => tlsOptionsFor("disable", named, true), hasConnectionKind("tls"));
+  });
+});
+
+describe("classifyConnectionError", () => {
+  test("maps network and TLS codes to kinds with fixed messages", () => {
+    const cases = [
+      ["ECONNREFUSED", "unreachable"],
+      ["ENOTFOUND", "unreachable"],
+      ["EHOSTUNREACH", "unreachable"],
+      ["CONNECT_TIMEOUT", "timeout"],
+      ["ETIMEDOUT", "timeout"],
+      ["DEPTH_ZERO_SELF_SIGNED_CERT", "tls"],
+      ["ERR_TLS_CERT_ALTNAME_INVALID", "tls"],
+      ["SOMETHING_ELSE", "unknown"],
+    ] as const;
+    for (const [code, kind] of cases) {
+      const classified = classifyConnectionError(withCode(code));
+      assert.equal(classified.kind, kind, code);
+      assert.doesNotMatch(classified.message, new RegExp(code, "u"));
+    }
+  });
+
+  test("keeps the kind of an error we raised ourselves", () => {
+    const blocked = classifyConnectionError(
+      Object.assign(new DataSourceError("connection", "nope", { connectionKind: "blocked_host" })),
+    );
+    assert.deepEqual(blocked, { kind: "blocked_host", message: "nope" });
+  });
+
+  test("never leaks raw error text", () => {
+    const classified = classifyConnectionError(new Error("password=hunter2 host=10.0.0.5"));
+    assert.equal(classified.kind, "unknown");
+    assert.doesNotMatch(classified.message, /hunter2|10\.0\.0\.5/u);
+  });
+
+  test("tells connection failures from query errors", () => {
+    assert.equal(isConnectionFailure(withCode("ECONNRESET")), true);
+    assert.equal(isConnectionFailure(withCode("57014")), false);
+    assert.equal(isConnectionFailure(new Error("plain")), false);
+  });
+});

@@ -1,0 +1,258 @@
+/**
+ * postgres.js pools for data sources.
+ *
+ * External pools live in a module-level LRU keyed by `ExternalConnection.cacheKey`
+ * (`<dataSourceId>:<secretVersion>`, so rotating credentials retires the old pool), capped at
+ * `MAX_EXTERNAL_POOLS`. Each connects to the address `resolveHost` pinned and re-resolves the
+ * host every few minutes, replacing the pool when DNS moved. Every option is set explicitly:
+ * postgres.js otherwise falls back to `PG*` environment variables (our own database's).
+ *
+ * The managed pool is one small pool on `POSTGRES_URL` (our database), shared by the managed
+ * adapter and the schema manager.
+ *
+ * Both parse `date`/`timestamp`/`timestamptz` as raw strings (never JS `Date`s in the server's
+ * zone); `int8`/`numeric` already arrive as strings. The adapter selects text anyway.
+ */
+import postgres from "postgres";
+
+import { env } from "../env";
+import type { ExternalConnection } from "./adapter";
+import { connectionError, validationError } from "./errors";
+import type { ResolvedHost } from "./postgres/connect";
+import { resolveHost, tlsOptionsFor } from "./postgres/connect";
+
+const DATE_OID = 1082;
+const TIMESTAMP_OID = 1114;
+const TIMESTAMPTZ_OID = 1184;
+
+const rawDateTimeTypes = {
+  rawDateTime: {
+    from: [DATE_OID, TIMESTAMP_OID, TIMESTAMPTZ_OID],
+    parse: (raw: string) => raw,
+    serialize: (value: string) => value,
+    to: TIMESTAMPTZ_OID,
+  },
+};
+
+type RawDateTimeTypes = typeof rawDateTimeTypes;
+
+/** A pool (or transaction-capable client) as the data-source layer uses it. */
+export type DataSourceSql = postgres.Sql<{ rawDateTime: string }>;
+
+export const MAX_EXTERNAL_POOLS = 50;
+/** Hard ceiling on one external pool's size, whatever the data source asks for. */
+export const MAX_POOL_CONNECTIONS = 10;
+const MANAGED_POOL_SIZE = 4;
+const CONNECT_TIMEOUT_S = 8;
+const IDLE_TIMEOUT_S = 10;
+const MAX_LIFETIME_S = 300;
+const KEEP_ALIVE_S = 60;
+const EVICT_TIMEOUT_S = 2;
+const REPLACE_TIMEOUT_S = 30;
+const RESOLVE_TTL_MS = 5 * 60_000;
+const APPLICATION_NAME = "dataembed";
+
+/** Server notices are not surfaced. */
+const ignore = () => {
+  // Intentionally empty.
+};
+
+/** Exponential reconnect backoff with jitter (postgres.js' default curve). */
+const reconnectBackoff = (attempt: number) =>
+  (0.5 + Math.random() / 2) * Math.min(3 ** attempt / 100, 20);
+
+const sharedOptions = {
+  connect_timeout: CONNECT_TIMEOUT_S,
+  connection: { application_name: APPLICATION_NAME },
+  idle_timeout: IDLE_TIMEOUT_S,
+  max_lifetime: MAX_LIFETIME_S,
+  onnotice: ignore,
+  prepare: false,
+  types: rawDateTimeTypes,
+} satisfies postgres.Options<RawDateTimeTypes>;
+
+const requireText = (value: string, label: string) => {
+  if (value.trim().length === 0) {
+    throw validationError(`${label} is required.`);
+  }
+  return value;
+};
+
+const createExternalSql = (connection: ExternalConnection, target: ResolvedHost): DataSourceSql => {
+  if (!Number.isInteger(connection.port) || connection.port < 1 || connection.port > 65_535) {
+    throw validationError("Port must be between 1 and 65535.");
+  }
+  const options: postgres.Options<RawDateTimeTypes> = {
+    ...sharedOptions,
+    backoff: reconnectBackoff,
+    database: requireText(connection.database, "Database"),
+    debug: false,
+    // The adapter selects every value as text and binds every parameter as text, so the driver
+    // never needs the server's array types: skip the catalog query on each new connection.
+    fetch_types: false,
+    keep_alive: KEEP_ALIVE_S,
+    max: Math.min(Math.max(1, Math.trunc(connection.maxConnections)), MAX_POOL_CONNECTIONS),
+    // A function, so an empty password never falls back to PGPASSWORD.
+    pass: connection.password,
+    publications: "alltables",
+    ssl: tlsOptionsFor(connection.sslMode, target),
+    user: requireText(connection.username, "User"),
+  };
+  // postgres.js accepts host/port arrays (its BaseOptions documents them; `Options` narrows the
+  // type to scalars), and arrays are the only form that survives an IPv6 literal: the scalar form
+  // is split on ":". `sslnegotiation`/`max_pipeline` are runtime options missing from the types;
+  // naming them stops the PGSSLNEGOTIATION / PGMAX_PIPELINE fallbacks.
+  return postgres(
+    Object.assign(options, {
+      host: [target.address],
+      max_pipeline: 100,
+      port: [connection.port],
+      sslnegotiation: null,
+    }),
+  );
+};
+
+interface PoolEntry {
+  /** When the host was last resolved. */
+  checkedAt: number;
+  ready: Promise<{ sql: DataSourceSql; target: ResolvedHost }>;
+}
+
+const pools = new Map<string, PoolEntry>();
+
+const endEntry = async (entry: PoolEntry, timeout: number) => {
+  try {
+    const { sql } = await entry.ready;
+    await sql.end({ timeout });
+  } catch {
+    // The pool never opened (or already failed): nothing to close.
+  }
+};
+
+const removeEntry = (cacheKey: string, entry: PoolEntry, timeout: number) => {
+  if (pools.get(cacheKey) === entry) {
+    pools.delete(cacheKey);
+  }
+  return endEntry(entry, timeout);
+};
+
+const trimToCapacity = () => {
+  for (const [cacheKey, entry] of pools) {
+    if (pools.size <= MAX_EXTERNAL_POOLS) {
+      return;
+    }
+    void removeEntry(cacheKey, entry, EVICT_TIMEOUT_S);
+  }
+};
+
+const openPool = async (connection: ExternalConnection, allowPrivate: boolean) => {
+  const target = await resolveHost(connection.host, { allowPrivate });
+  return { sql: createExternalSql(connection, target), target };
+};
+
+/** A pool that failed to open is forgotten, so the next call retries from scratch. */
+const forgetOnFailure = async (cacheKey: string, entry: PoolEntry) => {
+  try {
+    await entry.ready;
+  } catch {
+    if (pools.get(cacheKey) === entry) {
+      pools.delete(cacheKey);
+    }
+  }
+};
+
+const openEntry = (connection: ExternalConnection, allowPrivate: boolean) => {
+  const entry: PoolEntry = { checkedAt: Date.now(), ready: openPool(connection, allowPrivate) };
+  pools.set(connection.cacheKey, entry);
+  void forgetOnFailure(connection.cacheKey, entry);
+  trimToCapacity();
+  return entry;
+};
+
+/** Re-resolves a pool's host; drops the pool when DNS no longer lists its pinned address. */
+const revalidate = async (
+  connection: ExternalConnection,
+  entry: PoolEntry,
+  allowPrivate: boolean,
+) => {
+  entry.checkedAt = Date.now();
+  try {
+    const [{ target }, fresh] = await Promise.all([
+      entry.ready,
+      resolveHost(connection.host, { allowPrivate }),
+    ]);
+    return fresh.addresses.includes(target.address);
+  } catch (error) {
+    await removeEntry(connection.cacheKey, entry, EVICT_TIMEOUT_S);
+    throw error;
+  }
+};
+
+export interface ExternalPoolOptions {
+  /** Defaults to `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`. */
+  allowPrivateHosts?: boolean;
+}
+
+/**
+ * The pool for a customer database, created (host validated, resolved, SSRF-checked, pinned) on
+ * first use. Throws a `connection` `DataSourceError` for blocked or unresolvable hosts.
+ */
+export const getExternalPool = async (
+  connection: ExternalConnection,
+  options: ExternalPoolOptions = {},
+) => {
+  const allowPrivate = options.allowPrivateHosts ?? env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS;
+  let entry = pools.get(connection.cacheKey);
+  if (entry && Date.now() - entry.checkedAt > RESOLVE_TTL_MS) {
+    const stillValid = await revalidate(connection, entry, allowPrivate);
+    if (!stillValid) {
+      void removeEntry(connection.cacheKey, entry, REPLACE_TIMEOUT_S);
+      entry = undefined;
+    }
+  }
+  if (entry) {
+    // Re-insert to mark it most recently used.
+    pools.delete(connection.cacheKey);
+    pools.set(connection.cacheKey, entry);
+  } else {
+    entry = openEntry(connection, allowPrivate);
+  }
+  const { sql } = await entry.ready;
+  return sql;
+};
+
+/** Closes and forgets one external pool (credentials changed, source deleted, connection lost). */
+export const evictExternalPool = async (cacheKey: string) => {
+  const entry = pools.get(cacheKey);
+  if (entry) {
+    await removeEntry(cacheKey, entry, EVICT_TIMEOUT_S);
+  }
+};
+
+/** Closes every external pool (tests, shutdown). */
+export const closeExternalPools = async () => {
+  const entries = [...pools.entries()];
+  pools.clear();
+  await Promise.all(entries.map(([, entry]) => endEntry(entry, EVICT_TIMEOUT_S)));
+};
+
+let managedPool: DataSourceSql | null = null;
+
+/** The pool on our own database (`POSTGRES_URL`), for managed sources and their DDL. */
+export const getManagedPool = () => {
+  if (!managedPool) {
+    const url = process.env.POSTGRES_URL;
+    if (!url) {
+      throw connectionError("unknown", "POSTGRES_URL is not set.");
+    }
+    managedPool = postgres(url, { ...sharedOptions, fetch_types: true, max: MANAGED_POOL_SIZE });
+  }
+  return managedPool;
+};
+
+/** Closes the managed pool (tests, shutdown); the next `getManagedPool` opens a new one. */
+export const closeManagedPool = async () => {
+  const pool = managedPool;
+  managedPool = null;
+  await pool?.end({ timeout: EVICT_TIMEOUT_S });
+};

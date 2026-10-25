@@ -1,0 +1,333 @@
+/**
+ * Statements for the Postgres adapter: list (keyset paged), count (capped or estimated), get by
+ * ids, insert, update and delete. Identifiers come only from the `ObjectBinding` (checked by
+ * `columnOf`) and are quoted by `quoteIdent`; every value is a `$n::text::<cast>` parameter.
+ *
+ * Selected values use positional aliases (`v0…` values, `k0…` key texts, `s0…` sort texts) so
+ * arbitrary column names never collide; `readRow` maps them back.
+ */
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+
+import type { AdapterRow, ColumnBinding, ListQuery, ObjectBinding } from "../adapter";
+import { validationError } from "../errors";
+import { encodeRecordId } from "../record-id";
+import {
+  columnOf,
+  comparableOf,
+  keyColumnsOf,
+  keyComparableOf,
+  selectTextOf,
+  tableOf,
+} from "./binding";
+import {
+  assertTimeZone,
+  compileFilter,
+  compileSearch,
+  createFilterContext,
+  recordMembership,
+} from "./compile-filter";
+import type { CursorPosition, SortTerm } from "./cursor";
+import {
+  cursorSignature,
+  decodeCursor,
+  encodeCursor,
+  keysetPredicate,
+  MAX_CURSOR_OFFSET,
+} from "./cursor";
+import { valueFromText, valueToParam } from "./normalize";
+import type { ParamList, SqlQuery } from "./sql";
+import { createParamList, quoteIdent } from "./sql";
+
+/** Largest page `list` returns. */
+export const MAX_LIST_LIMIT = 200;
+/** Largest cap `count` accepts. */
+export const MAX_COUNT_CAP = 1_000_000;
+/** Most sort terms (before the key tiebreaker). */
+export const MAX_SORTS = 5;
+
+/** A result row as text: every selected expression is `::text` (or NULL). */
+export type TextRow = Readonly<Record<string, string | null>>;
+
+/** How to turn a result row back into an `AdapterRow`. */
+export interface RowPlan {
+  keyAliases: string[];
+  sortAliases: string[];
+  values: { alias: string; column: ColumnBinding }[];
+}
+
+export interface PlannedQuery extends SqlQuery {
+  plan: RowPlan;
+}
+
+export interface CompiledList extends PlannedQuery {
+  /** Page size requested (the statement fetches one extra row to detect a next page). */
+  limit: number;
+  position: CursorPosition | null;
+  signature: string;
+}
+
+const uniqueColumns = (object: ObjectBinding, names: readonly string[]) => {
+  const seen = new Set<string>();
+  const columns: ColumnBinding[] = [];
+  for (const name of names) {
+    if (!seen.has(name)) {
+      seen.add(name);
+      columns.push(columnOf(object, name));
+    }
+  }
+  return columns;
+};
+
+/** Select list + plan for the requested columns (key columns always included). */
+const selectPlan = (
+  object: ObjectBinding,
+  select: readonly string[],
+  sorts: readonly SortTerm[] = [],
+) => {
+  const keyColumns = keyColumnsOf(object) ?? [];
+  const columns = uniqueColumns(object, [...select, ...keyColumns.map((column) => column.column)]);
+  const values = columns.map((column, index) => ({ alias: `v${index}`, column }));
+  const keyAliases = keyColumns.map((_, index) => `k${index}`);
+  const sortAliases = sorts.map((_, index) => `s${index}`);
+  const expressions = [
+    ...values.map(({ alias, column }) => `${selectTextOf(column)} AS ${quoteIdent(alias)}`),
+    ...keyColumns.map(
+      (column, index) =>
+        `(${keyComparableOf(column).expression})::text AS ${quoteIdent(`k${index}`)}`,
+    ),
+    ...sorts.map((sort, index) => `(${sort.expression})::text AS ${quoteIdent(`s${index}`)}`),
+  ];
+  const plan: RowPlan = { keyAliases, sortAliases, values };
+  return { list: expressions.length > 0 ? expressions.join(", ") : "1", plan };
+};
+
+const textOf = (row: TextRow, alias: string) => row[alias] ?? null;
+
+/** Maps a result row to an `AdapterRow` (canonical id + normalized values by column name). */
+export const readRow = (plan: RowPlan, row: TextRow): AdapterRow => {
+  const values: Record<string, JsonValue> = {};
+  for (const { alias, column } of plan.values) {
+    values[column.column] = valueFromText(column, textOf(row, alias));
+  }
+  const keyTexts = plan.keyAliases.map((alias) => textOf(row, alias));
+  // A NULL key part (possible only on views with a designated key) leaves the row unaddressable.
+  const id = keyTexts.length === 0 || keyTexts.includes(null) ? null : encodeRecordId(keyTexts);
+  return { id, values };
+};
+
+const whereClause = (parts: readonly (string | null)[]) => {
+  const present = parts.filter((part) => part !== null);
+  return present.length === 0 ? "" : ` WHERE ${present.join(" AND ")}`;
+};
+
+const sortTermsOf = (query: Pick<ListQuery, "object" | "sorts">): SortTerm[] => {
+  if (query.sorts.length > MAX_SORTS) {
+    throw validationError(`Too many sorts (max ${MAX_SORTS}).`);
+  }
+  return query.sorts.map((sort) => {
+    if (sort.direction !== "asc" && sort.direction !== "desc") {
+      throw validationError(`Invalid sort direction for "${sort.column}".`, sort.column);
+    }
+    return { ...comparableOf(columnOf(query.object, sort.column)), direction: sort.direction };
+  });
+};
+
+const orderClause = (sorts: readonly SortTerm[], key: readonly { expression: string }[]) => {
+  const terms = [
+    ...sorts.map(
+      (sort) =>
+        `${sort.expression} ${sort.direction === "asc" ? "ASC NULLS LAST" : "DESC NULLS FIRST"}`,
+    ),
+    ...key.map((part) => `${part.expression} ASC`),
+  ];
+  return terms.length === 0 ? "" : ` ORDER BY ${terms.join(", ")}`;
+};
+
+const filterAndSearch = (
+  params: ParamList,
+  query: Pick<ListQuery, "filter" | "object" | "search" | "timeZone">,
+) => {
+  const context = createFilterContext(query.object, params, assertTimeZone(query.timeZone));
+  return [compileFilter(context, query.filter), compileSearch(context, query.search)];
+};
+
+/** `SELECT … ORDER BY sorts…, key… LIMIT limit + 1`, after the cursor when one is given. */
+export const compileList = (query: ListQuery): CompiledList => {
+  if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > MAX_LIST_LIMIT) {
+    throw validationError(`Page size must be between 1 and ${MAX_LIST_LIMIT}.`);
+  }
+  const params = createParamList();
+  const sorts = sortTermsOf(query);
+  const keyColumns = keyColumnsOf(query.object);
+  const key = keyColumns?.map(keyComparableOf) ?? [];
+  const signature = cursorSignature(sorts, key);
+  const position =
+    query.cursor === null
+      ? null
+      : decodeCursor(query.cursor, {
+          keyCount: keyColumns?.length ?? null,
+          signature,
+          sortCount: sorts.length,
+        });
+  const { list, plan } = selectPlan(query.object, query.select, sorts);
+  const conditions = filterAndSearch(params, query);
+  if (position?.kind === "keyset") {
+    conditions.push(keysetPredicate(params, sorts, key, position));
+  }
+  const limit = params.bind(String(query.limit + 1), "int8");
+  const offset =
+    position?.kind === "offset" ? ` OFFSET ${params.bind(String(position.offset), "int8")}` : "";
+  const text = `SELECT ${list} FROM ${tableOf(query.object)}${whereClause(conditions)}${orderClause(sorts, key)} LIMIT ${limit}${offset}`;
+  return { limit: query.limit, params: params.values, plan, position, signature, text };
+};
+
+/**
+ * The cursor for the page after `rows` (the rows `compileList`'s statement returned, including
+ * the extra one), or null on the last page.
+ */
+export const nextCursorOf = (compiled: CompiledList, rows: readonly TextRow[]) => {
+  if (rows.length <= compiled.limit) {
+    return null;
+  }
+  const last = rows[compiled.limit - 1];
+  if (!last) {
+    return null;
+  }
+  const { keyAliases, sortAliases } = compiled.plan;
+  if (keyAliases.length === 0) {
+    const offset =
+      (compiled.position?.kind === "offset" ? compiled.position.offset : 0) + compiled.limit;
+    return offset > MAX_CURSOR_OFFSET
+      ? null
+      : encodeCursor({ kind: "offset", offset }, compiled.signature);
+  }
+  return encodeCursor(
+    {
+      key: keyAliases.map((alias) => textOf(last, alias) ?? ""),
+      kind: "keyset",
+      sorts: sortAliases.map((alias) => textOf(last, alias)),
+    },
+    compiled.signature,
+  );
+};
+
+/** `count(*)` over at most `cap + 1` matching rows. */
+export const compileCappedCount = (
+  query: Pick<ListQuery, "filter" | "object" | "search" | "timeZone">,
+  cap: number,
+): SqlQuery => {
+  if (!Number.isInteger(cap) || cap < 1 || cap > MAX_COUNT_CAP) {
+    throw validationError(`Count cap must be between 1 and ${MAX_COUNT_CAP}.`);
+  }
+  const params = createParamList();
+  const where = whereClause(filterAndSearch(params, query));
+  const limit = params.bind(String(cap + 1), "int8");
+  return {
+    params: params.values,
+    text: `SELECT count(*)::text AS "n" FROM (SELECT 1 FROM ${tableOf(query.object)}${where} LIMIT ${limit}) AS capped`,
+  };
+};
+
+/**
+ * The planner's row estimate for an object (`pg_class.reltuples`, summed over partitions and
+ * inheritance children). Returns `n` = -1 when unknown (never analyzed, views).
+ */
+export const compileRowEstimate = (object: ObjectBinding): SqlQuery => {
+  const params = createParamList();
+  const schema = params.bind(object.schema, "text");
+  const table = params.bind(object.table, "text");
+  return {
+    params: params.values,
+    text: `WITH RECURSIVE tree AS (
+  SELECT c.oid AS relid FROM pg_catalog.pg_class c
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = ${schema} AND c.relname = ${table}
+  UNION ALL
+  SELECT i.inhrelid FROM pg_catalog.pg_inherits i JOIN tree t ON i.inhparent = t.relid
+)
+SELECT (CASE WHEN bool_or(c.reltuples >= 0) THEN sum(greatest(c.reltuples, 0)) ELSE -1 END)::float8::text AS "n"
+FROM tree t JOIN pg_catalog.pg_class c ON c.oid = t.relid
+WHERE c.relkind IN ('r', 'm', 'f')`,
+  };
+};
+
+/** Rows by record id (any order). */
+export const compileGetMany = (
+  object: ObjectBinding,
+  recordIds: readonly string[],
+  select: readonly string[],
+): PlannedQuery => {
+  const params = createParamList();
+  const membership = recordMembership(params, object, recordIds);
+  const { list, plan } = selectPlan(object, select);
+  return {
+    params: params.values,
+    plan,
+    text: `SELECT ${list} FROM ${tableOf(object)} WHERE ${membership}`,
+  };
+};
+
+const assignments = (
+  params: ParamList,
+  object: ObjectBinding,
+  values: Readonly<Record<string, JsonValue>>,
+) =>
+  Object.entries(values).map(([name, value]) => {
+    const column = columnOf(object, name);
+    return {
+      column,
+      placeholder: params.bind(valueToParam(column, value), column.cast, column.isArray),
+    };
+  });
+
+const returningAll = (object: ObjectBinding) =>
+  selectPlan(
+    object,
+    object.columns.map((column) => column.column),
+  );
+
+/** `INSERT` of the given columns only (defaults and identities apply), returning the row. */
+export const compileInsert = (
+  object: ObjectBinding,
+  values: Readonly<Record<string, JsonValue>>,
+): PlannedQuery => {
+  const params = createParamList();
+  const assigned = assignments(params, object, values);
+  const { list, plan } = returningAll(object);
+  const target = tableOf(object);
+  const text =
+    assigned.length === 0
+      ? `INSERT INTO ${target} DEFAULT VALUES RETURNING ${list}`
+      : `INSERT INTO ${target} (${assigned.map(({ column }) => quoteIdent(column.column)).join(", ")}) VALUES (${assigned.map(({ placeholder }) => placeholder).join(", ")}) RETURNING ${list}`;
+  return { params: params.values, plan, text };
+};
+
+/** `UPDATE … WHERE key = id RETURNING …`; the adapter requires exactly one row. */
+export const compileUpdate = (
+  object: ObjectBinding,
+  recordId: string,
+  values: Readonly<Record<string, JsonValue>>,
+): PlannedQuery => {
+  const params = createParamList();
+  const assigned = assignments(params, object, values);
+  if (assigned.length === 0) {
+    throw validationError("Nothing to update.");
+  }
+  const membership = recordMembership(params, object, [recordId]);
+  const { list, plan } = returningAll(object);
+  const setList = assigned
+    .map(({ column, placeholder }) => `${quoteIdent(column.column)} = ${placeholder}`)
+    .join(", ");
+  return {
+    params: params.values,
+    plan,
+    text: `UPDATE ${tableOf(object)} SET ${setList} WHERE ${membership} RETURNING ${list}`,
+  };
+};
+
+/** `DELETE … WHERE key IN ids`. */
+export const compileDelete = (object: ObjectBinding, recordIds: readonly string[]): SqlQuery => {
+  const params = createParamList();
+  const membership = recordMembership(params, object, recordIds);
+  return { params: params.values, text: `DELETE FROM ${tableOf(object)} WHERE ${membership}` };
+};

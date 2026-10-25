@@ -92,6 +92,8 @@ export interface CountResult {
 
 export interface IntrospectedColumnDetail extends IntrospectedColumn {
   cast: string;
+  /** The column's `COMMENT`, if any (a natural attribute description). */
+  comment: string | null;
   defaultExpression: string | null;
   /** Enum labels or `CHECK (col IN (...))` values, for `select` attributes. */
   enumValues: string[] | null;

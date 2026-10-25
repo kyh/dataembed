@@ -1,0 +1,63 @@
+/**
+ * Resolving names against an `ObjectBinding`. Every identifier the compiler emits goes through
+ * here: it must name a column of the binding, and that column's cast must be allowlisted.
+ */
+import type { ColumnBinding, ObjectBinding } from "../adapter";
+import { validationError } from "../errors";
+import { qualifiedName, quoteIdent } from "./sql";
+import { isAllowedCast } from "./type-map";
+
+/** How a column is compared and ordered: the SQL expression and the cast for bound values. */
+export interface Comparable {
+  cast: string;
+  expression: string;
+  isArray: boolean;
+}
+
+export const tableOf = (object: ObjectBinding) => qualifiedName(object.schema, object.table);
+
+/** The binding's column named `name`; throws for names not in the binding or bad casts. */
+export const columnOf = (object: ObjectBinding, name: string) => {
+  const column = object.columns.find((candidate) => candidate.column === name);
+  if (!column) {
+    throw validationError(`Unknown column "${name}".`, name);
+  }
+  if (!isAllowedCast(column.cast)) {
+    throw validationError(`Column "${name}" has an unsupported type.`, name);
+  }
+  return column;
+};
+
+/** Key columns in order, or null for an object without a key. */
+export const keyColumnsOf = (object: ObjectBinding) =>
+  object.primaryKey === null || object.primaryKey.length === 0
+    ? null
+    : object.primaryKey.map((name) => columnOf(object, name));
+
+/**
+ * The expression used to compare and order a column. Types we do not model (`other`) and json
+ * compare by their text; everything else natively, so indexes apply and values from the
+ * database (cursor values, record ids) cast back exactly.
+ */
+export const comparableOf = (column: ColumnBinding): Comparable => {
+  const identifier = quoteIdent(column.column);
+  if (column.kind === "other" || column.kind === "json") {
+    return { cast: "text", expression: `${identifier}::text`, isArray: false };
+  }
+  return { cast: column.cast, expression: identifier, isArray: column.isArray };
+};
+
+/**
+ * How a key column is compared and ordered. Like `comparableOf`, except array-valued keys compare
+ * by text, so a list of key values is always a flat array.
+ */
+export const keyComparableOf = (column: ColumnBinding): Comparable =>
+  column.isArray
+    ? { cast: "text", expression: `${quoteIdent(column.column)}::text`, isArray: false }
+    : comparableOf(column);
+
+/** A column's value as selected: text for scalars, JSON text of element texts for arrays. */
+export const selectTextOf = (column: ColumnBinding) => {
+  const identifier = quoteIdent(column.column);
+  return column.isArray ? `array_to_json(${identifier}::text[])::text` : `${identifier}::text`;
+};
