@@ -22,9 +22,9 @@
   "devDependencies": {
     "dotenv-cli": "^11.0.0",
     "oxfmt": "^0.73.0",
-    "oxlint": "^1.88.0",
+    "oxlint": "^1.89.0",
     "tsx": "^4.23.15",
-    "turbo": "^2.11.9",
+    "turbo": "^2.11.10",
     "typescript": "catalog:",
     "ultracite": "^8.0.0"
   },
