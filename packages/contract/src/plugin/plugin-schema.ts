@@ -65,7 +65,12 @@ export interface PluginSettingInfo {
   description: string | null;
   key: string;
   label: string;
+  /** Bounds for `number` settings. */
+  max: number | null;
+  min: number | null;
   options: { label: string; value: string }[] | null;
+  /** Hint for `string` / `text` settings. */
+  placeholder: string | null;
   type: PluginSettingType;
   value: JsonValue;
 }
@@ -90,6 +95,8 @@ export interface PluginActionInfo {
   /** JSON Schema of the action's input. */
   input: JsonObject;
   pluginId: string;
+  /** Changes nothing (e.g. a web search): agents may call it without asking. */
+  readOnly: boolean;
   target: ActionTargetKind;
   title: string;
 }

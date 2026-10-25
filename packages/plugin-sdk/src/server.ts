@@ -173,6 +173,11 @@ export interface ActionDefinition<TInput extends z.ZodObject = z.ZodObject> {
   icon: string;
   id: string;
   input: TInput;
+  /**
+   * Changes nothing — no record, setting or external writes (e.g. a web search). Agents may call
+   * read-only actions without asking the user first. Default false.
+   */
+  readOnly?: boolean;
   target: ActionTargetKind;
   title: string;
 }

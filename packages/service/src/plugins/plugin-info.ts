@@ -45,6 +45,7 @@ export const toActionInfo = (action: RegisteredAction): PluginActionInfo => ({
   id: action.id,
   input: toJsonSchema(action.input),
   pluginId: action.pluginId,
+  readOnly: action.readOnly,
   target: action.target,
   title: action.title,
 });

@@ -65,7 +65,13 @@ export const settingInfos = (manifest: PluginManifest, stored: JsonObject): Plug
     description: descriptor.description ?? null,
     key,
     label: descriptor.label,
+    max: descriptor.type === "number" ? (descriptor.max ?? null) : null,
+    min: descriptor.type === "number" ? (descriptor.min ?? null) : null,
     options: descriptor.type === "select" ? descriptor.options : null,
+    placeholder:
+      descriptor.type === "string" || descriptor.type === "text"
+        ? (descriptor.placeholder ?? null)
+        : null,
     type: descriptor.type,
     value: values[key] ?? null,
   }));

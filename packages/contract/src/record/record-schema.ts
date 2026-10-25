@@ -23,6 +23,23 @@ export const listRecordsInput = z.object({
   search: z.string().max(200).optional(),
   /** Overrides the view's sorts when given. */
   sorts: sortListSchema.optional(),
+  /**
+   * IANA zone the viewer's date filters mean ("is today", "on 2026-10-25"). Defaults to UTC.
+   * Unknown zones are rejected.
+   */
+  timeZone: z
+    .string()
+    .max(64)
+    .refine((zone) => {
+      try {
+        return (
+          new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone !== ""
+        );
+      } catch {
+        return false;
+      }
+    }, "Unknown time zone")
+    .optional(),
   /** Start from a saved view's filter, sorts and search. */
   viewId: z.uuid().optional(),
 });

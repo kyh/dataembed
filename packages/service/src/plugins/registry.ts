@@ -52,6 +52,8 @@ export interface RegisteredAction {
   /** The action's input schema, for forms and JSON Schema. */
   input: z.ZodObject;
   pluginId: string;
+  /** Changes nothing; agents may call it without asking. */
+  readOnly: boolean;
   target: ActionTargetKind;
   title: string;
 }
@@ -156,6 +158,7 @@ const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEve
             id: action.id,
             input: action.input,
             pluginId,
+            readOnly: action.readOnly ?? false,
             target: action.target,
             title: action.title,
           },
