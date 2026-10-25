@@ -126,6 +126,35 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* AI components (components/ai): the pixel-grid loader's per-cell pulse and the streaming
+     caret's blink. `shimmer` comes from shadcn/tailwind.css. */
+  --animate-ai-pixel: ai-pixel 650ms ease-in-out infinite;
+  --animate-ai-caret: ai-caret 1s step-end infinite;
+
+  @keyframes ai-pixel {
+    0%,
+    100% {
+      opacity: 0.15;
+    }
+    18%,
+    42% {
+      opacity: 1;
+    }
+    62% {
+      opacity: 0.15;
+    }
+  }
+
+  @keyframes ai-caret {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0;
+    }
+  }
 }
 
 :root {
