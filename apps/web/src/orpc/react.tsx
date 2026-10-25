@@ -33,7 +33,9 @@ const link = new RPCLink({
   interceptors: [
     // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
     onError((error) => {
-      if (process.env.NODE_ENV === "development") {
+      // An aborted call is react-query cancelling a query nobody watches any more, not a fault.
+      const aborted = error instanceof Error && error.name === "AbortError";
+      if (process.env.NODE_ENV === "development" && !aborted) {
         console.error(error);
       }
     }),
@@ -53,7 +55,7 @@ export const client: ContractClient = createORPCClient(link);
 
 /**
  * Typesafe query/mutation option builders — use with TanStack Query hooks:
- * `useQuery(orpc.search.getSession.queryOptions({ input: { sessionId } }))`.
+ * `useQuery(orpc.objects.get.queryOptions({ input: { object: slug } }))`.
  *
  * A plain module export rather than a React context: oRPC's utils are built
  * from the client, and the browser only ever has one.

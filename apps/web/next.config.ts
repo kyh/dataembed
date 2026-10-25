@@ -23,6 +23,10 @@ const transpilePackages = [
   "@repo/db",
   "@repo/ui",
   "@repo/datagrid",
+  "@repo/plugin-sdk",
+  "@repo/plugin-ai-enrich",
+  "@repo/plugin-copilot-instructions",
+  "@repo/plugin-web-search",
 ];
 
 const withMDX = createMDX();

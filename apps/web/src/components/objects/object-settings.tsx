@@ -1,0 +1,483 @@
+"use client";
+
+import { useId, useState } from "react";
+import type { FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowDownIcon,
+  ArrowLeftIcon,
+  ArrowUpIcon,
+  EyeIcon,
+  EyeOffIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { Button } from "@repo/ui/components/button";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@repo/ui/components/field";
+import { Input } from "@repo/ui/components/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui/components/select";
+import { Skeleton } from "@repo/ui/components/skeleton";
+import { toast } from "@repo/ui/components/sonner";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { cn } from "cn";
+
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { AppIcon } from "@/components/app/app-icon";
+import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
+import {
+  invalidateObjectSchema,
+  useDeleteAttribute,
+} from "@/components/fields/use-attribute-mutations";
+import { usePluginCatalog } from "@/components/plugins/use-plugins";
+import { SettingsSection } from "@/components/settings/settings-nav";
+import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
+import { client, orpc } from "@/orpc/react";
+
+import { IconPicker } from "./icon-picker";
+
+/** Types whose value can name a record (the label field). */
+const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
+
+const Flag = ({ children, tone = "muted" }: { children: string; tone?: "muted" | "warn" }) => (
+  <span
+    className={cn(
+      "inline-flex h-5 items-center rounded-md border px-1.5 text-[11px] font-medium",
+      tone === "warn"
+        ? "border-amber-500/40 text-amber-700 dark:text-amber-300"
+        : "text-muted-foreground",
+    )}
+  >
+    {children}
+  </span>
+);
+
+const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const [plural, setPlural] = useState(object.labelPlural);
+  const [singular, setSingular] = useState(object.labelSingular);
+  const [icon, setIcon] = useState(object.icon);
+  const [description, setDescription] = useState(object.description ?? "");
+  const [labelAttributeId, setLabelAttributeId] = useState(object.labelAttributeId);
+  const update = useMutation(
+    orpc.objects.update.mutationOptions({
+      onError: (error) => toast.error(error.message),
+      onSuccess: async ({ object: saved }) => {
+        toast.success("Object saved");
+        await invalidateObjectSchema(queryClient);
+        if (saved.slug !== object.slug) {
+          router.replace(`/settings/objects/${saved.slug}`);
+        }
+      },
+    }),
+  );
+  const labelCandidates = attributes.filter(
+    (attribute) => LABEL_TYPES.has(attribute.type) && !attribute.isHidden,
+  );
+  const dirty =
+    plural !== object.labelPlural ||
+    singular !== object.labelSingular ||
+    icon !== object.icon ||
+    description !== (object.description ?? "") ||
+    labelAttributeId !== object.labelAttributeId;
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    update.mutate({
+      description: description.trim() === "" ? null : description.trim(),
+      icon,
+      id: object.id,
+      labelAttributeId,
+      labelPlural: plural.trim(),
+      labelSingular: singular.trim(),
+    });
+  };
+
+  return (
+    <form className="flex flex-col gap-4 rounded-lg border p-4" onSubmit={handleSubmit}>
+      <FieldGroup className="gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor={`${id}-plural`}>Name (plural)</FieldLabel>
+            <div className="flex gap-2">
+              <IconPicker value={icon} onChange={setIcon} />
+              <Input
+                id={`${id}-plural`}
+                value={plural}
+                maxLength={80}
+                onChange={(event) => setPlural(event.target.value)}
+              />
+            </div>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor={`${id}-singular`}>One record is a…</FieldLabel>
+            <Input
+              id={`${id}-singular`}
+              value={singular}
+              maxLength={80}
+              onChange={(event) => setSingular(event.target.value)}
+            />
+          </Field>
+        </div>
+        <Field>
+          <FieldLabel htmlFor={`${id}-description`}>Description</FieldLabel>
+          <Input
+            id={`${id}-description`}
+            value={description}
+            maxLength={500}
+            placeholder="What these records are, for teammates and agents"
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${id}-label`}>Record name</FieldLabel>
+          <Select value={labelAttributeId} onValueChange={setLabelAttributeId}>
+            <SelectTrigger id={`${id}-label`} className="w-full sm:w-72">
+              <SelectValue placeholder="Choose a field">
+                {labelCandidates.find((attribute) => attribute.id === labelAttributeId)?.label}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {labelCandidates.map((attribute) => (
+                <SelectItem key={attribute.id} value={attribute.id}>
+                  {attribute.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FieldDescription>
+            The field that names a record on its page, in links and in pickers.
+          </FieldDescription>
+        </Field>
+      </FieldGroup>
+      <div className="flex justify-end">
+        <Button type="submit" size="sm" disabled={!dirty} loading={update.isPending}>
+          Save changes
+        </Button>
+      </div>
+    </form>
+  );
+};
+
+const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
+  const queryClient = useQueryClient();
+  const catalog = usePluginCatalog();
+  const deleteAttribute = useDeleteAttribute();
+  const [editing, setEditing] = useState<{ attribute: Attribute | null } | null>(null);
+  const ordered = attributes.toSorted((a, b) => a.position - b.position);
+
+  const reorder = useMutation(
+    orpc.attributes.reorder.mutationOptions({
+      onError: (error) => toast.error(error.message),
+      onSuccess: () => invalidateObjectSchema(queryClient),
+    }),
+  );
+  const move = (index: number, delta: number) => {
+    const target = index + delta;
+    const ids = ordered.map((attribute) => attribute.id);
+    const [moved] = ids.splice(index, 1);
+    if (moved === undefined || target < 0 || target > ids.length) {
+      return;
+    }
+    ids.splice(target, 0, moved);
+    reorder.mutate({ ids });
+  };
+  const toggleHidden = async (attribute: Attribute) => {
+    try {
+      await client.attributes.update({ id: attribute.id, isHidden: !attribute.isHidden });
+      await invalidateObjectSchema(queryClient);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't update the field.");
+    }
+  };
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold">Fields</h3>
+          <p className="text-xs text-muted-foreground">
+            {object.origin === "managed"
+              ? "Each field is a column of this object's table."
+              : "Columns of the connected table, plus fields stored in dataembed."}
+          </p>
+        </div>
+        {object.primaryKey === null ? null : (
+          <Button size="sm" variant="outline" onClick={() => setEditing({ attribute: null })}>
+            <PlusIcon />
+            Add field
+          </Button>
+        )}
+      </div>
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="w-16 px-3 py-2 font-medium">
+                <span className="sr-only">Order</span>
+              </th>
+              <th className="px-3 py-2 font-medium">Field</th>
+              <th className="px-3 py-2 font-medium">Type</th>
+              <th className="px-3 py-2 font-medium">Stored in</th>
+              <th className="px-3 py-2 font-medium">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {ordered.map((attribute, index) => {
+              const pluginInfo = catalog.fieldTypeInfo(attribute.type);
+              return (
+                <tr
+                  key={attribute.id}
+                  className={cn(attribute.isHidden && "text-muted-foreground")}
+                >
+                  <td className="px-3 py-1.5">
+                    <div className="flex">
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Move ${attribute.label} up`}
+                        disabled={index === 0 || reorder.isPending}
+                        onClick={() => move(index, -1)}
+                      >
+                        <ArrowUpIcon />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Move ${attribute.label} down`}
+                        disabled={index === ordered.length - 1 || reorder.isPending}
+                        onClick={() => move(index, 1)}
+                      >
+                        <ArrowDownIcon />
+                      </Button>
+                    </div>
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium">{attribute.label}</span>
+                      {attribute.id === object.labelAttributeId ? <Flag>Name</Flag> : null}
+                      {attribute.isPrimaryKey ? <Flag>Key</Flag> : null}
+                      {attribute.isSystem ? <Flag>System</Flag> : null}
+                      {attribute.isReadOnly ? <Flag>Read-only</Flag> : null}
+                      {attribute.isHidden ? <Flag>Hidden</Flag> : null}
+                      {attribute.drift === "missing" ? (
+                        <Flag tone="warn">Missing in source</Flag>
+                      ) : null}
+                    </div>
+                    {attribute.description ? (
+                      <p className="max-w-md truncate text-xs text-muted-foreground">
+                        {attribute.description}
+                      </p>
+                    ) : null}
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                      <AppIcon name={typeIconOf(attribute.type, pluginInfo)} className="size-3.5" />
+                      {typeLabelOf(attribute.type, pluginInfo)}
+                    </span>
+                  </td>
+                  <td className="px-3 py-1.5 text-xs text-muted-foreground">
+                    {attribute.storage === "column" ? (
+                      <span className="font-mono">
+                        {attribute.columnName}
+                        {attribute.pgType
+                          ? ` · ${attribute.pgType}${attribute.isArray ? "[]" : ""}`
+                          : ""}
+                      </span>
+                    ) : (
+                      "dataembed"
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <div className="flex justify-end gap-0.5">
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label={`Edit ${attribute.label}`}
+                              onClick={() => setEditing({ attribute })}
+                            />
+                          }
+                        >
+                          <PencilIcon />
+                        </TooltipTrigger>
+                        <TooltipContent>Edit</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label={
+                                attribute.isHidden
+                                  ? `Show ${attribute.label}`
+                                  : `Hide ${attribute.label}`
+                              }
+                              onClick={() => toggleHidden(attribute)}
+                            />
+                          }
+                        >
+                          {attribute.isHidden ? <EyeIcon /> : <EyeOffIcon />}
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {attribute.isHidden ? "Show everywhere" : "Hide everywhere"}
+                        </TooltipContent>
+                      </Tooltip>
+                      {attribute.isSystem || attribute.isPrimaryKey ? null : (
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={`Delete ${attribute.label}`}
+                                onClick={() => deleteAttribute(attribute, object)}
+                              />
+                            }
+                          >
+                            <Trash2Icon />
+                          </TooltipTrigger>
+                          <TooltipContent>Delete</TooltipContent>
+                        </Tooltip>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <FieldEditorSheet
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditing(null);
+          }
+        }}
+        attribute={editing?.attribute ?? null}
+        attributes={attributes}
+        object={object}
+      />
+    </section>
+  );
+};
+
+const DangerZone = ({ object }: { object: CrmObject }) => {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const remove = useMutation(
+    orpc.objects.delete.mutationOptions({
+      onError: (error) => toast.error(error.message),
+      onSuccess: async () => {
+        toast.success(`${object.labelPlural} deleted`);
+        router.push("/settings/objects");
+        await Promise.all([
+          invalidateObjectSchema(queryClient),
+          queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
+          queryClient.invalidateQueries({ queryKey: orpc.dataSources.list.key() }),
+        ]);
+      },
+    }),
+  );
+  const managed = object.origin === "managed";
+  const confirm = () =>
+    alertDialog.open(`Delete ${object.labelPlural}?`, {
+      action: {
+        label: "Delete object",
+        onClick: async () => {
+          await remove.mutateAsync({ id: object.id });
+        },
+      },
+      cancel: { label: "Cancel" },
+      description: managed
+        ? "Its table and every record in it are dropped. This can't be undone."
+        : "dataembed stops showing this table and forgets its views and stored values. The table in your database isn't touched.",
+    });
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-4">
+      <div>
+        <h3 className="text-sm font-semibold">Delete this object</h3>
+        <p className="text-xs text-muted-foreground">
+          {managed
+            ? "Drops its table with all records."
+            : "Removes it from dataembed only; your database stays as it is."}
+        </p>
+      </div>
+      <Button variant="destructive" size="sm" onClick={confirm} loading={remove.isPending}>
+        <Trash2Icon />
+        Delete object
+      </Button>
+    </section>
+  );
+};
+
+/** One object's settings: names and icon, the record-name field, its fields, and deletion. */
+export const ObjectSettings = ({ slug }: { slug: string }) => {
+  const schema = useQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
+  if (schema.isPending) {
+    return (
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-8">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-48" />
+      </div>
+    );
+  }
+  if (schema.isError) {
+    return <p className="p-8 text-sm text-destructive">{schema.error.message}</p>;
+  }
+  const { attributes, object } = schema.data;
+  return (
+    <SettingsSection
+      title={
+        <span className="flex items-center gap-2">
+          <Link
+            href="/settings/objects"
+            aria-label="All objects"
+            className="rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <ArrowLeftIcon className="size-4" />
+          </Link>
+          <AppIcon name={object.icon} className="size-4" />
+          {object.labelPlural}
+        </span>
+      }
+      description={
+        object.origin === "managed"
+          ? "Created in your workspace database."
+          : `Imported from ${object.sourceSchema}.${object.sourceTable}.`
+      }
+      actions={
+        <Button
+          variant="outline"
+          size="sm"
+          render={<Link href={`/objects/${object.slug}`} />}
+          nativeButton={false}
+        >
+          Open records
+        </Button>
+      }
+    >
+      <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
+      <FieldsTable object={object} attributes={attributes} />
+      <DangerZone object={object} />
+    </SettingsSection>
+  );
+};

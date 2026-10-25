@@ -1,0 +1,162 @@
+"use client";
+
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { ChevronLeftIcon, TriangleAlertIcon } from "lucide-react";
+import { Badge } from "@repo/ui/components/badge";
+
+import type { ActionTargetKind, PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import { AppIcon } from "@/components/app/app-icon";
+import { SettingsSection } from "@/components/settings/settings-nav";
+import { orpc } from "@/orpc/react";
+import { getPluginApp } from "@/plugins/registry";
+
+import { categoryLabel, PluginStatusBadge } from "./plugin-badges";
+import { PluginEnabledSwitch } from "./plugin-list";
+import { PluginSecrets } from "./plugin-secrets";
+import { PluginSettingsForm } from "./plugin-settings-form";
+
+const TARGET_LABELS: Record<ActionTargetKind, string> = {
+  attribute: "Field menu",
+  object: "Object toolbar",
+  records: "Selected records",
+  workspace: "Workspace",
+};
+
+const Panel = ({
+  children,
+  description,
+  title,
+}: {
+  children: ReactNode;
+  description?: ReactNode;
+  title: string;
+}) => (
+  <section className="flex flex-col gap-4 rounded-lg border bg-card p-4 md:p-5">
+    <div>
+      <h3 className="font-medium">{title}</h3>
+      {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
+    </div>
+    {children}
+  </section>
+);
+
+/** What the plugin contributes: its actions (and where they appear) and its field types. */
+const PluginContributions = ({ plugin }: { plugin: PluginInfo }) => {
+  if (plugin.actions.length === 0 && plugin.fieldTypes.length === 0) {
+    return null;
+  }
+  return (
+    <Panel
+      title="What it adds"
+      description="Actions appear in the grid, in the copilot and to external agents over MCP and the API."
+    >
+      <ul className="flex flex-col divide-y">
+        {plugin.actions.map((action) => (
+          <li key={action.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+            <AppIcon name={action.icon} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium">{action.title}</span>
+                <Badge variant="secondary">{TARGET_LABELS[action.target]}</Badge>
+                {action.destructive ? <Badge variant="destructive">Asks first</Badge> : null}
+              </div>
+              <p className="text-sm text-muted-foreground">{action.description}</p>
+            </div>
+          </li>
+        ))}
+        {plugin.fieldTypes.map((fieldType) => (
+          <li key={fieldType.type} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+            <AppIcon
+              name={fieldType.icon}
+              className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium">{fieldType.label} field</span>
+                <Badge variant="secondary">Field type</Badge>
+              </div>
+              <p className="text-sm text-muted-foreground">{fieldType.description}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+};
+
+const BackLink = () => (
+  <Link
+    href="/settings/plugins"
+    className="flex w-fit items-center gap-1 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:underline"
+  >
+    <ChevronLeftIcon className="size-4" aria-hidden="true" />
+    Plugins
+  </Link>
+);
+
+/** A plugin's page: switch, readiness, its own panel, settings, secrets and what it adds. */
+export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
+  const { plugin } = useSuspenseQuery(orpc.plugins.get.queryOptions({ input: { pluginId } })).data;
+  const SettingsPanel = getPluginApp(plugin.id)?.SettingsPanel;
+
+  return (
+    <>
+      <div className="mx-auto w-full max-w-5xl px-4 pt-5 md:px-8">
+        <BackLink />
+      </div>
+      <SettingsSection
+        title={
+          <span className="flex items-center gap-2">
+            <AppIcon name={plugin.icon} className="size-5" />
+            {plugin.name}
+          </span>
+        }
+        description={plugin.description}
+        actions={
+          <label className="flex items-center gap-2 text-sm">
+            {plugin.enabled ? "On" : "Off"}
+            <PluginEnabledSwitch plugin={plugin} />
+          </label>
+        }
+      >
+        <div className="-mt-3 flex flex-wrap items-center gap-2">
+          <Badge variant="secondary">{categoryLabel(plugin.category)}</Badge>
+          <PluginStatusBadge plugin={plugin} />
+        </div>
+        {plugin.status === "needs_configuration" ? (
+          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+            <TriangleAlertIcon
+              className="mt-0.5 size-4 shrink-0 text-amber-500"
+              aria-hidden="true"
+            />
+            <span>
+              {plugin.statusMessage ?? "This plugin needs configuration before it can run."}{" "}
+              {plugin.statusMessage?.includes("Settings → AI") ? (
+                <Link href="/settings/ai" className="font-medium underline underline-offset-2">
+                  Open AI settings
+                </Link>
+              ) : null}
+            </span>
+          </div>
+        ) : null}
+        {SettingsPanel ? <SettingsPanel plugin={plugin} /> : null}
+        {plugin.settings.length > 0 ? (
+          <Panel title="Settings">
+            <PluginSettingsForm key={JSON.stringify(plugin.settings)} plugin={plugin} />
+          </Panel>
+        ) : null}
+        {plugin.secrets.length > 0 ? (
+          <Panel
+            title="API keys"
+            description="Stored encrypted and never shown again. A key set for the whole deployment is used when the workspace has none."
+          >
+            <PluginSecrets plugin={plugin} />
+          </Panel>
+        ) : null}
+        <PluginContributions plugin={plugin} />
+      </SettingsSection>
+    </>
+  );
+};

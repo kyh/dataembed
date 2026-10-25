@@ -1,3 +1,52 @@
 @import "@repo/ui/globals.css";
+@import "@repo/datagrid/styles.css";
 @import "fumadocs-ui/css/black.css";
 @import "fumadocs-ui/css/preset.css";
+
+/* Plugin app entries (cells, config forms, action forms) render inside the app. Tailwind cannot
+   auto-detect them through the node_modules symlink, so scan their sources from here
+   (styles → app → src → web → apps → repo root). */
+@source "../../../../../plugins/*/src/**/*.{ts,tsx}";
+
+/* The copilot renders replies with streamdown, which styles its markdown with Tailwind classes. */
+@source "../../../node_modules/streamdown/dist/*.js";
+
+/* `dark:` follows the `.dark` class on <html> (set before paint by the theme script in the root
+   layout), not the OS media query, so it always agrees with the active tokens. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* `@repo/ui` ships the dark palette on :root; this is its light counterpart, active whenever
+   <html> is not `.dark`. Same token names, so every component themes without changes. */
+:root:not(.dark) {
+  color-scheme: light;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.141 0.005 285.823);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.141 0.005 285.823);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.141 0.005 285.823);
+  --primary: oklch(0.21 0.006 285.885);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.967 0.001 286.375);
+  --muted-foreground: oklch(0.552 0.016 285.938);
+  --accent: oklch(0.967 0.001 286.375);
+  --accent-foreground: oklch(0.21 0.006 285.885);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.92 0.004 286.32);
+  --input: oklch(0.92 0.004 286.32);
+  --ring: oklch(0.705 0.015 286.067);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.141 0.005 285.823);
+  --sidebar-primary: oklch(0.21 0.006 285.885);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.955 0.002 286.32);
+  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
+  --sidebar-border: oklch(0.92 0.004 286.32);
+  --sidebar-ring: oklch(0.705 0.015 286.067);
+}
+
+:root.dark {
+  color-scheme: dark;
+}

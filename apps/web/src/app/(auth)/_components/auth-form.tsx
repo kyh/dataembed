@@ -11,7 +11,6 @@ import { cn } from "cn";
 import { useForm } from "@tanstack/react-form";
 import { z } from "zod";
 
-import { claimAnonSessions } from "@/auth/anon-sessions";
 import { authClient } from "@/auth/auth-client";
 
 // TanStack validators return either a raw string or a `{ message }` issue;
@@ -32,12 +31,7 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
   const router = useRouter();
   const [submittingGithub, setSubmittingGithub] = useState(false);
 
-  const handleAuthSuccess = async () => {
-    try {
-      await claimAnonSessions();
-    } catch {
-      // Claiming is best-effort; never block the post-auth redirect.
-    }
+  const handleAuthSuccess = () => {
     router.replace(nextPath);
   };
 
@@ -200,7 +194,9 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
             }}
           </form.Field>
         </FieldGroup>
-        <Button loading={form.state.isSubmitting}>{type === "login" ? "Login" : "Register"}</Button>
+        <Button type="submit" loading={form.state.isSubmitting}>
+          {type === "login" ? "Login" : "Register"}
+        </Button>
       </form>
     </div>
   );
@@ -292,7 +288,9 @@ export const RequestPasswordResetForm = () => {
           }}
         </form.Field>
       </FieldGroup>
-      <Button loading={form.state.isSubmitting}>Request Password Reset</Button>
+      <Button type="submit" loading={form.state.isSubmitting}>
+        Request Password Reset
+      </Button>
     </form>
   );
 };
@@ -452,7 +450,9 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
           }}
         </form.Field>
       </FieldGroup>
-      <Button loading={form.state.isSubmitting}>Update Password</Button>
+      <Button type="submit" loading={form.state.isSubmitting}>
+        Update Password
+      </Button>
     </form>
   );
 };

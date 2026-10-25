@@ -4,7 +4,7 @@
 // naive startsWith("/") check lets through.
 const SAME_ORIGIN = "http://localhost";
 
-export const DEFAULT_NEXT_PATH = "/websets";
+export const DEFAULT_NEXT_PATH = "/home";
 
 /**
  * One value out of Next's `searchParams`. A repeated query key

@@ -1,0 +1,31 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+
+import { requireUser } from "@/auth/require-user";
+import { HomeView, HomeViewSkeleton } from "@/components/home/home-view";
+import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+
+export const metadata: Metadata = {
+  title: "Home",
+};
+
+// The gate reads the session, so it streams in behind Suspense with the prefetches; the shell
+// and the skeleton prerender.
+const Gated = async () => {
+  await requireUser("/home");
+  prefetch(orpc.workspace.get.queryOptions());
+  prefetch(orpc.objects.list.queryOptions());
+  return (
+    <HydrateClient>
+      <HomeView />
+    </HydrateClient>
+  );
+};
+
+const Page = () => (
+  <Suspense fallback={<HomeViewSkeleton />}>
+    <Gated />
+  </Suspense>
+);
+
+export default Page;

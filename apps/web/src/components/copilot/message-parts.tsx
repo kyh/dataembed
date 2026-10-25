@@ -1,0 +1,314 @@
+"use client";
+
+import type { ReactNode } from "react";
+import type { EveDynamicToolPart, EveMessage, EveMessagePart } from "eve/react";
+import {
+  BrainIcon,
+  DatabaseIcon,
+  FileTextIcon,
+  ListIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+  WrenchIcon,
+  ZapIcon,
+} from "lucide-react";
+import { ApprovalCard } from "@repo/ui/components/ai/approval-card";
+import { Message, MessageContent, MessageFooter } from "@repo/ui/components/ai/message";
+import { Trace, TraceCode, TraceItem } from "@repo/ui/components/ai/trace";
+import type { TraceStatus } from "@repo/ui/components/ai/trace";
+
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { z } from "zod";
+
+import { CopilotMarkdown } from "./copilot-markdown";
+import { describeToolCall } from "./tool-display";
+import type { ToolIcon } from "./tool-display";
+
+const TOOL_ICONS: Record<ToolIcon, ReactNode> = {
+  database: <DatabaseIcon />,
+  file: <FileTextIcon />,
+  list: <ListIcon />,
+  pencil: <PencilIcon />,
+  plus: <PlusIcon />,
+  tool: <WrenchIcon />,
+  trash: <Trash2Icon />,
+  zap: <ZapIcon />,
+};
+
+/** Long tool results are cut in the trace; the model saw them whole. */
+const MAX_DETAIL_CHARS = 4000;
+
+/** eve types tool input and output as `unknown`; anything that isn't JSON renders as nothing. */
+const toolInput = (part: EveDynamicToolPart): JsonValue | undefined =>
+  jsonValueSchema.safeParse(part.input).data;
+
+const toolOutput = (part: EveDynamicToolPart): JsonValue | undefined =>
+  part.state === "output-available" ? jsonValueSchema.safeParse(part.output).data : undefined;
+
+const textSchema = z.string();
+
+/** A string as itself, anything else as JSON. */
+const displayValue = (value: JsonValue, indent?: number) =>
+  textSchema.safeParse(value).data ?? JSON.stringify(value, null, indent);
+
+const formatJson = (value: JsonValue | undefined) => {
+  if (value === undefined) {
+    return "";
+  }
+  const text = displayValue(value, 2);
+  return text.length > MAX_DETAIL_CHARS ? `${text.slice(0, MAX_DETAIL_CHARS)}\n…` : text;
+};
+
+const toolStatus = (part: EveDynamicToolPart): TraceStatus => {
+  switch (part.state) {
+    case "output-available": {
+      return part.partial ? "running" : "done";
+    }
+    case "output-error": {
+      return "error";
+    }
+    case "output-denied": {
+      return "denied";
+    }
+    case "approval-responded": {
+      return part.approval.approved === false ? "denied" : "running";
+    }
+    default: {
+      return "running";
+    }
+  }
+};
+
+const ToolDetail = ({ part }: { part: EveDynamicToolPart }) => {
+  const input = formatJson(toolInput(part));
+  const output = formatJson(toolOutput(part));
+  return (
+    <div className="flex flex-col gap-1.5">
+      {part.state === "output-error" ? <p className="text-destructive">{part.errorText}</p> : null}
+      {input && input !== "{}" ? <TraceCode>{input}</TraceCode> : null}
+      {output ? <TraceCode>{output}</TraceCode> : null}
+    </div>
+  );
+};
+
+interface ToolRowProps {
+  part: EveDynamicToolPart;
+  /** The label the server attached to the call, used for tools this client doesn't know. */
+  serverLabel: string | undefined;
+}
+
+const ToolRow = ({ part, serverLabel }: ToolRowProps) => {
+  const display = describeToolCall(part.toolName, toolInput(part));
+  const status = toolStatus(part);
+  // Tools this client has no wording for read better with the server's label.
+  const fallback = display.icon === "tool" ? serverLabel : undefined;
+  const labels: Record<TraceStatus, string> = {
+    denied: display.denied,
+    done: fallback ?? display.done,
+    error: display.failed,
+    pending: fallback ?? display.running,
+    running: fallback ?? display.running,
+  };
+  const label = labels[status];
+  return (
+    <TraceItem status={status} icon={TOOL_ICONS[display.icon]} label={label}>
+      <ToolDetail part={part} />
+    </TraceItem>
+  );
+};
+
+const valuesInput = z.object({ values: z.record(z.string(), jsonValueSchema) });
+
+/** The values a create/update call would write as `slug: value` rows; other input as JSON. */
+const ProposedValues = ({ input }: { input: JsonValue | undefined }) => {
+  const values = valuesInput.safeParse(input).data?.values;
+  if (!values) {
+    const text = formatJson(input);
+    return text && text !== "{}" ? <TraceCode>{text}</TraceCode> : null;
+  }
+  const entries = Object.entries(values);
+  if (entries.length === 0) {
+    return null;
+  }
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md bg-muted/60 p-2">
+      {entries.map(([key, value]) => (
+        <div key={key} className="contents">
+          <dt className="font-mono text-muted-foreground">{key}</dt>
+          <dd className="min-w-0 wrap-break-word">
+            {value === null ? (
+              <span className="text-muted-foreground">(clear)</span>
+            ) : (
+              displayValue(value)
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+};
+
+export interface ApprovalHandlers {
+  /** Answers are blocked (resuming, or another answer in flight). */
+  disabled: boolean;
+  onRespond: (requestId: string, optionId: string) => void;
+  /** Request ids answered but not yet settled by the server. */
+  responding: ReadonlyMap<string, "approve" | "deny">;
+}
+
+const ToolApproval = ({
+  approvals,
+  part,
+}: {
+  approvals: ApprovalHandlers;
+  part: EveDynamicToolPart & { state: "approval-requested" };
+}) => {
+  const input = toolInput(part);
+  const display = describeToolCall(part.toolName, input);
+  const request = part.toolMetadata?.eve?.inputRequest;
+  const requestId = request?.requestId ?? part.approval.id;
+  const options = request?.options ?? [];
+  const approveId = options.find((option) => option.id === "approve")?.id ?? "approve";
+  const denyId =
+    options.find((option) => option.id === "cancel" || option.id === "deny")?.id ?? "cancel";
+  const destructive =
+    part.toolName === "delete_records" || options.some((option) => option.style === "danger");
+  return (
+    <ApprovalCard
+      title={display.approval}
+      description="The copilot is waiting for your go-ahead."
+      icon={TOOL_ICONS[display.icon]}
+      tone={destructive ? "destructive" : "default"}
+      approveLabel={destructive ? "Delete" : "Approve"}
+      disabled={approvals.disabled}
+      responding={approvals.responding.get(requestId) ?? null}
+      onApprove={() => approvals.onRespond(requestId, approveId)}
+      onDeny={() => approvals.onRespond(requestId, denyId)}
+    >
+      <ProposedValues input={input} />
+    </ApprovalCard>
+  );
+};
+
+type Block =
+  | { kind: "text"; part: EveMessagePart & { type: "text" } }
+  | { kind: "trace"; parts: (EveMessagePart & { type: "dynamic-tool" | "reasoning" })[] }
+  | { kind: "approval"; part: EveDynamicToolPart & { state: "approval-requested" } };
+
+/**
+ * Groups a reply's parts for layout: runs of tool calls and reasoning become one trace, text
+ * stands on its own, and a call waiting for approval becomes a card.
+ */
+const toBlocks = (parts: readonly EveMessagePart[]): Block[] => {
+  const blocks: Block[] = [];
+  for (const part of parts) {
+    if (part.type === "text") {
+      if (part.text.trim().length > 0) {
+        blocks.push({ kind: "text", part });
+      }
+    } else if (part.type === "dynamic-tool" && part.state === "approval-requested") {
+      blocks.push({ kind: "approval", part });
+    } else if (part.type === "dynamic-tool" || part.type === "reasoning") {
+      if (part.type === "reasoning" && part.text.trim().length === 0) {
+        continue;
+      }
+      const last = blocks.at(-1);
+      if (last?.kind === "trace") {
+        last.parts.push(part);
+      } else {
+        blocks.push({ kind: "trace", parts: [part] });
+      }
+    }
+  }
+  return blocks;
+};
+
+const ReasoningRow = ({ part }: { part: EveMessagePart & { type: "reasoning" } }) => (
+  <TraceItem
+    status={part.state === "streaming" ? "running" : "done"}
+    icon={<BrainIcon />}
+    label={part.state === "streaming" ? "Thinking" : "Thought it through"}
+  >
+    <p className="whitespace-pre-wrap">{part.text}</p>
+  </TraceItem>
+);
+
+const partKey = (part: EveMessagePart, index: number) => {
+  if (part.type === "dynamic-tool") {
+    return part.toolCallId;
+  }
+  if (part.type === "text" || part.type === "reasoning") {
+    return part.id ?? `${part.type}-${index}`;
+  }
+  return `${part.type}-${index}`;
+};
+
+interface AssistantMessageProps {
+  approvals: ApprovalHandlers;
+  message: EveMessage;
+  serverLabels: ReadonlyMap<string, string>;
+}
+
+export const AssistantMessage = ({ approvals, message, serverLabels }: AssistantMessageProps) => {
+  const blocks = toBlocks(message.parts);
+  if (blocks.length === 0) {
+    return null;
+  }
+  return (
+    <Message from="assistant">
+      <MessageContent>
+        {blocks.map((block, index) => {
+          if (block.kind === "text") {
+            return (
+              <CopilotMarkdown
+                key={partKey(block.part, index)}
+                streaming={block.part.state === "streaming"}
+              >
+                {block.part.text}
+              </CopilotMarkdown>
+            );
+          }
+          if (block.kind === "approval") {
+            return (
+              <ToolApproval key={block.part.toolCallId} approvals={approvals} part={block.part} />
+            );
+          }
+          const [first] = block.parts;
+          return (
+            <Trace key={first ? partKey(first, index) : index}>
+              {block.parts.map((part, partIndex) =>
+                part.type === "reasoning" ? (
+                  <ReasoningRow key={partKey(part, partIndex)} part={part} />
+                ) : (
+                  <ToolRow
+                    key={part.toolCallId}
+                    part={part}
+                    serverLabel={serverLabels.get(part.toolCallId)}
+                  />
+                ),
+              )}
+            </Trace>
+          );
+        })}
+      </MessageContent>
+    </Message>
+  );
+};
+
+/** The text of a person's message (eve may split it into several text parts). */
+export const userMessageText = (message: EveMessage) =>
+  message.parts
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n")
+    .trim();
+
+export const UserMessage = ({ message }: { message: EveMessage }) => (
+  <Message from="user">
+    <MessageContent>{userMessageText(message)}</MessageContent>
+    {message.metadata?.status === "failed" ? (
+      <MessageFooter className="text-destructive">Not sent</MessageFooter>
+    ) : null}
+  </Message>
+);

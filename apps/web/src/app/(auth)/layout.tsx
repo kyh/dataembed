@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Logo } from "@repo/ui/components/logo";
 
 export const metadata: Metadata = {
-  description: "Sign in to Dataembed to build and save your websets.",
+  description: "Sign in to your Dataembed workspace.",
   title: "Authentication",
 };
 
@@ -19,10 +19,10 @@ const Layout = (props: LayoutProps) => (
         <Logo />
       </Link>
       <div className="relative z-20 mt-auto space-y-2">
-        <p className="text-lg">Search the web like a database.</p>
+        <p className="text-lg">The CRM that lives in your database.</p>
         <p className="text-muted-foreground text-sm">
-          Dataembed turns live web search into structured datasets you can filter, enrich, and
-          export.
+          Records in your own Postgres, fields you shape, and an AI copilot or your own agent
+          working on them.
         </p>
       </div>
     </div>

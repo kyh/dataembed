@@ -1,0 +1,163 @@
+"use client";
+
+import Link from "next/link";
+import { Maximize2Icon, PlusIcon } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Button } from "@repo/ui/components/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
+import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import type { PluginTypeInfo } from "@/lib/attribute-types";
+import { getAppIcon } from "@/components/app/app-icon";
+import {
+  canEditAttribute,
+  cellOptsOf,
+  isAddressableRecordId,
+  isSortable,
+  recordHref,
+  typeIconOf,
+} from "@/lib/attribute-types";
+
+import { PluginCell, ReferenceCell } from "./grid-cells";
+
+type RecordColumn = ColumnDef<DataGridFeatures, RecordRow>;
+
+export const OPEN_COLUMN_ID = "open";
+export const ADD_FIELD_COLUMN_ID = "add-field";
+
+/** Utility columns pinned before the attribute columns. */
+export const LEADING_COLUMN_IDS = ["select", OPEN_COLUMN_ID];
+
+const defaultWidthOf = (attribute: Attribute): number => {
+  switch (attribute.type) {
+    case "checkbox":
+    case "rating": {
+      return 110;
+    }
+    case "number":
+    case "currency":
+    case "date": {
+      return 140;
+    }
+    case "long_text":
+    case "json": {
+      return 260;
+    }
+    default: {
+      return attribute.type.includes("/") ? 220 : 180;
+    }
+  }
+};
+
+/** JSON values show as compact JSON text in the (read-only) long-text cell. */
+const jsonText = (value: JsonValue | undefined): JsonValue =>
+  value === undefined || value === null ? null : JSON.stringify(value);
+
+const openColumn = (object: CrmObject): RecordColumn => ({
+  cell: ({ row }) =>
+    object.primaryKey !== null && isAddressableRecordId(row.id) ? (
+      <Link
+        href={recordHref(object.slug, row.id)}
+        aria-label={`Open ${object.labelSingular.toLowerCase()}`}
+        className="-mx-2 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none hover:bg-accent [[data-slot=data-grid-row]:hover_&]:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        <Maximize2Icon className="size-3.5" />
+      </Link>
+    ) : null,
+  enableCellSelection: false,
+  enableHiding: false,
+  enableOrdering: false,
+  enableResizing: false,
+  enableSorting: false,
+  header: () => <span className="sr-only">Open</span>,
+  id: OPEN_COLUMN_ID,
+  minSize: 32,
+  size: 32,
+});
+
+const addFieldColumn = (onAddField: () => void): RecordColumn => ({
+  cell: () => null,
+  enableCellSelection: false,
+  enableHiding: false,
+  enableOrdering: false,
+  enableResizing: false,
+  enableSorting: false,
+  header: () => (
+    <div className="flex h-full items-center justify-center">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button variant="ghost" size="icon-xs" aria-label="Add field" onClick={onAddField} />
+          }
+        >
+          <PlusIcon />
+        </TooltipTrigger>
+        <TooltipContent>Add field</TooltipContent>
+      </Tooltip>
+    </div>
+  ),
+  id: ADD_FIELD_COLUMN_ID,
+  minSize: 44,
+  size: 44,
+});
+
+const attributeColumn = (
+  attribute: Attribute,
+  object: CrmObject,
+  pluginTypeInfo: (type: string) => PluginTypeInfo | null,
+): RecordColumn => {
+  const editable = canEditAttribute(attribute, object);
+  const base: RecordColumn = {
+    accessorFn: (row) =>
+      attribute.type === "json" ? jsonText(row.values[attribute.id]) : row.values[attribute.id],
+    enableCellEditing: editable,
+    enableSorting: isSortable(attribute),
+    id: attribute.id,
+    meta: {
+      icon: getAppIcon(typeIconOf(attribute.type, pluginTypeInfo(attribute.type))),
+      label: attribute.label,
+    },
+    size: defaultWidthOf(attribute),
+  };
+  const cellOpts = cellOptsOf(attribute);
+  if (cellOpts) {
+    return { ...base, meta: { ...base.meta, cell: cellOpts } };
+  }
+  if (attribute.type === "record_reference") {
+    return {
+      ...base,
+      cell: (context) => <ReferenceCell attribute={attribute} context={context} />,
+    };
+  }
+  // Plugin types render their own cell and are written by their plugin, not typed into.
+  return {
+    ...base,
+    cell: (context) => <PluginCell attribute={attribute} context={context} />,
+    enableCellEditing: false,
+  };
+};
+
+export interface RecordColumnsOptions {
+  attributes: Attribute[];
+  object: CrmObject;
+  /** Null when fields can't be added here. */
+  onAddField: (() => void) | null;
+  pluginTypeInfo: (type: string) => PluginTypeInfo | null;
+}
+
+/** Grid columns for an object: select, open, one per attribute, and the "add field" column. */
+export const buildRecordColumns = ({
+  attributes,
+  object,
+  onAddField,
+  pluginTypeInfo,
+}: RecordColumnsOptions): RecordColumn[] => [
+  getDataGridSelectColumn<RecordRow>({ showRowNumbers: true }),
+  openColumn(object),
+  ...attributes.map((attribute) => attributeColumn(attribute, object, pluginTypeInfo)),
+  ...(onAddField ? [addFieldColumn(onAddField)] : []),
+];

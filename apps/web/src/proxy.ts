@@ -80,8 +80,11 @@ export const proxy = (request: NextRequest) => {
  */
 export const config = {
   matcher: [
-    "/websets",
-    "/new",
+    "/home",
+    "/objects",
+    "/objects/:path*",
+    "/settings",
+    "/settings/:path*",
     {
       has: [{ key: "accept", type: "header", value: ".*[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*" }],
       source:

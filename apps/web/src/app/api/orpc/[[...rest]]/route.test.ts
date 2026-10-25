@@ -13,12 +13,12 @@ import * as route from "./route";
  * mutation, and nothing else in the gate would notice it going away.
  */
 
-const url = "http://localhost:3000/api/orpc/search/listSessions";
+const url = "http://localhost:3000/api/orpc/records/list";
 
 const post = (headers: Record<string, string>) =>
   route.POST(
     new NextRequest(url, {
-      body: JSON.stringify({ json: { limit: 50 } }),
+      body: JSON.stringify({ json: { limit: 50, object: "companies" } }),
       headers: { "content-type": "application/json", ...headers },
       method: "POST",
     }),
@@ -38,7 +38,7 @@ describe("rpc endpoint", () => {
     // A cross-site form can send multipart with no preflight, so nothing below
     // the transport would have stopped it either.
     const body = new FormData();
-    body.set("json", JSON.stringify({ limit: 50 }));
+    body.set("json", JSON.stringify({ limit: 50, object: "companies" }));
     const response = await route.POST(
       new NextRequest(url, { body, headers: { origin: "https://evil.example" }, method: "POST" }),
     );

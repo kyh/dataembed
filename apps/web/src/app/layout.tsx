@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
+import Script from "next/script";
 import { GlobalAlertDialog } from "@repo/ui/components/alert-dialog";
-import { Toaster } from "@repo/ui/components/sonner";
 import { TooltipProvider } from "@repo/ui/components/tooltip";
 
+import { THEME_SCRIPT } from "@/components/app/theme-script";
+import { ThemedToaster } from "@/components/app/themed-toaster";
 import { siteConfig } from "@/lib/site-config";
 import { ORPCReactProvider } from "@/orpc/react";
 
@@ -74,19 +76,31 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "black",
+  themeColor: [
+    { color: "white", media: "(prefers-color-scheme: light)" },
+    { color: "black", media: "(prefers-color-scheme: dark)" },
+  ],
 };
 
 interface LayoutProps {
   children: React.ReactNode;
 }
 
+// The theme script flips `dark` on <html> before paint, so the server's class can differ from
+// the client's on that one element; hydration warnings are suppressed there and nowhere else.
 const RootLayout = (props: LayoutProps) => (
-  <html lang="en" className={`dark ${inter.variable} ${geistMono.variable}`}>
+  <html
+    lang="en"
+    className={`dark ${inter.variable} ${geistMono.variable}`}
+    suppressHydrationWarning
+  >
     <body className="bg-background text-foreground font-sans antialiased">
+      <Script id="theme" strategy="beforeInteractive">
+        {THEME_SCRIPT}
+      </Script>
       <TooltipProvider>
         <ORPCReactProvider>{props.children}</ORPCReactProvider>
-        <Toaster />
+        <ThemedToaster />
         <GlobalAlertDialog />
       </TooltipProvider>
     </body>

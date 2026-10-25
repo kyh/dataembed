@@ -1,0 +1,278 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { openConversationInputs, useEveAgent } from "eve/react";
+import type { ConversationState, EveMessage, UseEveAgentHelpers } from "eve/react";
+import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import { LoadingState } from "@repo/ui/components/ai/loading-state";
+import { Message, MessageContent } from "@repo/ui/components/ai/message";
+import { Button } from "@repo/ui/components/button";
+import { toast } from "@repo/ui/components/sonner";
+
+import type { AgentThread } from "@repo/contract/ai/ai-schema";
+import { usePageContext } from "@/components/app/page-context";
+
+import { CopilotComposer } from "./copilot-composer";
+import { AssistantMessage, UserMessage, userMessageText } from "./message-parts";
+import type { ApprovalHandlers } from "./message-parts";
+import type { ThreadTokens } from "./thread-tokens";
+import { toTurnContext } from "./turn-context";
+import { useStickToBottom } from "./use-stick-to-bottom";
+
+type EveAgent = UseEveAgentHelpers<ConversationState>;
+
+/** The label each tool call got from the server (`actions.requested` presentation), by call id. */
+const useServerLabels = (events: EveAgent["events"]) =>
+  useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const event of events) {
+      if (event.type === "actions.requested") {
+        for (const [callId, presentation] of Object.entries(event.data.presentation ?? {})) {
+          if (presentation.label) {
+            labels.set(callId, presentation.label);
+          }
+        }
+      }
+    }
+    return labels;
+  }, [events]);
+
+/** Whether the reply is visibly moving (text streaming, or a tool call still being written). */
+const isVisiblyWorking = (message: EveMessage | undefined) => {
+  const last = message?.role === "assistant" ? message.parts.at(-1) : undefined;
+  if (!last) {
+    return false;
+  }
+  if (last.type === "text" || last.type === "reasoning") {
+    return last.state === "streaming";
+  }
+  return last.type === "dynamic-tool" && last.state.startsWith("input");
+};
+
+/** Approve/deny buttons for the conversation's pending approvals, with per-request progress. */
+const useApprovals = (agent: EveAgent): ApprovalHandlers => {
+  const [responding, setResponding] = useState<ReadonlyMap<string, "approve" | "deny">>(
+    () => new Map(),
+  );
+  const onRespond = async (requestId: string, optionId: string) => {
+    setResponding((previous) =>
+      new Map(previous).set(requestId, optionId === "approve" ? "approve" : "deny"),
+    );
+    try {
+      await agent.respond([{ optionId, requestId }]);
+    } catch (error) {
+      toast.error(
+        `Couldn't send your answer${error instanceof Error ? `: ${error.message}` : "."}`,
+      );
+    }
+    setResponding((previous) => {
+      const next = new Map(previous);
+      next.delete(requestId);
+      return next;
+    });
+  };
+  return {
+    disabled: agent.status === "resuming",
+    onRespond: (requestId, optionId) => {
+      void onRespond(requestId, optionId);
+    },
+    responding,
+  };
+};
+
+const ConversationError = ({
+  message,
+  onRetry,
+  retryLabel,
+}: {
+  message: string;
+  onRetry: () => void;
+  retryLabel: string;
+}) => (
+  <div
+    role="alert"
+    className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
+  >
+    <p className="flex items-start gap-2 text-destructive">
+      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 wrap-break-word">{message}</span>
+    </p>
+    <div>
+      <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+        <RotateCcwIcon />
+        {retryLabel}
+      </Button>
+    </div>
+  </div>
+);
+
+/** The tail of the conversation: a loader while the copilot works, or what went wrong. */
+const ConversationStatus = ({
+  agent,
+  onResend,
+  onStartOver,
+}: {
+  agent: EveAgent;
+  /** Sends the person's last message again, when the turn it started failed. */
+  onResend: (() => void) | null;
+  /** The session ended for good: carry on in a new conversation. */
+  onStartOver: (() => void) | null;
+}) => {
+  const { messages } = agent.data;
+  if (agent.status === "resuming" && messages.length === 0) {
+    return <LoadingState label="Loading conversation" />;
+  }
+  if (onStartOver) {
+    return (
+      <ConversationError
+        message={agent.error?.message ?? "This conversation has ended."}
+        retryLabel="Start over in a new conversation"
+        onRetry={onStartOver}
+      />
+    );
+  }
+  if (agent.status === "error") {
+    const resume = async () => {
+      try {
+        await agent.resume();
+      } catch {
+        // The failure lands in `agent.error` and renders here again.
+      }
+    };
+    return (
+      <ConversationError
+        message={agent.error?.message ?? "The copilot stopped unexpectedly."}
+        retryLabel={onResend ? "Try again" : "Reconnect"}
+        onRetry={
+          onResend ??
+          (() => {
+            void resume();
+          })
+        }
+      />
+    );
+  }
+  const busy = agent.status === "submitted" || agent.status === "streaming";
+  const waitingForPerson = openConversationInputs(agent.data).length > 0;
+  if (busy && !waitingForPerson && !isVisiblyWorking(messages.at(-1))) {
+    return <LoadingState label="Thinking" />;
+  }
+  return null;
+};
+
+/** Whether the session reached a terminal end (failed or completed): it takes no more turns. */
+const hasSessionEnded = (events: EveAgent["events"]) =>
+  events.some((event) => event.type === "session.failed" || event.type === "session.completed");
+
+interface ThreadConversationProps {
+  /** The message that started the thread, shown until the session's stream replays it. */
+  firstMessage: string | null;
+  /** Starts a new conversation with `message` (this one's session ended). */
+  onStartOver: (message: string) => void;
+  thread: AgentThread & { eveSessionId: string };
+  tokens: ThreadTokens;
+}
+
+/**
+ * One copilot thread: its eve session's conversation, replayed and followed live, with the
+ * composer for follow-ups. Each message carries the current page as turn context. Remount (key
+ * by thread id) to switch threads — the eve hook binds to one session for its lifetime.
+ */
+export const ThreadConversation = ({
+  firstMessage,
+  onStartOver,
+  thread,
+  tokens,
+}: ThreadConversationProps) => {
+  const pageContext = usePageContext();
+  const agent = useEveAgent({
+    auth: { bearer: () => tokens.get(thread.id) },
+    initialSession: { sessionId: thread.eveSessionId, streamIndex: 0 },
+    resume: true,
+  });
+  const { contentRef, scrollRef, scrollToBottom } = useStickToBottom();
+  const serverLabels = useServerLabels(agent.events);
+  const approvals = useApprovals(agent);
+
+  const { messages } = agent.data;
+  const busy = agent.status === "submitted" || agent.status === "streaming";
+  const lastUser = messages.findLast((message) => message.role === "user");
+  const lastUserText = lastUser ? userMessageText(lastUser) : (firstMessage ?? "");
+  const lastTurn = Object.values(agent.data.turns).at(-1);
+  const ended = hasSessionEnded(agent.events);
+
+  const send = async (message: string) => {
+    scrollToBottom();
+    const clientContext = toTurnContext(pageContext, window.location.pathname);
+    try {
+      await agent.send(message, busy ? { clientContext, turnPolicy: "steer" } : { clientContext });
+    } catch {
+      // The hook records the failure in `agent.error`, which renders inline.
+    }
+  };
+
+  const stop = async () => {
+    try {
+      await agent.cancel();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Couldn't stop the copilot.");
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div ref={contentRef} className="flex flex-col gap-5 px-3 py-4">
+          {firstMessage !== null && !lastUser ? (
+            <Message from="user">
+              <MessageContent>{firstMessage}</MessageContent>
+            </Message>
+          ) : null}
+          {messages.map((message) =>
+            message.role === "user" ? (
+              <UserMessage key={message.id} message={message} />
+            ) : (
+              <AssistantMessage
+                key={message.id}
+                message={message}
+                approvals={approvals}
+                serverLabels={serverLabels}
+              />
+            ),
+          )}
+          <ConversationStatus
+            agent={agent}
+            onStartOver={
+              ended && lastUserText
+                ? () => {
+                    onStartOver(lastUserText);
+                  }
+                : null
+            }
+            onResend={
+              lastTurn?.status === "failed" && lastUserText
+                ? () => {
+                    void send(lastUserText);
+                  }
+                : null
+            }
+          />
+        </div>
+      </div>
+      <div className="shrink-0 p-3 pt-0">
+        <CopilotComposer
+          onSend={(message) => {
+            void send(message);
+          }}
+          onStop={() => {
+            void stop();
+          }}
+          running={busy}
+          disabled={ended}
+          placeholder={ended ? "This conversation has ended" : undefined}
+          submitDisabled={agent.status === "resuming"}
+        />
+      </div>
+    </div>
+  );
+};
