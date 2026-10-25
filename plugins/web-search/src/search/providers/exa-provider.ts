@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { postJson } from "./http";
+import { PLUGIN_KEY_LOCATION, postJson } from "./http";
 import type { SearchProvider } from "./types";
 
 const exaResponseSchema = z.object({
@@ -19,6 +19,8 @@ const SNIPPET_CHARS = 600;
 /** Exa neural search (https://docs.exa.ai): semantic matches for descriptive queries. */
 export const createExaProvider = (apiKey: string): SearchProvider => ({
   id: "exa",
+  keyLocation: PLUGIN_KEY_LOCATION,
+  label: "Exa",
   search: async (query, options) => {
     const response = await postJson({
       body: JSON.stringify({

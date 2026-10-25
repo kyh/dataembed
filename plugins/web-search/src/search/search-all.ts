@@ -1,19 +1,25 @@
+import { describeProviderError } from "../lib/safe-error";
 import type { RankedList } from "./fusion";
 import type { SearchProvider } from "./providers/types";
 
 export interface ProviderFailure {
-  error: string;
+  /** The raw error, for the server log only: provider text can echo request details. */
+  cause: unknown;
+  /** The provider's id. */
   provider: string;
+  /** What went wrong in safe words, derived from the status or kind ("Exa timed out"). */
+  summary: string;
 }
 
 export interface SearchAllOutcome {
   failures: ProviderFailure[];
+  /** One list per call that answered, even with no results. */
   lists: RankedList[];
 }
 
 /**
  * Runs every query against every provider concurrently. One provider failing (bad key, rate
- * limit, timeout) never sinks the search: its error is reported and the other lists stand.
+ * limit, timeout) never sinks the search: its failure is reported and the other lists stand.
  */
 export const searchAll = async (options: {
   limit: number;
@@ -39,8 +45,11 @@ export const searchAll = async (options: {
     if (result.status === "fulfilled") {
       outcome.lists.push({ provider: call.provider.id, results: result.value });
     } else {
-      const error = result.reason instanceof Error ? result.reason.message : "Unknown error";
-      outcome.failures.push({ error, provider: call.provider.id });
+      outcome.failures.push({
+        cause: result.reason,
+        provider: call.provider.id,
+        summary: describeProviderError(call.provider, result.reason),
+      });
     }
   }
   return outcome;

@@ -4,7 +4,7 @@ import { AI_ATTRIBUTE_TYPE } from "../config";
 import type { FillScope } from "./compute-cell";
 
 export const AI_NOT_CONFIGURED =
-  "AI is not configured for this workspace. Choose a model in Settings → AI, then run the cells again.";
+  "AI is not configured for this workspace. Choose a model in Settings → AI & agents, then run the cells again.";
 
 export type ScopeResult = { error: string; ok: false } | { ok: true; scope: FillScope };
 

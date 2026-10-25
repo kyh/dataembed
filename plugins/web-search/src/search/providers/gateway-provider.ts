@@ -36,6 +36,8 @@ export const isGatewayModel = (model: LanguageModel): boolean =>
  */
 export const createGatewayProvider = (model: LanguageModel): SearchProvider => ({
   id: "gateway",
+  keyLocation: "Settings → AI & agents",
+  label: "AI Gateway search",
   search: async (query, options) => {
     const limit = Math.min(options.limit, MAX_RESULTS);
     const result = await generateText({

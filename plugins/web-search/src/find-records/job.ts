@@ -8,10 +8,13 @@ import type {
 } from "@repo/plugin-sdk/server";
 
 import { mapWithConcurrency } from "../lib/concurrency";
+import { describeModelError, warnRaw } from "../lib/safe-error";
 import { extractableFields } from "../records/fields";
 import { dedupeMode, findUrlAttribute } from "../records/url-attribute";
+import type { FusedResult } from "../search/fusion";
 import { fuseRankedLists, fusedResultSchema } from "../search/fusion";
 import { NO_PROVIDER_MESSAGE, resolveProviders } from "../search/providers/resolve-providers";
+import type { ProviderFailure } from "../search/search-all";
 import { searchAll } from "../search/search-all";
 import { parseSettings } from "../settings";
 import type { CandidateOutcome, ExtractTarget } from "./extract";
@@ -30,6 +33,14 @@ const MAX_QUEUE = 150;
 /** Results asked of each provider per query. */
 const MIN_PER_QUERY = 10;
 const MAX_PER_QUERY = 50;
+/** Failed providers named in the run's failure message. */
+const MAX_FAILURE_SUMMARIES = 3;
+/**
+ * Steps in a row whose time ran out with nothing done. At this many the query (or the batch's
+ * unfinished candidates) is given up as timed out, so a provider or page that always outlasts the
+ * step budget can't loop the run forever.
+ */
+const MAX_STALLS = 3;
 
 export const findRecordsJobInput = z.object({
   limit: z.number().int().min(1).max(100),
@@ -47,10 +58,16 @@ const findRecordsState = z.object({
   /** Field slugs the plan chose; null = every extractable field. */
   fieldSlugs: z.array(z.string()).nullable(),
   phase: z.enum(["search", "extract"]),
+  /** Safe summaries of failed provider calls ("Exa timed out"), deduped, at most 3. */
+  providerFailures: z.array(z.string()).default([]),
+  /** Provider calls that answered with a list, even an empty one. */
+  providerSuccesses: z.number().int().default(0),
   queries: z.array(z.string()),
   queryIndex: z.number().int(),
   recordIds: z.array(z.string()),
   skipped: z.number().int(),
+  /** Steps in a row that ran out of time without progress (see `MAX_STALLS`). */
+  stalls: z.number().int().default(0),
 });
 type FindRecordsState = z.infer<typeof findRecordsState>;
 type StepResult = JobStepResult<FindRecordsState>;
@@ -97,10 +114,13 @@ const initialState = (plan: {
   failed: 0,
   fieldSlugs: plan.fieldSlugs,
   phase: "search",
+  providerFailures: [],
+  providerSuccesses: 0,
   queries: plan.queries,
   queryIndex: 0,
   recordIds: [],
   skipped: 0,
+  stalls: 0,
 });
 
 const planStep = async (
@@ -127,8 +147,11 @@ const planStep = async (
         signal: ctx.signal,
       });
     } catch (error) {
-      const reason = error instanceof Error ? error.message : "unknown error";
-      await run.log("warn", `Planning failed (${reason}); searching for the request as written.`);
+      warnRaw("planning failed", error);
+      await run.log(
+        "warn",
+        `Planning failed: ${describeModelError(error)}. Searching for the request as written.`,
+      );
     }
   } else {
     await run.log("info", "AI isn't configured: searching for the request as written.");
@@ -140,6 +163,26 @@ const planStep = async (
     progress: { done: 0, label: "Searching the web", total: input.limit },
     state: initialState(plan),
   };
+};
+
+/**
+ * Adds a search's failures to the run's: each new summary is logged once (the raw error goes to
+ * the server log), and at most `MAX_FAILURE_SUMMARIES` are kept for the failure message.
+ */
+const recordProviderFailures = async (
+  run: RunHandle,
+  known: readonly string[],
+  failures: readonly ProviderFailure[],
+) => {
+  const summaries = [...known];
+  for (const failure of failures) {
+    warnRaw(`${failure.provider} search failed`, failure.cause);
+    if (!summaries.includes(failure.summary)) {
+      summaries.push(failure.summary);
+      await run.log("warn", `${failure.summary}.`);
+    }
+  }
+  return summaries.slice(0, MAX_FAILURE_SUMMARIES);
 };
 
 const searchStep = async (
@@ -165,14 +208,19 @@ const searchStep = async (
     signal: ctx.signal,
   });
   if (ctx.signal.aborted) {
-    // The providers' errors are just the abort. Unless it was a cancel, the step's time ran
-    // out: search this query again next step.
-    return (await run.isCancelled()) ? finishCancelled(run, state) : { done: false, state };
-  }
-  for (const failure of failures) {
-    await run.log("warn", `${failure.provider}: ${failure.error}`);
+    if (await run.isCancelled()) {
+      return finishCancelled(run, state);
+    }
+    // The step's time ran out, and the failures are just the abort: search this query again
+    // next step. The last try keeps what arrived and counts the rest as timed out.
+    const stalls = state.stalls + 1;
+    if (stalls < MAX_STALLS) {
+      return { done: false, state: { ...state, stalls } };
+    }
   }
 
+  const providerFailures = await recordProviderFailures(run, state.providerFailures, failures);
+  const providerSuccesses = state.providerSuccesses + lists.length;
   const fused = fuseRankedLists(state.candidates, lists, {
     keyBy: dedupeMode(urlAttribute),
   }).slice(0, MAX_FUSED);
@@ -181,11 +229,27 @@ const searchStep = async (
   const candidates = searched
     ? fused.slice(0, Math.min(MAX_QUEUE, input.limit * QUEUE_FACTOR))
     : fused;
+  const next: FindRecordsState = {
+    ...state,
+    candidates,
+    phase: searched ? "extract" : "search",
+    providerFailures,
+    providerSuccesses,
+    queryIndex,
+    stalls: 0,
+  };
+  if (searched && providerSuccesses === 0 && providerFailures.length > 0) {
+    return {
+      done: true,
+      failure: `Every search provider failed: ${providerFailures.join("; ")}.`,
+      state: next,
+    };
+  }
   if (searched) {
     await run.log("info", `Found ${candidates.length} candidate pages.`);
   }
   if (searched && candidates.length === 0) {
-    return { done: true, result: resultOf(state), state: { ...state, candidates, queryIndex } };
+    return { done: true, result: resultOf(next), state: next };
   }
   return {
     done: false,
@@ -194,11 +258,13 @@ const searchStep = async (
       label: searched ? "Reading pages" : `Searched ${queryIndex} of ${queryCount} queries`,
       total: input.limit,
     },
-    state: { ...state, candidates, phase: searched ? "extract" : "search", queryIndex },
+    state: next,
   };
 };
 
-const logOutcome = async (run: RunHandle, url: string, outcome: CandidateOutcome) => {
+type FinishedOutcome = Exclude<CandidateOutcome, { kind: "interrupted" }>;
+
+const logOutcome = async (run: RunHandle, url: string, outcome: FinishedOutcome) => {
   switch (outcome.kind) {
     case "created": {
       await run.log("info", `Created "${outcome.label}" from ${url}`);
@@ -212,6 +278,55 @@ const logOutcome = async (run: RunHandle, url: string, outcome: CandidateOutcome
       await run.log("warn", `Failed on ${url}: ${outcome.error}`);
     }
   }
+};
+
+/** Not started (null) or cut short by the step's time: the candidate stays queued. */
+const isUnfinished = (outcome: CandidateOutcome | null | undefined) =>
+  !outcome || outcome.kind === "interrupted";
+
+/**
+ * Counts the batch's finished candidates into the state. Unfinished ones (cancelled, or out of
+ * step time) go back to the front of the queue, so the next step takes them first.
+ */
+const settleBatch = (
+  state: FindRecordsState,
+  batch: readonly FusedResult[],
+  outcomes: readonly (CandidateOutcome | null)[],
+) => {
+  const next = { ...state };
+  for (const outcome of outcomes) {
+    if (outcome?.kind === "created") {
+      next.created += 1;
+      next.recordIds = [...next.recordIds, outcome.recordId];
+    } else if (outcome?.kind === "skipped") {
+      next.skipped += 1;
+    } else if (outcome?.kind === "failed") {
+      next.failed += 1;
+    }
+  }
+  const unfinished = batch.filter((_, index) => isUnfinished(outcomes[index]));
+  next.candidates = [...unfinished, ...state.candidates.slice(batch.length)];
+  // Stalled: the step's time ran out before any candidate of the batch finished.
+  const stalled = unfinished.length > 0 && unfinished.length === batch.length;
+  next.stalls = stalled ? state.stalls + 1 : 0;
+  return { next, stalled, unfinished };
+};
+
+/** The same candidates ran out of time `MAX_STALLS` steps in a row: give up on them. */
+const giveUpOnStalled = async (
+  run: RunHandle,
+  state: FindRecordsState,
+  stalled: readonly FusedResult[],
+): Promise<FindRecordsState> => {
+  for (const candidate of stalled) {
+    await logOutcome(run, candidate.url, { error: "took too long", kind: "failed" });
+  }
+  return {
+    ...state,
+    candidates: state.candidates.slice(stalled.length),
+    failed: state.failed + stalled.length,
+    stalls: 0,
+  };
 };
 
 const extractStep = async (
@@ -238,31 +353,24 @@ const extractStep = async (
       return null;
     }
     const outcome = await processCandidate({ candidate, ctx, signal: ctx.signal, target });
-    await logOutcome(run, candidate.url, outcome);
+    if (outcome.kind !== "interrupted") {
+      await logOutcome(run, candidate.url, outcome);
+    }
     return outcome;
   });
 
-  const next = { ...state };
-  // Candidates not started (cancelled, or out of step time) stay queued, at the front.
-  next.candidates = [
-    ...batch.filter((_, index) => outcomes[index] === null),
-    ...state.candidates.slice(batch.length),
-  ];
-  for (const outcome of outcomes) {
-    if (outcome?.kind === "created") {
-      next.created += 1;
-      next.recordIds = [...next.recordIds, outcome.recordId];
-    } else if (outcome?.kind === "skipped") {
-      next.skipped += 1;
-    } else if (outcome?.kind === "failed") {
-      next.failed += 1;
-    }
-  }
-
-  // Unless it was a cancel, the step's time ran out: the next step takes the queue from here.
-  if (outcomes.includes(null) && (await run.isCancelled())) {
+  const settled = settleBatch(state, batch, outcomes);
+  let { next } = settled;
+  if (settled.unfinished.length > 0 && (await run.isCancelled())) {
     return finishCancelled(run, next);
   }
+  if (settled.stalled && next.stalls < MAX_STALLS) {
+    return { done: false, state: next };
+  }
+  if (settled.stalled) {
+    next = await giveUpOnStalled(run, next, settled.unfinished);
+  }
+
   const done = next.created >= input.limit || next.candidates.length === 0;
   if (done) {
     await run.log(
@@ -288,7 +396,9 @@ const extractStep = async (
  * remaining queue and counts; every step is safe to re-run (see `processCandidate`). A cancel
  * seen at the start of a step (planning included) or between candidates finishes the run with
  * `result.cancelled: true`; records already created are kept. A step whose time budget runs out
- * (its signal aborts without a cancel) keeps its unfinished work for the next step.
+ * (its signal aborts without a cancel) keeps its unfinished work for the next step, and what it
+ * finished; after `MAX_STALLS` such steps in a row without progress the query or candidates are
+ * given up as timed out. When every provider call failed, the run fails with their reasons.
  */
 export const findRecordsJob: JobDefinition<typeof findRecordsJobInput, typeof findRecordsState> = {
   id: FIND_RECORDS_JOB_ID,

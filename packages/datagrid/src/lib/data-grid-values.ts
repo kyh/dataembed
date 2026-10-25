@@ -138,11 +138,25 @@ export const parseLocalDate = (value: CellValue): Date | null => {
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
-const DATE_TIME_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
+/** Numeric dates with a 4-digit year in the viewer's locale: "10/25/2026" in en-US. */
+const DATE_FORMAT: Intl.DateTimeFormatOptions = {
+  day: "numeric",
+  month: "numeric",
+  year: "numeric",
+};
+/** `DATE_FORMAT` plus the time of day: "10/25/2026, 8:44 AM" in en-US. */
+const DATE_TIME_FORMAT: Intl.DateTimeFormatOptions = {
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  month: "numeric",
+  year: "numeric",
+};
 
 /**
- * A date cell's text. With `withTime`, an ISO instant shows the viewer's local date and time; a
- * bare `YYYY-MM-DD` (which has no time) shows just the date either way.
+ * A date cell's text, and the app's one display format for dates and times. With `withTime`, an
+ * ISO instant shows the viewer's local date and time; a bare `YYYY-MM-DD` (which has no time)
+ * shows just the date either way. Years always have 4 digits.
  */
 export const formatDateForDisplay = (
   value: CellValue,
@@ -155,7 +169,7 @@ export const formatDateForDisplay = (
   const isCalendarDate = isTextValue(value) && CALENDAR_DATE_PATTERN.test(value);
   return options?.withTime && !isCalendarDate
     ? date.toLocaleString(undefined, DATE_TIME_FORMAT)
-    : date.toLocaleDateString();
+    : date.toLocaleDateString(undefined, DATE_FORMAT);
 };
 
 /** A date's local time of day as a time input's value (`HH:mm`). */

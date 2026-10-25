@@ -22,9 +22,13 @@ const parseUrl = (text: string) => {
 
 const getIsApplePlatform = () => /Mac|iPhone|iPad/u.test(navigator.userAgent);
 
+/** Pointers without modifier keys or a middle button: a tap on the link opens it. */
+const TAP_POINTER_TYPES = new Set(["pen", "touch"]);
+
 /**
  * A URL shown as a link. A plain click focuses the cell like any other cell (so typing edits
- * this cell); Ctrl/Cmd-click, middle-click or Ctrl/Cmd+Enter on the focused cell opens it.
+ * this cell); Ctrl/Cmd-click, middle-click or Ctrl/Cmd+Enter on the focused cell opens it. On a
+ * touch screen (or with a pen), tapping the link opens it.
  */
 export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
   const { cell, isEditing, isFocused } = props;
@@ -60,14 +64,24 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
     [href, isDangerous, isEditing, isFocused, notifyDangerous, onWrapperKeyDown],
   );
 
+  // The pointer that pressed the link last; its click opens the link when it was a tap.
+  const pointerTypeRef = React.useRef<string | null>(null);
+
+  const onLinkPointerDown = React.useCallback((event: React.PointerEvent<HTMLAnchorElement>) => {
+    pointerTypeRef.current = event.pointerType;
+  }, []);
+
   const onLinkClick = React.useCallback(
     (event: React.MouseEvent<HTMLAnchorElement>) => {
-      if (!(event.ctrlKey || event.metaKey)) {
+      const pointerType = pointerTypeRef.current;
+      pointerTypeRef.current = null;
+      const isTap = pointerType !== null && TAP_POINTER_TYPES.has(pointerType);
+      if (!(isTap || event.ctrlKey || event.metaKey)) {
         // A plain click selects the cell (the grid's click handler); it doesn't navigate.
         event.preventDefault();
         return;
       }
-      // Ctrl/Cmd-click opens the link, without toggling the cell in the grid's selection.
+      // A tap or Ctrl/Cmd-click opens the link, without toggling the cell in the grid's selection.
       event.stopPropagation();
       if (isDangerous) {
         event.preventDefault();
@@ -111,6 +125,7 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
             className="truncate text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-primary/60 data-focused:text-foreground data-focused:decoration-foreground/50 data-invalid:cursor-not-allowed data-invalid:text-destructive data-invalid:decoration-destructive/50"
             onClick={onLinkClick}
             onMouseDown={onLinkMouseDown}
+            onPointerDown={onLinkPointerDown}
             onAuxClick={onLinkAuxClick}
           >
             {value}

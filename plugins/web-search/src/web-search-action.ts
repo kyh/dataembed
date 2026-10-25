@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { ActionDefinition } from "@repo/plugin-sdk/server";
 
+import { warnRaw } from "./lib/safe-error";
 import { fuseRankedLists } from "./search/fusion";
 import { NO_PROVIDER_MESSAGE, resolveProviders } from "./search/providers/resolve-providers";
 import { searchAll } from "./search/search-all";
@@ -41,7 +42,7 @@ export const webSearchAction: ActionDefinition<typeof webSearchActionInput> = {
       signal: ctx.signal,
     });
     for (const failure of failures) {
-      ctx.log.warn(`web-search ${failure.provider}: ${failure.error}`);
+      warnRaw(`${failure.provider} search failed`, failure.cause);
     }
 
     const results = fuseRankedLists([], lists)
@@ -52,8 +53,8 @@ export const webSearchAction: ActionDefinition<typeof webSearchActionInput> = {
         title,
         url,
       }));
-    const failed = failures.map((failure) => failure.provider);
-    const note = failed.length > 0 ? ` (${failed.join(", ")} failed)` : "";
+    const failed = [...new Set(failures.map((failure) => failure.summary))];
+    const note = failed.length > 0 ? ` (${failed.join("; ")})` : "";
     return {
       data: results,
       kind: "result",

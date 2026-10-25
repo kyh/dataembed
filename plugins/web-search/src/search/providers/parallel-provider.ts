@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { postJson } from "./http";
+import { PLUGIN_KEY_LOCATION, postJson } from "./http";
 import type { SearchProvider } from "./types";
 
 const parallelResponseSchema = z.object({
@@ -19,6 +19,8 @@ const parallelResponseSchema = z.object({
  */
 export const createParallelProvider = (apiKey: string): SearchProvider => ({
   id: "parallel",
+  keyLocation: PLUGIN_KEY_LOCATION,
+  label: "Parallel",
   search: async (query, options) => {
     const response = await postJson({
       body: JSON.stringify({

@@ -6,6 +6,7 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { FetchedPage, PluginContext } from "@repo/plugin-sdk/server";
 
+import { describeCandidateError, warnRaw } from "../lib/safe-error";
 import type { ExtractField } from "../records/fields";
 import { buildExtractionSchema, toRecordValues } from "../records/fields";
 import type { UrlAttribute } from "../records/url-attribute";
@@ -16,6 +17,11 @@ import { hostKey } from "../search/url";
 /** Page text handed to the model: enough for an about page, small enough for 4 in parallel. */
 const PAGE_MAX_CHARS = 12_000;
 const LABEL_MAX_CHARS = 200;
+/**
+ * Ceiling for one extraction call, below the run engine's step budget (~25 s): a page the model
+ * can't read in time fails on its own instead of holding the whole batch past the budget.
+ */
+const EXTRACT_TIMEOUT_MS = 20_000;
 
 /** Label types a page title or extracted name can be written into. */
 const LABEL_TYPES = new Set(["text", "long_text"]);
@@ -33,7 +39,10 @@ export interface ExtractTarget {
 export type CandidateOutcome =
   | { kind: "created"; label: string; recordId: string }
   | { kind: "skipped"; reason: string }
-  | { kind: "failed"; error: string };
+  /** `error` is safe to show: the app's own message or a category, never provider text. */
+  | { kind: "failed"; error: string }
+  /** The step's time ran out before anything was written: take the candidate again. */
+  | { kind: "interrupted" };
 
 /** The label attribute when a name can be written to it (text, writable, not the URL). */
 export const writableLabelAttribute = (
@@ -75,7 +84,7 @@ const extract = async (
 ): Promise<Extraction> => {
   const { object } = target;
   const { output } = await generateText({
-    abortSignal: signal,
+    abortSignal: AbortSignal.any([signal, AbortSignal.timeout(EXTRACT_TIMEOUT_MS)]),
     model,
     output: Output.object({ schema: buildExtractionSchema(target.fields, object.labelSingular) }),
     prompt: [
@@ -88,6 +97,8 @@ const extract = async (
   });
   return output;
 };
+
+const INTERRUPTED: CandidateOutcome = { kind: "interrupted" };
 
 type Reading =
   | { kind: "read"; name: string | null; values: Record<string, JsonValue> }
@@ -127,7 +138,10 @@ const readCandidate = async (
  * Turns one search result into a record: skip it when its page or site is already stored,
  * read it (see `readCandidate`), then create the record with its label and URL set. Re-running
  * a candidate after a crash finds the stored URL and skips, which keeps job steps idempotent
- * whenever the object has a URL attribute. Never throws, except when `signal` aborted.
+ * whenever the object has a URL attribute. Never throws: when `signal` aborts (the step's time
+ * ran out) before the record is written, the candidate is `interrupted` and nothing was written,
+ * so the next step can take it again. Failures carry safe text; the raw error is logged
+ * server-side.
  */
 export const processCandidate = async (options: {
   candidate: FusedResult;
@@ -145,6 +159,10 @@ export const processCandidate = async (options: {
       return { kind: "skipped", reason: `already in ${object.labelPlural}` };
     }
     const reading = await readCandidate(candidate, ctx, signal, target);
+    // A page fetch cut short reads as "couldn't load"; don't write after the step's time ran out.
+    if (signal.aborted) {
+      return INTERRUPTED;
+    }
     if (reading.kind === "skipped") {
       return reading;
     }
@@ -166,9 +184,9 @@ export const processCandidate = async (options: {
     return { kind: "created", label, recordId: record.id };
   } catch (error) {
     if (signal.aborted) {
-      throw error;
+      return INTERRUPTED;
     }
-    const message = error instanceof Error ? error.message.slice(0, 300) : "Unknown error";
-    return { error: message, kind: "failed" };
+    warnRaw(`couldn't make a record from ${candidate.url}`, error);
+    return { error: describeCandidateError(error), kind: "failed" };
   }
 };

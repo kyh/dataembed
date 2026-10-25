@@ -23,18 +23,33 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const pendingCharRef = React.useRef<string | null>(null);
+  // What the person typed this edit session; null until they type (or after Escape). Commits read
+  // it rather than the textarea, which is gone once the popover has closed.
+  const typedRef = React.useRef<string | null>(null);
+  const wasEditingRef = React.useRef(isEditing);
   const label = getColumnLabel(cell.column);
 
   // Tab commits and moves focus, which also closes the popover (and would commit again).
   const commit = useEditSessionCommit(
     isEditing,
     React.useCallback(() => {
-      const text = textareaRef.current?.value ?? value;
-      if (!readOnly && text !== value) {
+      const text = typedRef.current;
+      typedRef.current = null;
+      if (!readOnly && text !== null && text !== value) {
         cell.setValue(text === "" ? null : text);
       }
     }, [cell, readOnly, value]),
   );
+
+  // An edit can also end from outside the popover: a click outside the grid blurs the cell, which
+  // closes the popover through `open` without calling `onOpenChange`. Commit the typed text then
+  // too; sessions that already committed (Tab, Ctrl/Cmd+Enter, `onOpenChange`) are skipped.
+  React.useEffect(() => {
+    if (wasEditingRef.current && !isEditing) {
+      commit();
+    }
+    wasEditingRef.current = isEditing;
+  }, [commit, isEditing]);
 
   const onOpenChange = React.useCallback(
     (open: boolean) => {
@@ -52,6 +67,7 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
     if (!textarea) {
       return false;
     }
+    typedRef.current = null;
     textarea.focus();
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     const pendingChar = pendingCharRef.current;
@@ -79,6 +95,7 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
       if (event.key === "Escape") {
         event.preventDefault();
         // Revert first: the popover's own Escape handling may still ask to close (and commit).
+        typedRef.current = null;
         event.currentTarget.value = value;
         cell.table.stopEditing();
       } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
@@ -93,6 +110,10 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
     },
     [cell, commit, value],
   );
+
+  const onTextareaChange = React.useCallback((event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    typedRef.current = event.currentTarget.value;
+  }, []);
 
   return (
     <>
@@ -116,6 +137,7 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
             className="max-h-75 min-h-37.5 resize-none overflow-y-auto rounded-none border-0 shadow-none focus-visible:ring-1 focus-visible:ring-ring"
             ref={textareaRef}
             defaultValue={value}
+            onChange={onTextareaChange}
             onKeyDown={onTextareaKeyDown}
           />
         </PopoverContent>

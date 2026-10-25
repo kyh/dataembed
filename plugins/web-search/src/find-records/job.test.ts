@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { describe, it } from "node:test";
 
+import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { PluginContext, RunHandle } from "@repo/plugin-sdk/server";
 
 import { makeContext, makeRecordStore, makeRun } from "../testing/context";
 import { makeAttribute, makeObject } from "../testing/fixtures";
+import type { FindRecordsJobInput } from "./job";
 import { findRecordsJob } from "./job";
 
 const usage = {
@@ -90,6 +94,107 @@ const abortedSignal = () => {
   controller.abort();
   return controller.signal;
 };
+/**
+ * Steps the job like the run engine: every step gets its own signal (`context` receives the
+ * step's controller, to abort it when the step's time "runs out"), and the state is persisted —
+ * copied and re-parsed — between steps.
+ */
+const stepToEnd = async (options: {
+  context: (step: AbortController) => PluginContext;
+  input: FindRecordsJobInput;
+  run: RunHandle;
+  state?: JsonValue;
+}) => {
+  let state: JsonValue = options.state ?? null;
+  for (let steps = 1; steps <= 20; steps += 1) {
+    const ctx = options.context(new AbortController());
+    const parsed = state === null ? null : findRecordsJob.state.parse(state);
+    const outcome = await findRecordsJob.step({
+      ctx,
+      input: options.input,
+      run: options.run,
+      state: parsed,
+    });
+    state = structuredClone(outcome.state);
+    if (outcome.done) {
+      return { outcome, steps };
+    }
+  }
+  throw new Error("The run never finished.");
+};
+
+/** Runs `work` with `fetch` (which the search providers call) replaced by `fake`. */
+const withFetch = async <T>(fake: typeof fetch, work: () => Promise<T>): Promise<T> => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = fake;
+  try {
+    return await work();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+};
+
+const exaOnly = { get: (key: string) => Promise.resolve(key === "exaApiKey" ? "exa-key" : null) };
+const exaAndParallel = {
+  get: (key: string) =>
+    Promise.resolve(key === "exaApiKey" || key === "parallelApiKey" ? `${key}-value` : null),
+};
+
+const LEAKY_TEXT =
+  "Incorrect API key provided: sk-proj-****WXYZ. You can find your API key at https://platform.openai.com/account/api-keys.";
+
+/** A model whose provider rejects the key, with an error message that echoes part of it. */
+const rejectingModel = () =>
+  new MockLanguageModelV4({
+    doGenerate: () =>
+      Promise.reject(
+        new APICallError({
+          isRetryable: false,
+          message: LEAKY_TEXT,
+          requestBodyValues: {},
+          statusCode: 401,
+          url: "https://api.openai.com/v1/responses",
+        }),
+      ),
+  });
+
+/** Rejects the way `fetch` and model calls do, once `signal` aborts. */
+const abortRejection = async (signal: AbortSignal): Promise<never> => {
+  await once(signal, "abort");
+  throw new DOMException("This operation was aborted", "AbortError");
+};
+
+/** Exa rejects with 429; Parallel answers with no results. */
+const exaRateLimited: typeof fetch = (url) =>
+  Promise.resolve(
+    String(url).includes("exa.ai")
+      ? new Response("rate limited", { status: 429 })
+      : Response.json({ results: [] }),
+  );
+
+const loadedPage = (url: string) => Promise.resolve({ text: "About us", title: null, url });
+
+/**
+ * Extracts "Acme" from a.example and "Beta" from anything else; the call for `slowUrl` only ends
+ * when its signal aborts (the step's time ran out mid-call).
+ */
+const extractingModel = (slowUrl: string | null) =>
+  new MockLanguageModelV4({
+    doGenerate: (options) => {
+      const prompt = JSON.stringify(options.prompt);
+      if (slowUrl && options.abortSignal && prompt.includes(slowUrl)) {
+        return abortRejection(options.abortSignal);
+      }
+      const name = prompt.includes("a.example") ? "Acme" : "Beta";
+      return Promise.resolve({
+        content: [{ text: JSON.stringify({ isMatch: true, name, values: {} }), type: "text" }],
+        finishReason,
+        usage,
+        warnings: [],
+      });
+    },
+  });
+
 /** Not cancelled when the step starts; cancelled by the time it checks again. */
 const cancelledMidStep = () => {
   let checks = 0;
@@ -237,7 +342,8 @@ describe("findRecordsJob", () => {
       });
       const outcome = await findRecordsJob.step({ ctx, input, run, state });
       assert.equal(outcome.done, false);
-      assert.deepEqual(outcome.state, state);
+      // Same query, one stall counted toward giving it up.
+      assert.deepEqual(outcome.state, { ...state, stalls: 1 });
       assert.deepEqual(log, []);
     });
 
@@ -285,6 +391,246 @@ describe("findRecordsJob", () => {
         skipped: 0,
       });
       assert.equal(modelCalls, 0);
+    });
+  });
+
+  describe("search provider failures", () => {
+    const schema = { attributes: [makeAttribute({ slug: "name" })], object: makeObject() };
+    const input = { limit: 5, object: "object-1", query: "Fintech startups" };
+
+    it("fails the run, in safe words, when every provider failed", async () => {
+      const { log, run } = makeRun();
+      const { outcome } = await withFetch(
+        () => Promise.resolve(new Response('{"error":"Invalid API key"}', { status: 401 })),
+        () =>
+          stepToEnd({
+            context: (step) => makeContext({ schema, secrets: exaOnly, signal: step.signal }),
+            input,
+            run,
+          }),
+      );
+      assert.equal(
+        outcome.failure,
+        "Every search provider failed: Exa rejected the API key — update it in Settings → Plugins.",
+      );
+      assert.equal(outcome.result, undefined);
+      assert.ok(log.includes("warn: Exa rejected the API key — update it in Settings → Plugins."));
+      assert.ok(!log.some((line) => line.includes("Invalid API key")));
+    });
+
+    it("finishes the run when one provider answered, even with nothing", async () => {
+      const { log, run } = makeRun();
+      const { outcome } = await withFetch(exaRateLimited, () =>
+        stepToEnd({
+          context: (step) => makeContext({ schema, secrets: exaAndParallel, signal: step.signal }),
+          input,
+          run,
+        }),
+      );
+      assert.equal(outcome.failure, undefined);
+      assert.deepEqual(outcome.result, {
+        cancelled: false,
+        created: 0,
+        failed: 0,
+        recordIds: [],
+        skipped: 0,
+      });
+      assert.ok(log.includes("warn: Exa rate-limited the search."));
+      assert.equal(findRecordsJob.state.parse(outcome.state).providerSuccesses, 1);
+    });
+
+    it("gives up a query whose search outlasts every step's time, as timed out", async () => {
+      let current = new AbortController();
+      let providerCalls = 0;
+      // Exa answers only once the step's time ran out, every time.
+      const hang: typeof fetch = async (_url, init) => {
+        providerCalls += 1;
+        setTimeout(() => current.abort(), 1);
+        if (init?.signal) {
+          await once(init.signal, "abort");
+        }
+        throw new DOMException("The operation timed out.", "TimeoutError");
+      };
+      const { run } = makeRun();
+      const { outcome, steps } = await withFetch(hang, () =>
+        stepToEnd({
+          context: (step) => {
+            current = step;
+            return makeContext({ schema, secrets: exaOnly, signal: step.signal });
+          },
+          input,
+          run,
+        }),
+      );
+      // Planning, then the one query three times.
+      assert.equal(steps, 4);
+      assert.equal(providerCalls, 3);
+      assert.equal(outcome.failure, "Every search provider failed: Exa timed out.");
+    });
+  });
+
+  describe("candidates cut short by the step's time", () => {
+    const schema = { attributes: [makeAttribute({ slug: "name" })], object: makeObject() };
+    const input = { limit: 5, object: "object-1", query: "Fintech startups" };
+
+    it("keeps an interrupted candidate queued and the rest of the batch recorded", async () => {
+      const store = makeRecordStore();
+      const { run } = makeRun();
+      const state = findRecordsJob.state.parse({
+        candidates: [candidate("https://a.example/"), candidate("https://b.example/")],
+        created: 0,
+        failed: 0,
+        fieldSlugs: null,
+        phase: "extract",
+        queries: ["q"],
+        queryIndex: 1,
+        recordIds: [],
+        skipped: 0,
+      });
+
+      // Step 1: a.example is read at once; b.example's extraction is still running when the
+      // step's time runs out.
+      const step1 = new AbortController();
+      const slowModel = extractingModel("b.example");
+      const first = await findRecordsJob.step({
+        ctx: makeContext({
+          ai: { model: () => Promise.resolve(slowModel), modelId: () => Promise.resolve("m") },
+          records: store.records,
+          schema,
+          signal: step1.signal,
+          web: {
+            fetchPage: (url) => {
+              if (url.includes("b.example")) {
+                setTimeout(() => step1.abort(), 20);
+              }
+              return loadedPage(url);
+            },
+          },
+        }),
+        input,
+        run,
+        state,
+      });
+      assert.equal(first.done, false);
+      assert.equal(first.state.created, 1);
+      assert.deepEqual(first.state.recordIds, ["1"]);
+      assert.deepEqual(
+        first.state.candidates.map((queued) => queued.url),
+        ["https://b.example/"],
+      );
+
+      // Step 2, with time to spare, takes b.example from the front of the queue.
+      const model = extractingModel(null);
+      const { outcome } = await stepToEnd({
+        context: (step) =>
+          makeContext({
+            ai: { model: () => Promise.resolve(model), modelId: () => Promise.resolve("m") },
+            records: store.records,
+            schema,
+            signal: step.signal,
+            web: { fetchPage: loadedPage },
+          }),
+        input,
+        run,
+        state: structuredClone(first.state),
+      });
+      assert.deepEqual(outcome.result, {
+        cancelled: false,
+        created: 2,
+        failed: 0,
+        recordIds: ["1", "2"],
+        skipped: 0,
+      });
+      assert.deepEqual(
+        store.rows.map((row) => row.values["attr-name"]),
+        ["Acme", "Beta"],
+      );
+    });
+
+    it("gives up a candidate whose page outlasts every step's time", async () => {
+      const store = makeRecordStore();
+      const { log, run } = makeRun();
+      const { outcome, steps } = await stepToEnd({
+        context: (step) =>
+          makeContext({
+            records: store.records,
+            schema,
+            signal: step.signal,
+            web: {
+              // Like the real fetch: null (never a throw) once the step's signal aborts.
+              fetchPage: async () => {
+                setTimeout(() => step.abort(), 1);
+                await once(step.signal, "abort");
+                return null;
+              },
+            },
+          }),
+        input,
+        run,
+        state: {
+          candidates: [candidate("https://a.example/")],
+          created: 0,
+          failed: 0,
+          fieldSlugs: null,
+          phase: "extract",
+          queries: ["q"],
+          queryIndex: 1,
+          recordIds: [],
+          skipped: 0,
+        },
+      });
+      assert.equal(steps, 3);
+      assert.deepEqual(outcome.result, {
+        cancelled: false,
+        created: 0,
+        failed: 1,
+        recordIds: [],
+        skipped: 0,
+      });
+      assert.deepEqual(store.rows, []);
+      assert.ok(log.includes("warn: Failed on https://a.example/: took too long"));
+    });
+  });
+
+  describe("run log", () => {
+    const schema = { attributes: [makeAttribute({ slug: "name" })], object: makeObject() };
+    const input = { limit: 5, object: "object-1", query: "Fintech startups" };
+
+    it("never repeats a provider's error text, which can echo the key", async () => {
+      const model = rejectingModel();
+      const ai = { model: () => Promise.resolve(model), modelId: () => Promise.resolve("m") };
+      const { log, run } = makeRun();
+      await findRecordsJob.step({ ctx: makeContext({ ai, schema }), input, run, state: null });
+      const state = findRecordsJob.state.parse({
+        candidates: [candidate("https://a.example/")],
+        created: 0,
+        failed: 0,
+        fieldSlugs: null,
+        phase: "extract",
+        queries: ["q"],
+        queryIndex: 1,
+        recordIds: [],
+        skipped: 0,
+      });
+      const ctx = makeContext({
+        ai,
+        schema,
+        web: { fetchPage: (url) => Promise.resolve({ text: "Acme", title: "Acme", url }) },
+      });
+      await findRecordsJob.step({ ctx, input, run, state });
+
+      assert.ok(
+        log.includes(
+          "warn: Planning failed: the model provider rejected the API key — check Settings → AI & agents. Searching for the request as written.",
+        ),
+      );
+      assert.ok(
+        log.includes(
+          "warn: Failed on https://a.example/: the model provider rejected the API key — check Settings → AI & agents",
+        ),
+      );
+      assert.ok(!log.some((line) => line.includes("sk-proj")));
+      assert.ok(!log.some((line) => line.includes("Incorrect API key provided")));
     });
   });
 });

@@ -23,7 +23,19 @@ import {
 // Date-time cells work in the viewer's zone; pin one with a DST change (EST → EDT on 2026-03-08).
 process.env.TZ = "America/New_York";
 
-const SHORT_DATE_TIME: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
+const DISPLAY_DATE: Intl.DateTimeFormatOptions = {
+  day: "numeric",
+  month: "numeric",
+  year: "numeric",
+};
+const DISPLAY_DATE_TIME: Intl.DateTimeFormatOptions = {
+  ...DISPLAY_DATE,
+  hour: "numeric",
+  minute: "2-digit",
+};
+const isEnUs = new Intl.DateTimeFormat().resolvedOptions().locale === "en-US";
+/** Newer ICU puts a narrow no-break space before AM/PM. */
+const plainSpaces = (text: string) => text.replaceAll(/\s/gu, " ");
 
 const STATUS: CellOpts = {
   options: [
@@ -142,18 +154,26 @@ describe("date-time cells", () => {
     // 02:00 UTC on the 11th is 22:00 on the 10th in New York.
     const instant = "2026-03-11T02:00:00.000Z";
     const local = new Date(2026, 2, 10, 22, 0);
-    assert.equal(
-      formatDateForDisplay(instant, { withTime: true }),
-      local.toLocaleString(undefined, SHORT_DATE_TIME),
-    );
-    assert.match(formatDateForDisplay(instant, { withTime: true }), /10:00|22:00/u);
-    assert.equal(formatDateForDisplay(instant), local.toLocaleDateString());
+    const shown = formatDateForDisplay(instant, { withTime: true });
+    assert.equal(shown, local.toLocaleString(undefined, DISPLAY_DATE_TIME));
+    assert.match(shown, /10:00|22:00/u);
+    assert.equal(formatDateForDisplay(instant), local.toLocaleDateString(undefined, DISPLAY_DATE));
     // A bare calendar date has no time to show.
     assert.equal(
       formatDateForDisplay("2026-03-10", { withTime: true }),
-      new Date(2026, 2, 10).toLocaleDateString(),
+      new Date(2026, 2, 10).toLocaleDateString(undefined, DISPLAY_DATE),
     );
     assert.equal(formatDateForDisplay(null, { withTime: true }), "");
+  });
+
+  it("always shows a 4-digit year", () => {
+    const shown = formatDateForDisplay("2026-10-25T12:44:00.000Z", { withTime: true });
+    assert.match(shown, /2026/u);
+    assert.match(formatDateForDisplay("2026-10-25"), /2026/u);
+    if (isEnUs) {
+      assert.equal(plainSpaces(shown), "10/25/2026, 8:44 AM");
+      assert.equal(formatDateForDisplay("2026-10-25"), "10/25/2026");
+    }
   });
 
   it("keeps the local time of day when only the day changes", () => {

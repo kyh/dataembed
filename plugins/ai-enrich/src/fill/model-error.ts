@@ -11,7 +11,7 @@ import type { AiConfig } from "../config";
 export const MODEL_ERROR_MESSAGES = {
   failed: "The model call failed. Try again.",
   rateLimited: "The model provider is rate limiting requests. Try again in a few minutes.",
-  rejectedKey: "The model provider rejected the API key. Check Settings → AI.",
+  rejectedKey: "The model provider rejected the API key. Check Settings → AI & agents.",
   timedOut: "The model took too long to answer.",
 } as const;
 
