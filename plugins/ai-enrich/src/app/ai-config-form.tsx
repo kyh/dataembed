@@ -16,7 +16,13 @@ import {
 import { Input } from "@repo/ui/components/input";
 
 import type { AiConfig, OutputType } from "../config";
-import { OUTPUT_TYPES, PROMPT_MAX_CHARS, outputTypeSchema, readConfigDraft } from "../config";
+import {
+  CONFIG_MESSAGES,
+  OUTPUT_TYPES,
+  PROMPT_MAX_CHARS,
+  outputTypeSchema,
+  readConfigDraft,
+} from "../config";
 import { findWebsiteAttribute } from "../website";
 import { promptReferences } from "../template";
 import { CHIP_CLASS, SELECT_CLASS, TEXTAREA_CLASS, cx } from "./styles";
@@ -97,7 +103,7 @@ const OptionsEditor = ({
           Add
         </Button>
       </div>
-      {options.length === 0 ? <FieldError>Add at least one option.</FieldError> : null}
+      {options.length === 0 ? <FieldError>{CONFIG_MESSAGES.noOptions}</FieldError> : null}
     </Field>
   );
 };

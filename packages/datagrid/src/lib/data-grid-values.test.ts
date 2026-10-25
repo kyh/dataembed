@@ -5,6 +5,8 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 
 import type { CellOpts } from "./data-grid-types";
 import {
+  combineDateAndTime,
+  formatDateForDisplay,
   getEmptyCellValue,
   getIsSameJsonValue,
   getNumberCellValue,
@@ -17,6 +19,11 @@ import {
   quoteTsvField,
   serializeCellValue,
 } from "./data-grid-values";
+
+// Date-time cells work in the viewer's zone; pin one with a DST change (EST → EDT on 2026-03-08).
+process.env.TZ = "America/New_York";
+
+const SHORT_DATE_TIME: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
 
 const STATUS: CellOpts = {
   options: [
@@ -125,5 +132,75 @@ describe("clipboard", () => {
     ]);
     assert.deepEqual(parseTsv('"line 1\nline 2"\tx', 2), [["line 1\nline 2", "x"]]);
     assert.deepEqual(parseTsv("single", 3), [["single"]]);
+  });
+});
+
+describe("date-time cells", () => {
+  const TIMESTAMP: CellOpts = { variant: "date", withTime: true };
+
+  it("shows an instant's local date and time with withTime, and only the date without", () => {
+    // 02:00 UTC on the 11th is 22:00 on the 10th in New York.
+    const instant = "2026-03-11T02:00:00.000Z";
+    const local = new Date(2026, 2, 10, 22, 0);
+    assert.equal(
+      formatDateForDisplay(instant, { withTime: true }),
+      local.toLocaleString(undefined, SHORT_DATE_TIME),
+    );
+    assert.match(formatDateForDisplay(instant, { withTime: true }), /10:00|22:00/u);
+    assert.equal(formatDateForDisplay(instant), local.toLocaleDateString());
+    // A bare calendar date has no time to show.
+    assert.equal(
+      formatDateForDisplay("2026-03-10", { withTime: true }),
+      new Date(2026, 2, 10).toLocaleDateString(),
+    );
+    assert.equal(formatDateForDisplay(null, { withTime: true }), "");
+  });
+
+  it("keeps the local time of day when only the day changes", () => {
+    // 14:30:15.250 EST; the new day is after the switch to EDT.
+    const current = new Date(2026, 2, 5, 14, 30, 15, 250);
+    const day = new Date(2026, 2, 20);
+    const moved = combineDateAndTime({ current, day, time: "14:30" });
+    assert.equal(moved.getTime(), new Date(2026, 2, 20, 14, 30, 15, 250).getTime());
+    assert.equal(moved.toISOString(), "2026-03-20T18:30:15.250Z");
+    // A cleared time input keeps the time too.
+    assert.equal(combineDateAndTime({ current, day, time: "" }).getTime(), moved.getTime());
+  });
+
+  it("uses a typed time, and midnight when there is none", () => {
+    const current = new Date(2026, 2, 5, 14, 30, 15);
+    const day = new Date(2026, 2, 20);
+    assert.equal(
+      combineDateAndTime({ current, day, time: "09:05" }).toISOString(),
+      "2026-03-20T13:05:00.000Z",
+    );
+    assert.equal(
+      combineDateAndTime({ current: null, day, time: "" }).toISOString(),
+      "2026-03-20T04:00:00.000Z",
+    );
+    assert.equal(
+      combineDateAndTime({ current: null, day, time: "25:00" }).toISOString(),
+      "2026-03-20T04:00:00.000Z",
+    );
+  });
+
+  it("pastes ISO instants and calendar dates (local midnight) as instants", () => {
+    assert.deepEqual(parsePastedCellValue("2026-03-10T18:30:00.000Z", TIMESTAMP), {
+      value: "2026-03-10T18:30:00.000Z",
+    });
+    assert.deepEqual(parsePastedCellValue("2026-03-10T14:30:00-04:00", TIMESTAMP), {
+      value: "2026-03-10T18:30:00.000Z",
+    });
+    assert.deepEqual(parsePastedCellValue("2026-03-10", TIMESTAMP), {
+      value: "2026-03-10T04:00:00.000Z",
+    });
+    assert.deepEqual(parsePastedCellValue("", TIMESTAMP), { value: null });
+    assert.equal(parsePastedCellValue("not a date", TIMESTAMP), null);
+  });
+
+  it("still pastes a calendar date into a date cell without withTime", () => {
+    assert.deepEqual(parsePastedCellValue("2026-03-11T02:00:00.000Z", { variant: "date" }), {
+      value: "2026-03-10",
+    });
   });
 });

@@ -4,6 +4,8 @@
 import { Subscribe } from "@tanstack/react-table";
 import type { Column, Header, RowData, Table } from "@tanstack/react-table";
 import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
   BaselineIcon,
   CalendarIcon,
   CheckSquareIcon,
@@ -32,7 +34,7 @@ import {
 import { cn } from "cn";
 
 import { getBadgeListWidth } from "../../hooks/use-badge-overflow";
-import { getColumnLabel } from "../../lib/data-grid-columns";
+import { getColumnLabel, getColumnMoveTarget, moveColumnBy } from "../../lib/data-grid-columns";
 import { getColumnFitSize, getIsEventOnScrollbar } from "../../lib/data-grid-dom";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import type { CellVariant, SvgIcon } from "../../lib/data-grid-types";
@@ -187,6 +189,11 @@ const DataGridColumnHeaderMenu = <TData extends RowData>({
     table.setSorting((previous) => previous.filter((item) => item.id !== column.id));
   }, [column.id, table]);
 
+  // "Left" is the start in LTR and the end in RTL. Pinned columns stay put (unpin to move them).
+  const leftStep = table.options.columnResizeDirection === "rtl" ? 1 : -1;
+  const canMoveLeft = !pinned && getColumnMoveTarget(table, column.id, leftStep) !== null;
+  const canMoveRight = !pinned && getColumnMoveTarget(table, column.id, -leftStep) !== null;
+
   const onTriggerPointerDown = React.useCallback(
     (event: React.PointerEvent<HTMLButtonElement>) => {
       if (!getIsEventOnScrollbar(event) && event.button === 0) {
@@ -249,6 +256,25 @@ const DataGridColumnHeaderMenu = <TData extends RowData>({
               </DropdownMenuItem>
             </>
           )}
+          {column.getCanOrder() && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={!canMoveLeft}
+                onClick={() => moveColumnBy(table, column.id, leftStep)}
+              >
+                <ArrowLeftIcon className="text-muted-foreground" />
+                Move left
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!canMoveRight}
+                onClick={() => moveColumnBy(table, column.id, -leftStep)}
+              >
+                <ArrowRightIcon className="text-muted-foreground" />
+                Move right
+              </DropdownMenuItem>
+            </>
+          )}
           {column.getCanHide() && (
             <>
               <DropdownMenuSeparator />
@@ -273,7 +299,10 @@ const DataGridColumnHeaderMenu = <TData extends RowData>({
   );
 };
 
-/** A data column's header: label + type icon, a menu (sort, pin, hide, app items) and a resizer. */
+/**
+ * A data column's header: label + type icon, a menu (sort, pin, move, hide, app items) and a
+ * resizer.
+ */
 export const DataGridColumnHeader = <TData extends RowData>(
   props: DataGridColumnHeaderProps<TData>,
 ) => (

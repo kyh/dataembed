@@ -29,6 +29,7 @@ export const manifest = definePluginManifest({
     maxQueries: {
       default: 4,
       description: "How many search queries one Find records run plans and runs.",
+      integer: true,
       label: "Queries per run",
       max: 8,
       min: 1,
@@ -38,6 +39,7 @@ export const manifest = definePluginManifest({
       default: 25,
       description:
         "The most records one Find records run creates, and the most results Web search returns.",
+      integer: true,
       label: "Max results",
       max: 100,
       min: 1,

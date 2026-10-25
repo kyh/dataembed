@@ -6,6 +6,7 @@ import { constructTable, tableFeatures } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { storeReactivityBindings } from "@tanstack/table-core/store-reactivity-bindings";
 
+import { getColumnMoveTarget, moveColumnBy } from "./data-grid-columns";
 import { dataGridFeatures } from "./data-grid-features";
 import type { DataGridFeatures } from "./data-grid-features";
 import type { CellUpdate } from "./data-grid-types";
@@ -142,5 +143,34 @@ describe("data grid state", () => {
       { columnId: "name", rowId: "r2" },
       { columnId: "custom", rowId: "r2" },
     ]);
+  });
+});
+
+const getCenterIds = (table: ReturnType<typeof createGrid>["table"]) =>
+  table.getCenterVisibleLeafColumns().map((column) => column.id);
+
+describe("column moves", () => {
+  it("swaps a column with its neighbor through the column order", () => {
+    const { table } = createGrid();
+    moveColumnBy(table, "name", 1);
+    assert.deepEqual(getCenterIds(table), ["stage", "name", "tags", "custom"]);
+    moveColumnBy(table, "name", -1);
+    assert.deepEqual(getCenterIds(table), ["name", "stage", "tags", "custom"]);
+  });
+
+  it("stops at the region's edges", () => {
+    const { table } = createGrid();
+    assert.equal(getColumnMoveTarget(table, "name", -1), null);
+    assert.equal(getColumnMoveTarget(table, "custom", 1), null);
+    assert.equal(getColumnMoveTarget(table, "stage", 1)?.id, "tags");
+    moveColumnBy(table, "custom", 1);
+    assert.deepEqual(getCenterIds(table), ["name", "stage", "tags", "custom"]);
+  });
+
+  it("keeps pinned columns within their own region", () => {
+    const { table } = createGrid();
+    table.getColumn("tags")?.pin("start");
+    assert.equal(getColumnMoveTarget(table, "tags", 1), null);
+    assert.equal(getColumnMoveTarget(table, "stage", 1)?.id, "custom");
   });
 });

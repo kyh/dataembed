@@ -40,12 +40,13 @@ export const makeRecordStore = (initial: RecordRow[] = []) => {
   return { records, rows };
 };
 
-/** A run handle that is never cancelled and keeps its log in memory. */
-export const makeRun = () => {
+/** A run handle that keeps its log in memory; never cancelled unless `isCancelled` says so. */
+export const makeRun = (options: { isCancelled?: () => boolean } = {}) => {
+  const { isCancelled = () => false } = options;
   const log: string[] = [];
   const run: RunHandle = {
     id: "run-1",
-    isCancelled: () => Promise.resolve(false),
+    isCancelled: () => Promise.resolve(isCancelled()),
     log: (level, message) => {
       log.push(`${level}: ${message}`);
       return Promise.resolve();

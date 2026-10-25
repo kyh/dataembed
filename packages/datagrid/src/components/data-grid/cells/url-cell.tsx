@@ -1,5 +1,6 @@
 "use client";
 
+import { useIsHydrated } from "@base-ui/utils/hydration";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
@@ -19,11 +20,19 @@ const parseUrl = (text: string) => {
   return trimmed === "" ? null : trimmed;
 };
 
+const getIsApplePlatform = () => /Mac|iPhone|iPad/u.test(navigator.userAgent);
+
+/**
+ * A URL shown as a link. A plain click focuses the cell like any other cell (so typing edits
+ * this cell); Ctrl/Cmd-click, middle-click or Ctrl/Cmd+Enter on the focused cell opens it.
+ */
 export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
   const { cell, isEditing, isFocused } = props;
   const value = getTextCellValue(cell.getValue<CellValue>());
   const href = getUrlHref(value);
   const isDangerous = value !== "" && href === "";
+  const isHydrated = useIsHydrated();
+  const openHint = isHydrated && getIsApplePlatform() ? "⌘-click to open" : "Ctrl-click to open";
   const { contentRef, onBlur, onWrapperKeyDown } = useEditableTextCell({
     cellProps: props,
     initialValue: value,
@@ -53,13 +62,36 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
 
   const onLinkClick = React.useCallback(
     (event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (!(event.ctrlKey || event.metaKey)) {
+        // A plain click selects the cell (the grid's click handler); it doesn't navigate.
+        event.preventDefault();
+        return;
+      }
+      // Ctrl/Cmd-click opens the link, without toggling the cell in the grid's selection.
+      event.stopPropagation();
       if (isDangerous) {
         event.preventDefault();
         notifyDangerous();
-        return;
       }
-      // Follow the link without also focusing the cell.
+    },
+    [isDangerous, notifyDangerous],
+  );
+
+  const onLinkMouseDown = React.useCallback((event: React.MouseEvent<HTMLAnchorElement>) => {
+    // Middle-click opens the link (the browser's default on release); it neither starts a cell
+    // drag nor moves focus to this cell.
+    if (event.button === 1) {
+      event.preventDefault();
       event.stopPropagation();
+    }
+  }, []);
+
+  const onLinkAuxClick = React.useCallback(
+    (event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (event.button === 1 && isDangerous) {
+        event.preventDefault();
+        notifyDangerous();
+      }
     },
     [isDangerous, notifyDangerous],
   );
@@ -75,8 +107,11 @@ export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) 
             href={href || undefined}
             target="_blank"
             rel="noopener noreferrer"
+            title={isDangerous ? DANGEROUS_URL_MESSAGE : openHint}
             className="truncate text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-primary/60 data-focused:text-foreground data-focused:decoration-foreground/50 data-invalid:cursor-not-allowed data-invalid:text-destructive data-invalid:decoration-destructive/50"
             onClick={onLinkClick}
+            onMouseDown={onLinkMouseDown}
+            onAuxClick={onLinkAuxClick}
           >
             {value}
           </a>

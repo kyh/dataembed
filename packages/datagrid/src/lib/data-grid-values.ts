@@ -11,6 +11,7 @@ import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-
 const DOMAIN_PATTERN = /^[\w.-]+\.[a-z]{2,}(?:\/\S*)?$/iu;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}.*)?$/u;
 const CALENDAR_DATE_PATTERN = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u;
+const TIME_OF_DAY_PATTERN = /^(?<hours>\d{2}):(?<minutes>\d{2})(?::\d{2}(?:\.\d+)?)?$/u;
 const UNSAFE_PROTOCOL_PATTERN = /^(?:javascript|data|vbscript|file):/iu;
 const TSV_SPECIAL_PATTERN = /[\t\n\r]/u;
 const TRAILING_CR_PATTERN = /\r$/u;
@@ -137,12 +138,66 @@ export const parseLocalDate = (value: CellValue): Date | null => {
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
-export const formatDateForDisplay = (value: CellValue): string => {
+const DATE_TIME_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
+
+/**
+ * A date cell's text. With `withTime`, an ISO instant shows the viewer's local date and time; a
+ * bare `YYYY-MM-DD` (which has no time) shows just the date either way.
+ */
+export const formatDateForDisplay = (
+  value: CellValue,
+  options?: { withTime?: boolean },
+): string => {
   const date = parseLocalDate(value);
-  if (date) {
-    return date.toLocaleDateString();
+  if (!date) {
+    return isTextValue(value) ? value : "";
   }
-  return isTextValue(value) ? value : "";
+  const isCalendarDate = isTextValue(value) && CALENDAR_DATE_PATTERN.test(value);
+  return options?.withTime && !isCalendarDate
+    ? date.toLocaleString(undefined, DATE_TIME_FORMAT)
+    : date.toLocaleDateString();
+};
+
+/** A date's local time of day as a time input's value (`HH:mm`). */
+export const formatTimeOfDay = (date: Date): string =>
+  `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+
+const parseTimeOfDay = (time: string): { hours: number; minutes: number } | null => {
+  const parts = TIME_OF_DAY_PATTERN.exec(time)?.groups;
+  if (!parts) {
+    return null;
+  }
+  const [hours, minutes] = [Number(parts.hours), Number(parts.minutes)];
+  return hours < 24 && minutes < 60 ? { hours, minutes } : null;
+};
+
+/**
+ * The instant a date-time editor commits: the calendar `day` at the time typed in its time
+ * input (`HH:mm`). A time left as it was (or cleared) keeps `current`'s exact time of day,
+ * seconds included, so picking another day only moves the day; with no current value an empty
+ * time means local midnight.
+ */
+export const combineDateAndTime = ({
+  current,
+  day,
+  time,
+}: {
+  current: Date | null;
+  day: Date;
+  time: string;
+}): Date => {
+  const typed = parseTimeOfDay(time);
+  const source =
+    current !== null && (typed === null || time === formatTimeOfDay(current)) ? current : null;
+  return new Date(
+    day.getFullYear(),
+    day.getMonth(),
+    day.getDate(),
+    source?.getHours() ?? typed?.hours ?? 0,
+    source?.getMinutes() ?? typed?.minutes ?? 0,
+    source?.getSeconds() ?? 0,
+    source?.getMilliseconds() ?? 0,
+  );
 };
 
 /** A safe `href` for a URL cell, or `""` for empty and dangerous (javascript:, data:, …) URLs. */
@@ -224,12 +279,19 @@ const parsePastedBoolean = (text: string): PastedValue => {
   return VALID_BOOLEANS.has(lower) ? { value: TRUTHY_BOOLEANS.has(lower) } : null;
 };
 
-const parsePastedDate = (text: string): PastedValue => {
+/**
+ * A pasted date. Calendar dates write `YYYY-MM-DD`; with `withTime` the value is a full ISO
+ * instant, and a bare `YYYY-MM-DD` means local midnight that day.
+ */
+const parsePastedDate = (text: string, withTime: boolean | undefined): PastedValue => {
   if (text === "") {
     return { value: null };
   }
   const date = parseLocalDate(text) ?? new Date(text);
-  return Number.isNaN(date.getTime()) ? null : { value: formatDateToString(date) };
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  return { value: withTime ? date.toISOString() : formatDateToString(date) };
 };
 
 const parsePastedOption = (text: string, options: CellSelectOption[]): PastedValue => {
@@ -272,7 +334,7 @@ export const parsePastedCellValue = (text: string, cellOpts?: CellOpts): PastedV
       return parsePastedBoolean(text);
     }
     case "date": {
-      return parsePastedDate(text);
+      return parsePastedDate(text, cellOpts.withTime);
     }
     case "select": {
       return parsePastedOption(text, cellOpts.options);

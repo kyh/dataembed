@@ -87,11 +87,30 @@ const finishCancelled = async (run: RunHandle, state: FindRecordsState): Promise
   return { done: true, result: resultOf(state, true), state };
 };
 
+/** The state before planning; also what a run cancelled before its plan ends with. */
+const initialState = (plan: {
+  fieldSlugs: string[] | null;
+  queries: string[];
+}): FindRecordsState => ({
+  candidates: [],
+  created: 0,
+  failed: 0,
+  fieldSlugs: plan.fieldSlugs,
+  phase: "search",
+  queries: plan.queries,
+  queryIndex: 0,
+  recordIds: [],
+  skipped: 0,
+});
+
 const planStep = async (
   ctx: PluginContext,
   input: FindRecordsJobInput,
   run: RunHandle,
 ): Promise<StepResult> => {
+  if (await run.isCancelled()) {
+    return finishCancelled(run, initialState({ fieldSlugs: null, queries: [] }));
+  }
   const { fields, object } = await loadTarget(ctx, input.object);
   const settings = parseSettings(ctx.settings);
   const model = await ctx.ai.model();
@@ -119,17 +138,7 @@ const planStep = async (
   return {
     done: false,
     progress: { done: 0, label: "Searching the web", total: input.limit },
-    state: {
-      candidates: [],
-      created: 0,
-      failed: 0,
-      fieldSlugs: plan.fieldSlugs,
-      phase: "search",
-      queries: plan.queries,
-      queryIndex: 0,
-      recordIds: [],
-      skipped: 0,
-    },
+    state: initialState(plan),
   };
 };
 
@@ -155,6 +164,11 @@ const searchStep = async (
     queries: [query],
     signal: ctx.signal,
   });
+  if (ctx.signal.aborted) {
+    // The providers' errors are just the abort. Unless it was a cancel, the step's time ran
+    // out: search this query again next step.
+    return (await run.isCancelled()) ? finishCancelled(run, state) : { done: false, state };
+  }
   for (const failure of failures) {
     await run.log("warn", `${failure.provider}: ${failure.error}`);
   }
@@ -229,7 +243,7 @@ const extractStep = async (
   });
 
   const next = { ...state };
-  // Candidates not started (cancelled mid-step) stay queued, at the front, in the final state.
+  // Candidates not started (cancelled, or out of step time) stay queued, at the front.
   next.candidates = [
     ...batch.filter((_, index) => outcomes[index] === null),
     ...state.candidates.slice(batch.length),
@@ -245,7 +259,8 @@ const extractStep = async (
     }
   }
 
-  if (outcomes.includes(null)) {
+  // Unless it was a cancel, the step's time ran out: the next step takes the queue from here.
+  if (outcomes.includes(null) && (await run.isCancelled())) {
     return finishCancelled(run, next);
   }
   const done = next.created >= input.limit || next.candidates.length === 0;
@@ -271,8 +286,9 @@ const extractStep = async (
  * Find records: plan queries (AI) → one search step per query, fused with RRF → extraction
  * steps of 4 pages each until `limit` records exist or the queue runs dry. State carries the
  * remaining queue and counts; every step is safe to re-run (see `processCandidate`). A cancel
- * seen at the start of a step or between candidates finishes the run with
- * `result.cancelled: true`; records already created are kept.
+ * seen at the start of a step (planning included) or between candidates finishes the run with
+ * `result.cancelled: true`; records already created are kept. A step whose time budget runs out
+ * (its signal aborts without a cancel) keeps its unfinished work for the next step.
  */
 export const findRecordsJob: JobDefinition<typeof findRecordsJobInput, typeof findRecordsState> = {
   id: FIND_RECORDS_JOB_ID,

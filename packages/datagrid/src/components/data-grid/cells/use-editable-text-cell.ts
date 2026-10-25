@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { moveCaretToEnd, replaceEditableText } from "../../../lib/data-grid-dom";
 import type { DataGridCellProps } from "../../../lib/data-grid-types";
+import { useEditSessionCommit } from "./use-edit-session-commit";
 
 interface EditableTextCellOptions<TData extends RowData> {
   cellProps: DataGridCellProps<TData>;
@@ -15,7 +16,8 @@ interface EditableTextCellOptions<TData extends RowData> {
 
 /**
  * In-place text editing on a `contentEditable` element: typing on a focused cell starts
- * editing with that character, Enter/Tab commit and move, Escape reverts, blur commits.
+ * editing with that character, Enter/Tab commit and move, Escape reverts, blur commits. Each
+ * edit session commits once, so Enter's commit isn't repeated by the blur that follows it.
  */
 export const useEditableTextCell = <TData extends RowData>({
   cellProps: { cell, isEditing, isFocused, readOnly },
@@ -28,12 +30,15 @@ export const useEditableTextCell = <TData extends RowData>({
 
   const getText = React.useCallback(() => contentRef.current?.textContent ?? "", []);
 
-  const commit = React.useCallback(() => {
-    const text = getText();
-    if (!readOnly && text !== initialValue) {
-      cell.setValue(parse(text));
-    }
-  }, [cell, getText, initialValue, parse, readOnly]);
+  const commit = useEditSessionCommit(
+    isEditing,
+    React.useCallback(() => {
+      const text = getText();
+      if (!readOnly && text !== initialValue) {
+        cell.setValue(parse(text));
+      }
+    }, [cell, getText, initialValue, parse, readOnly]),
+  );
 
   const onBlur = React.useCallback(() => {
     commit();

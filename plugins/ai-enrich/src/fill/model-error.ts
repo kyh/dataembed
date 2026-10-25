@@ -1,0 +1,54 @@
+import { NoObjectGeneratedError } from "ai";
+import { z } from "zod";
+
+import type { AiConfig } from "../config";
+
+/**
+ * Messages a failed AI cell stores. A cell's error is shown to everyone who can see the grid,
+ * and provider error text can echo request details (header names, key fragments, account ids),
+ * so cells get one of these and the raw error goes to the server log.
+ */
+export const MODEL_ERROR_MESSAGES = {
+  failed: "The model call failed. Try again.",
+  rateLimited: "The model provider is rate limiting requests. Try again in a few minutes.",
+  rejectedKey: "The model provider rejected the API key. Check Settings → AI.",
+  timedOut: "The model took too long to answer.",
+} as const;
+
+const REJECTED_KEY_STATUSES = new Set([401, 403]);
+const TIMEOUT_STATUSES = new Set([408, 504]);
+const TIMEOUT_ERROR_NAMES = new Set(["AbortError", "TimeoutError"]);
+
+/** What a failed call tells us: `APICallError` and the AI Gateway's errors carry a status. */
+const callFailure = z.object({
+  name: z.string().default("Error"),
+  statusCode: z.number().int().optional(),
+});
+/** `RetryError` (after retries) keeps the last attempt's error, which explains the failure. */
+const modelFailure = callFailure.extend({ lastError: z.unknown().optional() });
+
+/** The message a failed cell stores for a model call that threw `cause`. */
+export const describeModelError = (cause: unknown, outputType: AiConfig["outputType"]): string => {
+  if (NoObjectGeneratedError.isInstance(cause)) {
+    return `The model's answer didn't fit the ${outputType} format. Run it again or make the prompt more specific.`;
+  }
+  const parsed = modelFailure.safeParse(cause);
+  if (!parsed.success) {
+    return MODEL_ERROR_MESSAGES.failed;
+  }
+  const lastAttempt = callFailure.safeParse(parsed.data.lastError);
+  const { name, statusCode } = lastAttempt.success ? lastAttempt.data : parsed.data;
+  if (statusCode !== undefined && REJECTED_KEY_STATUSES.has(statusCode)) {
+    return MODEL_ERROR_MESSAGES.rejectedKey;
+  }
+  if (statusCode === 429) {
+    return MODEL_ERROR_MESSAGES.rateLimited;
+  }
+  if (
+    TIMEOUT_ERROR_NAMES.has(name) ||
+    (statusCode !== undefined && TIMEOUT_STATUSES.has(statusCode))
+  ) {
+    return MODEL_ERROR_MESSAGES.timedOut;
+  }
+  return MODEL_ERROR_MESSAGES.failed;
+};

@@ -1,14 +1,10 @@
 import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
 
-import { getIsDataColumn } from "../lib/data-grid-columns";
+import { getIsDataColumn, moveColumnBy } from "../lib/data-grid-columns";
 import { getCellElement } from "../lib/data-grid-dom";
 import type { DataGridFeatures } from "../lib/data-grid-features";
-import {
-  getFocusedCellPosition,
-  getHasCellRangeSelection,
-  swapItems,
-} from "../lib/data-grid-layout";
+import { getFocusedCellPosition, getHasCellRangeSelection } from "../lib/data-grid-layout";
 import type { CellPosition, NavigationDirection } from "../lib/data-grid-types";
 import type { DataGridController } from "./data-grid-controller";
 
@@ -95,43 +91,6 @@ const resizeColumnBy = <TData extends RowData>(
   const maxSize = column.columnDef.maxSize ?? defaultColumnDef.maxSize ?? Number.POSITIVE_INFINITY;
   const size = Math.min(Math.max(column.getSize() + delta, minSize), maxSize);
   table.setColumnSizing((previous) => ({ ...previous, [columnId]: size }));
-};
-
-/** Swaps a column with its neighbor within its pinning region. */
-const moveColumnBy = <TData extends RowData>(
-  table: GridTable<TData>,
-  columnId: string,
-  step: number,
-) => {
-  const column = table.getColumn(columnId);
-  if (!column?.getCanOrder()) {
-    return;
-  }
-  const pinnedPosition = column.getIsPinned();
-  const regionColumns = table.getPinnedVisibleLeafColumns(pinnedPosition || "center");
-  const target = regionColumns[regionColumns.findIndex((item) => item.id === columnId) + step];
-  if (!target?.getCanOrder()) {
-    return;
-  }
-
-  if (pinnedPosition) {
-    table.setColumnPinning((previous) => ({
-      ...previous,
-      [pinnedPosition]: swapItems(previous[pinnedPosition], columnId, target.id),
-    }));
-    return;
-  }
-  const leafColumnIds = table.getAllLeafColumns().map((leafColumn) => leafColumn.id);
-  table.setColumnOrder((previous) =>
-    swapItems(
-      [
-        ...previous.filter((id) => leafColumnIds.includes(id)),
-        ...leafColumnIds.filter((id) => !previous.includes(id)),
-      ],
-      columnId,
-      target.id,
-    ),
-  );
 };
 
 const handleHeaderArrow = <TData extends RowData>(

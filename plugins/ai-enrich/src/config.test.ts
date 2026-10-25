@@ -3,10 +3,12 @@ import { describe, it } from "node:test";
 
 import {
   AI_ATTRIBUTE_TYPE,
+  CONFIG_MESSAGES,
   DEFAULT_CONFIG,
   aiConfigOf,
   aiConfigSchema,
   readConfigDraft,
+  validateConfigDraft,
 } from "./config";
 import { manifest } from "./manifest";
 import { makeAiAttribute, makeAttribute } from "./testing/fixtures";
@@ -47,6 +49,45 @@ describe("aiConfigSchema", () => {
   it("rejects unknown output types and grounding modes", () => {
     assert.equal(aiConfigSchema.safeParse({ outputType: "image", prompt: "x" }).success, false);
     assert.equal(aiConfigSchema.safeParse({ grounding: "search", prompt: "x" }).success, false);
+  });
+});
+
+describe("validateConfigDraft", () => {
+  it("asks for a prompt when it is missing, empty or blank", () => {
+    assert.equal(validateConfigDraft({}), "Write a prompt.");
+    assert.equal(validateConfigDraft({ prompt: "" }), "Write a prompt.");
+    assert.equal(
+      validateConfigDraft({ outputType: "verdict", prompt: "  \n " }),
+      "Write a prompt.",
+    );
+  });
+
+  it("accepts a valid config", () => {
+    assert.equal(validateConfigDraft({ prompt: "What do they sell?" }), null);
+    assert.equal(validateConfigDraft({ ...DEFAULT_CONFIG, prompt: "Summarize {{name}}" }), null);
+    assert.equal(
+      validateConfigDraft({
+        options: ["Seed", "Series A"],
+        outputType: "select",
+        prompt: "Stage?",
+      }),
+      null,
+    );
+  });
+
+  it("explains the config schema's other rules", () => {
+    assert.equal(
+      validateConfigDraft({ outputType: "select", prompt: "Stage?" }),
+      CONFIG_MESSAGES.noOptions,
+    );
+    assert.equal(
+      validateConfigDraft({ options: ["A", "A"], outputType: "select", prompt: "Stage?" }),
+      CONFIG_MESSAGES.duplicateOptions,
+    );
+    assert.equal(validateConfigDraft({ prompt: "x".repeat(4001) }), CONFIG_MESSAGES.promptTooLong);
+    // The prompt comes first when several things are wrong.
+    assert.equal(validateConfigDraft({ outputType: "image", prompt: "" }), "Write a prompt.");
+    assert.notEqual(validateConfigDraft({ outputType: "image", prompt: "x" }), null);
   });
 });
 

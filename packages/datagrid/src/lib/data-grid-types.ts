@@ -81,7 +81,14 @@ export type CellOpts =
   | { variant: "select"; options: CellSelectOption[] }
   | { variant: "multi-select"; options: CellSelectOption[] }
   | { variant: "checkbox" }
-  | { variant: "date" }
+  | {
+      variant: "date";
+      /**
+       * A timestamp rather than a calendar date: shows the local date and time, edits with a
+       * time input next to the calendar and writes a full ISO instant (`toISOString()`).
+       */
+      withTime?: boolean;
+    }
   | { variant: "url" };
 
 export type CellVariant = CellOpts["variant"];

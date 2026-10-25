@@ -9,6 +9,7 @@ import type {
 import type * as React from "react";
 
 import type { DataGridFeatures } from "./data-grid-features";
+import { swapItems } from "./data-grid-layout";
 import type { CellValue } from "./data-grid-types";
 import { getTextCellValue } from "./data-grid-values";
 
@@ -116,9 +117,64 @@ export const getColumnPinningStyle = <TData extends RowData>(
     background: "var(--background)",
     insetInlineEnd: isPinned === "end" ? `${column.getAfter("end")}px` : undefined,
     insetInlineStart: isPinned === "start" ? `${column.getStart("start")}px` : undefined,
-    opacity: isPinned ? 0.97 : 1,
     position: isPinned ? "sticky" : "relative",
     width: column.getSize(),
     zIndex: isPinned ? 20 : undefined,
   };
+};
+
+/**
+ * The column `step` places away from `columnId` within its pinning region, or null when there
+ * is none (the region's edge) or either column can't be reordered (utility columns,
+ * `enableOrdering: false`).
+ */
+export const getColumnMoveTarget = <TData extends RowData>(
+  table: Table<DataGridFeatures, TData>,
+  columnId: string,
+  step: number,
+): GridColumn<TData> | null => {
+  const column = table.getColumn(columnId);
+  if (!column?.getCanOrder()) {
+    return null;
+  }
+  const regionColumns = table.getPinnedVisibleLeafColumns(column.getIsPinned() || "center");
+  const index = regionColumns.findIndex((item) => item.id === columnId);
+  const target = index === -1 ? undefined : regionColumns[index + step];
+  return target?.getCanOrder() ? target : null;
+};
+
+/**
+ * Swaps a column with its neighbor within its pinning region: Shift+arrows on a header and the
+ * column menu's "Move left/right". Unpinned moves go through `setColumnOrder` (so
+ * `onColumnOrderChange` sees them), pinned ones through `setColumnPinning`.
+ */
+export const moveColumnBy = <TData extends RowData>(
+  table: Table<DataGridFeatures, TData>,
+  columnId: string,
+  step: number,
+): void => {
+  const column = table.getColumn(columnId);
+  const target = getColumnMoveTarget(table, columnId, step);
+  if (!column || !target) {
+    return;
+  }
+  const pinnedPosition = column.getIsPinned();
+  if (pinnedPosition) {
+    table.setColumnPinning((previous) => ({
+      ...previous,
+      [pinnedPosition]: swapItems(previous[pinnedPosition], columnId, target.id),
+    }));
+    return;
+  }
+  const leafColumnIds = table.getAllLeafColumns().map((leafColumn) => leafColumn.id);
+  table.setColumnOrder((previous) =>
+    swapItems(
+      [
+        ...previous.filter((id) => leafColumnIds.includes(id)),
+        ...leafColumnIds.filter((id) => !previous.includes(id)),
+      ],
+      columnId,
+      target.id,
+    ),
+  );
 };

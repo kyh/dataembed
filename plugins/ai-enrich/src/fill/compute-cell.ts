@@ -1,4 +1,4 @@
-import { NoObjectGeneratedError, Output, generateText } from "ai";
+import { Output, generateText } from "ai";
 import type { LanguageModel } from "ai";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -9,13 +9,13 @@ import type { CellWrite, PluginContext } from "@repo/plugin-sdk/server";
 import type { AiConfig } from "../config";
 import { OUTPUT_TYPE_GUIDANCE, buildOutputSchema, coerceOutputValue } from "../output";
 import { formatValue, renderPrompt } from "../template";
+import { describeModelError } from "./model-error";
 import type { Grounding } from "./web-grounding";
 import { fetchGrounding } from "./web-grounding";
 
 const FIELD_MAX_CHARS = 500;
 const RECORD_MAX_CHARS = 6000;
 const PROVENANCE_TEXT_MAX_CHARS = 4000;
-const ERROR_MAX_CHARS = 500;
 
 /** What every cell of one object shares: the model, the object's attributes, the context. */
 export interface FillScope {
@@ -107,8 +107,8 @@ const clip = (text: string | null | undefined, max: number): string | undefined 
 /**
  * Computes one AI cell: renders the prompt with the record's values, optionally reads the
  * record's website, asks the model for a typed answer, and returns the cell write (`done` with
- * value and provenance, or `failed` with the error and the old value kept). Throws only when
- * the run was aborted.
+ * value and provenance, or `failed` with a safe error message and the old value kept). Throws
+ * only when the run was aborted.
  */
 export const computeCell = async (scope: FillScope, task: CellTask): Promise<CellWrite> => {
   const { ctx } = scope;
@@ -144,13 +144,14 @@ export const computeCell = async (scope: FillScope, task: CellTask): Promise<Cel
     if (ctx.signal.aborted) {
       throw error;
     }
-    let message = error instanceof Error ? error.message : "The model call failed.";
-    if (NoObjectGeneratedError.isInstance(error)) {
-      message = `The model's answer didn't fit the ${config.outputType} format. Run it again or make the prompt more specific.`;
-    }
+    // The raw provider error stays in the server log; the cell gets a message safe to show.
+    console.warn(
+      `[plugin:${ctx.pluginId}] AI cell ${attribute.slug} failed for record ${record.id}`,
+      error,
+    );
     return {
       attributeId: attribute.id,
-      error: message.slice(0, ERROR_MAX_CHARS),
+      error: describeModelError(error, config.outputType),
       recordId: record.id,
       status: "failed",
     };

@@ -13,6 +13,15 @@ export const PROMPT_MAX_CHARS = 4000;
 const MAX_OPTIONS = 50;
 const OPTION_MAX_CHARS = 200;
 
+/** Why a config can't be saved, in words for the person editing the field. */
+export const CONFIG_MESSAGES = {
+  duplicateOptions: "Options must be unique.",
+  invalid: "Check the AI field's settings.",
+  noOptions: "Add at least one option.",
+  noPrompt: "Write a prompt.",
+  promptTooLong: `Keep the prompt to ${PROMPT_MAX_CHARS} characters or fewer.`,
+} as const;
+
 export const OUTPUT_TYPES = [
   "text",
   "number",
@@ -42,7 +51,11 @@ const aiConfigFields = {
   options: z.array(z.string().trim().min(1).max(OPTION_MAX_CHARS)).max(MAX_OPTIONS).default([]),
   outputType: outputTypeSchema.default("text"),
   /** What to compute. `{{slug}}` inserts another attribute's value of the same record. */
-  prompt: z.string().trim().min(1).max(PROMPT_MAX_CHARS),
+  prompt: z
+    .string({ error: CONFIG_MESSAGES.noPrompt })
+    .trim()
+    .min(1, CONFIG_MESSAGES.noPrompt)
+    .max(PROMPT_MAX_CHARS, CONFIG_MESSAGES.promptTooLong),
 };
 
 /** `config.plugin` of an `ai-enrich/ai` attribute, validated on create and update. */
@@ -51,13 +64,28 @@ export const aiConfigSchema = z.object(aiConfigFields).superRefine((config, ctx)
     return;
   }
   if (config.options.length === 0) {
-    ctx.addIssue({ code: "custom", message: "Add at least one option", path: ["options"] });
+    ctx.addIssue({ code: "custom", message: CONFIG_MESSAGES.noOptions, path: ["options"] });
   }
   if (new Set(config.options).size !== config.options.length) {
-    ctx.addIssue({ code: "custom", message: "Options must be unique", path: ["options"] });
+    ctx.addIssue({ code: "custom", message: CONFIG_MESSAGES.duplicateOptions, path: ["options"] });
   }
 });
 export type AiConfig = z.infer<typeof aiConfigSchema>;
+
+/**
+ * Checks a draft of `config.plugin` before the field is saved (the app's `validateConfig`): the
+ * first problem in words, the prompt's first, or null when it can be saved. The server parses
+ * the same schema again.
+ */
+export const validateConfigDraft = (value: JsonObject): string | null => {
+  const parsed = aiConfigSchema.safeParse(value);
+  if (parsed.success) {
+    return null;
+  }
+  const { issues } = parsed.error;
+  const issue = issues.find((item) => item.path[0] === "prompt") ?? issues[0];
+  return issue?.message ?? CONFIG_MESSAGES.invalid;
+};
 
 /** The config of an AI attribute, or null when it isn't one or its config is invalid. */
 export const aiConfigOf = (attribute: Attribute): AiConfig | null => {

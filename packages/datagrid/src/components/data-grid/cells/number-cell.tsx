@@ -7,6 +7,7 @@ import { getColumnLabel } from "../../../lib/data-grid-columns";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { formatNumberCellValue, getNumberCellValue } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
+import { useEditSessionCommit } from "./use-edit-session-commit";
 
 const parseNumber = (text: string): number | null => {
   if (text.trim() === "") {
@@ -24,14 +25,17 @@ export const NumberCell = <TData extends RowData>(props: DataGridCellProps<TData
   const inputRef = React.useRef<HTMLInputElement>(null);
   const pendingCharRef = React.useRef<string | null>(null);
 
-  const commit = React.useCallback(() => {
-    const text = inputRef.current?.value ?? "";
-    const next = parseNumber(text);
-    // An unparseable entry keeps the old value rather than clearing it.
-    if (!readOnly && next !== value && (next !== null || text.trim() === "")) {
-      cell.setValue(next);
-    }
-  }, [cell, readOnly, value]);
+  const commit = useEditSessionCommit(
+    isEditing,
+    React.useCallback(() => {
+      const text = inputRef.current?.value ?? "";
+      const next = parseNumber(text);
+      // An unparseable entry keeps the old value rather than clearing it.
+      if (!readOnly && next !== value && (next !== null || text.trim() === "")) {
+        cell.setValue(next);
+      }
+    }, [cell, readOnly, value]),
+  );
 
   const onBlur = React.useCallback(() => {
     commit();

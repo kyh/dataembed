@@ -77,6 +77,28 @@ const workspaceModel = () =>
     provider: "gateway",
   });
 
+const candidate = (url: string) => ({
+  key: url,
+  providers: ["exa"],
+  score: 1,
+  snippet: null,
+  title: null,
+  url,
+});
+const abortedSignal = () => {
+  const controller = new AbortController();
+  controller.abort();
+  return controller.signal;
+};
+/** Not cancelled when the step starts; cancelled by the time it checks again. */
+const cancelledMidStep = () => {
+  let checks = 0;
+  return () => {
+    checks += 1;
+    return checks > 1;
+  };
+};
+
 describe("findRecordsJob", () => {
   it("plans, searches, skips stored and non-matching pages, and creates records", async () => {
     const name = makeAttribute({ label: "Name", position: 0, slug: "name" });
@@ -156,5 +178,113 @@ describe("findRecordsJob", () => {
       findRecordsJob.step({ ctx, input, run, state: planned.state }),
       /Exa, Parallel or Firecrawl/u,
     );
+  });
+
+  describe("cancel and step time", () => {
+    const schema = { attributes: [makeAttribute({ slug: "name" })], object: makeObject() };
+    const input = { limit: 5, object: "object-1", query: "Fintech startups" };
+    const queued = [candidate("https://a.example/"), candidate("https://b.example/")];
+    const extractState = findRecordsJob.state.parse({
+      candidates: queued,
+      created: 0,
+      failed: 0,
+      fieldSlugs: null,
+      phase: "extract",
+      queries: ["fintech startups"],
+      queryIndex: 1,
+      recordIds: [],
+      skipped: 0,
+    });
+    it("keeps the queue when the step's time runs out without a cancel", async () => {
+      const ctx = makeContext({ schema, signal: abortedSignal() });
+      const { run } = makeRun();
+      const outcome = await findRecordsJob.step({ ctx, input, run, state: extractState });
+      assert.equal(outcome.done, false);
+      assert.equal(outcome.result, undefined);
+      assert.deepEqual(outcome.state.candidates, queued);
+      assert.equal(outcome.state.created, 0);
+    });
+
+    it("finishes as cancelled when a cancel stops the extraction", async () => {
+      const ctx = makeContext({ schema, signal: abortedSignal() });
+      const { log, run } = makeRun({ isCancelled: cancelledMidStep() });
+      const outcome = await findRecordsJob.step({ ctx, input, run, state: extractState });
+      assert.equal(outcome.done, true);
+      assert.deepEqual(outcome.result, {
+        cancelled: true,
+        created: 0,
+        failed: 0,
+        recordIds: [],
+        skipped: 0,
+      });
+      assert.deepEqual(outcome.state.candidates, queued);
+      assert.ok(log.includes("info: Cancelled after creating 0 records."));
+    });
+
+    it("searches the same query again after the step's time ran out", async () => {
+      const model = workspaceModel();
+      const ctx = makeContext({
+        ai: { model: () => Promise.resolve(model), modelId: () => Promise.resolve("openai/gpt-5") },
+        schema,
+        signal: abortedSignal(),
+      });
+      const { log, run } = makeRun();
+      const state = findRecordsJob.state.parse({
+        ...extractState,
+        candidates: [],
+        phase: "search",
+        queryIndex: 0,
+      });
+      const outcome = await findRecordsJob.step({ ctx, input, run, state });
+      assert.equal(outcome.done, false);
+      assert.deepEqual(outcome.state, state);
+      assert.deepEqual(log, []);
+    });
+
+    it("finishes a search step as cancelled when a cancel aborted it", async () => {
+      const model = workspaceModel();
+      const ctx = makeContext({
+        ai: { model: () => Promise.resolve(model), modelId: () => Promise.resolve("openai/gpt-5") },
+        schema,
+        signal: abortedSignal(),
+      });
+      const { run } = makeRun({ isCancelled: cancelledMidStep() });
+      const state = findRecordsJob.state.parse({ ...extractState, phase: "search", queryIndex: 0 });
+      const outcome = await findRecordsJob.step({ ctx, input, run, state });
+      assert.equal(outcome.done, true);
+      assert.equal(findRecordsJob.state.parse(outcome.state).queryIndex, 0);
+      assert.deepEqual(outcome.result, {
+        cancelled: true,
+        created: 0,
+        failed: 0,
+        recordIds: [],
+        skipped: 0,
+      });
+    });
+
+    it("finishes as cancelled before planning, without calling the model", async () => {
+      let modelCalls = 0;
+      const ctx = makeContext({
+        ai: {
+          model: () => {
+            modelCalls += 1;
+            return Promise.resolve(workspaceModel());
+          },
+          modelId: () => Promise.resolve("openai/gpt-5"),
+        },
+        schema,
+      });
+      const { run } = makeRun({ isCancelled: () => true });
+      const outcome = await findRecordsJob.step({ ctx, input, run, state: null });
+      assert.equal(outcome.done, true);
+      assert.deepEqual(outcome.result, {
+        cancelled: true,
+        created: 0,
+        failed: 0,
+        recordIds: [],
+        skipped: 0,
+      });
+      assert.equal(modelCalls, 0);
+    });
   });
 });

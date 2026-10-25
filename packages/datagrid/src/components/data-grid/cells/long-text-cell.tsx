@@ -11,6 +11,7 @@ import { insertTextAtSelection } from "../../../lib/data-grid-dom";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getTextCellValue } from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
+import { useEditSessionCommit } from "./use-edit-session-commit";
 
 /** Overlap the cell: the editor's top edge sits on the cell's top edge. */
 const coverAnchor = ({ anchor }: { anchor: { height: number } }) => -anchor.height;
@@ -24,12 +25,16 @@ export const LongTextCell = <TData extends RowData>(props: DataGridCellProps<TDa
   const pendingCharRef = React.useRef<string | null>(null);
   const label = getColumnLabel(cell.column);
 
-  const commit = React.useCallback(() => {
-    const text = textareaRef.current?.value ?? value;
-    if (!readOnly && text !== value) {
-      cell.setValue(text === "" ? null : text);
-    }
-  }, [cell, readOnly, value]);
+  // Tab commits and moves focus, which also closes the popover (and would commit again).
+  const commit = useEditSessionCommit(
+    isEditing,
+    React.useCallback(() => {
+      const text = textareaRef.current?.value ?? value;
+      if (!readOnly && text !== value) {
+        cell.setValue(text === "" ? null : text);
+      }
+    }, [cell, readOnly, value]),
+  );
 
   const onOpenChange = React.useCallback(
     (open: boolean) => {

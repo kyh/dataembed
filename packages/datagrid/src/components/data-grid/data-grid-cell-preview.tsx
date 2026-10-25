@@ -121,7 +121,10 @@ const getPreviewContent = (params: PreviewParams): PreviewContent => {
       return getMultiSelectPreview(params);
     }
     case "date": {
-      return { className: lineClamp, content: formatDateForDisplay(value) };
+      return {
+        className: lineClamp,
+        content: formatDateForDisplay(value, { withTime: cellOpts.withTime }),
+      };
     }
     case "url": {
       const url = getTextCellValue(value);
