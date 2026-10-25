@@ -1,4 +1,3 @@
-import { ogVideo } from "@/lib/page-metadata";
 import { siteConfig } from "@/lib/site-config";
 
 import { absoluteUrl } from "./markdown";
@@ -106,26 +105,10 @@ export const buildSoftwareApplication = () =>
     url: siteConfig.url,
   }) satisfies JsonLdNode;
 
-/** The og:video: the clip the home page's `og:video` tags point at. */
-export const buildVideoObject = () =>
-  ({
-    "@id": `${siteConfig.url}/#video`,
-    "@type": "VideoObject",
-    contentUrl: absoluteUrl(ogVideo.url),
-    description: ogVideo.description,
-    duration: ogVideo.duration,
-    height: ogVideo.height,
-    name: ogVideo.name,
-    publisher: { "@id": ORGANIZATION_ID },
-    thumbnailUrl: absoluteUrl(ogVideo.poster),
-    uploadDate: ogVideo.uploadDate,
-    width: ogVideo.width,
-  }) satisfies JsonLdNode;
-
 export const buildHomeGraph = () =>
   ({
     "@context": "https://schema.org",
-    "@graph": [buildOrganization(), buildWebSite(), buildSoftwareApplication(), buildVideoObject()],
+    "@graph": [buildOrganization(), buildWebSite(), buildSoftwareApplication()],
   }) satisfies JsonLdNode;
 
 export const buildProsePageGraph = (page: ProsePage) =>

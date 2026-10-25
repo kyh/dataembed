@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { prosePages } from "./agent/site-pages";
-import { noIndex, ogVideoTags, pageMetadata, prosePageCard } from "./page-metadata";
-import { siteConfig } from "./site-config";
+import { noIndex, pageMetadata, prosePageCard } from "./page-metadata";
 
 describe("pageMetadata", () => {
   const metadata = pageMetadata({ description: "About us.", path: "/about", title: "About" });
@@ -42,18 +41,6 @@ describe("pageMetadata", () => {
       assert.ok(url.startsWith("/og/"));
     }
   });
-});
-
-test("the og:video tags are absolute, mp4 and 1200×630", () => {
-  assert.deepEqual(ogVideoTags, [
-    {
-      height: 630,
-      secureUrl: `${siteConfig.url}/og/og.mp4`,
-      type: "video/mp4",
-      url: `${siteConfig.url}/og/og.mp4`,
-      width: 1200,
-    },
-  ]);
 });
 
 test("noIndex keeps a page out of the index and its links unfollowed", () => {

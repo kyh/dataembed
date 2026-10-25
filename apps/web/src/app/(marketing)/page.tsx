@@ -1,5 +1,5 @@
 import { buildHomeGraph } from "@/lib/agent/structured-data";
-import { ogVideoTags, pageMetadata } from "@/lib/page-metadata";
+import { pageMetadata } from "@/lib/page-metadata";
 
 import { Feature1 } from "./_components/feature-1";
 import { Feature2 } from "./_components/feature-2";
@@ -13,7 +13,6 @@ export const metadata = pageMetadata({
     "Describe a webset in plain English and get a verified, structured dataset back. Multi-provider search, cited evidence, CSV/JSON export. An alternative to Exa Websets.",
   path: "/",
   title: "Search the web like a database",
-  videos: ogVideoTags,
 });
 
 const Page = () => (

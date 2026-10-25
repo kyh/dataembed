@@ -25,15 +25,6 @@ const transpilePackages = [
   "@repo/datagrid",
 ];
 
-/**
- * `pnpm og:video` sets OG_SCENE=1 to serve the `page.scene.tsx` routes (the
- * og:video scene). Without it the extension isn't a page, so no other build
- * ever contains them.
- */
-const PAGE_EXTENSIONS = ["js", "jsx", "md", "mdx", "ts", "tsx"];
-const pageExtensions =
-  process.env.OG_SCENE === "1" ? ["scene.tsx", ...PAGE_EXTENSIONS] : PAGE_EXTENSIONS;
-
 const withMDX = createMDX();
 
 const config: NextConfig = {
@@ -44,7 +35,7 @@ const config: NextConfig = {
     localPatterns: [{ pathname: "/assets/**" }],
     remotePatterns: getRemotePatterns(),
   },
-  pageExtensions,
+  pageExtensions: ["js", "jsx", "md", "mdx", "ts", "tsx"],
   partialPrefetching: true,
   transpilePackages,
 };

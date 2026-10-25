@@ -23,8 +23,7 @@ const enrichmentVariant = (format: string): "short-text" | "url" =>
 type ResultFields = Pick<WebsetResult, "id" | "matchVerdict" | "status" | "url">;
 
 /**
- * The slice of a webset the table reads. A full `WebsetSession` satisfies it,
- * and so does the og:video scene's synthesized one.
+ * The slice of a webset the table reads. A full `WebsetSession` satisfies it.
  */
 export interface WebsetTableSession {
   criteria: Pick<WebsetCriterion, "description" | "id" | "label">[];

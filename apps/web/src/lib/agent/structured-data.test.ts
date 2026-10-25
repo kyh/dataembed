@@ -9,7 +9,6 @@ import {
   buildOrganization,
   buildProsePageGraph,
   buildTechArticle,
-  buildVideoObject,
   serializeJsonLd,
 } from "./structured-data";
 
@@ -47,15 +46,7 @@ const apiDoc = {
 describe("graphs", () => {
   test("the home graph names the organization, the site and the application", () => {
     const types = buildHomeGraph()["@graph"].map((node) => node["@type"]);
-    assert.deepEqual(types, ["Organization", "WebSite", "SoftwareApplication", "VideoObject"]);
-  });
-
-  test("the home graph's video points at the committed clip and its poster", () => {
-    const video = buildVideoObject();
-    assert.equal(video.contentUrl, "https://www.dataembed.com/og/og.mp4");
-    assert.equal(video.thumbnailUrl, "https://www.dataembed.com/og/og-poster.jpg");
-    assert.match(video.duration, /^PT\d+(?:\.\d+)?S$/u);
-    assert.match(video.uploadDate, /^\d{4}-\d{2}-\d{2}$/u);
+    assert.deepEqual(types, ["Organization", "WebSite", "SoftwareApplication"]);
   });
 
   test("a prose page graph uses the page's schema type", () => {
