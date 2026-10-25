@@ -585,6 +585,28 @@ describe("agent tools", { skip }, () => {
     );
   });
 
+  test("a key that can write but not read gets back only the ids of what it writes", async () => {
+    const writeOnly = createWorkspaceContext({
+      actor: { id: "key-3", name: "Importer", type: "api_key" },
+      organizationId: fixture.organizationId,
+      scopes: ["records:write"],
+    });
+    const created = await call(writeOnly, "create_record", {
+      object: "deals",
+      values: { name: "Imported deal" },
+    });
+    const { id } = z.object({ created: z.object({ id: z.string() }) }).parse(created).created;
+    assert.deepEqual(created, { created: { id }, object: "deals" });
+    assert.deepEqual(
+      await call(writeOnly, "update_record", { object: "deals", recordId: id, values: {} }),
+      { object: "deals", updated: { id } },
+    );
+    await assert.rejects(
+      call(writeOnly, "get_record", { object: "deals", recordId: id }),
+      hasCode("FORBIDDEN"),
+    );
+  });
+
   test("the copilot acts with the person's rights only for a verified copilot caller", () => {
     assert.deepEqual(copilot.actor, { id: fixture.userId, name: "Copilot", type: "agent" });
     assert.equal(copilot.scopes, "all");

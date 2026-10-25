@@ -16,7 +16,7 @@
 import { z } from "zod";
 
 import { verifyAgentToken } from "../agent/agent-token";
-import { isWorkspaceMember } from "../workspace/membership";
+import { personHasStanding } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 
@@ -115,9 +115,10 @@ export const authorizeCopilotRequest = (request: CopilotRequest, now?: Date): Co
 };
 
 /**
- * Whether a verified copilot principal still belongs to the workspace its token names. Tokens
- * outlive a membership by up to their lifetime; the eve channel checks this on every request, so
- * a person removed from the workspace loses the copilot at once.
+ * Whether a verified copilot principal may still act in the workspace its token names: still a
+ * member, and not banned. Tokens outlive a membership by up to their lifetime; the eve channel
+ * checks this on every request, so a person removed from the workspace, or banned, loses the
+ * copilot at once.
  */
 export const copilotPrincipalIsMember = async (principal: {
   attributes: Readonly<Record<string, string>>;
@@ -127,7 +128,7 @@ export const copilotPrincipalIsMember = async (principal: {
   if (!organizationId) {
     return false;
   }
-  return await isWorkspaceMember(organizationId, principal.principalId);
+  return await personHasStanding(organizationId, principal.principalId);
 };
 
 /** The verified caller of a copilot turn, as eve hands it to tools. */

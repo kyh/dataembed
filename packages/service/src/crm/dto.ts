@@ -82,25 +82,33 @@ export const toView = (row: ViewRow, config: View["config"]) => {
 };
 
 /** The client-safe data source: no `secret`, only whether one is stored. */
-export const toDataSource = (row: DataSourceRow, objectCount: number) => {
+/**
+ * A data source for the client. `connection: false` (members) nulls where it connects — host,
+ * port, database, user and TLS mode — and keeps what it is and how it's doing.
+ */
+export const toDataSource = (
+  row: DataSourceRow,
+  objectCount: number,
+  { connection }: { connection: boolean },
+) => {
   const projected: DataSource = {
     accessMode: row.accessMode,
     checkedAt: row.checkedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
-    database: row.database,
+    database: connection ? row.database : null,
     hasPassword: row.secret !== null,
-    host: row.host,
+    host: connection ? row.host : null,
     id: row.id,
     introspectedAt: row.introspectedAt?.toISOString() ?? null,
     kind: row.kind,
     lastError: row.lastError,
     name: row.name,
     objectCount,
-    port: row.port,
+    port: connection ? row.port : null,
     schemas: row.schemas,
-    sslMode: row.sslMode,
+    sslMode: connection ? row.sslMode : null,
     status: row.status,
-    username: row.username,
+    username: connection ? row.username : null,
   };
   return projected;
 };

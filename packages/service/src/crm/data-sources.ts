@@ -22,7 +22,7 @@ import { ORPCError } from "@orpc/server";
 import { sealSecret } from "../crypto/secret-box";
 import type { IntrospectedTableDetail } from "../datasource/adapter";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertAdmin, assertPerson } from "../workspace/workspace-context";
+import { assertAdmin, assertPerson, isAdminRole } from "../workspace/workspace-context";
 import {
   adapterForConnection,
   adapterForDataSource,
@@ -46,11 +46,17 @@ const objectCounts = async (organizationId: string) => {
   return new Map(rows.map((row) => [row.dataSourceId, row.total]));
 };
 
-const dto = async (row: DataSourceRow): Promise<DataSource> => {
+/** Whether the caller may see where data sources connect (owners and admins). */
+const seesConnection = (workspace: WorkspaceContext) => ({
+  connection: isAdminRole(workspace.role),
+});
+
+const dto = async (row: DataSourceRow, workspace: WorkspaceContext): Promise<DataSource> => {
   const counts = await objectCounts(row.organizationId);
-  return toDataSource(row, counts.get(row.id) ?? 0);
+  return toDataSource(row, counts.get(row.id) ?? 0, seesConnection(workspace));
 };
 
+/** The workspace's data sources; connection fields only for owners and admins. */
 export const listDataSources = async (workspace: WorkspaceContext) => {
   assertPerson(workspace);
   const [rows, counts] = await Promise.all([
@@ -60,12 +66,18 @@ export const listDataSources = async (workspace: WorkspaceContext) => {
     }),
     objectCounts(workspace.organizationId),
   ]);
-  return { dataSources: rows.map((row) => toDataSource(row, counts.get(row.id) ?? 0)) };
+  return {
+    dataSources: rows.map((row) =>
+      toDataSource(row, counts.get(row.id) ?? 0, seesConnection(workspace)),
+    ),
+  };
 };
 
+/** One data source; connection fields only for owners and admins. */
 export const getDataSource = async (workspace: WorkspaceContext, id: string) => {
   assertPerson(workspace);
-  return { dataSource: await dto(await requireDataSourceRow(db, workspace.organizationId, id)) };
+  const row = await requireDataSourceRow(db, workspace.organizationId, id);
+  return { dataSource: await dto(row, workspace) };
 };
 
 const requireConnected = async (workspace: WorkspaceContext, id: string) => {
@@ -153,7 +165,7 @@ export const createDataSource = async (
   if (!row) {
     throw new Error("Inserting the data source returned no row.");
   }
-  return { dataSource: toDataSource(row, 0) };
+  return { dataSource: toDataSource(row, 0, { connection: true }) };
 };
 
 /** Connection settings after an update (password: the new one, else the stored one). */
@@ -231,7 +243,7 @@ export const updateDataSource = async (
     // The old settings' pool; the next call opens one under the new secret version.
     await closeDataSourcePool(row);
   }
-  return { dataSource: await dto(updated) };
+  return { dataSource: await dto(updated, workspace) };
 };
 
 /** Disconnects a source: its objects, views and overlay values go; the database is untouched. */

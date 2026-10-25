@@ -157,6 +157,9 @@ export type ActionOutcome =
   | { data?: JsonValue; kind: "result"; message?: string }
   | { kind: "run"; run: Run };
 
+/** What an object lets records do: be created, edited, deleted (`canInsert`/`canUpdate`/`canDelete`). */
+export type ObjectCapability = "insert" | "update" | "delete";
+
 export interface ActionDefinition<TInput extends z.ZodObject = z.ZodObject> {
   /** Copilot and MCP can call it (default true). */
   agent?: boolean;
@@ -178,6 +181,11 @@ export interface ActionDefinition<TInput extends z.ZodObject = z.ZodObject> {
    * read-only actions without asking the user first. Default false.
    */
   readOnly?: boolean;
+  /**
+   * Capabilities the target object must have (canInsert/canUpdate/canDelete). Actions are not
+   * listed for an object without them and are refused before execute.
+   */
+  requires?: readonly ObjectCapability[];
   target: ActionTargetKind;
   title: string;
 }
@@ -215,6 +223,18 @@ export interface JobDefinition<
 > {
   id: string;
   input: TInput;
+  /**
+   * Called once when the engine ends this run without a step that settled it (starter lost
+   * access, plugin turned off, retries exhausted, or a cancel overriding a failed step). Release
+   * anything the run holds; best effort, never retried.
+   */
+  onAbandon?: (args: {
+    ctx: PluginContext;
+    error: string | null;
+    input: z.output<TInput>;
+    outcome: "failed" | "cancelled";
+    state: z.output<TState> | null;
+  }) => Promise<void>;
   /** Resumable cursor between steps, persisted on the run. */
   state: TState;
   /**

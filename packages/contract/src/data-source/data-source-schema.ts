@@ -81,6 +81,11 @@ export const importTablesInput = z.object({
 export type ImportTablesInput = z.infer<typeof importTablesInput>;
 
 /** Client-safe projection: never carries the password or its ciphertext. */
+/**
+ * A data source as the workspace sees it. The connection fields (`host`, `port`, `database`,
+ * `username`, `sslMode`) are filled for owners and admins only, and null for members (and for
+ * the managed source, which has none).
+ */
 export interface DataSource {
   accessMode: AccessMode;
   checkedAt: string | null;
@@ -96,7 +101,7 @@ export interface DataSource {
   objectCount: number;
   port: number | null;
   schemas: string[];
-  sslMode: SslMode;
+  sslMode: SslMode | null;
   status: DataSourceStatus;
   username: string | null;
 }

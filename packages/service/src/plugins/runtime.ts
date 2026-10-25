@@ -12,6 +12,7 @@
  * app's first-party plugins.
  */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
 import type {
   ActionResult,
   CallPluginInput,
@@ -24,13 +25,14 @@ import { db } from "@repo/db/drizzle-client";
 import { ORPCError } from "@orpc/server";
 import type { z } from "zod";
 
+import { toCrmObject } from "../crm/dto";
 import { notFound } from "../crm/errors";
 import { loadObjectSchema } from "../crm/metadata";
 import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin, assertPerson, assertScope } from "../workspace/workspace-context";
-import { resolveActionTarget } from "./action-target";
+import { missingCapability, resolveActionTarget } from "./action-target";
 import { withDeadline } from "./deadline";
 import type { InstallationState } from "./installation-store";
 import {
@@ -135,30 +137,37 @@ export const getPluginInfo = async (
   return infoOf(workspace, plugin, installation, options);
 };
 
-/** Which of a plugin's actions apply where: on an object, or workspace-wide. */
-const offeredActions = (
-  plugin: LoadedPlugin,
-  attributes: readonly { type: string }[] | null,
-  forAgents: boolean,
-) =>
+/** An object as action listing sees it: its attributes' types and what its records allow. */
+interface OfferedOn {
+  attributes: readonly { type: string }[];
+  object: CrmObject;
+}
+
+/**
+ * Which of a plugin's actions apply where: on an object (of an attribute type it has, and with
+ * every capability the action requires), or workspace-wide (`null`).
+ */
+const offeredActions = (plugin: LoadedPlugin, on: OfferedOn | null, forAgents: boolean) =>
   [...plugin.actions.values()].filter((action) => {
     if (forAgents && !action.agent) {
       return false;
     }
-    if (!attributes) {
+    if (!on) {
       return action.target === "workspace";
     }
     return (
       action.target !== "workspace" &&
+      missingCapability(action, on.object) === null &&
       (action.attributeTypes.length === 0 ||
-        attributes.some((attribute) => action.attributeTypes.includes(attribute.type)))
+        on.attributes.some((attribute) => action.attributeTypes.includes(attribute.type)))
     );
   });
 
 /**
  * Actions of enabled, ready plugins for several targets at once, in the order given: for an
  * object ref, its object/records/attribute actions (typed ones only when the object has an
- * attribute of their type); for `null`, workspace actions. `forAgents` leaves out actions their
+ * attribute of their type, and none whose required capabilities it lacks); for `null`, workspace
+ * actions. `forAgents` leaves out actions their
  * plugin keeps from the copilot and MCP. Installations and each plugin's readiness (which may
  * call the plugin's status checks) are read once per call, however many targets.
  */
@@ -185,10 +194,13 @@ export const listPluginActionsByTarget = async (
   return await Promise.all(
     input.targets.map(async (target) => {
       const schema = target ? await loadObjectSchema(db, workspace.organizationId, target) : null;
-      const attributes = schema?.attributes ?? null;
+      const on = schema && {
+        attributes: schema.attributes,
+        object: toCrmObject(schema.object, schema.dataSource),
+      };
       const perPlugin = await Promise.all(
         plugins.map(async (plugin) => {
-          const actions = offeredActions(plugin, attributes, input.forAgents ?? false);
+          const actions = offeredActions(plugin, on, input.forAgents ?? false);
           if (actions.length === 0 || !installations.get(plugin.manifest.id)?.enabled) {
             return [];
           }

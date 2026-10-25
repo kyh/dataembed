@@ -9,7 +9,12 @@ import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
-import { member, organization, session as sessionTable } from "@repo/db/drizzle-schema-auth";
+import {
+  member,
+  organization,
+  session as sessionTable,
+  user as userTable,
+} from "@repo/db/drizzle-schema-auth";
 
 import { updateAiSettings } from "../ai/ai-settings";
 import { authenticateApiKey, generateApiKey } from "../api-keys/api-key-auth";
@@ -226,6 +231,26 @@ describe("workspace membership", { skip }, () => {
       await copilotPrincipalIsMember({ attributes: {}, principalId: alice.userId }),
       false,
     );
+  });
+
+  test("a ban ends the person's copilot access; an expired or lifted one doesn't", async () => {
+    const principal = {
+      attributes: { organizationId: alice.organizationId, threadId: randomUUID() },
+      principalId: alice.userId,
+    };
+    const ban = (values: { banExpires: Date | null; banned: boolean }) =>
+      db.update(userTable).set(values).where(eq(userTable.id, alice.userId));
+    try {
+      await ban({ banExpires: null, banned: true });
+      assert.equal(await copilotPrincipalIsMember(principal), false);
+      await ban({ banExpires: new Date(Date.now() + 60_000), banned: true });
+      assert.equal(await copilotPrincipalIsMember(principal), false);
+      await ban({ banExpires: new Date(Date.now() - 60_000), banned: true });
+      assert.equal(await copilotPrincipalIsMember(principal), true, "an expired ban is over");
+    } finally {
+      await ban({ banExpires: null, banned: false });
+    }
+    assert.equal(await copilotPrincipalIsMember(principal), true);
   });
 
   test("a session in a workspace the person left falls back to their own", async () => {

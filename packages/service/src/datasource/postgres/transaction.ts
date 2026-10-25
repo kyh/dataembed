@@ -149,7 +149,13 @@ export const runTransaction = async <T>(
         },
       };
       await scope.query(sessionSettings(options));
-      outcome.result = { value: await work(scope) };
+      const value = await work(scope);
+      // The deadline fired while `work` ran (in code of its own, past any statement): the caller
+      // was told this failed, so it must not commit.
+      if (outcome.abandoned) {
+        throw timeoutError();
+      }
+      outcome.result = { value };
     },
   );
 

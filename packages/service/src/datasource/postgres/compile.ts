@@ -24,6 +24,7 @@ import {
   compileFilter,
   compileSearch,
   createFilterContext,
+  keyPartsOf,
   recordMembership,
 } from "./compile-filter";
 import type { CursorPosition, SortTerm } from "./cursor";
@@ -264,6 +265,59 @@ export const compileGetMany = (
     params: params.values,
     plan,
     text: `SELECT ${list} FROM ${tableOf(object)} WHERE ${membership}`,
+  };
+};
+
+/**
+ * Rows by record id, locked for this transaction (`FOR NO KEY UPDATE`, the lock an UPDATE of
+ * non-key columns takes): what an update reads first, so the values it reports as "before" are
+ * the ones it replaces.
+ */
+export const compileLockRows = (
+  object: ObjectBinding,
+  recordIds: readonly string[],
+  select: readonly string[],
+): PlannedQuery => {
+  const compiled = compileGetMany(object, recordIds, select);
+  return { ...compiled, text: `${compiled.text} FOR NO KEY UPDATE` };
+};
+
+/** The alias `compileMatchIds` returns each requested id under. */
+export const REQUESTED_ALIAS = "requested";
+
+/** Names inside `compileMatchIds`' id list, chosen not to collide with real column names. */
+const MATCH_ALIAS = quoteIdent("~match");
+const matchColumn = (name: string) => `${MATCH_ALIAS}.${quoteIdent(`~${name}`)}`;
+
+/**
+ * Each requested id next to the row it names, compared the way the database compares the key
+ * (`"01"` finds the row whose id is `1`, an upper-case uuid its row): the ids are unnested as
+ * text, one array per key column, and joined on the key with each part cast back to the column's
+ * type. One statement however many ids; ids with no row are absent from the result.
+ */
+export const compileMatchIds = (
+  object: ObjectBinding,
+  recordIds: readonly string[],
+  select: readonly string[],
+): PlannedQuery => {
+  const params = createParamList();
+  const parts = keyPartsOf(object, recordIds);
+  const requested = params.bindList(recordIds, "text");
+  const lists = parts.map((part) => params.bindList(part.texts, "text"));
+  const names = ["requested", ...parts.map((_, index) => `k${index}`)].map((name) =>
+    quoteIdent(`~${name}`),
+  );
+  const on = parts
+    .map(({ comparable }, index) => {
+      const text = matchColumn(`k${index}`);
+      return `${comparable.expression} = ${comparable.cast === "text" ? text : `${text}::${comparable.cast}`}`;
+    })
+    .join(" AND ");
+  const { list, plan } = selectPlan(object, select);
+  return {
+    params: params.values,
+    plan,
+    text: `SELECT ${matchColumn("requested")} AS ${quoteIdent(REQUESTED_ALIAS)}, ${list} FROM unnest(${[requested, ...lists].join(", ")}) AS ${MATCH_ALIAS}(${names.join(", ")}) JOIN ${tableOf(object)} ON ${on}`,
   };
 };
 

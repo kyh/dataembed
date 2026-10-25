@@ -18,6 +18,8 @@ import { apiKey } from "@repo/db/drizzle-schema";
 import { member, user } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
+import { isBanActive } from "../workspace/membership";
+
 export const API_KEY_PREFIX = "de_";
 const TOKEN_BYTES = 32;
 /** Characters of the token shown in lists after the prefix (`de_7f3a…`). */
@@ -78,6 +80,10 @@ const touchLastUsed = async (id: string, now: Date) => {
     .where(and(eq(apiKey.id, id), or(isNull(apiKey.lastUsedAt), lt(apiKey.lastUsedAt, threshold))));
 };
 
+/**
+ * A key with its creator's membership and ban. The membership is the one the key was made under
+ * (`creator_member_id`) when the key records it; for older keys, the creator's current one.
+ */
 const loadKey = async (where: SQL) => {
   const [found] = await db
     .select({
@@ -90,7 +96,13 @@ const loadKey = async (where: SQL) => {
     .from(apiKey)
     .leftJoin(
       member,
-      and(eq(member.organizationId, apiKey.organizationId), eq(member.userId, apiKey.createdBy)),
+      and(
+        eq(member.organizationId, apiKey.organizationId),
+        or(
+          eq(member.id, apiKey.creatorMemberId),
+          and(isNull(apiKey.creatorMemberId), eq(member.userId, apiKey.createdBy)),
+        ),
+      ),
     )
     .leftJoin(user, eq(user.id, apiKey.createdBy))
     .where(where)
@@ -104,11 +116,21 @@ type KeyStanding = { creatorRole: string; ok: true } | { message: string; ok: fa
 
 const refuse = (message: string): KeyStanding => ({ message, ok: false });
 
+/** Revokes a key for good (its creator's membership ended); a no-op when already revoked. */
+const revokeForGood = async (keyId: string) => {
+  await db
+    .update(apiKey)
+    .set({ revokedAt: sql`now()` })
+    .where(and(eq(apiKey.id, keyId), isNull(apiKey.revokedAt)));
+};
+
 /**
  * Whether a stored key may act now: not revoked or expired, its creator still a member through
- * the membership the key was made under, and not banned. A key whose creator left and was
- * invited back is revoked on sight: rejoining doesn't revive keys made before leaving. A ban only
- * pauses the key (it can be lifted).
+ * the membership the key was made under, and not banned. A key records that membership's id: once
+ * the row is gone the creator left, and the key is revoked on sight — rejoining creates a new
+ * membership, so it doesn't revive keys made before leaving. Keys from before that column fall
+ * back to comparing when the creator joined with when the key was made. A ban only pauses the key
+ * (it can be lifted).
  */
 const standingOf = async (found: LoadedKey, now: Date): Promise<KeyStanding> => {
   const { key } = found;
@@ -118,22 +140,21 @@ const standingOf = async (found: LoadedKey, now: Date): Promise<KeyStanding> => 
   if (key.expiresAt && key.expiresAt <= now) {
     return refuse("This API key has expired.");
   }
+  if (key.creatorMemberId !== null && found.creatorRole === null) {
+    await revokeForGood(key.id);
+    return refuse("This API key's creator left the workspace. Create a new key.");
+  }
   if (found.creatorRole === null || found.creatorJoinedAt === null) {
     return refuse("This API key's creator is no longer a member of the workspace.");
   }
-  if (found.creatorJoinedAt > key.createdAt) {
-    await db
-      .update(apiKey)
-      .set({ revokedAt: sql`now()` })
-      .where(and(eq(apiKey.id, key.id), isNull(apiKey.revokedAt)));
+  // Legacy keys only: the two timestamps come from different clocks (app and database).
+  if (key.creatorMemberId === null && found.creatorJoinedAt > key.createdAt) {
+    await revokeForGood(key.id);
     return refuse(
       "This API key was created before its creator left the workspace. Create a new key.",
     );
   }
-  if (
-    found.creatorBanned === true &&
-    (found.creatorBanExpires === null || found.creatorBanExpires > now)
-  ) {
+  if (isBanActive({ banExpires: found.creatorBanExpires, banned: found.creatorBanned }, now)) {
     return refuse("This API key's creator is suspended.");
   }
   return { creatorRole: found.creatorRole, ok: true };

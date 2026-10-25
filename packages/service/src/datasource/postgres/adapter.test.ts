@@ -841,6 +841,129 @@ describe("postgres adapter (integration)", { skip }, () => {
     });
   });
 
+  describe("matchIds()", () => {
+    test("pairs each id with the row it names, compared as the database compares keys", async () => {
+      const deals = bindingOf("deals");
+      const matches = await adapter.matchIds(deals, ["01", "5", "000005", "100000"], ["code"]);
+      assert.deepEqual(
+        matches
+          .map(({ requested, row }) => [requested, row.id, row.values.code])
+          .toSorted(([a], [b]) => String(a).localeCompare(String(b))),
+        [
+          ["000005", "5", "C5"],
+          ["01", "1", "C1"],
+          ["5", "5", "C5"],
+        ],
+      );
+      const notes = bindingOf("deal_notes");
+      const [note] = await adapter.matchIds(notes, ['["01","1"]', '["99","1"]'], []);
+      assert.deepEqual(
+        note && [note.requested, note.row.id],
+        ['["01","1"]', '["1","1"]'],
+        "composite ids are split per key column",
+      );
+      assert.deepEqual(await adapter.matchIds(deals, [], []), []);
+      await assert.rejects(adapter.matchIds(deals, ["abc"], []), hasCode("validation"));
+    });
+  });
+
+  describe("beforeCommit", () => {
+    test("runs inside the write; when it throws, the write rolls back and its error is rethrown", async () => {
+      const deals = bindingOf("deals");
+      const refused = new Error("bookkeeping failed");
+      const seen: string[] = [];
+      await assert.rejects(
+        adapter.insert(
+          deals,
+          { title: "never" },
+          {
+            beforeCommit: (row) => {
+              seen.push(String(row.values.title));
+              return Promise.reject(refused);
+            },
+          },
+        ),
+        (error: Error) => error === refused,
+      );
+      assert.deepEqual(seen, ["never"]);
+      assert.deepEqual(await truthIds(`title = 'never'`), []);
+
+      await assert.rejects(
+        adapter.updateMany(deals, [{ recordId: "3", values: { title: "Rolled back" } }], {
+          beforeCommit: () => Promise.reject(refused),
+        }),
+        (error: Error) => error === refused,
+      );
+      assert.deepEqual(await truthIds(`title = 'Rolled back'`), []);
+    });
+
+    test("updateMany hands over the rows before and after, read under a row lock", async () => {
+      const deals = bindingOf("deals");
+      const [stored] = await admin.unsafe(
+        `SELECT title, amount::text AS amount FROM ${S}.deals WHERE id = 4`,
+      );
+      const handed: { after: unknown[]; before: unknown[] }[] = [];
+      const rows = await adapter.updateMany(
+        deals,
+        [
+          { recordId: "4", values: { title: "Four" } },
+          { recordId: "4", values: { amount: 44 } },
+        ],
+        {
+          beforeCommit: (rowsAfter, rowsBefore) => {
+            handed.push({
+              after: rowsAfter.map((row) => [row.values.title, row.values.amount]),
+              before: [...rowsBefore].map(([id, row]) => [id, row.values.title, row.values.amount]),
+            });
+            return Promise.resolve();
+          },
+        },
+      );
+      assert.equal(rows.length, 2);
+      assert.deepEqual(handed, [
+        {
+          after: [
+            ["Four", stored?.amount === null ? null : Number(stored?.amount)],
+            ["Four", 44],
+          ],
+          before: [["4", stored?.title, stored?.amount === null ? null : Number(stored?.amount)]],
+        },
+      ]);
+    });
+
+    test("a relation that can't lock rows is read without the lock", async () => {
+      // DISTINCT makes FOR NO KEY UPDATE illegal on the view; its trigger still accepts updates.
+      await admin.unsafe(
+        `CREATE TABLE ${S}.tags_base (id int PRIMARY KEY, name text NOT NULL);
+         INSERT INTO ${S}.tags_base VALUES (1, 'red'), (2, 'blue');
+         CREATE VIEW ${S}.tags_distinct AS SELECT DISTINCT id, name FROM ${S}.tags_base;
+         CREATE FUNCTION ${S}.tags_update() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN UPDATE ${S}.tags_base SET name = NEW.name WHERE id = OLD.id; RETURN NEW; END $$;
+         CREATE TRIGGER tags_update INSTEAD OF UPDATE ON ${S}.tags_distinct
+           FOR EACH ROW EXECUTE FUNCTION ${S}.tags_update();`,
+      );
+      const view: ObjectBinding = {
+        columns: [
+          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
+          bindColumn({ isArray: false, name: "name", pgType: "text" }),
+        ],
+        primaryKey: ["id"],
+        schema,
+        table: "tags_distinct",
+      };
+      const befores: unknown[] = [];
+      await adapter.updateMany(view, [{ recordId: "2", values: { name: "green" } }], {
+        beforeCommit: (_rowsAfter, rowsBefore) => {
+          befores.push(rowsBefore.get("2")?.values.name);
+          return Promise.resolve();
+        },
+      });
+      assert.deepEqual(befores, ["blue"]);
+      const [row] = await admin.unsafe(`SELECT name FROM ${S}.tags_base WHERE id = 2`);
+      assert.equal(row?.name, "green");
+    });
+  });
+
   describe("safety", () => {
     test("read-only sources refuse writes, in the adapter and in the database", async () => {
       const readOnly = adapterFor({ accessMode: "read_only" });

@@ -6,7 +6,8 @@ import { after, before, describe, test } from "node:test";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
-import { recordEvent } from "@repo/db/drizzle-schema";
+import { eq } from "@repo/db";
+import { crmObject, recordEvent } from "@repo/db/drizzle-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
@@ -191,6 +192,38 @@ const testKit = definePluginServer(manifest, (api) => {
 
 const registry = createPluginRegistry([testKit]);
 const options = { registry };
+
+/** Objects a `requires: ["insert"]` action ran on. */
+const insertedInto: string[] = [];
+
+const capabilityKit = definePluginServer(
+  definePluginManifest({
+    category: "productivity",
+    defaultEnabled: true,
+    description: "An action that adds records.",
+    icon: "plus",
+    id: "capability-kit",
+    name: "Capability kit",
+    secrets: {},
+    settings: {},
+  }),
+  (api) => {
+    api.actions.register({
+      description: "Adds records to the object.",
+      execute: ({ target }) => {
+        insertedInto.push(target.object?.slug ?? "");
+        return Promise.resolve({ kind: "result" });
+      },
+      icon: "plus",
+      id: "add-records",
+      input: z.object({}),
+      requires: ["insert"],
+      target: "object",
+      title: "Add records",
+    });
+  },
+);
+const capabilityOptions = { registry: createPluginRegistry([capabilityKit]) };
 
 describe("plugin runtime", { skip }, () => {
   let fixture: TestWorkspace;
@@ -536,6 +569,36 @@ describe("plugin runtime", { skip }, () => {
       /Test kit is turned off/u,
     );
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "test-kit" }, options);
+  });
+
+  test("an action that needs inserts isn't offered on, and is refused for, an object without them", async () => {
+    const ids = async (object: string) => {
+      const actions = await listPluginActions(fixture.workspace, { object }, capabilityOptions);
+      return actions.map((action) => action.id);
+    };
+    const addTo = (object: string) =>
+      runPluginAction(
+        fixture.workspace,
+        { actionId: "add-records", input: {}, pluginId: "capability-kit", target: { object } },
+        capabilityOptions,
+      );
+    assert.deepEqual(await ids("people"), ["add-records"]);
+    const people = await getObject(fixture.workspace, "people");
+    // People stops accepting new records (as an imported table without INSERT would).
+    await db.update(crmObject).set({ canInsert: false }).where(eq(crmObject.id, people.object.id));
+    try {
+      assert.deepEqual(await ids("people"), []);
+      await assert.rejects(
+        addTo("people"),
+        (error: Error) =>
+          hasCode("BAD_REQUEST")(error) && error.message === "People doesn't accept new records.",
+      );
+      assert.deepEqual(insertedInto, [], "execute never ran");
+    } finally {
+      await db.update(crmObject).set({ canInsert: true }).where(eq(crmObject.id, people.object.id));
+    }
+    await addTo("people");
+    assert.deepEqual(insertedInto, ["people"]);
   });
 
   test("refuses actions of a plugin that isn't ready", async () => {

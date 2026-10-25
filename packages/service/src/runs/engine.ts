@@ -14,7 +14,11 @@
  *   that sees `run.isCancelled()` and cleans up; jobs that stop early report
  *   `result.cancelled: true`, and the run ends `cancelled`.
  * - Before each step the run's starter is checked again: a run started by an API key that was
- *   since revoked, or by a person who left the workspace, fails instead of writing on.
+ *   since revoked, or by a person who left the workspace or is banned, fails instead of writing
+ *   on.
+ * - When the engine ends a run without a step that settled it (its starter lost access, the
+ *   plugin was turned off, retries ran out, or a cancel overrode a failed step), the job's
+ *   `onAbandon` runs once so it can release what the run holds (e.g. cells marked queued).
  * - When the invocation's budget (~240 s) is spent, the lease is released and the run continues
  *   in a new invocation (`POST /api/runs/:id/continue`, see `continuation.ts`). Readers re-kick
  *   runs whose lease expired (`recoverStaleRuns`), so a crashed invocation resumes on next view.
@@ -42,7 +46,7 @@ import { withDeadline } from "../plugins/deadline";
 import { isPermanentFailure, pluginFailureMessage } from "../plugins/plugin-errors";
 import type { LoadedPlugin, PluginRegistry, RegisteredJob } from "../plugins/registry";
 import { getPluginRegistry } from "../plugins/registry";
-import { isWorkspaceMember } from "../workspace/membership";
+import { personHasStanding } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { scheduleBackground } from "./background";
@@ -304,6 +308,66 @@ const runStep = async ({
   }
 };
 
+interface AbandonRequest {
+  error: string | null;
+  job: RegisteredJob;
+  options: EngineOptions;
+  outcome: "failed" | "cancelled";
+  plugin: LoadedPlugin;
+  row: RunRow;
+}
+
+/**
+ * Lets the job release what the run holds (its `onAbandon`) after the engine ended the run
+ * without a step that settled it. Called once, after the run is finished; best effort: a fresh
+ * context and one step's time budget, errors logged, never thrown or retried. The plugin may be
+ * turned off by now: its context is built anyway, for this cleanup only.
+ */
+const abandonRun = async (request: AbandonRequest) => {
+  const { job, options, outcome, plugin, row } = request;
+  const { onAbandon } = job;
+  if (!onAbandon) {
+    return;
+  }
+  const log = (level: "info" | "warn" | "error", message: string) =>
+    appendRunEvent(row.organizationId, row.id, level, message);
+  try {
+    const signal = AbortSignal.timeout(options.stepTimeoutMs ?? STEP_TIMEOUT_MS);
+    const ctx = await createRuntimeContext(
+      {
+        initiator: initiatorOf(row),
+        origin: row.actionId,
+        plugin,
+        run: { id: row.id, log },
+        signal,
+      },
+      options,
+    );
+    const cleanup = onAbandon({
+      ctx,
+      error: request.error,
+      input: row.input,
+      outcome,
+      state: row.state ?? null,
+    });
+    await withDeadline(cleanup, signal, {
+      graceMs: STEP_GRACE_MS,
+      message: "Cleaning up after the run ran past its time budget and was stopped.",
+    });
+  } catch (error) {
+    console.error(`[runs] ${row.pluginId}/${row.jobId} cleanup after run ${row.id} failed`, error);
+  }
+};
+
+/** Whether a cancel of the run has been requested by now (read fresh, not from `row`). */
+const cancelRequested = async (runId: string) => {
+  const [row] = await db
+    .select({ cancelRequestedAt: run.cancelRequestedAt })
+    .from(run)
+    .where(eq(run.id, runId));
+  return row !== undefined && row.cancelRequestedAt !== null;
+};
+
 const progressOf = (result: JobStepResult<JsonValue>, row: RunRow) => ({
   done: result.progress?.done ?? row.progress.done,
   label: result.progress?.label ?? null,
@@ -329,25 +393,32 @@ interface Invocation {
   token: string;
 }
 
-/** Persists a failed step; returns the run to continue with, or null when it is over. */
+/**
+ * Persists a failed step; returns the run to continue with, or null when it is over. A run it
+ * ends (cancelled, or failed once retries are exhausted) gets the job's `onAbandon`.
+ */
 const recordFailure = async (invocation: Invocation, row: RunRow, cause: unknown) => {
   const message = pluginFailureMessage(cause);
   console.error(`[runs] ${row.pluginId}/${row.jobId} step failed for run ${row.id}`, cause);
   await appendRunEvent(row.organizationId, row.id, "error", message);
   const failures = row.consecutiveFailures + 1;
   if (row.cancelRequestedAt !== null) {
-    await updateLeased(row.id, invocation.token, finishValues("cancelled"));
+    const finished = await updateLeased(row.id, invocation.token, finishValues("cancelled"));
+    if (finished) {
+      await abandonRun({ ...invocation, error: null, outcome: "cancelled", row });
+    }
     return null;
   }
   if (failures >= MAX_CONSECUTIVE_FAILURES || isPermanentFailure(cause)) {
-    await updateLeased(
+    const error = oneLine(message, MAX_ERROR_CHARS);
+    const finished = await updateLeased(
       row.id,
       invocation.token,
-      finishValues("failed", {
-        consecutiveFailures: failures,
-        error: oneLine(message, MAX_ERROR_CHARS),
-      }),
+      finishValues("failed", { consecutiveFailures: failures, error }),
     );
+    if (finished) {
+      await abandonRun({ ...invocation, error, outcome: "failed", row });
+    }
     return null;
   }
   await sleep(RETRY_DELAY_MS * failures);
@@ -361,7 +432,9 @@ const recordFailure = async (invocation: Invocation, row: RunRow, cause: unknown
 /**
  * Persists a step that returned; returns the run to continue with, or null when it is over. A
  * step that reports a `failure` ends the run failed with that message at once (no retry), or
- * cancelled when a cancel was requested; its state and progress are kept either way.
+ * cancelled when a cancel was requested — before or while the step ran (read fresh: a long step
+ * mustn't turn the person's cancel into a failure); its state and progress are kept either way,
+ * and the failure is logged on the run.
  */
 const recordStep = async (
   invocation: Invocation,
@@ -372,12 +445,13 @@ const recordStep = async (
   const failure = oneLine(result.failure ?? "", MAX_ERROR_CHARS);
   if (failure) {
     await appendRunEvent(row.organizationId, row.id, "error", failure);
+    const cancelled = row.cancelRequestedAt !== null || (await cancelRequested(row.id));
     await updateLeased(
       row.id,
       invocation.token,
-      row.cancelRequestedAt === null
-        ? finishValues("failed", { ...values, error: failure })
-        : finishValues("cancelled", values),
+      cancelled
+        ? finishValues("cancelled", values)
+        : finishValues("failed", { ...values, error: failure }),
     );
     return null;
   }
@@ -414,17 +488,30 @@ const STARTER_LOST_ACCESS =
 
 /**
  * Whether whoever started the run may still act in its workspace: an API key that is still valid
- * (`apiKeyStillValid`), or a person — signed in, or through the copilot — who is still a member.
- * Plugins and system work have no standing to lose.
+ * (`apiKeyStillValid`), or a person — signed in, or through the copilot — who is still a member
+ * and not banned (`personHasStanding`). A run that fails this stays failed, even if a ban is
+ * lifted later. Plugins and system work have no standing to lose.
  */
 const starterHasAccess = async ({ organizationId, startedBy }: RunRow) => {
   if (startedBy.type === "api_key") {
     return await apiKeyStillValid(startedBy.id, organizationId);
   }
   if (startedBy.type === "user" || startedBy.type === "agent") {
-    return await isWorkspaceMember(organizationId, startedBy.id);
+    return await personHasStanding(organizationId, startedBy.id);
   }
   return true;
+};
+
+/**
+ * Why the run may not take another step, or null: its plugin was turned off (unless the step
+ * would only see a cancel), or its starter lost access.
+ */
+const stepRefusal = async (invocation: Invocation, row: RunRow) => {
+  const installation = await loadInstallation(row.organizationId, invocation.plugin.manifest);
+  if (!installation.enabled && row.cancelRequestedAt === null) {
+    return `${invocation.plugin.manifest.name} was turned off for this workspace.`;
+  }
+  return (await starterHasAccess(row)) ? null : STARTER_LOST_ACCESS;
 };
 
 /** Steps a claimed run until it settles, loses its lease or spends the invocation's budget. */
@@ -439,20 +526,17 @@ const stepUntilSettled = async (invocation: Invocation, claimed: RunRow) => {
       await handOff(invocation, row);
       return;
     }
-    const installation = await loadInstallation(row.organizationId, invocation.plugin.manifest);
-    if (!installation.enabled && row.cancelRequestedAt === null) {
-      const error = `${invocation.plugin.manifest.name} was turned off for this workspace.`;
-      await appendRunEvent(row.organizationId, row.id, "error", error);
-      await updateLeased(row.id, invocation.token, finishValues("failed", { error }));
-      return;
-    }
-    if (!(await starterHasAccess(row))) {
-      await appendRunEvent(row.organizationId, row.id, "error", STARTER_LOST_ACCESS);
-      await updateLeased(
+    const refusal = await stepRefusal(invocation, row);
+    if (refusal) {
+      await appendRunEvent(row.organizationId, row.id, "error", refusal);
+      const finished = await updateLeased(
         row.id,
         invocation.token,
-        finishValues("failed", { error: STARTER_LOST_ACCESS }),
+        finishValues("failed", { error: refusal }),
       );
+      if (finished) {
+        await abandonRun({ ...invocation, error: refusal, outcome: "failed", row });
+      }
       return;
     }
     const signal = AbortSignal.timeout(Math.max(1000, Math.min(stepTimeoutMs, remaining)));

@@ -1,11 +1,13 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { after, before, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
 import { run } from "@repo/db/drizzle-schema";
+import { member, user } from "@repo/db/drizzle-schema-auth";
 import { eq } from "@repo/db";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import type { JobStepResult } from "@repo/plugin-sdk/server";
@@ -40,6 +42,29 @@ const countState = z.object({ n: z.number().int() });
 const stepsTaken = new Map<string, number>();
 /** Cancellation each clean-up step saw. */
 const cleanups: string[] = [];
+/** Every `onAbandon` call, by the run's input tag. */
+const abandoned: { error: string | null; outcome: string; tag: string }[] = [];
+/** Tags of steps waiting for the test; `releases` emits a tag to let its step go on. */
+const waiting = new Set<string>();
+const releases = new EventTarget();
+/** Tags whose first step already waited. */
+const waited = new Set<string>();
+
+/** Holds the step of the run tagged `tag` until the test releases it (`release`). */
+const waitForTest = async (tag: string) => {
+  waiting.add(tag);
+  await once(releases, tag);
+};
+
+/** Lets the step waiting under `tag` go on, once it is waiting. */
+const release = async (tag: string) => {
+  await waitFor(() => Promise.resolve(waiting.has(tag) ? true : null));
+  waiting.delete(tag);
+  releases.dispatchEvent(new Event(tag));
+};
+
+const abandonedOf = (tag: string) =>
+  abandoned.filter((call) => call.tag === tag).map(({ error, outcome }) => ({ error, outcome }));
 
 const manifest = definePluginManifest({
   category: "productivity",
@@ -102,6 +127,31 @@ const jobsKit = definePluginServer(manifest, (api) => {
     },
   });
   api.jobs.register({
+    id: "hold",
+    input: z.object({ tag: z.string(), waitFirst: z.boolean() }),
+    onAbandon: ({ error, input, outcome }) => {
+      abandoned.push({ error, outcome, tag: input.tag });
+      return Promise.resolve();
+    },
+    state: z.null(),
+    step: async ({ input }) => {
+      if (input.waitFirst && !waited.has(input.tag)) {
+        waited.add(input.tag);
+        await waitForTest(input.tag);
+      }
+      throw new Error("The provider is down");
+    },
+  });
+  api.jobs.register({
+    id: "fail-late",
+    input: z.object({ tag: z.string() }),
+    state: z.null(),
+    step: async ({ input }) => {
+      await waitForTest(input.tag);
+      return { done: true, failure: "Every search provider failed.", state: null };
+    },
+  });
+  api.jobs.register({
     id: "write-cells",
     input: z.object({ attributeId: z.string(), object: z.string(), recordId: z.string() }),
     state: z.null(),
@@ -139,7 +189,7 @@ describe("run engine", { skip }, () => {
 
   /** A queued run nobody is driving (inserted directly, so no background kick). */
   const insertQueued = async (
-    input: Record<string, number>,
+    input: Record<string, number | boolean | string>,
     values: Partial<typeof run.$inferInsert> = {},
   ) => {
     const [row] = await db
@@ -345,6 +395,115 @@ describe("run engine", { skip }, () => {
       assert.equal(settled.status, "failed");
       assert.equal(settled.error, lostAccess);
       assert.equal(stepsTaken.get(row.id), undefined, "the job's step never ran");
+    }
+  });
+
+  test("a run ended without a settling step lets its job clean up, once", async () => {
+    const lostAccess =
+      "The key or person that started this run no longer has access to this workspace.";
+    const { apiKey: created } = await createApiKey(fixture.workspace, {
+      name: "Revoked runner",
+      scopes: ["plugins:run"],
+    });
+    await revokeApiKey(fixture.workspace, created.id);
+    const byKey = await insertQueued(
+      { tag: "revoked", waitFirst: false },
+      {
+        actionId: "hold",
+        jobId: "hold",
+        scopes: ["plugins:run"],
+        startedBy: { id: created.id, name: "Revoked runner", type: "api_key" },
+      },
+    );
+    await driveRun(byKey.id, options);
+    const refused = await waitForSettledRun(byKey.id);
+    assert.equal(refused.error, lostAccess);
+    assert.deepEqual(abandonedOf("revoked"), [{ error: lostAccess, outcome: "failed" }]);
+
+    const exhausted = await start({ tag: "exhausted", waitFirst: false }, "hold");
+    const failed = await waitForSettledRun(exhausted.id);
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.consecutiveFailures, 3);
+    assert.deepEqual(abandonedOf("exhausted"), [
+      { error: "The provider is down", outcome: "failed" },
+    ]);
+
+    // Cancelled while its step was failing: the cancel wins, and the job still cleans up.
+    const cancelled = await start({ tag: "cancelled", waitFirst: true }, "hold");
+    await waitFor(() => Promise.resolve(waiting.has("cancelled") ? true : null));
+    await cancelRun(fixture.workspace, cancelled.id, options);
+    await release("cancelled");
+    const cancelledRun = await waitForSettledRun(cancelled.id);
+    assert.equal(cancelledRun.status, "cancelled");
+    assert.deepEqual(abandonedOf("cancelled"), [{ error: null, outcome: "cancelled" }]);
+
+    // A job without `onAbandon` fails as before (see the retry test); nothing else is called.
+    assert.equal(abandoned.length, 3);
+  });
+
+  test("a cancel requested while a step runs wins over the failure that step reports", async () => {
+    const started = await start({ tag: "late" }, "fail-late");
+    await waitFor(() => Promise.resolve(waiting.has("late") ? true : null));
+    await cancelRun(fixture.workspace, started.id, options);
+    await release("late");
+    const settled = await waitForSettledRun(started.id);
+    assert.equal(settled.status, "cancelled");
+    assert.equal(settled.error, null);
+    const { events } = await getRun(fixture.workspace, started.id, options);
+    assert.deepEqual(
+      events.map((event) => [event.level, event.message]),
+      [
+        ["info", "Cancellation requested by Test User."],
+        ["error", "Every search provider failed."],
+      ],
+      "the failure is still logged",
+    );
+
+    const uncancelled = await start({ tag: "not-cancelled" }, "fail-late");
+    await release("not-cancelled");
+    const failed = await waitForSettledRun(uncancelled.id);
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.error, "Every search provider failed.");
+  });
+
+  test("a ban fails the runs the person or their copilot started; an expired ban doesn't", async () => {
+    const lostAccess =
+      "The key or person that started this run no longer has access to this workspace.";
+    const person = await createTestWorkspace("Banned");
+    try {
+      await db.insert(member).values({
+        createdAt: new Date(),
+        id: crypto.randomUUID(),
+        organizationId: fixture.organizationId,
+        role: "member",
+        userId: person.userId,
+      });
+      const runBy = (type: "user" | "agent") =>
+        insertQueued({ to: 1 }, { startedBy: { id: person.userId, name: "Banned", type } });
+
+      await db
+        .update(user)
+        .set({ banExpires: new Date(Date.now() - 60_000), banned: true })
+        .where(eq(user.id, person.userId));
+      const expired = await runBy("user");
+      await driveRun(expired.id, options);
+      const unaffected = await waitForSettledRun(expired.id);
+      assert.equal(unaffected.status, "completed");
+
+      await db
+        .update(user)
+        .set({ banExpires: null, banned: true })
+        .where(eq(user.id, person.userId));
+      for (const type of ["user", "agent"] as const) {
+        const row = await runBy(type);
+        await driveRun(row.id, options);
+        const settled = await waitForSettledRun(row.id);
+        assert.equal(settled.status, "failed");
+        assert.equal(settled.error, lostAccess);
+        assert.equal(stepsTaken.get(row.id), undefined, "the job's step never ran");
+      }
+    } finally {
+      await person.remove();
     }
   });
 

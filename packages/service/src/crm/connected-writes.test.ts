@@ -23,9 +23,9 @@ import { createRecord, getRecords, setRecordCells, updateRecord, updateRecords }
 /**
  * Writes to a connected Postgres that touch both the customer's row and our database: a unique
  * violation keeps its precise message through the API, a value our database can't store is
- * refused before anything is written, a failure after the source write undoes it, ids that name
- * one record in two spellings resolve to it, and cell status is still recorded while the source
- * is down.
+ * refused before anything is written (and plugin-reported text is cleaned), a failure saving
+ * activity rolls the source write back, ids that name one record in two spellings resolve to it,
+ * and cell status is still recorded while the source is down.
  */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (
@@ -39,6 +39,10 @@ INSERT INTO ${S}.people VALUES (1, 'Ann', 'ann@x.io'), (2, 'Bob', 'bob@x.io');
 /** Matches an error with this code and, when given, exactly this message. */
 const hasCode = (code: string, message?: string) => (error: Error) =>
   "code" in error && error.code === code && (message === undefined || error.message === message);
+
+/** BAD_REQUEST for text that isn't well-formed UTF-16 in the field labelled `label`. */
+const invalidText = (label: string) =>
+  hasCode("BAD_REQUEST", `${label}: text contains an invalid character.`);
 
 describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
   let fixture: ConnectedFixture;
@@ -151,7 +155,74 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
     assert.equal(await eventCount(), events);
   });
 
-  test("a failure after the source write undoes it", async () => {
+  test("text that isn't well-formed UTF-16 is refused before anything is written", async () => {
+    const { attribute: extra } = await createAttribute(fixture.owner.workspace, {
+      config: {},
+      label: "Extra",
+      objectId,
+      type: "json",
+    });
+    const ws = fixture.owner.workspace;
+    const events = await eventCount();
+    const malformed = [
+      { label: "Name", values: { [nameId]: "x\uD800y" } },
+      { label: "Extra", values: { [nameId]: "Bobby", [extra.id]: { note: "x\uD800y" } } },
+      { label: "Extra", values: { [nameId]: "Bobby", [extra.id]: { "k\uDC00": 1 } } },
+    ];
+    for (const { label, values } of malformed) {
+      await assert.rejects(createRecord(ws, { object: "people", values }), invalidText(label));
+      await assert.rejects(
+        updateRecord(ws, { object: "people", recordId: "2", values }),
+        invalidText(label),
+      );
+      await assert.rejects(
+        updateRecords(ws, {
+          object: "people",
+          updates: [
+            { recordId: "1", values: { [nameId]: "Annie" } },
+            { recordId: "2", values },
+          ],
+        }),
+        invalidText(label),
+      );
+    }
+    assert.equal(await nameOf(1), "Ann");
+    assert.equal(await nameOf(2), "Bob");
+    assert.equal(await rowCount(), 2);
+    assert.equal(await eventCount(), events);
+    const stored = await db.select().from(recordValue).where(eq(recordValue.attributeId, extra.id));
+    assert.deepEqual(stored, []);
+  });
+
+  test("a plugin's cell error and provenance are cleaned to what we can store", async () => {
+    await setRecordCells(fixture.owner.workspace, {
+      cells: [
+        {
+          attributeId: noteId,
+          error: "The page said \uD800 and\u0000 more",
+          provenance: {
+            evidence: "quoted \uDC00 text",
+            sources: [{ title: "Title \uD800", url: "https://example.com/a" }],
+          },
+          recordId: "2",
+          status: "failed",
+        },
+      ],
+      object: "people",
+    });
+    const [cell] = await db
+      .select()
+      .from(recordValue)
+      .where(and(eq(recordValue.attributeId, noteId), eq(recordValue.recordId, "2")));
+    assert.equal(cell?.status, "failed");
+    assert.equal(cell?.error, "The page said \uFFFD and more");
+    assert.equal(cell?.provenance?.evidence, "quoted \uFFFD text");
+    assert.deepEqual(cell?.provenance?.sources, [
+      { title: "Title \uFFFD", url: "https://example.com/a" },
+    ]);
+  });
+
+  test("a failure saving activity rolls the source write back", async () => {
     // Our database refuses this object's events, as an outage between the two writes would.
     const name = quoteIdent(`refuse_events_${randomBytes(4).toString("hex")}`);
     const app = getManagedPool();
@@ -190,7 +261,7 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
       await assert.rejects(
         createRecord(fixture.owner.workspace, { object: "people", values: { [nameId]: "Cara" } }),
       );
-      assert.equal(await rowCount(), 2, "the inserted row is deleted again");
+      assert.equal(await rowCount(), 2, "the insert rolled back");
       assert.equal(await eventCount(), events);
     } finally {
       await app.unsafe(`DROP TRIGGER IF EXISTS ${name} ON record_event`);

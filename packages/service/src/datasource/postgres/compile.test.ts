@@ -10,9 +10,12 @@ import {
   compileKeyCheck,
   compileInsert,
   compileList,
+  compileLockRows,
+  compileMatchIds,
   compileUpdate,
   nextCursorOf,
   readRow,
+  REQUESTED_ALIAS,
 } from "./compile";
 import {
   compileFilter,
@@ -632,5 +635,43 @@ describe("other statements", () => {
       compileGetMany(deals, ["1"], ["title"]).text,
       `SELECT "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[])`,
     );
+  });
+
+  test("an update's before-read locks the rows it reads", () => {
+    const locked = compileLockRows(deals, ["1", "2"], ["title"]);
+    assert.equal(
+      locked.text,
+      `SELECT "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) FOR NO KEY UPDATE`,
+    );
+    assert.deepEqual(locked.params, ['{"1","2"}']);
+  });
+
+  test("matchIds joins each requested id to its row, one statement for every id", () => {
+    const single = compileMatchIds(deals, ["01", "2"], ["title"]);
+    assert.equal(
+      single.text,
+      `SELECT "~match"."~requested" AS "requested", "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0" FROM unnest($1::text::text[], $2::text::text[]) AS "~match"("~requested", "~k0") JOIN "crm"."deals" ON "id" = "~match"."~k0"::int8`,
+    );
+    assert.deepEqual(single.params, ['{"01","2"}', '{"01","2"}']);
+    assert.deepEqual(
+      readRow(single.plan, { [REQUESTED_ALIAS]: "01", k0: "1", v0: "Acme", v1: "1" }),
+      { id: "1", values: { id: 1, title: "Acme" } },
+    );
+
+    // Composite ids are split into one text array per key column.
+    const composite = compileMatchIds(notes, ['["01","2024-01-01"]'], []);
+    assert.equal(
+      composite.text,
+      `SELECT "~match"."~requested" AS "requested", "deal_id"::text AS "v0", "day"::text AS "v1", ("deal_id")::text AS "k0", ("day")::text AS "k1" FROM unnest($1::text::text[], $2::text::text[], $3::text::text[]) AS "~match"("~requested", "~k0", "~k1") JOIN "crm"."notes" ON "deal_id" = "~match"."~k0"::int8 AND "day" = "~match"."~k1"::date`,
+    );
+    assert.deepEqual(composite.params, [
+      String.raw`{"[\"01\",\"2024-01-01\"]"}`,
+      '{"01"}',
+      '{"2024-01-01"}',
+    ]);
+
+    // Ids are validated per key column before anything is cast.
+    assert.throws(() => compileMatchIds(deals, ["abc"], []), isValidationError);
+    assert.throws(() => compileMatchIds(notes, ["1"], []), isValidationError);
   });
 });

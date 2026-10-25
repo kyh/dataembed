@@ -15,6 +15,7 @@ import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import type {
   ActionOutcome,
   JobStepResult,
+  ObjectCapability,
   PluginContext,
   PluginEventMap,
   PluginEventName,
@@ -59,6 +60,8 @@ export interface RegisteredAction {
   pluginId: string;
   /** Changes nothing; agents may call it without asking. */
   readOnly: boolean;
+  /** Capabilities its target object must have; empty for none (see `ActionDefinition`). */
+  requires: readonly ObjectCapability[];
   target: ActionTargetKind;
   title: string;
 }
@@ -66,6 +69,19 @@ export interface RegisteredAction {
 export interface RegisteredJob {
   id: string;
   input: z.ZodObject;
+  /**
+   * The job's `onAbandon`, or null: parses input and state with the job's schemas (a stored state
+   * that no longer parses is passed as null), then lets the job release what the run holds.
+   */
+  onAbandon:
+    | ((args: {
+        ctx: PluginContext;
+        error: string | null;
+        input: JsonObject;
+        outcome: "failed" | "cancelled";
+        state: JsonValue | null;
+      }) => Promise<void>)
+    | null;
   pluginId: string;
   /** Parses input and state with the job's schemas, runs one step, re-validates the new state. */
   step: (args: {
@@ -166,6 +182,7 @@ const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEve
             input: action.input,
             pluginId,
             readOnly: action.readOnly ?? false,
+            requires: action.requires ?? [],
             target: action.target,
             title: action.title,
           },
@@ -208,12 +225,25 @@ const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEve
     jobs: {
       register: (job) => {
         const stateSchema: z.ZodType<JsonValue> = job.state;
+        const { onAbandon } = job;
         putUnique(
           jobs,
           job.id,
           {
             id: job.id,
             input: job.input,
+            onAbandon: onAbandon
+              ? ({ ctx, error, input, outcome, state }) => {
+                  const stored = state === null ? null : job.state.safeParse(state);
+                  return onAbandon({
+                    ctx,
+                    error,
+                    input: parseOrBadRequest(job.input, input, `input for job "${job.id}"`),
+                    outcome,
+                    state: stored?.success ? stored.data : null,
+                  });
+                }
+              : null,
             pluginId,
             step: async ({ ctx, input, run, state }) => {
               const result = await job.step({

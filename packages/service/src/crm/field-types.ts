@@ -25,6 +25,7 @@ import { z } from "zod";
 import type { ManagedDdlType } from "../datasource/adapter";
 import { isIsoDate, isIsoTimestamp, isNumericText } from "../datasource/postgres/normalize";
 import { badRequest } from "./errors";
+import { findUnstorableText } from "./storable-text";
 
 export interface FieldTypeDefinition {
   /** Action that computes one cell (plugin types), the grid's "run cell". */
@@ -365,31 +366,6 @@ export interface ValueTarget {
 
 const TEXT_TYPES: ReadonlySet<string> = new Set(["text", "long_text"]);
 
-const NUL = "\u0000";
-
-/**
- * Whether any string in a value — json object keys included — holds a NUL character, which
- * Postgres text and jsonb refuse. Checked for every type, so such a write fails validation before
- * anything is written instead of half-way through.
- */
-const isText = (value: JsonValue): value is string => typeof value === "string";
-
-const isJsonObject = (value: JsonValue): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const containsNul = (value: JsonValue): boolean => {
-  if (isText(value)) {
-    return value.includes(NUL);
-  }
-  if (Array.isArray(value)) {
-    return value.some(containsNul);
-  }
-  if (isJsonObject(value)) {
-    return Object.entries(value).some(([key, inner]) => key.includes(NUL) || containsNul(inner));
-  }
-  return false;
-};
-
 /**
  * Validates one written value for an attribute and returns what to store. `""` clears non-text
  * fields (the grid sends it when a cell is emptied). Throws BAD_REQUEST naming the attribute.
@@ -410,8 +386,14 @@ export const parseFieldValue = (
   if (!parsed.success) {
     throw badRequest(`${target.label}: ${parsed.error.issues[0]?.message ?? "Invalid value"}`);
   }
-  if (containsNul(parsed.data)) {
+  // Checked for every type, so a value our database can't store fails here, before anything is
+  // written, instead of half-way through.
+  const problem = findUnstorableText(parsed.data);
+  if (problem === "nul") {
     throw badRequest(`${target.label}: text can't contain a NUL character.`);
+  }
+  if (problem === "malformed") {
+    throw badRequest(`${target.label}: text contains an invalid character.`);
   }
   return parsed.data;
 };

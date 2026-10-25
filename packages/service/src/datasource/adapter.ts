@@ -110,6 +110,36 @@ export interface RowUpdate {
   values: Record<string, JsonValue>;
 }
 
+/** One id `matchIds` found, next to the row it names. */
+export interface MatchedId {
+  /** The id as it was asked for (e.g. `"01"`). */
+  requested: string;
+  /** The row, under its canonical id (`"1"`). */
+  row: AdapterRow;
+}
+
+/**
+ * Work a write runs inside the source's transaction, after its statements and before COMMIT, so
+ * it lands with the write or not at all: when it throws, the source rolls back and the write
+ * rethrows that error as thrown. (Its own effects elsewhere — another database — are its own; if
+ * the source's COMMIT then fails, they stay.)
+ */
+export type BeforeCommit<Args extends unknown[]> = (...args: Args) => Promise<void>;
+
+export interface InsertOptions {
+  /** Receives the inserted row. */
+  beforeCommit?: BeforeCommit<[row: AdapterRow]>;
+}
+
+export interface UpdateManyOptions {
+  /**
+   * Receives the rows after the updates (in the order given) and the updated rows as they were
+   * before them (canonical id → the written columns), read with a row lock inside the same
+   * transaction, so they are exactly the values the updates replaced.
+   */
+  beforeCommit?: BeforeCommit<[rows: AdapterRow[], before: ReadonlyMap<string, AdapterRow>]>;
+}
+
 export interface IntrospectedColumnDetail extends IntrospectedColumn {
   cast: string;
   /** The column's `COMMENT`, if any (a natural attribute description). */
@@ -144,9 +174,19 @@ export interface DataSourceAdapter {
   delete: (object: ObjectBinding, recordIds: string[]) => Promise<number>;
   getMany: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<AdapterRow[]>;
   /** Inserts the given columns only (defaults and identities apply) and returns the new row. */
-  insert: (object: ObjectBinding, values: Record<string, JsonValue>) => Promise<AdapterRow>;
+  insert: (
+    object: ObjectBinding,
+    values: Record<string, JsonValue>,
+    options?: InsertOptions,
+  ) => Promise<AdapterRow>;
   introspect: (schemas: string[]) => Promise<IntrospectedTableDetail[]>;
   list: (query: ListQuery) => Promise<{ nextCursor: string | null; rows: AdapterRow[] }>;
+  /**
+   * The rows these ids name, each next to the id that found it, compared the way the database
+   * compares the key (so `"01"` finds the row `1`): one statement for any number of ids. Ids
+   * with no row are left out.
+   */
+  matchIds: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<MatchedId[]>;
   test: () => Promise<TestConnectionResult>;
   /** Updates one row by id (exactly one row or it throws) and returns it. */
   update: (
@@ -159,7 +199,11 @@ export interface DataSourceAdapter {
    * or nothing changes. Returns the rows after the update, in the order given (an update with no
    * values returns the row as it is).
    */
-  updateMany: (object: ObjectBinding, updates: RowUpdate[]) => Promise<AdapterRow[]>;
+  updateMany: (
+    object: ObjectBinding,
+    updates: RowUpdate[],
+    options?: UpdateManyOptions,
+  ) => Promise<AdapterRow[]>;
 }
 
 /** Connection settings for a customer database. The password is resolved lazily. */

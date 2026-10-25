@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import type { ApiKeyAuthResult } from "../api-keys/api-key-auth";
 import type { Session } from "../auth/auth";
+import { isWorkspaceMember } from "./membership";
 import type { WorkspaceAccess, WorkspaceContext } from "./workspace-context";
 import { createWorkspaceContext } from "./workspace-context";
 
@@ -87,9 +88,11 @@ const membershipOf = async (
 
 /**
  * The session's workspace (see `membershipOf`). When the page that sent the request was showing
- * another workspace — the person was removed from it, and the session fell back to their own —
- * CONFLICT: the request was meant for that workspace and must not act in this one. The session
- * already points at the new workspace, so a reload shows it.
+ * another workspace — the person was removed from it and the session fell back to their own, or
+ * the session moved on (accepting an invitation makes that workspace active) — CONFLICT: the
+ * request was meant for that workspace and never acts in this one, whether or not the person
+ * still belongs to it; the message says which. The session already points at its workspace, so a
+ * reload shows it.
  */
 const fromSession = async (
   session: Session | null,
@@ -108,7 +111,9 @@ const fromSession = async (
   );
   if (expectedOrganizationId && expectedOrganizationId !== membership.organizationId) {
     throw new ORPCError("CONFLICT", {
-      message: "This tab is showing a workspace you're no longer a member of. Reload the page.",
+      message: (await isWorkspaceMember(expectedOrganizationId, session.user.id))
+        ? "This tab shows a different workspace than the one you're signed in to now. Reload the page."
+        : "This tab is showing a workspace you're no longer a member of. Reload the page.",
     });
   }
   return createWorkspaceContext({

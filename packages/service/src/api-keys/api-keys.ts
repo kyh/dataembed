@@ -11,7 +11,7 @@ import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
 import { user } from "@repo/db/drizzle-schema-auth";
 
-import { badRequest, notFound } from "../crm/errors";
+import { badRequest, forbidden, notFound } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin, assertPerson } from "../workspace/workspace-context";
 import { generateApiKey } from "./api-key-auth";
@@ -60,11 +60,22 @@ export const createApiKey = async (
   if ((active?.total ?? 0) >= MAX_ACTIVE_KEYS) {
     throw badRequest(`A workspace can have at most ${MAX_ACTIVE_KEYS} API keys. Revoke one first.`);
   }
+  const creator = workspace.userId
+    ? await db.query.member.findFirst({
+        columns: { id: true },
+        where: { organizationId, userId: workspace.userId },
+      })
+    : undefined;
+  if (!creator) {
+    throw forbidden("Only members of this workspace can create its API keys.");
+  }
   const generated = generateApiKey();
   const [row] = await db
     .insert(apiKey)
     .values({
       createdBy: workspace.userId,
+      // The membership the key acts through: once it ends, so does the key (see api-key-auth).
+      creatorMemberId: creator.id,
       expiresAt: input.expiresInDays ? new Date(Date.now() + input.expiresInDays * DAY_MS) : null,
       hash: generated.hash,
       name: input.name,

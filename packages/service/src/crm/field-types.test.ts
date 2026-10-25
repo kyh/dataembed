@@ -11,6 +11,7 @@ import {
   parseFieldValue,
   registerFieldType,
 } from "./field-types";
+import { findUnstorableText, toStorableProvenance, toStorableText } from "./storable-text";
 
 /** Core field types: registration, managed column types, config defaults and write validation. */
 
@@ -164,5 +165,44 @@ describe("value validation", () => {
     assert.equal(message("json", { nested: [{ "k\u0000": 1 }] }), nul);
     assert.equal(message("json", { nested: ["\u0000"] }), nul);
     assert.equal(message("json", { "back\\slash": "\\u0000 is fine as text" }), null);
+  });
+
+  test("no type stores text that isn't well-formed UTF-16 (a lone surrogate), which jsonb refuses", () => {
+    const invalid = "Stage: text contains an invalid character.";
+    assert.equal(message("text", "x\uD800y"), invalid);
+    assert.equal(message("long_text", "trailing \uDC00"), invalid);
+    assert.equal(message("multi_select", ["ok", "\uD800"]), invalid);
+    assert.equal(message("json", { nested: ["x\uD800y"] }), invalid);
+    assert.equal(message("json", { nested: [{ "k\uD800": 1 }] }), invalid);
+    // A well-formed pair is one character, not a lone half.
+    assert.equal(message("text", "emoji \uD83D\uDE00 ok"), null);
+    assert.equal(message("json", { "\uD83D\uDE00": "\uD83D\uDE00" }), null);
+  });
+});
+
+describe("storable text", () => {
+  test("finds the first problem anywhere in a value", () => {
+    assert.equal(findUnstorableText("plain"), null);
+    assert.equal(findUnstorableText(["a", { b: "\u0000" }]), "nul");
+    assert.equal(findUnstorableText({ "\uDFFF": "key" }), "malformed");
+    assert.equal(findUnstorableText([1, true, null, { a: [2] }]), null);
+  });
+
+  test("cleans plugin-reported text instead of refusing it", () => {
+    assert.equal(toStorableText("a\u0000b\uD800c\uD83D\uDE00"), "ab\uFFFDc\uD83D\uDE00");
+    assert.deepEqual(
+      toStorableProvenance({
+        evidence: "e\uD800",
+        model: "m",
+        sources: [{ title: "t\u0000", url: "https://x.io/\uDC00" }],
+      }),
+      {
+        actor: undefined,
+        evidence: "e\uFFFD",
+        model: "m",
+        reasoning: undefined,
+        sources: [{ title: "t", url: "https://x.io/\uFFFD" }],
+      },
+    );
   });
 });

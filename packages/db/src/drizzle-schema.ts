@@ -417,6 +417,12 @@ export const apiKey = pgTable.withRLS(
   {
     createdAt: createdAt(),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    /**
+     * The creator's `member.id` when the key was made (null for keys made before this column).
+     * No foreign key on purpose: once that membership row is gone the creator left, and a
+     * re-invitation creates a new one, so the key stays dead.
+     */
+    creatorMemberId: text("creator_member_id"),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     /** sha256 of the full token, hex. The token itself is never stored. */
     hash: text("hash").notNull(),

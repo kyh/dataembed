@@ -15,8 +15,10 @@ import type {
   ExternalConnection,
   KeyCheck,
   ListQuery,
+  MatchedId,
   ObjectBinding,
   RowUpdate,
+  UpdateManyOptions,
 } from "../adapter";
 import { DataSourceError, notFoundError, readOnlyError, validationError } from "../errors";
 import type { DataSourceSql, ExternalPoolOptions } from "../pool-cache";
@@ -28,12 +30,15 @@ import {
   compileInsert,
   compileKeyCheck,
   compileList,
+  compileLockRows,
+  compileMatchIds,
   compileRowEstimate,
   compileUpdate,
   nextCursorOf,
   readRow,
+  REQUESTED_ALIAS,
 } from "./compile";
-import { classifyConnectionError } from "./connect";
+import { classifyConnectionError, hasErrorCode } from "./connect";
 import { introspectSchemas } from "./introspect";
 import type { SqlQuery } from "./sql";
 import type { TransactionScope } from "./transaction";
@@ -78,6 +83,27 @@ const TEST_QUERY: SqlQuery = {
   coalesce((SELECT (rolsuper OR rolbypassrls)::text FROM pg_catalog.pg_roles WHERE rolname = current_user), 'false') AS "overprivileged"`,
 };
 
+/**
+ * Why a row lock can't be taken on a relation that still accepts updates: `FOR NO KEY UPDATE`
+ * isn't allowed with the view's query (DISTINCT, GROUP BY, …: 0A000), or the relation kind
+ * can't lock rows (a foreign table whose wrapper can't: 42809).
+ */
+const LOCK_UNSUPPORTED_CODES: ReadonlySet<string> = new Set(["0A000", "42809"]);
+
+const isLockUnsupported = (error: Error) =>
+  hasErrorCode(error) && LOCK_UNSUPPORTED_CODES.has(error.code);
+
+/** A `beforeCommit` failure, kept so the write rethrows it as thrown. */
+interface HookOutcome {
+  failure: { error: unknown } | null;
+}
+
+/** What `updateMany` writes: the rows after the updates, and before them (by canonical id). */
+interface UpdatedRows {
+  before: ReadonlyMap<string, AdapterRow>;
+  rows: AdapterRow[];
+}
+
 const keyNotUnique = () =>
   validationError(
     "Deleting would remove more rows than requested: this object's key isn't unique.",
@@ -96,6 +122,34 @@ export const createPostgresAdapter = (
       throw readOnlyError();
     }
     return transaction(work);
+  };
+
+  /**
+   * A write whose result `beforeCommit` sees inside the transaction, before COMMIT. When
+   * `beforeCommit` throws, the transaction rolls back and its error is rethrown as thrown: it is
+   * the caller's failure, not the database's, so it isn't translated.
+   */
+  const writeThen = async <T>(
+    work: (scope: TransactionScope) => Promise<T>,
+    beforeCommit: ((value: T) => Promise<void>) | undefined,
+  ) => {
+    const hook: HookOutcome = { failure: null };
+    try {
+      return await write(async (scope) => {
+        const value = await work(scope);
+        if (beforeCommit) {
+          try {
+            await beforeCommit(value);
+          } catch (error) {
+            hook.failure = { error };
+            throw error;
+          }
+        }
+        return value;
+      });
+    } catch (error) {
+      throw hook.failure ? hook.failure.error : error;
+    }
   };
 
   const withTimeZone = <T extends { timeZone: string }>(query: T): T =>
@@ -139,7 +193,11 @@ export const createPostgresAdapter = (
     return { duplicates: Number(row?.duplicates ?? 0), nulls: Number(row?.nulls ?? 0) };
   };
 
-  const updateMany = async (object: ObjectBinding, updates: RowUpdate[]) => {
+  const updateMany = async (
+    object: ObjectBinding,
+    updates: RowUpdate[],
+    { beforeCommit }: UpdateManyOptions = {},
+  ) => {
     if (updates.length === 0) {
       return [];
     }
@@ -150,18 +208,79 @@ export const createPostgresAdapter = (
         ? compileGetMany(object, [update.recordId], everyColumn)
         : compileUpdate(object, update.recordId, update.values),
     );
-    return await write(async (scope) => {
-      const rows: AdapterRow[] = [];
-      for (const [index, compiled] of statements.entries()) {
-        const result = await scope.query(compiled);
-        const [row] = result;
-        // Throwing inside the transaction rolls every update back: all apply, or none.
-        if (result.length !== 1 || !row) {
-          throw notFoundError(`Record ${updates[index]?.recordId ?? ""} not found.`);
+    const ids = [...new Set(updates.map((update) => update.recordId))];
+    const written = [...new Set(updates.flatMap((update) => Object.keys(update.values)))];
+    const lockedRead = compileLockRows(object, ids, written);
+    const plainRead = compileGetMany(object, ids, written);
+    /** The updated rows as they are now, keyed by canonical id (locked unless `lock` is off). */
+    const readBefore = async (scope: TransactionScope, lock: boolean) => {
+      const read = lock ? lockedRead : plainRead;
+      const before = new Map<string, AdapterRow>();
+      for (const text of await scope.query(read)) {
+        const row = readRow(read.plan, text);
+        if (row.id) {
+          before.set(row.id, row);
         }
-        rows.push(readRow(compiled.plan, row));
       }
-      return rows;
+      return before;
+    };
+    const attempt = async (lock: boolean): Promise<UpdatedRows> => {
+      const outcome = { lockUnsupported: false };
+      const run = async (scope: TransactionScope) => {
+        let before = new Map<string, AdapterRow>();
+        if (beforeCommit) {
+          try {
+            before = await readBefore(scope, lock);
+          } catch (error) {
+            outcome.lockUnsupported = lock && error instanceof Error && isLockUnsupported(error);
+            throw error;
+          }
+        }
+        const rows: AdapterRow[] = [];
+        for (const [index, compiled] of statements.entries()) {
+          const result = await scope.query(compiled);
+          const [row] = result;
+          // Throwing inside the transaction rolls every update back: all apply, or none.
+          if (result.length !== 1 || !row) {
+            throw notFoundError(`Record ${updates[index]?.recordId ?? ""} not found.`);
+          }
+          rows.push(readRow(compiled.plan, row));
+        }
+        return { before, rows };
+      };
+      try {
+        return await writeThen(
+          run,
+          beforeCommit && ((result) => beforeCommit(result.rows, result.before)),
+        );
+      } catch (error) {
+        // A relation that can't lock rows is read without the lock, in a new transaction.
+        if (outcome.lockUnsupported) {
+          return await attempt(false);
+        }
+        throw error;
+      }
+    };
+    const { rows } = await attempt(true);
+    return rows;
+  };
+
+  const matchIds = async (
+    object: ObjectBinding,
+    recordIds: string[],
+    select: string[],
+  ): Promise<MatchedId[]> => {
+    if (recordIds.length === 0) {
+      return [];
+    }
+    const compiled = compileMatchIds(object, recordIds, select);
+    const rows = await transaction((scope) => scope.query(compiled));
+    return rows.flatMap((row) => {
+      const requested = row[REQUESTED_ALIAS];
+      if (requested === undefined || requested === null) {
+        return [];
+      }
+      return [{ requested, row: readRow(compiled.plan, row) }];
     });
   };
 
@@ -194,15 +313,15 @@ export const createPostgresAdapter = (
       });
     },
     getMany,
-    insert: async (object, values) => {
+    insert: async (object, values, insertOptions = {}) => {
       const compiled = compileInsert(object, values);
-      return await write(async (scope) => {
+      return await writeThen(async (scope) => {
         const row = await firstRow(scope, compiled);
         if (!row) {
           throw notFoundError("The database did not return the inserted record.");
         }
         return readRow(compiled.plan, row);
-      });
+      }, insertOptions.beforeCommit);
     },
     introspect: (schemas) => transaction((scope) => introspectSchemas(scope, schemas)),
     list: async (query) => {
@@ -213,6 +332,7 @@ export const createPostgresAdapter = (
         rows: rows.slice(0, compiled.limit).map((row) => readRow(compiled.plan, row)),
       };
     },
+    matchIds,
     test: async (): Promise<TestConnectionResult> => {
       try {
         const facts = await transaction((scope) => firstRow(scope, TEST_QUERY));
@@ -285,9 +405,12 @@ export const createExternalAdapter = (
     delete: (object, recordIds) => call((adapter) => adapter.delete(object, recordIds)),
     getMany: (object, recordIds, select) =>
       call((adapter) => adapter.getMany(object, recordIds, select)),
-    insert: (object, values) => call((adapter) => adapter.insert(object, values)),
+    insert: (object, values, insertOptions) =>
+      call((adapter) => adapter.insert(object, values, insertOptions)),
     introspect: (schemas) => call((adapter) => adapter.introspect(schemas)),
     list: (query) => call((adapter) => adapter.list(query)),
+    matchIds: (object, recordIds, select) =>
+      call((adapter) => adapter.matchIds(object, recordIds, select)),
     test: async () => {
       try {
         return await call((adapter) => adapter.test());
@@ -297,7 +420,8 @@ export const createExternalAdapter = (
     },
     update: (object, recordId, values) =>
       call((adapter) => adapter.update(object, recordId, values)),
-    updateMany: (object, updates) => call((adapter) => adapter.updateMany(object, updates)),
+    updateMany: (object, updates, updateOptions) =>
+      call((adapter) => adapter.updateMany(object, updates, updateOptions)),
   };
 };
 

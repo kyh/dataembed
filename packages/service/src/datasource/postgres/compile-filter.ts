@@ -33,6 +33,7 @@ import type {
 } from "../adapter";
 import { validationError } from "../errors";
 import { decodeRecordId } from "../record-id";
+import type { Comparable } from "./binding";
 import { columnOf, keyColumnsOf, keyComparableOf } from "./binding";
 import { isIsoDate, isIsoTimestamp, isNumericText, isUuidText } from "./normalize";
 import type { ParamList } from "./sql";
@@ -551,11 +552,18 @@ const arrayCondition = (
  * `(key…) matches one of these record ids`. Ids are decoded into key texts (validated per
  * column kind) and compared natively, so the primary-key index applies.
  */
-export const recordMembership = (
-  params: ParamList,
-  object: ObjectBinding,
-  recordIds: readonly string[],
-) => {
+/** One key column's share of a list of record ids: how it compares, and each id's text for it. */
+export interface KeyPart {
+  comparable: Comparable;
+  /** The column's text of each id, in the order the ids were given. */
+  texts: string[];
+}
+
+/**
+ * Decodes record ids into one text list per key column, each text validated for its column's
+ * kind (so casting it back can't fail), at most `MAX_RECORD_IDS` ids.
+ */
+export const keyPartsOf = (object: ObjectBinding, recordIds: readonly string[]): KeyPart[] => {
   const keyColumns = keyColumnsOf(object);
   if (!keyColumns) {
     throw validationError("This object has no key, so its records cannot be addressed by id.");
@@ -566,8 +574,7 @@ export const recordMembership = (
     );
   }
   const tuples = recordIds.map((id) => decodeRecordId(id, keyColumns.length));
-  const lists = keyColumns.map((column, index) => {
-    const comparable = keyComparableOf(column);
+  return keyColumns.map((column, index) => {
     const texts = tuples.map((tuple) => tuple[index] ?? "");
     const rule = column.isArray ? undefined : TEXT_CHECKS[column.kind];
     if (rule && !texts.every(rule.check)) {
@@ -576,8 +583,19 @@ export const recordMembership = (
         column.column,
       );
     }
-    return { expression: comparable.expression, list: params.bindList(texts, comparable.cast) };
+    return { comparable: keyComparableOf(column), texts };
   });
+};
+
+export const recordMembership = (
+  params: ParamList,
+  object: ObjectBinding,
+  recordIds: readonly string[],
+) => {
+  const lists = keyPartsOf(object, recordIds).map(({ comparable, texts }) => ({
+    expression: comparable.expression,
+    list: params.bindList(texts, comparable.cast),
+  }));
   const [single] = lists;
   if (lists.length === 1 && single) {
     return `${single.expression} = ANY(${single.list})`;
