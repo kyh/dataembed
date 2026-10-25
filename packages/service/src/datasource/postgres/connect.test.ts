@@ -243,6 +243,15 @@ describe("classifyConnectionError", () => {
     }
   });
 
+  test("a TLS handshake reset (server without SSL) is a TLS problem, a plain reset is not", () => {
+    const handshake = Object.assign(
+      new Error("Client network socket disconnected before secure TLS connection was established"),
+      { code: "ECONNRESET" },
+    );
+    assert.equal(classifyConnectionError(handshake).kind, "tls");
+    assert.equal(classifyConnectionError(withCode("ECONNRESET")).kind, "unreachable");
+  });
+
   test("keeps the kind of an error we raised ourselves", () => {
     const blocked = classifyConnectionError(
       Object.assign(new DataSourceError("connection", "nope", { connectionKind: "blocked_host" })),

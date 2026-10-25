@@ -25,7 +25,7 @@ export const CONNECTION_ERROR_MESSAGES: Record<ConnectionErrorKind, string> = {
   database_not_found: "The database does not exist on this server.",
   permission: "This user is not allowed to connect to the database.",
   timeout: "The connection timed out.",
-  tls: "The TLS connection failed. Check the server certificate and the SSL mode.",
+  tls: "The TLS connection failed. Check the SSL mode and the server certificate, and that the server accepts SSL connections.",
   unknown: "Couldn't connect to the database.",
   unreachable:
     "Couldn't reach the database server. Check the host and port, and that it accepts connections from the internet.",
@@ -237,6 +237,13 @@ const kindOfCode = (code: string): ConnectionErrorKind => {
   return "unknown";
 };
 
+/**
+ * A server that doesn't speak SSL answers our SSLRequest with "N"; the TLS handshake then dies
+ * with a plain socket reset. That's a TLS-mode problem, not an unreachable host.
+ */
+const isTlsHandshakeReset = (error: Error & { code: string }) =>
+  error.code === "ECONNRESET" && /secure TLS connection/u.test(error.message);
+
 /** Maps any failure while connecting to a normalized kind and a user-safe message. */
 export const classifyConnectionError = (error: Error) => {
   if (error instanceof DataSourceError && error.connectionKind !== null) {
@@ -246,7 +253,7 @@ export const classifyConnectionError = (error: Error) => {
   if (error instanceof postgres.PostgresError) {
     kind = kindOfServerError(error);
   } else if (hasErrorCode(error)) {
-    kind = kindOfCode(error.code);
+    kind = isTlsHandshakeReset(error) ? "tls" : kindOfCode(error.code);
   }
   return { kind, message: CONNECTION_ERROR_MESSAGES[kind] };
 };
