@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { requireUser } from "@/auth/require-user";
 import { NotFoundState } from "@/components/app/error-state";
 import { RecordsView, RecordsViewSkeleton } from "@/components/records/records-view";
-import { fetchOrMissing, HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { fetchOrMissing, HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Records",
@@ -21,7 +21,12 @@ const Gated = async ({ params }: PageProps) => {
   const { slug } = await params;
   await requireUser(`/objects/${slug}`);
   prefetch(orpc.objects.list.queryOptions());
-  const schema = await fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } }));
+  // workspace.get settles first: the admin-only column menu items render from it
+  // (useIsWorkspaceAdmin).
+  const [schema] = await Promise.all([
+    fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } })),
+    prefetchSettled(orpc.workspace.get.queryOptions()),
+  ]);
   if (schema.missing !== undefined) {
     return <NotFoundState message={schema.missing} withHeader />;
   }

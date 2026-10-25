@@ -36,8 +36,20 @@ export const AccessPill = ({ source }: { source: DataSource }) => (
   </span>
 );
 
-/** `user@host:port/database` for a connected source. */
-export const connectionSummary = (source: DataSource): string =>
-  source.kind === "managed"
-    ? "dataembed's own Postgres"
-    : `${source.username ?? "?"}@${source.host ?? "?"}:${source.port ?? 5432}/${source.database ?? "?"}`;
+/**
+ * Where a connected source lives, when the viewer may see it: the server leaves the connection
+ * fields out (null) for members, and for the built-in source.
+ */
+export const connectionAddress = ({ database, host, port, sslMode, username }: DataSource) =>
+  database === null || host === null || port === null || sslMode === null || username === null
+    ? null
+    : { database, host, port, sslMode, username };
+
+/** `user@host:port/database` for a connected source; nothing when the viewer can't see it. */
+export const connectionSummary = (source: DataSource): string | null => {
+  if (source.kind === "managed") {
+    return "dataembed's own Postgres";
+  }
+  const address = connectionAddress(source);
+  return address ? `${address.username}@${address.host}:${address.port}/${address.database}` : null;
+};

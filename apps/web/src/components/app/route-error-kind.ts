@@ -18,3 +18,15 @@ const KINDS: ReadonlyMap<string, RouteErrorKind> = new Map([
 
 export const routeErrorKind = (error: Error): RouteErrorKind =>
   error instanceof ORPCError ? (KINDS.get(error.code) ?? "unexpected") : "unexpected";
+
+/** What a malformed id or slug shows: the input validation details mean nothing to a person. */
+export const MALFORMED_LINK_MESSAGE = "This page doesn't exist. Check the link and try again.";
+
+/**
+ * The message of a "Not found" page: the service's own for an unknown id or slug (it is already
+ * plain), the fixed copy for a malformed one (BAD_REQUEST).
+ */
+export const missingMessage = (error: Error): string =>
+  error instanceof ORPCError && error.code === "BAD_REQUEST"
+    ? MALFORMED_LINK_MESSAGE
+    : error.message;

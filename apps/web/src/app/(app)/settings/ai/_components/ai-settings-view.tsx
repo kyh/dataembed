@@ -8,7 +8,6 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
-import { siteConfig } from "@/lib/site-config";
 
 import { ApiKeysPanel } from "./api-keys-panel";
 import { ConnectAgent } from "./connect-agent";
@@ -20,12 +19,15 @@ const subscribeToOrigin = (onChange: () => void) => {
   return () => window.removeEventListener("popstate", onChange);
 };
 
-/** Where this app is served, for snippets; the configured site URL until hydrated. */
-const useOrigin = () =>
+/**
+ * Where this app is served, for snippets. Until hydrated, the origin the server rendered with
+ * (from the request), so the server and the hydrating client render the same snippet.
+ */
+const useOrigin = (serverOrigin: string) =>
   useSyncExternalStore(
     subscribeToOrigin,
     () => window.location.origin,
-    () => siteConfig.url,
+    () => serverOrigin,
   );
 
 const Panel = ({
@@ -54,8 +56,8 @@ const Panel = ({
 );
 
 /** Settings → AI & agents: the workspace model, and keys + setup for bring-your-own agents. */
-export const AiSettingsView = () => {
-  const origin = useOrigin();
+export const AiSettingsView = ({ serverOrigin }: { serverOrigin: string }) => {
+  const origin = useOrigin(serverOrigin);
   const admin = useIsWorkspaceAdmin();
   return (
     <SettingsSection

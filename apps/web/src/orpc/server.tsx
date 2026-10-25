@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { appRouter, createORPCContext } from "@repo/service";
+import { missingMessage } from "@/components/app/route-error-kind";
 import { getSession } from "@/lib/auth-server";
 import { ORPCError } from "@orpc/client";
 import { createRouterClient } from "@orpc/server";
@@ -12,6 +13,7 @@ import { defaultShouldDehydrateQuery, dehydrate } from "@tanstack/react-query";
 import type { FetchQueryOptions, QueryKey } from "@tanstack/react-query";
 import { HydrateQueries } from "./hydrate-queries";
 import { createQueryClient } from "./query-client";
+import { TabWorkspace } from "./tab-workspace";
 
 /**
  * Wraps `createORPCContext` and provides the required context when a React
@@ -36,24 +38,48 @@ const caller = createRouterClient(appRouter, { context: createContext });
 export const orpc = createTanstackQueryUtils(caller);
 
 /**
- * Hands the client components below this request's prefetched queries. `settledOnly` leaves out
- * queries still in flight: a boundary that awaited its own reads (the sidebar) would otherwise
- * also carry the page's pending reads, whose failures — a "Not found" the page renders itself —
- * would then reject inside the stream and be logged as render errors.
+ * The workspace this request renders, when the person has one. `workspace.get` is cached per
+ * request, and the layout's sidebar asks for it on every render anyway.
  */
-export const HydrateClient = ({
+const renderedWorkspaceId = async (): Promise<string | null> => {
+  const session = await getSession();
+  if (!session?.user) {
+    return null;
+  }
+  try {
+    const { workspace } = await getQueryClient().fetchQuery(orpc.workspace.get.queryOptions());
+    return workspace.id;
+  } catch {
+    // The page shows the failure; there is no workspace for the tab to compare.
+    return null;
+  }
+};
+
+/**
+ * Hands the client components below this request's prefetched queries, and tells the tab which
+ * workspace they belong to (`TabWorkspace`). `settledOnly` leaves out queries still in flight: a
+ * boundary that awaited its own reads (the sidebar) would otherwise also carry the page's pending
+ * reads, whose failures — a "Not found" the page renders itself — would then reject inside the
+ * stream and be logged as render errors.
+ */
+export const HydrateClient = async ({
   children,
   settledOnly = false,
 }: {
   children: React.ReactNode;
   settledOnly?: boolean;
 }) => {
-  const queryClient = getQueryClient();
+  const workspaceId = await renderedWorkspaceId();
   const state = dehydrate(
-    queryClient,
+    getQueryClient(),
     settledOnly ? { shouldDehydrateQuery: defaultShouldDehydrateQuery } : undefined,
   );
-  return <HydrateQueries state={state}>{children}</HydrateQueries>;
+  return (
+    <HydrateQueries state={state}>
+      {workspaceId === null ? null : <TabWorkspace id={workspaceId} />}
+      {children}
+    </HydrateQueries>
+  );
 };
 
 /** Starts a query in this request's cache; `HydrateClient` hands it over pending or settled. */
@@ -94,7 +120,7 @@ export const fetchOrMissing = async <TQueryFnData, TError, TQueryKey extends Que
     return { data: await getQueryClient().fetchQuery(queryOptions) };
   } catch (error) {
     if (error instanceof ORPCError && MISSING_CODES.has(error.code)) {
-      return { missing: error.message };
+      return { missing: missingMessage(error) };
     }
     throw error;
   }

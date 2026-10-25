@@ -6,6 +6,7 @@ import { ChevronRightIcon, DatabaseIcon, PlusIcon } from "lucide-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
+import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { formatCount } from "@/lib/format";
@@ -13,6 +14,14 @@ import { orpc } from "@/orpc/react";
 
 import { ConnectionDialog } from "./connection-dialog";
 import { AccessPill, connectionSummary, KindPill, StatusPill } from "./data-source-badges";
+
+/** The source's address under its name, when the viewer may see it (admins only). */
+const ConnectionSummary = ({ source }: { source: DataSource }) => {
+  const summary = connectionSummary(source);
+  return summary === null ? null : (
+    <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">{summary}</span>
+  );
+};
 
 /**
  * Every data source of the workspace: the built-in one and connected Postgres databases. The page
@@ -55,9 +64,7 @@ export const DataSourceList = () => {
                     <StatusPill source={source} />
                     {source.kind === "postgres" ? <AccessPill source={source} /> : null}
                   </span>
-                  <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">
-                    {connectionSummary(source)}
-                  </span>
+                  <ConnectionSummary source={source} />
                 </span>
                 <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">
                   {formatCount(source.objectCount)}{" "}

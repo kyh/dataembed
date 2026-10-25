@@ -29,7 +29,12 @@ const progressSignature = (runs: Run[]) =>
 
 const announceEnd = (run: Run) => {
   if (run.status === "failed") {
-    toast.error(`${run.title} failed`, { description: run.error ?? undefined });
+    // A failure stays until it is dismissed: it is easy to miss, and nothing else records it.
+    toast.error(`${run.title} failed`, {
+      closeButton: true,
+      description: run.error ?? undefined,
+      duration: Number.POSITIVE_INFINITY,
+    });
   } else if (run.status === "cancelled") {
     toast.info(`${run.title} was cancelled`);
   } else {

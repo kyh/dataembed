@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { formatDateForDisplay } from "@repo/datagrid/lib/data-grid-values";
 
 import { formatDateTime, formatRelative } from "@/lib/format";
 
@@ -38,16 +39,28 @@ const useNow = () =>
     () => null,
   );
 
+/** The viewer's local date and time, as the grid and record fields show them. */
+const localDateTime = (value: Date | string | number) =>
+  formatDateForDisplay(new Date(value).toISOString(), { withTime: true });
+
 /**
- * "5m ago", kept fresh. The server and the hydrating client render the pinned absolute time, so
- * the relative text never causes a hydration mismatch; the full time is the tooltip.
+ * "5m ago", kept fresh; past a week, the date and time. The server and the hydrating client render
+ * the pinned UTC time, so the text never causes a hydration mismatch; after that it is relative,
+ * or in the viewer's own zone, and the full local time is the tooltip.
  */
 export const TimeAgo = ({ className, value }: { className?: string; value: string }) => {
   const current = useNow();
-  const absolute = formatDateTime(value);
+  if (current === null) {
+    const pinned = formatDateTime(value);
+    return (
+      <time dateTime={value} title={pinned} className={className}>
+        {pinned}
+      </time>
+    );
+  }
   return (
-    <time dateTime={value} title={absolute} className={className}>
-      {current === null ? absolute : formatRelative(value, current)}
+    <time dateTime={value} title={localDateTime(value)} className={className}>
+      {formatRelative(value, current, localDateTime)}
     </time>
   );
 };

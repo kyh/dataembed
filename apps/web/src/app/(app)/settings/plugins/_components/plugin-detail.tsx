@@ -11,6 +11,7 @@ import { AppIcon } from "@/components/app/app-icon";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
+import { aiSetupMessageFor, pointsToAiSettings } from "@/lib/ai-setup-copy";
 import { orpc } from "@/orpc/react";
 import { getPluginApp } from "@/plugins/registry";
 
@@ -99,9 +100,6 @@ const BackLink = () => (
   </Link>
 );
 
-/** Where a plugin that needs the workspace's model sends people (`Settings → AI & agents`). */
-const AI_SETTINGS_HINT = "Settings → AI & agents";
-
 /** A plugin's page: switch, readiness, its own panel, settings, secrets and what it adds. */
 export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const { plugin } = useSuspenseQuery(orpc.plugins.get.queryOptions({ input: { pluginId } })).data;
@@ -146,8 +144,11 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
               aria-hidden="true"
             />
             <span>
-              {plugin.statusMessage ?? "This plugin needs configuration before it can run."}{" "}
-              {plugin.statusMessage?.includes(AI_SETTINGS_HINT) ? (
+              {plugin.statusMessage === null
+                ? "This plugin needs configuration before it can run."
+                : aiSetupMessageFor(plugin.statusMessage, admin)}{" "}
+              {/* A plugin that needs the workspace's model: admins fix it in the AI settings. */}
+              {admin && pointsToAiSettings(plugin.statusMessage) ? (
                 <Link href="/settings/ai" className="font-medium underline underline-offset-2">
                   Open AI settings
                 </Link>

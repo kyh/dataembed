@@ -16,6 +16,8 @@ import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
 
 import type { AgentThread } from "@repo/contract/ai/ai-schema";
+import { ReloadButton } from "@/components/app/reload-button";
+import { routeErrorKind } from "@/components/app/route-error-kind";
 import { TimeAgo } from "@/components/app/time-ago";
 import { orpc } from "@/orpc/react";
 
@@ -58,7 +60,8 @@ const RenameInput = ({ onDone, thread }: { onDone: () => void; thread: AgentThre
 
 interface ThreadListProps {
   activeId: string | null;
-  isError: boolean;
+  /** Why the list failed to load, if it did. */
+  loadError: Error | null;
   isPending: boolean;
   onDeleted: (threadId: string) => void;
   onOpen: (thread: AgentThread) => void;
@@ -68,7 +71,7 @@ interface ThreadListProps {
 /** The person's copilot conversations, newest first: open, rename or delete one. */
 export const ThreadList = ({
   activeId,
-  isError,
+  loadError,
   isPending,
   onDeleted,
   onOpen,
@@ -107,8 +110,13 @@ export const ThreadList = ({
       </div>
     );
   }
-  if (isError) {
-    return (
+  if (loadError) {
+    return routeErrorKind(loadError) === "stale" ? (
+      <div className="flex flex-col items-start gap-2 p-4 text-sm text-muted-foreground">
+        <p>This tab is out of date.</p>
+        <ReloadButton />
+      </div>
+    ) : (
       <p className="p-4 text-sm text-muted-foreground">Couldn&apos;t load your conversations.</p>
     );
   }

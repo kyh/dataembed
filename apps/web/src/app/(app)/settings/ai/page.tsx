@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { requireUser } from "@/auth/require-user";
+import { pageOrigin } from "@/lib/agent/page-origin";
 import { isAdminRole } from "@/lib/workspace-role";
 import { fetchQuery, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
@@ -17,13 +18,16 @@ export const metadata: Metadata = {
 const Gated = async () => {
   await requireUser("/settings/ai");
   prefetch(orpc.ai.getSettings.queryOptions());
-  const { workspace } = await fetchQuery(orpc.workspace.get.queryOptions());
+  const [{ workspace }, origin] = await Promise.all([
+    fetchQuery(orpc.workspace.get.queryOptions()),
+    pageOrigin(),
+  ]);
   if (isAdminRole(workspace.role)) {
     prefetch(orpc.apiKeys.list.queryOptions());
   }
   return (
     <HydrateClient>
-      <AiSettingsView />
+      <AiSettingsView serverOrigin={origin} />
     </HydrateClient>
   );
 };

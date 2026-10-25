@@ -24,7 +24,8 @@ import type {
   RecordEventKind,
 } from "@repo/contract/record/record-schema";
 import { TimeAgo } from "@/components/app/time-ago";
-import { formatAttributeValue } from "@/lib/format-value";
+import { useHydrated } from "@/hooks/use-hydrated";
+import { formatAttributeValueForViewer } from "@/lib/format-value";
 import { valueText } from "@/lib/record-values";
 import { orpc } from "@/orpc/react";
 
@@ -36,8 +37,15 @@ const KIND_ICONS: Record<RecordEventKind, ReactNode> = {
   updated: <PencilIcon />,
 };
 
-const changeValue = (attribute: Attribute | undefined, value: RecordChange["after"]) => {
-  const text = attribute ? formatAttributeValue(attribute, value) : valueText(value);
+/** A changed value as the record's fields show it (dates in the viewer's zone once hydrated). */
+const changeValue = (
+  attribute: Attribute | undefined,
+  value: RecordChange["after"],
+  hydrated: boolean,
+) => {
+  const text = attribute
+    ? formatAttributeValueForViewer(attribute, value, hydrated)
+    : valueText(value);
   return text === "" ? <span className="italic">empty</span> : text;
 };
 
@@ -47,16 +55,19 @@ const ChangeLine = ({
 }: {
   attribute: Attribute | undefined;
   change: RecordChange;
-}) => (
-  <li className="flex flex-wrap items-center gap-1.5 text-xs">
-    <span className="font-medium">{attribute?.label ?? "A removed field"}</span>
-    <span className="max-w-60 truncate text-muted-foreground line-through decoration-muted-foreground/50">
-      {changeValue(attribute, change.before)}
-    </span>
-    <ArrowRightIcon className="size-3 text-muted-foreground" />
-    <span className="max-w-60 truncate">{changeValue(attribute, change.after)}</span>
-  </li>
-);
+}) => {
+  const hydrated = useHydrated();
+  return (
+    <li className="flex flex-wrap items-center gap-1.5 text-xs">
+      <span className="font-medium">{attribute?.label ?? "A removed field"}</span>
+      <span className="max-w-60 truncate text-muted-foreground line-through decoration-muted-foreground/50">
+        {changeValue(attribute, change.before, hydrated)}
+      </span>
+      <ArrowRightIcon className="size-3 text-muted-foreground" />
+      <span className="max-w-60 truncate">{changeValue(attribute, change.after, hydrated)}</span>
+    </li>
+  );
+};
 
 const summaryOf = (event: RecordEvent, object: CrmObject, fieldCount: number): string => {
   const noun = object.labelSingular.toLowerCase();

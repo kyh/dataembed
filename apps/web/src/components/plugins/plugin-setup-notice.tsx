@@ -8,6 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { AppIcon } from "@/components/app/app-icon";
+import { useIsWorkspaceAdminOnceKnown } from "@/hooks/use-is-workspace-admin";
+import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
 
 /**
  * Enabled plugins that matter on this object but can't run yet (no AI key, no search key): ones
@@ -24,6 +26,8 @@ export const pluginsNeedingSetup = (plugins: PluginInfo[], attributes: Attribute
   );
 
 export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
+  // Members can't change the AI settings: they're asked to go to an admin, with no link there.
+  const admin = useIsWorkspaceAdminOnceKnown();
   if (plugins.length === 0) {
     return null;
   }
@@ -52,20 +56,24 @@ export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
             <div className="flex flex-col gap-1">
               <p className="text-sm font-medium">{plugin.name}</p>
               <p className="text-xs text-muted-foreground">
-                {plugin.statusMessage ?? "This plugin needs configuration before it can run."}
+                {plugin.statusMessage === null
+                  ? "This plugin needs configuration before it can run."
+                  : aiSetupMessageFor(plugin.statusMessage, admin)}
               </p>
             </div>
           </div>
         ))}
         <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            size="xs"
-            render={<Link href="/settings/ai" />}
-            nativeButton={false}
-          >
-            Set up AI
-          </Button>
+          {admin ? (
+            <Button
+              variant="outline"
+              size="xs"
+              render={<Link href="/settings/ai" />}
+              nativeButton={false}
+            >
+              Set up AI
+            </Button>
+          ) : null}
           <Button
             variant="outline"
             size="xs"

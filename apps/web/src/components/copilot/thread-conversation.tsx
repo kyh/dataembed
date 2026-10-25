@@ -13,6 +13,8 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { AgentThread, AiProvider } from "@repo/contract/ai/ai-schema";
 import { usePageContext } from "@/components/app/page-context";
+import { useIsWorkspaceAdminOnceKnown } from "@/hooks/use-is-workspace-admin";
+import { ASK_ADMIN_FOR_AI_CREDENTIALS } from "@/lib/ai-setup-copy";
 import { orpc } from "@/orpc/react";
 
 import { CopilotComposer } from "./copilot-composer";
@@ -93,29 +95,35 @@ const ConversationError = ({
   notice: FailureNotice;
   onRetry: () => void;
   retryLabel: string;
-}) => (
-  <div
-    role="alert"
-    className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
-  >
-    <p className="flex items-start gap-2 text-destructive">
-      <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 wrap-break-word">{notice.message}</span>
-    </p>
-    <div className="flex flex-wrap gap-2">
-      {notice.linkToSettings ? (
-        <Button size="xs" render={<Link href="/settings/ai" />} nativeButton={false}>
-          Open AI settings
-          <ArrowRightIcon />
+}) => {
+  // Credentials are fixed in the AI settings, by an admin: members are asked to go to one.
+  const admin = useIsWorkspaceAdminOnceKnown();
+  const toSettings = notice.linkToSettings && admin;
+  const message = notice.linkToSettings && !admin ? ASK_ADMIN_FOR_AI_CREDENTIALS : notice.message;
+  return (
+    <div
+      role="alert"
+      className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
+    >
+      <p className="flex items-start gap-2 text-destructive">
+        <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 wrap-break-word">{message}</span>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {toSettings ? (
+          <Button size="xs" render={<Link href="/settings/ai" />} nativeButton={false}>
+            Open AI settings
+            <ArrowRightIcon />
+          </Button>
+        ) : null}
+        <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+          <RotateCcwIcon />
+          {retryLabel}
         </Button>
-      ) : null}
-      <Button type="button" variant="outline" size="xs" onClick={onRetry}>
-        <RotateCcwIcon />
-        {retryLabel}
-      </Button>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 /** What went wrong, from the stream's failure event when it has one (it carries the details). */
 const failureNotice = (

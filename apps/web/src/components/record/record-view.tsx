@@ -16,6 +16,7 @@ import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { AppIcon } from "@/components/app/app-icon";
+import { ErrorState } from "@/components/app/error-state";
 import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
 import { useActionRunner } from "@/components/plugins/action-runner";
@@ -201,7 +202,8 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
           queryClient.removeQueries({ queryKey });
         }
         toast.success(`${object.labelSingular} deleted`);
-        router.push(`/objects/${object.slug}`);
+        // Replace: the deleted record's page leaves the history, so Back can't return to it.
+        router.replace(`/objects/${object.slug}`);
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
           // Other records' related lists may still show this one.
@@ -235,7 +237,18 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
       description: "This can't be undone.",
     });
 
-  if (deleted || record.isPending) {
+  if (deleted) {
+    // Shown until the list opens, and if this page is ever shown again (Next keeps page state).
+    return (
+      <ErrorState
+        title={`${object.labelSingular} deleted`}
+        message={`This ${object.labelSingular.toLowerCase()} was deleted.`}
+        back={{ href: `/objects/${object.slug}`, label: `All ${object.labelPlural.toLowerCase()}` }}
+        withHeader
+      />
+    );
+  }
+  if (record.isPending) {
     return <RecordViewSkeleton />;
   }
   if (record.isError) {

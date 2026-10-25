@@ -29,10 +29,15 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /**
- * "just now", "5m ago", "3h ago", "2d ago", then the date. Depends on `now`, so render it only
- * after hydration (see `TimeAgo`), never on the server.
+ * "just now", "5m ago", "3h ago", "2d ago", then the date (`formatOlder`, the pinned UTC date by
+ * default). Depends on `now`, so render it only after hydration (see `TimeAgo`), never on the
+ * server.
  */
-export const formatRelative = (value: Date | string | number, now: number): string => {
+export const formatRelative = (
+  value: Date | string | number,
+  now: number,
+  formatOlder: (value: Date | string | number) => string = formatDate,
+): string => {
   const elapsed = now - new Date(value).getTime();
   if (elapsed < MINUTE) {
     return "just now";
@@ -46,5 +51,5 @@ export const formatRelative = (value: Date | string | number, now: number): stri
   if (elapsed < 7 * DAY) {
     return `${Math.floor(elapsed / DAY)}d ago`;
   }
-  return formatDate(value);
+  return formatOlder(value);
 };

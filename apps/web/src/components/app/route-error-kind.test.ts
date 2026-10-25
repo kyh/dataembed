@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ORPCError } from "@orpc/client";
 
-import { routeErrorKind } from "./route-error-kind";
+import { MALFORMED_LINK_MESSAGE, missingMessage, routeErrorKind } from "./route-error-kind";
 
 test("deterministic answers are not retried; everything else is", () => {
   assert.equal(
@@ -14,4 +14,21 @@ test("deterministic answers are not retried; everything else is", () => {
   assert.equal(routeErrorKind(new ORPCError("CONFLICT")), "stale");
   assert.equal(routeErrorKind(new ORPCError("INTERNAL_SERVER_ERROR")), "unexpected");
   assert.equal(routeErrorKind(new Error("network down")), "unexpected");
+});
+
+test("a malformed id gets plain copy; an unknown one keeps the service's message", () => {
+  assert.equal(
+    missingMessage(
+      new ORPCError("BAD_REQUEST", {
+        message: 'Record ID: Invalid record id: "id" expects a UUID.',
+      }),
+    ),
+    MALFORMED_LINK_MESSAGE,
+  );
+  assert.equal(
+    missingMessage(
+      new ORPCError("NOT_FOUND", { message: 'No object "gizmos" in this workspace.' }),
+    ),
+    'No object "gizmos" in this workspace.',
+  );
 });

@@ -303,7 +303,7 @@ export const CopilotChat = () => {
             threads={listed}
             activeId={activeId}
             isPending={threads.isPending}
-            isError={threads.isError}
+            loadError={threads.error}
             onOpen={(thread) => openThread(thread.id)}
             onDeleted={(threadId) => {
               threadTokens.forget(threadId);

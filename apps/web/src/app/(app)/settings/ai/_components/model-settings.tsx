@@ -13,6 +13,7 @@ import { cn } from "cn";
 import type { AiProvider, AiSettings } from "@repo/contract/ai/ai-schema";
 import { aiProviderSchema } from "@repo/contract/ai/ai-schema";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
+import { aiSettingsPageStatus } from "@/lib/ai-setup-copy";
 import { orpc } from "@/orpc/react";
 
 import { MODEL_SUGGESTIONS, modelFitsProvider, PROVIDER_LABELS } from "./connect-snippets";
@@ -23,8 +24,8 @@ const PROVIDER_DESCRIPTIONS: Record<AiProvider, string> = {
   openai: "Your own OpenAI API key. Usage is billed to your OpenAI account.",
 };
 
-/** Ready, or why model calls can't run. */
-const AiStatus = ({ settings }: { settings: AiSettings }) =>
+/** Ready, or why model calls can't run (worded for this page, and for who is reading it). */
+const AiStatus = ({ admin, settings }: { admin: boolean; settings: AiSettings }) =>
   settings.ready ? (
     <p className="flex items-center gap-2 text-sm">
       <CircleCheckIcon className="size-4 text-emerald-500" aria-hidden="true" />
@@ -34,7 +35,7 @@ const AiStatus = ({ settings }: { settings: AiSettings }) =>
   ) : (
     <p className="flex items-start gap-2 text-sm">
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
-      {settings.statusMessage ?? "AI is not configured."}
+      {aiSettingsPageStatus(settings, admin)}
     </p>
   );
 
@@ -317,7 +318,7 @@ export const ModelSettings = ({ readOnly }: { readOnly: boolean }) => {
   const { settings } = useSuspenseQuery(orpc.ai.getSettings.queryOptions()).data;
   return (
     <div className="flex flex-col gap-5">
-      <AiStatus settings={settings} />
+      <AiStatus admin={!readOnly} settings={settings} />
       <ModelForm
         key={`${settings.provider}:${settings.model}:${String(settings.hasApiKey)}`}
         readOnly={readOnly}

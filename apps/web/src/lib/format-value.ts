@@ -1,3 +1,4 @@
+import { formatDateForDisplay } from "@repo/datagrid/lib/data-grid-values";
 import { z } from "zod";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -80,4 +81,21 @@ export const formatAttributeValue = (
       return valueText(value);
     }
   }
+};
+
+/**
+ * `formatAttributeValue` for the viewer: once hydrated, dates and timestamps read as the grid
+ * shows them (the viewer's locale and zone, `formatDateForDisplay`); before that, the pinned UTC
+ * text the server rendered, so hydration matches.
+ */
+export const formatAttributeValueForViewer = (
+  attribute: Attribute,
+  value: JsonValue | undefined,
+  hydrated: boolean,
+): string => {
+  const isDate = attribute.type === "date" || attribute.type === "timestamp";
+  const text = valueText(value);
+  return isDate && hydrated && text !== ""
+    ? formatDateForDisplay(text, { withTime: attribute.type === "timestamp" })
+    : formatAttributeValue(attribute, value);
 };

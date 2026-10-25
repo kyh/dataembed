@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useEffect, useState } from "react";
+import { createContext, use, useState } from "react";
 import type { ReactNode } from "react";
 import { BotIcon, DatabaseIcon, HouseIcon, LayersIcon, PlugIcon, PlusIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -9,10 +9,12 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import { CreateObjectDialog } from "@/components/objects/create-object-dialog";
-import { orpc, rememberTabWorkspace } from "@/orpc/react";
+import { orpc } from "@/orpc/react";
 
 import { AppIcon } from "./app-icon";
 import { NavLink } from "./nav-link";
+import { ReloadButton } from "./reload-button";
+import { routeErrorKind } from "./route-error-kind";
 
 const SETTINGS_LINKS = [
   { href: "/settings/data-sources", icon: DatabaseIcon, label: "Data sources" },
@@ -53,17 +55,10 @@ export const WorkspaceNameSkeleton = () => <WorkspaceNameView name={undefined} /
 /**
  * The workspace's name. The layout renders it inside `HydrateClient` with `workspace.get` already
  * fetched, so it hydrates from the server's snapshot rather than fetching again — the page's own
- * reads of that query then hydrate against the same data. It also tells the RPC link which
- * workspace this tab shows.
+ * reads of that query then hydrate against the same data.
  */
 export const WorkspaceName = () => {
   const workspace = useQuery(orpc.workspace.get.queryOptions());
-  const id = workspace.data?.workspace.id;
-  useEffect(() => {
-    if (id) {
-      rememberTabWorkspace(id);
-    }
-  }, [id]);
   return <WorkspaceNameView name={workspace.data?.workspace.name} />;
 };
 
@@ -84,7 +79,14 @@ export const ObjectLinks = () => {
     return <ObjectLinksSkeleton />;
   }
   if (objects.isError) {
-    return <p className="px-2 text-xs text-muted-foreground">Couldn&apos;t load objects.</p>;
+    return routeErrorKind(objects.error) === "stale" ? (
+      <div className="flex items-center justify-between gap-2 px-2 text-xs text-muted-foreground">
+        <span>This tab is out of date.</span>
+        <ReloadButton size="xs" />
+      </div>
+    ) : (
+      <p className="px-2 text-xs text-muted-foreground">Couldn&apos;t load objects.</p>
+    );
   }
   return (
     <>

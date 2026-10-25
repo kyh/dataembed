@@ -1,6 +1,6 @@
 "use client";
 
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-contract";
 import { isAdminRole } from "@/lib/workspace-role";
@@ -15,3 +15,10 @@ const selectIsAdmin = (summary: WorkspaceSummary) => isAdminRole(summary.workspa
  */
 export const useIsWorkspaceAdmin = (): boolean =>
   useSuspenseQuery({ ...orpc.workspace.get.queryOptions(), select: selectIsAdmin }).data;
+
+/**
+ * `useIsWorkspaceAdmin` for what renders outside a page's prefetch (the copilot) or only after a
+ * click (a popover): reads `workspace.get` without suspending, and is false until it is known.
+ */
+export const useIsWorkspaceAdminOnceKnown = (): boolean =>
+  useQuery({ ...orpc.workspace.get.queryOptions(), select: selectIsAdmin }).data ?? false;

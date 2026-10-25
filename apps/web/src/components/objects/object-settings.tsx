@@ -33,6 +33,7 @@ import { cn } from "cn";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { AppIcon } from "@/components/app/app-icon";
+import { ErrorState } from "@/components/app/error-state";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import {
   invalidateObjectSchema,
@@ -411,15 +412,17 @@ const FieldsTable = ({
   );
 };
 
-const DangerZone = ({ object }: { object: CrmObject }) => {
+const DangerZone = ({ object, onDeleted }: { object: CrmObject; onDeleted: () => void }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const remove = useMutation(
     orpc.objects.delete.mutationOptions({
       onError: (error) => toast.error(error.message),
       onSuccess: async () => {
+        onDeleted();
         toast.success(`${object.labelPlural} deleted`);
-        router.push("/settings/objects");
+        // Replace: the deleted object's settings leave the history, so Back can't return to them.
+        router.replace("/settings/objects");
         await Promise.all([
           invalidateObjectSchema(queryClient),
           queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
@@ -468,7 +471,20 @@ const DangerZone = ({ object }: { object: CrmObject }) => {
 export const ObjectSettings = ({ slug }: { slug: string }) => {
   const schema = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
   const admin = useIsWorkspaceAdmin();
+  // The id, not a flag: an object made again under the same slug is a different one.
+  const [deletedId, setDeletedId] = useState<string | null>(null);
   const { attributes, object } = schema.data;
+  if (deletedId === object.id) {
+    // Shown until the list opens, and if this page is ever shown again (Next keeps page state).
+    return (
+      <ErrorState
+        title={`${object.labelPlural} deleted`}
+        message={`${object.labelPlural} and its fields were deleted.`}
+        back={{ href: "/settings/objects", label: "All objects" }}
+        withHeader={false}
+      />
+    );
+  }
   return (
     <SettingsSection
       title={
@@ -506,7 +522,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
       <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
       <FieldsTable admin={admin} object={object} attributes={attributes} />
       {admin ? (
-        <DangerZone object={object} />
+        <DangerZone object={object} onDeleted={() => setDeletedId(object.id)} />
       ) : (
         <AdminOnlyNote>Only workspace admins can delete this object or its fields.</AdminOnlyNote>
       )}

@@ -12,7 +12,6 @@ import { useForm } from "@tanstack/react-form";
 import { z } from "zod";
 
 import { authClient } from "@/auth/auth-client";
-import { forgetTabWorkspace } from "@/orpc/react";
 
 // TanStack validators return either a raw string or a `{ message }` issue;
 // FieldError reads `.message`, so normalize both shapes to it.
@@ -29,13 +28,14 @@ type AuthFormProps = {
 } & React.HTMLAttributes<HTMLDivElement>;
 
 export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }: AuthFormProps) => {
-  const router = useRouter();
   const [submittingGithub, setSubmittingGithub] = useState(false);
 
+  // A page load, not a client navigation: the router may hold a redirect to this login page for
+  // `nextPath` (a session that expired mid-visit), and the router and query caches may hold
+  // another account's pages and data. A load starts all of them afresh as the new session.
+  // Replace, so Back doesn't return to the form.
   const handleAuthSuccess = () => {
-    // A tab that showed another account's workspace (its session expired) now shows this one's.
-    forgetTabWorkspace();
-    router.replace(nextPath);
+    window.location.replace(nextPath);
   };
 
   const form = useForm({

@@ -56,7 +56,7 @@ export const draftOfSource = (source: DataSource): ConnectionDraft => ({
   password: "",
   port: String(source.port ?? 5432),
   schemas: source.schemas.join(", "),
-  sslMode: source.sslMode,
+  sslMode: source.sslMode ?? EMPTY_CONNECTION.sslMode,
   username: source.username ?? "",
 });
 

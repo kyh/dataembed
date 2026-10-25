@@ -31,32 +31,50 @@ const getBaseUrl = () => {
 };
 
 /**
- * The workspace this tab rendered, once known: the first `workspace.get` answer it showed. Sent
- * as `WORKSPACE_HEADER` with every call, so the server refuses (CONFLICT) a call meant for a
- * workspace the person was removed from in the meantime, instead of quietly acting in another
- * workspace than the one on screen.
+ * The workspace this tab shows, once known: the one the server rendered its first page for
+ * (`TabWorkspace`). Sent as `WORKSPACE_HEADER` with every call, so the server refuses (CONFLICT)
+ * a call meant for a workspace the person was removed from in the meantime, instead of quietly
+ * acting in another workspace than the one on screen.
  */
 let tabWorkspaceId: string | null = null;
 
+/** Set once the tab found it is stale and started reloading (see `rememberTabWorkspace`). */
+let reloading = false;
+
+/** A call that never settles: the page is being replaced, so nobody is left to answer. */
+const untilReloaded = () =>
+  // oxlint-disable-next-line promise/avoid-new -- a promise that never settles has no library form
+  new Promise<never>(() => {
+    // Never resolved or rejected.
+  });
+
 /**
- * Remembers the workspace this tab shows; later calls keep the first one. Browser only: on the
+ * Remembers the workspace this tab shows, from each page the server renders. Browser only: on the
  * server this module is shared by every request.
+ *
+ * A later page rendered for another workspace means the tab is stale: someone else signed in
+ * from another tab, or this person lost access to the workspace. The server already renders the
+ * new workspace while every call from this tab would still be refused as the old one, so the tab
+ * reloads. A load starts this module and the query cache afresh, so it can't loop.
  */
 export const rememberTabWorkspace = (workspaceId: string) => {
-  if (typeof window !== "undefined") {
-    tabWorkspaceId ??= workspaceId;
+  if (typeof window === "undefined") {
+    return;
   }
-};
-
-/** Someone signed in without a page load: the workspace they open next is the tab's. */
-export const forgetTabWorkspace = () => {
-  tabWorkspaceId = null;
+  if (tabWorkspaceId === null) {
+    tabWorkspaceId = workspaceId;
+  } else if (tabWorkspaceId !== workspaceId && !reloading) {
+    reloading = true;
+    window.location.reload();
+  }
 };
 
 const link = new RPCLink({
   // Until the tab knows its workspace, calls go without the header (the server uses the active one).
   headers: () => (tabWorkspaceId === null ? {} : { [WORKSPACE_HEADER]: tabWorkspaceId }),
   interceptors: [
+    // A reloading tab sends nothing more: the server would refuse each call as the old workspace.
+    (options) => (reloading ? untilReloaded() : options.next()),
     // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
     onError((error) => {
       // An aborted call is react-query cancelling a query nobody watches any more, not a fault.

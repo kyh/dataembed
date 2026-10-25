@@ -13,6 +13,7 @@ import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { AppIcon } from "@/components/app/app-icon";
 import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import { attributeActionsFor } from "@/components/plugins/use-plugins";
+import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 
 interface ColumnMenuOptions {
   actions: PluginActionInfo[];
@@ -26,7 +27,7 @@ interface ColumnMenuOptions {
 
 /**
  * Items appended to each attribute column's header menu: edit the field, the plugin actions that
- * apply to its type (e.g. "Run AI column"), and delete it.
+ * apply to its type (e.g. "Run AI column"), and, for workspace admins, delete it.
  */
 export const useColumnMenu = ({
   actions,
@@ -37,13 +38,15 @@ export const useColumnMenu = ({
   onRunAction,
 }: ColumnMenuOptions) => {
   const deleteAttribute = useDeleteAttribute(onFieldDeleted);
+  // Deleting a field is admin-only; members may still add and edit fields.
+  const admin = useIsWorkspaceAdmin();
   return useCallback(
     (column: Column<DataGridFeatures, RecordRow>) => {
       const attribute = attributesById.get(column.id);
       if (!attribute) {
         return null;
       }
-      const deletable = !attribute.isSystem && !attribute.isPrimaryKey;
+      const deletable = admin && !attribute.isSystem && !attribute.isPrimaryKey;
       return (
         <>
           <DropdownMenuItem onClick={() => onEditField(attribute)}>
@@ -71,6 +74,6 @@ export const useColumnMenu = ({
         </>
       );
     },
-    [actions, attributesById, deleteAttribute, object, onEditField, onRunAction],
+    [actions, admin, attributesById, deleteAttribute, object, onEditField, onRunAction],
   );
 };

@@ -20,7 +20,7 @@ import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { orpc } from "@/orpc/react";
 
 import { ConnectionDialog } from "./connection-dialog";
-import { AccessPill, KindPill, StatusPill } from "./data-source-badges";
+import { AccessPill, connectionAddress, KindPill, StatusPill } from "./data-source-badges";
 import { TablePicker } from "./table-picker";
 
 const SSL_LABELS = { disable: "Off", require: "Encrypt only", "verify-full": "Verify" } as const;
@@ -51,37 +51,46 @@ const ObjectLinks = ({ objects }: { objects: CrmObject[] }) =>
     </ul>
   );
 
-const ConnectionCard = ({ source }: { source: DataSource }) => (
-  <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
-    <Detail label="Host">
-      <span className="font-mono">
-        {source.host}:{source.port}
-      </span>
-    </Detail>
-    <Detail label="Database">
-      <span className="font-mono">{source.database}</span>
-    </Detail>
-    <Detail label="User">
-      <span className="font-mono">{source.username}</span>
-    </Detail>
-    <Detail label="Password">{source.hasPassword ? "Set (encrypted)" : "Not set"}</Detail>
-    <Detail label="Encryption">{SSL_LABELS[source.sslMode]}</Detail>
-    <Detail label="Schemas">
-      <span className="font-mono">{source.schemas.join(", ")}</span>
-    </Detail>
-    <Detail label="Last checked">
-      {source.checkedAt ? <TimeAgo value={source.checkedAt} /> : "Never"}
-    </Detail>
-    <Detail label="Last synced">
-      {source.introspectedAt ? <TimeAgo value={source.introspectedAt} /> : "Never"}
-    </Detail>
-    {source.lastError ? (
-      <div className="col-span-full rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">
-        {source.lastError}
-      </div>
-    ) : null}
-  </dl>
-);
+const ConnectionCard = ({ admin, source }: { admin: boolean; source: DataSource }) => {
+  // Where the database lives and how dataembed signs in to it: admins only (the server leaves the
+  // fields out for members).
+  const address = admin ? connectionAddress(source) : null;
+  return (
+    <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
+      {address ? (
+        <>
+          <Detail label="Host">
+            <span className="font-mono">
+              {address.host}:{address.port}
+            </span>
+          </Detail>
+          <Detail label="Database">
+            <span className="font-mono">{address.database}</span>
+          </Detail>
+          <Detail label="User">
+            <span className="font-mono">{address.username}</span>
+          </Detail>
+          <Detail label="Password">{source.hasPassword ? "Set (encrypted)" : "Not set"}</Detail>
+          <Detail label="Encryption">{SSL_LABELS[address.sslMode]}</Detail>
+        </>
+      ) : null}
+      <Detail label="Schemas">
+        <span className="font-mono">{source.schemas.join(", ")}</span>
+      </Detail>
+      <Detail label="Last checked">
+        {source.checkedAt ? <TimeAgo value={source.checkedAt} /> : "Never"}
+      </Detail>
+      <Detail label="Last synced">
+        {source.introspectedAt ? <TimeAgo value={source.introspectedAt} /> : "Never"}
+      </Detail>
+      {source.lastError ? (
+        <div className="col-span-full rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">
+          {source.lastError}
+        </div>
+      ) : null}
+    </dl>
+  );
+};
 
 const PostgresActions = ({ source }: { source: DataSource }) => {
   const router = useRouter();
@@ -174,8 +183,9 @@ const ImportTables = ({
 
 /**
  * One data source: its connection, its objects, and (for Postgres) the tables to import. The page
- * prefetches the source and objects; its Suspense fallback is the skeleton. Editing, syncing,
- * disconnecting and importing are for admins; members see the connection and its objects.
+ * prefetches the source and objects; its Suspense fallback is the skeleton. The connection details,
+ * editing, syncing, disconnecting and importing are for admins; members see the source's kind,
+ * status, access mode and objects.
  */
 export const DataSourceDetail = ({ id }: { id: string }) => {
   const source = useSuspenseQuery(orpc.dataSources.get.queryOptions({ input: { id } }));
@@ -210,7 +220,7 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
       }
       actions={managed || !admin ? null : <PostgresActions source={dataSource} />}
     >
-      {managed ? null : <ConnectionCard source={dataSource} />}
+      {managed ? null : <ConnectionCard admin={admin} source={dataSource} />}
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Objects</h3>
         <ObjectLinks objects={ownObjects} />

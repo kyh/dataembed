@@ -8,7 +8,8 @@ import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
 import { client, orpc } from "@/orpc/react";
 
-import { changesSavedView, savableConfig, withoutAttribute } from "./view-config";
+import { withoutAttribute } from "./view-config";
+import { createViewSaves } from "./view-saves";
 
 /** Quiet period after the last change before the view is saved. */
 const SAVE_DELAY_MS = 600;
@@ -22,30 +23,33 @@ export const useViewDraft = (view: View | null) => {
   const queryClient = useQueryClient();
   const [config, setConfig] = useState<ViewConfig>(() => view?.config ?? emptyViewConfig());
   const pendingRef = useRef<ViewConfig | null>(null);
-  // What the view holds on the server: the draft starts from it (useRef keeps the first value).
-  // A change that comes back to it — a filter row added before a field is picked, then dropped —
-  // saves nothing.
+  // What the view stores when the draft starts (useRef keeps the first value).
   const savedRef = useRef(config);
+  // The view's save queue, made on the first save: saves go out one at a time, each compared with
+  // the one sent before it — so a change that comes back to what the view stores (a filter row
+  // added before a field is picked, then dropped) saves nothing.
+  const savesRef = useRef<((draft: ViewConfig) => Promise<void>) | null>(null);
   const viewId = view?.id ?? null;
 
-  const persist = useCallback(async () => {
+  // Queues what's pending without waiting for it: the unmount flush can't wait either.
+  const persist = useCallback(() => {
     const pending = pendingRef.current;
     pendingRef.current = null;
     if (!pending || !viewId) {
       return;
     }
-    if (!changesSavedView(savedRef.current, pending)) {
-      return;
+    if (savesRef.current === null) {
+      savesRef.current = createViewSaves({
+        onError: (error) => toast.error(error.message),
+        saved: savedRef.current,
+        send: async (savable) => {
+          // The raw client, not a mutation hook: this also runs while the grid unmounts.
+          await client.views.update({ config: savable, id: viewId });
+          void queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() });
+        },
+      });
     }
-    const savable = savableConfig(pending);
-    try {
-      // The raw client, not a mutation hook: this also runs while the grid unmounts.
-      await client.views.update({ config: savable, id: viewId });
-      savedRef.current = savable;
-      await queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't save the view.");
-    }
+    void savesRef.current(pending);
   }, [queryClient, viewId]);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

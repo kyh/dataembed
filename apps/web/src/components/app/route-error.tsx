@@ -5,14 +5,13 @@ import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
 import { ErrorState } from "./error-state";
-import { routeErrorKind } from "./route-error-kind";
+import { ReloadButton } from "./reload-button";
+import { missingMessage, routeErrorKind } from "./route-error-kind";
 
 export interface RouteErrorProps {
   error: Error & { digest?: string };
   reset: () => void;
 }
-
-const reload = () => window.location.reload();
 
 /**
  * A page whose data failed to load. Answers that won't change (an unknown id, no access) say so
@@ -34,7 +33,7 @@ export const RouteError = ({
 
   const kind = routeErrorKind(error);
   if (kind === "missing") {
-    return <ErrorState title="Not found" message={error.message} withHeader={withHeader} />;
+    return <ErrorState title="Not found" message={missingMessage(error)} withHeader={withHeader} />;
   }
   if (kind === "forbidden") {
     return <ErrorState title="Not allowed" message={error.message} withHeader={withHeader} />;
@@ -45,11 +44,7 @@ export const RouteError = ({
         title="Out of date"
         message={error.message}
         withHeader={withHeader}
-        actions={
-          <Button variant="outline" size="sm" onClick={reload}>
-            Reload
-          </Button>
-        }
+        actions={<ReloadButton />}
       />
     );
   }

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { formatDateForDisplay } from "@repo/datagrid/lib/data-grid-values";
 
-import { formatAttributeValue } from "./format-value";
+import { formatAttributeValue, formatAttributeValueForViewer } from "./format-value";
 import { formatRelative } from "./format";
 import { valueText } from "./record-values";
 
@@ -65,6 +66,36 @@ describe("formatAttributeValue", () => {
   });
 });
 
+describe("formatAttributeValueForViewer", () => {
+  const instant = "2026-10-21T04:30:00.000Z";
+  test("renders the pinned UTC text until hydrated, as the server did", () => {
+    assert.equal(
+      formatAttributeValueForViewer(attribute("timestamp"), instant, false),
+      formatAttributeValue(attribute("timestamp"), instant),
+    );
+    assert.equal(
+      formatAttributeValueForViewer(attribute("date"), "2026-10-15", false),
+      formatAttributeValue(attribute("date"), "2026-10-15"),
+    );
+  });
+
+  test("then dates read as the grid shows them, in the viewer's zone", () => {
+    assert.equal(
+      formatAttributeValueForViewer(attribute("timestamp"), instant, true),
+      formatDateForDisplay(instant, { withTime: true }),
+    );
+    assert.equal(
+      formatAttributeValueForViewer(attribute("date"), "2026-10-15", true),
+      formatDateForDisplay("2026-10-15"),
+    );
+  });
+
+  test("leaves everything else, and empty dates, to formatAttributeValue", () => {
+    assert.equal(formatAttributeValueForViewer(attribute("number"), 1200, true), "1,200");
+    assert.equal(formatAttributeValueForViewer(attribute("date"), null, true), "");
+  });
+});
+
 describe("record values", () => {
   test("turns any JSON value into text", () => {
     assert.equal(valueText(["a", 1, true]), "a, 1, true");
@@ -81,5 +112,16 @@ describe("formatRelative", () => {
     assert.equal(formatRelative("2026-10-25T07:00:00Z", now), "5h ago");
     assert.equal(formatRelative("2026-10-22T12:00:00Z", now), "3d ago");
     assert.equal(formatRelative("2026-09-01T12:00:00Z", now), "9/1/2026");
+  });
+
+  test("past a week, the date in the caller's own format", () => {
+    assert.equal(
+      formatRelative("2026-09-01T12:00:00Z", now, () => "the local date"),
+      "the local date",
+    );
+    assert.equal(
+      formatRelative("2026-10-22T12:00:00Z", now, () => "unused"),
+      "3d ago",
+    );
   });
 });
