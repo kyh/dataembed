@@ -47,23 +47,27 @@ const generate = () =>
             type: "http",
           },
           sessionCookie: {
-            description: "better-auth session cookie, set by signing in at /auth/login.",
+            description:
+              "The better-auth session cookie, set by signing in at /auth/login. Over https its name carries the `__Secure-` prefix (`__Secure-better-auth.session_token`).",
             in: "cookie",
-            name: "__Secure-better-auth.session_token",
+            name: "better-auth.session_token",
             type: "apiKey",
           },
         },
       },
-      externalDocs: { description: "API guide", url: `${siteConfig.url}/docs/api` },
+      // Relative, like the server: the deployment serving this document serves the docs too.
+      externalDocs: { description: "API guide", url: "/docs/api" },
       info: {
-        contact: { email: siteConfig.email, url: `${siteConfig.url}/contact` },
+        contact: { email: siteConfig.email, url: "/contact" },
         description: DESCRIPTION,
         title: `${siteConfig.name} API`,
         version: "1.0.0",
       },
       // Either credential, except where an operation requires the session cookie.
       security: [{ apiKey: [] }, { sessionCookie: [] }],
-      servers: [{ url: `${siteConfig.url}${OPENAPI_PREFIX}` }],
+      // Relative to wherever the document is served, so self-hosted and preview deployments
+      // point at themselves rather than at the hosted app.
+      servers: [{ url: OPENAPI_PREFIX }],
     },
     // The generator builds 3.2 and downgrades; 3.1.2 is what this document has always declared.
     version: "3.1.2",

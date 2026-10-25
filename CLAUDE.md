@@ -84,9 +84,11 @@ Uses `.env` at root. Apps load via `dotenv -e ../../.env`. `packages/service/src
 that package's keys once; every key is optional or defaulted, so a missing one disables a feature
 instead of crashing boot. Anything added there also belongs in `turbo.json` `globalEnv`.
 
-Required: `POSTGRES_URL`, `BETTER_AUTH_SECRET`
+Required: `POSTGRES_URL`, `BETTER_AUTH_SECRET`; `BETTER_AUTH_URL` when serving from any origin
+other than `localhost:$PORT` or Vercel (else sign-up fails with `INVALID_ORIGIN`).
 
-Recommended in production: `DATA_ENCRYPTION_KEY`. Optional: `AI_GATEWAY_API_KEY` /
+Recommended in production: `DATA_ENCRYPTION_KEY`, and `RESEND_API_KEY` (password reset can't send
+email without it; development logs the link). Optional: `AI_GATEWAY_API_KEY` /
 `AI_DEFAULT_MODEL` (workspaces can bring their own Anthropic/OpenAI key instead), `EXA_*` /
 `PARALLEL_*` / `FIRECRAWL_*` (web-search plugin fallbacks), `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`
-(dev only), `GITHUB_*` for OAuth, `RESEND_API_KEY` for reset email.
+(dev only; data sources only, never page fetches), `GITHUB_*` for OAuth.

@@ -13,8 +13,10 @@ import { aiUnavailableReason, loadAiConfig } from "@repo/service/ai/ai-config";
 import { modelForConfig } from "@repo/service/ai/model";
 
 /**
- * Context window assumed for a workspace's own model until its first step resolves the real one
- * (from the AI Gateway catalog). Every model the settings offer has at least this much.
+ * Context window declared for a workspace's own model, at session start and on every step. Every
+ * model the settings offer has at least this much. Declaring it keeps eve from looking the model
+ * up in the AI Gateway catalog, which doesn't list provider-native ids such as
+ * `claude-3-5-haiku-20241022` and would fail the selection before any model call.
  */
 const BYO_SESSION_CONTEXT_WINDOW = 128_000;
 
@@ -35,7 +37,10 @@ export const sessionModel = async (caller: CopilotCaller | null) => {
       };
 };
 
-/** The model for one step: a gateway id, or a live model for a workspace's own key. */
+/**
+ * The model for one step: a gateway id, or a live model for a workspace's own key, which carries
+ * its context window like the session selection does (see `BYO_SESSION_CONTEXT_WINDOW`).
+ */
 export const stepModel = async (caller: CopilotCaller | null) => {
   const { organizationId } = copilotWorkspace(caller);
   const config = await loadAiConfig(organizationId);
@@ -50,5 +55,5 @@ export const stepModel = async (caller: CopilotCaller | null) => {
   if (!resolved) {
     throw new Error("AI is not configured for this workspace. Choose a model in Settings → AI.");
   }
-  return resolved.model;
+  return { model: resolved.model, modelContextWindowTokens: BYO_SESSION_CONTEXT_WINDOW };
 };

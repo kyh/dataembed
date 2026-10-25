@@ -7,7 +7,7 @@ An **object** is a kind of record — People, Companies, Deals, or anything you 
 
 ## Objects
 
-- **Create an object** with the **+** next to _Objects_ in the sidebar, or in **Settings → Objects**. On the managed database this creates a real table with a _Name_ field (the object's label), and hidden `id`, `created_at` and `updated_at` fields.
+- **Create an object** with the **+** next to _Objects_ in the sidebar, or in **Settings → Objects**. On the managed database this creates a real table with a _Name_ field (the object's label), a hidden `id` key, and read-only _Created_ and _Updated_ timestamps that Dataembed fills in.
 - **Import an object** from a connected database: each table you import becomes one. See [Data sources](./data-sources.mdx).
 - In **Settings → Objects** you can rename an object, change its icon, choose the field that names its records (the _label_, used on record pages, in links and in pickers), reorder fields and delete the object.
 
@@ -53,7 +53,7 @@ A record's **id** is its primary key as text: the value itself for a single-colu
 
 A **view** is a saved way to look at an object: which fields are shown and in what order, a filter, sorts and the row height. Every object starts with one; _New view_ adds another, and changes to the current view are saved as you make them.
 
-- **Filters** combine conditions with _and_ or _or_ (up to 50). Text fields support contains, does not contain, starts with, ends with, is and is not; numbers and dates support comparisons and _is between_; dates also support _is relative to today_; select fields support _is any of_ and _is none of_; every field supports _is empty_ and _is not empty_. Date math runs in UTC.
+- **Filters** combine conditions with _and_ or _or_ (up to 50). Text fields support contains, does not contain, starts with, ends with, is and is not; numbers and dates support comparisons and _is between_; dates also support _is relative to today_, which matches one day, week or month (−7 days is the single day a week ago; use _is between_ for a range such as the last 7 days); select fields support _is any of_ and _is none of_; every field supports _is empty_ and _is not empty_. Dates in filters are calendar days in your browser's time zone; over the API they are in the `timeZone` you pass to `records.list` (UTC by default), and agents work in UTC.
 - **Sorts** order by up to five fields. Rows with the same sort values keep a stable order by primary key.
 - **Search** matches text across the object's text fields.
 

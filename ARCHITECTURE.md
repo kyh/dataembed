@@ -62,7 +62,7 @@ All tables are `pgTable.withRLS`, keyed by `organization_id → organization.id 
 | `plugin_kv`           | Small per-workspace plugin storage `(organization_id, plugin_id, key) → jsonb`.                                                                                                                                                                                                                                                             |
 | `run` / `run_event`   | Long-running plugin work (enrich a column, find records): status, progress, cursor `state`, lease + heartbeat, result; events are the run log.                                                                                                                                                                                              |
 | `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key.                                                                                                                                                                                                                                             |
-| `api_key`             | Workspace API keys for external agents and scripts: sha256 `hash`, display `prefix`, `scopes[]`, `last_used_at`, `revoked_at`.                                                                                                                                                                                                              |
+| `api_key`             | Workspace API keys for external agents and scripts: sha256 `hash`, display `prefix`, `scopes[]`, `created_by`, `last_used_at`, `revoked_at`. A key acts for its creator: removing them from the workspace revokes their keys.                                                                                                               |
 | `agent_thread`        | Copilot chat threads: owner user, title, `eve_session_id`.                                                                                                                                                                                                                                                                                  |
 
 ### Records
@@ -150,9 +150,11 @@ interface SortItem {
 The compiler (`datasource/postgres/compile.ts`) only emits identifiers that exist in the object's
 metadata (quoted by our own `quoteIdent`, never postgres.js `sql(name)`), binds every value as a
 `$n::cast` parameter, escapes LIKE wildcards, treats `ne/notInArray` as NULL-inclusive, and does
-date math in the viewer's time zone with half-open ranges. Overlay conditions are evaluated in our
-database first and pushed down as `pk = ANY($n)` (capped at 5,000 keys). Overlay attributes are
-not sortable in v1. Paging is keyset (`(sort cols…, pk)`, opaque base64url cursor), limit ≤ 200;
+date math with half-open ranges in the query's time zone: `records.list` takes an IANA `timeZone`
+(the grid sends the viewer's; default UTC), and the agent tools use UTC. `isRelativeToToday`
+matches one unit window (`"-7 days"` is that single day; "the last 7 days" is `isBetween`).
+Overlay conditions are evaluated in our database first and pushed down as `pk = ANY($n)` (capped
+at 5,000 keys). Overlay attributes are not sortable in v1. Paging is keyset (`(sort cols…, pk)`, opaque base64url cursor), limit ≤ 200;
 counts are `reltuples` estimates without a filter and capped (`10,000+`) with one.
 
 ## Data sources
@@ -195,46 +197,70 @@ packages/service/src/datasource/
 ## Plugins
 
 First-party plugins are workspace packages compiled into the app and enabled per workspace — no
-runtime install, no third-party code in-process (that comes later via MCP/webhooks). A plugin is:
+runtime install, no third-party code in-process (that comes later via MCP/webhooks). A plugin is
+three entries from `@repo/plugin-sdk` (`apps/web/content/docs/plugins.mdx` has a complete example
+that typechecks against it):
 
 ```ts
 // plugins/<id>/src/manifest.ts — client-safe
 export const manifest = definePluginManifest({
-  id: "ai-enrich", name: "AI enrich", description, icon: "sparkles", category: "ai",
+  id: "ai-enrich", name: "AI attributes", description, icon: "sparkles", category: "ai",
   defaultEnabled: true,
-  settings: { model: { type: "string", label: "Model override" } }, // unset = workspace model
-  secrets: { },                                // { exaApiKey: { label, env: "EXA_API_KEY" } }
+  requiresAi: true,                   // or requiresAnySecret: ["exaApiKey", …]
+  settings: {},                       // { maxResults: { type: "number", label, min, max, default } }
+  secrets: {},                        // { exaApiKey: { label, env: "EXA_API_KEY" } }
 });
 
 // plugins/<id>/src/server.ts — server only
 export default definePluginServer(manifest, (api) => {
-  api.fieldTypes.register({ type: "ai", label: "AI", storage: "overlay", configSchema, ... });
-  api.actions.register({ id: "run-column", target: "attribute", title, description,
-                         input: z.object({...}), execute: async (input, ctx) => ctx.runs.start(...) });
-  api.jobs.register({ id: "fill-column", input, step: async (state, ctx) => ({ state, progress, done }) });
-  api.events.on("record.created", async (event, ctx) => { ... });
-  api.instructions.contribute(async (ctx) => "...");
+  api.fieldTypes.register({ type: "ai", label: "AI", description, icon, filterVariant: "text",
+                            config: aiConfigSchema, cellAction: "run-cells" }); // always overlay
+  api.actions.register({ id: "run-column", target: "attribute", title, description, icon,
+                         input: z.object({...}), readOnly?, destructive?, agent?,
+                         execute: async ({ ctx, input, target }) =>
+                           ({ kind: "run", run: await ctx.runs.start({ jobId, input, title }) }) });
+  api.jobs.register({ id: "fill-column", input, state,
+                      step: async ({ ctx, input, run, state }) => ({ state, progress, done }) });
+  api.events.on("record.created", async ({ ctx, event }) => { ... });
+  api.instructions.contribute(async ({ ctx }) => "...");
+  api.methods.register({ id, input, output, handler: async ({ ctx, input }) => ... });
+  api.status.check(async ({ ctx }) => ({ ready, message }));
 });
 
 // plugins/<id>/src/app.tsx — client
 export default definePluginApp(manifest, {
-  fieldTypes: [{ type: "ai", Cell, ConfigForm }],
-  actions: { "run-column": { Form? } },        // optional custom forms; default is schema-driven
-  settings: SettingsPanel,                      // optional; default form from the manifest
+  fieldTypes: [{ type: "ai", Cell, ConfigForm, validateConfig }],
+  actionForms: { "run-column": Form },     // optional; default is a schema-driven form
+  SettingsPanel,                            // optional; rendered above the manifest's settings form
 });
 ```
 
 `PluginContext` (handed to every execute/step/handler) is workspace-scoped: `workspace`, `actor`,
 `settings`, `secrets.get(key)` (falls back to the declared env var), `records` (the record
-service), `objects`, `ai.model(purpose)` (the workspace's model, BYO key or gateway), `web.fetch`
-(SSRF-guarded page fetch), `kv`, `runs.start(jobId, input)`, `log`, `signal`.
+service), `objects`, `ai.model()` / `ai.modelId()` (the workspace's model, BYO key or gateway;
+null when AI isn't configured), `web.fetchPage(url)` (SSRF-guarded page fetch → text), `kv`,
+`runs.start({ jobId, input, title })`, `log`, `signal`.
+
+**Authority.** A plugin's writes are recorded as the plugin (`actor.type: "plugin"`). An action
+or method keeps the scopes of the caller who invoked it (a person, the copilot, or an API key
+over MCP or `/api/v1`), and so does any run it starts. Event handlers are different: enabling a
+plugin authorizes its automations, so a handler — and every run it starts — acts with all of the
+workspace's scopes, whatever key or agent caused the event (a record created by a records-only
+key still gets its AI attributes filled). A plugin never hears events its own writes caused.
+
+Plugin app entries render inside the app; Tailwind finds their classes through the `@source`
+line for `plugins/*/src` in `apps/web/src/app/styles/globals.css` (the datagrid's come with
+`@repo/datagrid/styles.css`, which it imports), so a new plugin under `plugins/` needs no style
+wiring.
 
 Actions are the unit of capability: they appear in the grid (object toolbar, row/bulk menus,
-column menus by `target`), as built-in copilot tools, as MCP tools, and via
-`plugins.runAction` on `/api/v1`. Inputs are zod; UIs render a schema-driven form unless the app
-entry supplies one. Long work returns a `run` driven by the **run engine**
-(`packages/service/src/runs`): a DB lease + heartbeat, steps executed in `after()` with a time
-budget, re-kicked when a reader sees a stale lease, cooperatively cancellable.
+column menus by `target`), to the copilot and MCP clients through `list_actions`/`run_action`,
+and via `plugins.runAction` on `/api/v1`. Inputs are zod; UIs render a schema-driven form unless
+the app entry supplies one. An action declared `readOnly` changes nothing (e.g. web search), so
+the copilot runs it without asking for approval; every other action waits for the person. Long
+work returns a `run` driven by the **run engine** (`packages/service/src/runs`): a DB lease +
+heartbeat, steps executed in `after()` with a time budget, re-kicked when a reader sees a stale
+lease, cooperatively cancellable.
 
 Registries: `packages/service/src/plugins/registry.ts` (server entries, static imports) and
 `apps/web/src/plugins/registry.ts` (app entries). Collisions (action ids, field types) fail
@@ -244,15 +270,18 @@ Registries: `packages/service/src/plugins/registry.ts` (server entries, static i
 
 **Built-in copilot** — the eve agent in `apps/web/agent`, a chat over the workspace:
 
-- Static core tools (`describe_workspace`, `query_records`, `get_record`, `create_record`,
-  `update_record`, `delete_records`, `run_action`, `get_run`) call the record service in-process
-  with the caller's workspace. Writes require approval in the UI.
-- Plugin actions reach the copilot through `run_action` (+ `describe_workspace` lists them), so
-  the tool list stays static and cache-friendly.
+- Nine static tools, shared with MCP (`packages/service/src/agent-tools`): `describe_workspace`,
+  `list_actions`, `query_records`, `get_record`, `create_record`, `update_record`,
+  `delete_records`, `run_action` and `get_run`. They call the record service and plugin runtime
+  in-process with the caller's workspace. Creates, updates and deletes wait for the person's
+  approval in the UI; so does `run_action`, unless the action is declared `readOnly`.
+- Plugin actions reach the copilot through `list_actions` + `run_action` (`describe_workspace`
+  lists them too), so the tool list stays static and cache-friendly.
 - Auth: the browser asks oRPC `agent.token` for a short-lived HMAC token
   `{userId, organizationId, threadId, exp}` and talks to `/eve/v1/*` with it as a bearer. The eve
-  channel verifies it and pins every session route to the thread the token names (eve does not
-  enforce session ownership itself).
+  channel verifies it, pins every session route to the thread the token names (eve does not
+  enforce session ownership itself), and checks that the person is still a member of the
+  workspace on every request. A follow-up message marks the thread active.
 - Model: `ai_settings` per workspace — the AI Gateway by default, or a BYO Anthropic/OpenAI key,
   resolved per step.
 

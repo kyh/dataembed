@@ -16,7 +16,7 @@ Every workspace has a **managed** data source: a schema in Dataembed's own Postg
 
 1. Open **Settings → Data sources** and choose **Connect Postgres**.
 2. Fill in the **host**, **port**, **database**, **user** and **password**, and the **schemas** to look at (default `public`). Put the port in its own field, not in the host.
-3. Choose the **SSL mode** and the **access mode** (below), then **Test**. The test reports whether the role can write and warns when it is a superuser or bypasses row-level security.
+3. Choose the **SSL mode** and the **access mode** (below), then **Test**. The test reports whether the server accepts writes at all (a read replica or a read-only default refuses them) and warns when the role is a superuser or bypasses row-level security. What the role may write, table by table, is read at import (below).
 4. Save, then pick the tables to **Import**. Each table becomes an object: its columns become fields, foreign keys become references between objects, and enum columns or `CHECK (column IN (…))` lists become select fields.
 
 When your schema changes, **Sync** on the source's page adds new columns as fields, flags fields whose column disappeared (it never deletes them) and links references between imported tables. New tables show up in the table picker, ready to import. **Disconnect** removes the source's objects, views and the values Dataembed stored for them; your database isn't touched.
@@ -67,7 +67,7 @@ It does not store the rows themselves.
 
 ## Limits
 
-- **Public hosts only.** The database must be reachable from the internet. Hosts that resolve to private or reserved addresses (`10.x`, `192.168.x`, `127.0.0.1`, link-local, …) are refused, and private networking (VPC peering, tunnels) isn't supported yet. Self-hosted development deployments can lift the check with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`.
+- **Public hosts only.** The database must be reachable from the internet. Hosts that resolve to private or reserved addresses (`10.x`, `192.168.x`, `127.0.0.1`, link-local, …) are refused, and private networking (VPC peering, tunnels) isn't supported yet. Self-hosted development deployments can lift the check for data sources with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`; pages that plugins fetch from the web stay limited to public hosts either way.
 - **Postgres only**, and only the schemas you list.
-- **Connection attempts** (test, connect, reconnect) are limited to 20 per workspace per minute.
+- **Connection attempts** (test, connect, reconnect) are limited to 20 per workspace per minute on each server instance: a brake on bursts rather than an exact quota.
 - Sorting by Dataembed-only fields isn't supported yet.

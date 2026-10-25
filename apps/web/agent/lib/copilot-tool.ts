@@ -1,7 +1,7 @@
 /**
  * Wraps a shared agent tool (`@repo/service/agent-tools`) as one of the copilot's eve tools: same
- * description and input schema, run in the verified caller's workspace, and — for tools that
- * change data — held for the person's approval before every call.
+ * description and input schema, run in the verified caller's workspace, and — for calls that can
+ * change data — held for the person's approval first (`copilotApproval`).
  *
  * eve validates input with the tool's own zod schema; it's parsed once more here because eve
  * types the result through Standard Schema, which TypeScript can't relate to zod's output type
@@ -9,14 +9,57 @@
  */
 import type { AgentToolDefinition } from "@repo/service/agent-tools/agent-tool";
 import { copilotWorkspace } from "@repo/service/agent-tools/copilot-auth";
+import type { CopilotCaller } from "@repo/service/agent-tools/copilot-auth";
 import { agentToolErrorMessage } from "@repo/service/agent-tools/tool-errors";
 import { defineTool } from "eve/tools";
+import type { ApprovalContext } from "eve/tools/approval";
 import { always, never } from "eve/tools/approval";
 import type { z } from "zod";
 
+/** eve's approval outcomes: hold the call for the person, or run it without asking. */
+type CopilotApprovalStatus = "not-applicable" | "user-approval";
+
+/**
+ * Whether one call of a tool whose approval depends on its input (`requiresApproval`, e.g.
+ * run_action: read-only plugin actions run without asking) waits for the person. Input that
+ * doesn't parse, an unverified caller or a failed check all require approval: the gate fails
+ * closed, and `execute` still refuses whatever it must.
+ */
+export const callApprovalStatus = async <TInput extends z.ZodObject>(
+  tool: AgentToolDefinition<TInput>,
+  caller: CopilotCaller | null,
+  toolInput?: ApprovalContext["toolInput"],
+): Promise<CopilotApprovalStatus> => {
+  if (!tool.requiresApproval) {
+    return tool.effects.writes ? "user-approval" : "not-applicable";
+  }
+  const parsed = await tool.inputSchema.safeParseAsync(toolInput);
+  if (!parsed.success) {
+    return "user-approval";
+  }
+  try {
+    const required = await tool.requiresApproval(copilotWorkspace(caller), parsed.data);
+    return required ? "user-approval" : "not-applicable";
+  } catch {
+    return "user-approval";
+  }
+};
+
+/**
+ * The eve approval policy for a tool: per call from `requiresApproval` when the tool has one;
+ * otherwise every call of a tool that writes, and none of a tool that only reads.
+ */
+export const copilotApproval = <TInput extends z.ZodObject>(tool: AgentToolDefinition<TInput>) => {
+  if (!tool.requiresApproval) {
+    return tool.effects.writes ? always() : never();
+  }
+  return (ctx: ApprovalContext) =>
+    callApprovalStatus(tool, ctx.session.auth.current, ctx.toolInput);
+};
+
 export const copilotTool = <TInput extends z.ZodObject>(tool: AgentToolDefinition<TInput>) =>
   defineTool({
-    approval: tool.effects.writes ? always() : never(),
+    approval: copilotApproval(tool),
     description: tool.description,
     execute: async (input, ctx) => {
       // The workspace comes from the verified principal only, never from tool input.

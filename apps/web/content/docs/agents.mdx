@@ -10,9 +10,10 @@ Every action in the grid is also a **tool** an agent can call. The built-in **co
 Open it with the **Copilot** button at the top-right of any page, or **⌘J** / **Ctrl+J**. It docks beside the page (a full-screen sheet on phones) and stays open as you move around.
 
 - **It sees your page.** Each message carries what you're looking at — the object, the view, the selected rows or the open record — so "enrich these" or "who owns this deal?" mean what you'd expect. The chip in the composer shows what it will see.
-- **It asks before it writes.** Reading and searching run straight away. Creating, updating or deleting records and running plugin actions wait for you to **Approve** or **Deny**, with the values it wants to write shown in the card.
+- **It asks before it writes.** Reading and searching run straight away, and so do plugin actions that only look things up, like **Search the web**. Creating, updating or deleting records and running any action that can change something wait for you to **Approve** or **Deny**, with the values it wants to write shown in the card.
 - **It shows its work.** Each tool call appears as a step you can expand to see its input and result; replies link records to their pages.
-- **Conversations are kept.** The history button lists your conversations; rename or delete them there. **+** starts a new one. **Stop** ends the current turn.
+- **Conversations are kept.** The history button lists your conversations, most recently active first; rename or delete them there. **+** starts a new one. **Stop** ends the current turn.
+- **When the model fails.** Brief provider errors (rate limits, overloads) are retried. If the provider rejects the workspace's key or model, the conversation ends with the provider's message: fix it in **Settings → AI & agents**, then start a new conversation.
 
 The copilot works in your workspace with your permissions. Give it standing instructions — what your objects mean, conventions, things never to do — with the [Copilot instructions plugin](./plugins.mdx#copilot-instructions).
 
@@ -42,7 +43,7 @@ In **Settings → AI & agents**, choose **Create API key**, name it after the ag
 | `schema:write`  | create and change objects, fields and views                            |
 | `plugins:run`   | run plugin actions and read their runs                                 |
 
-A key acts in its own workspace only. Data sources, plugin settings, AI settings, API keys and copilot conversations are for signed-in people and refuse API keys. The key table shows when each key was last used; **Revoke** stops a key at once.
+A key acts in its own workspace only, for the person who created it. Data sources, plugin settings, AI settings, API keys and copilot conversations are for signed-in people and refuse API keys. The key table shows when each key was last used; **Revoke** stops a key at once. Removing someone from the workspace revokes every key they created.
 
 ### 2. Connect over MCP
 
@@ -74,11 +75,11 @@ The server lists only the tools the key's scopes allow:
 | -------------------- | --------------- | -------------------------------------------------------------------------------------------------------- |
 | `describe_workspace` | `schema:read`   | every object with its fields (slugs, types, options, references), views and the plugin actions available |
 | `query_records`      | `records:read`  | filter, sort, search and page through an object's records                                                |
-| `get_record`         | `records:read`  | one record with all its values, optionally its activity and related records                              |
+| `get_record`         | `records:read`  | one record with all its values, optionally its activity and related records (both need `records:read`)   |
 | `create_record`      | `records:write` | create a record                                                                                          |
 | `update_record`      | `records:write` | change some values of a record                                                                           |
 | `delete_records`     | `records:write` | delete records (can't be undone)                                                                         |
-| `list_actions`       | `plugins:run`   | the plugin actions the agent can run                                                                     |
+| `list_actions`       | `plugins:run`   | the plugin actions the agent can run, each marked `readOnly` when it changes nothing                     |
 | `run_action`         | `plugins:run`   | run a plugin action; long ones return a run                                                              |
 | `get_run`            | `plugins:run`   | a run's status, progress and log                                                                         |
 
@@ -90,6 +91,7 @@ Scripts and agents that don't speak MCP can use the JSON API with the same key �
 
 ## How access is checked
 
-- The copilot talks to its agent runtime with a short-lived token minted for one conversation; it can't be used for anyone else's.
+- The copilot talks to its agent runtime with a short-lived token minted for one conversation; it can't be used for anyone else's, and it stops working as soon as its owner is removed from the workspace.
+- `/api/mcp` and `/api/v1` refuse browser requests from other sites (a foreign `Origin` header); MCP clients and scripts send none.
 - API keys are stored as a one-way hash; the key itself exists only where you pasted it.
 - Every write — from you, the copilot, a plugin or an API key — is validated by the same record service and logged with its actor.

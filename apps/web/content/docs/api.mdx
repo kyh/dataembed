@@ -19,7 +19,26 @@ Everything the app does goes through one typed API, and the same API is open to 
 }
 ```
 
-Common codes: `BAD_REQUEST` (invalid input — the message says which field), `UNAUTHORIZED` (no or invalid key), `FORBIDDEN` (missing scope, or a person-only operation), `NOT_FOUND`, `PRECONDITION_FAILED` (for example, a plugin that needs configuration).
+Common codes: `BAD_REQUEST` (invalid input or a value the field rejects), `UNAUTHORIZED` (no or invalid key), `FORBIDDEN` (missing scope, or a person-only operation), `NOT_FOUND`, `CONFLICT` (a name or slug another object, field or view already uses, or a duplicate key value), `PRECONDITION_FAILED` (for example, a plugin that needs configuration).
+
+A body that doesn't match the operation's schema fails before it runs, with the message `Input validation failed` and one entry per problem in `data.issues` — its `path` names the field:
+
+```json
+{
+  "code": "BAD_REQUEST",
+  "defined": false,
+  "message": "Input validation failed",
+  "data": {
+    "issues": [
+      {
+        "code": "too_big",
+        "path": ["limit"],
+        "message": "Too big: expected number to be <=200"
+      }
+    ]
+  }
+}
+```
 
 ## Authentication
 
@@ -69,7 +88,7 @@ curl -X POST https://<your-dataembed>/api/v1/records/list \
 # → { "rows": [{ "id": "…", "values": { "<field id>": … }, "cells": {} }], "nextCursor": "…", ... }
 ```
 
-Pass `nextCursor` back as `cursor` for the next page (up to 200 rows a page). `sorts` takes up to five `{ "attributeId", "direction": "asc" | "desc" }`, and `viewId` starts from a saved view's filter and sorts.
+Pass `nextCursor` back as `cursor` for the next page (up to 200 rows a page). `sorts` takes up to five `{ "attributeId", "direction": "asc" | "desc" }`, and `viewId` starts from a saved view's filter and sorts. Date conditions (`YYYY-MM-DD`, _is relative to today_) are calendar days in `timeZone`, an IANA zone such as `"Europe/Berlin"` (default `UTC`).
 
 Create a record:
 

@@ -22,7 +22,7 @@
     "test": {
       "dependsOn": ["^topo"],
       "cache": false,
-      "passThroughEnv": ["TEST_POSTGRES_URL"]
+      "passThroughEnv": ["TEST_POSTGRES_URL", "TEST_DATASOURCE_URL"]
     },
     "clean": {
       "cache": false
@@ -47,8 +47,7 @@
     "EXA_API_KEY",
     "PARALLEL_API_KEY",
     "FIRECRAWL_API_KEY",
-    "EVE_ORIGIN",
-    "EVE_CHANNEL_SECRET"
+    "EVE_ORIGIN"
   ],
   "globalPassThroughEnv": [
     "NODE_ENV",

@@ -57,17 +57,18 @@ with workspace API keys instead (`Authorization: Bearer de_…`, created at `/se
 
 `.env` at the repo root; every app loads it via `dotenv -e ../../.env`. See `.env.example`.
 
-| Key                                                      | Needed for                                                                   |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `POSTGRES_URL`                                           | **Required.** Our database: metadata, overlay, and every managed workspace.  |
-| `BETTER_AUTH_SECRET`                                     | **Required.** Sessions; root for derived keys (agent tokens, run engine).    |
-| `DATA_ENCRYPTION_KEY`                                    | Encrypts stored credentials. Set it in production (see below).               |
-| `AI_GATEWAY_API_KEY` / `AI_DEFAULT_MODEL`                | Default model access for workspaces that don't bring their own key.          |
-| `EXA_API_KEY` · `PARALLEL_API_KEY` · `FIRECRAWL_API_KEY` | Deployment-wide fallbacks for the web-search plugin's per-workspace secrets. |
-| `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`                        | `true` lets data sources point at private/loopback hosts (development only). |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`              | Shows and wires the GitHub sign-in button.                                   |
-| `RESEND_API_KEY` / `EMAIL_FROM`                          | Real password-reset email; unset, links are logged server-side.              |
-| `EVE_ORIGIN` / `EVE_CHANNEL_SECRET`                      | Only for split self-hosted topologies.                                       |
+| Key                                                      | Needed for                                                                         |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `POSTGRES_URL`                                           | **Required.** Our database: metadata, overlay, and every managed workspace.        |
+| `BETTER_AUTH_SECRET`                                     | **Required.** Sessions; root for derived keys (agent tokens, run engine).          |
+| `BETTER_AUTH_URL`                                        | **Required** off `localhost:$PORT` and Vercel: the auth origin (see below).        |
+| `DATA_ENCRYPTION_KEY`                                    | Encrypts stored credentials. Set it in production (see below).                     |
+| `AI_GATEWAY_API_KEY` / `AI_DEFAULT_MODEL`                | Default model access for workspaces that don't bring their own key.                |
+| `EXA_API_KEY` · `PARALLEL_API_KEY` · `FIRECRAWL_API_KEY` | Deployment-wide fallbacks for the web-search plugin's per-workspace secrets.       |
+| `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`                        | `true` lets data sources (only) use private/loopback hosts. Development only.      |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`              | Shows and wires the GitHub sign-in button.                                         |
+| `RESEND_API_KEY` / `EMAIL_FROM`                          | Password-reset email; **required in production**. In development links are logged. |
+| `EVE_ORIGIN`                                             | Only for split self-hosted topologies (eve served from another origin).            |
 
 Missing keys disable a feature rather than crashing boot — `packages/service/src/env.ts` parses the
 package's environment once, with a default or `optional()` for every key. Anything added there
@@ -77,7 +78,10 @@ must also go in `turbo.json`'s `globalEnv`, or turbo's cache hash ignores it.
   planning and the copilot report "AI is not configured" instead of failing silently.
 - **`DATA_ENCRYPTION_KEY` unset**: the key is derived from `BETTER_AUTH_SECRET`; rotating the auth
   secret then makes stored data-source passwords, plugin secrets and BYO model keys unreadable.
-- **Connecting `127.0.0.1` as a data source** needs `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`.
+- **Connecting `127.0.0.1` as a data source** needs `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`. It
+  never opens page fetches (web search, AI fields reading a website) to private hosts.
+- **Serving from another origin** (a tunnel, `next start` behind a proxy, a custom domain) needs
+  `BETTER_AUTH_URL` set to that origin, or sign-up returns `INVALID_ORIGIN`.
 
 ## Verify a change end-to-end
 
@@ -92,7 +96,7 @@ pnpm verify           # typecheck · lint · format · test
 - **Tests are `node:test` + tsx** in `packages/service`, `packages/datagrid`, `plugins/*` and
   `apps/web`. Database suites run when `TEST_POSTGRES_URL` points at a Postgres with the schema
   pushed (CI sets it) and skip otherwise; `TEST_DATASOURCE_URL` optionally points the
-  external-source suites at a separate "customer" database. Never module-mock — test against a
+  external-source suites at a separate "customer" database. turbo passes both through to `test`. Never module-mock — test against a
   real Postgres.
 - **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets (`core`, `react`,
   `next`, `anti-slop`); every rule is an error. `no-await-in-loop` is the one deliberate override;

@@ -15,10 +15,17 @@ const specSchema = z.object({
   components: z.object({
     securitySchemes: z.record(
       z.string(),
-      z.object({ scheme: z.string().optional(), type: z.string() }),
+      z.object({
+        description: z.string().optional(),
+        in: z.string().optional(),
+        name: z.string().optional(),
+        scheme: z.string().optional(),
+        type: z.string(),
+      }),
     ),
   }),
-  info: z.object({ description: z.string() }),
+  externalDocs: z.object({ url: z.string() }),
+  info: z.object({ contact: z.object({ url: z.string() }), description: z.string() }),
   paths: z.record(z.string(), z.record(z.string(), operationSchema)),
   security: z.array(z.record(z.string(), z.array(z.string()))),
   servers: z.array(z.object({ url: z.string() })),
@@ -31,11 +38,13 @@ describe("OpenAPI spec", async () => {
     Object.values(item).map((operation) => ({ operation, path })),
   );
 
-  test("serves every procedure from the /api/v1 server", () => {
+  test("serves every procedure from the /api/v1 server of the deployment serving it", () => {
     assert.deepEqual(
       spec.servers.map((server) => server.url),
-      ["https://www.dataembed.com/api/v1"],
+      ["/api/v1"],
     );
+    assert.equal(spec.externalDocs.url, "/docs/api");
+    assert.equal(spec.info.contact.url, "/contact");
     for (const path of ["/records/list", "/records/create", "/objects/get", "/plugins/runAction"]) {
       assert.ok(
         operations.some((operation) => operation.path === path),
@@ -50,8 +59,20 @@ describe("OpenAPI spec", async () => {
   });
 
   test("accepts a workspace API key or the session cookie, and says how scopes work", () => {
-    assert.deepEqual(spec.components.securitySchemes.apiKey, { scheme: "bearer", type: "http" });
-    assert.equal(spec.components.securitySchemes.sessionCookie?.type, "apiKey");
+    assert.equal(spec.components.securitySchemes.apiKey?.scheme, "bearer");
+    assert.equal(spec.components.securitySchemes.apiKey?.type, "http");
+    assert.deepEqual(
+      {
+        in: spec.components.securitySchemes.sessionCookie?.in,
+        name: spec.components.securitySchemes.sessionCookie?.name,
+        type: spec.components.securitySchemes.sessionCookie?.type,
+      },
+      { in: "cookie", name: "better-auth.session_token", type: "apiKey" },
+    );
+    assert.match(
+      spec.components.securitySchemes.sessionCookie?.description ?? "",
+      /__Secure-better-auth\.session_token/u,
+    );
     assert.deepEqual(spec.security, [{ apiKey: [] }, { sessionCookie: [] }]);
     assert.match(spec.info.description, /Authorization: Bearer de_/u);
     assert.match(spec.info.description, /records:write/u);

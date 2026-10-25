@@ -11,8 +11,9 @@ is customizable:
 - **Your schema.** Objects, fields (text, numbers, currency, selects, relations, …) and saved views
   with filters and sorts — all editable from the UI or the API.
 - **Your agent — or ours.** A built-in copilot works across your records with approval for
-  writes. Bring your own model key (Anthropic, OpenAI or the AI Gateway), or connect your own agent
-  (Claude Code, Cursor, anything that speaks MCP) to `/api/mcp` with a workspace API key.
+  writes. It runs on the deployment's AI Gateway key, or on a workspace's own Anthropic or OpenAI
+  key; or connect your own agent (Claude Code, Cursor, anything that speaks MCP) to `/api/mcp`
+  with a workspace API key.
 - **Your features.** Plugins add field types, actions, background jobs and copilot instructions on
   the same API core uses. Built in: **AI enrich** (AI columns with evidence and sources),
   **Web search** (find new records from the web across Exa, Parallel, Firecrawl and the AI
@@ -43,7 +44,9 @@ Plugins**, and set up models, API keys and MCP at **Settings → AI & agents**. 
 
 Deploys to Vercel as a single project — the eve copilot ships as a private service alongside the
 Next.js app. Set `DATA_ENCRYPTION_KEY` (32 random bytes, base64) so stored credentials survive an
-auth-secret rotation. Self-hosting works too.
+auth-secret rotation, and `RESEND_API_KEY` so password-reset email can be sent. Self-hosting works
+too: set `BETTER_AUTH_URL` to the origin you serve the app from, or sign-up fails with
+`INVALID_ORIGIN`.
 
 ## License
 
