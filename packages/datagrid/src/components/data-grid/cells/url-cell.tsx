@@ -1,0 +1,102 @@
+"use client";
+
+import type { RowData } from "@tanstack/react-table";
+import * as React from "react";
+
+import { cn } from "cn";
+
+import { getColumnLabel } from "../../../lib/data-grid-columns";
+import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
+import { getTextCellValue, getUrlHref } from "../../../lib/data-grid-values";
+import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
+import { useEditableTextCell } from "./use-editable-text-cell";
+
+const DANGEROUS_URL_MESSAGE =
+  "This URL uses a blocked protocol (javascript:, data:, vbscript:, file:)";
+
+const parseUrl = (text: string) => {
+  const trimmed = text.trim();
+  return trimmed === "" ? null : trimmed;
+};
+
+export const UrlCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
+  const { cell, isEditing, isFocused } = props;
+  const value = getTextCellValue(cell.getValue<CellValue>());
+  const href = getUrlHref(value);
+  const isDangerous = value !== "" && href === "";
+  const { contentRef, onBlur, onWrapperKeyDown } = useEditableTextCell({
+    cellProps: props,
+    initialValue: value,
+    parse: parseUrl,
+  });
+
+  const notifyDangerous = React.useCallback(() => {
+    cell.table.notify({ message: DANGEROUS_URL_MESSAGE, variant: "error" });
+  }, [cell]);
+
+  const onKeyDown = React.useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      const isOpenShortcut = event.key === "Enter" && (event.ctrlKey || event.metaKey);
+      if (isEditing || !isFocused || !isOpenShortcut) {
+        onWrapperKeyDown(event);
+        return;
+      }
+      event.preventDefault();
+      if (href) {
+        window.open(href, "_blank", "noopener,noreferrer");
+      } else if (isDangerous) {
+        notifyDangerous();
+      }
+    },
+    [href, isDangerous, isEditing, isFocused, notifyDangerous, onWrapperKeyDown],
+  );
+
+  const onLinkClick = React.useCallback(
+    (event: React.MouseEvent<HTMLAnchorElement>) => {
+      if (isDangerous) {
+        event.preventDefault();
+        notifyDangerous();
+        return;
+      }
+      // Follow the link without also focusing the cell.
+      event.stopPropagation();
+    },
+    [isDangerous, notifyDangerous],
+  );
+
+  return (
+    <DataGridCellWrapper<TData> {...props} onKeyDown={onKeyDown}>
+      {!isEditing && value ? (
+        <div data-slot="data-grid-cell-content" className="size-full overflow-hidden">
+          <a
+            tabIndex={-1}
+            data-focused={isFocused && !isDangerous ? "" : undefined}
+            data-invalid={isDangerous ? "" : undefined}
+            href={href || undefined}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="truncate text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-primary/60 data-focused:text-foreground data-focused:decoration-foreground/50 data-invalid:cursor-not-allowed data-invalid:text-destructive data-invalid:decoration-destructive/50"
+            onClick={onLinkClick}
+          >
+            {value}
+          </a>
+        </div>
+      ) : (
+        <div
+          key={isEditing ? "editing" : "display"}
+          role={isEditing ? "textbox" : undefined}
+          aria-label={isEditing ? getColumnLabel(cell.column) : undefined}
+          data-slot="data-grid-cell-content"
+          contentEditable={isEditing}
+          suppressContentEditableWarning
+          tabIndex={-1}
+          ref={contentRef}
+          onBlur={isEditing ? onBlur : undefined}
+          className={cn("size-full overflow-hidden outline-none", {
+            "whitespace-nowrap **:inline **:whitespace-nowrap [&_br]:hidden": isEditing,
+          })}
+        />
+      )}
+    </DataGridCellWrapper>
+  );
+};

@@ -3,168 +3,78 @@
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
-import {
-  CheckboxCell,
-  DateCell,
-  FileCell,
-  LongTextCell,
-  MultiSelectCell,
-  NumberCell,
-  SelectCell,
-  ShortTextCell,
-  UrlCell,
-} from "./data-grid-cell-variants";
-import { getRowCellValue } from "../../lib/data-grid";
-import type { DataGridCellProps } from "../../lib/data-grid-types";
-import { VerdictCell } from "./data-grid-cell-verdict";
+import { getHasCustomCell } from "../../lib/data-grid-columns";
+import type { CellValue, DataGridCellProps } from "../../lib/data-grid-types";
+import { CheckboxCell } from "./cells/checkbox-cell";
+import { CustomCell } from "./cells/custom-cell";
+import { DateCell } from "./cells/date-cell";
+import { LongTextCell } from "./cells/long-text-cell";
+import { MultiSelectCell } from "./cells/multi-select-cell";
+import { NumberCell } from "./cells/number-cell";
+import { SelectCell } from "./cells/select-cell";
+import { ShortTextCell } from "./cells/short-text-cell";
+import { UrlCell } from "./cells/url-cell";
 
-const DataGridCellImpl = <TData extends RowData>({
-  cell,
-  tableMeta,
-  rowIndex,
-  columnId,
-  isFocused,
-  isEditing,
-  isSelected,
-  isSearchMatch,
-  isActiveSearchMatch,
-  isGenerating,
-  readOnly,
-  rowHeight,
-}: DataGridCellProps<TData>) => {
-  if (isGenerating) {
-    return (
-      <span className="block size-full px-2 py-1.5 text-muted-foreground italic text-sm">
-        Generating...
-      </span>
-    );
+const DataGridCellImpl = <TData extends RowData>(props: DataGridCellProps<TData>) => {
+  if (getHasCustomCell(props.cell.column)) {
+    return <CustomCell {...props} />;
   }
-
-  const cellOpts = cell.column.columnDef.meta?.cell;
-  const variant = cellOpts?.variant ?? "text";
-
-  let Comp: React.ComponentType<DataGridCellProps<TData>>;
-
-  switch (variant) {
-    case "short-text": {
-      Comp = ShortTextCell;
-      break;
-    }
+  switch (props.cell.column.columnDef.meta?.cell?.variant) {
     case "long-text": {
-      Comp = LongTextCell;
-      break;
+      return <LongTextCell {...props} />;
     }
     case "number": {
-      Comp = NumberCell;
-      break;
+      return <NumberCell {...props} />;
     }
     case "url": {
-      Comp = UrlCell;
-      break;
+      return <UrlCell {...props} />;
     }
     case "checkbox": {
-      Comp = CheckboxCell;
-      break;
+      return <CheckboxCell {...props} />;
     }
     case "select": {
-      Comp = SelectCell;
-      break;
+      return <SelectCell {...props} />;
     }
     case "multi-select": {
-      Comp = MultiSelectCell;
-      break;
+      return <MultiSelectCell {...props} />;
     }
     case "date": {
-      Comp = DateCell;
-      break;
+      return <DateCell {...props} />;
     }
-    case "file": {
-      Comp = FileCell;
-      break;
-    }
-    case "verdict": {
-      Comp = VerdictCell;
-      break;
-    }
-
     default: {
-      Comp = ShortTextCell;
-      break;
+      return <ShortTextCell {...props} />;
     }
   }
-
-  return (
-    <Comp
-      cell={cell}
-      tableMeta={tableMeta}
-      rowIndex={rowIndex}
-      columnId={columnId}
-      rowHeight={rowHeight}
-      isEditing={isEditing}
-      isFocused={isFocused}
-      isSelected={isSelected}
-      isSearchMatch={isSearchMatch}
-      isActiveSearchMatch={isActiveSearchMatch}
-      isGenerating={isGenerating}
-      readOnly={readOnly}
-    />
-  );
 };
 
-export const DataGridCell =
-  // SAFETY: React.memo erases the generic signature; the memoized component
-  // renders DataGridCellImpl unchanged, so its call signature is DataGridCellImpl's.
-  React.memo(DataGridCellImpl, (prev, next) => {
-    // Fast path: check stable primitive props first
-    if (prev.isFocused !== next.isFocused) {
-      return false;
-    }
-    if (prev.isEditing !== next.isEditing) {
-      return false;
-    }
-    if (prev.isSelected !== next.isSelected) {
-      return false;
-    }
-    if (prev.isSearchMatch !== next.isSearchMatch) {
-      return false;
-    }
-    if (prev.isActiveSearchMatch !== next.isActiveSearchMatch) {
-      return false;
-    }
-    if (prev.isGenerating !== next.isGenerating) {
-      return false;
-    }
-    if (prev.readOnly !== next.readOnly) {
-      return false;
-    }
-    if (prev.rowIndex !== next.rowIndex) {
-      return false;
-    }
-    if (prev.columnId !== next.columnId) {
-      return false;
-    }
-    if (prev.rowHeight !== next.rowHeight) {
-      return false;
-    }
+const getIsSameCell = <TData extends RowData>(
+  previous: DataGridCellProps<TData>,
+  next: DataGridCellProps<TData>,
+): boolean => {
+  if (
+    previous.columnIndex !== next.columnIndex ||
+    previous.isFocused !== next.isFocused ||
+    previous.isEditing !== next.isEditing ||
+    previous.isSelected !== next.isSelected ||
+    previous.isSearchMatch !== next.isSearchMatch ||
+    previous.isActiveSearchMatch !== next.isActiveSearchMatch ||
+    previous.readOnly !== next.readOnly ||
+    previous.rowHeight !== next.rowHeight ||
+    previous.width !== next.width ||
+    previous.cell.row.id !== next.cell.row.id ||
+    previous.cell.column.id !== next.cell.column.id ||
+    previous.cell.column.columnDef !== next.cell.column.columnDef
+  ) {
+    return false;
+  }
+  // Custom cells may read anything on the row (e.g. overlay status), so compare the row.
+  if (getHasCustomCell(next.cell.column)) {
+    return previous.cell.row.original === next.cell.row.original;
+  }
+  return previous.cell.getValue<CellValue>() === next.cell.getValue<CellValue>();
+};
 
-    // Check cell value using row.original instead of getValue() for stability
-    // getValue() is unstable and recreates on every render, breaking memoization
-    const prevValue = getRowCellValue(prev.cell.row.original, prev.columnId);
-    const nextValue = getRowCellValue(next.cell.row.original, next.columnId);
-    if (prevValue !== nextValue) {
-      return false;
-    }
-
-    // Check cell/row identity
-    if (prev.cell.row.id !== next.cell.row.id) {
-      return false;
-    }
-
-    // Check if column metadata has changed (e.g., options for select columns)
-    // This ensures cells re-render when column options are updated
-    if (prev.cell.column.columnDef.meta?.cell !== next.cell.column.columnDef.meta?.cell) {
-      return false;
-    }
-
-    return true;
-  }) as typeof DataGridCellImpl;
+/** One data cell: a core variant editor, or the column's custom renderer. */
+// SAFETY: React.memo erases the generic parameter; the memoized component renders exactly
+// DataGridCellImpl, so restoring its generic signature is sound.
+export const DataGridCell = React.memo(DataGridCellImpl, getIsSameCell) as typeof DataGridCellImpl;

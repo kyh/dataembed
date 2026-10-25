@@ -1,22 +1,26 @@
+import { useValueAsRef } from "@base-ui/utils/useValueAsRef";
 import * as React from "react";
 
-import { useCallbackRef } from "./use-callback-ref";
-
-export const useDebouncedCallback = <T extends (...args: never[]) => void>(
-  callback: T,
+/** A stable function that calls the latest `callback` once calls stop for `delay` ms. */
+export const useDebouncedCallback = <TArgs extends readonly unknown[]>(
+  callback: (...args: TArgs) => void,
   delay: number,
-) => {
-  const handleCallback = useCallbackRef(callback);
-  const debounceTimerRef = React.useRef(0);
-  React.useEffect(() => () => window.clearTimeout(debounceTimerRef.current), []);
+): ((...args: TArgs) => void) => {
+  const callbackRef = useValueAsRef(callback);
+  const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancel = React.useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+    }
+  }, []);
 
-  const setValue = React.useCallback(
-    (...args: Parameters<T>) => {
-      window.clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = window.setTimeout(() => handleCallback(...args), delay);
+  React.useEffect(() => cancel, [cancel]);
+
+  return React.useCallback(
+    (...args: TArgs) => {
+      cancel();
+      timerRef.current = setTimeout(() => callbackRef.current(...args), delay);
     },
-    [handleCallback, delay],
+    [callbackRef, cancel, delay],
   );
-
-  return setValue;
 };

@@ -1,8 +1,9 @@
 "use client";
 
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import type { TableMeta, RowData } from "@tanstack/react-table";
+import { Subscribe } from "@tanstack/react-table";
+import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
+
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -11,102 +12,89 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../ui/dialog";
-import { useAsRef } from "../../hooks/use-as-ref";
-import { cn } from "cn";
-import type { PasteDialogState } from "../../lib/data-grid-types";
+} from "@repo/ui/components/dialog";
+
+import type { DataGridFeatures } from "../../lib/data-grid-features";
 
 interface DataGridPasteDialogProps<TData extends RowData> {
-  tableMeta: TableMeta<DataGridFeatures, TData>;
-  pasteDialog: PasteDialogState;
+  table: Table<DataGridFeatures, TData>;
 }
 
-interface PasteDialogProps
-  extends
-    Pick<TableMeta<DataGridFeatures, RowData>, "onPasteDialogOpenChange" | "onCellsPaste">,
-    Required<Pick<TableMeta<DataGridFeatures, RowData>, "pasteDialog">> {}
+const RADIO_CLASS_NAME =
+  "relative mt-0.5 size-4 shrink-0 appearance-none rounded-full border border-input bg-background shadow-xs outline-none checked:before:absolute checked:before:inset-s-1/2 checked:before:top-1/2 checked:before:size-2 checked:before:-translate-x-1/2 checked:before:-translate-y-1/2 checked:before:rounded-full checked:before:bg-primary checked:before:content-[''] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30";
 
-const RadioItem = ({ className, ...props }: React.ComponentProps<"input">) => (
-  <input
-    type="radio"
-    className={cn(
-      "relative size-4 shrink-0 appearance-none rounded-full border border-input bg-background shadow-xs outline-none transition-[color,box-shadow]",
-      "text-primary focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-      "disabled:cursor-not-allowed disabled:opacity-50",
-      "checked:before:absolute checked:before:start-1/2 checked:before:top-1/2 checked:before:size-2 checked:before:-translate-x-1/2 checked:before:-translate-y-1/2 checked:before:rounded-full checked:before:bg-primary checked:before:content-['']",
-      "dark:bg-input/30",
-      className,
-    )}
-    {...props}
-  />
-);
-
-const PasteDialogImpl = ({
-  pasteDialog,
-  onPasteDialogOpenChange,
-  onCellsPaste,
-}: PasteDialogProps) => {
-  const propsRef = useAsRef({
-    onCellsPaste,
-    onPasteDialogOpenChange,
-  });
-
-  const expandRadioRef = React.useRef<HTMLInputElement | null>(null);
+const PasteDialog = <TData extends RowData>({
+  rowsNeeded,
+  table,
+}: DataGridPasteDialogProps<TData> & { rowsNeeded: number }) => {
+  const id = React.useId();
+  const expandRef = React.useRef<HTMLInputElement>(null);
+  const rows = `${rowsNeeded} row${rowsNeeded === 1 ? "" : "s"}`;
 
   const onOpenChange = React.useCallback(
     (open: boolean) => {
-      propsRef.current.onPasteDialogOpenChange?.(open);
+      if (!open) {
+        table.resetPasteDialog(true);
+      }
     },
-    [propsRef],
+    [table],
   );
 
-  const onCancel = React.useCallback(() => {
-    propsRef.current.onPasteDialogOpenChange?.(false);
-  }, [propsRef]);
-
   const onContinue = React.useCallback(() => {
-    propsRef.current.onCellsPaste?.(expandRadioRef.current?.checked ?? false);
-  }, [propsRef]);
+    void table.pasteCells({ expandRows: expandRef.current?.checked ?? false });
+  }, [table]);
 
   return (
-    <Dialog open={pasteDialog.open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent data-grid-popover="">
         <DialogHeader>
-          <DialogTitle>Do you want to add more rows?</DialogTitle>
+          <DialogTitle>Add more rows?</DialogTitle>
           <DialogDescription>
-            We need <strong>{pasteDialog.rowsNeeded}</strong> additional row
-            {pasteDialog.rowsNeeded === 1 ? "" : "s"} to paste everything from your clipboard.
+            Pasting everything from your clipboard needs <strong>{rows}</strong> more.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 py-1">
-          <label htmlFor="paste-expand" className="flex cursor-pointer items-start gap-3">
-            <RadioItem
-              ref={expandRadioRef}
-              id="paste-expand"
-              name="expand-option"
+          <div className="flex items-start gap-3">
+            <input
+              ref={expandRef}
+              id={`${id}-expand`}
+              aria-describedby={`${id}-expand-description`}
+              type="radio"
+              name={`${id}-rows`}
               value="expand"
               defaultChecked
+              className={RADIO_CLASS_NAME}
             />
             <div className="flex flex-col gap-1">
-              <span className="font-medium text-sm leading-none">Create new rows</span>
-              <span className="text-muted-foreground text-sm">
-                Add {pasteDialog.rowsNeeded} new row
-                {pasteDialog.rowsNeeded === 1 ? "" : "s"} to the table and paste all data
-              </span>
+              <label htmlFor={`${id}-expand`} className="text-sm leading-none font-medium">
+                Create new rows
+              </label>
+              <p id={`${id}-expand-description`} className="text-sm text-muted-foreground">
+                Add {rows} and paste all data
+              </p>
             </div>
-          </label>
-          <label htmlFor="paste-no-expand" className="flex cursor-pointer items-start gap-3">
-            <RadioItem id="paste-no-expand" name="expand-option" value="no-expand" />
+          </div>
+          <div className="flex items-start gap-3">
+            <input
+              id={`${id}-keep`}
+              aria-describedby={`${id}-keep-description`}
+              type="radio"
+              name={`${id}-rows`}
+              value="keep"
+              className={RADIO_CLASS_NAME}
+            />
             <div className="flex flex-col gap-1">
-              <span className="font-medium text-sm leading-none">Keep current rows</span>
-              <span className="text-muted-foreground text-sm">
+              <label htmlFor={`${id}-keep`} className="text-sm leading-none font-medium">
+                Keep current rows
+              </label>
+              <p id={`${id}-keep-description`} className="text-sm text-muted-foreground">
                 Paste only what fits in the existing rows
-              </span>
+              </p>
             </div>
-          </label>
+          </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onCancel}>
+          <Button variant="outline" onClick={() => table.resetPasteDialog(true)}>
             Cancel
           </Button>
           <Button onClick={onContinue}>Continue</Button>
@@ -116,36 +104,13 @@ const PasteDialogImpl = ({
   );
 };
 
-const PasteDialog = React.memo(PasteDialogImpl, (prev, next) => {
-  if (prev.pasteDialog.open !== next.pasteDialog.open) {
-    return false;
-  }
-  if (!next.pasteDialog.open) {
-    return true;
-  }
-  if (prev.pasteDialog.rowsNeeded !== next.pasteDialog.rowsNeeded) {
-    return false;
-  }
-
-  return true;
-});
-
+/** Asks whether to add rows when a paste is taller than the rows below the focused cell. */
 export const DataGridPasteDialog = <TData extends RowData>({
-  tableMeta,
-  pasteDialog,
-}: DataGridPasteDialogProps<TData>) => {
-  const onPasteDialogOpenChange = tableMeta?.onPasteDialogOpenChange;
-  const onCellsPaste = tableMeta?.onCellsPaste;
-
-  if (!pasteDialog.open) {
-    return null;
-  }
-
-  return (
-    <PasteDialog
-      pasteDialog={pasteDialog}
-      onPasteDialogOpenChange={onPasteDialogOpenChange}
-      onCellsPaste={onCellsPaste}
-    />
-  );
-};
+  table,
+}: DataGridPasteDialogProps<TData>) => (
+  <Subscribe source={table.atoms.pasteDialog}>
+    {(pasteDialog) =>
+      pasteDialog.open ? <PasteDialog table={table} rowsNeeded={pasteDialog.rowsNeeded} /> : null
+    }
+  </Subscribe>
+);

@@ -1,0 +1,236 @@
+# @repo/datagrid
+
+A spreadsheet-style, virtualized data grid for record views: a vendored port of
+[tablecn](https://github.com/sadmann7/tablecn)'s Base UI data grid, rebuilt on TanStack Table v9
+custom features and wired to the `@repo/contract` CRM types (`JsonValue` cell values,
+`FilterGroup` / `SortItem`, `ViewColumn`, `RowHeight`, select option colors).
+
+It is built for server-driven data: rows are keyed by a stable id, sorting and filtering happen on
+the server, pages load as you scroll, and every cell write goes out through one callback.
+
+## Setup
+
+Render the grid from client components only. Tailwind cannot see this package through the
+`node_modules` symlink, so an app that renders the grid imports its source list after the UI
+globals:
+
+```css
+@import "@repo/ui/globals.css";
+@import "@repo/datagrid/styles.css";
+```
+
+Sonner toasts (copy / paste / undo notices) need a `<Toaster />` from
+`@repo/ui/components/sonner` somewhere on the page, or pass `onNotice` to route them elsewhere.
+
+## Usage
+
+```tsx
+"use client";
+
+import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { RowHeight, ViewColumn } from "@repo/contract/crm/view-schema";
+import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
+import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
+import { getDataGridActionsColumn } from "@repo/datagrid/components/data-grid/data-grid-actions-column";
+import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
+import { DataGridRowCount } from "@repo/datagrid/components/data-grid/data-grid-row-count";
+import { DataGridRowHeightMenu } from "@repo/datagrid/components/data-grid/data-grid-row-height-menu";
+import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
+import { DataGridSortMenu } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
+import { DataGridViewMenu } from "@repo/datagrid/components/data-grid/data-grid-view-menu";
+import { useDataGrid } from "@repo/datagrid/hooks/use-data-grid";
+import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import type { CellUpdate } from "@repo/datagrid/lib/data-grid-types";
+import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
+import type { FilterField } from "@repo/datagrid/lib/filter-utils";
+import { getGridColumnLayout, getSortingState, getSortItems } from "@repo/datagrid/lib/view-layout";
+import { ActionBarItem } from "@repo/ui/components/action-bar";
+import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
+import { functionalUpdate } from "@tanstack/react-table";
+import type { ColumnDef } from "@tanstack/react-table";
+import * as React from "react";
+
+interface RecordRow {
+  id: string;
+  values: Record<string, JsonValue>;
+}
+
+const STAGES = [
+  { color: "blue" as const, label: "Qualified", value: "qualified" },
+  { color: "green" as const, label: "Won", value: "won" },
+];
+
+// The same attributes drive the filter and sort menus (ids are attribute ids).
+const FIELDS: FilterField[] = [
+  { id: "name", label: "Name", variant: "text" },
+  { id: "arr", label: "ARR", variant: "number" },
+  { id: "stage", label: "Stage", options: STAGES, variant: "select" },
+];
+
+export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) => {
+  const [filter, setFilter] = React.useState<FilterGroup>({ conditions: [], join: "and" });
+  const [sorts, setSorts] = React.useState<SortItem[]>([]);
+  const [rowHeight, setRowHeight] = React.useState<RowHeight>("short");
+  const [layout, setLayout] = React.useState(() =>
+    getGridColumnLayout(savedColumns, { trailingColumnIds: ["actions"] }),
+  );
+
+  // Your query: send getActiveFilterGroup(filter) + sorts, page with a cursor.
+  const { rows, total, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, updateCells } =
+    useRecordsQuery({ filter: getActiveFilterGroup(filter), sorts });
+
+  const columns = React.useMemo<ColumnDef<DataGridFeatures, RecordRow>[]>(
+    () => [
+      getDataGridSelectColumn({ showRowNumbers: true }),
+      {
+        accessorFn: (row) => row.values.name,
+        id: "name",
+        meta: { cell: { variant: "short-text" }, label: "Name" },
+      },
+      {
+        accessorFn: (row) => row.values.arr,
+        id: "arr",
+        meta: {
+          cell: { formatOptions: { currency: "USD", style: "currency" }, variant: "number" },
+          label: "ARR",
+        },
+      },
+      {
+        accessorFn: (row) => row.values.stage,
+        id: "stage",
+        meta: { cell: { options: STAGES, variant: "select" }, label: "Stage" },
+      },
+      // A custom cell: no `meta.cell`, its own `cell` renderer (read-only unless
+      // `enableCellEditing: true`, in which case it edits via `cell.setValue()`).
+      {
+        accessorFn: (row) => row.values.company,
+        cell: ({ getValue }) => <RelationChip value={getValue()} />,
+        id: "company",
+        meta: { label: "Company" },
+      },
+      getDataGridActionsColumn({
+        actions: ({ row }) => <DropdownMenuItem>Open {row.id}</DropdownMenuItem>,
+      }),
+    ],
+    [],
+  );
+
+  const sorting = React.useMemo(() => getSortingState(sorts), [sorts]);
+
+  const grid = useDataGrid({
+    columns,
+    data: rows,
+    enablePaste: true,
+    enableSearch: true,
+    getRowId: (row) => row.id,
+    // The server sorts; header-menu sorts flow into the same SortItem[] state.
+    manualSorting: true,
+    // Persist edits (edit, paste, fill, clear, cut, undo/redo). Update the cache
+    // optimistically so the grid shows the new value right away.
+    onCellsUpdate: (updates: CellUpdate[]) => updateCells(updates),
+    onColumnOrderChange: (updater) =>
+      setLayout((l) => ({ ...l, columnOrder: functionalUpdate(updater, l.columnOrder) })),
+    onColumnPinningChange: (updater) =>
+      setLayout((l) => ({ ...l, columnPinning: functionalUpdate(updater, l.columnPinning) })),
+    onColumnSizingChange: (updater) =>
+      setLayout((l) => ({ ...l, columnSizing: functionalUpdate(updater, l.columnSizing) })),
+    onColumnVisibilityChange: (updater) =>
+      setLayout((l) => ({
+        ...l,
+        columnVisibility: functionalUpdate(updater, l.columnVisibility),
+      })),
+    onRowAdd: async () => {
+      const record = await createRecord();
+      return { columnId: "name", rowId: record.id };
+    },
+    onRowHeightChange: (updater) => setRowHeight((h) => functionalUpdate(updater, h)),
+    onRowsDelete: (rowIds) => deleteRecords(rowIds),
+    onSortingChange: (updater) => setSorts(getSortItems(functionalUpdate(updater, sorting))),
+    state: { ...layout, rowHeight, sorting },
+  });
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <DataGridFilterMenu fields={FIELDS} value={filter} onChange={setFilter} />
+        <DataGridSortMenu fields={FIELDS} value={sorts} onChange={setSorts} />
+        <DataGridRowHeightMenu table={grid.table} />
+        <DataGridViewMenu table={grid.table} />
+        <DataGridRowCount table={grid.table} total={total} className="ms-auto" />
+      </div>
+      <DataGrid
+        {...grid}
+        height={640}
+        isLoading={isPending}
+        isLoadingMore={isFetchingNextPage}
+        onEndReached={hasNextPage ? fetchNextPage : undefined}
+        emptyState="No records match these filters."
+        renderColumnMenuItems={(column) => (
+          <DropdownMenuItem onClick={() => openFieldEditor(column.id)}>Edit field</DropdownMenuItem>
+        )}
+        actionBar={
+          <DataGridActionBar table={grid.table}>
+            <ActionBarItem onClick={() => grid.table.deleteRows(grid.table.getSelectedRowIds())}>
+              Delete
+            </ActionBarItem>
+          </DataGridActionBar>
+        }
+      />
+    </div>
+  );
+};
+```
+
+Persist the layout back to the view with `getViewColumns(layout, attributeIds)` and
+`sorts` as-is.
+
+## Contracts
+
+- **Row ids.** `getRowId` is required. Edits, selection, focus, search matches and undo history
+  are keyed by row id and column id, never by index, so server re-sorts and refetches can't
+  misplace them.
+- **Values.** Data column accessors return JSON values (`RecordRow.values[attributeId]`);
+  `undefined` means "no value". Writes are `JsonValue`: text and URLs are strings, numbers are
+  numbers, checkboxes booleans, select an option value, multi-select a string array, dates
+  `"YYYY-MM-DD"`. Cleared cells become `null` (`false` for checkbox, `[]` for multi-select).
+- **Writes.** Every write (typing, paste, fill, clear, cut, undo, redo) calls
+  `onCellsUpdate(updates)` once per user action with only the cells that changed. The grid does
+  not keep its own copy of the data: update `data` (optimistically) or the edit reverts on the
+  next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only (selection,
+  copy and search still work).
+- **Read-only per column.** `enableCellEditing: false` on a column def. Custom cells are
+  read-only unless `enableCellEditing: true`. Paste skips custom cells.
+- **Undo/redo.** Client-side history of cell changes (`maxUndoHistory`, default 100), replayed
+  through `onCellsUpdate`. Row adds and deletes are not undoable.
+- **Server mode.** Pass `manualSorting: true` so the grid never sorts locally; filtering always
+  happens outside the grid (the grid has no filter feature). `onEndReached` fires once per row
+  count as the viewport nears the last loaded row; pass it only while there is a next page.
+- **Selection.** Row selection (`state.rowSelection`, `table.getSelectedRowIds()`) covers loaded
+  rows. The action bar shows while any row is selected.
+- **Notices.** Copy/paste/undo status goes to `onNotice` (defaults to a sonner toast).
+
+## Keyboard
+
+Arrows / Tab / Home / End / PageUp / PageDown move (Shift extends, Ctrl/Cmd jumps); Enter or
+typing edits, Enter commits and moves down, Escape cancels; Delete/Backspace clears; Ctrl/Cmd+C,
+X, V copy, cut, paste (TSV); Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo; Ctrl/Cmd+A
+selects all; Ctrl/Cmd+F searches the loaded rows; Shift+Enter adds a row (with `onRowAdd`);
+Ctrl/Cmd+Backspace deletes selected rows (with `onRowsDelete`); Ctrl/Cmd+Shift+F and
+Ctrl/Cmd+Shift+S toggle the filter and sort menus. From a focused header (ArrowUp from the
+first row), Shift+Left/Right reorders the column, Alt+Left/Right resizes it, ArrowDown returns to
+the body.
+
+## Layout
+
+- `src/lib/` — pure logic, no React: types, value coercion and TSV parsing
+  (`data-grid-values`), the TanStack features (`data-grid-features`), filter AST helpers
+  (`filter-utils`), view ⇄ grid state mapping (`view-layout`). Tested with `node:test`
+  (`pnpm -F @repo/datagrid test`).
+- `src/hooks/` — `useDataGrid` and the focus, keyboard and pointer controllers.
+- `src/components/data-grid/` — the grid, its cells (`cells/`), header menu, context menu,
+  search, paste dialog, and the toolbar pieces (filter, sort, row height, view, row count,
+  action bar, select and actions columns).
+
+Shared primitives (faceted, sortable, action bar, kbd, calendar, command, …) live in
+`@repo/ui/components/*`.

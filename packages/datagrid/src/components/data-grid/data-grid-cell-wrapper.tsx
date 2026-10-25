@@ -1,32 +1,44 @@
 "use client";
+/* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
+/* oxlint-disable jsx-a11y/role-supports-aria-props -- ARIA 1.2 lists aria-readonly as a gridcell property */
 
+import { useMergedRefs } from "@base-ui/utils/useMergedRefs";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
-import { useComposedRefs } from "../ui/utils";
-import { getCellKey } from "../../lib/data-grid";
+
 import { cn } from "cn";
+
 import type { DataGridCellProps } from "../../lib/data-grid-types";
 
-const NAVIGATION_KEYS = new Set([
-  "ArrowUp",
+type DataGridCellWrapperProps<TData extends RowData> = DataGridCellProps<TData> &
+  React.ComponentProps<"div">;
+
+const PASSTHROUGH_KEYS = new Set([
   "ArrowDown",
   "ArrowLeft",
   "ArrowRight",
-  "Home",
+  "ArrowUp",
   "End",
-  "PageUp",
+  "Home",
   "PageDown",
+  "PageUp",
   "Tab",
 ]);
 
-interface DataGridCellWrapperProps<TData extends RowData>
-  extends Omit<DataGridCellProps<TData>, "isGenerating">, React.ComponentProps<"div"> {}
+/** Whether a key press on a focused cell should start editing it. */
+const getIsEditKey = (event: React.KeyboardEvent) =>
+  event.key === "F2" ||
+  event.key === "Enter" ||
+  event.key === " " ||
+  (event.key.length === 1 && !event.ctrlKey && !event.metaKey);
 
-/* oxlint-disable jsx-a11y/prefer-tag-over-role -- the cell wrapper hosts block content and nested interactive editors, which a native button can't contain */
+/**
+ * The focusable `gridcell` every data cell renders in: focus ring, selection and search
+ * highlights, line clamping per row height, and "start editing" on Enter/F2/typing.
+ */
 export const DataGridCellWrapper = <TData extends RowData>({
-  tableMeta,
-  rowIndex,
-  columnId,
+  cell,
+  columnIndex,
   isEditing,
   isFocused,
   isSelected,
@@ -34,142 +46,76 @@ export const DataGridCellWrapper = <TData extends RowData>({
   isActiveSearchMatch,
   readOnly,
   rowHeight,
-  className,
-  onClick: onClickProp,
+  // Pulled out so it doesn't render as an attribute.
+  width: _width,
   onKeyDown: onKeyDownProp,
+  className,
   ref,
   ...props
 }: DataGridCellWrapperProps<TData>) => {
-  const cellMapRef = tableMeta?.cellMapRef;
+  const cellRef = React.useRef<HTMLDivElement>(null);
+  const composedRef = useMergedRefs(ref, cellRef);
 
-  const onCellChange = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      if (!cellMapRef) {
-        return;
-      }
-
-      const cellKey = getCellKey(rowIndex, columnId);
-
-      if (node) {
-        cellMapRef.current.set(cellKey, node);
-      } else {
-        cellMapRef.current.delete(cellKey);
-      }
-    },
-    [rowIndex, columnId, cellMapRef],
-  );
-
-  const composedRef = useComposedRefs(ref, onCellChange);
-
-  const onClick = React.useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      if (!isEditing) {
-        event.preventDefault();
-        onClickProp?.(event);
-        if (isFocused && !readOnly) {
-          tableMeta?.onCellEditingStart?.(rowIndex, columnId);
-        } else {
-          tableMeta?.onCellClick?.(rowIndex, columnId, event);
-        }
-      }
-    },
-    [tableMeta, rowIndex, columnId, isEditing, isFocused, readOnly, onClickProp],
-  );
-
-  const onContextMenu = React.useCallback(
-    (event: React.MouseEvent) => {
-      if (!isEditing) {
-        tableMeta?.onCellContextMenu?.(rowIndex, columnId, event);
-      }
-    },
-    [tableMeta, rowIndex, columnId, isEditing],
-  );
-
-  const onDoubleClick = React.useCallback(
-    (event: React.MouseEvent) => {
-      if (!isEditing) {
-        event.preventDefault();
-        tableMeta?.onCellDoubleClick?.(rowIndex, columnId);
-      }
-    },
-    [tableMeta, rowIndex, columnId, isEditing],
-  );
+  React.useLayoutEffect(() => {
+    const element = cellRef.current;
+    if (!isFocused || isEditing || !element) {
+      return;
+    }
+    const grid = element.closest('[role="grid"]');
+    const active = document.activeElement;
+    if (!grid || !active || element.contains(active)) {
+      return;
+    }
+    const activeGrid = active.closest('[data-slot="data-grid-row"]')?.closest('[role="grid"]');
+    if (active === grid || activeGrid === grid) {
+      element.focus({ preventScroll: true });
+    }
+  }, [isFocused, isEditing]);
 
   const onKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       onKeyDownProp?.(event);
-
-      if (event.defaultPrevented) {
+      if (
+        event.defaultPrevented ||
+        PASSTHROUGH_KEYS.has(event.key) ||
+        !isFocused ||
+        isEditing ||
+        readOnly ||
+        !getIsEditKey(event)
+      ) {
         return;
       }
-
-      if (NAVIGATION_KEYS.has(event.key)) {
-        return;
-      }
-
-      if (isFocused && !isEditing && !readOnly) {
-        if (event.key === "F2" || event.key === "Enter") {
-          event.preventDefault();
-          event.stopPropagation();
-          tableMeta?.onCellEditingStart?.(rowIndex, columnId);
-          return;
-        }
-
-        if (event.key === " ") {
-          event.preventDefault();
-          event.stopPropagation();
-          tableMeta?.onCellEditingStart?.(rowIndex, columnId);
-          return;
-        }
-
-        if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
-          event.preventDefault();
-          event.stopPropagation();
-          tableMeta?.onCellEditingStart?.(rowIndex, columnId);
-        }
-      }
+      event.preventDefault();
+      event.stopPropagation();
+      cell.startEditing();
     },
-    [onKeyDownProp, isFocused, isEditing, readOnly, tableMeta, rowIndex, columnId],
+    [cell, onKeyDownProp, isFocused, isEditing, readOnly],
   );
-
-  const onMouseDown = React.useCallback(
-    (event: React.MouseEvent) => {
-      if (!isEditing) {
-        tableMeta?.onCellMouseDown?.(rowIndex, columnId, event);
-      }
-    },
-    [tableMeta, rowIndex, columnId, isEditing],
-  );
-
-  const onMouseEnter = React.useCallback(() => {
-    if (!isEditing) {
-      tableMeta?.onCellMouseEnter?.(rowIndex, columnId);
-    }
-  }, [tableMeta, rowIndex, columnId, isEditing]);
-
-  const onMouseUp = React.useCallback(() => {
-    if (!isEditing) {
-      tableMeta?.onCellMouseUp?.();
-    }
-  }, [tableMeta, isEditing]);
 
   return (
     <div
-      role="button"
-      data-slot="grid-cell-wrapper"
+      role="gridcell"
+      aria-colindex={columnIndex + 1}
+      aria-selected={isSelected}
+      aria-readonly={readOnly || undefined}
+      {...props}
+      ref={composedRef}
+      data-slot="data-grid-cell-wrapper"
+      data-row-id={cell.row.id}
+      data-column-id={cell.column.id}
       data-editing={isEditing ? "" : undefined}
       data-focused={isFocused ? "" : undefined}
       data-selected={isSelected ? "" : undefined}
       tabIndex={isFocused && !isEditing ? 0 : -1}
-      {...props}
-      ref={composedRef}
       className={cn(
         "size-full px-2 py-1.5 text-start text-sm outline-none has-data-[slot=checkbox]:pt-2.5",
         {
-          "**:data-[slot=grid-cell-content]:line-clamp-1": !isEditing && rowHeight === "short",
-          "**:data-[slot=grid-cell-content]:line-clamp-2": !isEditing && rowHeight === "medium",
-          "**:data-[slot=grid-cell-content]:line-clamp-3": !isEditing && rowHeight === "tall",
-          "**:data-[slot=grid-cell-content]:line-clamp-4": !isEditing && rowHeight === "extra-tall",
+          "**:data-[slot=data-grid-cell-content]:line-clamp-1": !isEditing && rowHeight === "short",
+          "**:data-[slot=data-grid-cell-content]:line-clamp-2":
+            !isEditing && rowHeight === "medium",
+          "**:data-[slot=data-grid-cell-content]:line-clamp-3": !isEditing && rowHeight === "tall",
+          "**:data-[slot=data-grid-cell-content]:line-clamp-4":
+            !isEditing && rowHeight === "extra-tall",
           "bg-orange-200 dark:bg-orange-900/50": isActiveSearchMatch,
           "bg-primary/10": isSelected && !isEditing,
           "bg-yellow-100 dark:bg-yellow-900/30": isSearchMatch && !isActiveSearchMatch,
@@ -178,14 +124,7 @@ export const DataGridCellWrapper = <TData extends RowData>({
         },
         className,
       )}
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      onDoubleClick={onDoubleClick}
-      onMouseDown={onMouseDown}
-      onMouseEnter={onMouseEnter}
-      onMouseUp={onMouseUp}
       onKeyDown={onKeyDown}
     />
   );
 };
-/* oxlint-enable jsx-a11y/prefer-tag-over-role */

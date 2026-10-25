@@ -1,0 +1,397 @@
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+
+import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
+
+/**
+ * Pure value logic for grid cells: reading a raw JSON value as each variant's working value,
+ * serializing cells for the clipboard and parsing pasted text back. Dates travel as
+ * `YYYY-MM-DD` strings (timestamps as ISO strings), matching how record values are normalized.
+ */
+
+const DOMAIN_PATTERN = /^[\w.-]+\.[a-z]{2,}(?:\/\S*)?$/iu;
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}.*)?$/u;
+const CALENDAR_DATE_PATTERN = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u;
+const UNSAFE_PROTOCOL_PATTERN = /^(?:javascript|data|vbscript|file):/iu;
+const TSV_SPECIAL_PATTERN = /[\t\n\r]/u;
+const TRAILING_CR_PATTERN = /\r$/u;
+
+const TRUTHY_BOOLEANS = new Set(["true", "1", "yes", "checked"]);
+const VALID_BOOLEANS = new Set([...TRUTHY_BOOLEANS, "false", "0", "no", "unchecked"]);
+
+export const isJsonArray = (value: CellValue): value is JsonValue[] => Array.isArray(value);
+
+export const isTextValue = (value: CellValue): value is string => typeof value === "string";
+
+export const isNumberValue = (value: CellValue): value is number => typeof value === "number";
+
+export const isBooleanValue = (value: CellValue): value is boolean => typeof value === "boolean";
+
+/** Normalizes a read value for writing: a missing value is `null`. */
+export const toJsonValue = (value: CellValue): JsonValue => value ?? null;
+
+/** Structural equality for JSON values (key order matters, which is fine for cell values). */
+export const getIsSameJsonValue = (a: CellValue, b: CellValue): boolean =>
+  a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Any cell value as display/search text. */
+export const getTextCellValue = (value: CellValue): string => {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  if (isTextValue(value)) {
+    return value;
+  }
+  if (isNumberValue(value) || isBooleanValue(value)) {
+    return String(value);
+  }
+  return JSON.stringify(value);
+};
+
+export const getNumberCellValue = (value: CellValue): number | null => {
+  if (isNumberValue(value)) {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (!isTextValue(value) || value.trim() === "") {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+export const getBooleanCellValue = (value: CellValue): boolean => {
+  if (isBooleanValue(value)) {
+    return value;
+  }
+  if (isTextValue(value)) {
+    return TRUTHY_BOOLEANS.has(value.toLowerCase());
+  }
+  return value === 1;
+};
+
+export const getOptionCellValue = (value: CellValue): string | null => {
+  if (isTextValue(value)) {
+    return value === "" ? null : value;
+  }
+  return isNumberValue(value) ? String(value) : null;
+};
+
+export const getOptionsCellValue = (value: CellValue): string[] =>
+  isJsonArray(value)
+    ? value.flatMap((item) => {
+        if (isTextValue(item)) {
+          return [item];
+        }
+        return isNumberValue(item) ? [String(item)] : [];
+      })
+    : [];
+
+/** The value a cleared cell holds. */
+export const getEmptyCellValue = (variant?: CellVariant): JsonValue => {
+  if (variant === "checkbox") {
+    return false;
+  }
+  if (variant === "multi-select") {
+    return [];
+  }
+  return null;
+};
+
+export const formatNumberCellValue = (
+  value: number | null,
+  formatOptions: Intl.NumberFormatOptions | undefined,
+): string => {
+  if (value === null) {
+    return "";
+  }
+  return formatOptions
+    ? new Intl.NumberFormat(undefined, formatOptions).format(value)
+    : String(value);
+};
+
+export const formatDateToString = (date: Date): string => {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
+/**
+ * Reads a cell value as a local calendar date. `YYYY-MM-DD` is taken literally (no time zone
+ * shift); ISO timestamps are converted to the viewer's local date.
+ */
+export const parseLocalDate = (value: CellValue): Date | null => {
+  if (!isTextValue(value) || value === "") {
+    return null;
+  }
+  const parts = CALENDAR_DATE_PATTERN.exec(value)?.groups;
+  if (parts) {
+    const [year, month, day] = [Number(parts.year), Number(parts.month), Number(parts.day)];
+    const date = new Date(year, month - 1, day);
+    const isValid =
+      date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+    return isValid ? date : null;
+  }
+  if (!ISO_DATE_PATTERN.test(value)) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+export const formatDateForDisplay = (value: CellValue): string => {
+  const date = parseLocalDate(value);
+  if (date) {
+    return date.toLocaleDateString();
+  }
+  return isTextValue(value) ? value : "";
+};
+
+/** A safe `href` for a URL cell, or `""` for empty and dangerous (javascript:, data:, …) URLs. */
+export const getUrlHref = (url: string): string => {
+  const trimmed = url.trim();
+  if (trimmed === "" || UNSAFE_PROTOCOL_PATTERN.test(trimmed)) {
+    return "";
+  }
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+};
+
+/** Cell text for the clipboard. Multi-select values copy as JSON so they paste back intact. */
+export const serializeCellValue = (value: CellValue, variant: CellVariant | undefined): string => {
+  if (variant === "multi-select") {
+    return isJsonArray(value) && value.length > 0 ? JSON.stringify(value) : "";
+  }
+  return getTextCellValue(value);
+};
+
+export const quoteTsvField = (field: string): string =>
+  TSV_SPECIAL_PATTERN.test(field) || field.startsWith('"')
+    ? `"${field.replaceAll('"', '""')}"`
+    : field;
+
+const matchSelectOption = (text: string, options: CellSelectOption[]): string | undefined => {
+  const lower = text.toLowerCase();
+  return options.find(
+    (option) =>
+      option.value === text ||
+      option.value.toLowerCase() === lower ||
+      option.label.toLowerCase() === lower,
+  )?.value;
+};
+
+const parseJsonText = (text: string): JsonValue | undefined => {
+  try {
+    // SAFETY: JSON.parse only ever produces JSON values.
+    return JSON.parse(text) as JsonValue;
+  } catch {
+    return undefined;
+  }
+};
+
+const parseMultiSelectText = (text: string): string[] => {
+  const parsed = text.startsWith("[") ? parseJsonText(text) : undefined;
+  if (isJsonArray(parsed)) {
+    return getOptionsCellValue(parsed);
+  }
+  return text === "" ? [] : text.split(",").map((item) => item.trim());
+};
+
+/** Text pasted into a text cell, with values copied from typed cells made readable. */
+const parseTextValue = (text: string): string => {
+  const parsed = text.startsWith("[") ? parseJsonText(text) : undefined;
+  if (isJsonArray(parsed) && parsed.every(isTextValue)) {
+    return parsed.join(", ");
+  }
+  return text;
+};
+
+type PastedValue = { value: JsonValue } | null;
+
+const parsePastedNumber = (text: string): PastedValue => {
+  if (text === "") {
+    return { value: null };
+  }
+  const parsed = Number(text.trim());
+  return Number.isFinite(parsed) ? { value: parsed } : null;
+};
+
+const parsePastedBoolean = (text: string): PastedValue => {
+  if (text === "") {
+    return { value: false };
+  }
+  const lower = text.toLowerCase();
+  return VALID_BOOLEANS.has(lower) ? { value: TRUTHY_BOOLEANS.has(lower) } : null;
+};
+
+const parsePastedDate = (text: string): PastedValue => {
+  if (text === "") {
+    return { value: null };
+  }
+  const date = parseLocalDate(text) ?? new Date(text);
+  return Number.isNaN(date.getTime()) ? null : { value: formatDateToString(date) };
+};
+
+const parsePastedOption = (text: string, options: CellSelectOption[]): PastedValue => {
+  if (text === "") {
+    return { value: null };
+  }
+  const matched = matchSelectOption(text, options);
+  return matched === undefined ? null : { value: matched };
+};
+
+const parsePastedOptions = (text: string, options: CellSelectOption[]): PastedValue => {
+  const values = parseMultiSelectText(text);
+  const matched = values.flatMap((item) => {
+    const option = matchSelectOption(item, options);
+    return option === undefined ? [] : [option];
+  });
+  return values.length > 0 && matched.length === 0 ? null : { value: matched };
+};
+
+const parsePastedUrl = (text: string): PastedValue => {
+  if (text === "") {
+    return { value: null };
+  }
+  if (text.startsWith("[") || text.startsWith("{")) {
+    return null;
+  }
+  return URL.canParse(text) || DOMAIN_PATTERN.test(text) ? { value: text } : null;
+};
+
+/**
+ * Parses clipboard text for a core cell variant. Returns `null` when the text is not a valid
+ * value for the cell (the paste skips it), otherwise the value to write.
+ */
+export const parsePastedCellValue = (text: string, cellOpts?: CellOpts): PastedValue => {
+  switch (cellOpts?.variant) {
+    case "number": {
+      return parsePastedNumber(text);
+    }
+    case "checkbox": {
+      return parsePastedBoolean(text);
+    }
+    case "date": {
+      return parsePastedDate(text);
+    }
+    case "select": {
+      return parsePastedOption(text, cellOpts.options);
+    }
+    case "multi-select": {
+      return parsePastedOptions(text, cellOpts.options);
+    }
+    case "url": {
+      return parsePastedUrl(text);
+    }
+    default: {
+      return { value: text === "" ? null : parseTextValue(text) };
+    }
+  }
+};
+
+const countTabs = (line: string): number => line.split("\t").length - 1;
+
+const pushRow = (rows: string[][], row: string[]) => {
+  if (row.length > 1 || row.some((field) => field.length > 0)) {
+    rows.push(row);
+  }
+};
+
+/** Parses quoted TSV (the format spreadsheets put on the clipboard for multi-line cells). */
+const parseQuotedTsv = (text: string): string[][] => {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+  let index = 0;
+
+  while (index < text.length) {
+    const char = text[index];
+    const next = text[index + 1];
+    if (inQuotes) {
+      if (char === '"' && next === '"') {
+        field += '"';
+        index += 2;
+        continue;
+      }
+      if (char === '"') {
+        inQuotes = false;
+      } else {
+        field += char;
+      }
+      index += 1;
+      continue;
+    }
+    if (char === '"' && field === "") {
+      inQuotes = true;
+      index += 1;
+    } else if (char === "\t") {
+      row.push(field);
+      field = "";
+      index += 1;
+    } else if (char === "\n" || (char === "\r" && next === "\n")) {
+      row.push(field);
+      pushRow(rows, row);
+      row = [];
+      field = "";
+      index += char === "\r" ? 2 : 1;
+    } else {
+      field += char;
+      index += 1;
+    }
+  }
+
+  row.push(field);
+  pushRow(rows, row);
+  return rows;
+};
+
+/**
+ * Parses tab-separated clipboard text into rows of fields. Unquoted multi-line values are
+ * re-joined when a line has fewer tabs than the widest row.
+ */
+export const parseTsv = (text: string, fallbackColumnCount: number): string[][] => {
+  if (text.startsWith('"') || text.includes('\t"')) {
+    return parseQuotedTsv(text);
+  }
+
+  const lines = text.split("\n").map((line) => line.replace(TRAILING_CR_PATTERN, ""));
+  const maxTabCount = Math.max(0, ...lines.map(countTabs));
+  const columnCount = maxTabCount > 0 ? maxTabCount + 1 : fallbackColumnCount;
+  if (columnCount <= 0) {
+    return [];
+  }
+
+  const expectedTabCount = columnCount - 1;
+  const rows: string[][] = [];
+  let buffer = "";
+  let bufferTabCount = 0;
+
+  for (const line of lines) {
+    const tabCount = countTabs(line);
+    if (tabCount === expectedTabCount) {
+      if (buffer && bufferTabCount === expectedTabCount) {
+        rows.push(buffer.split("\t"));
+      }
+      buffer = "";
+      bufferTabCount = 0;
+      rows.push(line.split("\t"));
+      continue;
+    }
+    buffer = buffer ? `${buffer}\n${line}` : line;
+    bufferTabCount += tabCount;
+    if (bufferTabCount === expectedTabCount) {
+      rows.push(buffer.split("\t"));
+      buffer = "";
+      bufferTabCount = 0;
+    }
+  }
+
+  if (buffer && bufferTabCount === expectedTabCount) {
+    rows.push(buffer.split("\t"));
+  }
+
+  return rows.length > 0
+    ? rows
+    : lines.filter((line) => line.length > 0).map((line) => line.split("\t"));
+};

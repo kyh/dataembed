@@ -1,160 +1,96 @@
 "use client";
 
-import type { DataGridFeatures } from "../../lib/data-grid-features";
-import type { ColumnDef, TableMeta, RowData } from "@tanstack/react-table";
+import { Subscribe } from "@tanstack/react-table";
+import type { RowData, Table } from "@tanstack/react-table";
 import { CopyIcon, EraserIcon, ScissorsIcon, Trash2Icon } from "lucide-react";
 import * as React from "react";
-import { toast } from "sonner";
+
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
-import { useAsRef } from "../../hooks/use-as-ref";
-import { parseCellKey } from "../../lib/data-grid";
-import type { CellUpdate, CellValue, ContextMenuState } from "../../lib/data-grid-types";
+} from "@repo/ui/components/dropdown-menu";
+
+import type { DataGridFeatures } from "../../lib/data-grid-features";
+import type { ContextMenuState } from "../../lib/data-grid-types";
 
 interface DataGridContextMenuProps<TData extends RowData> {
-  tableMeta: TableMeta<DataGridFeatures, TData>;
-  columns: readonly ColumnDef<DataGridFeatures, TData>[];
-  contextMenu: ContextMenuState;
+  dataGridRef: React.RefObject<HTMLDivElement | null>;
+  table: Table<DataGridFeatures, TData>;
 }
 
-interface ContextMenuProps<TData extends RowData>
-  extends
-    Pick<
-      TableMeta<DataGridFeatures, TData>,
-      | "dataGridRef"
-      | "onContextMenuOpenChange"
-      | "selectionState"
-      | "onDataUpdate"
-      | "onRowsDelete"
-      | "onCellsCopy"
-      | "onCellsCut"
-      | "readOnly"
-    >,
-    Required<Pick<TableMeta<DataGridFeatures, TData>, "contextMenu">> {
-  tableMeta: TableMeta<DataGridFeatures, TData>;
-  columns: readonly ColumnDef<DataGridFeatures, TData>[];
-}
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-const ContextMenuImpl = <TData extends RowData>({
-  tableMeta,
-  columns,
-  dataGridRef,
+const ContextMenu = <TData extends RowData>({
   contextMenu,
-  onContextMenuOpenChange,
-  selectionState,
-  onDataUpdate,
-  onRowsDelete,
-  onCellsCopy,
-  onCellsCut,
-}: ContextMenuProps<TData>) => {
-  const propsRef = useAsRef({
-    columns,
-    dataGridRef,
-    onCellsCopy,
-    onCellsCut,
-    onDataUpdate,
-    onRowsDelete,
-    selectionState,
-  });
+  dataGridRef,
+  table,
+}: DataGridContextMenuProps<TData> & { contextMenu: ContextMenuState }) => {
+  const readOnly = table.getIsReadOnly();
+  const canDeleteRows = !readOnly && Boolean(table.options.onRowsDelete);
 
   const triggerStyle = React.useMemo<React.CSSProperties>(
     () => ({
-      background: "transparent",
       border: "none",
-      height: "1px",
-      left: `${contextMenu.x}px`,
-      margin: 0,
+      height: 1,
+      left: contextMenu.x,
       opacity: 0,
       padding: 0,
       pointerEvents: "none",
       position: "fixed",
-      top: `${contextMenu.y}px`,
-      width: "1px",
+      top: contextMenu.y,
+      width: 1,
     }),
     [contextMenu.x, contextMenu.y],
   );
 
   const onFinalFocus = React.useCallback(() => {
-    propsRef.current.dataGridRef?.current?.focus();
-  }, [propsRef]);
+    const focusedCell = table.getFocusedCell();
+    if (focusedCell) {
+      table.options.onCellFocus?.({ columnId: focusedCell.column.id, rowId: focusedCell.row.id });
+    } else {
+      dataGridRef.current?.focus();
+    }
+    return false;
+  }, [dataGridRef, table]);
+
+  const onOpenChange = React.useCallback(
+    (open: boolean) => {
+      if (!open) {
+        table.closeContextMenu();
+      }
+    },
+    [table],
+  );
 
   const onCopy = React.useCallback(() => {
-    propsRef.current.onCellsCopy?.();
-  }, [propsRef]);
+    void table.copySelectedCells();
+  }, [table]);
 
   const onCut = React.useCallback(() => {
-    propsRef.current.onCellsCut?.();
-  }, [propsRef]);
+    void table.cutSelectedCells();
+  }, [table]);
 
   const onClear = React.useCallback(() => {
-    const { current } = propsRef;
-
-    if (!current.selectionState?.selectedCells || current.selectionState.selectedCells.size === 0) {
-      return;
+    const cells = table.getSelectedCells();
+    if (cells.length > 0) {
+      table.clearCells(cells);
+      table.notify({ message: `${plural(cells.length, "cell")} cleared`, variant: "success" });
     }
-
-    const updates: CellUpdate[] = [];
-
-    for (const cellKey of current.selectionState.selectedCells) {
-      const { rowIndex, columnId } = parseCellKey(cellKey);
-
-      // Get column from columns array
-      const column = current.columns.find((col) => {
-        if (col.id) {
-          return col.id === columnId;
-        }
-        if ("accessorKey" in col) {
-          return col.accessorKey === columnId;
-        }
-        return false;
-      });
-      const cellVariant = column?.meta?.cell?.variant;
-
-      let emptyValue: CellValue = "";
-      if (cellVariant === "multi-select" || cellVariant === "file") {
-        emptyValue = [];
-      } else if (cellVariant === "number" || cellVariant === "date") {
-        emptyValue = null;
-      } else if (cellVariant === "checkbox") {
-        emptyValue = false;
-      }
-
-      updates.push({ columnId, rowIndex, value: emptyValue });
-    }
-
-    current.onDataUpdate?.(updates);
-
-    toast.success(`${updates.length} cell${updates.length === 1 ? "" : "s"} cleared`);
-  }, [propsRef]);
+  }, [table]);
 
   const onDelete = React.useCallback(async () => {
-    const { current } = propsRef;
-
-    if (!current.selectionState?.selectedCells || current.selectionState.selectedCells.size === 0) {
-      return;
+    const rowIds = [...new Set(table.getSelectedCells().map((cell) => cell.rowId))];
+    if (rowIds.length > 0) {
+      await table.deleteRows(rowIds);
+      table.notify({ message: `${plural(rowIds.length, "row")} deleted`, variant: "success" });
     }
-
-    const rowIndices = new Set<number>();
-    for (const cellKey of current.selectionState.selectedCells) {
-      const { rowIndex } = parseCellKey(cellKey);
-      rowIndices.add(rowIndex);
-    }
-
-    const rowIndicesArray = [...rowIndices].toSorted((a, b) => a - b);
-    const rowCount = rowIndicesArray.length;
-
-    await current.onRowsDelete?.(rowIndicesArray);
-
-    toast.success(`${rowCount} row${rowCount === 1 ? "" : "s"} deleted`);
-  }, [propsRef]);
+  }, [table]);
 
   return (
-    <DropdownMenu open={contextMenu.open} onOpenChange={onContextMenuOpenChange}>
+    <DropdownMenu open={contextMenu.open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger style={triggerStyle} />
       <DropdownMenuContent
         data-grid-popover=""
@@ -166,15 +102,15 @@ const ContextMenuImpl = <TData extends RowData>({
           <CopyIcon />
           Copy
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={onCut} disabled={tableMeta?.readOnly}>
+        <DropdownMenuItem onClick={onCut} disabled={readOnly}>
           <ScissorsIcon />
           Cut
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={onClear} disabled={tableMeta?.readOnly}>
+        <DropdownMenuItem onClick={onClear} disabled={readOnly}>
           <EraserIcon />
           Clear
         </DropdownMenuItem>
-        {onRowsDelete && (
+        {canDeleteRows && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={onDelete}>
@@ -188,60 +124,13 @@ const ContextMenuImpl = <TData extends RowData>({
   );
 };
 
-// SAFETY: React.memo erases the generic signature; the memoized component
-// renders ContextMenuImpl unchanged, so its call signature is ContextMenuImpl's.
-const ContextMenu = React.memo(ContextMenuImpl, (prev, next) => {
-  if (prev.contextMenu.open !== next.contextMenu.open) {
-    return false;
-  }
-  if (!next.contextMenu.open) {
-    return true;
-  }
-  if (prev.contextMenu.x !== next.contextMenu.x) {
-    return false;
-  }
-  if (prev.contextMenu.y !== next.contextMenu.y) {
-    return false;
-  }
-
-  const prevSize = prev.selectionState?.selectedCells?.size ?? 0;
-  const nextSize = next.selectionState?.selectedCells?.size ?? 0;
-  if (prevSize !== nextSize) {
-    return false;
-  }
-
-  return true;
-}) as typeof ContextMenuImpl;
-
-export const DataGridContextMenu = <TData extends RowData>({
-  tableMeta,
-  columns,
-  contextMenu,
-}: DataGridContextMenuProps<TData>) => {
-  const onContextMenuOpenChange = tableMeta?.onContextMenuOpenChange;
-  const selectionState = tableMeta?.selectionState;
-  const dataGridRef = tableMeta?.dataGridRef;
-  const onDataUpdate = tableMeta?.onDataUpdate;
-  const onRowsDelete = tableMeta?.onRowsDelete;
-  const onCellsCopy = tableMeta?.onCellsCopy;
-  const onCellsCut = tableMeta?.onCellsCut;
-
-  if (!contextMenu.open) {
-    return null;
-  }
-
-  return (
-    <ContextMenu
-      tableMeta={tableMeta}
-      columns={columns}
-      dataGridRef={dataGridRef}
-      contextMenu={contextMenu}
-      onContextMenuOpenChange={onContextMenuOpenChange}
-      selectionState={selectionState}
-      onDataUpdate={onDataUpdate}
-      onRowsDelete={onRowsDelete}
-      onCellsCopy={onCellsCopy}
-      onCellsCut={onCellsCut}
-    />
-  );
-};
+/** Right-click (or Shift+F10) menu on cells: copy, cut, clear, delete rows. */
+export const DataGridContextMenu = <TData extends RowData>(
+  props: DataGridContextMenuProps<TData>,
+) => (
+  <Subscribe source={props.table.atoms.contextMenu}>
+    {(contextMenu) =>
+      contextMenu.open ? <ContextMenu {...props} contextMenu={contextMenu} /> : null
+    }
+  </Subscribe>
+);

@@ -1,235 +1,173 @@
 "use client";
 
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { Subscribe } from "@tanstack/react-table";
+import type { RowData, Table } from "@tanstack/react-table";
+import { ChevronDownIcon, ChevronUpIcon, XIcon } from "lucide-react";
 import * as React from "react";
+
 import { Button } from "@repo/ui/components/button";
 import { Input } from "@repo/ui/components/input";
-import { useAsRef } from "../../hooks/use-as-ref";
+
 import { useDebouncedCallback } from "../../hooks/use-debounced-callback";
-import type { SearchState } from "../../lib/data-grid-types";
+import type { DataGridFeatures } from "../../lib/data-grid-features";
 
-type DataGridSearchProps = SearchState;
+const SEARCH_DEBOUNCE_MS = 150;
 
-const DataGridSearchImpl = ({
-  searchMatches,
+interface DataGridSearchProps<TData extends RowData> {
+  table: Table<DataGridFeatures, TData>;
+}
+
+/** Keeps a button press from moving focus out of the search input. */
+const keepInputFocus = (event: React.PointerEvent<HTMLButtonElement>) => {
+  if (event.button === 0 && event.pointerType === "mouse") {
+    event.preventDefault();
+  }
+};
+
+interface SearchPanelProps<TData extends RowData> extends DataGridSearchProps<TData> {
+  matchCount: number;
+  matchIndex: number;
+  searchQuery: string;
+}
+
+const SearchPanel = <TData extends RowData>({
+  matchCount,
   matchIndex,
-  searchOpen,
-  onSearchOpenChange,
   searchQuery,
-  onSearchQueryChange,
-  onSearch,
-  onNavigateToNextMatch,
-  onNavigateToPrevMatch,
-}: DataGridSearchProps) => {
-  const propsRef = useAsRef({
-    onNavigateToNextMatch,
-    onNavigateToPrevMatch,
-    onSearch,
-    onSearchOpenChange,
-    onSearchQueryChange,
-  });
-
+  table,
+}: SearchPanelProps<TData>) => {
   const inputRef = React.useRef<HTMLInputElement>(null);
-
-  // Focus input when search opens
-  const setInputRef = React.useCallback(
-    (node: HTMLInputElement | null) => {
-      inputRef.current = node;
-      if (node && searchOpen) {
-        requestAnimationFrame(() => node.focus());
-      }
-    },
-    [searchOpen],
+  const isComposingRef = React.useRef(false);
+  const [hasQuery, setHasQuery] = React.useState(searchQuery.length > 0);
+  const search = useDebouncedCallback(
+    (query: string) => table.setSearchQuery(query),
+    SEARCH_DEBOUNCE_MS,
   );
 
   React.useEffect(() => {
-    if (!searchOpen) {
-      return;
-    }
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        propsRef.current.onSearchOpenChange(false);
-      }
-    };
-
-    document.addEventListener("keydown", onEscape);
-    return () => document.removeEventListener("keydown", onEscape);
-  }, [searchOpen, propsRef]);
+  const onQueryChange = React.useCallback(
+    (query: string) => {
+      setHasQuery(query.length > 0);
+      search(query);
+    },
+    [search],
+  );
 
   const onKeyDown = React.useCallback(
-    (event: React.KeyboardEvent) => {
+    (event: React.KeyboardEvent<HTMLInputElement>) => {
       event.stopPropagation();
-
-      if (event.key === "Enter") {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        table.closeSearch();
+      } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
         event.preventDefault();
         if (event.shiftKey) {
-          propsRef.current.onNavigateToPrevMatch();
+          table.goToPrevSearchMatch();
         } else {
-          propsRef.current.onNavigateToNextMatch();
+          table.goToNextSearchMatch();
         }
       }
     },
-    [propsRef],
+    [table],
   );
 
-  const debouncedSearch = useDebouncedCallback((query: string) => {
-    propsRef.current.onSearch(query);
-  }, 150);
-
-  const onChange = React.useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      const { value } = event.target;
-      propsRef.current.onSearchQueryChange(value);
-      debouncedSearch(value);
-    },
-    [propsRef, debouncedSearch],
-  );
-
-  const onTriggerPointerDown = React.useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
-    // prevent implicit pointer capture
-    const { target } = event;
-    if (!(target instanceof HTMLElement)) {
-      return;
-    }
-    if (target.hasPointerCapture(event.pointerId)) {
-      target.releasePointerCapture(event.pointerId);
-    }
-
-    // Only prevent default if we're not clicking on the input
-    // This allows text selection in the input while still preventing focus stealing elsewhere
-    if (
-      event.button === 0 &&
-      event.ctrlKey === false &&
-      event.pointerType === "mouse" &&
-      !(event.target instanceof HTMLInputElement)
-    ) {
-      event.preventDefault();
-    }
-  }, []);
-
-  const onPrevMatchPointerDown = React.useCallback(
-    (event: React.PointerEvent<HTMLButtonElement>) => onTriggerPointerDown(event),
-    [onTriggerPointerDown],
-  );
-
-  const onNextMatchPointerDown = React.useCallback(
-    (event: React.PointerEvent<HTMLButtonElement>) => onTriggerPointerDown(event),
-    [onTriggerPointerDown],
-  );
-
-  const onClose = React.useCallback(() => {
-    propsRef.current.onSearchOpenChange(false);
-  }, [propsRef]);
-
-  const onPrevMatch = React.useCallback(() => {
-    propsRef.current.onNavigateToPrevMatch();
-  }, [propsRef]);
-
-  const onNextMatch = React.useCallback(() => {
-    propsRef.current.onNavigateToNextMatch();
-  }, [propsRef]);
-
-  if (!searchOpen) {
-    return null;
-  }
-
-  let statusText = "Type to search";
-  if (searchMatches.length > 0) {
-    statusText = `${matchIndex + 1} of ${searchMatches.length}`;
-  } else if (searchQuery) {
-    statusText = "No results";
+  let status = "Type to search";
+  if (matchCount > 0) {
+    status = `${matchIndex + 1} of ${matchCount}`;
+  } else if (hasQuery) {
+    status = "No results";
   }
 
   return (
     <search
-      data-slot="grid-search"
-      className="fade-in-0 slide-in-from-top-2 absolute end-4 top-4 z-50 flex animate-in flex-col gap-2 rounded-lg border bg-background p-2 shadow-lg"
+      data-slot="data-grid-search"
+      className="absolute inset-e-4 top-4 z-50 flex animate-in flex-col gap-2 rounded-lg border bg-background p-2 shadow-lg fade-in-0 slide-in-from-top-2"
     >
       <div className="flex items-center gap-2">
         <Input
+          aria-label="Find in table"
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck={false}
           placeholder="Find in table..."
-          className="h-8 w-64"
-          ref={setInputRef}
-          value={searchQuery}
-          onChange={onChange}
+          className="w-64"
+          ref={inputRef}
+          defaultValue={searchQuery}
+          onChange={(event) => {
+            if (!isComposingRef.current) {
+              onQueryChange(event.target.value);
+            }
+          }}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            isComposingRef.current = false;
+            onQueryChange(event.currentTarget.value);
+          }}
           onKeyDown={onKeyDown}
         />
         <div className="flex items-center gap-1">
           <Button
             aria-label="Previous match"
             variant="ghost"
-            size="icon"
-            className="size-7"
-            onClick={onPrevMatch}
-            onPointerDown={onPrevMatchPointerDown}
-            disabled={searchMatches.length === 0}
+            size="icon-sm"
+            disabled={matchCount === 0}
+            onClick={() => table.goToPrevSearchMatch()}
+            onPointerDown={keepInputFocus}
           >
-            <ChevronUp />
+            <ChevronUpIcon />
           </Button>
           <Button
             aria-label="Next match"
             variant="ghost"
-            size="icon"
-            className="size-7"
-            onClick={onNextMatch}
-            onPointerDown={onNextMatchPointerDown}
-            disabled={searchMatches.length === 0}
+            size="icon-sm"
+            disabled={matchCount === 0}
+            onClick={() => table.goToNextSearchMatch()}
+            onPointerDown={keepInputFocus}
           >
-            <ChevronDown />
+            <ChevronDownIcon />
           </Button>
           <Button
             aria-label="Close search"
             variant="ghost"
-            size="icon"
-            className="size-7"
-            onClick={onClose}
+            size="icon-sm"
+            onClick={() => table.closeSearch()}
           >
-            <X />
+            <XIcon />
           </Button>
         </div>
       </div>
-      <div className="flex items-center gap-1 whitespace-nowrap text-muted-foreground text-xs">
-        <span>{statusText}</span>
-      </div>
+      <output className="text-xs whitespace-nowrap text-muted-foreground">{status}</output>
     </search>
   );
 };
 
-export const DataGridSearch = React.memo(DataGridSearchImpl, (prev, next) => {
-  if (prev.searchOpen !== next.searchOpen) {
-    return false;
-  }
-
-  if (!next.searchOpen) {
-    return true;
-  }
-
-  if (prev.searchQuery !== next.searchQuery || prev.matchIndex !== next.matchIndex) {
-    return false;
-  }
-
-  if (prev.searchMatches.length !== next.searchMatches.length) {
-    return false;
-  }
-
-  for (let i = 0; i < prev.searchMatches.length; i += 1) {
-    const prevMatch = prev.searchMatches[i];
-    const nextMatch = next.searchMatches[i];
-
-    if (!prevMatch || !nextMatch) {
-      return false;
+/** Find-in-grid (Ctrl/Cmd+F) over the loaded rows; Enter / Shift+Enter step through matches. */
+export const DataGridSearch = <TData extends RowData>({ table }: DataGridSearchProps<TData>) => (
+  <Subscribe
+    source={table.store}
+    selector={(state) => ({
+      matchCount: table.getSearchMatches().length,
+      matchIndex: state.searchMatchIndex,
+      searchOpen: state.searchOpen,
+      searchQuery: state.searchQuery,
+    })}
+  >
+    {({ matchCount, matchIndex, searchOpen, searchQuery }) =>
+      searchOpen ? (
+        <SearchPanel
+          table={table}
+          matchCount={matchCount}
+          matchIndex={matchIndex}
+          searchQuery={searchQuery}
+        />
+      ) : null
     }
-
-    if (prevMatch.rowIndex !== nextMatch.rowIndex || prevMatch.columnId !== nextMatch.columnId) {
-      return false;
-    }
-  }
-
-  return true;
-});
+  </Subscribe>
+);
