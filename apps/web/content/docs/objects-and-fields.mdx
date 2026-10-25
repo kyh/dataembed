@@ -1,0 +1,60 @@
+---
+title: Objects and fields
+description: Field types, where each value is stored, and how views, filters and sorts work.
+---
+
+An **object** is a kind of record — People, Companies, Deals, or anything you define. Every object is backed by a table: a managed one Dataembed creates, or a table of a database you connected. **Fields** (attributes) are the columns of that table, plus fields only Dataembed stores.
+
+## Objects
+
+- **Create an object** with the **+** next to _Objects_ in the sidebar, or in **Settings → Objects**. On the managed database this creates a real table with a _Name_ field (the object's label), and hidden `id`, `created_at` and `updated_at` fields.
+- **Import an object** from a connected database: each table you import becomes one. See [Data sources](./data-sources.mdx).
+- In **Settings → Objects** you can rename an object, change its icon, choose the field that names its records (the _label_, used on record pages, in links and in pickers), reorder fields and delete the object.
+
+## Field types
+
+Built-in types register through the same registry plugin types use.
+
+| Type         | Stores                                       | Filter                       |
+| ------------ | -------------------------------------------- | ---------------------------- |
+| Text         | a short line of text                         | text                         |
+| Long text    | paragraphs                                   | text                         |
+| Number       | a number                                     | number                       |
+| Currency     | an amount in one currency (set on the field) | number                       |
+| Rating       | a score from 1 to a maximum                  | number                       |
+| Checkbox     | yes or no                                    | boolean                      |
+| Date         | a calendar day (`YYYY-MM-DD`)                | date                         |
+| Timestamp    | a date and time (ISO 8601)                   | date                         |
+| Select       | one option from a list                       | is any of                    |
+| Multi-select | several options from a list                  | is any of (shares an option) |
+| Email, Phone | text with that meaning                       | text                         |
+| URL          | a link or domain                             | text                         |
+| Reference    | a link to a record of another object         | empty / not empty            |
+| JSON         | structured JSON (read-only in the grid)      | —                            |
+
+Plugins add more types. **AI** (from the AI attributes plugin) computes its value from a prompt — see [Plugins](./plugins.mdx#ai-attributes).
+
+When you import a table, column types map onto these: `numeric` and integer types become Number, `boolean` Checkbox, `date` Date, `timestamp`/`timestamptz` Timestamp, arrays of text Multi-select, `json`/`jsonb` JSON, enum columns and `CHECK (column IN (…))` lists Select, and foreign keys References. Options that come from the database can be relabelled and recoloured, but their values can't change.
+
+## Where values are stored
+
+Each field has a **storage**:
+
+- **Column** fields are columns of the object's table. On managed objects, adding a built-in-typed field adds a column (`ALTER TABLE … ADD COLUMN`) to the workspace's own schema. On a connected database the columns are the ones the table already has — Dataembed never changes your schema.
+- **Overlay** fields are stored in Dataembed, keyed by the field and the record's primary key: every field added to a connected object, and every plugin field (like AI) on any object. An overlay value also keeps a status (queued, running, done, failed), an error, and its provenance — who or what set it, the model and the sources it used.
+
+Both kinds read and write the same way in the grid, on record pages and over the API. Overlay fields can be filtered but not sorted yet.
+
+## Records
+
+A record's **id** is its primary key as text: the value itself for a single-column key (`42`, a UUID), or a JSON array of the values for a composite key. Every change made through Dataembed is logged in the record's **activity**, with who made it — a person, the copilot, a plugin or an API key — and which values changed. You can comment on a record from its page.
+
+## Views, filters and sorts
+
+A **view** is a saved way to look at an object: which fields are shown and in what order, a filter, sorts and the row height. Every object starts with one; _New view_ adds another, and changes to the current view are saved as you make them.
+
+- **Filters** combine conditions with _and_ or _or_ (up to 50). Text fields support contains, does not contain, starts with, ends with, is and is not; numbers and dates support comparisons and _is between_; dates also support _is relative to today_; select fields support _is any of_ and _is none of_; every field supports _is empty_ and _is not empty_. Date math runs in UTC.
+- **Sorts** order by up to five fields. Rows with the same sort values keep a stable order by primary key.
+- **Search** matches text across the object's text fields.
+
+Lists page by cursor, up to 200 rows a page. Record counts are estimates on large tables (and show `10,000+` beyond that with a filter).

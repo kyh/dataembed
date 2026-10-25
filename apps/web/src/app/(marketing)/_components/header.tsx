@@ -19,8 +19,12 @@ const headerLinks: HeaderLink[] = [
     title: "Features",
   },
   {
-    href: "/#pricing",
-    title: "Pricing",
+    href: "/#how-it-works",
+    title: "How it works",
+  },
+  {
+    href: "/#agents",
+    title: "Agents",
   },
   {
     href: "/docs",
@@ -117,13 +121,13 @@ export const Header = () => {
                   variant="muted"
                   render={
                     <Link
-                      href={session ? "/websets" : "/auth/login"}
+                      href={session ? "/home" : "/auth/login"}
                       onClick={() => toggleMenu(false)}
                     />
                   }
                   nativeButton={false}
                 >
-                  {session ? "Your websets" : "Sign in"}
+                  {session ? "Open app" : "Sign in"}
                 </Button>
               </div>
             </div>

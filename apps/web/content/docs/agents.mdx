@@ -1,0 +1,95 @@
+---
+title: Agents
+description: The built-in copilot, the model behind it, and connecting your own agent over MCP with a scoped API key.
+---
+
+Every action in the grid is also a **tool** an agent can call. The built-in **copilot** uses those tools with your approval; **your own agent** — Claude Code, Cursor, Codex or a script — uses the same tools over MCP, limited to its API key's scopes. Either way, every change goes through the same record service and shows up in the record's activity under the copilot's name or the key's.
+
+## The copilot
+
+Open it with the **Copilot** button at the top-right of any page, or **⌘J** / **Ctrl+J**. It docks beside the page (a full-screen sheet on phones) and stays open as you move around.
+
+- **It sees your page.** Each message carries what you're looking at — the object, the view, the selected rows or the open record — so "enrich these" or "who owns this deal?" mean what you'd expect. The chip in the composer shows what it will see.
+- **It asks before it writes.** Reading and searching run straight away. Creating, updating or deleting records and running plugin actions wait for you to **Approve** or **Deny**, with the values it wants to write shown in the card.
+- **It shows its work.** Each tool call appears as a step you can expand to see its input and result; replies link records to their pages.
+- **Conversations are kept.** The history button lists your conversations; rename or delete them there. **+** starts a new one. **Stop** ends the current turn.
+
+The copilot works in your workspace with your permissions. Give it standing instructions — what your objects mean, conventions, things never to do — with the [Copilot instructions plugin](./plugins.mdx#copilot-instructions).
+
+## Models
+
+**Settings → AI & agents → Model** chooses the model for every AI feature of the workspace: the copilot, AI fields and web search planning.
+
+| Provider       | Model id                                         | Key                                                             |
+| -------------- | ------------------------------------------------ | --------------------------------------------------------------- |
+| **AI Gateway** | `vendor/model`, e.g. `anthropic/claude-sonnet-5` | the deployment's (`AI_GATEWAY_API_KEY`, or Vercel's OIDC token) |
+| **Anthropic**  | the Anthropic id, e.g. `claude-sonnet-5`         | your own                                                        |
+| **OpenAI**     | the OpenAI id, e.g. `gpt-5`                      | your own                                                        |
+
+Your own key is write-only: it is stored encrypted, used for this workspace's model calls only, and never shown again. Changing provider drops a key entered for the previous one. **Test connection** makes one tiny model call and tells you what the provider said. Without a working model, AI features say so instead of failing quietly.
+
+## Bring your own agent
+
+### 1. Create an API key
+
+In **Settings → AI & agents**, choose **Create API key**, name it after the agent ("Claude Code"), pick its scopes and, optionally, an expiry. The key — `de_…` — is shown **once**; copy it then. Create one key per agent, so you can revoke them one at a time.
+
+| Scope           | Lets the key                                                           |
+| --------------- | ---------------------------------------------------------------------- |
+| `records:read`  | list, search and read records and their activity                       |
+| `records:write` | create, update and delete records, and comment on them                 |
+| `schema:read`   | see objects, fields and views — agents need this to know what to query |
+| `schema:write`  | create and change objects, fields and views                            |
+| `plugins:run`   | run plugin actions and read their runs                                 |
+
+A key acts in its own workspace only. Data sources, plugin settings, AI settings, API keys and copilot conversations are for signed-in people and refuse API keys. The key table shows when each key was last used; **Revoke** stops a key at once.
+
+### 2. Connect over MCP
+
+The MCP endpoint is `https://<your-dataembed>/api/mcp` — Streamable HTTP, stateless, authenticated with the key as a bearer token. Settings → AI & agents shows the exact URL and ready-to-copy snippets.
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp \
+  --header "Authorization: Bearer de_your_api_key"
+```
+
+**Cursor** (`.cursor/mcp.json`) and other clients that read an `mcpServers` config:
+
+```json
+{
+  "mcpServers": {
+    "dataembed": {
+      "headers": { "Authorization": "Bearer de_your_api_key" },
+      "url": "https://<your-dataembed>/api/mcp"
+    }
+  }
+}
+```
+
+The server lists only the tools the key's scopes allow:
+
+| Tool                 | Scope           | What it does                                                                                             |
+| -------------------- | --------------- | -------------------------------------------------------------------------------------------------------- |
+| `describe_workspace` | `schema:read`   | every object with its fields (slugs, types, options, references), views and the plugin actions available |
+| `query_records`      | `records:read`  | filter, sort, search and page through an object's records                                                |
+| `get_record`         | `records:read`  | one record with all its values, optionally its activity and related records                              |
+| `create_record`      | `records:write` | create a record                                                                                          |
+| `update_record`      | `records:write` | change some values of a record                                                                           |
+| `delete_records`     | `records:write` | delete records (can't be undone)                                                                         |
+| `list_actions`       | `plugins:run`   | the plugin actions the agent can run                                                                     |
+| `run_action`         | `plugins:run`   | run a plugin action; long ones return a run                                                              |
+| `get_run`            | `plugins:run`   | a run's status, progress and log                                                                         |
+
+Tools name objects and fields by **slug** and return each record with its label and app path. A good first prompt: _"Describe my dataembed workspace."_
+
+### 3. Or call the API
+
+Scripts and agents that don't speak MCP can use the JSON API with the same key — see [API](./api.mdx).
+
+## How access is checked
+
+- The copilot talks to its agent runtime with a short-lived token minted for one conversation; it can't be used for anyone else's.
+- API keys are stored as a one-way hash; the key itself exists only where you pasted it.
+- Every write — from you, the copilot, a plugin or an API key — is validated by the same record service and logged with its actor.

@@ -1,108 +1,98 @@
 ---
 title: API
-description: The JSON API for building websets, plus export and run-event endpoints.
+description: The JSON API behind the app — operations, authentication with API keys, scopes and errors.
 ---
 
-Dataembed's API is the same one the web app uses. There are no API keys: anonymous websets need no credentials, and owned websets use the better-auth session cookie.
+Everything the app does goes through one typed API, and the same API is open to scripts and agents. The machine-readable spec is at [`/openapi.json`](/openapi.json) (OpenAPI 3.1).
 
-Access follows one rule everywhere: a webset owned by a user is accessible only with that user's session cookie; a webset created anonymously has no owner and is open to anyone holding its (unguessable) UUID — link-sharing semantics.
+## Basics
 
-## JSON API
-
-The machine-readable spec is at [`/openapi.json`](/openapi.json) (OpenAPI 3). Every operation is a `POST` to `https://dataembed.com/api/v1/<operation>` with a JSON body, and every error is JSON:
-
-```json
-{ "code": "NOT_FOUND", "message": "Search session not found", "defined": false }
-```
-
-Build a webset without an account:
-
-```bash
-curl -sX POST https://dataembed.com/api/v1/search/createSession \
-  -H 'content-type: application/json' \
-  -d '{"originalQuery": "Seed-stage climate startups in Europe", "category": "companies"}'
-# → { "session": { "id": "<uuid>", ... } }
-
-curl -sX POST https://dataembed.com/api/v1/search/startRun \
-  -H 'content-type: application/json' -d '{"sessionId": "<uuid>"}'
-
-curl -sX POST https://dataembed.com/api/v1/search/getSession \
-  -H 'content-type: application/json' -d '{"sessionId": "<uuid>"}'
-# poll until session.runAlive is false, then export (below)
-```
-
-Anonymous creation is rate limited per IP (`429 TOO_MANY_REQUESTS`); sign in for higher limits. Browser requests from another origin are refused with `403`.
-
-## Webset endpoints
-
-Two further endpoints per webset stream or download it outside the JSON API.
-
-### Export a webset
-
-```
-GET /api/sessions/{sessionId}/export?format=csv|json
-```
-
-Downloads the full webset as an attachment (`webset-<id-prefix>.csv` / `.json`). `format` defaults to `csv`.
-
-| Status | Meaning                                            |
-| ------ | -------------------------------------------------- |
-| 200    | Export body with `content-disposition: attachment` |
-| 400    | `format` was something other than `csv` or `json`  |
-| 403    | Webset is owned by another user                    |
-| 404    | No webset with that id                             |
-| 500    | Export failed                                      |
-
-Error responses are JSON: `{ "error": "..." }`.
-
-#### CSV shape
-
-One row per result. Columns, in order: `URL`, `Title`, one column per enrichment (extracted value or empty), one column per criterion (verdict: `match`, `partial`, `no_match`, `needs_review`, or empty), and `Overall` (the row's combined verdict).
-
-#### JSON shape
+- **Base URL:** `https://<your-dataembed>/api/v1`.
+- **Every operation is a `POST`** to `/api/v1/<namespace>/<operation>` with a JSON body, for example `/api/v1/records/list`.
+- **Errors are JSON**, with the HTTP status matching `code`:
 
 ```json
 {
-  "id": "…",
-  "query": "the original request",
-  "category": "…",
-  "status": "completed",
-  "createdAt": "…",
-  "criteria": [{ "label": "…", "description": "…" }],
-  "enrichments": [{ "label": "…", "description": "…", "format": "text" }],
-  "results": [
-    {
-      "url": "…",
-      "title": "…",
-      "status": "completed",
-      "matchVerdict": "match",
-      "enrichments": { "Name": "…", "Founded": null },
-      "criteria": {
-        "HQ in Europe": { "verdict": "match", "evidence": "verbatim quote from the page" }
-      }
-    }
-  ]
+  "code": "FORBIDDEN",
+  "defined": false,
+  "message": "This API key is missing the \"schema:write\" scope."
 }
 ```
 
-`results[].enrichments` maps enrichment label → extracted value (or `null`). `results[].criteria` maps criterion label → `{ verdict, evidence }` (or `null` when not yet evaluated).
+Common codes: `BAD_REQUEST` (invalid input — the message says which field), `UNAUTHORIZED` (no or invalid key), `FORBIDDEN` (missing scope, or a person-only operation), `NOT_FOUND`, `PRECONDITION_FAILED` (for example, a plugin that needs configuration).
 
-### Stream run events
+## Authentication
 
+Send a workspace API key as a bearer token:
+
+```bash
+-H "Authorization: Bearer de_your_api_key"
 ```
-GET /api/sessions/{sessionId}/stream?startIndex={n}
+
+Create keys in **Settings → AI & agents** ([how](./agents.mdx#1-create-an-api-key)). A key acts in its own workspace with the scopes it was given, and its changes are recorded under its name. Browser requests from another origin are refused.
+
+| Operations                                                                                      | Needs                                      |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `records.list`, `get`, `search`, `related`, `events`                                            | `records:read`                             |
+| `records.create`, `update`, `updateMany`, `delete`, `comment`                                   | `records:write`                            |
+| `objects.list`, `objects.get`                                                                   | `schema:read`                              |
+| other `objects.*`, `attributes.*`, `views.*`                                                    | `schema:write`                             |
+| `plugins.runAction`, `plugins.call`, `runs.*`                                                   | `plugins:run`                              |
+| `workspace.get`, `plugins.list`, `get`, `listActions`                                           | any key                                    |
+| `dataSources.*`, `plugins.setEnabled`, `plugins.updateSettings`, `ai.*`, `apiKeys.*`, `agent.*` | a signed-in person (not available to keys) |
+
+## Examples
+
+Read an object's fields first — records are keyed by **field id**:
+
+```bash
+curl -X POST https://<your-dataembed>/api/v1/objects/get \
+  -H "Authorization: Bearer de_your_api_key" \
+  -H "Content-Type: application/json" \
+  -d '{"object":"companies"}'
+# → { "object": {...}, "attributes": [{ "id": "4d33…", "slug": "name", "type": "text", ... }], "views": [...] }
 ```
 
-An authenticated NDJSON proxy of the webset's [eve](https://eve.dev) session event stream (`content-type: application/x-ndjson`) — one JSON event per line, covering the agent's lifecycle, tool calls, and narration text as the [run](./how-it-works.mdx) progresses.
+List records, with a filter:
 
-Treat events as **doorbells, not data**: the stream carries no webset rows, and the event shape is eve-internal rather than a stable contract. The app's own client refetches the session over oRPC whenever an event arrives.
+```bash
+curl -X POST https://<your-dataembed>/api/v1/records/list \
+  -H "Authorization: Bearer de_your_api_key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "object": "companies",
+    "limit": 50,
+    "filter": { "join": "and", "conditions": [
+      { "attributeId": "<domain field id>", "operator": "isEmpty", "value": "" }
+    ] }
+  }'
+# → { "rows": [{ "id": "…", "values": { "<field id>": … }, "cells": {} }], "nextCursor": "…", ... }
+```
 
-- `startIndex` is a reconnect cursor. Events are indexed; on reconnect, pass the index after the last event you consumed to resume without replaying.
-- Responses stream for up to 5 minutes per connection; reconnect with `startIndex` to continue following a long run.
-- Client disconnects propagate upstream, so closing the connection stops the proxying immediately (the run itself continues server-side).
+Pass `nextCursor` back as `cursor` for the next page (up to 200 rows a page). `sorts` takes up to five `{ "attributeId", "direction": "asc" | "desc" }`, and `viewId` starts from a saved view's filter and sorts.
 
-| Status | Meaning                                                                           |
-| ------ | --------------------------------------------------------------------------------- |
-| 200    | NDJSON stream                                                                     |
-| 404    | Webset not found, not accessible with your cookie, or no run has been started yet |
-| 502    | The upstream eve stream could not be reached                                      |
+Create a record:
+
+```bash
+curl -X POST https://<your-dataembed>/api/v1/records/create \
+  -H "Authorization: Bearer de_your_api_key" \
+  -H "Content-Type: application/json" \
+  -d '{"object":"companies","values":{"<name field id>":"Acme Corp","<domain field id>":"acme.example"}}'
+```
+
+Run a plugin action — here the web search plugin's read-only search:
+
+```bash
+curl -X POST https://<your-dataembed>/api/v1/plugins/runAction \
+  -H "Authorization: Bearer de_your_api_key" \
+  -H "Content-Type: application/json" \
+  -d '{"pluginId":"web-search","actionId":"web-search","input":{"query":"open-source CRM"}}'
+# → { "kind": "result", "data": [...], "message": "…" }  or, for long actions,
+# → { "kind": "run", "run": { "id": "…", "status": "queued", ... } }  — poll runs.get with { "id" }
+```
+
+## Values
+
+Values come back normalized: numbers as numbers (or strings beyond the safe-integer range), dates as `YYYY-MM-DD`, timestamps as ISO 8601, arrays as arrays, JSON as JSON. A record's `id` is its primary key as text (a JSON array for composite keys). Fields stored by Dataembed (AI and other overlay fields) also report a `cells` entry with their status, error and provenance.
+
+Agents that speak MCP can use the same key at `/api/mcp`, whose tools take field **slugs** instead of ids — see [Agents](./agents.mdx).

@@ -128,8 +128,8 @@ export const renderHomeMarkdown = (docs: DocPage[]): string =>
  * list too, so a dead URL leads to the same recovery paths either way.
  */
 export const notFoundRecoveryLinks: ProseListItem[] = [
-  { href: "/", label: "Home", text: "build a webset from a plain-English query" },
-  { href: "/docs", label: "Docs", text: "how it works, search providers, the API" },
+  { href: "/", label: "Home", text: "what the CRM is and how to start" },
+  { href: "/docs", label: "Docs", text: "data sources, objects, plugins, agents and the API" },
   { href: "/llms.txt", label: "/llms.txt", text: "site overview for agents" },
   { href: "/sitemap.xml", label: "/sitemap.xml", text: "every indexable URL" },
   { href: "/openapi.json", label: "/openapi.json", text: "the JSON API spec" },

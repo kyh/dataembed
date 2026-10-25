@@ -8,11 +8,11 @@ import type { ProseListItem } from "./site-pages";
  * read from here, so none of them drift from the others.
  */
 
-export const siteSummary = `${siteConfig.name} turns a plain-English description into a verified, structured dataset — a "webset" — by searching the web across several providers, checking every row against your criteria with cited evidence, and extracting the columns you ask for.`;
+export const siteSummary = `${siteConfig.name} is an AI-native CRM you can rebuild: records live in a Postgres database (one we manage, or your own), objects, fields and views are yours to shape, AI columns fill values with cited evidence, and the built-in copilot — or your own agent over MCP — works on the records through the same API the app uses.`;
 
 export const siteIntroParagraphs: string[] = [
-  `${siteConfig.name} is an alternative to Exa Websets, built and maintained by Kaiyu Hsu. Describe what you want ("seed-stage climate startups in Europe"), and an agent plans search queries, yes/no criteria and enrichment columns, fans the queries out across Exa, Parallel, Firecrawl and search-grounded models, then visits every candidate page to verify it.`,
-  "Each row carries a verdict per criterion (match, partial, no_match, needs_review) with a verbatim quote from the source page, plus extracted values for every enrichment column. Finished websets export as CSV or JSON.",
+  `A workspace starts with People, Companies and Deals on a managed Postgres. Connect your own database and its tables become objects: rows are read and written in place (read-only by default), never copied, and no DDL ever runs against your schema. Data the app adds — saved views, AI values and their evidence, plugin data, the activity log — lives in ${siteConfig.name}'s own database, keyed to your records.`,
+  "Features ship as plugins on the API the core uses: web search creates records from pages that match a description, AI attributes fill a column from a prompt with sources and quotes, and copilot instructions give the built-in agent standing guidance. Every write records who made it — a person, the copilot, a plugin or an API key.",
 ];
 
 /**
@@ -21,43 +21,52 @@ export const siteIntroParagraphs: string[] = [
  */
 export const whenToUse: ProseListItem[] = [
   {
-    label: "Building a list of real-world entities from the open web",
-    text: 'companies, people, research papers, articles or posts that match several conditions at once — e.g. "AI startups in San Francisco that raised a Series A"',
+    label: "Running customer data an agent can work on",
+    text: "people, companies, deals or any object you define, with filters, saved views, a record page and an activity log of every change",
   },
   {
-    label: "You need evidence, not just links",
-    text: "every row is checked against each criterion, and each verdict cites a verbatim quote from the page, so a human can audit the list",
+    label: "Keeping the data in your own database",
+    text: "connect a Postgres you run and work on its tables as CRM objects without syncing or exporting them",
   },
   {
-    label: "You need structured columns",
-    text: "ask for enrichment columns (text, url, number or date) and the agent extracts them per row; export as CSV or JSON",
+    label: "Filling and finding records with AI",
+    text: "AI columns compute a value per record from a prompt, citing the pages and quotes they used; web search creates new records from what it finds",
   },
   {
-    label: "Doing it programmatically",
-    text: `create a webset, start a run and poll it over the JSON API at ${siteConfig.url}/api/v1 — no API key needed for anonymous websets (rate limited per IP). The OpenAPI spec is at ${siteConfig.url}/openapi.json`,
+    label: "Letting your own agent operate the CRM",
+    text: `create a workspace API key in Settings → AI and point an MCP client at ${siteConfig.url}/api/mcp, or call the JSON API at ${siteConfig.url}/api/v1 described by ${siteConfig.url}/openapi.json`,
   },
   {
     label: "Not a fit",
-    text: "single factual questions (use a search engine), real-time data feeds, or scraping one known site. A run takes minutes, not milliseconds, and anonymous websets are capped at 10 results",
+    text: "high-volume event analytics, a data warehouse, marketing email automation, or databases other than Postgres; there are no anonymous workspaces, so every call needs an account or an API key",
   },
 ];
 
 /** Machine-readable surfaces, with what each one returns. */
 export const agentEndpoints: ProseListItem[] = [
   {
+    label: "/api/mcp",
+    text: "MCP server (Streamable HTTP, stateless) with the copilot's tools — describe_workspace, query_records, get_record, create_record, update_record, delete_records, list_actions, run_action, get_run — authenticated with `Authorization: Bearer de_…`",
+  },
+  {
     href: "/openapi.json",
     label: "/openapi.json",
-    text: "OpenAPI 3 spec for the JSON API — create, run, poll and edit websets",
+    text: "OpenAPI 3 spec for the JSON API: objects, attributes, records, views, plugins and runs",
   },
   {
-    label: "/api/v1/search/<operation>",
-    text: "the JSON API itself; every operation is a POST with a JSON body, and errors are JSON",
+    label: "/api/v1/<namespace>/<operation>",
+    text: "the JSON API itself; every operation is a POST with a JSON body, errors are JSON with `code` and `message`, and API keys are scoped (`records:read`, `records:write`, `schema:read`, `schema:write`, `plugins:run`)",
   },
   {
-    label: "/api/sessions/<id>/export?format=csv|json",
-    text: "download a finished webset",
+    href: "/docs/agents",
+    label: "Agents guide",
+    text: "MCP setup for Claude Code, Cursor and others",
   },
-  { href: "/docs/api", label: "API guide", text: "worked curl examples and access rules" },
+  {
+    href: "/docs/api",
+    label: "API guide",
+    text: "authentication, scopes and worked curl examples",
+  },
   { href: "/sitemap.xml", label: "/sitemap.xml", text: "every indexable URL" },
   {
     label: "Markdown for any page",

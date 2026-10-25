@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 
 import { siteConfig } from "@/lib/site-config";
 
-export const alt = `${siteConfig.name} — Search the web like a database`;
+export const alt = `${siteConfig.name} — The CRM you can rebuild`;
 export const size = { height: 630, width: 1200 };
 export const contentType = "image/png";
 
@@ -41,9 +41,11 @@ const Image = () =>
             lineHeight: 1.05,
           }}
         >
-          Search the web like a database.
+          The CRM you can rebuild.
         </div>
-        <div style={{ color: "#a3a3a3", fontSize: 32 }}>An alternative to Exa Websets.</div>
+        <div style={{ color: "#a3a3a3", fontSize: 32 }}>
+          Your Postgres. Your fields. Your agent. Your plugins.
+        </div>
       </div>
     </div>,
     size,

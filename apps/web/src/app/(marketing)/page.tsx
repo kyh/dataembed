@@ -2,28 +2,28 @@ import type { Metadata } from "next";
 
 import { buildHomeGraph } from "@/lib/agent/structured-data";
 
-import { Feature1 } from "./_components/feature-1";
-import { Feature2 } from "./_components/feature-2";
+import { AgentsSection } from "./_components/agents-section";
+import { Features } from "./_components/features";
+import { GetStarted } from "./_components/get-started";
 import { Hero } from "./_components/hero";
+import { HowItWorks } from "./_components/how-it-works";
 import { JsonLd } from "./_components/json-ld";
-import { Pricing } from "./_components/pricing";
-import { SearchProviders } from "./_components/search-providers";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
   description:
-    "Describe a webset in plain English and get a verified, structured dataset back. Multi-provider search, cited evidence, CSV/JSON export. An alternative to Exa Websets.",
-  title: "Search the web like a database",
+    "An AI-native CRM you can rebuild: records in your own Postgres, objects and fields you shape, AI columns with evidence, the built-in copilot or your own agent over MCP, and features as plugins.",
+  title: "The CRM you can rebuild",
 };
 
 const Page = () => (
   <>
     <JsonLd node={buildHomeGraph()} />
     <Hero />
-    <Feature1 />
-    <Feature2 />
-    <SearchProviders />
-    <Pricing />
+    <Features />
+    <HowItWorks />
+    <AgentsSection />
+    <GetStarted />
   </>
 );
 

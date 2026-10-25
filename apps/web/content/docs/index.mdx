@@ -1,20 +1,22 @@
 ---
 title: Introduction
-description: Search the web like a database.
+description: An AI-native CRM you can rebuild — your Postgres, your fields, your agent, your plugins.
 ---
 
-Dataembed is an alternative to [Exa Websets](https://exa.ai/websets), built by Kaiyu Hsu. You describe what you're looking for in plain English — "YC companies building dev tools for Postgres" — and a durable agent turns it into a **webset**: a structured table of real web entities, each row verified against your criteria (with verbatim evidence quotes) and enriched with extracted data columns.
+Dataembed is a CRM where everything is yours to change. The records live in **Postgres** — a database we manage for you, or your own. The **objects, fields and views** on top are yours to shape. **AI columns** fill a value for every record and keep the sources they used. The **agent** that works on your records can be the built-in copilot or your own, over MCP. And features ship as **plugins** on the same API the core uses.
 
-Under the hood, one run means: plan search queries + criteria + columns, fan each query out across every configured search provider, merge the ranked lists, then fetch and verify every candidate page with an LLM. Rows stream into your table live as they complete. See [How it works](./how-it-works.mdx) for the full pipeline.
+## How it fits together
 
-## Try it in 2 minutes
+- **A workspace** is where your objects live. Every new workspace starts with People, Companies and Deals, with a few sample records, on a managed Postgres.
+- **Objects** are tables: the managed ones we create for you, or tables of a database you connect. **Fields** (attributes) are their columns, plus fields that only Dataembed stores, like AI fields.
+- **One record service** sits underneath the grid, the record pages, the copilot, the MCP server and the JSON API. Permissions, validation and the activity log apply the same way to everyone who reads or writes.
+- **Plugins** add actions, field types and copilot instructions. Three ship today: Web search, AI attributes and Copilot instructions.
 
-No account needed. Go to the homepage, type a query, and watch the webset build. Anonymous sessions are capped at 3 websets per hour (per IP), 3 search queries, and 10 results per webset — sign up to raise the caps to 6 queries and 25 results.
+## Where to go next
 
-Export any webset as CSV or JSON from the results page, or via the [REST endpoints](./api.mdx).
-
-## Pages
-
-- [How it works](./how-it-works.mdx) — the run lifecycle: plan, search, verify, stream, resume.
-- [Search providers](./search-providers.mdx) — the provider fan-out, rank fusion, and model overrides.
-- [API](./api.mdx) — the export and stream REST endpoints.
+- [Getting started](./getting-started.mdx): sign up and find your way around a workspace.
+- [Data sources](./data-sources.mdx): connect your own Postgres, safely.
+- [Objects and fields](./objects-and-fields.mdx): field types, where values are stored, views and filters.
+- [Plugins](./plugins.mdx): the built-in plugins, and how to write one.
+- [Agents](./agents.mdx): the copilot, your own model key, and connecting your own agent over MCP.
+- [API](./api.mdx): the JSON API, API keys and scopes.

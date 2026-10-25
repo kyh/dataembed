@@ -1,6 +1,6 @@
 export const siteConfig = {
   authorGithub: "https://github.com/kyh",
-  description: "Search the web like a database",
+  description: "The CRM you can rebuild",
   email: "kai@kyh.io",
   name: "Dataembed",
   shortName: "Dataembed",

@@ -1,0 +1,73 @@
+---
+title: Data sources
+description: Connect your own Postgres, choose what Dataembed may do with it, and import tables as objects.
+---
+
+Every workspace has a **managed** data source: a schema in Dataembed's own Postgres that holds People, Companies, Deals and any object you create from scratch. You can also connect **your own Postgres**. Its tables become objects you work on in the grid, and the rows stay where they are.
+
+## What happens to your database
+
+- **Rows are read and written in place.** Dataembed never copies a connected table's rows into its own database. Each request runs a parameterized query in its own short transaction with a statement timeout.
+- **Read-only by default.** A read-only source runs every query in a `READ ONLY` transaction. With _Read and write_, edits, new records and deletes in the grid change rows in your database — still only where your database role allows it.
+- **No DDL, ever.** Dataembed never creates, alters or drops anything in a connected database. Fields you add to a connected object (an AI field, a note) are stored in Dataembed, keyed to the row's primary key — see [Objects and fields](./objects-and-fields.mdx#where-values-are-stored).
+- **Tables need a primary key to be editable.** A table without one is imported read-only: you can browse and filter it, but its rows have no record page and can't hold Dataembed-only fields.
+
+## Connect
+
+1. Open **Settings → Data sources** and choose **Connect Postgres**.
+2. Fill in the **host**, **port**, **database**, **user** and **password**, and the **schemas** to look at (default `public`). Put the port in its own field, not in the host.
+3. Choose the **SSL mode** and the **access mode** (below), then **Test**. The test reports whether the role can write and warns when it is a superuser or bypasses row-level security.
+4. Save, then pick the tables to **Import**. Each table becomes an object: its columns become fields, foreign keys become references between objects, and enum columns or `CHECK (column IN (…))` lists become select fields.
+
+When your schema changes, **Sync** on the source's page adds new columns as fields, flags fields whose column disappeared (it never deletes them) and links references between imported tables. New tables show up in the table picker, ready to import. **Disconnect** removes the source's objects, views and the values Dataembed stored for them; your database isn't touched.
+
+### Pooled connections
+
+Connection poolers work, including in transaction mode (for example Supabase's pooler on port `6543`, or a Neon host with `-pooler` in its name): Dataembed uses no prepared statements, and every setting it changes is local to one transaction. Enter the pooler's host and port in the form. Dataembed keeps a small connection pool of its own per data source (at most 10 connections).
+
+### SSL modes
+
+| Mode                     | What it does                                                                              |
+| ------------------------ | ----------------------------------------------------------------------------------------- |
+| **Verify** (recommended) | Encrypts, and checks the server's certificate and host name.                              |
+| **Encrypt only**         | Encrypts without checking who answers — open to interception.                             |
+| **Off**                  | No encryption. Only for a database on a private network you trust; refused in production. |
+
+### A role for Dataembed
+
+Give Dataembed its own role with only the access it needs. For a read-only source:
+
+```sql
+CREATE ROLE dataembed_reader LOGIN PASSWORD 'a-long-random-password';
+GRANT CONNECT ON DATABASE app TO dataembed_reader;
+GRANT USAGE ON SCHEMA public TO dataembed_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO dataembed_reader;
+-- Tables created later are readable too:
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO dataembed_reader;
+```
+
+To let Dataembed edit rows, also grant what it should be able to do, table by table if you like:
+
+```sql
+GRANT INSERT, UPDATE, DELETE ON public.companies, public.people TO dataembed_reader;
+```
+
+and choose _Read and write_ on the data source. Dataembed reads the role's privileges at import, so an object only offers the edits the role can actually make. Row-level security policies apply to Dataembed like any other client.
+
+## What Dataembed stores
+
+For a connected source, Dataembed stores:
+
+- the connection details — host, port, database, user, schemas, SSL and access mode — and the **password, encrypted** with AES-256-GCM and never sent back to the browser;
+- the objects and fields imported from your tables (names, types, keys, references), and your saved views;
+- values of Dataembed-only fields (AI fields and other overlay fields), with their sources;
+- the activity log of changes made through Dataembed, including the values that changed.
+
+It does not store the rows themselves.
+
+## Limits
+
+- **Public hosts only.** The database must be reachable from the internet. Hosts that resolve to private or reserved addresses (`10.x`, `192.168.x`, `127.0.0.1`, link-local, …) are refused, and private networking (VPC peering, tunnels) isn't supported yet. Self-hosted development deployments can lift the check with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`.
+- **Postgres only**, and only the schemas you list.
+- **Connection attempts** (test, connect, reconnect) are limited to 20 per workspace per minute.
+- Sorting by Dataembed-only fields isn't supported yet.
