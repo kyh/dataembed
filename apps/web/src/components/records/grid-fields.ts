@@ -36,15 +36,23 @@ export const useGridFields = (
     return { filterFields, sortFields };
   }, [attributes, pluginTypeInfo]);
 
-const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u);
+const textSchema = z.string();
+const ISO_DATE = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u;
 
-/** The grid writes dates as `YYYY-MM-DD`; timestamp fields take a full ISO date-time. */
+/**
+ * The value to store for a grid write. The date cell keeps a timestamp's time of day and emits a
+ * full ISO instant, which passes through; a bare `YYYY-MM-DD` (pasted text) means local midnight,
+ * the start of that day for the viewer.
+ */
 const toWriteValue = (attribute: Attribute | undefined, value: JsonValue): JsonValue => {
   if (attribute?.type !== "timestamp") {
     return value;
   }
-  const date = isoDateSchema.safeParse(value);
-  return date.success ? `${date.data}T00:00:00.000Z` : value;
+  const parts = textSchema.safeParse(value).data?.match(ISO_DATE)?.groups;
+  if (!parts?.year || !parts.month || !parts.day) {
+    return value;
+  }
+  return new Date(Number(parts.year), Number(parts.month) - 1, Number(parts.day)).toISOString();
 };
 
 /** Grid cell writes grouped into one update per record, values ready for the record service. */

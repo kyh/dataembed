@@ -6,6 +6,15 @@ const dateTimeFormatter = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
+// No zone: the viewer's own. Only for text rendered after hydration.
+const localDateTimeFormatter = new Intl.DateTimeFormat("en-US", {
+  day: "2-digit",
+  hour: "numeric",
+  minute: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
 const numberFormatter = new Intl.NumberFormat("en-US");
 
 /**
@@ -20,6 +29,13 @@ export const formatDate = (value: Date | string | number): string =>
 /** Date and time in UTC ("Oct 25, 2026, 3:04 PM UTC"), pinned like `formatDate`. */
 export const formatDateTime = (value: Date | string | number): string =>
   `${dateTimeFormatter.format(new Date(value))} UTC`;
+
+/**
+ * Date and time in the viewer's time zone ("10/15/2026, 11:30 AM"). Differs between server and
+ * browser, so render it only after hydration (`useHydrated`), with `formatDateTime` before.
+ */
+export const formatLocalDateTime = (value: Date | string | number): string =>
+  localDateTimeFormatter.format(new Date(value));
 
 /** A count with thousands separators, pinned to en-US. */
 export const formatCount = (value: number): string => numberFormatter.format(value);

@@ -14,7 +14,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@repo/ui/components/field";
@@ -26,7 +26,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@repo/ui/components/select";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 import { cn } from "cn";
@@ -45,6 +44,7 @@ import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { client, orpc } from "@/orpc/react";
 
 import { IconPicker } from "./icon-picker";
+import { RecordKeyForm } from "./record-key-form";
 
 /** Types whose value can name a record (the label field). */
 const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
@@ -61,6 +61,10 @@ const Flag = ({ children, tone = "muted" }: { children: string; tone?: "muted" |
     {children}
   </span>
 );
+
+/** A record-name choice; a hidden field (still the name) says so. */
+const candidateLabel = (attribute: Attribute) =>
+  attribute.isHidden ? `${attribute.label} (hidden)` : attribute.label;
 
 const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
   const id = useId();
@@ -83,9 +87,14 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
       },
     }),
   );
+  // The current record-name field always stays listed (marked when hidden), so the select never
+  // falls back to showing its raw id.
   const labelCandidates = attributes.filter(
-    (attribute) => LABEL_TYPES.has(attribute.type) && !attribute.isHidden,
+    (attribute) =>
+      LABEL_TYPES.has(attribute.type) &&
+      (!attribute.isHidden || attribute.id === object.labelAttributeId),
   );
+  const chosenLabel = labelCandidates.find((attribute) => attribute.id === labelAttributeId);
   const dirty =
     plural !== object.labelPlural ||
     singular !== object.labelSingular ||
@@ -146,13 +155,13 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
           <Select value={labelAttributeId} onValueChange={setLabelAttributeId}>
             <SelectTrigger id={`${id}-label`} className="w-full sm:w-72">
               <SelectValue placeholder="Choose a field">
-                {labelCandidates.find((attribute) => attribute.id === labelAttributeId)?.label}
+                {chosenLabel ? candidateLabel(chosenLabel) : null}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {labelCandidates.map((attribute) => (
                 <SelectItem key={attribute.id} value={attribute.id}>
-                  {attribute.label}
+                  {candidateLabel(attribute)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -194,17 +203,28 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
     ids.splice(target, 0, moved);
     reorder.mutate({ ids });
   };
-  const toggleHidden = async (attribute: Attribute) => {
+  const setHidden = async (attribute: Attribute, isHidden: boolean) => {
     try {
-      await client.attributes.update({ id: attribute.id, isHidden: !attribute.isHidden });
+      await client.attributes.update({ id: attribute.id, isHidden });
       await invalidateObjectSchema(queryClient);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't update the field.");
     }
   };
+  const toggleHidden = (attribute: Attribute) => {
+    if (attribute.isHidden || attribute.id !== object.labelAttributeId) {
+      void setHidden(attribute, !attribute.isHidden);
+      return;
+    }
+    alertDialog.open(`Hide “${attribute.label}”?`, {
+      action: { label: "Hide field", onClick: () => setHidden(attribute, true) },
+      cancel: { label: "Cancel" },
+      description: `It's the record name: ${object.labelPlural.toLowerCase()} keep using it for their titles, links and pickers, but it disappears from the grid and record pages. Choose another record name above to stop that.`,
+    });
+  };
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold">Fields</h3>
@@ -221,8 +241,8 @@ const FieldsTable = ({ attributes, object }: { attributes: Attribute[]; object: 
           </Button>
         )}
       </div>
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
+      <div className="relative min-w-0 overflow-x-auto rounded-lg border">
+        <table className="w-full min-w-xl text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
               <th className="w-16 px-3 py-2 font-medium">
@@ -429,20 +449,12 @@ const DangerZone = ({ object }: { object: CrmObject }) => {
   );
 };
 
-/** One object's settings: names and icon, the record-name field, its fields, and deletion. */
+/**
+ * One object's settings: names and icon, the record-name field, its fields, and deletion. The page
+ * prefetches the object; its Suspense fallback is the skeleton.
+ */
 export const ObjectSettings = ({ slug }: { slug: string }) => {
-  const schema = useQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
-  if (schema.isPending) {
-    return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-8">
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-48" />
-      </div>
-    );
-  }
-  if (schema.isError) {
-    return <p className="p-8 text-sm text-destructive">{schema.error.message}</p>;
-  }
+  const schema = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
   const { attributes, object } = schema.data;
   return (
     <SettingsSection
@@ -475,6 +487,9 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
         </Button>
       }
     >
+      {object.origin === "introspected" && object.primaryKey === null ? (
+        <RecordKeyForm object={object} attributes={attributes} />
+      ) : null}
       <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
       <FieldsTable object={object} attributes={attributes} />
       <DangerZone object={object} />

@@ -5,6 +5,7 @@ import type { ProseBlock, ProsePage } from "./site-pages";
 import {
   blockKey,
   findProsePage,
+  hasMarkdownVersion,
   headingAnchors,
   headingSlug,
   parseInline,
@@ -55,6 +56,20 @@ const sections = (page: ProsePage): string[] =>
   page.blocks.flatMap((block) =>
     block.kind === "heading" && block.level === undefined ? [block.text] : [],
   );
+
+describe("hasMarkdownVersion", () => {
+  test("covers the home page, the prose pages and the docs", () => {
+    for (const path of ["/", "/about", "/contact", "/privacy", "/terms", "/docs", "/docs/api"]) {
+      assert.equal(hasMarkdownVersion(path), true, path);
+    }
+  });
+
+  test("leaves the app and sign-in pages to HTML", () => {
+    for (const path of ["/auth/login", "/home", "/objects/companies", "/settings/ai", "/docsx"]) {
+      assert.equal(hasMarkdownVersion(path), false, path);
+    }
+  });
+});
 
 describe("parseInline", () => {
   test("splits text into plain, strong and link spans at their offsets", () => {

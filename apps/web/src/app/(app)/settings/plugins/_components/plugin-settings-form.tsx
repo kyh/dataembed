@@ -1,8 +1,15 @@
 "use client";
 
 import { useId, useState } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@repo/ui/components/button";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@repo/ui/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 import {
   Select,
@@ -20,22 +27,68 @@ import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import type { PluginInfo, PluginSettingInfo } from "@repo/contract/plugin/plugin-schema";
 
 import { useUpdatePluginSettings } from "./plugin-mutations";
+import { isIntegerSetting, settingError } from "./setting-validation";
 
 const textOf = (value: JsonValue | undefined) =>
   z.union([z.string(), z.number()]).safeParse(value).data?.toString() ?? "";
 
 interface SettingInputProps {
+  /** Why the current value can't be saved; null when it can. */
+  error: string | null;
   onChange: (value: JsonValue) => void;
   setting: PluginSettingInfo;
   value: JsonValue | undefined;
 }
 
+/**
+ * A number setting with its manifest bounds on the input (`step` 1 when only whole numbers are
+ * allowed) and the reason it can't be saved shown inline.
+ */
+const NumberSettingInput = ({
+  description,
+  error,
+  id,
+  onChange,
+  setting,
+  value,
+}: SettingInputProps & { description: ReactNode; id: string }) => {
+  const integer = isIntegerSetting(setting);
+  return (
+    <Field data-invalid={error !== null}>
+      <FieldLabel htmlFor={id}>{setting.label}</FieldLabel>
+      {/* Fields stretch their children; the wrapper lets the input keep its own width. */}
+      <div>
+        <Input
+          id={id}
+          type="number"
+          inputMode={integer ? "numeric" : "decimal"}
+          min={setting.min ?? undefined}
+          max={setting.max ?? undefined}
+          step={integer ? 1 : "any"}
+          aria-invalid={error !== null}
+          aria-describedby={error === null ? undefined : `${id}-error`}
+          className="w-40"
+          value={textOf(value)}
+          onChange={(event) => {
+            const text = event.target.value;
+            // Empty resets the setting to its default.
+            onChange(text.trim() === "" ? null : Number(text));
+          }}
+        />
+      </div>
+      {description}
+      {error === null ? null : <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </Field>
+  );
+};
+
 /** One manifest setting, rendered by its descriptor type. */
-const SettingInput = ({ onChange, setting, value }: SettingInputProps) => {
+const SettingInput = ({ error, onChange, setting, value }: SettingInputProps) => {
   const id = useId();
   const description = setting.description ? (
     <FieldDescription>{setting.description}</FieldDescription>
   ) : null;
+  const placeholder = setting.placeholder ?? undefined;
 
   if (setting.type === "boolean") {
     return (
@@ -85,11 +138,24 @@ const SettingInput = ({ onChange, setting, value }: SettingInputProps) => {
           id={id}
           rows={5}
           className="min-h-28"
+          placeholder={placeholder}
           value={textOf(value)}
           onChange={(event) => onChange(event.target.value)}
         />
         {description}
       </Field>
+    );
+  }
+  if (setting.type === "number") {
+    return (
+      <NumberSettingInput
+        description={description}
+        error={error}
+        id={id}
+        onChange={onChange}
+        setting={setting}
+        value={value}
+      />
     );
   }
   return (
@@ -99,19 +165,10 @@ const SettingInput = ({ onChange, setting, value }: SettingInputProps) => {
       <div>
         <Input
           id={id}
-          type={setting.type === "number" ? "number" : "text"}
-          inputMode={setting.type === "number" ? "decimal" : undefined}
-          className={setting.type === "number" ? "w-40" : "w-full sm:w-96"}
+          className="w-full sm:w-96"
+          placeholder={placeholder}
           value={textOf(value)}
-          onChange={(event) => {
-            const text = event.target.value;
-            if (setting.type === "number") {
-              // Empty resets the setting to its default.
-              onChange(text.trim() === "" ? null : Number(text));
-            } else {
-              onChange(text);
-            }
-          }}
+          onChange={(event) => onChange(event.target.value)}
         />
       </div>
       {description}
@@ -137,12 +194,19 @@ export const PluginSettingsForm = ({ plugin }: { plugin: PluginInfo }) => {
   const [draft, setDraft] = useState<JsonObject>(() => valuesOf(plugin.settings));
   const changes = changedValues(plugin.settings, draft);
   const dirty = Object.keys(changes).length > 0;
+  const errors = new Map(
+    plugin.settings.map((setting) => [setting.key, settingError(setting, draft[setting.key])]),
+  );
+  const invalid = [...errors.values()].some((error) => error !== null);
 
   return (
     <form
       className="flex flex-col gap-5"
       onSubmit={(event) => {
         event.preventDefault();
+        if (invalid) {
+          return;
+        }
         update.mutate(
           { pluginId: plugin.id, settings: changes },
           {
@@ -158,6 +222,7 @@ export const PluginSettingsForm = ({ plugin }: { plugin: PluginInfo }) => {
         {plugin.settings.map((setting) => (
           <SettingInput
             key={setting.key}
+            error={errors.get(setting.key) ?? null}
             setting={setting}
             value={draft[setting.key]}
             onChange={(value) => setDraft((previous) => ({ ...previous, [setting.key]: value }))}
@@ -179,7 +244,7 @@ export const PluginSettingsForm = ({ plugin }: { plugin: PluginInfo }) => {
         >
           Discard
         </Button>
-        <Button type="submit" size="sm" disabled={!dirty} loading={update.isPending}>
+        <Button type="submit" size="sm" disabled={!dirty || invalid} loading={update.isPending}>
           Save settings
         </Button>
       </div>

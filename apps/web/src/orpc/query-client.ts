@@ -1,4 +1,4 @@
-import { RPCSerializer } from "@orpc/client";
+import { ORPCError, RPCSerializer } from "@orpc/client";
 import { defaultShouldDehydrateQuery, QueryClient } from "@tanstack/react-query";
 
 // oRPC's own serializer, so dehydrated data round-trips every type the RPC
@@ -6,8 +6,32 @@ import { defaultShouldDehydrateQuery, QueryClient } from "@tanstack/react-query"
 // hand the client a string where the server had a Date.
 const serializer = new RPCSerializer();
 
+/**
+ * Answers that will be the same on every try: an unknown id, rejected input, missing access. A
+ * retry only delays the error (three tries with backoff is ~7 s before "Not found" shows).
+ */
+const DETERMINISTIC_CODES: ReadonlySet<string> = new Set([
+  "BAD_REQUEST",
+  "CONFLICT",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "PRECONDITION_FAILED",
+  "UNAUTHORIZED",
+]);
+
+/** Retries a failed query twice, unless the server's answer won't change. */
+export const shouldRetryQuery = (failureCount: number, error: Error): boolean =>
+  !(error instanceof ORPCError && DETERMINISTIC_CODES.has(error.code)) && failureCount < 2;
+
+/**
+ * Where the client runs. On the server (RSC prefetch, SSR) a query gets one try: a retry during
+ * SSR would go through the browser link without the viewer's cookies, and the browser retries
+ * after hydration anyway.
+ */
+export type QueryClientEnvironment = "browser" | "server";
+
 // No global mutation onSuccess — each mutation invalidates the keys it affects.
-export const createQueryClient = () =>
+export const createQueryClient = (environment: QueryClientEnvironment = "browser") =>
   new QueryClient({
     defaultOptions: {
       dehydrate: {
@@ -28,6 +52,7 @@ export const createQueryClient = () =>
         deserializeData: (data) => serializer.deserialize(data),
       },
       queries: {
+        retry: environment === "server" ? false : shouldRetryQuery,
         // With SSR, we usually want to set some default staleTime
         // above 0 to avoid refetching immediately on the client
         staleTime: 30 * 1000,

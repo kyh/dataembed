@@ -10,7 +10,7 @@ import {
   PlugIcon,
   SparklesIcon,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
 
@@ -19,6 +19,7 @@ import type { RecordEventKind } from "@repo/contract/record/record-schema";
 import { AppIcon } from "@/components/app/app-icon";
 import { PageHeader } from "@/components/app/page-header";
 import { TimeAgo } from "@/components/app/time-ago";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { formatCount } from "@/lib/format";
 import { orpc } from "@/orpc/react";
 
@@ -77,15 +78,21 @@ const objectSubtitle = (object: CrmObject): string => {
   return object.origin === "managed" ? "Workspace database" : "Connected database";
 };
 
-/** Optional status probes: features still being built answer with errors, which mean "unknown". */
+/**
+ * Optional status probes, not prefetched: an error means "unknown". Other panels (the copilot)
+ * may have them cached before this page hydrates, so they count only after hydration, or the
+ * hydrating render would differ from the server's.
+ */
 const useAiReady = () => {
+  const hydrated = useHydrated();
   const settings = useQuery({ ...orpc.ai.getSettings.queryOptions(), retry: false });
-  return settings.data?.settings.ready ?? false;
+  return hydrated && (settings.data?.settings.ready ?? false);
 };
 
 const usePluginsOn = () => {
+  const hydrated = useHydrated();
   const plugins = useQuery({ ...orpc.plugins.list.queryOptions(), retry: false });
-  return (plugins.data?.plugins ?? []).some((plugin) => plugin.enabled);
+  return hydrated && (plugins.data?.plugins ?? []).some((plugin) => plugin.enabled);
 };
 
 export const HomeViewSkeleton = () => (
@@ -111,23 +118,15 @@ export const HomeViewSkeleton = () => (
   </>
 );
 
-/** The workspace home: objects at a glance, getting-started steps and recent record activity. */
+/**
+ * The workspace home: objects at a glance, getting-started steps and recent record activity.
+ * The page prefetches the summary and objects; its Suspense fallback is the skeleton.
+ */
 export const HomeView = () => {
-  const summary = useQuery(orpc.workspace.get.queryOptions());
-  const objects = useQuery(orpc.objects.list.queryOptions());
+  const summary = useSuspenseQuery(orpc.workspace.get.queryOptions());
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
   const aiReady = useAiReady();
   const pluginsOn = usePluginsOn();
-
-  if (summary.isPending || objects.isPending) {
-    return <HomeViewSkeleton />;
-  }
-  if (summary.isError || objects.isError) {
-    return (
-      <div className="p-8 text-sm text-destructive">
-        {summary.error?.message ?? objects.error?.message ?? "Couldn't load the workspace."}
-      </div>
-    );
-  }
 
   const objectsById = new Map(objects.data.objects.map((object) => [object.id, object]));
   const { activity, dataSourceCount, workspace } = summary.data;

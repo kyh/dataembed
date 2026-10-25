@@ -128,7 +128,7 @@ export const ApiKeysPanel = ({ origin }: { origin: string }) => {
         </div>
       ) : null}
       {list.length > 0 ? (
-        <div className="overflow-x-auto">
+        <div className="relative min-w-0 overflow-x-auto">
           <table className="w-full min-w-[40rem] text-left text-sm">
             <thead className="border-b text-xs text-muted-foreground">
               <tr>

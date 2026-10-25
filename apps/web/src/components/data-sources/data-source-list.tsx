@@ -3,9 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronRightIcon, DatabaseIcon, PlusIcon } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
-import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { formatCount } from "@/lib/format";
@@ -14,10 +13,13 @@ import { orpc } from "@/orpc/react";
 import { ConnectionDialog } from "./connection-dialog";
 import { AccessPill, connectionSummary, KindPill, StatusPill } from "./data-source-badges";
 
-/** Every data source of the workspace: the built-in one and connected Postgres databases. */
+/**
+ * Every data source of the workspace: the built-in one and connected Postgres databases. The page
+ * prefetches the list; its Suspense fallback is the skeleton.
+ */
 export const DataSourceList = () => {
   const [connecting, setConnecting] = useState(false);
-  const sources = useQuery(orpc.dataSources.list.queryOptions());
+  const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions());
 
   return (
     <SettingsSection
@@ -30,14 +32,7 @@ export const DataSourceList = () => {
         </Button>
       }
     >
-      {sources.isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-16" />
-          <Skeleton className="h-16" />
-        </div>
-      ) : null}
-      {sources.isError ? <p className="text-sm text-destructive">{sources.error.message}</p> : null}
-      {sources.data ? (
+      {sources.data.dataSources.length > 0 ? (
         <ul className="divide-y rounded-lg border">
           {sources.data.dataSources.map((source) => (
             <li key={source.id}>

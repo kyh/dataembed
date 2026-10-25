@@ -60,7 +60,11 @@ describe("grid cells per attribute type", () => {
   test("maps core types onto the grid's variants", () => {
     assert.deepEqual(cellOptsOf(attribute({ type: "email" })), { variant: "short-text" });
     assert.deepEqual(cellOptsOf(attribute({ type: "json" })), { variant: "long-text" });
-    assert.deepEqual(cellOptsOf(attribute({ type: "timestamp" })), { variant: "date" });
+    assert.deepEqual(cellOptsOf(attribute({ type: "timestamp" })), {
+      variant: "date",
+      withTime: true,
+    });
+    assert.deepEqual(cellOptsOf(attribute({ type: "date" })), { variant: "date" });
     assert.deepEqual(cellOptsOf(attribute({ config: { max: 10 }, type: "rating" })), {
       max: 10,
       min: 1,

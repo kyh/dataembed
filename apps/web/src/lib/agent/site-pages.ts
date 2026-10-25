@@ -966,3 +966,14 @@ export const prosePages: ProsePage[] = [aboutPage, contactPage, privacyPage, ter
 
 export const findProsePage = (pathname: string): ProsePage | undefined =>
   prosePages.find((page) => page.path === pathname);
+
+/**
+ * Whether a path has a Markdown version (`/api/markdown` serves it): the home page, the prose
+ * pages and the docs. The app and sign-in pages are HTML only, so `Accept: text/markdown` there
+ * gets the page itself rather than a Markdown 404.
+ */
+export const hasMarkdownVersion = (pathname: string): boolean =>
+  pathname === "/" ||
+  pathname === "/docs" ||
+  pathname.startsWith("/docs/") ||
+  findProsePage(pathname) !== undefined;

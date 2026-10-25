@@ -121,6 +121,10 @@ const draftError = (type: string, draft: FieldDraft): string | null => {
   if (type === "record_reference" && !draft.targetObjectId) {
     return "Choose the object this field links to.";
   }
+  if (!isCoreAttributeType(type)) {
+    // The plugin's own check of its config ("Write a prompt"), as the server will do.
+    return getFieldTypeApp(type)?.validateConfig?.(draft.plugin) ?? null;
+  }
   return null;
 };
 
@@ -328,8 +332,13 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
 
   const pluginInfo = catalog.fieldTypeInfo(type);
   const error = draftError(type, draft);
-  const change = (patch: Partial<FieldDraft>) =>
+  const change = (patch: Partial<FieldDraft>) => {
+    // A server error was about the draft as it was.
+    save.reset();
     setDraft((previous) => ({ ...previous, ...patch }));
+  };
+  // The draft's own problem once a save was attempted, else what the server said.
+  const footerError = (attempted ? error : null) ?? save.error?.message ?? null;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -422,7 +431,7 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
         </FieldGroup>
       </div>
       <SheetFooter className="flex-row items-center justify-end border-t">
-        {attempted && error ? <FieldError className="mr-auto">{error}</FieldError> : null}
+        {footerError ? <FieldError className="mr-auto">{footerError}</FieldError> : null}
         <Button type="submit" loading={save.isPending}>
           {creating ? "Create field" : "Save"}
         </Button>

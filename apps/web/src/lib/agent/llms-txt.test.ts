@@ -8,8 +8,10 @@ const docs = [
   { title: "How it works", url: "/docs/how-it-works" },
 ];
 
+const ORIGIN = "https://crm.example.com";
+
 describe("renderLlmsTxt", () => {
-  const body = renderLlmsTxt(docs);
+  const body = renderLlmsTxt(docs, ORIGIN);
   const lines = body.split("\n");
 
   test("follows the llmstxt.org shape: H1, then a blockquote summary", () => {
@@ -25,18 +27,21 @@ describe("renderLlmsTxt", () => {
     assert.match(body, /Not a fit/u);
   });
 
-  test("links the OpenAPI spec, the docs and the trust pages as absolute URLs", () => {
-    assert.match(body, /\[\/openapi\.json\]\(https:\/\/www\.dataembed\.com\/openapi\.json\)/u);
-    assert.match(body, /- \[API\]\(https:\/\/www\.dataembed\.com\/docs\/api\): The JSON API\./u);
-    assert.match(
-      body,
-      /- \[How it works\]\(https:\/\/www\.dataembed\.com\/docs\/how-it-works\)$/mu,
-    );
+  test("links the OpenAPI spec, the docs and the trust pages on the serving deployment", () => {
+    assert.ok(body.includes(`[/openapi.json](${ORIGIN}/openapi.json)`));
+    assert.ok(body.includes(`- [API](${ORIGIN}/docs/api): The JSON API.`));
+    assert.match(body, /- \[How it works\]\(https:\/\/crm\.example\.com\/docs\/how-it-works\)$/mu);
     for (const path of ["/about", "/contact", "/privacy", "/terms"]) {
-      assert.ok(body.includes(`(https://www.dataembed.com${path})`), path);
+      assert.ok(body.includes(`(${ORIGIN}${path})`), path);
     }
-    assert.match(body, /- \[Privacy Policy\]\(https:\/\/www\.dataembed\.com\/privacy\): /u);
-    assert.match(body, /- \[Terms of Use\]\(https:\/\/www\.dataembed\.com\/terms\): /u);
+    assert.ok(body.includes(`- [Privacy Policy](${ORIGIN}/privacy): `));
+    assert.ok(body.includes(`- [Terms of Use](${ORIGIN}/terms): `));
+  });
+
+  test("sends agents to this deployment's MCP server and API, never another host", () => {
+    assert.ok(body.includes(`point an MCP client at ${ORIGIN}/api/mcp`));
+    assert.ok(body.includes(`the JSON API at ${ORIGIN}/api/v1`));
+    assert.doesNotMatch(body, /dataembed\.com/u);
   });
 
   test("makes no source-availability claims, since the repository is private", () => {

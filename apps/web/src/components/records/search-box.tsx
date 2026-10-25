@@ -20,13 +20,20 @@ interface SearchBoxProps {
 /** A search field that reports its text after typing pauses (the server does the searching). */
 export const SearchBox = ({ onChange, placeholder, value }: SearchBoxProps) => {
   const [text, setText] = useState(value);
+  const [reported, setReported] = useState(value);
+  if (reported !== value) {
+    // Cleared or replaced from outside ("Clear filters"): show that.
+    setReported(value);
+    setText(value);
+  }
   const debounced = useDebouncedValue(text, 300);
 
   useEffect(() => {
-    if (debounced !== value) {
+    // Only once typing has settled, so a clear from outside isn't undone by the lagging value.
+    if (debounced === text && debounced !== value) {
       onChange(debounced);
     }
-  }, [debounced, onChange, value]);
+  }, [debounced, onChange, text, value]);
 
   return (
     <InputGroup className="h-8 w-48 md:w-56">

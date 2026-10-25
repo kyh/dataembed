@@ -17,9 +17,10 @@ export const siteIntroParagraphs: string[] = [
 
 /**
  * Concrete jobs this is right for — and the ones it is not, so an agent can
- * rule it out fast.
+ * rule it out fast. `origin` is the deployment serving the document, so the
+ * MCP and API URLs point at it.
  */
-export const whenToUse: ProseListItem[] = [
+export const whenToUse = (origin: string): ProseListItem[] => [
   {
     label: "Running customer data an agent can work on",
     text: "people, companies, deals or any object you define, with filters, saved views, a record page and an activity log of every change",
@@ -34,7 +35,7 @@ export const whenToUse: ProseListItem[] = [
   },
   {
     label: "Letting your own agent operate the CRM",
-    text: `create a workspace API key in Settings → AI and point an MCP client at ${siteConfig.url}/api/mcp, or call the JSON API at ${siteConfig.url}/api/v1 described by ${siteConfig.url}/openapi.json`,
+    text: `create a workspace API key in Settings → AI and point an MCP client at ${origin}/api/mcp, or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json`,
   },
   {
     label: "Not a fit",

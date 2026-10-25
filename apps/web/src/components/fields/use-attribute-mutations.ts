@@ -20,23 +20,46 @@ export const invalidateObjectSchema = (queryClient: QueryClient) =>
     queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
   ]);
 
-const toastError = (error: Error) => toast.error(error.message);
-
-/** Creating and updating attributes, with the schema caches refreshed on success. */
+/**
+ * Creating and updating attributes, with the schema caches refreshed on success. Errors stay on
+ * the mutations (`error`) for the form to show next to its button.
+ */
 export const useSaveAttribute = () => {
   const queryClient = useQueryClient();
   const onSuccess = () => invalidateObjectSchema(queryClient);
-  const create = useMutation(
-    orpc.attributes.create.mutationOptions({ onError: toastError, onSuccess }),
-  );
-  const update = useMutation(
-    orpc.attributes.update.mutationOptions({ onError: toastError, onSuccess }),
-  );
-  return { create, isPending: create.isPending || update.isPending, update };
+  const create = useMutation(orpc.attributes.create.mutationOptions({ onSuccess }));
+  const update = useMutation(orpc.attributes.update.mutationOptions({ onSuccess }));
+  return {
+    create,
+    error: create.error ?? update.error,
+    isPending: create.isPending || update.isPending,
+    reset: () => {
+      create.reset();
+      update.reset();
+    },
+    update,
+  };
 };
 
-/** Asks, then deletes a field. Managed columns are dropped; connected ones are only hidden. */
-export const useDeleteAttribute = () => {
+/**
+ * After a field is deleted. Record lists are only marked stale: the open grid's list may still
+ * filter or sort by the field until its view drops it, and refetching that list now would be
+ * rejected; the grid fetches its pruned list on its own.
+ */
+const refreshAfterFieldDelete = (queryClient: QueryClient) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() }),
+    queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() }),
+    queryClient.invalidateQueries({ queryKey: orpc.records.list.key(), refetchType: "none" }),
+    queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
+    queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
+  ]);
+
+/**
+ * Asks, then deletes a field. Managed columns are dropped; connected ones are only hidden.
+ * `onDeleted` lets an open view forget the field (its column, filters and sorts) at once.
+ */
+export const useDeleteAttribute = (onDeleted?: (attributeId: string) => void) => {
   const queryClient = useQueryClient();
   return useCallback(
     (attribute: Attribute, object: CrmObject) => {
@@ -47,11 +70,14 @@ export const useDeleteAttribute = () => {
           onClick: async () => {
             try {
               await client.attributes.delete({ id: attribute.id });
-              await invalidateObjectSchema(queryClient);
-              toast.success(`Deleted ${attribute.label}`);
             } catch (error) {
               toast.error(error instanceof Error ? error.message : "Couldn't delete the field.");
+              return;
             }
+            onDeleted?.(attribute.id);
+            toast.success(`Deleted ${attribute.label}`);
+            // Not awaited: the dialog closes as soon as the field is gone.
+            void refreshAfterFieldDelete(queryClient);
           },
         },
         cancel: { label: "Cancel" },
@@ -60,6 +86,6 @@ export const useDeleteAttribute = () => {
           : "The column stays in your database; dataembed stops showing it.",
       });
     },
-    [queryClient],
+    [onDeleted, queryClient],
   );
 };

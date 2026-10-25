@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { createQueryClient } from "./query-client";
+import { ORPCError } from "@orpc/client";
+
+import { createQueryClient, shouldRetryQuery } from "./query-client";
 
 /**
  * Dropping either half of the serializer wiring is invisible to typecheck and to
@@ -46,5 +48,37 @@ describe("dehydrate/hydrate", () => {
     const revived: undefined = deserializeData(serializeData(undefined));
 
     assert.strictEqual(revived, undefined);
+  });
+});
+
+describe("query retries", () => {
+  test("never retries an answer that won't change", () => {
+    for (const code of [
+      "BAD_REQUEST",
+      "CONFLICT",
+      "FORBIDDEN",
+      "NOT_FOUND",
+      "PRECONDITION_FAILED",
+      "UNAUTHORIZED",
+    ]) {
+      assert.equal(shouldRetryQuery(0, new ORPCError(code)), false, code);
+    }
+  });
+
+  test("retries other failures twice", () => {
+    for (const error of [
+      new ORPCError("INTERNAL_SERVER_ERROR"),
+      new ORPCError("BAD_GATEWAY"),
+      new TypeError("Failed to fetch"),
+    ]) {
+      assert.equal(shouldRetryQuery(0, error), true);
+      assert.equal(shouldRetryQuery(1, error), true);
+      assert.equal(shouldRetryQuery(2, error), false);
+    }
+  });
+
+  test("is the default for every query in the browser; the server tries once", () => {
+    assert.equal(createQueryClient().getDefaultOptions().queries?.retry, shouldRetryQuery);
+    assert.equal(createQueryClient("server").getDefaultOptions().queries?.retry, false);
   });
 });

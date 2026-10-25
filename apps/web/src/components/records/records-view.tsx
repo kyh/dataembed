@@ -1,10 +1,8 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
-import Link from "next/link";
+import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -27,18 +25,6 @@ export const RecordsViewSkeleton = () => (
   </>
 );
 
-const NotFound = ({ message }: { message: string }) => (
-  <>
-    <PageHeader title="Not found" />
-    <div className="flex flex-col items-center gap-3 p-12 text-center text-sm text-muted-foreground">
-      <p>{message}</p>
-      <Button variant="outline" size="sm" render={<Link href="/home" />} nativeButton={false}>
-        Back to home
-      </Button>
-    </div>
-  </>
-);
-
 /**
  * The records page of one object: picks the view from `?view=` (else the first), and renders
  * the grid for it. Switching views replaces the URL so a view can be linked to.
@@ -47,16 +33,18 @@ export const RecordsView = ({ slug }: { slug: string }) => {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const schema = useQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
-  const objects = useQuery(orpc.objects.list.queryOptions());
+  // Above the grid, which remounts per view: "New view" switches to the view, then renames it.
+  const [renamingViewId, setRenamingViewId] = useState<string | null>(null);
+  // Both are prefetched by the page; its Suspense fallback is the skeleton, an unknown slug
+  // reaches the (app) error boundary.
+  const schema = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
 
   const objectsById = useMemo(() => {
     const map = new Map<string, CrmObject>(
-      (objects.data?.objects ?? []).map((object) => [object.id, object]),
+      objects.data.objects.map((object) => [object.id, object]),
     );
-    if (schema.data) {
-      map.set(schema.data.object.id, schema.data.object);
-    }
+    map.set(schema.data.object.id, schema.data.object);
     return map;
   }, [objects.data, schema.data]);
 
@@ -64,13 +52,6 @@ export const RecordsView = ({ slug }: { slug: string }) => {
     (viewId: string) => router.replace(`${pathname}?view=${viewId}`, { scroll: false }),
     [pathname, router],
   );
-
-  if (schema.isPending) {
-    return <RecordsViewSkeleton />;
-  }
-  if (schema.isError) {
-    return <NotFound message={schema.error.message} />;
-  }
 
   const views = schema.data.views.toSorted((a, b) => a.position - b.position);
   const requested = searchParams.get("view");
@@ -83,6 +64,8 @@ export const RecordsView = ({ slug }: { slug: string }) => {
       view={view}
       objectsById={objectsById}
       onSelectView={selectView}
+      renamingViewId={renamingViewId}
+      onRenamingViewChange={setRenamingViewId}
     />
   );
 };

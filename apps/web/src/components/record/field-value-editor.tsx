@@ -28,7 +28,9 @@ import { GenericOverlayValue } from "@/components/records/grid-cells";
 import { RecordPicker } from "@/components/records/record-picker";
 import { ReferenceChip, referenceIdOf } from "@/components/records/reference-chip";
 import { referenceLabelOf } from "@/components/records/records-context";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { canEditAttribute } from "@/lib/attribute-types";
+import { formatLocalDateTime } from "@/lib/format";
 import { formatAttributeValue } from "@/lib/format-value";
 import { valueText } from "@/lib/record-values";
 import { getFieldTypeApp } from "@/plugins/registry";
@@ -69,14 +71,25 @@ const inputKindOf = (type: string): InputKind => {
   }
 };
 
-/** The stored value as an input's text (timestamps as local `YYYY-MM-DDTHH:mm` in UTC). */
+const pad = (value: number) => String(value).padStart(2, "0");
+
+/** An instant as a `datetime-local` input's text, in the viewer's time zone. */
+const toLocalDateTimeText = (iso: string): string => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+/** The stored value as an input's text (timestamps as `YYYY-MM-DDTHH:mm` in the viewer's zone). */
 const toInputText = (kind: InputKind, value: JsonValue | undefined): string => {
   const text = valueText(value);
   if (kind === "date") {
     return text.slice(0, 10);
   }
   if (kind === "datetime-local") {
-    return text === "" ? "" : new Date(text).toISOString().slice(0, 16);
+    return text === "" ? "" : toLocalDateTimeText(text);
   }
   return text;
 };
@@ -91,7 +104,9 @@ const fromInputText = (kind: InputKind, text: string): JsonValue => {
     return Number(trimmed);
   }
   if (kind === "datetime-local") {
-    return new Date(`${trimmed}:00.000Z`).toISOString();
+    // No offset in the text: `Date` reads it as the viewer's local time.
+    const date = new Date(trimmed);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
   }
   return kind === "text" ? text : trimmed;
 };
@@ -114,7 +129,9 @@ const InlineInput = ({
   value: JsonValue | undefined;
 }) => {
   const kind = inputKindOf(type);
-  const initial = toInputText(kind, value);
+  // A timestamp's text depends on the viewer's zone: leave it empty until hydrated.
+  const hydrated = useHydrated();
+  const initial = kind === "datetime-local" && !hydrated ? "" : toInputText(kind, value);
   const [text, setText] = useState(initial);
   const [focused, setFocused] = useState(false);
   const [baseline, setBaseline] = useState(initial);
@@ -221,6 +238,13 @@ const SelectEditor = ({
   );
 };
 
+const sameItems = (left: readonly string[], right: readonly string[]) =>
+  left.length === right.length && left.every((item, index) => item === right[index]);
+
+/**
+ * Toggles build on a local draft while the menu is open and save once when it closes, so quick
+ * clicks never race each other's saves (each would otherwise start from the same stale list).
+ */
 const MultiSelectEditor = ({
   attribute,
   onCommit,
@@ -232,15 +256,29 @@ const MultiSelectEditor = ({
 }) => {
   const options = attribute.config.options ?? [];
   const parsed = stringListSchema.safeParse(value);
-  const selected = parsed.success ? parsed.data : [];
+  const saved = parsed.success ? parsed.data : [];
+  // The open menu's selection; null while closed, so the saved value shows (and follows saves).
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const selected = draft ?? saved;
+
+  const onOpenChange = (open: boolean) => {
+    if (open) {
+      setDraft(saved);
+      return;
+    }
+    if (draft !== null && !sameItems(draft, saved)) {
+      onCommit(draft);
+    }
+    setDraft(null);
+  };
   const toggle = (optionValue: string, checked: boolean) =>
-    onCommit(
-      checked
-        ? [...selected, optionValue]
-        : selected.filter((candidate) => candidate !== optionValue),
-    );
+    setDraft((previous) => {
+      const base = previous ?? saved;
+      const without = base.filter((candidate) => candidate !== optionValue);
+      return checked ? [...without, optionValue] : without;
+    });
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
         className={cn(SURFACE, "flex min-h-8 flex-wrap items-center gap-1 text-left")}
       >
@@ -360,6 +398,7 @@ export const FieldValueEditor = (props: FieldValueEditorProps) => {
     value,
   } = props;
   const editable = canEditAttribute(attribute, object);
+  const hydrated = useHydrated();
 
   if (!isCoreAttributeType(attribute.type)) {
     const plugin = getFieldTypeApp(attribute.type);
@@ -393,7 +432,10 @@ export const FieldValueEditor = (props: FieldValueEditorProps) => {
     );
   }
   if (!editable) {
-    const text = formatAttributeValue(attribute, value);
+    const text =
+      attribute.type === "timestamp" && hydrated && valueText(value) !== ""
+        ? formatLocalDateTime(valueText(value))
+        : formatAttributeValue(attribute, value);
     return (
       <div className="flex min-h-8 items-start gap-1.5 px-2 py-1.5 text-sm" title="Read-only">
         <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">

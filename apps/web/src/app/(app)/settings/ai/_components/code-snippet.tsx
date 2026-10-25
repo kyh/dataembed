@@ -65,7 +65,7 @@ export const CodeSnippet = ({
   label: string;
 }) => (
   <div className={cn("relative min-w-0", className)}>
-    <pre className="overflow-x-auto rounded-md border bg-muted/50 py-2.5 pr-10 pl-3 font-mono text-xs leading-relaxed">
+    <pre className="relative overflow-x-auto rounded-md border bg-muted/50 py-2.5 pr-10 pl-3 font-mono text-xs leading-relaxed">
       <code>{code}</code>
     </pre>
     <CopyButton

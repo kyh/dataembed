@@ -4,14 +4,15 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Trash2Icon } from "lucide-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { AppIcon } from "@/components/app/app-icon";
@@ -72,6 +73,11 @@ const useCellRunner = (object: CrmObject, recordId: string) => {
   return { dialog: runner.dialog, plugins, runFor };
 };
 
+/** What `records.get` held before an optimistic edit, to put back if the save fails. */
+interface UpdateSnapshot {
+  previous: { record: RecordRow; referenceLabels: ReferenceLabels } | undefined;
+}
+
 interface RecordPageProps {
   attributes: Attribute[];
   object: CrmObject;
@@ -81,15 +87,21 @@ interface RecordPageProps {
 const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const recordOptions = orpc.records.get.queryOptions({ input: { object: object.id, recordId } });
+  // Set once the record is deleted: its reads stop (they'd 404) while the page navigates away.
+  const [deleted, setDeleted] = useState(false);
+  const recordInput = { object: object.id, recordId };
+  const recordOptions = orpc.records.get.queryOptions({
+    enabled: !deleted,
+    input: recordInput,
+  });
   const record = useQuery(recordOptions);
-  const objects = useQuery(orpc.objects.list.queryOptions());
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
   const [picked, setPicked] = useState<ReferenceLabels>({});
   const cells = useCellRunner(object, recordId);
   useSetPageContext({ objectId: object.id, objectSlug: object.slug, recordId });
 
   const objectsById = useMemo(
-    () => new Map((objects.data?.objects ?? []).map((candidate) => [candidate.id, candidate])),
+    () => new Map(objects.data.objects.map((candidate) => [candidate.id, candidate])),
     [objects.data],
   );
   const referenceLabels = useMemo(() => {
@@ -100,23 +112,53 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
     return merged;
   }, [picked, record.data]);
 
-  const invalidateReads = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.records.events.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
-    ]);
-
+  const updateKey = orpc.records.update.mutationKey();
   const update = useMutation(
-    orpc.records.update.mutationOptions({
-      onError: (error) => toast.error(error.message),
-      onSuccess: async ({ record: saved }) => {
+    orpc.records.update.mutationOptions<UpdateSnapshot>({
+      onError: (error, _variables, context) => {
+        if (context) {
+          queryClient.setQueryData(recordOptions.queryKey, context.previous);
+        }
+        toast.error(error.message);
+      },
+      // Show the edit at once, so the next edit (another field, or the same one) builds on it.
+      onMutate: async (variables) => {
+        await queryClient.cancelQueries({ queryKey: recordOptions.queryKey });
+        const previous = queryClient.getQueryData(recordOptions.queryKey);
+        const parsed = recordValuesInput.safeParse(variables.values);
+        if (parsed.success) {
+          const values = parsed.data;
+          queryClient.setQueryData(recordOptions.queryKey, (current) =>
+            current
+              ? {
+                  ...current,
+                  record: { ...current.record, values: { ...current.record.values, ...values } },
+                }
+              : current,
+          );
+        }
+        return { previous };
+      },
+      onSettled: async () => {
+        // A save that lands while another is in flight would put back the other's old value.
+        if (queryClient.isMutating({ mutationKey: updateKey }) > 1) {
+          return;
+        }
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
+          queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
+          queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
+          queryClient.invalidateQueries({ queryKey: orpc.records.events.key() }),
+          queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
+        ]);
+      },
+      onSuccess: ({ record: saved }) => {
+        if (queryClient.isMutating({ mutationKey: updateKey }) > 1) {
+          return;
+        }
         queryClient.setQueryData(recordOptions.queryKey, (previous) =>
           previous ? { ...previous, record: saved } : previous,
         );
-        await invalidateReads();
       },
     }),
   );
@@ -124,9 +166,25 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
     orpc.records.delete.mutationOptions({
       onError: (error) => toast.error(error.message),
       onSuccess: async () => {
+        setDeleted(true);
+        // Drop this record's reads before leaving, so nothing refetches (and 404s) on the way out.
+        const own = [
+          orpc.records.get.key({ input: recordInput }),
+          orpc.records.related.key({ input: recordInput }),
+          orpc.records.events.key({ input: recordInput }),
+        ];
+        await Promise.all(own.map((queryKey) => queryClient.cancelQueries({ queryKey })));
+        for (const queryKey of own) {
+          queryClient.removeQueries({ queryKey });
+        }
         toast.success(`${object.labelSingular} deleted`);
         router.push(`/objects/${object.slug}`);
-        await invalidateReads();
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
+          // Other records' related lists may still show this one.
+          queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
+          queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
+        ]);
       },
     }),
   );
@@ -154,7 +212,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
       description: "This can't be undone.",
     });
 
-  if (record.isPending) {
+  if (deleted || record.isPending) {
     return <RecordViewSkeleton />;
   }
   if (record.isError) {
@@ -259,23 +317,6 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
 
 /** A record's page: its fields (editable in place), related records and activity. */
 export const RecordView = ({ recordId, slug }: { recordId: string; slug: string }) => {
-  const schema = useQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
-  if (schema.isPending) {
-    return <RecordViewSkeleton />;
-  }
-  if (schema.isError) {
-    return (
-      <>
-        <PageHeader title="Not found" />
-        <p className="p-8 text-sm text-muted-foreground">{schema.error.message}</p>
-      </>
-    );
-  }
-  return (
-    <RecordPage
-      object={schema.data.object}
-      attributes={schema.data.attributes}
-      recordId={recordId}
-    />
-  );
+  const { data } = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
+  return <RecordPage object={data.object} attributes={data.attributes} recordId={recordId} />;
 };

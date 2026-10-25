@@ -95,7 +95,10 @@ const deleteNoun = (object: CrmObject, count: number) =>
 
 interface ObjectRecordsProps {
   objectsById: ReadonlyMap<string, CrmObject>;
+  onRenamingViewChange: (viewId: string | null) => void;
   onSelectView: (viewId: string) => void;
+  /** The view whose tab is in rename mode (kept by the page across view switches). */
+  renamingViewId: string | null;
   schema: ObjectWithSchema;
   view: View | null;
 }
@@ -105,7 +108,14 @@ interface ObjectRecordsProps {
  * sort, row height, columns, plugin actions, runs) and the editable grid. Mount it per view
  * (`key={view.id}`); every layout, filter and sort change auto-saves to the view.
  */
-export const ObjectRecords = ({ objectsById, onSelectView, schema, view }: ObjectRecordsProps) => {
+export const ObjectRecords = ({
+  objectsById,
+  onRenamingViewChange,
+  onSelectView,
+  renamingViewId,
+  schema,
+  view,
+}: ObjectRecordsProps) => {
   const { object } = schema;
   const attributes = useStructuralValue(schema.attributes.filter(isVisibleAttribute));
   const attributesById = useMemo(
@@ -113,7 +123,9 @@ export const ObjectRecords = ({ objectsById, onSelectView, schema, view }: Objec
     [attributes],
   );
   const attributeIds = useMemo(() => attributes.map((attribute) => attribute.id), [attributes]);
-  const { config, update } = useViewDraft(view);
+  const { config, pruneAttribute, update } = useViewDraft(view);
+  // Search is this viewer's lookup: sent with the list, never saved into the shared view.
+  const [searchText, setSearchText] = useState("");
   const { fieldTypeInfo, plugins } = usePluginCatalog();
   const actions = useObjectActions(object.id);
   const runner = useActionRunner(object);
@@ -123,7 +135,7 @@ export const ObjectRecords = ({ objectsById, onSelectView, schema, view }: Objec
   const { filterFields, sortFields } = useGridFields(attributes, fieldTypeInfo);
 
   const activeFilter = useMemo(() => getActiveFilterGroup(config.filter), [config.filter]);
-  const search = config.search.trim();
+  const search = searchText.trim();
   const filtered = activeFilter.conditions.length > 0 || search !== "";
   const list = useRecordList({
     filter: activeFilter,
@@ -196,6 +208,7 @@ export const ObjectRecords = ({ objectsById, onSelectView, schema, view }: Objec
     attributesById,
     object,
     onEditField: openFieldEditor,
+    onFieldDeleted: pruneAttribute,
     onRunAction: runColumnAction,
   });
 
@@ -300,13 +313,15 @@ export const ObjectRecords = ({ objectsById, onSelectView, schema, view }: Objec
           currentConfig={config}
           objectId={object.id}
           onSelect={onSelectView}
+          renamingId={renamingViewId}
+          onRenamingChange={onRenamingViewChange}
         />
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2">
         <SearchBox
-          value={config.search}
+          value={searchText}
           placeholder={`Search ${object.labelPlural.toLowerCase()}`}
-          onChange={(next) => changeConfig({ search: next })}
+          onChange={setSearchText}
         />
         <DataGridFilterMenu
           fields={filterFields}
@@ -348,7 +363,10 @@ export const ObjectRecords = ({ objectsById, onSelectView, schema, view }: Objec
               error={list.query.error}
               filtered={filtered}
               object={object}
-              onClearFilters={() => changeConfig({ filter: NO_FILTER, search: "" })}
+              onClearFilters={() => {
+                changeConfig({ filter: NO_FILTER });
+                setSearchText("");
+              }}
             />
           }
           actionBar={

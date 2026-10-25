@@ -5,6 +5,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import type { NextRequest } from "next/server";
 import { isProtectedPath, loginPathFor } from "@/auth/protected-routes";
 import { negotiateMediaType, notAcceptableBody, withVaryAccept } from "@/lib/agent/accept";
+import { hasMarkdownVersion } from "@/lib/agent/site-pages";
 
 /**
  * Two jobs, each on its own matcher entry below.
@@ -37,7 +38,9 @@ const namesMarkdown = (accept: string | null) =>
 export const proxy = (request: NextRequest) => {
   const { pathname } = request.nextUrl;
   const accept = request.headers.get("accept");
-  const negotiated = namesMarkdown(accept);
+  // Only pages with two representations negotiate; the app and sign-in pages are HTML only and
+  // fall through to the usual handling (auth redirect, then the page).
+  const negotiated = namesMarkdown(accept) && hasMarkdownVersion(pathname);
   const chosen = negotiated ? negotiateMediaType(accept) : "text/html";
 
   if (chosen === "text/markdown") {

@@ -120,9 +120,12 @@ export const cellOptsOf = (attribute: Attribute): CellOpts | null => {
     case "checkbox": {
       return { variant: "checkbox" };
     }
-    case "date":
-    case "timestamp": {
+    case "date": {
       return { variant: "date" };
+    }
+    case "timestamp": {
+      // An instant: the cell shows and edits it in the viewer's zone, keeping the time of day.
+      return { variant: "date", withTime: true };
     }
     case "select": {
       return { options: selectOptionsOf(attribute), variant: "select" };

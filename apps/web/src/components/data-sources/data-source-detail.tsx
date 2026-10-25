@@ -5,10 +5,9 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeftIcon, PencilIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
-import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
@@ -153,27 +152,16 @@ const PostgresActions = ({ source }: { source: DataSource }) => {
   );
 };
 
-/** One data source: its connection, its objects, and (for Postgres) the tables to import. */
+/**
+ * One data source: its connection, its objects, and (for Postgres) the tables to import. The page
+ * prefetches the source and objects; its Suspense fallback is the skeleton.
+ */
 export const DataSourceDetail = ({ id }: { id: string }) => {
-  const source = useQuery(orpc.dataSources.get.queryOptions({ input: { id } }));
-  const objects = useQuery(orpc.objects.list.queryOptions());
-
-  if (source.isPending) {
-    return (
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-8">
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-32" />
-      </div>
-    );
-  }
-  if (source.isError) {
-    return <p className="p-8 text-sm text-destructive">{source.error.message}</p>;
-  }
+  const source = useSuspenseQuery(orpc.dataSources.get.queryOptions({ input: { id } }));
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
 
   const { dataSource } = source.data;
-  const ownObjects = (objects.data?.objects ?? []).filter(
-    (object) => object.dataSourceId === dataSource.id,
-  );
+  const ownObjects = objects.data.objects.filter((object) => object.dataSourceId === dataSource.id);
   const managed = dataSource.kind === "managed";
 
   return (

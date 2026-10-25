@@ -1,22 +1,27 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import { openConversationInputs, useEveAgent } from "eve/react";
 import type { ConversationState, EveMessage, UseEveAgentHelpers } from "eve/react";
-import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowRightIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
 import { Message, MessageContent } from "@repo/ui/components/ai/message";
 import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { AgentThread } from "@repo/contract/ai/ai-schema";
+import type { AgentThread, AiProvider } from "@repo/contract/ai/ai-schema";
 import { usePageContext } from "@/components/app/page-context";
+import { orpc } from "@/orpc/react";
 
 import { CopilotComposer } from "./copilot-composer";
 import { AssistantMessage, UserMessage, userMessageText } from "./message-parts";
 import type { ApprovalHandlers } from "./message-parts";
 import type { ThreadTokens } from "./thread-tokens";
 import { toTurnContext } from "./turn-context";
+import { describeFailure, latestFailure } from "./turn-failure";
+import type { FailureNotice } from "./turn-failure";
 import { useStickToBottom } from "./use-stick-to-bottom";
 
 type EveAgent = UseEveAgentHelpers<ConversationState>;
@@ -81,11 +86,11 @@ const useApprovals = (agent: EveAgent): ApprovalHandlers => {
 };
 
 const ConversationError = ({
-  message,
+  notice,
   onRetry,
   retryLabel,
 }: {
-  message: string;
+  notice: FailureNotice;
   onRetry: () => void;
   retryLabel: string;
 }) => (
@@ -95,9 +100,15 @@ const ConversationError = ({
   >
     <p className="flex items-start gap-2 text-destructive">
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 wrap-break-word">{message}</span>
+      <span className="min-w-0 wrap-break-word">{notice.message}</span>
     </p>
-    <div>
+    <div className="flex flex-wrap gap-2">
+      {notice.linkToSettings ? (
+        <Button size="xs" render={<Link href="/settings/ai" />} nativeButton={false}>
+          Open AI settings
+          <ArrowRightIcon />
+        </Button>
+      ) : null}
       <Button type="button" variant="outline" size="xs" onClick={onRetry}>
         <RotateCcwIcon />
         {retryLabel}
@@ -106,13 +117,29 @@ const ConversationError = ({
   </div>
 );
 
+/** What went wrong, from the stream's failure event when it has one (it carries the details). */
+const failureNotice = (
+  agent: EveAgent,
+  provider: AiProvider | null,
+  fallback: string,
+): FailureNotice => {
+  const failure = latestFailure(agent.events);
+  if (failure) {
+    return describeFailure(failure, provider);
+  }
+  return { linkToSettings: false, message: agent.error?.message ?? fallback };
+};
+
 /** The tail of the conversation: a loader while the copilot works, or what went wrong. */
 const ConversationStatus = ({
   agent,
   onResend,
   onStartOver,
+  provider,
 }: {
   agent: EveAgent;
+  /** The workspace's model provider, to word model failures (null until known). */
+  provider: AiProvider | null;
   /** Sends the person's last message again, when the turn it started failed. */
   onResend: (() => void) | null;
   /** The session ended for good: carry on in a new conversation. */
@@ -125,7 +152,7 @@ const ConversationStatus = ({
   if (onStartOver) {
     return (
       <ConversationError
-        message={agent.error?.message ?? "This conversation has ended."}
+        notice={failureNotice(agent, provider, "This conversation has ended.")}
         retryLabel="Start over in a new conversation"
         onRetry={onStartOver}
       />
@@ -141,7 +168,7 @@ const ConversationStatus = ({
     };
     return (
       <ConversationError
-        message={agent.error?.message ?? "The copilot stopped unexpectedly."}
+        notice={failureNotice(agent, provider, "The copilot stopped unexpectedly.")}
         retryLabel={onResend ? "Try again" : "Reconnect"}
         onRetry={
           onResend ??
@@ -165,6 +192,8 @@ const hasSessionEnded = (events: EveAgent["events"]) =>
   events.some((event) => event.type === "session.failed" || event.type === "session.completed");
 
 interface ThreadConversationProps {
+  /** The workspace's model provider (null until the AI settings load). */
+  aiProvider: AiProvider | null;
   /** The message that started the thread, shown until the session's stream replays it. */
   firstMessage: string | null;
   /** Starts a new conversation with `message` (this one's session ended). */
@@ -179,12 +208,14 @@ interface ThreadConversationProps {
  * by thread id) to switch threads — the eve hook binds to one session for its lifetime.
  */
 export const ThreadConversation = ({
+  aiProvider,
   firstMessage,
   onStartOver,
   thread,
   tokens,
 }: ThreadConversationProps) => {
   const pageContext = usePageContext();
+  const queryClient = useQueryClient();
   const agent = useEveAgent({
     auth: { bearer: () => tokens.get(thread.id) },
     initialSession: { sessionId: thread.eveSessionId, streamIndex: 0 },
@@ -208,7 +239,10 @@ export const ThreadConversation = ({
       await agent.send(message, busy ? { clientContext, turnPolicy: "steer" } : { clientContext });
     } catch {
       // The hook records the failure in `agent.error`, which renders inline.
+      return;
     }
+    // A follow-up moves the thread to the top of the list (the server bumps its updatedAt).
+    await queryClient.invalidateQueries({ queryKey: orpc.agent.listThreads.key() });
   };
 
   const stop = async () => {
@@ -242,6 +276,7 @@ export const ThreadConversation = ({
           )}
           <ConversationStatus
             agent={agent}
+            provider={aiProvider}
             onStartOver={
               ended && lastUserText
                 ? () => {

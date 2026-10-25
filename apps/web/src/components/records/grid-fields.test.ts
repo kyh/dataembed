@@ -26,7 +26,10 @@ const attribute = (id: string, type: string): Attribute => ({
   type,
 });
 
-test("groups a paste into one update per record, with timestamps as ISO date-times", () => {
+// A pasted day is local midnight, so pin the zone (each test file runs in its own process).
+process.env.TZ = "America/Los_Angeles";
+
+test("groups a paste into one update per record, with pasted days as local midnight", () => {
   const byId = new Map([
     ["name", attribute("name", "text")],
     ["seen", attribute("seen", "timestamp")],
@@ -42,7 +45,23 @@ test("groups a paste into one update per record, with timestamps as ISO date-tim
     byId,
   );
   assert.deepEqual(updates, [
-    { recordId: "r1", values: { name: "Acme", seen: "2026-03-04T00:00:00.000Z" } },
+    { recordId: "r1", values: { name: "Acme", seen: "2026-03-04T08:00:00.000Z" } },
     { recordId: "r2", values: { due: "2026-03-05", seen: null } },
   ]);
+});
+
+test("keeps the time of day the date cell emits for a timestamp", () => {
+  const byId = new Map([["seen", attribute("seen", "timestamp")]]);
+  assert.deepEqual(
+    groupCellUpdates([{ columnId: "seen", rowId: "r1", value: "2026-10-20T18:30:00.000Z" }], byId),
+    [{ recordId: "r1", values: { seen: "2026-10-20T18:30:00.000Z" } }],
+  );
+});
+
+test("takes a pasted day in daylight saving time at that day's offset", () => {
+  const byId = new Map([["seen", attribute("seen", "timestamp")]]);
+  assert.deepEqual(
+    groupCellUpdates([{ columnId: "seen", rowId: "r1", value: "2026-10-15" }], byId),
+    [{ recordId: "r1", values: { seen: "2026-10-15T07:00:00.000Z" } }],
+  );
 });

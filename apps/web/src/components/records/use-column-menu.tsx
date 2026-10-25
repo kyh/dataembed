@@ -19,6 +19,8 @@ interface ColumnMenuOptions {
   attributesById: ReadonlyMap<string, Attribute>;
   object: CrmObject;
   onEditField: (attribute: Attribute) => void;
+  /** A field was deleted from its column menu. */
+  onFieldDeleted: (attributeId: string) => void;
   onRunAction: (action: PluginActionInfo, attribute: Attribute) => void;
 }
 
@@ -31,9 +33,10 @@ export const useColumnMenu = ({
   attributesById,
   object,
   onEditField,
+  onFieldDeleted,
   onRunAction,
 }: ColumnMenuOptions) => {
-  const deleteAttribute = useDeleteAttribute();
+  const deleteAttribute = useDeleteAttribute(onFieldDeleted);
   return useCallback(
     (column: Column<DataGridFeatures, RecordRow>) => {
       const attribute = attributesById.get(column.id);

@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ChevronRightIcon, PlusIcon } from "lucide-react";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
-import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { AppIcon } from "@/components/app/app-icon";
 import { SettingsSection } from "@/components/settings/settings-nav";
@@ -14,18 +13,19 @@ import { orpc } from "@/orpc/react";
 
 import { CreateObjectDialog } from "./create-object-dialog";
 
-/** The workspace's objects with where they live and how many fields they have. */
+/**
+ * The workspace's objects with where they live and how many fields they have. The page prefetches
+ * the objects and data sources; its Suspense fallback is the skeleton.
+ */
 export const ObjectList = () => {
   const [creating, setCreating] = useState(false);
-  const objects = useQuery(orpc.objects.list.queryOptions());
-  const sources = useQuery(orpc.dataSources.list.queryOptions());
-  const list = useMemo(() => objects.data?.objects ?? [], [objects.data]);
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
+  const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions());
+  const list = objects.data.objects;
   const schemas = useQueries({
     queries: list.map((object) => orpc.objects.get.queryOptions({ input: { object: object.id } })),
   });
-  const sourceNames = new Map(
-    (sources.data?.dataSources ?? []).map((source) => [source.id, source.name]),
-  );
+  const sourceNames = new Map(sources.data.dataSources.map((source) => [source.id, source.name]));
 
   return (
     <SettingsSection
@@ -38,10 +38,8 @@ export const ObjectList = () => {
         </Button>
       }
     >
-      {objects.isPending ? <Skeleton className="h-40" /> : null}
-      {objects.isError ? <p className="text-sm text-destructive">{objects.error.message}</p> : null}
       {list.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="relative min-w-0 overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
             <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>

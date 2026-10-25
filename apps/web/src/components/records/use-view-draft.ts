@@ -6,18 +6,12 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
-import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
 import { client, orpc } from "@/orpc/react";
+
+import { savableConfig, withoutAttribute } from "./view-config";
 
 /** Quiet period after the last change before the view is saved. */
 const SAVE_DELAY_MS = 600;
-
-/** What a view stores: incomplete filter conditions stay in the draft only. */
-const savableConfig = (config: ViewConfig): ViewConfig => ({
-  ...config,
-  filter: getActiveFilterGroup(config.filter),
-  search: config.search.trim(),
-});
 
 /**
  * A view's configuration as the grid edits it. Changes apply at once (the grid and the query
@@ -73,5 +67,11 @@ export const useViewDraft = (view: View | null) => {
     [persist],
   );
 
-  return { config, update };
+  /** A field was deleted: the draft stops filtering, sorting and laying out by it. */
+  const pruneAttribute = useCallback(
+    (attributeId: string) => update((previous) => withoutAttribute(previous, attributeId)),
+    [update],
+  );
+
+  return { config, pruneAttribute, update };
 };

@@ -124,6 +124,7 @@ const ModelForm = ({ settings }: { settings: AiSettings }) => {
       },
     }),
   );
+  // Tests what the form shows, saved or not; saving stays its own step.
   const test = useMutation(orpc.ai.testSettings.mutationOptions());
 
   const ownKey = provider !== "gateway";
@@ -139,6 +140,13 @@ const ModelForm = ({ settings }: { settings: AiSettings }) => {
     }
     test.reset();
   };
+  const runTest = () =>
+    test.mutate({
+      // A typed key is tested as is; without one the stored key (for this provider) is used.
+      apiKey: ownKey && apiKey.trim() !== "" ? apiKey.trim() : undefined,
+      model: model.trim(),
+      provider,
+    });
 
   const save = (input: { apiKey?: string | null }) =>
     update.mutate({ model: model.trim(), provider, ...input });
@@ -166,14 +174,20 @@ const ModelForm = ({ settings }: { settings: AiSettings }) => {
             autoComplete="off"
             className="w-full font-mono sm:w-96"
             aria-invalid={!modelOk}
-            onChange={(event) => setModel(event.target.value)}
+            onChange={(event) => {
+              setModel(event.target.value);
+              test.reset();
+            }}
           />
           <div className="flex flex-wrap items-center gap-1.5">
             {MODEL_SUGGESTIONS[provider].map((suggestion) => (
               <button
                 key={suggestion}
                 type="button"
-                onClick={() => setModel(suggestion)}
+                onClick={() => {
+                  setModel(suggestion);
+                  test.reset();
+                }}
                 className={cn(
                   "rounded-md border px-2 py-0.5 font-mono text-xs transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50",
                   suggestion === model.trim() && "bg-accent",
@@ -211,7 +225,10 @@ const ModelForm = ({ settings }: { settings: AiSettings }) => {
                 className="w-full sm:w-96"
                 placeholder={storedKeyApplies ? "Enter a new key to replace it" : "Paste your key"}
                 value={apiKey}
-                onChange={(event) => setApiKey(event.target.value)}
+                onChange={(event) => {
+                  setApiKey(event.target.value);
+                  test.reset();
+                }}
               />
               {storedKeyApplies ? (
                 <Button
@@ -237,7 +254,9 @@ const ModelForm = ({ settings }: { settings: AiSettings }) => {
           {test.data ? <TestResult result={test.data} /> : null}
           {test.error ? <TestResult result={{ message: test.error.message, ok: false }} /> : null}
           {!test.data && !test.error && dirty ? (
-            <p className="text-sm text-muted-foreground">Save to test the new settings.</p>
+            <p className="text-sm text-muted-foreground">
+              Unsaved changes: test them first, or save to start using them.
+            </p>
           ) : null}
         </div>
         <div className="flex shrink-0 gap-2">
@@ -245,9 +264,9 @@ const ModelForm = ({ settings }: { settings: AiSettings }) => {
             type="button"
             variant="outline"
             size="sm"
-            disabled={dirty}
+            disabled={!modelOk}
             loading={test.isPending}
-            onClick={() => test.mutate()}
+            onClick={runTest}
           >
             Test connection
           </Button>

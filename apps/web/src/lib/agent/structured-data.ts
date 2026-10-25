@@ -42,14 +42,14 @@ export const buildOrganization = () =>
         availableLanguage: ["en"],
         contactType: "customer support",
         email: siteConfig.email,
-        url: absoluteUrl("/contact"),
+        url: absoluteUrl("/contact", siteConfig.url),
       },
       {
         "@type": "ContactPoint",
         availableLanguage: ["en"],
         contactType: "technical support",
         email: siteConfig.email,
-        url: absoluteUrl("/contact"),
+        url: absoluteUrl("/contact", siteConfig.url),
       },
     ],
     description: siteSummary,
@@ -58,7 +58,7 @@ export const buildOrganization = () =>
     logo: {
       "@type": "ImageObject",
       height: 96,
-      url: absoluteUrl("/favicon/favicon-96x96.png"),
+      url: absoluteUrl("/favicon/favicon-96x96.png", siteConfig.url),
       width: 96,
     },
     name: siteConfig.name,
@@ -118,14 +118,14 @@ export const buildProsePageGraph = (page: ProsePage) =>
     "@graph": [
       buildOrganization(),
       {
-        "@id": `${absoluteUrl(page.path)}#webpage`,
+        "@id": `${absoluteUrl(page.path, siteConfig.url)}#webpage`,
         "@type": page.schemaType,
         about: { "@id": ORGANIZATION_ID },
         description: page.description,
         inLanguage: "en-US",
         isPartOf: { "@id": WEBSITE_ID },
         name: page.title,
-        url: absoluteUrl(page.path),
+        url: absoluteUrl(page.path, siteConfig.url),
       },
     ],
   }) satisfies JsonLdNode;

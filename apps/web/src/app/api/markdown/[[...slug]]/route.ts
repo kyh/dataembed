@@ -5,6 +5,7 @@ import {
   renderNotFoundMarkdown,
   renderProsePageMarkdown,
 } from "@/lib/agent/markdown";
+import { requestOrigin } from "@/lib/agent/request-origin";
 import { findProsePage } from "@/lib/agent/site-pages";
 import { getDocPages, source } from "@/lib/source";
 
@@ -15,19 +16,23 @@ interface MarkdownParams {
 /**
  * The Markdown half of every page's content negotiation. `src/proxy.ts`
  * rewrites here when a client prefers `text/markdown`; nothing links to
- * `/api/markdown/*` and it is not a public contract. Pages with no Markdown
- * representation (the app itself, sign-in) answer 404 with recovery links.
+ * `/api/markdown/*` and it is not a public contract. The proxy only sends the
+ * paths `hasMarkdownVersion` names; an unknown doc or page under them answers
+ * 404 with recovery links.
  */
-const buildBody = async (segments: string[]): Promise<{ body: string; status: number }> => {
+const buildBody = async (
+  segments: string[],
+  origin: string,
+): Promise<{ body: string; status: number }> => {
   if (segments.length === 0) {
-    return { body: renderHomeMarkdown(getDocPages()), status: 200 };
+    return { body: renderHomeMarkdown(getDocPages(), origin), status: 200 };
   }
 
   const pathname = `/${segments.join("/")}`;
 
   const prosePage = findProsePage(pathname);
   if (prosePage) {
-    return { body: renderProsePageMarkdown(prosePage), status: 200 };
+    return { body: renderProsePageMarkdown(prosePage, origin), status: 200 };
   }
 
   const [first, ...docSlug] = segments;
@@ -37,24 +42,24 @@ const buildBody = async (segments: string[]): Promise<{ body: string; status: nu
       body: renderDocMarkdown(
         { description: doc.data.description, title: doc.data.title, url: doc.url },
         await doc.data.getText("processed"),
+        origin,
       ),
       status: 200,
     };
   }
 
-  return { body: renderNotFoundMarkdown(pathname), status: 404 };
+  return { body: renderNotFoundMarkdown(pathname, origin), status: 404 };
 };
 
-export const GET = async (_request: Request, { params }: MarkdownParams) => {
+export const GET = async (request: Request, { params }: MarkdownParams) => {
   const { slug = [] } = await params;
-  const { body, status } = await buildBody(slug);
+  // Links point at the deployment serving the page (see `absoluteUrl`).
+  const { body, status } = await buildBody(slug, requestOrigin(request));
 
   return new Response(body, {
     headers: {
-      "Cache-Control":
-        status === 200
-          ? "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400"
-          : "no-store",
+      // Its links name the requesting host, so no shared caching (as for /llms.txt).
+      "Cache-Control": status === 200 ? "public, max-age=0, must-revalidate" : "no-store",
       "Content-Type": MARKDOWN_CONTENT_TYPE,
       Vary: "Accept",
     },

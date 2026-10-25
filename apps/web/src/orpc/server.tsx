@@ -6,9 +6,10 @@ import { appRouter, createORPCContext } from "@repo/service";
 import { getSession } from "@/lib/auth-server";
 import { createRouterClient } from "@orpc/server";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { dehydrate } from "@tanstack/react-query";
 
 import type { FetchQueryOptions, QueryKey } from "@tanstack/react-query";
+import { HydrateQueries } from "./hydrate-queries";
 import { createQueryClient } from "./query-client";
 
 /**
@@ -25,7 +26,7 @@ const createContext = cache(async () =>
   }),
 );
 
-const getQueryClient = cache(createQueryClient);
+const getQueryClient = cache(() => createQueryClient("server"));
 
 // Calls procedures in-process, with no HTTP round trip — so SSR never asks the
 // server to fetch from itself.
@@ -35,7 +36,7 @@ export const orpc = createTanstackQueryUtils(caller);
 
 export const HydrateClient = (props: { children: React.ReactNode }) => {
   const queryClient = getQueryClient();
-  return <HydrationBoundary state={dehydrate(queryClient)}>{props.children}</HydrationBoundary>;
+  return <HydrateQueries state={dehydrate(queryClient)}>{props.children}</HydrateQueries>;
 };
 
 export const prefetch = <TQueryFnData, TError, TData, TQueryKey extends QueryKey>(

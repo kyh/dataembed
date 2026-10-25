@@ -264,6 +264,7 @@ export const CopilotChat = () => {
         )}
         <ThreadConversation
           key={active.id}
+          aiProvider={ai.data?.settings.provider ?? null}
           thread={{ ...active, eveSessionId }}
           firstMessage={startedThread ? (started?.message ?? null) : null}
           tokens={threadTokens}

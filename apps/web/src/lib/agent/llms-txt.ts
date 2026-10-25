@@ -11,7 +11,7 @@ import { prosePages } from "./site-pages";
  * when-to-use guidance sits in the prose block because the spec reserves H2
  * sections for link lists.
  */
-export const renderLlmsTxt = (docs: DocPage[]): string => {
+export const renderLlmsTxt = (docs: DocPage[], origin: string): string => {
   const lines = [
     `# ${siteConfig.name}`,
     "",
@@ -20,22 +20,26 @@ export const renderLlmsTxt = (docs: DocPage[]): string => {
     ...siteIntroParagraphs.flatMap((paragraph) => [paragraph, ""]),
     `**When to use ${siteConfig.name}:**`,
     "",
-    renderList(whenToUse),
+    renderList(whenToUse(origin), origin),
     "",
     "Every page also answers `Accept: text/markdown` with a Markdown version of itself.",
     "",
     "## Docs",
     "",
-    renderList(docs.map((doc) => ({ href: doc.url, label: doc.title, text: doc.description }))),
+    renderList(
+      docs.map((doc) => ({ href: doc.url, label: doc.title, text: doc.description })),
+      origin,
+    ),
     "",
     "## API",
     "",
-    renderList(agentEndpoints),
+    renderList(agentEndpoints, origin),
     "",
     "## Pages",
     "",
     renderList(
       prosePages.map((page) => ({ href: page.path, label: page.title, text: page.description })),
+      origin,
     ),
   ];
 

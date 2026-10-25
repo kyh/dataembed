@@ -24,15 +24,23 @@ import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
 
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
-import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
 import { orpc } from "@/orpc/react";
+
+import { savableConfig } from "./view-config";
 
 interface ViewTabsProps {
   activeViewId: string | null;
   /** The active view's live configuration, copied by "Duplicate" and "New view". */
   currentConfig: ViewConfig;
   objectId: string;
+  /** Starts or ends renaming a view; null ends it. */
+  onRenamingChange: (viewId: string | null) => void;
   onSelect: (viewId: string) => void;
+  /**
+   * The view whose name is being edited. Held by the records page, above the grid that remounts
+   * per view, so a new view opens with its name ready to type.
+   */
+  renamingId: string | null;
   views: View[];
 }
 
@@ -82,11 +90,12 @@ export const ViewTabs = ({
   activeViewId,
   currentConfig,
   objectId,
+  onRenamingChange: setRenamingId,
   onSelect,
+  renamingId,
   views,
 }: ViewTabsProps) => {
   const queryClient = useQueryClient();
-  const [renamingId, setRenamingId] = useState<string | null>(null);
   const invalidateViews = () => queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() });
 
   const create = useMutation(
@@ -114,7 +123,7 @@ export const ViewTabs = ({
 
   const addView = (name: string) =>
     create.mutate({
-      config: { ...currentConfig, filter: getActiveFilterGroup(currentConfig.filter) },
+      config: savableConfig(currentConfig),
       name,
       objectId,
     });
