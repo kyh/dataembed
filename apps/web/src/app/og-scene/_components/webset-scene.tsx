@@ -5,14 +5,17 @@ import { flushSync } from "react-dom";
 import { Logo } from "@repo/ui/components/logo";
 import { Spinner } from "@repo/ui/components/spinner";
 
+import { siteConfig } from "@/lib/site-config";
+
 import type { WebsetTableSession } from "../../results/[sessionId]/_components/webset-table";
 import { WebsetTable } from "../../results/[sessionId]/_components/webset-table";
 
 /**
  * The og:video scene: the results page's real `WebsetTable` (the
  * `@repo/datagrid` grid) filling in row by row, the way a run streams verified
- * rows. A real run needs an AI key and Postgres, so the rows are written here;
- * every fact in them is a public property of the project it names.
+ * rows, then the Dataembed mark with its tagline. A real run needs an AI key
+ * and Postgres, so the rows are written here; every fact in them is a public
+ * property of the project it names.
  *
  * Only `pnpm og:video` serves this page (see `next.config.ts`), and it drives
  * the clock through `window.ogSceneSeek` one frame at a time. Opened by hand,
@@ -25,8 +28,11 @@ declare global {
   }
 }
 
-/** One loop, in milliseconds; `scripts/og-video.ts` records exactly this long. */
-const SCENE_DURATION_MS = 8000;
+/**
+ * One loop, in milliseconds; `scripts/og-video.ts` records exactly this long.
+ * A whole number of the spinner's 0.6s turns, so it meets itself at the loop.
+ */
+const SCENE_DURATION_MS = 8400;
 
 const QUERY = "Open-source vector databases you can self-host";
 
@@ -169,13 +175,17 @@ const ROWS: SceneRow[] = [
 /** Each query's search finishes this far apart. */
 const QUERY_STEP_MS = 300;
 /** A row lands as an unverified candidate this long after the one before it… */
-const ROW_STEP_MS = 450;
+const ROW_STEP_MS = 400;
 const FIRST_ROW_MS = 700;
 /** …and is verified and extracted this long after it lands. */
 const VERIFY_MS = 900;
-/** The rows clear, last first, so the loop's end meets its empty start. */
-const CLEAR_FROM_MS = 7300;
-const CLEAR_STEP_MS = 60;
+/** The end beat: the mark and tagline cover the finished table, then lift off it. */
+const BRAND_IN = [6100, 6700] as const;
+const TAGLINE_IN = [6350, 6950] as const;
+const BRAND_OUT = [7800, 8400] as const;
+/** Under the end beat the rows clear, so it lifts onto the loop's empty start. */
+const CLEAR_FROM_MS = 7000;
+const CLEAR_STEP_MS = 40;
 
 const rowLanding = (index: number) => FIRST_ROW_MS + index * ROW_STEP_MS;
 
@@ -210,6 +220,15 @@ const sessionAt = (ms: number): WebsetTableSession => {
   }
   return { criteria: CRITERIA, enrichments: ENRICHMENTS, results };
 };
+
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+
+const progress = (ms: number, [start, end]: readonly [number, number]) =>
+  clamp01((ms - start) / (end - start));
+
+const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - 2 ** (-10 * t));
+
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 const queryMark = (ms: number, index: number) =>
   ms >= (index + 1) * QUERY_STEP_MS && ms < CLEAR_FROM_MS ? "✓ " : "… ";
@@ -263,9 +282,13 @@ export const WebsetScene = () => {
   const session = sessionAt(ms);
   const verified = session.results.filter((result) => result.status === "completed").length;
   const done = verified === ROWS.length;
+  const lifted = easeInOutCubic(progress(ms, BRAND_OUT));
+  const backdrop = easeInOutCubic(progress(ms, BRAND_IN)) * (1 - lifted);
+  const mark = easeOutExpo(progress(ms, BRAND_IN)) * (1 - lifted);
+  const tagline = easeOutExpo(progress(ms, TAGLINE_IN)) * (1 - lifted);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className="relative flex h-dvh flex-col overflow-hidden">
       <header className="border-b">
         <div className="flex h-14 w-full items-center px-6">
           <Logo className="h-8 w-8" />
@@ -294,6 +317,33 @@ export const WebsetScene = () => {
         </div>
         <WebsetTable session={session} height={440} />
       </div>
+      {backdrop > 0 ? (
+        <div
+          className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-11"
+          style={{
+            backgroundColor: `color-mix(in oklab, var(--background) ${backdrop * 100}%, transparent)`,
+          }}
+        >
+          <Logo
+            className="h-[168px] w-auto text-white"
+            style={{
+              filter: `blur(${(1 - mark) * 12}px)`,
+              opacity: mark,
+              transform: `translateY(${(1 - mark) * 14}px) scale(${0.9 + mark * 0.1})`,
+            }}
+          />
+          <p
+            className="font-display text-[52px] leading-none font-semibold tracking-tight text-white"
+            style={{
+              filter: `blur(${(1 - tagline) * 8}px)`,
+              opacity: tagline,
+              transform: `translateY(${(1 - tagline) * 18}px)`,
+            }}
+          >
+            {siteConfig.description}.
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 };

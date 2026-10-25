@@ -4,19 +4,20 @@ import type { ProsePage } from "@/lib/agent/site-pages";
 import { siteConfig } from "@/lib/site-config";
 
 /**
- * The og:video: the webset grid filling in row by row, recorded by
+ * The og:video: the webset grid filling in row by row, then the mark over its
+ * tagline, recorded by
  * `pnpm -F @repo/web og:video` (`scripts/og-video.ts`) from `src/app/og-scene`.
  */
 export const ogVideo = {
   description:
-    "A webset building in Dataembed: candidate rows stream into the table, then each one is verified against the criteria and its columns are extracted.",
-  duration: "PT8S",
+    "A webset building in Dataembed: candidate rows stream into the table and each one is verified against the criteria and its columns are extracted, then the Dataembed mark appears over its tagline, Search the web like a database.",
+  duration: "PT8.4S",
   height: 630,
   name: `${siteConfig.name}: a webset filling in row by row`,
   poster: "/og/og-poster.jpg",
   type: "video/mp4",
   /** The day the clip was last recorded. */
-  uploadDate: "2026-10-24",
+  uploadDate: "2026-10-25",
   url: "/og/og.mp4",
   width: 1200,
 } as const;

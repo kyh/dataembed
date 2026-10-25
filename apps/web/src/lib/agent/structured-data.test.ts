@@ -54,7 +54,7 @@ describe("graphs", () => {
     const video = buildVideoObject();
     assert.equal(video.contentUrl, "https://www.dataembed.com/og/og.mp4");
     assert.equal(video.thumbnailUrl, "https://www.dataembed.com/og/og-poster.jpg");
-    assert.match(video.duration, /^PT\d+S$/u);
+    assert.match(video.duration, /^PT\d+(?:\.\d+)?S$/u);
     assert.match(video.uploadDate, /^\d{4}-\d{2}-\d{2}$/u);
   });
 

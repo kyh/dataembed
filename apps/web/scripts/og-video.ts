@@ -1,6 +1,6 @@
 /**
  * Records the og:video: the results page's real webset grid filling in row by
- * row (`src/app/og-scene`), captured frame by frame in Chromium and encoded
+ * row, then the Dataembed mark over its tagline (`src/app/og-scene`), captured frame by frame in Chromium and encoded
  * with ffmpeg into `public/og/og.mp4`, plus its poster `public/og/og-poster.jpg`.
  *
  *   pnpm -F @repo/web og:video                       # starts its own dev server
@@ -24,9 +24,9 @@ const WIDTH = 1200;
 const HEIGHT = 630;
 const FPS = 30;
 /** Matches `SCENE_DURATION_MS` in the scene. */
-const DURATION_MS = 8000;
-/** The poster frame: every row verified, before the loop clears them. */
-const POSTER_MS = 6900;
+const DURATION_MS = 8400;
+/** The poster frame: every row verified, before the end beat covers them. */
+const POSTER_MS = 5900;
 const PORT = 3123;
 
 const appDir = path.resolve(import.meta.dirname, "..");
@@ -99,7 +99,11 @@ const record = async (sceneUrl: string) => {
   await mkdir(outDir, { recursive: true });
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { height: HEIGHT, width: WIDTH } });
+    // Drawn at 2x and shot at CSS size, so every edge is supersampled.
+    const page = await browser.newPage({
+      deviceScaleFactor: 2,
+      viewport: { height: HEIGHT, width: WIDTH },
+    });
     await page.goto(sceneUrl, { waitUntil: "networkidle" });
     await page.waitForFunction(() => window.ogSceneSeek !== undefined);
     await page.evaluate(() => document.fonts.ready);
@@ -116,7 +120,7 @@ const record = async (sceneUrl: string) => {
     const frames = Math.round((DURATION_MS / 1000) * FPS);
     for (let frame = 0; frame < frames; frame += 1) {
       await seek((frame * 1000) / FPS);
-      const png = await page.screenshot({ type: "png" });
+      const png = await page.screenshot({ scale: "css", type: "png" });
       if (!ffmpeg.stdin.write(png)) {
         await once(ffmpeg.stdin, "drain");
       }
@@ -131,6 +135,7 @@ const record = async (sceneUrl: string) => {
     await page.screenshot({
       path: path.join(outDir, "og-poster.jpg"),
       quality: 88,
+      scale: "css",
       type: "jpeg",
     });
   } finally {

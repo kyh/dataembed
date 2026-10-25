@@ -139,9 +139,9 @@ needs `VERCEL_DEEP_CLONE=true`, or every page reads as the shallow clone's commi
 dashboard and results pages are `noindex`.
 
 The home page's og:video, `public/og/og.mp4` (+ `og-poster.jpg`), is the results page's real
-`WebsetTable` filling in row by row, from a scene at `src/app/og-scene/page.scene.tsx`. That
-route only exists while `OG_SCENE=1` adds `scene.tsx` to `pageExtensions`, so no build ships
-it. Re-record with `pnpm -F @repo/web og:video` (needs `.env`, ffmpeg and a Playwright
+`WebsetTable` filling in row by row, then the logo over the tagline as its end beat, from a
+scene at `src/app/og-scene/page.scene.tsx`. That route only exists while `OG_SCENE=1` adds
+`scene.tsx` to `pageExtensions`, so no build ships it. Re-record with `pnpm -F @repo/web og:video` (needs `.env`, ffmpeg and a Playwright
 Chromium; it starts its own dev server on :3123), then bump `ogVideo.uploadDate`.
 
 ## Platform matrix
