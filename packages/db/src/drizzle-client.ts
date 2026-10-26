@@ -8,7 +8,15 @@ if (!connectionString) {
   throw new Error("POSTGRES_URL must be set");
 }
 
+// `max_pipeline` stays at postgres.js's default: lowering it (to bound how many queries wait
+// behind a connection whose path went dead) stops postgres.js from reserving a connection for a
+// transaction whose BEGIN queued behind a busy one, which leaves sessions idle in transaction and
+// loses writes that already reported success.
 const client = postgres(connectionString, {
+  // Reconnects after a lost connection wait 0.1, 0.2, 0.4 … s, at most 1 s (postgres.js's own
+  // backoff grows to 20 s after a few failures): writes retry their bookkeeping for 15 s
+  // (`crm/bookkeeping.ts`), so a database back after a brief outage is reached within that.
+  backoff: (retries: number) => Math.min(0.1 * 2 ** retries, 1),
   max: 10,
   // Supabase's transaction pooler doesn't support prepared statements.
   prepare: false,

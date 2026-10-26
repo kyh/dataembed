@@ -18,6 +18,7 @@ import {
   integer,
   jsonb,
   pgEnum,
+  pgSequence,
   pgTable,
   primaryKey,
   text,
@@ -202,6 +203,15 @@ export const attribute = pgTable.withRLS(
   ],
 );
 
+/**
+ * Orders record writes and comments (see `crm/bookkeeping.ts`): a write with a source part takes
+ * one `nextval` in its source transaction, under its row locks; a write without one (and a
+ * comment) when it books, and that write one more (its floor) before its lookup of the source.
+ * Its overlay values and timeline events carry it. CACHE 1 is required:
+ * values must rise in real time across sessions, which a per-session cache breaks. Never raise it.
+ */
+export const recordWriteSeq = pgSequence("record_write_seq", { cache: 1 });
+
 /** The overlay: app-only values (AI, plugin, attributes added to connected tables). */
 export const recordValue = pgTable.withRLS(
   "record_value",
@@ -209,6 +219,13 @@ export const recordValue = pgTable.withRLS(
     attributeId: uuid("attribute_id").notNull(),
     createdAt: createdAt(),
     error: text("error"),
+    /**
+     * A `seq` taken before the write that set `value` proved its record exists: that write's own
+     * `seq` for a write with a source part, one taken before its lookup of the source for a write
+     * without. A delete with a higher `seq` may have removed that record after the lookup, so it
+     * removes this cell, whatever `write_seq` it books at. 0 where `write_seq` is.
+     */
+    floorSeq: bigint("floor_seq", { mode: "number" }).default(0).notNull(),
     objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
     provenance: jsonb("provenance").$type<Provenance>(),
@@ -216,6 +233,12 @@ export const recordValue = pgTable.withRLS(
     status: cellStatusEnum("status").default("done").notNull(),
     updatedAt: updatedAt(),
     value: jsonb("value").$type<JsonValue>(),
+    /**
+     * The `seq` (`record_write_seq`) of the write that set `value`: a cell is only ever
+     * overwritten by a write with a higher one. 0 for rows a status-only write created, which any
+     * write's value replaces (see `crm/bookkeeping.ts`).
+     */
+    writeSeq: bigint("write_seq", { mode: "number" }).default(0).notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.attributeId, table.recordId] }),
@@ -246,16 +269,43 @@ export const recordEvent = pgTable.withRLS(
     actor: jsonb("actor").$type<Actor>().notNull(),
     changes: jsonb("changes").$type<RecordEventChange[]>().default([]).notNull(),
     createdAt: createdAt(),
+    /**
+     * A write's floor (see `record_value.floor_seq`): its `seq` for a write with a source part, a
+     * lower one for a write without. A delete with a `seq` between the two (it removed the record
+     * after the write looked it up, and books after the write) removes this event with the
+     * write's cells. Null for comments and for events booked before it existed.
+     */
+    floorSeq: bigint("floor_seq", { mode: "number" }),
     id: uuid("id").defaultRandom().primaryKey(),
     kind: recordEventKindEnum("kind").notNull(),
     message: text("message"),
     objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
     recordId: text("record_id").notNull(),
+    /**
+     * Timeline order: the `seq` (`record_write_seq`) of the write, or of the comment (negative
+     * for events from before it existed, see the upgrade note in AGENTS.md). Always set
+     * explicitly: no column default, since drizzle-kit reads a `nextval` default as a serial
+     * column and a second push then fails trying to drop a sequence that doesn't exist.
+     */
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    /**
+     * Identifies the write across its booking attempts (null for comments): one event per write
+     * and record, so a retry finds what an attempt it lost track of booked.
+     */
+    writeId: uuid("write_id"),
   },
   (table) => [
-    index("record_event_record_idx").on(table.objectId, table.recordId, table.createdAt),
-    index("record_event_org_created_idx").on(table.organizationId, table.createdAt),
+    index("record_event_record_seq_idx").on(
+      table.organizationId,
+      table.objectId,
+      table.recordId,
+      table.seq,
+    ),
+    index("record_event_org_seq_idx").on(table.organizationId, table.seq),
+    uniqueIndex("record_event_write_idx")
+      .on(table.writeId, table.recordId)
+      .where(sql`${table.writeId} is not null`),
     foreignKey({
       columns: [table.organizationId, table.objectId],
       foreignColumns: [crmObject.organizationId, crmObject.id],

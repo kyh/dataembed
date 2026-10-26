@@ -58,6 +58,15 @@ jobs:
         env:
           POSTGRES_URL: ${{ env.TEST_POSTGRES_URL }}
 
+      # A second push must change nothing. drizzle-kit can misread what it just created (it reads
+      # a `nextval` column default as a serial column) and then fail halfway through the next push
+      # of every database. The check runs push's dry run and fails on any planned statement,
+      # unanswered prompt or failed run (packages/db/scripts/check-push.ts).
+      - name: Push schema again (must change nothing)
+        run: pnpm -F db push:check
+        env:
+          POSTGRES_URL: ${{ env.TEST_POSTGRES_URL }}
+
       - name: Test
         run: pnpm test
 
