@@ -12,6 +12,7 @@ import type {
   AdapterRow,
   CountResult,
   DataSourceAdapter,
+  DeleteOptions,
   ExternalConnection,
   KeyCheck,
   ListQuery,
@@ -42,13 +43,26 @@ import { classifyConnectionError, hasErrorCode } from "./connect";
 import { introspectSchemas } from "./introspect";
 import type { SqlQuery } from "./sql";
 import type { TransactionScope } from "./transaction";
-import { runTransaction } from "./transaction";
+import { runTransaction, withDeadline } from "./transaction";
 
 /** Statement timeout for the managed source (our own database). */
 export const MANAGED_STATEMENT_TIMEOUT_MS = 15_000;
 
+/**
+ * Default for `beforeCommitBudgetMs`. It stays below the shortest idle-in-transaction timeout a
+ * source transaction sets (the minimum statement timeout plus `DEADLINE_GRACE_MS`, 10.1 s), so the
+ * server never kills a session that is waiting on `beforeCommit`.
+ */
+export const BEFORE_COMMIT_BUDGET_MS = 5000;
+
 export interface PostgresAdapterOptions {
   accessMode: AccessMode;
+  /**
+   * How long a write's `beforeCommit` may take (default `BEFORE_COMMIT_BUDGET_MS`). The source
+   * transaction sits idle, holding its row locks, while it runs; past the budget it rolls back
+   * with a timeout.
+   */
+  beforeCommitBudgetMs?: number;
   statementTimeoutMs: number;
   /** Time zone for date filters when a query names none (default UTC). */
   timeZoneDefault?: string;
@@ -93,6 +107,9 @@ const LOCK_UNSUPPORTED_CODES: ReadonlySet<string> = new Set(["0A000", "42809"]);
 const isLockUnsupported = (error: Error) =>
   hasErrorCode(error) && LOCK_UNSUPPORTED_CODES.has(error.code);
 
+/** Runs the deferred constraint checks COMMIT would run, now. */
+const CHECK_DEFERRED_CONSTRAINTS: SqlQuery = { params: [], text: "SET CONSTRAINTS ALL IMMEDIATE" };
+
 /** A `beforeCommit` failure, kept so the write rethrows it as thrown. */
 interface HookOutcome {
   failure: { error: unknown } | null;
@@ -102,6 +119,12 @@ interface HookOutcome {
 interface UpdatedRows {
   before: ReadonlyMap<string, AdapterRow>;
   rows: AdapterRow[];
+}
+
+/** What `delete` removed: how many rows, and their canonical ids. */
+interface DeletedRows {
+  count: number;
+  recordIds: string[];
 }
 
 const keyNotUnique = () =>
@@ -124,10 +147,14 @@ export const createPostgresAdapter = (
     return transaction(work);
   };
 
+  const beforeCommitBudgetMs = options.beforeCommitBudgetMs ?? BEFORE_COMMIT_BUDGET_MS;
+
   /**
-   * A write whose result `beforeCommit` sees inside the transaction, before COMMIT. When
+   * A write whose result `beforeCommit` sees inside the transaction, before COMMIT and after the
+   * deferred constraints were checked (a violation COMMIT would raise fails the write first). When
    * `beforeCommit` throws, the transaction rolls back and its error is rethrown as thrown: it is
-   * the caller's failure, not the database's, so it isn't translated.
+   * the caller's failure, not the database's, so it isn't translated. When it outlasts the budget,
+   * the transaction rolls back with a timeout instead of holding its locks while it waits.
    */
   const writeThen = async <T>(
     work: (scope: TransactionScope) => Promise<T>,
@@ -138,8 +165,11 @@ export const createPostgresAdapter = (
       return await write(async (scope) => {
         const value = await work(scope);
         if (beforeCommit) {
+          await scope.execute(CHECK_DEFERRED_CONSTRAINTS);
           try {
-            await beforeCommit(value);
+            await withDeadline(beforeCommit(value), beforeCommitBudgetMs, () => {
+              // The hook keeps running; the caller learns of the rollback through the write.
+            });
           } catch (error) {
             hook.failure = { error };
             throw error;
@@ -290,27 +320,34 @@ export const createPostgresAdapter = (
       await sql.end({ timeout: 2 });
     },
     count,
-    delete: async (object, recordIds) => {
+    delete: async (object, recordIds, { beforeCommit }: DeleteOptions = {}) => {
       if (recordIds.length === 0) {
         return 0;
       }
       const { check, remove } = compileDelete(object, recordIds);
-      return await write(async (scope) => {
-        const rows = await scope.query(check);
-        const keys = new Set(rows.map((row) => readRow(check.plan, row).id));
-        // More rows than ids (or several rows per key) means the key isn't unique.
-        if (rows.length > new Set(recordIds).size || rows.length > keys.size) {
-          throw keyNotUnique();
-        }
-        // A rule-rewritten delete reports what its rule did (often 0 rows), so the count read
-        // first is the answer; more than that means rows arrived since: throwing inside the
-        // transaction rolls the delete back.
-        const deleted = await scope.execute(remove);
-        if (deleted > rows.length) {
-          throw keyNotUnique();
-        }
-        return rows.length;
-      });
+      const deleted = await writeThen(
+        async (scope): Promise<DeletedRows> => {
+          const rows = await scope.query(check);
+          const keys = new Set(rows.map((row) => readRow(check.plan, row).id));
+          // More rows than ids (or several rows per key) means the key isn't unique.
+          if (rows.length > new Set(recordIds).size || rows.length > keys.size) {
+            throw keyNotUnique();
+          }
+          // A rule-rewritten delete reports what its rule did (often 0 rows), so the count read
+          // first is the answer; more than that means rows arrived since: throwing inside the
+          // transaction rolls the delete back.
+          const removed = await scope.execute(remove);
+          if (removed > rows.length) {
+            throw keyNotUnique();
+          }
+          return {
+            count: rows.length,
+            recordIds: [...keys].filter((id): id is string => id !== null),
+          };
+        },
+        beforeCommit && ((result) => beforeCommit(result.recordIds)),
+      );
+      return deleted.count;
     },
     getMany,
     insert: async (object, values, insertOptions = {}) => {
@@ -402,7 +439,8 @@ export const createExternalAdapter = (
     checkKey: (object, columns) => call((adapter) => adapter.checkKey(object, columns)),
     close: () => evictExternalPool(connection.cacheKey),
     count: (query, cap) => call((adapter) => adapter.count(query, cap)),
-    delete: (object, recordIds) => call((adapter) => adapter.delete(object, recordIds)),
+    delete: (object, recordIds, deleteOptions) =>
+      call((adapter) => adapter.delete(object, recordIds, deleteOptions)),
     getMany: (object, recordIds, select) =>
       call((adapter) => adapter.getMany(object, recordIds, select)),
     insert: (object, values, insertOptions) =>

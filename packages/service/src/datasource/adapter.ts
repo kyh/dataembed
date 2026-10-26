@@ -119,12 +119,21 @@ export interface MatchedId {
 }
 
 /**
- * Work a write runs inside the source's transaction, after its statements and before COMMIT, so
- * it lands with the write or not at all: when it throws, the source rolls back and the write
- * rethrows that error as thrown. (Its own effects elsewhere — another database — are its own; if
- * the source's COMMIT then fails, they stay.)
+ * Work a write runs inside the source's open transaction, after its statements and before COMMIT.
+ * Deferred constraints are checked first (`SET CONSTRAINTS ALL IMMEDIATE`), so a violation the
+ * COMMIT would raise fails the write before this runs. When it throws, the source rolls back and
+ * the write rethrows that error as thrown; when it doesn't settle within the adapter's budget
+ * (`beforeCommitBudgetMs`), the source rolls back with a timeout, so customer row locks are never
+ * held for long. Its own effects elsewhere (another database) are its own: work that must not
+ * outlive a failed COMMIT stays uncommitted until the write resolves (see
+ * `crm/write-bookkeeping.ts`).
  */
 export type BeforeCommit<Args extends unknown[]> = (...args: Args) => Promise<void>;
+
+export interface DeleteOptions {
+  /** Receives the canonical ids of the rows the delete removed. */
+  beforeCommit?: BeforeCommit<[recordIds: string[]]>;
+}
 
 export interface InsertOptions {
   /** Receives the inserted row. */
@@ -171,7 +180,7 @@ export interface DataSourceAdapter {
    * Deletes by record id; returns how many rows were deleted. When the key matches more rows
    * than ids were given (a designated key that isn't unique), nothing is deleted and it throws.
    */
-  delete: (object: ObjectBinding, recordIds: string[]) => Promise<number>;
+  delete: (object: ObjectBinding, recordIds: string[], options?: DeleteOptions) => Promise<number>;
   getMany: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<AdapterRow[]>;
   /** Inserts the given columns only (defaults and identities apply) and returns the new row. */
   insert: (

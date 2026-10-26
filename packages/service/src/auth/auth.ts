@@ -1,5 +1,5 @@
 import type { User } from "better-auth";
-import { and, eq, isNull } from "@repo/db";
+import { and, eq, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { session as sessionSchema, user as userSchema } from "@repo/db/drizzle-schema-auth";
 import { betterAuth } from "better-auth";
@@ -10,7 +10,10 @@ import { nextCookies } from "better-auth/next-js";
 import { admin, oAuthProxy, organization } from "better-auth/plugins";
 
 import { env } from "../env";
+import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
+import { INVITATION_EXPIRES_IN_SECONDS, sendInvitationEmail } from "./invitation-email";
 import {
+  assertInvitableRole,
   leftMembershipSchema,
   prepareWorkspaceTeardown,
   revokeMemberApiKeys,
@@ -53,6 +56,15 @@ const socialProviders =
       }
     : undefined;
 
+const clientIp = clientIpConfig({
+  header: env.AUTH_CLIENT_IP_HEADER,
+  trustedProxies: env.AUTH_TRUSTED_PROXIES,
+  vercel: Boolean(process.env.VERCEL),
+});
+if (clientIp.spoofable && process.env.NODE_ENV === "production") {
+  console.warn(`[auth] ${SPOOFABLE_CLIENT_IP_WARNING}`);
+}
+
 // Origins allowed to drive authenticated requests. Consumed by better-auth's
 // own Origin checks; the RPC route runs the equivalent check itself against its
 // own origin (see `apps/web/src/app/api/orpc/[[...rest]]/route.ts`).
@@ -83,6 +95,8 @@ export const auth = betterAuth({
       // it true would stop the cookie being set over http://localhost.
       sameSite: "lax",
     },
+    // The client IP rate limits are keyed on (see client-ip.ts).
+    ipAddress: clientIp.ipAddress,
   },
   baseURL: baseUrl,
   database: drizzleAdapter(db, {
@@ -131,6 +145,7 @@ export const auth = betterAuth({
       ? [oAuthProxy({ currentURL: baseUrl, productionURL: oAuthProxyProductionUrl })]
       : []),
     organization({
+      invitationExpiresIn: INVITATION_EXPIRES_IN_SECONDS,
       organizationHooks: {
         afterDeleteOrganization: async ({ organization: deleted }) => {
           await tearDownWorkspace(deleted.id);
@@ -139,21 +154,48 @@ export const auth = betterAuth({
         afterRemoveMember: async ({ member }) => {
           await revokeMemberApiKeys(member.organizationId, member.userId);
         },
+        beforeCreateInvitation: ({ invitation }) => {
+          assertInvitableRole(invitation.role);
+          return Promise.resolve();
+        },
         beforeDeleteOrganization: async ({ organization: deleting }) => {
           await prepareWorkspaceTeardown(deleting.id);
         },
+      },
+      sendInvitationEmail: async ({ email, id, inviter, organization: invitedTo, role }) => {
+        await sendInvitationEmail(
+          { email, id, inviterName: inviter.user.name, role, workspaceName: invitedTo.name },
+          baseUrl,
+        );
       },
     }),
     admin(),
     nextCookies(),
   ],
-  // Persist rate-limit counters in Postgres. The default in-memory store keeps
-  // per-instance counters, so on serverless (Vercel) the effective limit
-  // multiplies across cold-started instances and resets on every deploy. 10
-  // requests/60s per IP throttles credential-stuffing against the auth routes.
+  // Counters live in Postgres: the default in-memory store keeps per-instance counters, so on
+  // serverless (Vercel) the effective limit multiplies across cold-started instances and resets
+  // on every deploy. Each counter is per client IP and path. Every /api/auth path gets a generous
+  // 100 requests/60 s (a team page calls several organization endpoints per view); the paths
+  // that check credentials or send email get explicit, strict limits against credential
+  // stuffing and mail bombing; session reads aren't counted at all (no write per read). Rules
+  // resolve by the first matching key, so no broad wildcard sits next to specific paths.
   rateLimit: {
+    customRules: {
+      "/change-email": { max: 3, window: 300 },
+      "/change-password": { max: 5, window: 60 },
+      "/get-session": false,
+      // Each workspace bootstraps a managed schema.
+      "/organization/create": { max: 10, window: 3600 },
+      // Sends an email.
+      "/organization/invite-member": { max: 20, window: 60 },
+      "/request-password-reset": { max: 3, window: 300 },
+      "/reset-password": { max: 5, window: 60 },
+      "/send-verification-email": { max: 3, window: 300 },
+      "/sign-in/*": { max: 10, window: 60 },
+      "/sign-up/*": { max: 5, window: 60 },
+    },
     enabled: true,
-    max: 10,
+    max: 100,
     storage: "database",
     window: 60,
   },
@@ -179,8 +221,11 @@ const generateAvailableSlug = async (baseSlug: string, attempt = 0): Promise<str
 
 const MAX_SLUG_ATTEMPTS = 3;
 
+/** Who a personal workspace is made for. */
+type WorkspaceOwner = Pick<User, "id" | "name">;
+
 /** "Ada Lovelace" → "Ada Lovelace's workspace"; a blank name gets "My workspace". */
-const workspaceNameFor = (user: User) => {
+const workspaceNameFor = (user: WorkspaceOwner) => {
   const name = user.name.trim();
   return name ? `${name}'s workspace` : "My workspace";
 };
@@ -192,7 +237,7 @@ const workspaceNameFor = (user: User) => {
  * constraint — a fresh slug on retry clears it. Bounded so a genuinely stuck
  * slug can't loop forever.
  */
-const createPersonalOrganization = async (user: User) => {
+const createPersonalOrganization = async (user: WorkspaceOwner) => {
   // A name in a script with no ASCII base ("李明") slugifies to "", which would
   // create an organization at the unroutable /dashboard/. Signup has no user to
   // prompt, so fall back to a generic base and let them rename it later.
@@ -246,3 +291,28 @@ const createDefaultOrganization = async (user: User) => {
     throw error;
   }
 };
+
+/**
+ * The membership of someone left without any workspace (theirs was deleted, or they were removed
+ * from every one): a new personal workspace, created like the one sign-up makes. Serialized per
+ * person with an advisory lock and re-checked under it, so concurrent requests create one
+ * workspace, not several; someone who has a membership by then just gets their oldest one.
+ */
+export const ensurePersonalWorkspace = async (person: WorkspaceOwner) =>
+  await db.transaction(async (tx) => {
+    const lockKey = `personal-workspace:${person.id}`;
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+    const oldestMembership = () =>
+      tx.query.member.findFirst({
+        columns: { organizationId: true, role: true },
+        orderBy: { createdAt: "asc", id: "asc" },
+        where: { userId: person.id },
+      });
+    const existing = await oldestMembership();
+    if (existing) {
+      return existing;
+    }
+    // Created through better-auth on its own connection; committed before this lock is released.
+    const created = await createPersonalOrganization(person);
+    return (await oldestMembership()) ?? { organizationId: created.id, role: "owner" };
+  });

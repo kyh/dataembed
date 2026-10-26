@@ -17,8 +17,9 @@
  *   since revoked, or by a person who left the workspace or is banned, fails instead of writing
  *   on.
  * - When the engine ends a run without a step that settled it (its starter lost access, the
- *   plugin was turned off, retries ran out, or a cancel overrode a failed step), the job's
- *   `onAbandon` runs once so it can release what the run holds (e.g. cells marked queued).
+ *   plugin was turned off, retries ran out, a cancel came while a step failed, or the clean-up
+ *   step of a run cancelled before it started threw), the job's `onAbandon` runs once so it can
+ *   release what the run holds (e.g. cells marked queued), told whether a step had just failed.
  * - When the invocation's budget (~240 s) is spent, the lease is released and the run continues
  *   in a new invocation (`POST /api/runs/:id/continue`, see `continuation.ts`). Readers re-kick
  *   runs whose lease expired (`recoverStaleRuns`), so a crashed invocation resumes on next view.
@@ -308,9 +309,12 @@ const runStep = async ({
   }
 };
 
+/** What `abandonRun` needs: no lease (it runs after the run is finished). */
 interface AbandonRequest {
   error: string | null;
   job: RegisteredJob;
+  /** The run ended right after a step that threw (see `JobDefinition.onAbandon`). */
+  lastStepFailed: boolean;
   options: EngineOptions;
   outcome: "failed" | "cancelled";
   plugin: LoadedPlugin;
@@ -347,6 +351,7 @@ const abandonRun = async (request: AbandonRequest) => {
       ctx,
       error: request.error,
       input: row.input,
+      lastStepFailed: request.lastStepFailed,
       outcome,
       state: row.state ?? null,
     });
@@ -394,18 +399,27 @@ interface Invocation {
 }
 
 /**
- * Persists a failed step; returns the run to continue with, or null when it is over. A run it
- * ends (cancelled, or failed once retries are exhausted) gets the job's `onAbandon`.
+ * Persists a failed step; returns the run to continue with, or null when it is over. A cancel
+ * requested before or while the step ran (read fresh) ends the run cancelled; otherwise it fails
+ * once retries are exhausted (at once for a permanent failure). A run it ends gets the job's
+ * `onAbandon`, told that its last step failed.
  */
 const recordFailure = async (invocation: Invocation, row: RunRow, cause: unknown) => {
   const message = pluginFailureMessage(cause);
   console.error(`[runs] ${row.pluginId}/${row.jobId} step failed for run ${row.id}`, cause);
   await appendRunEvent(row.organizationId, row.id, "error", message);
   const failures = row.consecutiveFailures + 1;
-  if (row.cancelRequestedAt !== null) {
+  const cancelled = row.cancelRequestedAt !== null || (await cancelRequested(row.id));
+  if (cancelled) {
     const finished = await updateLeased(row.id, invocation.token, finishValues("cancelled"));
     if (finished) {
-      await abandonRun({ ...invocation, error: null, outcome: "cancelled", row });
+      await abandonRun({
+        ...invocation,
+        error: null,
+        lastStepFailed: true,
+        outcome: "cancelled",
+        row,
+      });
     }
     return null;
   }
@@ -417,7 +431,7 @@ const recordFailure = async (invocation: Invocation, row: RunRow, cause: unknown
       finishValues("failed", { consecutiveFailures: failures, error }),
     );
     if (finished) {
-      await abandonRun({ ...invocation, error, outcome: "failed", row });
+      await abandonRun({ ...invocation, error, lastStepFailed: true, outcome: "failed", row });
     }
     return null;
   }
@@ -535,7 +549,14 @@ const stepUntilSettled = async (invocation: Invocation, claimed: RunRow) => {
         finishValues("failed", { error: refusal }),
       );
       if (finished) {
-        await abandonRun({ ...invocation, error: refusal, outcome: "failed", row });
+        // No step ran: the run ended before one could.
+        await abandonRun({
+          ...invocation,
+          error: refusal,
+          lastStepFailed: false,
+          outcome: "failed",
+          row,
+        });
       }
       return;
     }
@@ -571,6 +592,7 @@ export const driveRun = async (runId: string, options: EngineOptions = {}) => {
 /**
  * A run cancelled before it ever started still gets one step that sees `isCancelled()`, so the
  * job can undo what its action prepared (e.g. cells marked queued). The run stays cancelled.
+ * When that step throws, the job's `onAbandon` runs instead (cancelled, its last step failed).
  */
 export const cleanUpCancelledRun = async (row: RunRow, options: EngineOptions = {}) => {
   const found = findJob(registryOf(options), row.pluginId, row.jobId);
@@ -581,6 +603,14 @@ export const cleanUpCancelledRun = async (row: RunRow, options: EngineOptions = 
   const outcome = await runStep({ ...found, options, row, signal });
   if (!outcome.ok) {
     console.error(`[runs] cleanup of cancelled run ${row.id} failed`, outcome.error);
+    await abandonRun({
+      ...found,
+      error: null,
+      lastStepFailed: true,
+      options,
+      outcome: "cancelled",
+      row,
+    });
   }
 };
 

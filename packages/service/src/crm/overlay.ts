@@ -220,6 +220,7 @@ export const overlayCondition = async (
 
 /** Overlay rows for these attributes and records, keyed `recordId → attributeId → row`. */
 export const loadOverlayRows = async (
+  executor: DbExecutor,
   organizationId: string,
   objectId: string,
   attributeIds: readonly string[],
@@ -229,7 +230,7 @@ export const loadOverlayRows = async (
   if (attributeIds.length === 0 || recordIds.length === 0) {
     return byRecord;
   }
-  const rows = await db
+  const rows = await executor
     .select()
     .from(recordValue)
     .where(
@@ -307,6 +308,54 @@ export const writeOverlayRows = async (
       set.value = sql`excluded.value`;
     }
     await executor.insert(recordValue).values(group.map(row)).onConflictDoUpdate({ set, target });
+  }
+};
+
+/** Cells per conditional status update. */
+const STATUS_UPDATE_CHUNK = 500;
+
+/**
+ * Updates the status and error (and provenance, when a write gives one) of stored cells whose
+ * status is one of `statuses` right now. Condition and write are one statement per chunk, so a
+ * cell another writer moved on meanwhile is left alone. Cells with no stored row are skipped,
+ * never created; values are never written (callers pass status-only writes).
+ */
+export const updateOverlayStatusIf = async (
+  executor: DbExecutor,
+  organizationId: string,
+  objectId: string,
+  writes: readonly OverlayWrite[],
+  statuses: readonly RecordValueRow["status"][],
+) => {
+  if (statuses.length === 0) {
+    return;
+  }
+  const allowed = sql.join(
+    statuses.map((status) => sql`${status}`),
+    sql`, `,
+  );
+  for (let start = 0; start < writes.length; start += STATUS_UPDATE_CHUNK) {
+    const cells = writes.slice(start, start + STATUS_UPDATE_CHUNK).map((write) => ({
+      attribute_id: write.attributeId,
+      error: write.error,
+      keep_provenance: write.provenance === undefined,
+      provenance: write.provenance ?? null,
+      record_id: write.recordId,
+      status: write.status,
+    }));
+    await executor.execute(sql`UPDATE public.record_value AS rv
+SET status = cell.status::cell_status,
+  error = cell.error,
+  provenance = CASE WHEN cell.keep_provenance THEN rv.provenance ELSE cell.provenance END,
+  updated_at = now()
+FROM jsonb_to_recordset(${JSON.stringify(cells)}::jsonb) AS cell(
+  attribute_id uuid, record_id text, status text, error text, provenance jsonb, keep_provenance boolean
+)
+WHERE rv.organization_id = ${organizationId}
+  AND rv.object_id = ${objectId}::uuid
+  AND rv.attribute_id = cell.attribute_id
+  AND rv.record_id = cell.record_id
+  AND rv.status::text IN (${allowed})`);
   }
 };
 

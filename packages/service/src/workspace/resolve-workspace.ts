@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import type { ApiKeyAuthResult } from "../api-keys/api-key-auth";
 import type { Session } from "../auth/auth";
+import { ensurePersonalWorkspace } from "../auth/auth";
 import { isWorkspaceMember } from "./membership";
 import type { WorkspaceAccess, WorkspaceContext } from "./workspace-context";
 import { createWorkspaceContext } from "./workspace-context";
@@ -53,37 +54,36 @@ const activeOrganizationSchema = z.object({ activeOrganizationId: z.string().min
 
 /**
  * The membership a session acts through: its active organization's; else — no active
- * organization, or the person was removed from it — their oldest membership, which becomes the
- * session's active organization (the app has no workspace switcher, so this is how a removed
- * member gets back to their own workspace). FORBIDDEN only for someone with no membership.
+ * organization, or the person was removed from it — their oldest membership; else — their last
+ * workspace was deleted, or they were removed from every one — a new personal workspace
+ * (`ensurePersonalWorkspace`, one even under concurrent requests). A fallback becomes the
+ * session's active organization, so this is how a removed member gets back to a workspace.
  */
 const membershipOf = async (
-  userId: string,
+  person: Session["user"],
   sessionId: string,
   activeOrganizationId: string | null,
 ) => {
   if (activeOrganizationId) {
     const active = await db.query.member.findFirst({
       columns: { organizationId: true, role: true },
-      where: { organizationId: activeOrganizationId, userId },
+      where: { organizationId: activeOrganizationId, userId: person.id },
     });
     if (active) {
       return active;
     }
   }
-  const oldest = await db.query.member.findFirst({
-    columns: { organizationId: true, role: true },
-    orderBy: { createdAt: "asc", id: "asc" },
-    where: { userId },
-  });
-  if (!oldest) {
-    throw new ORPCError("FORBIDDEN", { message: "You don't belong to any workspace." });
-  }
+  const fallback =
+    (await db.query.member.findFirst({
+      columns: { organizationId: true, role: true },
+      orderBy: { createdAt: "asc", id: "asc" },
+      where: { userId: person.id },
+    })) ?? (await ensurePersonalWorkspace(person));
   await db
     .update(sessionTable)
-    .set({ activeOrganizationId: oldest.organizationId })
+    .set({ activeOrganizationId: fallback.organizationId })
     .where(eq(sessionTable.id, sessionId));
-  return oldest;
+  return fallback;
 };
 
 /**
@@ -105,7 +105,7 @@ const fromSession = async (
   }
   const parsed = activeOrganizationSchema.safeParse(session.session);
   const membership = await membershipOf(
-    session.user.id,
+    session.user,
     session.session.id,
     parsed.success ? (parsed.data.activeOrganizationId ?? null) : null,
   );

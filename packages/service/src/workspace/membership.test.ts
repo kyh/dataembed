@@ -273,14 +273,20 @@ describe("workspace membership", { skip }, () => {
     const stored = await db.query.session.findFirst({ where: { id: sessionId } });
     assert.equal(stored?.activeOrganizationId, bob.organizationId);
 
+    // Someone left with no workspace at all gets a new personal one, as its owner.
     const loner = await createTestWorkspace("Loner");
+    let personal = "";
     try {
       await db.delete(member).where(eq(member.userId, loner.userId));
-      await assert.rejects(
-        resolveWorkspace({ apiKey: null, session: sessionOf(loner, randomUUID(), null) }, "any"),
-        hasCode("FORBIDDEN", /You don't belong to any workspace\./u),
+      const fallback = await resolveWorkspace(
+        { apiKey: null, session: sessionOf(loner, randomUUID(), null) },
+        "any",
       );
+      personal = fallback.organizationId;
+      assert.notEqual(personal, loner.organizationId);
+      assert.equal(fallback.role, "owner");
     } finally {
+      await db.delete(organization).where(eq(organization.id, personal));
       await loner.remove();
     }
   });

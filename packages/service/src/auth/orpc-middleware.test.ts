@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
 import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
+import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { member, organization, user } from "@repo/db/drizzle-schema-auth";
 import { createRouterClient } from "@orpc/server";
 
 import type { ApiKeyAuthResult } from "../api-keys/api-key-auth";
@@ -17,8 +20,8 @@ import { appRouter } from "../root-router";
  *
  * None of these calls but the last reach a handler or a membership check, so
  * nothing queries: postgres-js connects lazily, and whatever `POSTGRES_URL` the
- * `test` script sets is never dialled. The last looks up memberships, so it
- * needs the test database.
+ * `test` script sets is never dialled. The last looks up memberships (and makes
+ * one), so it needs the test database.
  */
 
 const mockSession = {
@@ -102,18 +105,44 @@ describe("procedure authorization", () => {
   });
 
   test(
-    "refuses a signed-in person who belongs to no workspace",
+    "gives a signed-in person who belongs to no workspace a personal one",
     {
       skip: process.env.TEST_POSTGRES_URL
         ? false
         : "looks up memberships: TEST_POSTGRES_URL is unset",
     },
     async () => {
-      const signedIn = callerFor({ apiKey: null, session: mockSession });
-      await assert.rejects(signedIn.records.list({ object: "people" }), {
-        code: "FORBIDDEN",
-        message: "You don't belong to any workspace.",
-      });
+      const userId = randomUUID();
+      await db.insert(user).values({ email: `${userId}@example.com`, id: userId, name: "Nomad" });
+      try {
+        const signedIn = callerFor({
+          apiKey: null,
+          session: {
+            session: { ...mockSession.session, userId },
+            user: {
+              ...mockSession.user,
+              email: `${userId}@example.com`,
+              id: userId,
+              name: "Nomad",
+            },
+          },
+        });
+        const { workspaces } = await signedIn.workspace.list();
+        assert.deepEqual(
+          workspaces.map((workspace) => [workspace.name, workspace.role, workspace.current]),
+          [["Nomad's workspace", "owner", true]],
+        );
+      } finally {
+        const memberships = await db
+          .select({ organizationId: member.organizationId })
+          .from(member)
+          .where(eq(member.userId, userId));
+        const organizationIds = memberships.map((row) => row.organizationId);
+        if (organizationIds.length > 0) {
+          await db.delete(organization).where(inArray(organization.id, organizationIds));
+        }
+        await db.delete(user).where(eq(user.id, userId));
+      }
     },
   );
 });

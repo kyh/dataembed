@@ -25,7 +25,7 @@ import { mapAttributeType, pgTypeInfo } from "../datasource/postgres/type-map";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin, assertScope } from "../workspace/workspace-context";
 import { adapterForDataSource } from "./adapters";
-import { ensureWorkspace, findManagedSource } from "./bootstrap";
+import { ensureWorkspace, findManagedSource, loadWorkspaceObject } from "./bootstrap";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
@@ -61,7 +61,10 @@ export const listObjects = async (workspace: WorkspaceContext) => {
   };
 };
 
-/** An object (by id or slug) with its attributes and views. */
+/**
+ * An object (by id or slug) with its attributes and views. A workspace's first read bootstraps
+ * it (see `loadWorkspaceObject`), so a deep link to a default object works on the first load.
+ */
 export const getObject = async (
   workspace: WorkspaceContext,
   ref: string,
@@ -71,7 +74,7 @@ export const getObject = async (
     attributes,
     dataSource: source,
     object,
-  } = await loadObjectSchema(db, workspace.organizationId, ref);
+  } = await loadWorkspaceObject(workspace.organizationId, ref);
   return {
     attributes: attributes.map(toAttribute),
     object: toCrmObject(object, source),

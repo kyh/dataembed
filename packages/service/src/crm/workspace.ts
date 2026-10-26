@@ -6,40 +6,27 @@ import type { WorkspaceRole, WorkspaceSummary } from "@repo/contract/workspace/w
 import { and, count, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, dataSource, recordEvent } from "@repo/db/drizzle-schema";
-import { z } from "zod";
 
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import { ensureWorkspace } from "./bootstrap";
 import { notFound } from "./errors";
+import { strongestRole } from "./team";
 
 const ACTIVITY_LIMIT = 20;
-const memberRoleSchema = z.enum(["owner", "admin", "member"]);
-const ROLE_ORDER = ["owner", "admin", "member"] as const;
-
-/** The highest role in a better-auth role value (possibly a comma-separated list). */
-const highestRole = (role: string | null | undefined): WorkspaceRole => {
-  const roles = new Set(
-    (role ?? "").split(",").flatMap((part) => {
-      const parsed = memberRoleSchema.safeParse(part.trim());
-      return parsed.success ? [parsed.data] : [];
-    }),
-  );
-  return ROLE_ORDER.find((candidate) => roles.has(candidate)) ?? "member";
-};
 
 const roleOf = async (workspace: WorkspaceContext): Promise<WorkspaceRole> => {
   if (workspace.actor.type === "api_key" || workspace.userId === null) {
     return "api_key";
   }
   if (workspace.role !== null) {
-    return highestRole(workspace.role);
+    return strongestRole(workspace.role);
   }
   const membership = await db.query.member.findFirst({
     columns: { role: true },
     where: { organizationId: workspace.organizationId, userId: workspace.userId },
   });
-  return highestRole(membership?.role);
+  return strongestRole(membership?.role);
 };
 
 /** Recent record activity, for people and principals that may read records; else none. */

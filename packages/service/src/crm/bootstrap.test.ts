@@ -7,7 +7,7 @@ import { listPluginManifests } from "../plugins/registry";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { bootstrapWorkspace, ensureWorkspace } from "./bootstrap";
-import { listObjects } from "./objects";
+import { getObject, listObjects } from "./objects";
 import { listRecords } from "./records";
 
 /**
@@ -97,5 +97,33 @@ describe("workspace bootstrap", { skip }, () => {
     assert.ok(companiesObject);
     const labels = people.referenceLabels[companiesObject.id] ?? {};
     assert.deepEqual(Object.values(labels).toSorted(), ["Acme Corp", "Globex", "Initech"]);
+  });
+
+  test("a workspace's first read bootstraps it, even a deep link to one object", async () => {
+    const fresh = await createTestWorkspace("Deep Link");
+    try {
+      // Never opened: no workspace.get, no object list. The first page is /objects/companies.
+      const companies = await getObject(fresh.workspace, "companies");
+      assert.equal(companies.object.slug, "companies");
+      assert.ok(companies.views.length > 0, "with its default view");
+      const page = await listRecords(fresh.workspace, { object: "companies" });
+      assert.equal(page.rows.length, 3, "the sample rows");
+
+      // A record read is a first read too.
+      const other = await createTestWorkspace("First Read");
+      try {
+        const people = await listRecords(other.workspace, { object: "people" });
+        assert.equal(people.rows.length, 4);
+      } finally {
+        await other.remove();
+      }
+      // An object that doesn't exist is still NOT_FOUND once the workspace is bootstrapped.
+      await assert.rejects(
+        getObject(fresh.workspace, "unicorns"),
+        (error: Error) => "code" in error && error.code === "NOT_FOUND",
+      );
+    } finally {
+      await fresh.remove();
+    }
   });
 });

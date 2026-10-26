@@ -49,6 +49,19 @@ export interface CellWrite {
   value?: JsonValue;
 }
 
+export interface SetCellsOptions {
+  cells: CellWrite[];
+  object: string;
+  /**
+   * Write each cell only if its stored status is one of these right now, checked and written
+   * atomically (a conditional update): a cell another run already finished, or one with no stored
+   * value (idle), is left as it is and never created. For status-only writes: every cell must omit
+   * `value`, or the call is refused. E.g. releasing a run's cells without overwriting another
+   * run's results: `{ onlyIfStatus: ["queued", "running"], cells: [{ …, status: "failed" }] }`.
+   */
+  onlyIfStatus?: readonly CellStatus[];
+}
+
 /** The record service, scoped to the caller's workspace and actor. Same code path as the API. */
 export interface RecordsApi {
   create: (options: { object: string; values: Record<string, JsonValue> }) => Promise<RecordRow>;
@@ -56,7 +69,7 @@ export interface RecordsApi {
   getMany: (options: { object: string; recordIds: string[] }) => Promise<RecordRow[]>;
   list: (options: ListRecordsOptions) => Promise<RecordPage>;
   /** Writes overlay cells (status, value, provenance) for overlay attributes. */
-  setCells: (options: { cells: CellWrite[]; object: string }) => Promise<void>;
+  setCells: (options: SetCellsOptions) => Promise<void>;
   update: (options: {
     object: string;
     recordId: string;
@@ -224,14 +237,25 @@ export interface JobDefinition<
   id: string;
   input: TInput;
   /**
-   * Called once when the engine ends this run without a step that settled it (starter lost
-   * access, plugin turned off, retries exhausted, or a cancel overriding a failed step). Release
-   * anything the run holds; best effort, never retried.
+   * Called once when the engine ends this run without a step that settled it: the starter lost
+   * access, the plugin was turned off, retries ran out (or the failure was permanent), a cancel
+   * came while a step was failing, or a run cancelled before it started had its clean-up step
+   * throw. Release anything the run holds; best effort, never retried.
+   *
+   * `outcome` is `cancelled` (with `error: null`) when a cancel ended the run, else `failed` with
+   * the run's error. `lastStepFailed` is true when the run ended right after a step that threw:
+   * that step may have started work its saved state doesn't show. It is false when the engine
+   * ended the run without running a step (the plugin was turned off, the starter lost access).
+   *
+   * `state` is the last one saved, so it can be a step behind; and other runs may hold some of the
+   * same items by now (a newer run over the same cells): release only what is still this run's,
+   * e.g. with `records.setCells({ onlyIfStatus })`.
    */
   onAbandon?: (args: {
     ctx: PluginContext;
     error: string | null;
     input: z.output<TInput>;
+    lastStepFailed: boolean;
     outcome: "failed" | "cancelled";
     state: z.output<TState> | null;
   }) => Promise<void>;

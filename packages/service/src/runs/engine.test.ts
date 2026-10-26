@@ -18,6 +18,7 @@ import { z } from "zod";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
 import { ensureWorkspace } from "../crm/bootstrap";
 import { createPluginRegistry } from "../plugins/registry";
+import { setPluginEnabled } from "../plugins/runtime";
 import { apiKeyWorkspace, hasCode, waitFor, waitForSettledRun } from "../plugins/testing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
@@ -43,7 +44,14 @@ const stepsTaken = new Map<string, number>();
 /** Cancellation each clean-up step saw. */
 const cleanups: string[] = [];
 /** Every `onAbandon` call, by the run's input tag. */
-const abandoned: { error: string | null; outcome: string; tag: string }[] = [];
+const abandoned: {
+  error: string | null;
+  lastStepFailed: boolean;
+  outcome: string;
+  tag: string;
+}[] = [];
+/** Attempts each `fail-thrice` run made, by tag. */
+const attempts = new Map<string, number>();
 /** Tags of steps waiting for the test; `releases` emits a tag to let its step go on. */
 const waiting = new Set<string>();
 const releases = new EventTarget();
@@ -64,7 +72,9 @@ const release = async (tag: string) => {
 };
 
 const abandonedOf = (tag: string) =>
-  abandoned.filter((call) => call.tag === tag).map(({ error, outcome }) => ({ error, outcome }));
+  abandoned
+    .filter((call) => call.tag === tag)
+    .map(({ error, lastStepFailed, outcome }) => ({ error, lastStepFailed, outcome }));
 
 const manifest = definePluginManifest({
   category: "productivity",
@@ -129,14 +139,32 @@ const jobsKit = definePluginServer(manifest, (api) => {
   api.jobs.register({
     id: "hold",
     input: z.object({ tag: z.string(), waitFirst: z.boolean() }),
-    onAbandon: ({ error, input, outcome }) => {
-      abandoned.push({ error, outcome, tag: input.tag });
+    onAbandon: ({ error, input, lastStepFailed, outcome }) => {
+      abandoned.push({ error, lastStepFailed, outcome, tag: input.tag });
       return Promise.resolve();
     },
     state: z.null(),
     step: async ({ input }) => {
       if (input.waitFirst && !waited.has(input.tag)) {
         waited.add(input.tag);
+        await waitForTest(input.tag);
+      }
+      throw new Error("The provider is down");
+    },
+  });
+  api.jobs.register({
+    id: "fail-thrice",
+    input: z.object({ tag: z.string() }),
+    onAbandon: ({ error, input, lastStepFailed, outcome }) => {
+      abandoned.push({ error, lastStepFailed, outcome, tag: input.tag });
+      return Promise.resolve();
+    },
+    state: z.null(),
+    // Always fails; its third (last) attempt waits for the test first.
+    step: async ({ input }) => {
+      const attempt = (attempts.get(input.tag) ?? 0) + 1;
+      attempts.set(input.tag, attempt);
+      if (attempt === 3) {
         await waitForTest(input.tag);
       }
       throw new Error("The provider is down");
@@ -418,14 +446,16 @@ describe("run engine", { skip }, () => {
     await driveRun(byKey.id, options);
     const refused = await waitForSettledRun(byKey.id);
     assert.equal(refused.error, lostAccess);
-    assert.deepEqual(abandonedOf("revoked"), [{ error: lostAccess, outcome: "failed" }]);
+    assert.deepEqual(abandonedOf("revoked"), [
+      { error: lostAccess, lastStepFailed: false, outcome: "failed" },
+    ]);
 
     const exhausted = await start({ tag: "exhausted", waitFirst: false }, "hold");
     const failed = await waitForSettledRun(exhausted.id);
     assert.equal(failed.status, "failed");
     assert.equal(failed.consecutiveFailures, 3);
     assert.deepEqual(abandonedOf("exhausted"), [
-      { error: "The provider is down", outcome: "failed" },
+      { error: "The provider is down", lastStepFailed: true, outcome: "failed" },
     ]);
 
     // Cancelled while its step was failing: the cancel wins, and the job still cleans up.
@@ -435,10 +465,63 @@ describe("run engine", { skip }, () => {
     await release("cancelled");
     const cancelledRun = await waitForSettledRun(cancelled.id);
     assert.equal(cancelledRun.status, "cancelled");
-    assert.deepEqual(abandonedOf("cancelled"), [{ error: null, outcome: "cancelled" }]);
+    assert.deepEqual(abandonedOf("cancelled"), [
+      { error: null, lastStepFailed: true, outcome: "cancelled" },
+    ]);
 
     // A job without `onAbandon` fails as before (see the retry test); nothing else is called.
     assert.equal(abandoned.length, 3);
+  });
+
+  test("a cancel during the last retry ends the run cancelled, not failed", async () => {
+    const started = await start({ tag: "last-retry" }, "fail-thrice");
+    await waitFor(() => Promise.resolve(waiting.has("last-retry") ? true : null));
+    await cancelRun(fixture.workspace, started.id, options);
+    await release("last-retry");
+    const settled = await waitForSettledRun(started.id);
+    assert.equal(settled.status, "cancelled");
+    assert.equal(settled.error, null);
+    assert.equal(attempts.get("last-retry"), 3);
+    assert.deepEqual(abandonedOf("last-retry"), [
+      { error: null, lastStepFailed: true, outcome: "cancelled" },
+    ]);
+  });
+
+  test("a queued run cancelled before it started whose clean-up step throws is abandoned once", async () => {
+    const row = await insertQueued(
+      { tag: "queued-throws", waitFirst: false },
+      { actionId: "hold", jobId: "hold" },
+    );
+    const { run: cancelled } = await cancelRun(fixture.workspace, row.id, options);
+    assert.equal(cancelled.status, "cancelled");
+    await waitFor(() => Promise.resolve(abandonedOf("queued-throws").length > 0 ? true : null));
+    await driveRun(row.id, options);
+    await sleep(200);
+    assert.deepEqual(abandonedOf("queued-throws"), [
+      { error: null, lastStepFailed: true, outcome: "cancelled" },
+    ]);
+  });
+
+  test("a run refused because its plugin was turned off is abandoned without a failed step", async () => {
+    await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "jobs-kit" }, options);
+    try {
+      const row = await insertQueued(
+        { tag: "turned-off", waitFirst: false },
+        { actionId: "hold", jobId: "hold" },
+      );
+      await driveRun(row.id, options);
+      const settled = await waitForSettledRun(row.id);
+      assert.equal(settled.status, "failed");
+      assert.deepEqual(abandonedOf("turned-off"), [
+        {
+          error: "Jobs kit was turned off for this workspace.",
+          lastStepFailed: false,
+          outcome: "failed",
+        },
+      ]);
+    } finally {
+      await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "jobs-kit" }, options);
+    }
   });
 
   test("a cancel requested while a step runs wins over the failure that step reports", async () => {

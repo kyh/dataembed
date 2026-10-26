@@ -78,6 +78,7 @@ export interface RegisteredJob {
         ctx: PluginContext;
         error: string | null;
         input: JsonObject;
+        lastStepFailed: boolean;
         outcome: "failed" | "cancelled";
         state: JsonValue | null;
       }) => Promise<void>)
@@ -233,12 +234,13 @@ const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEve
             id: job.id,
             input: job.input,
             onAbandon: onAbandon
-              ? ({ ctx, error, input, outcome, state }) => {
+              ? ({ ctx, error, input, lastStepFailed, outcome, state }) => {
                   const stored = state === null ? null : job.state.safeParse(state);
                   return onAbandon({
                     ctx,
                     error,
                     input: parseOrBadRequest(job.input, input, `input for job "${job.id}"`),
+                    lastStepFailed,
                     outcome,
                     state: stored?.success ? stored.data : null,
                   });

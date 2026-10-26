@@ -1,8 +1,9 @@
 /**
  * Plugin failures in safe words. Errors from the services a plugin calls are already
  * client-facing (`ORPCError`); plugins throw plain `Error`s whose messages are written for users
- * (the SDK's convention); model-provider errors are reduced to their kind and status. Anything
- * longer than a line is cut, and the full error is logged server-side by the caller.
+ * (the SDK's convention); model-provider errors are reduced to their kind and status; errors from
+ * our own database (whose messages carry the query and its parameters) become a fixed sentence.
+ * Anything longer than a line is cut, and the full error is logged server-side by the caller.
  */
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
@@ -12,6 +13,14 @@ import { toClientError } from "../crm/errors";
 import { DeadlineError } from "./deadline";
 
 const MAX_MESSAGE_CHARS = 500;
+
+/** What a failure of our own database reads as: its own message can carry SQL and parameters. */
+export const DATABASE_ERROR_MESSAGE = "A database error occurred. Try again.";
+
+/** Error names of our database driver and query builder. */
+const DATABASE_ERROR_NAMES: ReadonlySet<string> = new Set(["DrizzleQueryError", "PostgresError"]);
+/** How deep a `cause` chain is followed. */
+const MAX_CAUSE_DEPTH = 8;
 
 /** Error codes that mean "this will fail the same way again": retrying is pointless. */
 const PERMANENT_CODES = new Set([
@@ -32,6 +41,25 @@ const firstLine = (text: string) => {
 const isTimeout = (name: string) => name === "AbortError" || name === "TimeoutError";
 
 const isModelError = (name: string) => name.startsWith("AI_") || name.startsWith("Gateway");
+
+/**
+ * Whether a failure, or one in its `cause` chain, came from the database driver or query
+ * builder (by name, or drizzle's `Failed query:` message). Data-source errors never get here:
+ * they are translated into client errors first.
+ */
+const isDatabaseError = (cause: unknown, depth = 0): boolean => {
+  if (depth > MAX_CAUSE_DEPTH) {
+    return false;
+  }
+  const parsed = failure.safeParse(cause);
+  if (
+    parsed.success &&
+    (DATABASE_ERROR_NAMES.has(parsed.data.name) || parsed.data.message.startsWith("Failed query:"))
+  ) {
+    return true;
+  }
+  return cause instanceof Error && cause.cause !== cause && isDatabaseError(cause.cause, depth + 1);
+};
 
 /** A one-line, user-safe description of why plugin code failed. */
 export const pluginFailureMessage = (cause: unknown): string => {
@@ -55,6 +83,10 @@ export const pluginFailureMessage = (cause: unknown): string => {
   }
   if (isModelError(name)) {
     return describeModelError(cause);
+  }
+  // Not permanent (see `isPermanentFailure`): a run retries it.
+  if (isDatabaseError(cause)) {
+    return DATABASE_ERROR_MESSAGE;
   }
   return firstLine(message) || "Unexpected error.";
 };

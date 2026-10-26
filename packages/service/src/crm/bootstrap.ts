@@ -13,6 +13,7 @@ import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { aiSettings, dataSource } from "@repo/db/drizzle-schema";
+import { ORPCError } from "@orpc/server";
 
 import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { env } from "../env";
@@ -22,6 +23,7 @@ import type { DataSourceRow } from "./dto";
 import { toClientError } from "./errors";
 import type { ManagedAttributeSpec } from "./managed-objects";
 import { createManagedObject, schemaManager } from "./managed-objects";
+import { loadObjectSchema } from "./metadata";
 import type { SeedObjects } from "./sample-data";
 import { seedSampleData } from "./sample-data";
 
@@ -225,4 +227,34 @@ export const ensureWorkspace = async (organizationId: string) => {
     inFlight.set(organizationId, pending);
   }
   await pending;
+};
+
+/**
+ * An object's schema rows for a read (`getObject`, the record service), bootstrapping a
+ * workspace that was never opened: its default objects only exist after that, so when the object
+ * isn't found the workspace is bootstrapped (`ensureWorkspace`, memoized) and the object looked
+ * up once more. An object that exists is read without bootstrapping, so a workspace whose own
+ * objects already use a default name (a connected `people` table) isn't forced through a
+ * bootstrap that would refuse that name; a failed bootstrap is logged and the read stays
+ * NOT_FOUND.
+ */
+export const loadWorkspaceObject = async (organizationId: string, ref: string) => {
+  try {
+    return await loadObjectSchema(db, organizationId, ref);
+  } catch (error) {
+    const missing = error instanceof ORPCError && error.code === "NOT_FOUND";
+    if (!missing || bootstrapped.has(organizationId)) {
+      throw error;
+    }
+    try {
+      await ensureWorkspace(organizationId);
+    } catch (bootstrapError) {
+      console.error(
+        `[crm] bootstrapping workspace ${organizationId} on a read failed`,
+        bootstrapError,
+      );
+      throw error;
+    }
+    return await loadObjectSchema(db, organizationId, ref);
+  }
 };

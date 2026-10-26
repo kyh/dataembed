@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import type { SortDirection } from "@repo/contract/crm/filter-schema";
 import postgres from "postgres";
@@ -21,7 +22,7 @@ import type {
 import type { DataSourceErrorCode } from "../errors";
 import { DataSourceError } from "../errors";
 import { closeExternalPools, getExternalPool } from "../pool-cache";
-import { createExternalAdapter } from "./adapter";
+import { createExternalAdapter, createPostgresAdapter } from "./adapter";
 import { runTransaction } from "./transaction";
 import { bindColumn } from "./type-map";
 
@@ -895,6 +896,99 @@ describe("postgres adapter (integration)", { skip }, () => {
         (error: Error) => error === refused,
       );
       assert.deepEqual(await truthIds(`title = 'Rolled back'`), []);
+    });
+
+    test("delete hands over the canonical ids it removed; when the hook throws, nothing is deleted", async () => {
+      const deals = bindingOf("deals");
+      const first = await adapter.insert(deals, { title: "delete me 1" });
+      const second = await adapter.insert(deals, { title: "delete me 2" });
+      const ids = [first.id ?? "", second.id ?? ""];
+      const refused = new Error("bookkeeping failed");
+      const handed: string[][] = [];
+      await assert.rejects(
+        adapter.delete(deals, [...ids, "999999"], {
+          beforeCommit: (recordIds) => {
+            handed.push([...recordIds].toSorted());
+            return Promise.reject(refused);
+          },
+        }),
+        (error: Error) => error === refused,
+      );
+      assert.deepEqual(await truthIds(`title LIKE 'delete me %'`), ids);
+      const deleted = await adapter.delete(deals, [`0${ids[0] ?? ""}`, ids[1] ?? ""], {
+        beforeCommit: (recordIds) => {
+          handed.push([...recordIds].toSorted());
+          return Promise.resolve();
+        },
+      });
+      assert.equal(deleted, 2);
+      assert.deepEqual(handed, [ids.toSorted(), ids.toSorted()], "canonical ids, as stored");
+      assert.deepEqual(await truthIds(`title LIKE 'delete me %'`), []);
+    });
+
+    test("deferred constraints are checked before the hook runs", async () => {
+      await admin.unsafe(
+        `CREATE TABLE ${S}.deferred_codes (
+           id int PRIMARY KEY,
+           code text,
+           CONSTRAINT deferred_code_key UNIQUE (code) DEFERRABLE INITIALLY DEFERRED
+         );
+         INSERT INTO ${S}.deferred_codes VALUES (1, 'A');`,
+      );
+      const codes: ObjectBinding = {
+        columns: [
+          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
+          bindColumn({ isArray: false, name: "code", pgType: "text" }),
+        ],
+        primaryKey: ["id"],
+        schema,
+        table: "deferred_codes",
+      };
+      let hookRan = false;
+      const beforeCommit = () => {
+        hookRan = true;
+        return Promise.resolve();
+      };
+      await assert.rejects(
+        adapter.insert(codes, { code: "A", id: 2 }, { beforeCommit }),
+        (error: Error) =>
+          error instanceof DataSourceError &&
+          error.code === "constraint" &&
+          error.constraint === "deferred_code_key",
+      );
+      await assert.rejects(
+        adapter.updateMany(codes, [{ recordId: "1", values: { code: null } }], {
+          beforeCommit: () => Promise.reject(new Error("not this")),
+        }),
+        (error: Error) => error.message === "not this",
+        "a write without a violation reaches the hook",
+      );
+      assert.equal(hookRan, false, "the violation failed the write before its hook");
+      const rows = await admin.unsafe(`SELECT id, code FROM ${S}.deferred_codes ORDER BY id`);
+      assert.deepEqual(
+        rows.map((row) => [row.id, row.code]),
+        [[1, "A"]],
+      );
+    });
+
+    test("a hook that outlasts the budget rolls the write back with a timeout", async () => {
+      const sql = await getExternalPool(connection(), { allowPrivateHosts: true });
+      const budgeted = createPostgresAdapter(sql, {
+        accessMode: "read_write",
+        beforeCommitBudgetMs: 200,
+        statementTimeoutMs: 5000,
+      });
+      const started = Date.now();
+      await assert.rejects(
+        budgeted.insert(
+          bindingOf("deals"),
+          { title: "over budget" },
+          { beforeCommit: () => sleep(1500) },
+        ),
+        hasCode("timeout"),
+      );
+      assert.ok(Date.now() - started < 1200, "it failed at the budget, not after the hook");
+      assert.deepEqual(await truthIds(`title = 'over budget'`), []);
     });
 
     test("updateMany hands over the rows before and after, read under a row lock", async () => {

@@ -3,7 +3,10 @@ import { after, before, describe, test } from "node:test";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { CellWrite } from "@repo/plugin-sdk/server";
+import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
+import { recordEvent, recordValue } from "@repo/db/drizzle-schema";
 
 import { getManagedPool } from "../datasource/pool-cache";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -316,6 +319,77 @@ describe("record service on the managed source", { skip }, () => {
       runningEvents.events.some((event) => event.kind === "enriched"),
       false,
     );
+  });
+
+  test("onlyIfStatus releases only the cells still queued or running", async () => {
+    const { attribute } = await createAttribute(fixture.workspace, {
+      config: { plugin: { prompt: "A tagline." } },
+      label: "Tagline",
+      objectId: companies.object.id,
+      type: "ai-enrich/ai",
+    });
+    const page = await listRecords(fixture.workspace, { object: "companies" });
+    const [queued = "", done = "", running = "", absent = ""] = page.rows.map((row) => row.id);
+    assert.ok(absent, "four companies");
+    await setRecordCells(fixture.workspace, {
+      cells: [
+        { attributeId: attribute.id, recordId: queued, status: "queued" },
+        { attributeId: attribute.id, recordId: done, status: "done", value: "Kept" },
+        {
+          attributeId: attribute.id,
+          provenance: { model: "test/model" },
+          recordId: running,
+          status: "running",
+        },
+      ],
+      object: "companies",
+    });
+    const eventCount = async () => {
+      const rows = await db
+        .select({ id: recordEvent.id })
+        .from(recordEvent)
+        .where(eq(recordEvent.objectId, companies.object.id));
+      return rows.length;
+    };
+    const events = await eventCount();
+
+    const release = (value?: JsonValue) =>
+      setRecordCells(fixture.workspace, {
+        cells: [queued, done, running, absent].map((recordId) => {
+          const cell: CellWrite = {
+            attributeId: attribute.id,
+            error: "The run was cancelled.",
+            recordId,
+            status: "failed",
+          };
+          if (value !== undefined) {
+            cell.value = value;
+          }
+          return cell;
+        }),
+        object: "companies",
+        onlyIfStatus: ["queued", "running"],
+      });
+    await assert.rejects(release("not allowed"), hasCode("BAD_REQUEST"));
+    await release();
+
+    const stored = await db
+      .select()
+      .from(recordValue)
+      .where(eq(recordValue.attributeId, attribute.id));
+    const byRecord = new Map(stored.map((row) => [row.recordId, row]));
+    assert.deepEqual(
+      [queued, done, running].map((id) => [byRecord.get(id)?.status, byRecord.get(id)?.error]),
+      [
+        ["failed", "The run was cancelled."],
+        ["done", null],
+        ["failed", "The run was cancelled."],
+      ],
+    );
+    assert.equal(byRecord.get(done)?.value, "Kept", "a finished cell keeps its result");
+    assert.equal(byRecord.get(running)?.provenance?.model, "test/model", "provenance kept");
+    assert.equal(byRecord.has(absent), false, "an idle cell isn't created");
+    assert.equal(await eventCount(), events, "status-only: no events");
   });
 
   test("views keep sanitized configs and drive list", async () => {
