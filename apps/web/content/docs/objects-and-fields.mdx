@@ -48,7 +48,7 @@ Both kinds read and write the same way in the grid, on record pages and over the
 
 ## Records
 
-A record's **id** is its primary key as text: the value itself for a single-column key (`42`, a UUID), or a JSON array of the values for a composite key. Every change made through Dataembed is logged in the record's **activity**, with who made it — a person, the copilot, a plugin or an API key — and which values changed. You can comment on a record from its page.
+A record's **id** is its primary key as text: the value itself for a single-column key (`42`, a UUID), or a JSON array of the values for a composite key. Every change made through Dataembed is logged in the record's **activity**, with who made it — a person, the copilot, a plugin or an API key — and which values changed. Changes are listed in the order they were applied, each with the value it replaced: edits of a table column in the order your database applied them, even when several people (or agents) edit the same record at once, and edits of fields Dataembed stores in the order they were saved. You can comment on a record from its page.
 
 ## Views, filters and sorts
 

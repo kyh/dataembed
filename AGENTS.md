@@ -93,6 +93,62 @@ person's step; an agent never pushes to production).
   COMMIT;
   ```
 
+- **`record_write_seq`, `record_event.seq` / `write_id` / `floor_seq`, `record_value.write_seq` /
+  `floor_seq`** (record writes are ordered by a sequence, see
+  `packages/service/src/crm/bookkeeping.ts`): run steps 1 and 2 before the push, step 3 once no
+  instance runs the old code. Step 1 (about 50 ms; it gives up after 5 s waiting behind a long
+  transaction on `record_event`: run it again) creates the sequence, adds `seq` without a default
+  (`record_event` isn't rewritten) and a trigger that numbers events inserted without a `seq`, so
+  instances still running the old code keep writing through the upgrade and the deploy. Step 2
+  numbers the existing events in the order the timeline showed them (`created_at`, then `id`;
+  their order on disk is not that) below every new one, with negative numbers: nothing is
+  `setval`, so no `seq` is ever handed out twice. It takes row locks only (about 20 s per million
+  events, while reads and new events go on). Both are safe to run again. The push then adds `NOT
+  NULL`, the other columns (`write_id` and `floor_seq` null on existing events) and the indexes,
+  holding up event inserts for a second or two per million events (reads less); it asks whether
+  the three new `record_event` indexes replace the old ones: they are new. Existing overlay cells
+  get `write_seq` and `floor_seq` 0: any new write replaces them, any delete removes them. A
+  database role other than the sequence's owner needs
+  `GRANT USAGE ON SEQUENCE public.record_write_seq TO <role>`.
+
+  ```sql
+  -- 1. One short transaction.
+  BEGIN;
+  SET LOCAL lock_timeout = '5s';
+  CREATE SEQUENCE IF NOT EXISTS public.record_write_seq CACHE 1;
+  ALTER TABLE public.record_event ADD COLUMN IF NOT EXISTS seq bigint;
+  CREATE OR REPLACE FUNCTION public.record_event_fill_seq() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    NEW.seq := coalesce(NEW.seq, nextval('public.record_write_seq'));
+    RETURN NEW;
+  END $$;
+  DROP TRIGGER IF EXISTS record_event_fill_seq ON public.record_event;
+  CREATE TRIGGER record_event_fill_seq BEFORE INSERT ON public.record_event
+    FOR EACH ROW EXECUTE FUNCTION public.record_event_fill_seq();
+  COMMIT;
+
+  -- 2. The existing events: -n … -1, oldest first.
+  UPDATE public.record_event e SET seq = -numbered.n
+    FROM (
+      SELECT id, row_number() OVER (ORDER BY created_at DESC, id DESC) AS n
+      FROM public.record_event WHERE seq IS NULL
+    ) AS numbered
+    WHERE e.id = numbered.id;
+
+  -- 3. Once every instance runs the new code (it always sets seq).
+  DROP TRIGGER IF EXISTS record_event_fill_seq ON public.record_event;
+  DROP FUNCTION IF EXISTS public.record_event_fill_seq();
+  ```
+
+  With drizzle-kit's prompts answered up front: `pnpm db:push --force --hints '[{"type":"create","kind":"index","entity":["public","record_event","record_event_record_seq_idx"]},{"type":"create","kind":"index","entity":["public","record_event","record_event_org_seq_idx"]},{"type":"create","kind":"index","entity":["public","record_event","record_event_write_idx"]}]'`.
+  A development database pushed while `record_event.seq` had a `nextval` default fails its next
+  push halfway (drizzle-kit reads that default as a serial column and drops a sequence that
+  doesn't exist): run `ALTER TABLE public.record_event ALTER COLUMN seq DROP DEFAULT` first, and
+  answer the push's prompts for `write_id` (create) and the old `write_seq` (drop). Afterwards
+  `pnpm -F db push:check` must report that a second push changes nothing (CI runs it right after
+  its own push). drizzle-kit compares indexes by name, not by columns: an index whose columns
+  change gets a new name, or existing databases keep the old one.
+
 ## Login
 
 **There is no seeded user.** Register through the UI at `/auth/register`, or over HTTP:

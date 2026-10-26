@@ -84,41 +84,91 @@ Values are normalized by the adapter: numbers → `number` (or string when not a
 `date` → `YYYY-MM-DD`, `timestamp/timestamptz` → ISO string, arrays → arrays, json → `JsonValue`.
 
 A write's bookkeeping (its overlay values and the activity event) lands in our database, the
-change in the source (`crm/write-bookkeeping.ts`): ours is prepared inside the source's open
-transaction, the source commits, then ours commits.
+change in the source, never in one transaction (`crm/bookkeeping.ts`). Every write is ordered by
+one `seq` (`record_write_seq`, CACHE 1, so it rises in real time across sessions); its source write
+commits in the source's own transaction; then its bookkeeping is booked in ours.
 
-- **Before ours is prepared**, a bookkeeping failure rolls the source back: nothing is written
-  anywhere.
-- **After that**, a failure of ours (a lost connection, or the 3 s it waits for the source's
-  COMMIT running out: it holds an app connection and the overlay rows' locks meanwhile) is
-  replayed in a new transaction once the source commits, up to three times, each after checking
-  that no earlier attempt committed. A first attempt still open on the server (our side lost its
-  connection, the server didn't) is terminated before the replay, or waited out when the server
-  refuses. A replay never overwrites an overlay value another write changed since, and writes
-  nothing for a record deleted since (`crm/replay-guard.ts`). It dates both its events and the
-  overlay values it writes when the first attempt started: the timeline keeps the order the
-  source committed in, and a replay of a later write of the same cell still counts the value
-  this one wrote as older than itself. Nothing is replayed after the source failed.
-- **Slots.** Bookkeeping transactions run on the app pool (10 connections) in slots of two
-  lanes, each handed out round-robin across the workspaces waiting for it. **External** slots (4
-  per process, 2 per workspace) are for first attempts of writes to a connected database, whose
-  COMMIT we don't control. **Fast** slots (2 per process, 1 per workspace) are for everything
-  that never waits on such a COMMIT: managed-source writes, overlay-only updates and every
-  replay. A write that can't get a slot within the source's 5 s budget fails as a timeout
-  (GATEWAY_TIMEOUT) and changes nothing; so does an update that only writes overlay values.
-- **The limit that remains:** workspaces are free to make, so someone with many of them, each
-  with a slow connected database, can hold every external slot and delay other workspaces'
-  writes to connected databases (up to the write's budget, then a timeout). Managed-source
-  writes, overlay-only writes and replays don't wait behind them.
-- **Two rare splits remain:** a replay that keeps failing, where the change stands without its
-  bookkeeping (it is logged with the record ids, and the write still succeeds), and a source
-  deadline firing during its COMMIT, reported as a failure (so ours rolls back) even if that
-  COMMIT lands.
+- **Where the `seq` is taken.** A write with a source part (create, update, delete) takes it in
+  its source transaction, once its rows are locked and written (and deferred constraints
+  checked: a deferred key makes an INSERT wait for a DELETE of its key there) and right before
+  COMMIT: one short autocommit `nextval` on our database, as the adapter write's `beforeCommit`.
+  Writes of one record wait for each other's row lock, so `seq` order is the order the source
+  applied them. If our database can't give one (2 s), the source write rolls back: nothing is
+  written anywhere. A write without a source part (overlay-only updates, `setCells`) takes it
+  when it books, inside its booking transaction once its records are locked: it lands on top of
+  everything booked before it, and its event's before → after is what was stored. Every write
+  also has a **floor**, a `seq` taken before it proved its records exist: its own `seq` for a
+  write with a source part (its row locks prove it), one taken right before its lookup of the
+  source for a write without. A comment takes its `seq` and time as a write does, right before
+  it is inserted (`record_event.seq` has no column default: drizzle-kit reads a `nextval` default
+  as a serial column, and the next push then fails halfway; CI checks that a second push of a
+  fresh database changes nothing, `pnpm -F db push:check`).
+- **Order.** A cell (`record_value.write_seq`) is only overwritten by a write with a higher `seq`,
+  and the timeline is ordered by `record_event.seq`. Writes of one record may book in another
+  order than their `seq`; one booking after a higher one leaves the cells that one set alone and
+  out of its event (they never showed its value), so a cell always ends with the highest `seq`'s
+  value and each field's before → after chain in `seq` order is unbroken. A record a delete with
+  a `seq` above a write's floor removed gets none of the write's cells (a tombstone: a write with
+  a source part warns, `setCells` drops them, an overlay-only update fails NOT_FOUND with nothing
+  saved). A delete removes what writes that began before it (floor below its `seq`) left on its
+  records, whatever order they book in: their cells, and the events of those that booked above
+  its `seq` (overlay-only writes that looked the record up before it went), so nothing is kept or
+  listed after "deleted". A create clears what an earlier record of its id left behind.
+- **After the source COMMIT, the write stands.** Bookkeeping is retried for 15 s (one attempt at
+  a time per write, each idempotent: events carry the write's id, `record_event.write_id`, unique
+  per record; a retry that finds the write booked still reports the cells a concurrent delete
+  dropped). If it never lands, the write still succeeds, with a typed `warning` (`NOT_RECORDED`:
+  the record ids and the field values that weren't saved; a delete's says its values may come
+  back if the id is reused), and an error is logged with the write's id and `seq`. The web shows
+  it as a toast that stays, agent tools and MCP return it in their result, plugins log it to the
+  run. An error would invite a retry that creates the record twice. Writes with no source part
+  (overlay-only updates, `setCells`) fail instead (SERVICE_UNAVAILABLE or GATEWAY_TIMEOUT):
+  nothing was saved.
+- **The result is read back, within 5 s.** A write returns its records as stored, or only their
+  ids (empty `values`) when it can't: the key lacks `records:read`, or the read failed or ran
+  out of time (as when our database stopped answering). So a committed write always answers,
+  within about 25 s at worst (the budget, its last attempt and the read-back). The web never puts an ids-only record on screen (it would blank every
+  field): it keeps what it shows and refetches.
+- **Nothing of ours is open while a source runs**, so a slow or hostile source can't hold our
+  connections or locks. A source failure (COMMIT included) books nothing.
+- **Bounded.** Bookkeeping transactions run in read committed with short lock, statement and
+  idle limits, `tcp_user_timeout` and keepalives (a peer that is gone ends them in seconds), and a
+  5 s client deadline per attempt, past which the attempt sends nothing more, its COMMIT
+  included. An attempt abandoned at its deadline, or whose connection was lost, is also ended on
+  the server from another connection (`pg_terminate_backend`, matched by pid and transaction
+  start): postgres.js sends a statement with parameters in two halves, and a backend left waiting
+  for the second (its client gone, a proxy holding its side open) runs none of its timeouts and
+  would hold its locks for good. Source transactions (`datasource/postgres/transaction.ts`) are
+  ended the same way. At most 6 attempts are open per process (the app pool has 10), 2 per
+  workspace, handed out round-robin; they lock the organization, object and attribute rows
+  first, then advisory keys of their own workspace, so one workspace's contention only takes its
+  own share. Several workspaces together can still fill every slot, which delays others past the
+  budget (their writes warn). One write sets at most 10,000 overlay cells (more is refused before
+  anything is written): a plan that size books in about 2 s, and a larger one would outlast every
+  attempt while holding its object's key. The app pool keeps postgres.js's default pipelining:
+  a connection whose path went dead mid-query (no timeout of ours ends it for minutes) can hold
+  the queries queued behind it until TCP gives up. Lowering `max_pipeline` would bound that, but
+  postgres.js then fails to reserve connections for transactions under load and loses writes.
+- **Every writer of cells takes the record keys first.** A run releasing its cells
+  (`setCells` with `onlyIfStatus`) runs as one attempt (same limits, slot and clean-up) that
+  takes the same advisory keys in the same order, so it waits for a write of those cells instead
+  of deadlocking with it on the rows. It isn't retried: it fails like an overlay-only write.
+- **Remaining gaps.** A source COMMIT whose outcome is unknown is reported as failed (a retried
+  create may duplicate the row); a process that exits between the source COMMIT and its
+  bookkeeping drops the bookkeeping without a log (and when its host dies behind a proxy that
+  keeps the server's side open, its open transaction lasts until that proxy gives up); a view or
+  foreign table that can't lock rows orders writes only as far as its UPDATE locks what it
+  writes; a key the source doesn't enforce as unique doesn't order a create after a delete of its
+  id; a delete whose `seq` was taken just before an overlay-only write's floor but committed
+  after its lookup (a round trip) leaves that write's cells under the deleted id
+  (`bookkeeping.ts` lists them all).
 - **A pnpm patch to postgres.js** (`patches/postgres@3.4.9.patch`) makes a query on a closed
   connection, such as the ROLLBACK after a lost connection, reject instead of crashing the
-  process, and keeps a transaction whose connection was lost from sending anything more (its
+  process, keeps a transaction whose connection was lost from sending anything more (its
   COMMIT or ROLLBACK included) on that connection once the pool has reconnected it for someone
-  else. Drop it after an upgrade that fixes this upstream.
+  else, and fails a query handed to a connection between its socket's error and close (a retry
+  from a catch handler) instead of leaving it waiting forever. Drop it after an upgrade that fixes
+  this upstream.
 
 ### Attribute types
 
@@ -215,7 +265,11 @@ packages/service/src/datasource/
   postgres/normalize.ts    text ↔ JSON values per column kind
   postgres/adapter.ts      test, introspect, list, count, getMany, insert, update, delete — each in
                            a transaction with SET LOCAL timeouts (READ ONLY for read_only sources)
-                           and a client-side deadline
+                           and a client-side deadline; one abandoned or cut off is ended on the
+                           server; updates and deletes lock their rows in key order first (so
+                           they never deadlock on them), writes check deferred constraints
+                           before COMMIT, and one the server ends to break a deadlock runs once
+                           more
   managed/schema-manager.ts  DDL for managed sources: CREATE SCHEMA ws_<id>, CREATE TABLE per
                            object, ALTER TABLE ADD/DROP COLUMN per attribute, advisory-locked
 ```
@@ -223,7 +277,11 @@ packages/service/src/datasource/
 - **Managed** (`kind: managed`): every workspace gets one at bootstrap — a schema `ws_<id>` in
   our own Postgres, with People, Companies and Deals created as real tables. Creating objects and
   attributes runs DDL. It uses the same `PostgresAdapter` on the app connection, so the code path
-  is identical to a connected database; "eject" is `pg_dump -n ws_<id>` + repoint.
+  is identical to a connected database; "eject" is `pg_dump -n ws_<id>` + repoint. Every
+  workspace's managed source shares one pool of 4 connections, of which one workspace holds at
+  most 2 at once, handed out round-robin (`crm/adapters.ts`): one workspace's bulk writes queue
+  on its own share instead of holding up everyone's records. A transaction that waits more than
+  10 s for its share fails as a timeout before it writes anything.
 - **Postgres** (`kind: postgres`): the user's database. Connect → test → introspect → pick tables
   → objects + attributes are created from the snapshot. Read-only by default. New attributes on
   these objects are overlay-only; DDL never runs against a customer database.

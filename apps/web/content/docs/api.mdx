@@ -63,6 +63,10 @@ Create keys in **Settings → AI & agents** ([how](./agents.mdx#1-create-an-api-
 
 A key without `records:read` gets back only the ids of the records it creates or updates; a missing id still answers not found.
 
+### Writes
+
+A create, update or delete whose change reached the table but whose activity or Dataembed field values weren't recorded still succeeds, with a `warning`: `code` `NOT_RECORDED`, a `message`, and the `recordIds` and `attributeIds` (the field values that weren't saved). Don't retry it — a create would make the record twice; set the listed fields again with an update. A write returns its records as stored, or only their ids (empty `values`) when it couldn't read them back: the key can't read records, or reading failed or took too long — read them again with `records.get`. One write can set at most 10,000 values of fields stored by Dataembed (AI and other overlay fields); a larger one is refused with `BAD_REQUEST`. A write that fails with "Couldn't save the change" (`SERVICE_UNAVAILABLE`, or `GATEWAY_TIMEOUT` when it ran out of time) didn't change the table: Dataembed couldn't record it, so its table write was rolled back. It is safe to retry.
+
 ## Examples
 
 Read an object's fields first — records are keyed by **field id**:

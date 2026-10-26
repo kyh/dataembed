@@ -27,6 +27,8 @@ When your schema changes, **Sync** on the source's page adds new columns as fiel
 
 Connection poolers work, including in transaction mode (for example Supabase's pooler on port `6543`, or a Neon host with `-pooler` in its name): Dataembed uses no prepared statements, and every setting it changes is local to one transaction. Enter the pooler's host and port in the form. Dataembed keeps a small connection pool of its own per data source (at most 10 connections).
 
+Every read and write is one short transaction with its own timeouts. A write also takes its place in the record's activity inside that transaction, right before it commits, with one short query to Dataembed's own database while its rows are locked; if Dataembed's database doesn't answer within 2 seconds, the write rolls back and nothing changes. When Dataembed gives up on one (it took too long) or loses its connection mid-way, it ends that transaction on the server with `pg_terminate_backend`, matched by the session's process id and the transaction's start time, so it never ends anything else; its role may end its own sessions without extra privileges. Otherwise a session left waiting for the rest of a statement would keep the rows it locked until the connection timed out.
+
 ### SSL modes
 
 | Mode                     | What it does                                                                              |
