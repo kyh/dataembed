@@ -21,6 +21,7 @@ import { isAdminRole } from "@/lib/workspace-role";
 import { orpc } from "@/orpc/react";
 
 import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
+import { useFocusHeadingWhenControlsGo } from "./use-focus-heading-when-controls-go";
 import { useRenameWorkspace } from "./use-workspace-mutations";
 import {
   normalizeWorkspaceName,
@@ -139,8 +140,12 @@ const DangerZone = ({ workspace }: { workspace: Workspace }) => {
  */
 export const WorkspaceGeneral = () => {
   const { workspace } = useSuspenseQuery(orpc.workspace.get.queryOptions()).data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // A refused rename re-reads the viewer's role; the form may go with focus in it.
+  useFocusHeadingWhenControlsGo(headingRef, isAdminRole(workspace.role));
   return (
     <SettingsSection
+      headingRef={headingRef}
       title="General"
       description={
         workspace.role === "owner"

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { RefObject } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { UserPlusIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
@@ -18,13 +19,19 @@ import { LocalDate } from "./local-date";
 import { PendingInvitations } from "./pending-invitations";
 import { RoleSelect } from "./role-select";
 import { ROLE_LABELS } from "./team-labels";
+import { useFocusHeadingWhenControlsGo } from "./use-focus-heading-when-controls-go";
 import { useRemoveMember } from "./use-team-mutations";
 
+/** The members heading, where focus goes when the control that had it is gone. */
+type HeadingRef = RefObject<HTMLHeadingElement | null>;
+
 const RemoveButton = ({
+  headingRef,
   member,
   organizationId,
   workspaceName,
 }: {
+  headingRef: HeadingRef;
   member: WorkspaceMember;
   organizationId: string;
   workspaceName: string;
@@ -46,6 +53,8 @@ const RemoveButton = ({
       cancel: { label: "Cancel" },
       description:
         "They lose access at once, and API keys they made stop working. Records they changed keep their changes. You can invite them again later.",
+      // Their row goes once removed, and so does this button if the viewer may no longer remove.
+      finalFocus: headingRef,
     });
   return (
     <Button
@@ -62,12 +71,14 @@ const RemoveButton = ({
 };
 
 const MemberRow = ({
+  headingRef,
   manages,
   member,
   organizationId,
   team,
   workspaceName,
 }: {
+  headingRef: HeadingRef;
   /** The viewer is an owner or admin: roles show as pickers, and rows get actions. */
   manages: boolean;
   member: WorkspaceMember;
@@ -99,6 +110,7 @@ const MemberRow = ({
       <td className="py-3 text-right align-middle">
         {member.canRemove ? (
           <RemoveButton
+            headingRef={headingRef}
             member={member}
             organizationId={organizationId}
             workspaceName={workspaceName}
@@ -110,10 +122,12 @@ const MemberRow = ({
 );
 
 const MembersTable = ({
+  headingRef,
   organizationId,
   team,
   workspaceName,
 }: {
+  headingRef: HeadingRef;
   organizationId: string;
   team: WorkspaceMembers;
   workspaceName: string;
@@ -147,6 +161,7 @@ const MembersTable = ({
           {team.members.map((member) => (
             <MemberRow
               key={member.id}
+              headingRef={headingRef}
               manages={manages}
               member={member}
               organizationId={organizationId}
@@ -168,9 +183,12 @@ export const MembersView = ({ origin }: { origin: string }) => {
   const { workspace } = useSuspenseQuery(orpc.workspace.get.queryOptions()).data;
   const team = useSuspenseQuery(orpc.workspace.members.queryOptions()).data;
   const [inviting, setInviting] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useFocusHeadingWhenControlsGo(headingRef, team.canInvite);
 
   return (
     <SettingsSection
+      headingRef={headingRef}
       title="Members"
       description={`Everyone in ${workspace.name}. Owners and admins invite people and manage their roles.`}
       actions={
@@ -182,7 +200,12 @@ export const MembersView = ({ origin }: { origin: string }) => {
         ) : null
       }
     >
-      <MembersTable organizationId={workspace.id} team={team} workspaceName={workspace.name} />
+      <MembersTable
+        headingRef={headingRef}
+        organizationId={workspace.id}
+        team={team}
+        workspaceName={workspace.name}
+      />
       {team.canInvite ? (
         <PendingInvitations organizationId={workspace.id} origin={origin} />
       ) : (
@@ -193,16 +216,19 @@ export const MembersView = ({ origin }: { origin: string }) => {
         organizationId={workspace.id}
         workspaceName={workspace.name}
       />
-      {/* Kept while open: a refused invitation (they're no longer an admin) still shows why. */}
-      {team.canInvite || inviting ? (
-        <InviteDialog
-          open={inviting}
-          onOpenChange={setInviting}
-          organizationId={workspace.id}
-          origin={origin}
-          workspaceName={workspace.name}
-        />
-      ) : null}
+      {/*
+        Mounted whatever the viewer's role: a refused invitation (they're no longer an admin)
+        stays on screen with its reason until they close it, and focus then goes to the heading,
+        since the Invite button is gone.
+      */}
+      <InviteDialog
+        finalFocus={headingRef}
+        open={inviting}
+        onOpenChange={setInviting}
+        organizationId={workspace.id}
+        origin={origin}
+        workspaceName={workspace.name}
+      />
     </SettingsSection>
   );
 };

@@ -12,7 +12,7 @@ import type {
 import { authClient } from "@/auth/auth-client";
 import { orpc } from "@/orpc/react";
 
-import { authResult, isNotAMemberRefusal, isStandingRefusal } from "./auth-result";
+import { authResult, isNotAMemberRefusal, refreshAfterRefusal } from "./auth-result";
 import { supersededInvitations } from "./superseded-invitations";
 
 /*
@@ -38,17 +38,9 @@ const refreshTeam = async (queryClient: QueryClient) => {
   await queryClient.invalidateQueries({ queryKey: orpc.workspace.invitations.key() });
 };
 
-/**
- * Every team change's `onError`: a refusal because the viewer's standing changed under the page
- * (made a member, removed, signed out) re-reads the team, so controls they no longer have go away
- * instead of failing again. Not awaited: the caller's own `onError` (its toast) runs first, while
- * the control that failed is still on the page to report it.
- */
-const refreshAfterRefusal = (queryClient: QueryClient) => (refusal: Error) => {
-  if (isStandingRefusal(refusal)) {
-    void refreshTeam(queryClient);
-  }
-};
+/** Every team change's `onError`: a refusal of the viewer's standing re-reads the team. */
+const refreshTeamAfterRefusal = (queryClient: QueryClient) =>
+  refreshAfterRefusal(() => refreshTeam(queryClient));
 
 /**
  * Revokes the expired invitations to `email` that a new or renewed invitation (`keepId`) replaces,
@@ -79,7 +71,7 @@ export const useInviteMember = (organizationId: string) => {
       await revokeSuperseded(queryClient, email, invitation.id);
       return invitation;
     },
-    onError: refreshAfterRefusal(queryClient),
+    onError: refreshTeamAfterRefusal(queryClient),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.workspace.invitations.key() }),
   });
 };
@@ -106,7 +98,7 @@ export const useResendInvitation = (organizationId: string) => {
       }
       return renewed;
     },
-    onError: refreshAfterRefusal(queryClient),
+    onError: refreshTeamAfterRefusal(queryClient),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.workspace.invitations.key() }),
   });
 };
@@ -120,7 +112,7 @@ export const useRevokeInvitation = () => {
         await authClient.organization.cancelInvitation({ invitationId: invitation.id }),
         "Couldn't revoke the invitation.",
       ),
-    onError: refreshAfterRefusal(queryClient),
+    onError: refreshTeamAfterRefusal(queryClient),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.workspace.invitations.key() }),
   });
 };
@@ -138,7 +130,7 @@ export const useUpdateMemberRole = (organizationId: string) => {
         }),
         "Couldn't change the role.",
       ),
-    onError: refreshAfterRefusal(queryClient),
+    onError: refreshTeamAfterRefusal(queryClient),
     onSuccess: async (_data, { member }) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: orpc.workspace.members.key() }),
@@ -180,7 +172,7 @@ export const useRemoveMember = (organizationId: string) => {
         );
       await (member.isYou ? leaving(remove) : remove());
     },
-    onError: refreshAfterRefusal(queryClient),
+    onError: refreshTeamAfterRefusal(queryClient),
     onSuccess: (_data, member) =>
       member.isYou
         ? openHome()
@@ -202,7 +194,7 @@ export const useLeaveWorkspace = (organizationId: string) => {
           "Couldn't leave the workspace.",
         ),
       ),
-    onError: refreshAfterRefusal(queryClient),
+    onError: refreshTeamAfterRefusal(queryClient),
     onSuccess: openHome,
   });
 };

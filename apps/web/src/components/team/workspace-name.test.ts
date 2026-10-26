@@ -33,3 +33,15 @@ test("names are checked after normalizing: empty, too long, or fine", () => {
   const padded = `${"a".repeat(30)}${" ".repeat(20)}${"b".repeat(29)}`;
   assert.equal(workspaceNameProblem(normalizeWorkspaceName(padded)), null);
 });
+
+test("a name typed back in another Unicode form matches the one shown", () => {
+  // "Café" with a precomposed é, and with "e" plus a combining acute accent.
+  assert.equal(normalizeWorkspaceName("Café"), normalizeWorkspaceName("Café"));
+});
+
+test("joiners inside words and emoji are kept", () => {
+  // Persian, with a zero-width non-joiner between its two parts.
+  assert.equal(normalizeWorkspaceName("کتاب‌خانه"), "کتاب‌خانه");
+  // A zero-width-joined emoji.
+  assert.equal(normalizeWorkspaceName("\u{1F469}‍\u{1F4BB} Dev"), "\u{1F469}‍\u{1F4BB} Dev");
+});

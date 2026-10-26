@@ -1,11 +1,12 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 
 import { authClient } from "@/auth/auth-client";
 import { orpc } from "@/orpc/react";
 
-import { authResult, isSlugTaken } from "./auth-result";
+import { authResult, isSlugTaken, refreshAfterRefusal } from "./auth-result";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
 /*
@@ -53,6 +54,19 @@ export const useCreateWorkspace = () =>
     onSuccess: openHome,
   });
 
+/**
+ * A rename or delete refused because the viewer's standing changed (they were made a member, say)
+ * re-reads the workspace and their role in it, so the page stops offering what they can't do.
+ */
+const refreshWorkspaceAfterRefusal = (queryClient: QueryClient) =>
+  refreshAfterRefusal(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.workspace.members.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.workspace.list.key() }),
+    ]);
+  });
+
 /** Renames the workspace; the sidebar and the switcher read the new name. */
 export const useRenameWorkspace = (organizationId: string) => {
   const queryClient = useQueryClient();
@@ -62,6 +76,7 @@ export const useRenameWorkspace = (organizationId: string) => {
         await authClient.organization.update({ data: { name }, organizationId }),
         "Couldn't rename the workspace.",
       ),
+    onError: refreshWorkspaceAfterRefusal(queryClient),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
@@ -75,12 +90,15 @@ export const useRenameWorkspace = (organizationId: string) => {
  * Deletes the workspace and everything in it, then opens home: the server opens another of the
  * person's workspaces, or a new personal one when this was their last.
  */
-export const useDeleteWorkspace = (organizationId: string) =>
-  useMutation({
+export const useDeleteWorkspace = (organizationId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
     mutationFn: async () =>
       authResult(
         await authClient.organization.delete({ organizationId }),
         "Couldn't delete the workspace.",
       ),
+    onError: refreshWorkspaceAfterRefusal(queryClient),
     onSuccess: openHome,
   });
+};

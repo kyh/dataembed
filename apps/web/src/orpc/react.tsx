@@ -8,8 +8,15 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import type { ContractClient } from "@repo/contract";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
+import { toast } from "@repo/ui/components/sonner";
+
+import { cachedWorkspaceName } from "./cached-workspace-name";
 import { createQueryClient } from "./query-client";
-import { isStaleWorkspaceError, staleWorkspaceError } from "./stale-workspace";
+import { createStaleTabGuard, storeStaleTabNotice } from "./stale-tab-guard";
+import { hasUnsavedWork, trackTyping } from "./unsaved-work";
+
+/** The one "this tab is out of date" toast: shown again, it replaces itself. */
+const STALE_TAB_TOAST_ID = "stale-tab";
 
 let clientQueryClientSingleton: QueryClient | undefined;
 const getQueryClient = () => {
@@ -32,102 +39,74 @@ const getBaseUrl = () => {
 };
 
 /**
- * The workspace this tab shows, once known: the one the server rendered its first page for
- * (`TabWorkspace`). Sent as `WORKSPACE_HEADER` with every call, so the server refuses (CONFLICT)
- * a call meant for a workspace the person was removed from in the meantime, instead of quietly
- * acting in another workspace than the one on screen.
+ * Decides what a tab does once it is out of date: it shows another workspace than the one its
+ * session acts in now (someone switched workspaces in another tab, or the person was removed from
+ * this one), so the server refuses its calls (`createStaleTabGuard`). Wired here to the browser,
+ * the query cache and the toasts. On the server it never acts: nothing calls `remember` there,
+ * and a link without a workspace header is never refused as stale.
  */
-let tabWorkspaceId: string | null = null;
-
-/** Set while the tab, found stale, reloads (see `rememberTabWorkspace` and `reloadStaleTab`). */
-let reloading = false;
-
-/** Set once a stale-workspace refusal has reloaded this page (`reloadStaleTab`). */
-let reloadedForRefusal = false;
-
-/** How long a call made during that reload waits for the page to be replaced. */
-const RELOAD_HOLD_MS = 8000;
-
-/**
- * Holds a call while the page is being replaced: nobody will be left to read its answer. If the
- * reload never happens (stopped with Esc or `window.stop()`), the call fails as stale after
- * `RELOAD_HOLD_MS` instead of hanging, so the page offers its Reload button, and the flag is
- * cleared so the next page rendered for another workspace starts a reload again.
- */
-const untilReloaded = () =>
-  // oxlint-disable-next-line promise/avoid-new -- settles from a timer, which has no promise form here
-  new Promise<never>((_resolve, reject) => {
-    setTimeout(() => {
-      reloading = false;
-      reject(staleWorkspaceError());
-    }, RELOAD_HOLD_MS);
-  });
-
-const startReload = () => {
-  reloading = true;
-  window.location.reload();
-};
-
-/**
- * A call the server refused because this tab shows another workspace than its session acts in
- * now (the person was removed from it, or another tab switched workspaces) means every later call
- * will be refused too: the tab reloads into the session's workspace, and calls made meanwhile,
- * such as the runs poll, are held (`untilReloaded`) instead of sent. Once per page: if that reload
- * is stopped, calls fail with the CONFLICT and the page shows "This tab is out of date" with its
- * Reload button rather than reloading again. Any other CONFLICT (a taken slug, say) never reloads.
- */
-const reloadStaleTab = (error: Error) => {
-  if (
-    typeof window === "undefined" ||
-    reloading ||
-    reloadedForRefusal ||
-    !isStaleWorkspaceError(error)
-  ) {
-    return;
-  }
-  reloadedForRefusal = true;
-  startReload();
-};
-
-// A page restored from the back/forward cache may have been frozen mid-reload; it is live again.
-if (typeof window !== "undefined") {
-  window.addEventListener("pageshow", (event) => {
-    if (event.persisted) {
-      reloading = false;
+const staleTabGuard = createStaleTabGuard({
+  clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
+  hasUnsavedWork: () => hasUnsavedWork(),
+  isWriting: () => getQueryClient().isMutating() > 0,
+  leave: (target) => {
+    if (target === "home") {
+      window.location.assign("/home");
+    } else {
+      window.location.reload();
     }
-  });
-}
+  },
+  now: () => Date.now(),
+  pathname: () => window.location.pathname,
+  saveNotice: (notice) => storeStaleTabNotice(() => window.sessionStorage, notice),
+  setTimeout: (callback, ms) => setTimeout(callback, ms),
+  showStaleToast: ({ reload, workspaceName }) => {
+    toast.warning(
+      `This tab is out of date: it still shows ${workspaceName ?? "the workspace you had open"}.`,
+      {
+        action: { label: "Reload", onClick: reload },
+        description: "Anything you just changed wasn't saved — copy what you typed, then reload.",
+        duration: Number.POSITIVE_INFINITY,
+        id: STALE_TAB_TOAST_ID,
+      },
+    );
+  },
+  workspaceName: (workspaceId) => cachedWorkspaceName(getQueryClient(), workspaceId),
+});
+
+/** True once this tab is known to be out of date (see `staleTabGuard`). */
+export const isTabStale = () => staleTabGuard.isStale();
+
+/**
+ * Reloads a tab the person found out of date: from a page of one workspace's own (a record, a
+ * data source) it opens home instead, which the reload would only show as "Not found".
+ */
+export const reloadStaleTab = () => staleTabGuard.reloadNow();
 
 /**
  * Remembers the workspace this tab shows, from each page the server renders. Browser only: on the
- * server this module is shared by every request.
- *
- * A later page rendered for another workspace means the tab is stale: someone else signed in
- * from another tab, or this person lost access to the workspace. The server already renders the
- * new workspace while every call from this tab would still be refused as the old one, so the tab
- * reloads. A load starts this module and the query cache afresh, so it can't loop.
+ * server this module is shared by every request. A later page rendered for another workspace
+ * means the tab is stale, and it leaves (`createStaleTabGuard`).
  */
 export const rememberTabWorkspace = (workspaceId: string) => {
-  if (typeof window === "undefined") {
-    return;
-  }
-  if (tabWorkspaceId === null) {
-    tabWorkspaceId = workspaceId;
-  } else if (tabWorkspaceId !== workspaceId && !reloading) {
-    startReload();
+  if (typeof window !== "undefined") {
+    staleTabGuard.remember(workspaceId);
   }
 };
 
 const link = new RPCLink({
   // Until the tab knows its workspace, calls go without the header (the server uses the active one).
-  headers: () => (tabWorkspaceId === null ? {} : { [WORKSPACE_HEADER]: tabWorkspaceId }),
+  headers: () => {
+    const workspaceId = staleTabGuard.workspaceId();
+    return workspaceId === null ? {} : { [WORKSPACE_HEADER]: workspaceId };
+  },
   interceptors: [
-    // A reloading tab sends nothing more: the server would refuse each call as the old workspace.
-    (options) => (reloading ? untilReloaded() : options.next()),
+    // A tab that is leaving sends nothing more: the server would refuse each call as stale.
+    (options) => staleTabGuard.hold(() => options.next()),
     // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
     onError((error) => {
-      if (error instanceof Error) {
-        reloadStaleTab(error);
+      if (error instanceof Error && typeof window !== "undefined") {
+        staleTabGuard.onError(error);
       }
       // An aborted call is react-query cancelling a query nobody watches any more, not a fault.
       const aborted = error instanceof Error && error.name === "AbortError";
@@ -157,6 +136,37 @@ export const client: ContractClient = createORPCClient(link);
  * from the client, and the browser only ever has one.
  */
 export const orpc = createTanstackQueryUtils(client);
+
+/**
+ * An idle tab makes no calls, so it would show a workspace it is no longer in until the person
+ * acts. Shown or focused again, it asks the server (at most every 15 s); a stale tab is refused,
+ * and the guard takes it from there.
+ */
+const checkTabWorkspace = async () => {
+  try {
+    await client.workspace.get();
+  } catch {
+    // The link's onError has seen a refusal already; any other failure can wait.
+  }
+};
+
+const recheckTab = () =>
+  staleTabGuard.recheck(() => {
+    void checkTabWorkspace();
+  });
+
+if (typeof window !== "undefined") {
+  // What counts as unsaved work when the tab turns out to be stale (`hasUnsavedWork`).
+  trackTyping();
+  // A page restored from the back/forward cache is live again (see `createStaleTabGuard`).
+  window.addEventListener("pageshow", (event) => staleTabGuard.onPageShow(event.persisted));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      recheckTab();
+    }
+  });
+  window.addEventListener("focus", recheckTab);
+}
 
 export const ORPCReactProvider = (props: { children: React.ReactNode }) => {
   const queryClient = getQueryClient();

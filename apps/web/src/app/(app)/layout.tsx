@@ -10,6 +10,7 @@ import {
   WorkspaceNameSkeleton,
 } from "@/components/app/app-sidebar";
 import { PageContextProvider } from "@/components/app/page-context";
+import { StaleTabNotice } from "@/components/app/stale-tab-notice";
 import { UserMenu } from "@/components/app/user-menu";
 import { getSession } from "@/lib/auth-server";
 import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
@@ -53,6 +54,8 @@ const SidebarData = async ({ children }: { children: ReactNode }) => {
 
 const Layout = (props: LayoutProps) => (
   <PageContextProvider>
+    {/* Why this tab just reloaded, when it was out of date. */}
+    <StaleTabNotice />
     <AppShell
       sidebar={{
         objects: (

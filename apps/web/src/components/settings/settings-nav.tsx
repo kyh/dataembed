@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BotIcon, DatabaseIcon, LayersIcon, PlugIcon, SettingsIcon, UsersIcon } from "lucide-react";
@@ -70,6 +70,11 @@ interface SettingsSectionProps {
   actions?: ReactNode;
   children: ReactNode;
   description?: ReactNode;
+  /**
+   * Makes the heading focusable from script, for a page whose controls can disappear under the
+   * person (focus goes to the heading rather than being dropped).
+   */
+  headingRef?: Ref<HTMLHeadingElement>;
   title: ReactNode;
 }
 
@@ -78,12 +83,19 @@ export const SettingsSection = ({
   actions,
   children,
   description,
+  headingRef,
   title,
 }: SettingsSectionProps) => (
   <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 md:px-8">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        <h2
+          ref={headingRef}
+          tabIndex={headingRef === undefined ? undefined : -1}
+          className="text-lg font-semibold tracking-tight outline-none"
+        >
+          {title}
+        </h2>
         {description ? (
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>
         ) : null}

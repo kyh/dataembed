@@ -32,8 +32,9 @@ const action = (
   pluginId: string,
   target: PluginActionInfo["target"],
   requires: PluginActionInfo["requires"],
+  attributeTypes: string[] = [],
 ): PluginActionInfo => ({
-  attributeTypes: [],
+  attributeTypes,
   description: "",
   destructive: false,
   icon: "search",
@@ -89,6 +90,22 @@ describe("pluginsNeedingSetup", () => {
   test("an object action that requires nothing counts on any object", () => {
     const report = plugin("report", [action("report", "object", [])]);
     assert.deepEqual(ids(pluginsNeedingSetup([report], [], readOnly)), ["report"]);
+  });
+
+  test("an object action for some attribute types counts only where the object has one", () => {
+    // A plugin whose own fields aren't on the object, with an action for another type's fields.
+    const fill = plugin("fill", [action("fill", "object", [], ["enrich/ai"])]);
+    assert.deepEqual(ids(pluginsNeedingSetup([fill], [attribute("name", "text")], writable)), []);
+    assert.deepEqual(
+      ids(
+        pluginsNeedingSetup(
+          [fill],
+          [attribute("name", "text"), attribute("summary", "enrich/ai")],
+          writable,
+        ),
+      ),
+      ["fill"],
+    );
   });
 
   test("a plugin whose fields the object has counts whatever the object allows", () => {

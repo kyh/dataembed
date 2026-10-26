@@ -17,8 +17,11 @@ export type AuthClientResult<TData> =
   | { data: TData; error: null }
   | { data: null; error: AuthClientError };
 
-/** Server error codes worth rewording; anything else shows the server's own message. */
-const FRIENDLY_MESSAGES = new Map<string, string>([
+/**
+ * better-auth's organization error codes the team pages can run into, in the app's words (a
+ * workspace, never an "organization"). Anything else shows the server's own message.
+ */
+export const FRIENDLY_MESSAGES: ReadonlyMap<string, string> = new Map([
   ["USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION", "They're already in this workspace."],
   [
     "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION",
@@ -32,6 +35,50 @@ const FRIENDLY_MESSAGES = new Map<string, string>([
     "YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER",
     "You're the only owner. Make someone else an owner before you leave.",
   ],
+  [
+    "YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER",
+    "A workspace needs an owner. Make someone else an owner first.",
+  ],
+  // Who may do what.
+  [
+    "YOU_ARE_NOT_ALLOWED_TO_INVITE_USERS_TO_THIS_ORGANIZATION",
+    "Only workspace admins can invite people.",
+  ],
+  ["YOU_ARE_NOT_ALLOWED_TO_INVITE_USER_WITH_THIS_ROLE", "You can't invite someone with that role."],
+  [
+    "YOU_ARE_NOT_ALLOWED_TO_CANCEL_THIS_INVITATION",
+    "Only workspace admins can revoke invitations.",
+  ],
+  ["YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER", "You can't change this member's role."],
+  ["YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER", "You can't remove this member."],
+  [
+    "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_ORGANIZATION",
+    "Only workspace admins can rename the workspace.",
+  ],
+  ["YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_ORGANIZATION", "Only the workspace's owners can delete it."],
+  ["YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION", "You can't create workspaces."],
+  ["YOU_ARE_NOT_ALLOWED_TO_ACCESS_THIS_ORGANIZATION", "You don't have access to this workspace."],
+  // Limits.
+  [
+    "YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_ORGANIZATIONS",
+    "You're in as many workspaces as you can be. Leave or delete one first.",
+  ],
+  ["ORGANIZATION_MEMBERSHIP_LIMIT_REACHED", "This workspace has as many members as it can have."],
+  [
+    "INVITATION_LIMIT_REACHED",
+    "This workspace has as many open invitations as it can have. Revoke one first.",
+  ],
+  // Gone in the meantime.
+  ["INVITATION_NOT_FOUND", "That invitation no longer exists."],
+  [
+    "INVITER_IS_NO_LONGER_A_MEMBER_OF_THE_ORGANIZATION",
+    "Whoever sent this invitation has left the workspace, so it no longer works. Ask for a new one.",
+  ],
+  ["MEMBER_NOT_FOUND", "That member isn't in this workspace any more."],
+  ["USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION", "You're no longer in this workspace."],
+  ["YOU_ARE_NOT_A_MEMBER_OF_THIS_ORGANIZATION", "You're no longer in this workspace."],
+  ["ORGANIZATION_NOT_FOUND", "That workspace no longer exists."],
+  ["NO_ACTIVE_ORGANIZATION", "No workspace is open. Reload the page."],
 ]);
 
 const TOO_MANY_REQUESTS = 429;
@@ -90,6 +137,20 @@ export const isStandingRefusal = (error: Error): boolean =>
   (error.status === UNAUTHORIZED ||
     error.status === FORBIDDEN ||
     (error.code !== undefined && NOT_A_MEMBER_CODES.has(error.code)));
+
+/**
+ * A team or workspace change's `onError`: a refusal because the viewer's standing changed under
+ * the page (`isStandingRefusal`) runs `refresh`, which re-reads what the page offers them, so
+ * controls they no longer have go away instead of failing again. Not awaited: the caller's own
+ * `onError` (its toast) runs first, while the control that failed is still on the page.
+ */
+export const refreshAfterRefusal =
+  (refresh: () => Promise<void>) =>
+  (refusal: Error): void => {
+    if (isStandingRefusal(refusal)) {
+      void refresh();
+    }
+  };
 
 /** True when the call was refused because the viewer isn't a member of that workspace any more. */
 export const isNotAMemberRefusal = (error: Error): boolean =>

@@ -29,7 +29,7 @@ import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-sch
 import { reloadPage } from "@/components/app/reload-button";
 import { routeErrorKind } from "@/components/app/route-error-kind";
 import { initialOf } from "@/lib/initial";
-import { orpc } from "@/orpc/react";
+import { isTabStale, orpc } from "@/orpc/react";
 
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 import { ROLE_LABELS } from "./team-labels";
@@ -90,8 +90,9 @@ const WorkspaceItems = ({
   return (
     <>
       {list.data.workspaces.map((workspace) => (
-        // The current one too: a tab left on a workspace its session has since moved away from
-        // still marks it current, and opening it again is how that tab gets back to it.
+        // Choosing the current one only closes the menu (`handleSwitch`), unless this tab is out
+        // of date: it still marks current a workspace its session has since moved away from, and
+        // opening that one again is how the tab gets back to it.
         <DropdownMenuItem
           key={workspace.id}
           aria-current={workspace.current ? "true" : undefined}
@@ -125,7 +126,8 @@ interface WorkspaceSwitcherProps {
  * The sidebar's workspace name as a menu: the person's workspaces (choosing one makes it the
  * session's and opens it with a full page load), creating one, and links to the team and the
  * workspace's settings. The list is read again each time the menu opens, so it never offers a
- * stale choice; in a tab that is out of date, that read is refused and reloads the tab.
+ * stale choice; in a tab that is out of date, that read is refused, and the tab reloads (or, with
+ * something unsaved on the page, says it is out of date: see `createStaleTabGuard`).
  */
 export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) => {
   const queryClient = useQueryClient();
@@ -135,10 +137,15 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
   // Stays busy after success: the other workspace is loading.
   const switching = switchTo.isPending || switchTo.isSuccess;
 
-  const handleSwitch = (workspace: WorkspaceMembership) =>
+  const handleSwitch = (workspace: WorkspaceMembership) => {
+    // Opening the workspace already open would reload home, losing this page and what's typed.
+    if (workspace.current && !isTabStale()) {
+      return;
+    }
     switchTo.mutate(workspace.id, {
       onError: (error) => toast.error(error.message),
     });
+  };
 
   return (
     <>

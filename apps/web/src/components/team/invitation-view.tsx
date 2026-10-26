@@ -66,8 +66,10 @@ const AcceptInvitation = ({
         </>
       }
     >
-      <p>
-        {invitation.inviterName} invited you to join as {roleInSentence(invitation.role)}.
+      {/* The address too, as the email shows it: a name alone is easy to borrow. */}
+      <p className="[overflow-wrap:anywhere]">
+        {invitation.inviterName} ({invitation.inviterEmail}) invited you to join as{" "}
+        {roleInSentence(invitation.role)}.
       </p>
     </InvitationPanel>
   );

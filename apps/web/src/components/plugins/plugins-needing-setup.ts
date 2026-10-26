@@ -12,16 +12,26 @@ const CAPABILITY_FLAGS = {
 /** The object capabilities a setup check looks at. */
 export type ObjectCapabilities = Pick<CrmObject, "canDelete" | "canInsert" | "canUpdate">;
 
-/** An object action that could show on this object once its plugin is set up. */
-const offersObjectAction = (action: PluginActionInfo, object: ObjectCapabilities) =>
+/**
+ * An object action that could show on this object once its plugin is set up, by the server's own
+ * rule (`offeredActions` in the plugin runtime): the object allows everything it requires, and
+ * has an attribute of one of its types when it names any.
+ */
+const offersObjectAction = (
+  action: PluginActionInfo,
+  object: ObjectCapabilities,
+  attributes: readonly Pick<Attribute, "type">[],
+) =>
   action.target === "object" &&
-  action.requires.every((capability) => object[CAPABILITY_FLAGS[capability]]);
+  action.requires.every((capability) => object[CAPABILITY_FLAGS[capability]]) &&
+  (action.attributeTypes.length === 0 ||
+    attributes.some((attribute) => action.attributeTypes.includes(attribute.type)));
 
 /**
  * Enabled plugins that matter on this object but can't run yet (no AI key, no search key): ones
  * whose fields it has, or with an object action it could offer (one that, say, adds records needs
- * an object that takes inserts). Their actions are hidden until then, so this says why, and where
- * to fix it.
+ * an object that takes inserts; one for AI fields needs an AI field). Their actions are hidden
+ * until then, so this says why, and where to fix it.
  */
 export const pluginsNeedingSetup = (
   plugins: PluginInfo[],
@@ -33,5 +43,5 @@ export const pluginsNeedingSetup = (
       plugin.enabled &&
       plugin.status === "needs_configuration" &&
       (attributes.some((attribute) => attribute.type.startsWith(`${plugin.id}/`)) ||
-        plugin.actions.some((action) => offersObjectAction(action, object))),
+        plugin.actions.some((action) => offersObjectAction(action, object, attributes))),
   );

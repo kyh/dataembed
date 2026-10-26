@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -28,6 +29,7 @@ import {
 
 import type { InvitedRole } from "@repo/contract/workspace/workspace-schema";
 
+import { isStandingRefusal } from "./auth-result";
 import { InvitationLinkBox } from "./invitation-link-box";
 import { LocalDate } from "./local-date";
 import {
@@ -105,6 +107,8 @@ const InvitationReady = ({
 };
 
 interface InviteDialogProps {
+  /** Where focus goes once the dialog closes: the button that opened it may be gone by then. */
+  finalFocus?: RefObject<HTMLElement | null>;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   /** The workspace the page shows; the invitation is to it. */
@@ -116,9 +120,12 @@ interface InviteDialogProps {
 
 /**
  * Invite someone by email as a member or an admin, then show the invitation's link to copy. The
- * link is shown whether or not an email went out: this page can't know that delivery worked.
+ * link is shown whether or not an email went out: this page can't know that delivery worked. A
+ * refusal because the viewer may no longer invite (`isStandingRefusal`) keeps its message and
+ * leaves only Close: sending again would be refused again.
  */
 export const InviteDialog = ({
+  finalFocus,
   onOpenChange,
   open,
   organizationId,
@@ -130,6 +137,15 @@ export const InviteDialog = ({
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InvitedRole>("member");
   const invite = useInviteMember(organizationId);
+  const refused = invite.error !== null && isStandingRefusal(invite.error);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  // Send held focus, and is gone: Close takes it.
+  useEffect(() => {
+    if (refused) {
+      closeRef.current?.focus();
+    }
+  }, [refused]);
 
   const reset = () => {
     setEmail("");
@@ -148,7 +164,7 @@ export const InviteDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
         {invitation ? (
           <InvitationReady
             invitation={invitation}
@@ -164,7 +180,9 @@ export const InviteDialog = ({
             className="grid min-w-0 gap-6 *:min-w-0"
             onSubmit={(event) => {
               event.preventDefault();
-              invite.mutate({ email: email.trim(), role });
+              if (!refused) {
+                invite.mutate({ email: email.trim(), role });
+              }
             }}
           >
             <DialogHeader>
@@ -181,6 +199,7 @@ export const InviteDialog = ({
                   id={emailId}
                   type="email"
                   value={email}
+                  disabled={refused}
                   required
                   maxLength={254}
                   autoComplete="off"
@@ -192,6 +211,7 @@ export const InviteDialog = ({
                 <FieldLabel htmlFor={roleId}>Role</FieldLabel>
                 <Select
                   value={role}
+                  disabled={refused}
                   onValueChange={(next) => {
                     const chosen = invitedRoleSchema.safeParse(next);
                     if (chosen.success) {
@@ -215,12 +235,24 @@ export const InviteDialog = ({
               {invite.error ? <FieldError>{invite.error.message}</FieldError> : null}
             </FieldGroup>
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => close(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={email.trim().length === 0} loading={invite.isPending}>
-                Send invitation
-              </Button>
+              {refused ? (
+                <Button ref={closeRef} type="button" onClick={() => close(false)}>
+                  Close
+                </Button>
+              ) : (
+                <>
+                  <Button type="button" variant="ghost" onClick={() => close(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={email.trim().length === 0}
+                    loading={invite.isPending}
+                  >
+                    Send invitation
+                  </Button>
+                </>
+              )}
             </DialogFooter>
           </form>
         )}

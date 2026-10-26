@@ -5,9 +5,11 @@ import {
   AuthActionError,
   authErrorMessage,
   authResult,
+  FRIENDLY_MESSAGES,
   isNotAMemberRefusal,
   isSlugTaken,
   isStandingRefusal,
+  refreshAfterRefusal,
 } from "./auth-result";
 
 describe("authResult", () => {
@@ -40,7 +42,7 @@ describe("authResult", () => {
         ),
       {
         code: "MEMBER_NOT_FOUND",
-        message: "Member not found",
+        message: "That member isn't in this workspace any more.",
         name: "AuthActionError",
         status: 400,
       },
@@ -78,6 +80,58 @@ describe("authErrorMessage", () => {
       ),
       "You're the only owner. Make someone else an owner before you leave.",
     );
+  });
+
+  test("every organization refusal the team pages can hit reads in the app's words", () => {
+    // better-auth 1.7.10's ORGANIZATION_ERROR_CODES that a team page can trigger.
+    const codes = [
+      "YOU_ARE_NOT_ALLOWED_TO_INVITE_USERS_TO_THIS_ORGANIZATION",
+      "YOU_ARE_NOT_ALLOWED_TO_INVITE_USER_WITH_THIS_ROLE",
+      "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER",
+      "YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER",
+      "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_ORGANIZATION",
+      "YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_ORGANIZATION",
+      "YOU_ARE_NOT_ALLOWED_TO_CANCEL_THIS_INVITATION",
+      "YOU_ARE_NOT_ALLOWED_TO_CREATE_A_NEW_ORGANIZATION",
+      "YOU_HAVE_REACHED_THE_MAXIMUM_NUMBER_OF_ORGANIZATIONS",
+      "ORGANIZATION_MEMBERSHIP_LIMIT_REACHED",
+      "INVITATION_LIMIT_REACHED",
+      "INVITATION_NOT_FOUND",
+      "INVITER_IS_NO_LONGER_A_MEMBER_OF_THE_ORGANIZATION",
+      "MEMBER_NOT_FOUND",
+      "USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION",
+      "YOU_ARE_NOT_A_MEMBER_OF_THIS_ORGANIZATION",
+      "YOU_ARE_NOT_ALLOWED_TO_ACCESS_THIS_ORGANIZATION",
+      "YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER",
+      "YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER",
+      "ORGANIZATION_NOT_FOUND",
+      "NO_ACTIVE_ORGANIZATION",
+      "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION",
+      "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION",
+      "YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION",
+    ];
+    for (const code of codes) {
+      const message = authErrorMessage(
+        { code, message: "Something about this organization", status: 403 },
+        "fallback",
+      );
+      assert.ok(FRIENDLY_MESSAGES.has(code), code);
+      assert.doesNotMatch(message, /organization|_/iu, code);
+      assert.notEqual(message, "fallback", code);
+    }
+    assert.equal(
+      authErrorMessage(
+        { code: "YOU_ARE_NOT_ALLOWED_TO_INVITE_USERS_TO_THIS_ORGANIZATION", status: 403 },
+        "fallback",
+      ),
+      "Only workspace admins can invite people.",
+    );
+  });
+
+  test("no reworded refusal says 'organization'", () => {
+    for (const message of FRIENDLY_MESSAGES.values()) {
+      assert.doesNotMatch(message, /organization|_/iu, message);
+    }
   });
 
   test("says to try later when rate limited, without promising when", () => {
@@ -147,5 +201,22 @@ describe("isNotAMemberRefusal", () => {
     assert.equal(isNotAMemberRefusal(refused(403, "YOU_ARE_NOT_ALLOWED_TO_INVITE_USERS")), false);
     assert.equal(isNotAMemberRefusal(refused(403)), false);
     assert.equal(isNotAMemberRefusal(new Error("MEMBER_NOT_FOUND")), false);
+  });
+});
+
+describe("refreshAfterRefusal", () => {
+  test("re-reads the page after a refusal of the viewer's standing, and only then", () => {
+    let refreshes = 0;
+    const onError = refreshAfterRefusal(() => {
+      refreshes += 1;
+      return Promise.resolve();
+    });
+    onError(refused(403, "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_ORGANIZATION"));
+    onError(refused(400, "MEMBER_NOT_FOUND"));
+    assert.equal(refreshes, 2);
+    onError(refused(400, "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION"));
+    onError(refused(429));
+    onError(new Error("Failed to fetch"));
+    assert.equal(refreshes, 2);
   });
 });
