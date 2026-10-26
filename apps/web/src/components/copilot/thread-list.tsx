@@ -12,20 +12,20 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 import { Input } from "@repo/ui/components/input";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
 
 import type { AgentThread } from "@repo/contract/ai/ai-schema";
 import { ReloadButton } from "@/components/app/reload-button";
 import { routeErrorKind } from "@/components/app/route-error-kind";
 import { TimeAgo } from "@/components/app/time-ago";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 const RenameInput = ({ onDone, thread }: { onDone: () => void; thread: AgentThread }) => {
   const queryClient = useQueryClient();
   const rename = useMutation(
     orpc.agent.renameThread.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSettled: onDone,
       onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.agent.listThreads.key() }),
     }),
@@ -81,7 +81,7 @@ export const ThreadList = ({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const remove = useMutation(
     orpc.agent.deleteThread.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async (_result, variables) => {
         onDeleted(variables.threadId);
         await queryClient.invalidateQueries({ queryKey: orpc.agent.listThreads.key() });

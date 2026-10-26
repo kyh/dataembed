@@ -11,8 +11,10 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { MemberRole, WorkspaceMember } from "@repo/contract/workspace/workspace-schema";
 import { MEMBER_ROLES, memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
+import { showError } from "@/lib/show-error";
 
 import { ROLE_LABELS, roleInSentence } from "./team-labels";
+import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useUpdateMemberRole } from "./use-team-mutations";
 
 /**
@@ -22,14 +24,17 @@ import { useUpdateMemberRole } from "./use-team-mutations";
  */
 export const RoleSelect = ({
   assignableRoles,
+  headingRef,
   member,
   organizationId,
 }: {
   assignableRoles: MemberRole[];
+  /** The members heading, where focus goes if a refusal takes this picker away. */
+  headingRef: HeadingRef;
   member: WorkspaceMember;
   organizationId: string;
 }) => {
-  const update = useUpdateMemberRole(organizationId);
+  const update = useUpdateMemberRole(organizationId, headingRef);
   const shown = update.isPending ? (update.variables?.role ?? member.role) : member.role;
   const options = MEMBER_ROLES.filter(
     (role) => role === member.role || assignableRoles.includes(role),
@@ -42,7 +47,7 @@ export const RoleSelect = ({
     update.mutate(
       { member, role },
       {
-        onError: (error) => toast.error(error.message),
+        onError: (error) => showError(error),
         onSuccess: () => toast.success(`${member.name} is now ${roleInSentence(role)}`),
       },
     );

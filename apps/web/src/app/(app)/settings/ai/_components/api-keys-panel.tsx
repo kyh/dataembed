@@ -12,6 +12,7 @@ import { cn } from "cn";
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import { TimeAgo } from "@/components/app/time-ago";
 import { formatDate } from "@/lib/format";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { CreateApiKeyDialog } from "./create-api-key-dialog";
@@ -90,7 +91,7 @@ export const ApiKeysPanel = ({ origin }: { origin: string }) => {
   const now = keys.dataUpdatedAt;
   const revoke = useMutation(
     orpc.apiKeys.revoke.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async ({ apiKey }) => {
         toast.success(`“${apiKey.name}” revoked`);
         await queryClient.invalidateQueries({ queryKey: orpc.apiKeys.list.key() });

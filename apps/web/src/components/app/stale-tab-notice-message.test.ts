@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { StaleTabNotice } from "@/orpc/stale-tab-guard";
 
-import { staleTabNoticeMessage } from "./stale-tab-notice-message";
+import { staleTabNoticeMessage, staleToastDescription } from "./stale-tab-notice-message";
 
 const notice = (overrides: Partial<StaleTabNotice> = {}): StaleTabNotice => ({
   at: 0,
@@ -24,9 +24,9 @@ describe("staleTabNoticeMessage", () => {
     });
   });
 
-  test("another tab switched workspaces", () => {
+  test("the workspace changed elsewhere", () => {
     assert.deepEqual(staleTabNoticeMessage(notice(), [own, shared]), {
-      text: "Another tab switched to Own, so this tab did too.",
+      text: "Your workspace changed to Own in another tab or window, so this tab did too.",
       tone: "info",
     });
   });
@@ -37,7 +37,7 @@ describe("staleTabNoticeMessage", () => {
       tone: "warning",
     });
     assert.deepEqual(staleTabNoticeMessage(notice({ lostChange: true }), [own, shared]), {
-      text: "Another tab switched to Own, so this tab did too. Your last change wasn't saved.",
+      text: "Your workspace changed to Own in another tab or window, so this tab did too. Your last change wasn't saved.",
       tone: "warning",
     });
   });
@@ -54,5 +54,32 @@ describe("staleTabNoticeMessage", () => {
       staleTabNoticeMessage(notice(), [{ ...shared, current: true }]).text,
       "This tab was out of date, so it reloaded.",
     );
+  });
+});
+
+describe("staleToastDescription", () => {
+  test("a refused write says the change wasn't saved, whatever else is on the page", () => {
+    for (const unsaved of [null, "open", "typed"] as const) {
+      assert.equal(
+        staleToastDescription({ lostChange: true, unsaved }),
+        "Your last change wasn't saved. Copy anything you typed, then reload.",
+      );
+    }
+  });
+
+  test("typed text: copy it first", () => {
+    assert.equal(
+      staleToastDescription({ lostChange: false, unsaved: "typed" }),
+      "Copy what you typed, then reload.",
+    );
+  });
+
+  test("only a dialog open, or a page that left once: just reload", () => {
+    for (const unsaved of [null, "open"] as const) {
+      assert.equal(
+        staleToastDescription({ lostChange: false, unsaved }),
+        "Reload to see the workspace you're in now.",
+      );
+    }
   });
 });

@@ -13,6 +13,7 @@ import { toast } from "@repo/ui/components/sonner";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
+import { showError } from "@/lib/show-error";
 import { client, orpc } from "@/orpc/react";
 
 const PAGE_SIZE = 100;
@@ -130,7 +131,7 @@ export const useRecordList = (params: RecordListParams) => {
     mutationFn: (updates) => client.records.updateMany({ object: params.object, updates }),
     onError: (error, _updates, snapshot) => {
       setList(() => snapshot);
-      toast.error(error.message);
+      showError(error);
     },
     onMutate: async (updates) => {
       await queryClient.cancelQueries({ queryKey });
@@ -146,7 +147,7 @@ export const useRecordList = (params: RecordListParams) => {
 
   const create = useMutation(
     orpc.records.create.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async ({ record }) => {
         // The new row goes on top of what's loaded, where the person is looking.
         setList((data) =>
@@ -161,7 +162,7 @@ export const useRecordList = (params: RecordListParams) => {
 
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async ({ deleted }, { recordIds }) => {
         const gone = new Set(recordIds);
         setList((data) =>

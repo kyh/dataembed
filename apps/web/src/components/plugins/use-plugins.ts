@@ -6,6 +6,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { PluginActionInfo, PluginFieldTypeInfo } from "@repo/contract/plugin/plugin-schema";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 /**
@@ -59,7 +60,7 @@ export const useRunAction = () => {
   const queryClient = useQueryClient();
   return useMutation(
     orpc.plugins.runAction.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async (result) => {
         if (result.kind === "run") {
           toast.success(`${result.run.title} started`);

@@ -8,6 +8,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { showError } from "@/lib/show-error";
 import { client, orpc } from "@/orpc/react";
 
 /**
@@ -82,7 +83,7 @@ export const useDeleteAttribute = (onDeleted?: (attributeId: string) => void) =>
             try {
               await client.attributes.delete({ id: attribute.id });
             } catch (error) {
-              toast.error(error instanceof Error ? error.message : "Couldn't delete the field.");
+              showError(error instanceof Error ? error : "Couldn't delete the field.");
               return;
             }
             onDeleted?.(attribute.id);

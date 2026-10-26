@@ -17,6 +17,7 @@ import { TimeAgo } from "@/components/app/time-ago";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { ConnectionDialog } from "./connection-dialog";
@@ -105,7 +106,7 @@ const PostgresActions = ({ source }: { source: DataSource }) => {
     ]);
   const sync = useMutation(
     orpc.dataSources.sync.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async ({ added, missing }) => {
         toast.success(
           added === 0 && missing === 0
@@ -118,7 +119,7 @@ const PostgresActions = ({ source }: { source: DataSource }) => {
   );
   const disconnect = useMutation(
     orpc.dataSources.delete.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async () => {
         toast.success(`${source.name} disconnected`);
         router.push("/settings/data-sources");

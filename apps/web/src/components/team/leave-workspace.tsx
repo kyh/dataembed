@@ -3,7 +3,8 @@
 import { LogOutIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
-import { toast } from "@repo/ui/components/sonner";
+
+import { showError } from "@/lib/show-error";
 
 import { useLeaveWorkspace } from "./use-team-mutations";
 
@@ -32,7 +33,7 @@ export const LeaveWorkspace = ({
           try {
             await leave.mutateAsync();
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Couldn't leave the workspace.");
+            showError(error instanceof Error ? error : "Couldn't leave the workspace.");
           }
         },
       },

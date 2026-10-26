@@ -14,6 +14,7 @@ import type { AiProvider, AiSettings } from "@repo/contract/ai/ai-schema";
 import { aiProviderSchema } from "@repo/contract/ai/ai-schema";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { aiSettingsPageStatus } from "@/lib/ai-setup-copy";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { MODEL_SUGGESTIONS, modelFitsProvider, PROVIDER_LABELS } from "./connect-snippets";
@@ -122,7 +123,7 @@ const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
 
   const update = useMutation(
     orpc.ai.updateSettings.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async () => {
         setApiKey("");
         toast.success("AI settings saved");

@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { RefObject } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { UserPlusIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
@@ -11,6 +10,7 @@ import { toast } from "@repo/ui/components/sonner";
 import type { WorkspaceMember, WorkspaceMembers } from "@repo/contract/workspace/workspace-schema";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { InviteDialog } from "./invite-dialog";
@@ -20,10 +20,8 @@ import { PendingInvitations } from "./pending-invitations";
 import { RoleSelect } from "./role-select";
 import { ROLE_LABELS } from "./team-labels";
 import { useFocusHeadingWhenControlsGo } from "./use-focus-heading-when-controls-go";
+import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useRemoveMember } from "./use-team-mutations";
-
-/** The members heading, where focus goes when the control that had it is gone. */
-type HeadingRef = RefObject<HTMLHeadingElement | null>;
 
 const RemoveButton = ({
   headingRef,
@@ -36,7 +34,7 @@ const RemoveButton = ({
   organizationId: string;
   workspaceName: string;
 }) => {
-  const remove = useRemoveMember(organizationId);
+  const remove = useRemoveMember(organizationId, headingRef);
   const confirmRemove = () =>
     alertDialog.open(`Remove ${member.name} from ${workspaceName}?`, {
       action: {
@@ -46,7 +44,7 @@ const RemoveButton = ({
             await remove.mutateAsync(member);
             toast.success(`${member.name} removed`);
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Couldn't remove them.");
+            showError(error instanceof Error ? error : "Couldn't remove them.");
           }
         },
       },
@@ -88,14 +86,18 @@ const MemberRow = ({
 }) => (
   <tr className="border-b last:border-0">
     <td className="py-3 pr-3 align-middle">
-      <span className="font-medium">{member.name}</span>
-      {member.isYou ? <span className="text-muted-foreground"> (you)</span> : null}
+      {/* Capped and wrapping: a long name would otherwise squeeze Email and push Role off-screen. */}
+      <div className="max-w-[16rem] [overflow-wrap:anywhere]">
+        <span className="font-medium">{member.name}</span>
+        {member.isYou ? <span className="text-muted-foreground"> (you)</span> : null}
+      </div>
     </td>
     <td className="py-3 pr-3 align-middle break-all text-muted-foreground">{member.email}</td>
     <td className="py-3 pr-3 align-middle">
       {manages ? (
         <RoleSelect
           assignableRoles={team.assignableRoles}
+          headingRef={headingRef}
           member={member}
           organizationId={organizationId}
         />

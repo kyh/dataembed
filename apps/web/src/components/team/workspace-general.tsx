@@ -17,11 +17,13 @@ import { toast } from "@repo/ui/components/sonner";
 import type { Workspace } from "@repo/contract/workspace/workspace-contract";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
+import { showError } from "@/lib/show-error";
 import { isAdminRole } from "@/lib/workspace-role";
 import { orpc } from "@/orpc/react";
 
 import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
 import { useFocusHeadingWhenControlsGo } from "./use-focus-heading-when-controls-go";
+import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useRenameWorkspace } from "./use-workspace-mutations";
 import {
   normalizeWorkspaceName,
@@ -34,11 +36,17 @@ import {
  * once their edit is saved), so a rename from elsewhere shows up without remounting the form,
  * which would drop focus.
  */
-const RenameForm = ({ workspace }: { workspace: Workspace }) => {
+const RenameForm = ({
+  headingRef,
+  workspace,
+}: {
+  headingRef: HeadingRef;
+  workspace: Workspace;
+}) => {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [edited, setEdited] = useState<string | null>(null);
-  const rename = useRenameWorkspace(workspace.id);
+  const rename = useRenameWorkspace(workspace.id, headingRef);
   const name = edited ?? workspace.name;
   // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
   const normalized = normalizeWorkspaceName(name);
@@ -50,7 +58,7 @@ const RenameForm = ({ workspace }: { workspace: Workspace }) => {
       return;
     }
     rename.mutate(normalized, {
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSettled: () => {
         // Save is disabled while saving, which drops its focus; give it back to the field.
         if (document.activeElement === null || document.activeElement === document.body) {
@@ -110,7 +118,13 @@ const ReadOnlyName = ({ workspace }: { workspace: Workspace }) => (
   </div>
 );
 
-const DangerZone = ({ workspace }: { workspace: Workspace }) => {
+const DangerZone = ({
+  headingRef,
+  workspace,
+}: {
+  headingRef: HeadingRef;
+  workspace: Workspace;
+}) => {
   const [deleting, setDeleting] = useState(false);
   return (
     <section
@@ -129,7 +143,12 @@ const DangerZone = ({ workspace }: { workspace: Workspace }) => {
       <Button type="button" variant="destructive" size="sm" onClick={() => setDeleting(true)}>
         Delete workspace
       </Button>
-      <DeleteWorkspaceDialog open={deleting} onOpenChange={setDeleting} workspace={workspace} />
+      <DeleteWorkspaceDialog
+        headingRef={headingRef}
+        open={deleting}
+        onOpenChange={setDeleting}
+        workspace={workspace}
+      />
     </section>
   );
 };
@@ -154,11 +173,13 @@ export const WorkspaceGeneral = () => {
       }
     >
       {isAdminRole(workspace.role) ? (
-        <RenameForm workspace={workspace} />
+        <RenameForm headingRef={headingRef} workspace={workspace} />
       ) : (
         <ReadOnlyName workspace={workspace} />
       )}
-      {workspace.role === "owner" ? <DangerZone workspace={workspace} /> : null}
+      {workspace.role === "owner" ? (
+        <DangerZone headingRef={headingRef} workspace={workspace} />
+      ) : null}
     </SettingsSection>
   );
 };

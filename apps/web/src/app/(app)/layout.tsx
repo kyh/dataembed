@@ -14,6 +14,7 @@ import { StaleTabNotice } from "@/components/app/stale-tab-notice";
 import { UserMenu } from "@/components/app/user-menu";
 import { getSession } from "@/lib/auth-server";
 import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
+import { TabWorkspaceScope } from "@/orpc/tab-workspace";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -56,6 +57,8 @@ const Layout = (props: LayoutProps) => (
   <PageContextProvider>
     {/* Why this tab just reloaded, when it was out of date. */}
     <StaleTabNotice />
+    {/* Leaving the app (for the docs), the tab stops naming a workspace. */}
+    <TabWorkspaceScope />
     <AppShell
       sidebar={{
         objects: (

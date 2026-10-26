@@ -21,7 +21,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
-import { toast } from "@repo/ui/components/sonner";
 import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
@@ -29,6 +28,7 @@ import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-sch
 import { reloadPage } from "@/components/app/reload-button";
 import { routeErrorKind } from "@/components/app/route-error-kind";
 import { initialOf } from "@/lib/initial";
+import { showError } from "@/lib/show-error";
 import { isTabStale, orpc } from "@/orpc/react";
 
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
@@ -143,7 +143,7 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
       return;
     }
     switchTo.mutate(workspace.id, {
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
     });
   };
 

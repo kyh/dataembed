@@ -3,9 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@repo/ui/components/button";
-import { toast } from "@repo/ui/components/sonner";
 
 import type { InvitationDetails } from "@repo/contract/workspace/workspace-schema";
+import { showError } from "@/lib/show-error";
 
 import { invitationState } from "./invitation-state";
 import { InvitationPanel } from "./invitation-panel";
@@ -44,9 +44,7 @@ const AcceptInvitation = ({
           <Button
             loading={joining}
             disabled={decline.isPending}
-            onClick={() =>
-              accept.mutate(undefined, { onError: (error) => toast.error(error.message) })
-            }
+            onClick={() => accept.mutate(undefined, { onError: (error) => showError(error) })}
           >
             Accept and join
           </Button>
@@ -56,7 +54,7 @@ const AcceptInvitation = ({
             disabled={joining}
             onClick={() =>
               decline.mutate(undefined, {
-                onError: (error) => toast.error(error.message),
+                onError: (error) => showError(error),
                 onSuccess: onDeclined,
               })
             }
@@ -66,10 +64,15 @@ const AcceptInvitation = ({
         </>
       }
     >
-      {/* The address too, as the email shows it: a name alone is easy to borrow. */}
+      {/*
+        The address too when the server shares it (an inviter who verified it), as the email
+        shows it: a name alone is easy to borrow.
+      */}
       <p className="[overflow-wrap:anywhere]">
-        {invitation.inviterName} ({invitation.inviterEmail}) invited you to join as{" "}
-        {roleInSentence(invitation.role)}.
+        {invitation.inviterEmail === null
+          ? invitation.inviterName
+          : `${invitation.inviterName} (${invitation.inviterEmail})`}{" "}
+        invited you to join as {roleInSentence(invitation.role)}.
       </p>
     </InvitationPanel>
   );
@@ -114,9 +117,7 @@ const AlreadyMember = ({ invitation }: { invitation: InvitationDetails }) => {
         ) : (
           <Button
             loading={open.isPending || open.isSuccess}
-            onClick={() =>
-              open.mutate(workspaceId, { onError: (error) => toast.error(error.message) })
-            }
+            onClick={() => open.mutate(workspaceId, { onError: (error) => showError(error) })}
           >
             Open {invitation.workspaceName}
           </Button>

@@ -10,6 +10,7 @@ import {
   isSlugTaken,
   isStandingRefusal,
   refreshAfterRefusal,
+  removalRefusal,
 } from "./auth-result";
 
 describe("authResult", () => {
@@ -218,5 +219,33 @@ describe("refreshAfterRefusal", () => {
     onError(refused(429));
     onError(new Error("Failed to fetch"));
     assert.equal(refreshes, 2);
+  });
+});
+
+/** A refused removal, as `authResult` throws it. */
+const refusal = (code: string, status: number) =>
+  new AuthActionError({ code, message: "server words", status }, "Couldn't remove them.");
+
+describe("removing an owner as an admin", () => {
+  test("is refused in the app's words, as a standing refusal that re-reads the team", () => {
+    const error = refusal("ONLY_OWNERS_CAN_REMOVE_AN_OWNER", 403);
+    assert.equal(error.message, "Only owners can remove an owner.");
+    assert.equal(isStandingRefusal(error), true);
+    assert.equal(removalRefusal(error), error);
+  });
+
+  test("an older server's 'only owner' refusal reads the same for someone else", () => {
+    const mapped = removalRefusal(
+      refusal("YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER", 400),
+    );
+    assert.equal(mapped.message, "Only owners can remove an owner.");
+    assert.equal(isStandingRefusal(mapped), true);
+  });
+
+  test("any other refusal is kept as it is", () => {
+    const error = refusal("YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER", 403);
+    assert.equal(removalRefusal(error), error);
+    const plain = new Error("Failed to fetch");
+    assert.equal(removalRefusal(plain), plain);
   });
 });

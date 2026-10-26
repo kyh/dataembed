@@ -45,6 +45,7 @@ import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
+import { showError } from "@/lib/show-error";
 import { client, orpc } from "@/orpc/react";
 
 import { IconPicker } from "./icon-picker";
@@ -81,7 +82,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   const [labelAttributeId, setLabelAttributeId] = useState(object.labelAttributeId);
   const update = useMutation(
     orpc.objects.update.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async ({ object: saved }) => {
         toast.success("Object saved");
         await invalidateObjectSchema(queryClient);
@@ -202,7 +203,7 @@ const FieldsTable = ({
 
   const reorder = useMutation(
     orpc.attributes.reorder.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: () => invalidateObjectSchema(queryClient),
     }),
   );
@@ -221,7 +222,7 @@ const FieldsTable = ({
       await client.attributes.update({ id: attribute.id, isHidden });
       await invalidateObjectSchema(queryClient);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't update the field.");
+      showError(error instanceof Error ? error : "Couldn't update the field.");
     }
   };
   const toggleHidden = (attribute: Attribute) => {
@@ -443,7 +444,7 @@ const DangerZone = ({
   const queryClient = useQueryClient();
   const remove = useMutation(
     orpc.objects.delete.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async () => {
         onDeleted();
         toast.success(`${object.labelPlural} deleted`);

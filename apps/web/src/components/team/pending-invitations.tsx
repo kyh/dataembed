@@ -9,6 +9,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { PendingInvitation } from "@repo/contract/workspace/workspace-schema";
 import { CopyButton } from "@/app/(app)/settings/ai/_components/code-snippet";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { LocalDate } from "./local-date";
@@ -57,7 +58,7 @@ const InvitationRow = ({
             loading={resend.isPending}
             onClick={() =>
               resend.mutate(invitation, {
-                onError: (error) => toast.error(error.message),
+                onError: (error) => showError(error),
                 onSuccess: () =>
                   toast.success(`Invitation to ${invitation.email} sent again`, {
                     description: "Its link works for another 7 days.",
@@ -75,7 +76,7 @@ const InvitationRow = ({
             loading={revoke.isPending}
             onClick={() =>
               revoke.mutate(invitation, {
-                onError: (error) => toast.error(error.message),
+                onError: (error) => showError(error),
                 onSuccess: () => toast.success(`Invitation to ${invitation.email} revoked`),
               })
             }

@@ -2,7 +2,7 @@
 
 import { useLayoutEffect } from "react";
 
-import { rememberTabWorkspace } from "./react";
+import { forgetTabWorkspace, rememberTabWorkspace } from "./react";
 
 /**
  * Tells the RPC link which workspace the server rendered this page for (`rememberTabWorkspace`).
@@ -15,5 +15,23 @@ export const TabWorkspace = ({ id }: { id: string }) => {
   useLayoutEffect(() => {
     rememberTabWorkspace(id);
   }, [id]);
+  return null;
+};
+
+/**
+ * Mounted by the app layout, which stays mounted from one app page to the next: once a client
+ * navigation leaves the app (for the docs, which share only the root layout), the tab no longer
+ * shows a workspace, so it forgets the one it had (`forgetTabWorkspace`). Its calls then go
+ * without one and are never refused as stale; back in the app, the page rendered then is adopted
+ * afresh. Not done when each page's `TabWorkspace` unmounts: that happens on every navigation
+ * within the app, where a page rendered for another workspace must still be noticed.
+ */
+export const TabWorkspaceScope = () => {
+  useLayoutEffect(
+    () => () => {
+      forgetTabWorkspace();
+    },
+    [],
+  );
   return null;
 };

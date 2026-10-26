@@ -21,6 +21,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { AppIcon } from "@/components/app/app-icon";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { formatCount } from "@/lib/format";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 const KIND_LABELS: Record<IntrospectedTable["kind"], string> = {
@@ -181,7 +182,7 @@ export const TablePicker = ({
 
   const importTables = useMutation(
     orpc.dataSources.importTables.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async ({ objects: imported }) => {
         setCreated(imported);
         setSelected(new Set());

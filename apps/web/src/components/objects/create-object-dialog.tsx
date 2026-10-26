@@ -17,6 +17,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@repo/ui/compon
 import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { IconPicker } from "./icon-picker";
@@ -60,7 +61,7 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
 
   const create = useMutation(
     orpc.objects.create.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async ({ object }) => {
         await queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() });
         await queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() });

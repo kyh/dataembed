@@ -20,10 +20,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
-import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
 
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { savableConfig } from "./view-config";
@@ -100,7 +100,7 @@ export const ViewTabs = ({
 
   const create = useMutation(
     orpc.views.create.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async ({ view }) => {
         await invalidateViews();
         onSelect(view.id);
@@ -110,13 +110,13 @@ export const ViewTabs = ({
   );
   const rename = useMutation(
     orpc.views.update.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: invalidateViews,
     }),
   );
   const remove = useMutation(
     orpc.views.delete.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: invalidateViews,
     }),
   );

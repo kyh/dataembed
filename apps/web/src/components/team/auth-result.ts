@@ -51,6 +51,7 @@ export const FRIENDLY_MESSAGES: ReadonlyMap<string, string> = new Map([
   ],
   ["YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER", "You can't change this member's role."],
   ["YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER", "You can't remove this member."],
+  ["ONLY_OWNERS_CAN_REMOVE_AN_OWNER", "Only owners can remove an owner."],
   [
     "YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_ORGANIZATION",
     "Only workspace admins can rename the workspace.",
@@ -151,6 +152,24 @@ export const refreshAfterRefusal =
       void refresh();
     }
   };
+
+const ONLY_OWNERS_CAN_REMOVE_AN_OWNER = "ONLY_OWNERS_CAN_REMOVE_AN_OWNER";
+
+/**
+ * A refused removal of someone else, as the members page should show it. A member made an owner
+ * after the page loaded can't be removed by an admin: the server answers 403
+ * `ONLY_OWNERS_CAN_REMOVE_AN_OWNER`, a standing refusal that re-reads the team. An older server
+ * answers it with the refusal meant for the last owner leaving ("You're the only owner"), which
+ * says the wrong thing about someone else: it reads as the same refusal.
+ */
+export const removalRefusal = (error: Error): Error =>
+  error instanceof AuthActionError &&
+  error.code === "YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER"
+    ? new AuthActionError(
+        { code: ONLY_OWNERS_CAN_REMOVE_AN_OWNER, status: FORBIDDEN },
+        "Only owners can remove an owner.",
+      )
+    : error;
 
 /** True when the call was refused because the viewer isn't a member of that workspace any more. */
 export const isNotAMemberRefusal = (error: Error): boolean =>

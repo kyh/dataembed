@@ -10,10 +10,14 @@ import type { ContractClient } from "@repo/contract";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
 import { toast } from "@repo/ui/components/sonner";
 
+import { staleToastDescription } from "@/components/app/stale-tab-notice-message";
+
 import { cachedWorkspaceName } from "./cached-workspace-name";
+import { isWriteProcedure } from "./procedure-kind";
 import { createQueryClient } from "./query-client";
 import { createStaleTabGuard, storeStaleTabNotice } from "./stale-tab-guard";
-import { hasUnsavedWork, trackTyping } from "./unsaved-work";
+import { isStaleWorkspaceError } from "./stale-workspace";
+import { trackTyping, unsavedWork } from "./unsaved-work";
 
 /** The one "this tab is out of date" toast: shown again, it replaces itself. */
 const STALE_TAB_TOAST_ID = "stale-tab";
@@ -47,8 +51,7 @@ const getBaseUrl = () => {
  */
 const staleTabGuard = createStaleTabGuard({
   clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
-  hasUnsavedWork: () => hasUnsavedWork(),
-  isWriting: () => getQueryClient().isMutating() > 0,
+  dismissStaleToast: () => toast.dismiss(STALE_TAB_TOAST_ID),
   leave: (target) => {
     if (target === "home") {
       window.location.assign("/home");
@@ -60,17 +63,18 @@ const staleTabGuard = createStaleTabGuard({
   pathname: () => window.location.pathname,
   saveNotice: (notice) => storeStaleTabNotice(() => window.sessionStorage, notice),
   setTimeout: (callback, ms) => setTimeout(callback, ms),
-  showStaleToast: ({ reload, workspaceName }) => {
+  showStaleToast: ({ lostChange, reload, unsaved, workspaceName }) => {
     toast.warning(
       `This tab is out of date: it still shows ${workspaceName ?? "the workspace you had open"}.`,
       {
         action: { label: "Reload", onClick: reload },
-        description: "Anything you just changed wasn't saved — copy what you typed, then reload.",
+        description: staleToastDescription({ lostChange, unsaved }),
         duration: Number.POSITIVE_INFINITY,
         id: STALE_TAB_TOAST_ID,
       },
     );
   },
+  unsavedWork: () => unsavedWork(),
   workspaceName: (workspaceId) => cachedWorkspaceName(getQueryClient(), workspaceId),
 });
 
@@ -94,6 +98,26 @@ export const rememberTabWorkspace = (workspaceId: string) => {
   }
 };
 
+/**
+ * Says this tab is about to open another workspace itself: call it right before the better-auth
+ * call that moves the session (switching, creating, deleting or leaving a workspace, accepting an
+ * invitation), which then opens /home. Until the page is replaced, the old page's calls are held
+ * and their stale refusals ignored, so the tab doesn't reload where it is. Returns `cancel`, for
+ * when that call fails: the held calls go out, and the tab carries on.
+ */
+export const expectWorkspaceChange = (): (() => void) => staleTabGuard.expectLeave();
+
+/**
+ * Forgets the tab's workspace once it leaves the app's pages (`TabWorkspaceScope`): the docs
+ * show no workspace, so their calls go without one, and a later page in the app is adopted as
+ * the tab's workspace afresh.
+ */
+export const forgetTabWorkspace = () => {
+  if (typeof window !== "undefined") {
+    staleTabGuard.forget();
+  }
+};
+
 const link = new RPCLink({
   // Until the tab knows its workspace, calls go without the header (the server uses the active one).
   headers: () => {
@@ -101,16 +125,20 @@ const link = new RPCLink({
     return workspaceId === null ? {} : { [WORKSPACE_HEADER]: workspaceId };
   },
   interceptors: [
-    // A tab that is leaving sends nothing more: the server would refuse each call as stale.
+    // A tab that is leaving sends nothing more: the server would refuse each call as stale. An
+    // answer after the tab was found stale means it is current again.
     (options) => staleTabGuard.hold(() => options.next()),
     // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
-    onError((error) => {
+    onError((error, options) => {
       if (error instanceof Error && typeof window !== "undefined") {
-        staleTabGuard.onError(error);
+        // Only a refused write lost something the person did.
+        staleTabGuard.onError(error, { write: isWriteProcedure(options.path) });
       }
-      // An aborted call is react-query cancelling a query nobody watches any more, not a fault.
-      const aborted = error instanceof Error && error.name === "AbortError";
-      if (process.env.NODE_ENV === "development" && !aborted) {
+      // An aborted call is react-query cancelling a query nobody watches any more, and a stale
+      // refusal is the guard's to handle (it shows its own toast): neither is a fault.
+      const expected =
+        error instanceof Error && (error.name === "AbortError" || isStaleWorkspaceError(error));
+      if (process.env.NODE_ENV === "development" && !expected) {
         console.error(error);
       }
     }),
@@ -156,7 +184,7 @@ const recheckTab = () =>
   });
 
 if (typeof window !== "undefined") {
-  // What counts as unsaved work when the tab turns out to be stale (`hasUnsavedWork`).
+  // What counts as unsaved work when the tab turns out to be stale (`unsavedWork`).
   trackTyping();
   // A page restored from the back/forward cache is live again (see `createStaleTabGuard`).
   window.addEventListener("pageshow", (event) => staleTabGuard.onPageShow(event.persisted));

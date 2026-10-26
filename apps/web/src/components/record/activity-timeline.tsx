@@ -13,7 +13,6 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { toast } from "@repo/ui/components/sonner";
 import { Textarea } from "@repo/ui/components/textarea";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -27,6 +26,7 @@ import { TimeAgo } from "@/components/app/time-ago";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { formatAttributeValueForViewer } from "@/lib/format-value";
 import { valueText } from "@/lib/record-values";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 const KIND_ICONS: Record<RecordEventKind, ReactNode> = {
@@ -136,7 +136,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
   const [message, setMessage] = useState("");
   const comment = useMutation(
     orpc.records.comment.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async () => {
         setMessage("");
         await Promise.all([

@@ -12,8 +12,16 @@ import type {
 import { authClient } from "@/auth/auth-client";
 import { orpc } from "@/orpc/react";
 
-import { authResult, isNotAMemberRefusal, refreshAfterRefusal } from "./auth-result";
+import {
+  authResult,
+  isNotAMemberRefusal,
+  refreshAfterRefusal,
+  removalRefusal,
+} from "./auth-result";
+import { changingWorkspace } from "./changing-workspace";
 import { supersededInvitations } from "./superseded-invitations";
+import { focusHeadingIfDropped } from "./use-focus-heading-when-controls-go";
+import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 
 /*
  * Team changes go through better-auth's organization endpoints, which enforce who may do what.
@@ -38,9 +46,17 @@ const refreshTeam = async (queryClient: QueryClient) => {
   await queryClient.invalidateQueries({ queryKey: orpc.workspace.invitations.key() });
 };
 
-/** Every team change's `onError`: a refusal of the viewer's standing re-reads the team. */
-const refreshTeamAfterRefusal = (queryClient: QueryClient) =>
-  refreshAfterRefusal(() => refreshTeam(queryClient));
+/**
+ * Every team change's `onError`: a refusal of the viewer's standing re-reads the team. Given the
+ * page's heading, focus the re-read drops (the control that had it went) moves there.
+ */
+const refreshTeamAfterRefusal = (queryClient: QueryClient, headingRef?: HeadingRef) =>
+  refreshAfterRefusal(async () => {
+    await refreshTeam(queryClient);
+    if (headingRef !== undefined) {
+      await focusHeadingIfDropped(headingRef);
+    }
+  });
 
 /**
  * Revokes the expired invitations to `email` that a new or renewed invitation (`keepId`) replaces,
@@ -117,8 +133,11 @@ export const useRevokeInvitation = () => {
   });
 };
 
-/** Gives a member another role. Changing the viewer's own role also changes `workspace.get`. */
-export const useUpdateMemberRole = (organizationId: string) => {
+/**
+ * Gives a member another role. Changing the viewer's own role also changes `workspace.get`.
+ * `headingRef`: the members heading, where focus goes if a refusal takes the picker away.
+ */
+export const useUpdateMemberRole = (organizationId: string, headingRef: HeadingRef) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ member, role }: { member: WorkspaceMember; role: MemberRole }) =>
@@ -130,7 +149,7 @@ export const useUpdateMemberRole = (organizationId: string) => {
         }),
         "Couldn't change the role.",
       ),
-    onError: refreshTeamAfterRefusal(queryClient),
+    onError: refreshTeamAfterRefusal(queryClient, headingRef),
     onSuccess: async (_data, { member }) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: orpc.workspace.members.key() }),
@@ -143,22 +162,27 @@ export const useUpdateMemberRole = (organizationId: string) => {
 };
 
 /**
- * Runs a call that takes the viewer out of the workspace (leaving, removing themselves). Someone
- * removed while the page was open is out already, which is all the call was for: that refusal
- * counts as done, so home opens as after leaving instead of showing an error.
+ * Runs a call that takes the viewer out of the workspace (leaving, removing themselves), after
+ * which home opens (`changingWorkspace`). Someone removed while the page was open is out already,
+ * which is all the call was for: that refusal counts as done, so home opens as after leaving
+ * instead of showing an error.
  */
-const leaving = async <TResult>(call: () => Promise<TResult>): Promise<void> => {
-  try {
-    await call();
-  } catch (error) {
-    if (!(error instanceof Error && isNotAMemberRefusal(error))) {
-      throw error;
+const leaving = <TResult>(call: () => Promise<TResult>): Promise<void> =>
+  changingWorkspace(async () => {
+    try {
+      await call();
+    } catch (error) {
+      if (!(error instanceof Error && isNotAMemberRefusal(error))) {
+        throw error;
+      }
     }
-  }
-};
+  });
 
-/** Removes a member from the workspace (their API keys stop working too). */
-export const useRemoveMember = (organizationId: string) => {
+/**
+ * Removes a member from the workspace (their API keys stop working too). `headingRef`: the
+ * members heading, where focus goes if a refusal takes the Remove button away.
+ */
+export const useRemoveMember = (organizationId: string, headingRef: HeadingRef) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (member: WorkspaceMember) => {
@@ -170,9 +194,17 @@ export const useRemoveMember = (organizationId: string) => {
           }),
           "Couldn't remove them.",
         );
-      await (member.isYou ? leaving(remove) : remove());
+      if (member.isYou) {
+        await leaving(remove);
+        return;
+      }
+      try {
+        await remove();
+      } catch (error) {
+        throw error instanceof Error ? removalRefusal(error) : error;
+      }
     },
-    onError: refreshTeamAfterRefusal(queryClient),
+    onError: refreshTeamAfterRefusal(queryClient, headingRef),
     onSuccess: (_data, member) =>
       member.isYou
         ? openHome()

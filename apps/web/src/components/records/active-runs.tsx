@@ -9,6 +9,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { Run } from "@repo/contract/plugin/plugin-schema";
 import { formatCount } from "@/lib/format";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 const ACTIVE_POLL_MS = 2000;
@@ -46,7 +47,7 @@ const RunRow = ({ run }: { run: Run }) => {
   const queryClient = useQueryClient();
   const cancel = useMutation(
     orpc.runs.cancel.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.runs.list.key() }),
     }),
   );

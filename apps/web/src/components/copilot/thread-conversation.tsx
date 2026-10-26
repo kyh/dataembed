@@ -15,6 +15,7 @@ import type { AgentThread, AiProvider } from "@repo/contract/ai/ai-schema";
 import { usePageContext } from "@/components/app/page-context";
 import { useIsWorkspaceAdminOnceKnown } from "@/hooks/use-is-workspace-admin";
 import { ASK_ADMIN_FOR_AI_CREDENTIALS } from "@/lib/ai-setup-copy";
+import { errorToShow, showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { CopilotComposer } from "./copilot-composer";
@@ -68,9 +69,11 @@ const useApprovals = (agent: EveAgent): ApprovalHandlers => {
     try {
       await agent.respond([{ optionId, requestId }]);
     } catch (error) {
-      toast.error(
-        `Couldn't send your answer${error instanceof Error ? `: ${error.message}` : "."}`,
-      );
+      // Nothing for a stale-workspace refusal (its token): the stale-tab toast covers it.
+      const reason = error instanceof Error ? errorToShow(error) : "";
+      if (reason !== null) {
+        toast.error(`Couldn't send your answer${reason === "" ? "." : `: ${reason}`}`);
+      }
     }
     setResponding((previous) => {
       const next = new Map(previous);
@@ -257,7 +260,7 @@ export const ThreadConversation = ({
     try {
       await agent.cancel();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't stop the copilot.");
+      showError(error instanceof Error ? error : "Couldn't stop the copilot.");
     }
   };
 

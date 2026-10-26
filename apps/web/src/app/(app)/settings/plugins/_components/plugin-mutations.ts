@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 /**
@@ -24,7 +25,7 @@ export const useSetPluginEnabled = () => {
   const invalidate = usePluginInvalidation();
   return useMutation(
     orpc.plugins.setEnabled.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async ({ plugin }) => {
         toast.success(`${plugin.name} ${plugin.enabled ? "turned on" : "turned off"}`);
         await invalidate();
@@ -37,7 +38,7 @@ export const useUpdatePluginSettings = () => {
   const invalidate = usePluginInvalidation();
   return useMutation(
     orpc.plugins.updateSettings.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: invalidate,
     }),
   );

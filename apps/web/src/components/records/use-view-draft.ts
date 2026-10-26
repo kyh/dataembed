@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "@repo/ui/components/sonner";
 
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
+import { showError } from "@/lib/show-error";
 import { client, orpc } from "@/orpc/react";
 
 import { withoutAttribute } from "./view-config";
@@ -40,7 +40,7 @@ export const useViewDraft = (view: View | null) => {
     }
     if (savesRef.current === null) {
       savesRef.current = createViewSaves({
-        onError: (error) => toast.error(error.message),
+        onError: (error) => showError(error),
         saved: savedRef.current,
         send: async (savable) => {
           // The raw client, not a mutation hook: this also runs while the grid unmounts.

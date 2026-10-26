@@ -25,6 +25,7 @@ import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup"
 import { useObjectActions, usePluginCatalog } from "@/components/plugins/use-plugins";
 import { isVisibleAttribute, typeIconOf } from "@/lib/attribute-types";
 import { formatAttributeValue } from "@/lib/format-value";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { ActivityTimeline } from "./activity-timeline";
@@ -144,7 +145,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
               : current,
           );
         }
-        toast.error(error.message);
+        showError(error);
       },
       // Show the edit at once, so the next edit (another field, or the same one) builds on it.
       onMutate: async (variables) => {
@@ -189,7 +190,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
   );
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
-      onError: (error) => toast.error(error.message),
+      onError: (error) => showError(error),
       onSuccess: async () => {
         setDeleted(true);
         // Drop this record's reads before leaving, so nothing refetches (and 404s) on the way out.

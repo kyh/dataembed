@@ -12,15 +12,26 @@ import {
 } from "@repo/ui/components/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
-import { toast } from "@repo/ui/components/sonner";
 
 import type { Workspace } from "@repo/contract/workspace/workspace-contract";
+import { showError } from "@/lib/show-error";
 
 import { isStandingRefusal } from "./auth-result";
+import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useDeleteWorkspace } from "./use-workspace-mutations";
-import { normalizeWorkspaceName } from "./workspace-name";
+import {
+  confirmsDeletion,
+  deleteConfirmationText,
+  nameShows,
+  normalizeWorkspaceName,
+} from "./workspace-name";
 
 interface DeleteWorkspaceDialogProps {
+  /**
+   * General's heading: where focus goes once the dialog closes, or once a refusal takes it away
+   * with the danger zone (the viewer is no longer an owner).
+   */
+  headingRef: HeadingRef;
   onOpenChange: (open: boolean) => void;
   open: boolean;
   workspace: Workspace;
@@ -34,20 +45,19 @@ interface DeleteWorkspaceDialogProps {
  * workspaces (or a new personal one).
  */
 export const DeleteWorkspaceDialog = ({
+  headingRef,
   onOpenChange,
   open,
   workspace,
 }: DeleteWorkspaceDialogProps) => {
   const confirmId = useId();
   const [typed, setTyped] = useState("");
-  const remove = useDeleteWorkspace(workspace.id);
+  const remove = useDeleteWorkspace(workspace.id, headingRef);
   // Stays busy after success: home is loading.
   const busy = remove.isPending || remove.isSuccess;
   const shownName = normalizeWorkspaceName(workspace.name);
-  const confirmWith = shownName === "" ? workspace.slug : shownName;
-  const typedNormalized = normalizeWorkspaceName(typed);
-  // Never an empty match: there is always something to type.
-  const confirmed = typedNormalized.length > 0 && typedNormalized === confirmWith;
+  const confirmWith = deleteConfirmationText(workspace);
+  const confirmed = confirmsDeletion(typed, confirmWith);
 
   const close = (next: boolean) => {
     if (busy) {
@@ -62,7 +72,7 @@ export const DeleteWorkspaceDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" finalFocus={headingRef}>
         {/* `min-w-0` down the grid: a long unbroken name wraps instead of widening the dialog. */}
         <form
           className="grid min-w-0 gap-6 *:min-w-0"
@@ -73,7 +83,7 @@ export const DeleteWorkspaceDialog = ({
                 onError: (error) => {
                   // The page re-reads their role and stops offering this dialog: say why there.
                   if (isStandingRefusal(error)) {
-                    toast.error(error.message);
+                    showError(error);
                   }
                 },
               });
@@ -83,7 +93,7 @@ export const DeleteWorkspaceDialog = ({
           <DialogHeader>
             {/* Clear of the close button in the corner when the name wraps. */}
             <DialogTitle className="pr-6 [overflow-wrap:anywhere]">
-              {shownName === "" ? "Delete this workspace?" : `Delete ${shownName}?`}
+              {nameShows(workspace.name) ? `Delete ${shownName}?` : "Delete this workspace?"}
             </DialogTitle>
             <DialogDescription>
               Everyone loses access, and its views, settings, API keys and the records stored in it

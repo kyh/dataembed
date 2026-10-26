@@ -7,6 +7,7 @@ import type {
   NoticeStorage,
   StaleTabGuardDeps,
   StaleTabNotice,
+  StaleToast,
 } from "./stale-tab-guard";
 import {
   createStaleTabGuard,
@@ -19,6 +20,7 @@ import {
   takeStaleTabNotice,
 } from "./stale-tab-guard";
 import { isStaleWorkspaceError, staleWorkspaceError } from "./stale-workspace";
+import type { UnsavedWork } from "./unsaved-work";
 
 /** A clock whose timers run only when the test moves time on. */
 const fakeClock = () => {
@@ -51,33 +53,38 @@ const fakeClock = () => {
 
 interface Harness {
   clock: ReturnType<typeof fakeClock>;
+  /** How often the stale toast was taken down. */
+  dismissals: () => number;
   guard: ReturnType<typeof createStaleTabGuard>;
   leaves: LeaveTarget[];
   notices: StaleTabNotice[];
-  state: { path: string; unsaved: boolean; writing: boolean };
-  toasts: { reload: () => void; workspaceName: string | null }[];
+  state: { path: string; unsaved: UnsavedWork | null };
+  toasts: StaleToast[];
 }
 
 const harness = (overrides: Partial<StaleTabGuardDeps<number>> = {}): Harness => {
   const clock = fakeClock();
   const leaves: LeaveTarget[] = [];
   const notices: StaleTabNotice[] = [];
-  const toasts: Harness["toasts"] = [];
-  const state = { path: "/objects/companies", unsaved: false, writing: false };
+  const toasts: StaleToast[] = [];
+  let dismissed = 0;
+  const state: Harness["state"] = { path: "/settings/members", unsaved: null };
   const guard = createStaleTabGuard<number>({
     clearTimeout: clock.clearTimeout,
-    hasUnsavedWork: () => state.unsaved,
-    isWriting: () => state.writing,
+    dismissStaleToast: () => {
+      dismissed += 1;
+    },
     leave: (target) => leaves.push(target),
     now: clock.now,
     pathname: () => state.path,
     saveNotice: (notice) => notices.push(notice),
     setTimeout: clock.setTimeout,
     showStaleToast: (toast) => toasts.push(toast),
+    unsavedWork: () => state.unsaved,
     workspaceName: (id) => (id === "ws-shared" ? "Shared" : null),
     ...overrides,
   });
-  return { clock, guard, leaves, notices, state, toasts };
+  return { clock, dismissals: () => dismissed, guard, leaves, notices, state, toasts };
 };
 
 /** A harness whose tab shows the "Shared" workspace. */
@@ -86,6 +93,9 @@ const onShared = () => {
   setup.guard.remember("ws-shared");
   return setup;
 };
+
+const READ = { write: false };
+const WRITE = { write: true };
 
 /** What a held call settles with: a stale-workspace error, or "sent" if it went through. */
 const outcome = async (call: Promise<unknown>) => {
@@ -99,11 +109,30 @@ const outcome = async (call: Promise<unknown>) => {
 
 const send = () => Promise.resolve("answer");
 
+/** A call the server refuses as stale. */
+const refused = () => Promise.reject(staleWorkspaceError());
+
+/** A call whose answer the test gives later. */
+const pendingCall = () => {
+  const resolvers: ((value: string) => void)[] = [];
+  // oxlint-disable-next-line promise/avoid-new -- a deferred: the test decides when the server answers (ES2023 has no Promise.withResolvers)
+  const answered = new Promise<string>((resolve) => {
+    resolvers.push(resolve);
+  });
+  return {
+    answer: (value: string) => {
+      for (const resolve of resolvers) {
+        resolve(value);
+      }
+    },
+    send: () => answered,
+  };
+};
+
 describe("a stale-workspace refusal", () => {
-  test("leaves the page once and saves a notice for the next one", () => {
-    const { clock, guard, leaves, notices, state } = onShared();
-    state.writing = true;
-    guard.onError(staleWorkspaceError());
+  test("of a write leaves the page once and saves a notice of the lost change", () => {
+    const { clock, guard, leaves, notices } = onShared();
+    guard.onError(staleWorkspaceError(), WRITE);
     assert.deepEqual(leaves, ["reload"]);
     assert.deepEqual(notices, [
       {
@@ -116,16 +145,17 @@ describe("a stale-workspace refusal", () => {
     assert.equal(guard.isStale(), true);
   });
 
-  test("a refused read with nothing being saved lost no change", () => {
+  test("of a read lost no change, even while a mutation is pending", () => {
+    // A team change already saved by better-auth, whose follow-up re-read is refused.
     const { guard, notices } = onShared();
-    guard.onError(staleWorkspaceError());
+    guard.onError(staleWorkspaceError(), READ);
     assert.equal(notices[0]?.lostChange, false);
   });
 
   test("a second refusal doesn't leave again, even once the hold ran out", async () => {
     const { clock, guard, leaves, notices, toasts } = onShared();
-    guard.onError(staleWorkspaceError());
-    guard.onError(staleWorkspaceError());
+    guard.onError(staleWorkspaceError(), READ);
+    guard.onError(staleWorkspaceError(), READ);
     assert.deepEqual(leaves, ["reload"]);
     assert.equal(toasts.length, 0);
 
@@ -133,31 +163,47 @@ describe("a stale-workspace refusal", () => {
     const held = outcome(guard.hold(send));
     clock.advance(RELOAD_HOLD_MS);
     assert.equal(await held, "stale");
-    guard.onError(staleWorkspaceError());
+    guard.onError(staleWorkspaceError(), READ);
     assert.deepEqual(leaves, ["reload"]);
     assert.equal(notices.length, 1);
     // Instead the person is told, and offered the reload.
     assert.equal(toasts.length, 1);
     assert.equal(toasts[0]?.workspaceName, "Shared");
+    assert.equal(toasts[0]?.unsaved, null);
   });
 
-  test("with unsaved work the tab stays, shows the toast, and doesn't hold calls", async () => {
+  test("with typed text the tab stays, says why, and doesn't hold calls", async () => {
     const { guard, leaves, notices, state, toasts } = onShared();
-    state.unsaved = true;
-    guard.onError(staleWorkspaceError());
-    guard.onError(staleWorkspaceError());
+    state.unsaved = "typed";
+    guard.onError(staleWorkspaceError(), READ);
+    guard.onError(staleWorkspaceError(), WRITE);
     assert.deepEqual(leaves, []);
     assert.deepEqual(notices, []);
-    assert.equal(toasts.length, 2);
+    assert.deepEqual(
+      toasts.map(({ lostChange, unsaved }) => ({ lostChange, unsaved })),
+      [
+        { lostChange: false, unsaved: "typed" },
+        { lostChange: true, unsaved: "typed" },
+      ],
+    );
     assert.equal(guard.isStale(), true);
     assert.equal(await outcome(guard.hold(send)), "sent");
   });
 
+  test("with only a dialog open the toast says so", () => {
+    const { guard, leaves, state, toasts } = onShared();
+    state.unsaved = "open";
+    guard.onError(staleWorkspaceError(), READ);
+    assert.deepEqual(leaves, []);
+    assert.equal(toasts[0]?.unsaved, "open");
+    assert.equal(toasts[0]?.lostChange, false);
+  });
+
   test("the toast's Reload leaves as a stale tab, with a notice", () => {
     const { guard, leaves, notices, state, toasts } = onShared();
-    state.unsaved = true;
+    state.unsaved = "typed";
     state.path = "/objects/companies/rec_1";
-    guard.onError(staleWorkspaceError());
+    guard.onError(staleWorkspaceError(), WRITE);
     toasts[0]?.reload();
     assert.deepEqual(leaves, ["home"]);
     assert.equal(notices.length, 1);
@@ -166,26 +212,66 @@ describe("a stale-workspace refusal", () => {
 
   test("other CONFLICTs and errors never leave", () => {
     const { guard, leaves, toasts } = onShared();
-    guard.onError(new ORPCError("CONFLICT", { message: 'The slug "deals" is taken.' }));
-    guard.onError(new ORPCError("NOT_FOUND"));
-    guard.onError(new Error("Failed to fetch"));
+    guard.onError(new ORPCError("CONFLICT", { message: 'The slug "deals" is taken.' }), WRITE);
+    guard.onError(new ORPCError("NOT_FOUND"), READ);
+    guard.onError(new Error("Failed to fetch"), READ);
     assert.deepEqual(leaves, []);
     assert.deepEqual(toasts, []);
     assert.equal(guard.isStale(), false);
   });
 
-  test("from a workspace's detail page the tab goes home instead of reloading", () => {
+  test("from a workspace's own page the tab goes home instead of reloading", () => {
     const { guard, leaves, state } = onShared();
     state.path = "/settings/data-sources/ds_1";
-    guard.onError(staleWorkspaceError());
+    guard.onError(staleWorkspaceError(), READ);
     assert.deepEqual(leaves, ["home"]);
+  });
+});
+
+describe("a stale tab answered again", () => {
+  test("is current: the toast goes, and a stale refusal later leaves again", async () => {
+    const { dismissals, guard, leaves, state, toasts } = onShared();
+    state.unsaved = "typed";
+    guard.onError(staleWorkspaceError(), WRITE);
+    assert.equal(toasts.length, 1);
+    // The other tab switched back: the next call is answered.
+    assert.equal(await outcome(guard.hold(send)), "sent");
+    assert.equal(guard.isStale(), false);
+    assert.equal(dismissals(), 1);
+    assert.equal(await outcome(guard.hold(send)), "sent");
+    assert.equal(dismissals(), 1);
+    state.unsaved = null;
+    guard.onError(staleWorkspaceError(), READ);
+    assert.deepEqual(leaves, ["reload"]);
+  });
+
+  test("not by a call sent before the refusal, answered after it", async () => {
+    const { dismissals, guard, state } = onShared();
+    state.unsaved = "typed";
+    const early = pendingCall();
+    const answered = guard.hold(early.send);
+    guard.onError(staleWorkspaceError(), READ);
+    early.answer("answer");
+    await answered;
+    assert.equal(guard.isStale(), true);
+    assert.equal(dismissals(), 0);
+  });
+
+  test("not by a call that named no workspace", async () => {
+    const { dismissals, guard, state } = harness();
+    state.unsaved = "typed";
+    // Never refused as stale without a workspace; nothing to clear either.
+    guard.onError(staleWorkspaceError(), READ);
+    await guard.hold(send);
+    assert.equal(guard.isStale(), false);
+    assert.equal(dismissals(), 0);
   });
 });
 
 describe("calls while leaving", () => {
   test("are held, then fail as stale after RELOAD_HOLD_MS, and calls go out again", async () => {
     const { clock, guard } = onShared();
-    guard.onError(staleWorkspaceError());
+    guard.onError(staleWorkspaceError(), READ);
     let settled = false;
     const held = outcome(guard.hold(send)).then((result) => {
       settled = true;
@@ -200,19 +286,79 @@ describe("calls while leaving", () => {
   });
 
   test("a page restored from the back/forward cache is live again at once", async () => {
-    const { clock, guard, leaves } = onShared();
-    guard.onError(staleWorkspaceError());
+    const { clock, guard, leaves, toasts } = onShared();
+    guard.onError(staleWorkspaceError(), READ);
     const held = outcome(guard.hold(send));
     guard.onPageShow(false);
     assert.equal(clock.pending(), 1);
     guard.onPageShow(true);
     assert.equal(await held, "stale");
     assert.equal(clock.pending(), 0);
-    assert.equal(await outcome(guard.hold(send)), "sent");
-    // Still stale, and already left once: it stays, and says so.
-    guard.onError(staleWorkspaceError());
+    // Calls go out again, and are still refused: already left once, it stays, and says so.
+    assert.equal(await outcome(guard.hold(refused)), "stale");
+    guard.onError(staleWorkspaceError(), READ);
     assert.deepEqual(leaves, ["reload"]);
+    assert.equal(toasts.length, 1);
     assert.equal(guard.isStale(), true);
+  });
+});
+
+describe("expectLeave (the tab opens another workspace itself)", () => {
+  test("a stale refusal neither leaves nor saves a notice nor toasts", () => {
+    const { guard, leaves, notices, state, toasts } = onShared();
+    state.path = "/objects/companies";
+    guard.expectLeave();
+    guard.onError(staleWorkspaceError(), READ);
+    guard.onError(staleWorkspaceError(), WRITE);
+    assert.deepEqual(leaves, []);
+    assert.deepEqual(notices, []);
+    assert.deepEqual(toasts, []);
+    assert.equal(guard.isStale(), false);
+  });
+
+  test("calls are held until the page is replaced; recheck and remember wait too", () => {
+    const { clock, guard, leaves } = onShared();
+    guard.expectLeave();
+    let settled = false;
+    void outcome(guard.hold(send)).then(() => {
+      settled = true;
+    });
+    let checks = 0;
+    guard.recheck(() => {
+      checks += 1;
+    });
+    guard.remember("ws-own");
+    assert.equal(checks, 0);
+    assert.equal(clock.pending(), 1);
+    assert.equal(settled, false);
+    assert.deepEqual(leaves, []);
+  });
+
+  test("cancel sends the held calls and restores normal behaviour", async () => {
+    const { clock, guard, leaves, notices } = onShared();
+    const cancel = guard.expectLeave();
+    const held = outcome(guard.hold(send));
+    cancel();
+    assert.equal(await held, "sent");
+    assert.equal(clock.pending(), 0);
+    // Cancelling again changes nothing.
+    cancel();
+    assert.equal(await outcome(guard.hold(send)), "sent");
+    guard.onError(staleWorkspaceError(), WRITE);
+    assert.deepEqual(leaves, ["reload"]);
+    assert.equal(notices[0]?.lostChange, true);
+  });
+
+  test("a page that isn't replaced in time stays, and a refusal then toasts", async () => {
+    const { clock, guard, leaves, toasts } = onShared();
+    guard.expectLeave();
+    const held = outcome(guard.hold(send));
+    clock.advance(RELOAD_HOLD_MS);
+    assert.equal(await held, "stale");
+    // The navigation may still be loading: reloading here would cancel it.
+    guard.onError(staleWorkspaceError(), READ);
+    assert.deepEqual(leaves, []);
+    assert.equal(toasts.length, 1);
   });
 });
 
@@ -228,8 +374,7 @@ describe("rememberTabWorkspace", () => {
   });
 
   test("a page rendered for another workspace leaves, with a notice of no lost change", () => {
-    const { guard, leaves, notices, state } = onShared();
-    state.writing = true;
+    const { guard, leaves, notices } = onShared();
     guard.remember("ws-own");
     assert.deepEqual(leaves, ["reload"]);
     assert.equal(notices[0]?.fromWorkspaceId, "ws-shared");
@@ -239,7 +384,7 @@ describe("rememberTabWorkspace", () => {
 
   test("not while already leaving", () => {
     const { guard, leaves } = onShared();
-    guard.onError(staleWorkspaceError());
+    guard.onError(staleWorkspaceError(), READ);
     guard.remember("ws-own");
     assert.deepEqual(leaves, ["reload"]);
   });
@@ -249,6 +394,34 @@ describe("rememberTabWorkspace", () => {
     state.path = "/objects/companies/rec_1";
     guard.remember("ws-own");
     assert.deepEqual(leaves, ["home"]);
+  });
+});
+
+describe("forget (the tab left the app)", () => {
+  test("a recheck sends nothing, and a stale error doesn't leave", () => {
+    const { guard, leaves, toasts } = onShared();
+    guard.forget();
+    assert.equal(guard.workspaceId(), null);
+    let checks = 0;
+    guard.recheck(() => {
+      checks += 1;
+    });
+    assert.equal(checks, 0);
+    guard.onError(staleWorkspaceError(), READ);
+    assert.deepEqual(leaves, []);
+    assert.deepEqual(toasts, []);
+  });
+
+  test("clears a stale tab and its toast; back in the app, the page's workspace is adopted", () => {
+    const { dismissals, guard, leaves, state } = onShared();
+    state.unsaved = "typed";
+    guard.onError(staleWorkspaceError(), READ);
+    guard.forget();
+    assert.equal(guard.isStale(), false);
+    assert.equal(dismissals(), 1);
+    guard.remember("ws-own");
+    assert.equal(guard.workspaceId(), "ws-own");
+    assert.deepEqual(leaves, []);
   });
 });
 
@@ -285,7 +458,7 @@ describe("recheck", () => {
 
   test("not while leaving", () => {
     const { clock, guard } = onShared();
-    guard.onError(staleWorkspaceError());
+    guard.onError(staleWorkspaceError(), READ);
     clock.advance(1);
     let checks = 0;
     guard.recheck(() => {
@@ -296,8 +469,11 @@ describe("recheck", () => {
 });
 
 describe("leaveTargetFor", () => {
-  test("a workspace's detail pages go home", () => {
+  test("a workspace's own pages go home: every object's, and the settings detail pages", () => {
     for (const path of [
+      "/objects/projects",
+      "/objects/companies",
+      "/objects/companies/",
       "/objects/companies/rec_1",
       "/objects/companies/rec_1/",
       "/settings/data-sources/ds_1",
@@ -311,8 +487,8 @@ describe("leaveTargetFor", () => {
   test("every other page reloads", () => {
     for (const path of [
       "/home",
-      "/objects/companies",
-      "/objects/companies/",
+      "/objects",
+      "/objects/",
       "/settings/data-sources",
       "/settings/members",
       "/settings/objects",
