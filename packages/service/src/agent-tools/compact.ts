@@ -132,6 +132,30 @@ export const compactRecord = (
   return compact;
 };
 
+/** Said of a record a write saved but couldn't read back, so a model doesn't write it again. */
+export const NOT_READ_BACK_NOTE =
+  "Saved, but it couldn't be read back just now. Don't repeat this write: read the record with get_record.";
+
+/**
+ * The record a write returned, for a model. A caller without `records:read` gets only its id (the
+ * write reads nothing for it). A record without values is one the write saved but couldn't read
+ * back (the read failed or took too long: `writtenRecords`): its id and path with a note, never
+ * what looks like an empty record a model might create again.
+ */
+export const compactWritten = (
+  index: ObjectIndex,
+  record: RecordRow,
+  { canRead }: { canRead: boolean },
+): JsonObject => {
+  if (!canRead) {
+    return { id: record.id };
+  }
+  if (Object.keys(record.values).length === 0) {
+    return { id: record.id, note: NOT_READ_BACK_NOTE, path: recordPath(index.object, record.id) };
+  }
+  return compactRecord(index, record, { referenceLabels: {}, textLimit: LIST_TEXT_LIMIT });
+};
+
 /**
  * A write's warning for a model (`{ warning }`, or nothing without one): the write was saved, but
  * its activity or the field values `attributeIds` name weren't, so retrying it would apply it

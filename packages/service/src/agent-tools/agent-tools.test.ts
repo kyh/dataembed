@@ -18,7 +18,9 @@ import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { compactWritten, NOT_READ_BACK_NOTE } from "./compact";
 import { COPILOT_AUTHENTICATOR, copilotWorkspace } from "./copilot-auth";
+import { openObjectIndex } from "./object-index";
 import { agentToolsFor, AGENT_TOOLS, findAgentTool } from "./registry";
 import { agentActions } from "./describe-workspace";
 import { actionRequiresApproval } from "./run-action";
@@ -647,6 +649,32 @@ describe("agent tools", { skip }, () => {
     assert.match(updated?.message ?? "", /^Saved to Workspace database/u);
     assert.match(deleted?.message ?? "", /^Deleted from Workspace database/u);
     assert.equal(outcomes[2]?.deleted, 1);
+  });
+
+  test("a write saved but not read back is an id with a note, never an empty record", async () => {
+    const index = await openObjectIndex(copilot, "deals");
+    const notReadBack = { cells: {}, id: "deal-1", values: {} };
+    assert.deepEqual(compactWritten(index, notReadBack, { canRead: true }), {
+      id: "deal-1",
+      note: NOT_READ_BACK_NOTE,
+      path: "/objects/deals/deal-1",
+    });
+    assert.deepEqual(compactWritten(index, notReadBack, { canRead: false }), { id: "deal-1" });
+    const name = index.attributes.find((attribute) => attribute.slug === "name");
+    assert.ok(name);
+    const readBack = { cells: {}, id: "deal-1", values: { [name.id]: "Big" } };
+    assert.deepEqual(
+      compactRecordSchema.parse(compactWritten(index, readBack, { canRead: true })),
+      {
+        id: "deal-1",
+        label: "Big",
+        path: "/objects/deals/deal-1",
+        values: { name: "Big" },
+      },
+    );
+    for (const tool of ["create_record", "update_record"]) {
+      assert.match(findAgentTool(tool)?.description ?? "", /only an id and a note/u, tool);
+    }
   });
 
   test("the copilot acts with the person's rights only for a verified copilot caller", () => {
