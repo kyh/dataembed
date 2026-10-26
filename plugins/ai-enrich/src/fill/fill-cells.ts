@@ -38,7 +38,9 @@ export const cellsOf = (recordIds: readonly string[], attributeIds: readonly str
 /**
  * Fills a batch of cells: loads their records, marks each `running` as it starts, computes it
  * (see `computeCell`) and writes `done`/`failed` as soon as it finishes, with up to
- * {@link FILL_CONCURRENCY} model calls at once. `isCancelled` is checked before each cell.
+ * {@link FILL_CONCURRENCY} model calls at once. `isCancelled` is checked before each cell. When a
+ * cell's write throws, no further cell starts, and the batch throws once the cells in flight have
+ * finished, so nothing it started outlives the step.
  */
 export const fillCells = async (options: {
   cells: readonly CellRef[];

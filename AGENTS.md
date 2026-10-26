@@ -38,6 +38,35 @@ runs `pnpm i` on clone — it does **not** provision a database, so a sandbox wi
 run `pnpm verify` and `pnpm build` but not any authed or data flow. If `turbo` fails with
 `Exec format error` in a small container, run tasks with `npx turbo run <task> --concurrency=1`.
 
+## Upgrading a database
+
+`pnpm db:push` applies the schema as it is now. On a database from before a unique index was
+added, remove the rows that would break it first, or the push fails:
+
+- **`member_org_user_uidx`** (one membership per person and workspace): delete duplicate
+  memberships, keeping each person's highest role in the workspace (a role can be a
+  comma-separated list, which counts as its highest), then their oldest membership:
+
+  ```sql
+  DELETE FROM member WHERE id IN (
+    SELECT id FROM (
+      SELECT id, row_number() OVER (
+        PARTITION BY organization_id, user_id
+        ORDER BY
+          CASE
+            WHEN 'owner' = ANY (string_to_array(replace(role, ' ', ''), ',')) THEN 0
+            WHEN 'admin' = ANY (string_to_array(replace(role, ' ', ''), ',')) THEN 1
+            ELSE 2
+          END,
+          created_at,
+          id
+      ) AS n
+      FROM member
+    ) ranked
+    WHERE n > 1
+  );
+  ```
+
 ## Login
 
 **There is no seeded user.** Register through the UI at `/auth/register`, or over HTTP:

@@ -325,13 +325,14 @@ const liveAttributeIds = async (ctx: PluginContext, input: FillJobInput): Promis
 /**
  * Releases what a run the engine ended without a settling step still holds: its queued cells
  * (the saved queue and the explicit cells not loaded yet), including the head batch a failed step
- * may have started. When that last step threw on a column scan whose saved queue was empty, it
- * may also have loaded and started the next page, which the saved state doesn't list yet; when
- * the engine ended the run without a step (plugin turned off, starter lost access), nothing is in
- * flight there, so that page isn't touched. Every release is conditional on the cell still being
- * queued or running, so finished cells, this run's or another's, keep their values. A cell
- * another run still holds can still be released with it (cells don't record their run). Best
- * effort: every chunk is tried.
+ * may have started. With `lastStepFailed` on a column scan whose saved queue was empty, the step
+ * that threw may also have loaded and started the next page, which the saved state doesn't list
+ * yet, so that page's held cells are released too. Otherwise no step has thrown since the last
+ * one that returned, so nothing is in flight past the saved cursor and that page isn't touched;
+ * that holds whatever ended the run, the plugin being turned off or the starter losing access
+ * included. Every release is conditional on the cell still being queued or running, so finished
+ * cells, this run's or another's, keep their values. A cell another run still holds can still be
+ * released with it (cells don't record their run). Best effort: every chunk is tried.
  */
 const abandon: NonNullable<FillJob["onAbandon"]> = async ({
   ctx,

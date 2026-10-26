@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { describe, it, mock } from "node:test";
+import { setImmediate as settle, setTimeout as sleep } from "node:timers/promises";
 
 import { MockLanguageModelV4 } from "ai/test";
 
@@ -19,18 +21,22 @@ const usage = {
   outputTokens: { reasoning: 0, text: 1, total: 1 },
 };
 
-/** Answers every cell with the record's name upper-cased, read back from the prompt. */
-const echoModel = () =>
+/**
+ * Answers every cell with the record's name upper-cased, read back from the prompt, once
+ * `beforeAnswer` (told the name) settles.
+ */
+const echoModel = (beforeAnswer: (name: string) => Promise<void> = () => Promise.resolve()) =>
   new MockLanguageModelV4({
-    doGenerate: (options) => {
+    doGenerate: async (options) => {
       const name = /Name: (?<name>\w+)/u.exec(JSON.stringify(options.prompt))?.groups?.name ?? "";
+      await beforeAnswer(name);
       const answer = { evidence: null, reasoning: "From the name.", value: name.toUpperCase() };
-      return Promise.resolve({
+      return {
         content: [{ text: JSON.stringify(answer), type: "text" }],
         finishReason: { raw: "stop", unified: "stop" },
         usage,
         warnings: [],
-      });
+      };
     },
   });
 
@@ -65,12 +71,14 @@ const rows = [
   { cells: {}, id: "3", values: { [name.id]: "gamma", [shout.id]: null } },
 ];
 
-const contextWith = (records: PluginContext["records"], withModel = true) => {
-  const model = echoModel();
-  return makeContext({
+const contextWith = (
+  records: PluginContext["records"],
+  model: MockLanguageModelV4 | null = echoModel(),
+) =>
+  makeContext({
     ai: {
-      model: () => Promise.resolve(withModel ? model : null),
-      modelId: () => Promise.resolve(withModel ? "openai/gpt-5" : null),
+      model: () => Promise.resolve(model),
+      modelId: () => Promise.resolve(model ? "openai/gpt-5" : null),
     },
     objects: {
       createAttribute: () => Promise.reject(new Error("unused")),
@@ -79,7 +87,6 @@ const contextWith = (records: PluginContext["records"], withModel = true) => {
     },
     records,
   });
-};
 
 /** Drives the job like the run engine: step until done, persisting a copy of the state. */
 const runToEnd = async (ctx: PluginContext, input: FillJobInput, run: RunHandle) => {
@@ -153,7 +160,7 @@ describe("fillJob", () => {
     const { run } = makeRun();
     await assert.rejects(
       fillJob.step({
-        ctx: contextWith(store.records, false),
+        ctx: contextWith(store.records, null),
         input: explicit(["1", "3"]),
         run,
         state: null,
@@ -564,5 +571,80 @@ describe("fillJob.onAbandon", () => {
       [`1:${shout.id}`]: "failed",
       [`2:${shout.id}`]: "queued",
     });
+  });
+
+  it("starts no model call once a failed step's run has ended", async () => {
+    assert.ok(onAbandon);
+    const ids = Array.from({ length: 8 }, (_, index) => String(index + 1));
+    const store = makeCellStore(
+      ids.map((id) => ({ cells: {}, id, values: { [name.id]: `company${id}`, [shout.id]: null } })),
+    );
+    await queue(store, ids);
+    // Every model call but record 2's is held until the test opens the gate; record 2's result
+    // write then fails, which fails the step while records 1, 3 and 4 are still in flight.
+    const events = new EventTarget();
+    const gateOpened = once(events, "gate");
+    const resultWriteFailed = once(events, "write-failed");
+    const modelCalls: string[] = [];
+    const model = echoModel(async (recordName) => {
+      modelCalls.push(recordName);
+      if (recordName !== "company2") {
+        await gateOpened;
+      }
+    });
+    const failingResultWrite: PluginContext["records"] = {
+      ...store.records,
+      setCells: (options) => {
+        const [cell] = options.cells;
+        if (cell?.recordId === "2" && cell.status === "done") {
+          events.dispatchEvent(new Event("write-failed"));
+          return Promise.reject(new Error("connection reset"));
+        }
+        return store.records.setCells(options);
+      },
+    };
+    const { run } = makeRun();
+    const stepFailed = assert.rejects(
+      fillJob.step({
+        ctx: contextWith(failingResultWrite, model),
+        input: explicit(ids),
+        run,
+        state: null,
+      }),
+      { message: "connection reset" },
+    );
+    await resultWriteFailed;
+    await settle();
+    events.dispatchEvent(new Event("gate"));
+    await stepFailed;
+
+    // The engine then refuses the retry (the plugin was turned off) and ends the run, with no
+    // state saved: the step that failed was the first.
+    const refusal = "AI attributes was turned off for this workspace.";
+    await onAbandon({
+      ctx: contextWith(store.records),
+      error: refusal,
+      input: explicit(ids),
+      lastStepFailed: true,
+      outcome: "failed",
+      state: null,
+    });
+    const ended = store.rows.map((row) => [
+      row.cells[shout.id]?.status,
+      row.cells[shout.id]?.error,
+    ]);
+    await sleep(20);
+
+    assert.deepEqual(modelCalls, ["company1", "company2", "company3", "company4"]);
+    assert.deepEqual(
+      store.rows.map((row) => [row.cells[shout.id]?.status, row.cells[shout.id]?.error]),
+      ended,
+    );
+    // The three cells in flight alongside record 2 finished before the step threw; every other
+    // cell ends failed with the refusal.
+    assert.deepEqual(
+      ended,
+      ids.map((id) => (["1", "3", "4"].includes(id) ? ["done", null] : ["failed", refusal])),
+    );
   });
 });
