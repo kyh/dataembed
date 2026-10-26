@@ -59,9 +59,10 @@ const activeOrganizationSchema = z.object({ activeOrganizationId: z.string().min
  * organization, or the person was removed from it — their oldest membership; else — their last
  * workspace was deleted, or they were removed from every one — a new personal workspace
  * (`ensurePersonalWorkspace`: one even under concurrent requests, and no request waits for it
- * holding a pooled connection; SERVICE_UNAVAILABLE if it isn't ready within 15 s). A fallback
- * becomes the session's active organization, so this is how a removed member gets back to a
- * workspace.
+ * holding a pooled connection; SERVICE_UNAVAILABLE when one waits more than 15 s for another to
+ * create it, while the request creating it waits for its own creation however long it takes).
+ * A fallback becomes the session's active organization, so this is how a removed member gets
+ * back to a workspace.
  */
 const membershipOf = async (
   person: Session["user"],

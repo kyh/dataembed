@@ -98,6 +98,8 @@ export interface InvitationDetails {
   id: string;
   /** The invited address, masked: its first letter, then `•••@` and the domain. */
   invitedEmailHint: string;
+  /** The inviter's address (the invitation email shows it next to their name too). */
+  inviterEmail: string;
   inviterName: string;
   role: InvitedRole;
   /** `expired` when still pending past its expiry. */

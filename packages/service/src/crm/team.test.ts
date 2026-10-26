@@ -259,6 +259,7 @@ describe("team reads", { skip }, () => {
       forYou: true,
       id: pending,
       invitedEmailHint: "i•••@example.com",
+      inviterEmail: `${owner.userId}@example.com`,
       inviterName: "Olive Owner",
       role: "admin",
       status: "pending",
@@ -287,6 +288,70 @@ describe("team reads", { skip }, () => {
     assert.equal(await statusOf("rejected", -DAY), "rejected");
 
     await assert.rejects(getInvitation(outsider, randomUUID()), hasCode("NOT_FOUND"));
+  });
+
+  test("names stored before they were kept to one line are shown on one line", async () => {
+    // A workspace and an inviter as an older version stored them, without normalizing.
+    const workspaceId = randomUUID();
+    extraOrganizations.push(workspaceId);
+    await db.insert(organization).values({
+      createdAt: new Date(),
+      id: workspaceId,
+      name: "Acme\u202E\nCorp",
+      slug: `legacy-${workspaceId}`,
+    });
+    const inviterId = randomUUID();
+    extraUsers.push(inviterId);
+    await db
+      .insert(user)
+      .values({ email: `${inviterId}@example.com`, id: inviterId, name: "Ada\u200BL" });
+    await db.insert(member).values({
+      createdAt: new Date(),
+      id: randomUUID(),
+      organizationId: workspaceId,
+      role: "owner",
+      userId: inviterId,
+    });
+    const invitationId = randomUUID();
+    await db.insert(invitation).values({
+      createdAt: new Date(),
+      email: "newcomer@example.com",
+      expiresAt: new Date(Date.now() + DAY),
+      id: invitationId,
+      inviterId,
+      organizationId: workspaceId,
+      role: "member",
+      status: "pending",
+    });
+    const shown = await getInvitation(
+      { email: "newcomer@example.com", id: other.userId },
+      invitationId,
+    );
+    assert.equal(shown.workspaceName, "Acme Corp");
+    assert.equal(shown.inviterName, "Ada L");
+    assert.equal(shown.inviterEmail, `${inviterId}@example.com`);
+
+    const asInviter = createWorkspaceContext({
+      actor: { id: inviterId, name: "Ada", type: "user" },
+      organizationId: workspaceId,
+      role: "owner",
+      userId: inviterId,
+    });
+    const { members } = await listMembers(asInviter);
+    assert.deepEqual(
+      members.map((row) => row.name),
+      ["Ada L"],
+    );
+    const { workspaces } = await listWorkspaces(asInviter);
+    assert.deepEqual(
+      workspaces.map((row) => row.name),
+      ["Acme Corp"],
+    );
+    const { invitations } = await listPendingInvitations(asInviter);
+    assert.deepEqual(
+      invitations.map((row) => row.inviterName),
+      ["Ada L"],
+    );
   });
 
   test("the invitation procedure needs only a session, not this workspace", async () => {

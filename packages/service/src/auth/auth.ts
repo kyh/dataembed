@@ -23,9 +23,12 @@ import {
   assertNotAMember,
   assertSeesInvitations,
   cancelOtherInvitations,
+  cancelPendingInvitationsFor,
+  cancelPendingInvitationsOfUser,
   cancelReplacedInvitations,
-  INVITATION_LISTING_PATHS,
   invitationListingTargets,
+  invitationsForbidden,
+  isInvitationListingPath,
   leftMembershipSchema,
   organizationQuerySchema,
   prepareWorkspaceTeardown,
@@ -157,8 +160,9 @@ export const auth = betterAuth({
     },
   },
   hooks: {
-    // Leaving a workspace doesn't run `afterRemoveMember`, so the leaver's keys are revoked here
-    // (`authenticateApiKey` also refuses keys made before their creator's current membership).
+    // Leaving a workspace doesn't run `afterRemoveMember`, so the leaver's keys are revoked and
+    // their pending invitations cancelled here (`authenticateApiKey` also refuses keys made
+    // before their creator's current membership).
     after: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== "/organization/leave") {
         return;
@@ -166,23 +170,29 @@ export const auth = betterAuth({
       const left = leftMembershipSchema.safeParse(ctx.context.returned);
       if (left.success) {
         await revokeMemberApiKeys(left.data.organizationId, left.data.userId);
+        await cancelPendingInvitationsOfUser(left.data.organizationId, left.data.userId);
       }
     }),
     // Only owners and admins see a workspace's invitations (see `INVITATION_LISTING_PATHS`).
-    // Without a session, a workspace or a membership the endpoint's own checks answer.
+    // Without a session, the endpoint's own check answers. Fails closed: a query we can't read
+    // (a repeated parameter arrives as an array) or a slug that names no workspace is refused,
+    // since we couldn't tell which workspace the endpoint would read.
     before: createAuthMiddleware(async (ctx) => {
-      if (!INVITATION_LISTING_PATHS.has(ctx.path)) {
+      if (!isInvitationListingPath(ctx.path)) {
         return;
       }
       const session = await getSessionFromCtx(ctx);
       if (!session) {
         return;
       }
-      // A query that doesn't parse names no workspace here; the endpoint's own schema refuses it.
       const query = organizationQuerySchema.safeParse(ctx.query);
+      if (!query.success) {
+        throw invitationsForbidden();
+      }
       const active = activeOrganizationSchema.safeParse(session.session);
       const targets = await invitationListingTargets(
-        query.success ? query.data : null,
+        ctx.path,
+        query.data,
         active.success ? (active.data.activeOrganizationId ?? null) : null,
       );
       await assertSeesInvitations(targets, session.user.id);
@@ -204,9 +214,11 @@ export const auth = betterAuth({
         afterDeleteOrganization: async ({ organization: deleted }) => {
           await tearDownWorkspace(deleted.id);
         },
-        // A removed member's keys stop working at once (`authenticateApiKey` also checks).
-        afterRemoveMember: async ({ member }) => {
+        // A removed member's keys stop working at once (`authenticateApiKey` also checks), and
+        // they rejoin only through a new invitation.
+        afterRemoveMember: async ({ member, user: removed }) => {
           await revokeMemberApiKeys(member.organizationId, member.userId);
+          await cancelPendingInvitationsFor(member.organizationId, removed.email);
         },
         beforeAcceptInvitation: async ({ invitation, user }) => {
           await assertNotAMember(invitation.organizationId, user.id);

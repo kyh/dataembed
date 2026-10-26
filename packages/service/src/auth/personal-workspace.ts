@@ -13,8 +13,10 @@
  * Only the holder keeps a connection while the workspace is created, so the people waiting can't
  * take every connection the holder needs (the pool is small; waiting for the lock itself would
  * deadlock it). For the same reason at most `PERSONAL_WORKSPACE_MAX_CREATING` attempts (for
- * different people) are open at once in a process. Past `PERSONAL_WORKSPACE_WAIT_MS` the request
- * fails with SERVICE_UNAVAILABLE.
+ * different people) are open at once in a process. Past `PERSONAL_WORKSPACE_WAIT_MS` (waiting for
+ * one of those slots included) the request fails with SERVICE_UNAVAILABLE; requests that share
+ * an attempt share its deadline. The one exception is the lock holder's own `create`, which
+ * isn't cut short: the workspace it is making is what everyone waits for.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -75,6 +77,11 @@ const attemptLocked = (userId: string, create: () => Promise<{ id: string }>) =>
     return (await oldestMembership(tx, userId)) ?? { organizationId: created.id, role: "owner" };
   });
 
+const stillSettingUp = () =>
+  new ORPCError("SERVICE_UNAVAILABLE", {
+    message: "Your workspace is still being set up. Reload the page in a moment.",
+  });
+
 const provision = async (
   userId: string,
   create: () => Promise<{ id: string }>,
@@ -82,7 +89,17 @@ const provision = async (
 ): Promise<PersonalMembership> => {
   const giveUpAt = Date.now() + waitMs;
   for (;;) {
-    const held = await openAttempts.use(() => attemptLocked(userId, create));
+    // Waiting for a slot counts against the deadline too.
+    const signal = AbortSignal.timeout(Math.max(0, giveUpAt - Date.now()));
+    let held: PersonalMembership | null;
+    try {
+      held = await openAttempts.use(() => attemptLocked(userId, create), { signal });
+    } catch (error) {
+      if (signal.aborted && error === signal.reason) {
+        throw stillSettingUp();
+      }
+      throw error;
+    }
     if (held) {
       return held;
     }
@@ -92,9 +109,7 @@ const provision = async (
       return existing;
     }
     if (Date.now() >= giveUpAt) {
-      throw new ORPCError("SERVICE_UNAVAILABLE", {
-        message: "Your workspace is still being set up. Reload the page in a moment.",
-      });
+      throw stillSettingUp();
     }
     await sleep(RETRY_BASE_MS + Math.random() * RETRY_JITTER_MS);
   }

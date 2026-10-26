@@ -61,6 +61,7 @@ import type { ColumnAttributeRow } from "./metadata";
 import { bindingOf, isColumnAttribute } from "./metadata";
 import type { OverlayWrite, RecordValueRow } from "./overlay";
 import {
+  cellsChangedSince,
   deleteOverlayRows,
   loadOverlayRows,
   overlayCondition,
@@ -70,6 +71,7 @@ import {
 } from "./overlay";
 import { toStorableProvenance, toStorableText } from "./storable-text";
 import { requireObjectView } from "./views";
+import type { BookkeepingAttempt } from "./write-bookkeeping";
 import { bookkeepingTransaction, writeWithBookkeeping } from "./write-bookkeeping";
 
 /** Total counts stop at this many records (`exact: false` beyond). */
@@ -642,12 +644,20 @@ const overlayWritesOf = (
 
 const sameValue = (a: JsonValue, b: JsonValue) => JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * When a write's events are dated: now, or (a bookkeeping replay) when its first attempt started,
+ * so the timeline keeps the order the source committed the writes in (see `write-bookkeeping.ts`).
+ */
+const eventDate = ({ replayOf }: BookkeepingAttempt) =>
+  replayOf === null ? {} : { createdAt: sql`${replayOf}::timestamptz` };
+
 const insertEvent = async (
   scope: RecordScope,
   recordId: string,
   kind: "created" | "updated" | "deleted" | "enriched",
   changes: RecordChange[],
   executor: DbExecutor = db,
+  replayOf: string | null = null,
 ) => {
   await executor.insert(recordEvent).values({
     actor: scope.workspace.actor,
@@ -656,6 +666,7 @@ const insertEvent = async (
     objectId: scope.object.id,
     organizationId: scope.workspace.organizationId,
     recordId,
+    ...eventDate({ replayOf }),
   });
 };
 
@@ -669,17 +680,24 @@ const insertEvent = async (
  * `bookkeeping` runs in our transaction (`tx`) and returns the ids it saved activity for. It may
  * run again in a new transaction after an attempt that rolled back, so it derives everything from
  * its arguments and what it reads in `tx` (each callback below does: upserts, a fresh diff, and
- * events that only exist once their transaction commits).
+ * events that only exist once their transaction commits). On such a replay (`attempt.replayOf`)
+ * it leaves overlay values a later write changed meanwhile as they are, and dates its events when
+ * the first attempt started. Its bookkeeping slots are the workspace's.
  */
 const writeRecords = <Result, Args extends unknown[]>(
   scope: RecordScope,
   sourceWrite: (beforeCommit: (...args: Args) => Promise<void>) => Promise<Result>,
-  bookkeeping: (tx: DbTransaction, ...args: Args) => Promise<readonly string[]>,
+  bookkeeping: (
+    tx: DbTransaction,
+    attempt: BookkeepingAttempt,
+    ...args: Args
+  ) => Promise<readonly string[]>,
 ): Promise<Result> =>
-  writeWithBookkeeping({
+  writeWithBookkeeping<Result, Args>({
     bookkeeping,
     label: `${scope.object.labelPlural} (${scope.object.id})`,
     sourceWrite: (beforeCommit) => run(scope, () => sourceWrite(beforeCommit)),
+    workspaceId: scope.workspace.organizationId,
   });
 
 /**
@@ -703,7 +721,7 @@ export const createRecord = async (
   const inserted = await writeRecords<AdapterRow, [row: AdapterRow]>(
     scope,
     (beforeCommit) => scope.adapter.insert(scope.binding, writes.columns, { beforeCommit }),
-    async (tx, row) => {
+    async (tx, attempt, row) => {
       const recordId = row.id;
       if (!recordId) {
         throw new Error("The inserted record has no id.");
@@ -725,8 +743,9 @@ export const createRecord = async (
         workspace.organizationId,
         scope.object.id,
         overlayWritesOf(scope, recordId, writes),
+        { unchangedSince: attempt.replayOf },
       );
-      await insertEvent(scope, recordId, "created", changes, tx);
+      await insertEvent(scope, recordId, "created", changes, tx, attempt.replayOf);
       return [recordId];
     },
   );
@@ -789,23 +808,41 @@ interface ChangedRecord {
  * The bookkeeping half of `applyUpdates`, in our transaction `tx`: diffs each update against the
  * values before it (`before`: canonical id → the stored row with the written columns; `afterOf`:
  * each column update's row after it), then writes the overlay values and `updated` events.
- * Returns the records that changed.
+ * Returns the records that changed. On a replay (`attempt.replayOf`), an overlay value changed
+ * since the first attempt started belongs to a later write: it is neither written nor in the
+ * event (that write's event has it); column changes still come from the source's rows.
  */
 const recordUpdates = async (
   tx: DbTransaction,
   scope: RecordScope,
+  attempt: BookkeepingAttempt,
   planned: readonly PlannedUpdate[],
   before: ReadonlyMap<string, AdapterRow>,
   afterOf: ReadonlyMap<PlannedUpdate, AdapterRow | undefined>,
 ): Promise<ChangedRecord[]> => {
   const { organizationId } = scope.workspace;
+  const attributeIds = [
+    ...new Set(planned.flatMap((update) => update.writes.overlay.map(({ target }) => target.id))),
+  ];
+  const recordIds = [...new Set(planned.map((update) => update.recordId))];
   const overlayBefore = await loadOverlayRows(
     tx,
     organizationId,
     scope.object.id,
-    [...new Set(planned.flatMap((update) => update.writes.overlay.map(({ target }) => target.id)))],
-    [...new Set(planned.map((update) => update.recordId))],
+    attributeIds,
+    recordIds,
   );
+  const superseded =
+    attempt.replayOf === null
+      ? new Map<string, Set<string>>()
+      : await cellsChangedSince(
+          tx,
+          organizationId,
+          scope.object.id,
+          attributeIds,
+          recordIds,
+          attempt.replayOf,
+        );
 
   const rows = new Map(before);
   const cells = new Map<string, JsonValue>();
@@ -817,7 +854,9 @@ const recordUpdates = async (
     if (afterRow) {
       rows.set(update.recordId, afterRow);
     }
-    const overlayChanges = update.writes.overlay.map(({ target, value }) => {
+    const isCurrent = (attributeId: string) => !superseded.get(update.recordId)?.has(attributeId);
+    const overlay = update.writes.overlay.filter(({ target }) => isCurrent(target.id));
+    const overlayChanges = overlay.map(({ target, value }) => {
       const key = cellKey(update.recordId, target.id);
       const previous =
         cells.get(key) ?? overlayBefore.get(update.recordId)?.get(target.id)?.value ?? null;
@@ -833,14 +872,18 @@ const recordUpdates = async (
       ...overlayChanges,
     ].filter((change) => !sameValue(change.before, change.after));
     for (const write of overlayWritesOf(scope, update.recordId, update.writes)) {
-      overlayWrites.set(cellKey(write.recordId, write.attributeId), write);
+      if (isCurrent(write.attributeId)) {
+        overlayWrites.set(cellKey(write.recordId, write.attributeId), write);
+      }
     }
     if (changes.length > 0) {
       changed.push({ changes, recordId: update.recordId });
     }
   }
 
-  await writeOverlayRows(tx, organizationId, scope.object.id, [...overlayWrites.values()]);
+  await writeOverlayRows(tx, organizationId, scope.object.id, [...overlayWrites.values()], {
+    unchangedSince: attempt.replayOf,
+  });
   if (changed.length > 0) {
     await tx.insert(recordEvent).values(
       changed.map(({ changes, recordId }) => ({
@@ -850,6 +893,7 @@ const recordUpdates = async (
         objectId: scope.object.id,
         organizationId,
         recordId,
+        ...eventDate(attempt),
       })),
     );
   }
@@ -874,7 +918,10 @@ const applyUpdates = async (scope: RecordScope, planned: readonly PlannedUpdate[
   if (columnUpdates.length === 0) {
     // Our timeouts surface as the write timing out (GATEWAY_TIMEOUT), as on the two-phase path.
     changed = await run(scope, () =>
-      bookkeepingTransaction((tx) => recordUpdates(tx, scope, planned, new Map(), new Map())),
+      bookkeepingTransaction(
+        (tx) => recordUpdates(tx, scope, { replayOf: null }, planned, new Map(), new Map()),
+        { workspaceId: scope.workspace.organizationId },
+      ),
     );
   } else {
     await writeRecords<AdapterRow[], [rows: AdapterRow[], before: ReadonlyMap<string, AdapterRow>]>(
@@ -888,9 +935,9 @@ const applyUpdates = async (scope: RecordScope, planned: readonly PlannedUpdate[
           })),
           { beforeCommit },
         ),
-      async (tx, rows, before) => {
+      async (tx, attempt, rows, before) => {
         const afterOf = new Map(columnUpdates.map((update, index) => [update, rows[index]]));
-        changed = await recordUpdates(tx, scope, planned, before, afterOf);
+        changed = await recordUpdates(tx, scope, attempt, planned, before, afterOf);
         return [...new Set(planned.map((update) => update.recordId))];
       },
     );
@@ -1000,12 +1047,14 @@ export const deleteRecords = async (
   const deleted = await writeRecords<number, [recordIds: string[]]>(
     scope,
     (beforeCommit) => scope.adapter.delete(scope.binding, recordIds, { beforeCommit }),
-    async (tx, deletedIds) => {
+    async (tx, attempt, deletedIds) => {
       removed = deletedIds;
       if (deletedIds.length === 0) {
         return [];
       }
-      await deleteOverlayRows(tx, workspace.organizationId, scope.object.id, deletedIds);
+      await deleteOverlayRows(tx, workspace.organizationId, scope.object.id, deletedIds, {
+        unchangedSince: attempt.replayOf,
+      });
       await tx.insert(recordEvent).values(
         deletedIds.map((recordId) => ({
           actor: workspace.actor,
@@ -1014,6 +1063,7 @@ export const deleteRecords = async (
           objectId: scope.object.id,
           organizationId: workspace.organizationId,
           recordId,
+          ...eventDate(attempt),
         })),
       );
       return deletedIds;

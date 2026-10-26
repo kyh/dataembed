@@ -55,6 +55,11 @@ const signUp = async (name: string): Promise<Person> => {
   return { email, headers, organizationId: membership.organizationId, userId: session.user.id };
 };
 
+const isMemberOf = async (organizationId: string, userId: string) => {
+  const row = await db.query.member.findFirst({ where: { organizationId, userId } });
+  return row !== undefined;
+};
+
 const memberIdOf = async (organizationId: string, userId: string) => {
   const row = await db.query.member.findFirst({ where: { organizationId, userId } });
   assert.ok(row, "a membership");
@@ -252,6 +257,44 @@ describe("organization flows", { skip }, () => {
         assert.ok(allowed.text.includes(pending.id), `${path} lists the invitation`);
       }
     }
+    // list-invitations ignores a slug and reads `organizationId`, else the active workspace: a
+    // slug (unknown, or of a workspace they own) doesn't get them this workspace's list.
+    const ownWorkspace = await db.query.organization.findFirst({
+      where: { id: plain.organizationId },
+    });
+    const ownSlug = ownWorkspace?.slug;
+    assert.ok(ownSlug);
+    const sidesteps = [
+      `/organization/list-invitations?organizationSlug=nope-${randomUUID()}`,
+      `/organization/list-invitations?organizationSlug=${ownSlug}`,
+      // A repeated parameter arrives as an array, which names no workspace we can tell.
+      `/organization/list-invitations?organizationId=${plain.organizationId}&organizationId=${owner.organizationId}`,
+      `/organization/get-full-organization?organizationSlug=nope-${randomUUID()}`,
+      `/organization/get-full-organization?organizationSlug=${ownSlug}&organizationSlug=${slug}`,
+    ];
+    for (const path of sidesteps) {
+      const refused = await read(path, plain);
+      assert.equal(refused.status, 403, `${path} for a member`);
+      assert.match(refused.text, /Only workspace admins can see pending invitations/u);
+      assert.ok(!refused.text.includes(pending.id));
+    }
+    // Their own workspace (they own it) by id lists its invitations, whatever is active.
+    const own = await read(
+      `/organization/list-invitations?organizationId=${plain.organizationId}`,
+      plain,
+    );
+    assert.equal(own.status, 200);
+    assert.ok(!own.text.includes(pending.id));
+    await assert.rejects(
+      auth.api.listInvitations({ headers: plain.headers, query: {} }),
+      refusedWith("FORBIDDEN", /Only workspace admins/u),
+    );
+    const listed = await auth.api.listInvitations({
+      headers: plain.headers,
+      query: { organizationId: plain.organizationId },
+    });
+    assert.ok(Array.isArray(listed));
+
     const outsider = await signUp("Oscar Outsider");
     for (const path of reads.slice(0, 2)) {
       const refused = await read(path, outsider);
@@ -355,6 +398,38 @@ describe("organization flows", { skip }, () => {
       ),
       (error: Error) => "code" in error && error.code === "CONFLICT",
     );
+    // The invitation the lost race left pending went with their membership: they rejoin only
+    // through a new one.
+    await assert.rejects(
+      auth.api.acceptInvitation({ body: { invitationId: third }, headers: joiner.headers }),
+      refusedWith("BAD_REQUEST", /Invitation not found/u),
+    );
+    assert.equal(await isMemberOf(owner.organizationId, joiner.userId), false);
+  });
+
+  test("leaving a workspace cancels its pending invitations to the leaver", async () => {
+    const leaver = await signUp("Lee Leaver");
+    await inviteAndAccept(owner, leaver, owner.organizationId, "member");
+    // One left pending, as a lost accept race could leave it.
+    const leftover = randomUUID();
+    await db.insert(invitation).values({
+      email: leaver.email.toUpperCase(),
+      expiresAt: new Date(Date.now() + 86_400_000),
+      id: leftover,
+      inviterId: owner.userId,
+      organizationId: owner.organizationId,
+      role: "member",
+      status: "pending",
+    });
+    await auth.api.leaveOrganization({
+      body: { organizationId: owner.organizationId },
+      headers: leaver.headers,
+    });
+    await assert.rejects(
+      auth.api.acceptInvitation({ body: { invitationId: leftover }, headers: leaver.headers }),
+      refusedWith("BAD_REQUEST", /Invitation not found/u),
+    );
+    assert.equal(await isMemberOf(owner.organizationId, leaver.userId), false);
   });
 
   test("a new invitation replaces an expired one to the same address", async () => {

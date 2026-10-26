@@ -11,7 +11,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import { ensureWorkspace } from "./bootstrap";
 import { notFound } from "./errors";
-import { strongestRole } from "./team";
+import { shownWorkspaceName, strongestRole } from "./team";
 
 const ACTIVITY_LIMIT = 20;
 
@@ -98,6 +98,11 @@ export const getWorkspaceSummary = async (
     })),
     dataSourceCount,
     objectCount,
-    workspace: { id: organization.id, name: organization.name, role, slug: organization.slug },
+    workspace: {
+      id: organization.id,
+      name: shownWorkspaceName(organization.name),
+      role,
+      slug: organization.slug,
+    },
   };
 };

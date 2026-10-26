@@ -19,7 +19,10 @@ import {
   connectedSuiteSkip,
   createConnectedFixture,
   customerConnection,
+  customerDatabaseUrl,
 } from "../testing/connected-source";
+import type { PgProxy } from "../testing/pg-proxy";
+import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
@@ -28,7 +31,11 @@ import { createDataSource } from "./data-sources";
 import { importTables } from "./import";
 import { getObject } from "./objects";
 import { createRecord, deleteRecords, getRecords, updateRecord } from "./records";
-import { writeWithBookkeeping } from "./write-bookkeeping";
+import {
+  BOOKKEEPING_MAX_OPEN_PER_WORKSPACE,
+  bookkeepingTransaction,
+  writeWithBookkeeping,
+} from "./write-bookkeeping";
 
 /**
  * A record write saves its overlay values and timeline event inside the source's transaction,
@@ -571,11 +578,12 @@ describe(
       assert.deepEqual(await eventsOf("1"), []);
     });
 
-    test("with every bookkeeping slot taken, a write times out at the budget and changes nothing", async () => {
-      // Writes whose source COMMIT takes 7 s: four hold the slots, four more wait for them.
-      const busy = Array.from({ length: 8 }, (_, index) =>
+    test("with every one of its bookkeeping slots taken, a write times out at the budget and changes nothing", async () => {
+      // Writes of this workspace whose source COMMIT takes 7 s: two hold its slots (3 s each,
+      // then they roll back to be replayed), two more wait ahead of ours.
+      const busy = Array.from({ length: 4 }, (_, index) =>
         writeWithBookkeeping<string, [id: string]>({
-          bookkeeping: async (tx, id) => {
+          bookkeeping: async (tx, _attempt, id) => {
             await tx.insert(recordEvent).values({
               actor: fixture.owner.workspace.actor,
               changes: [],
@@ -592,6 +600,7 @@ describe(
             await sleep(7000);
             return `busy-${index}`;
           },
+          workspaceId: fixture.owner.organizationId,
         }),
       );
       await sleep(200);
@@ -609,10 +618,39 @@ describe(
       assert.equal(unchanged?.name, "Bob");
       await Promise.all(busy);
       assert.deepEqual(await eventsOf("2"), events, "no event for the write that timed out");
-      for (let index = 0; index < 8; index += 1) {
+      for (let index = 0; index < 4; index += 1) {
         const logged = await eventsOf(`busy-${index}`);
         assert.equal(logged.length, 1, `busy-${index}`);
       }
+    });
+
+    test("an overlay-only update waits for a slot at most the budget, then times out", async () => {
+      // Both of the workspace's slots are held for 7 s (statements under the statement timeout).
+      const holders = Array.from({ length: BOOKKEEPING_MAX_OPEN_PER_WORKSPACE }, () =>
+        bookkeepingTransaction(
+          async (tx) => {
+            await tx.execute(sql`SELECT pg_sleep(3.5)`);
+            await tx.execute(sql`SELECT pg_sleep(3.5)`);
+          },
+          { workspaceId: fixture.owner.organizationId },
+        ),
+      );
+      await sleep(200);
+      const mine = await timed(
+        updateRecord(fixture.owner.workspace, {
+          object: "contacts",
+          recordId: "4",
+          values: { [ids.note]: "waited" },
+        }),
+      );
+      assert.ok(mine.error && hasCode("GATEWAY_TIMEOUT")(mine.error), String(mine.error));
+      assert.ok(mine.ms >= 4500 && mine.ms < 6000, `the update failed after ${mine.ms} ms`);
+      await Promise.all(holders);
+      const notes = await overlayOf("4");
+      assert.deepEqual(
+        notes.filter((row) => row.attributeId === ids.note),
+        [],
+      );
     });
   },
 );
@@ -646,11 +684,16 @@ describe(
 
     /**
      * A write of record `recordId` whose bookkeeping is one `updated` event, and whose source's
-     * COMMIT takes `commitMs`, then succeeds or fails.
+     * COMMIT takes `commitMs`, then succeeds or fails. `workspaceId` names whose slots it takes
+     * (the events are the fixture's either way).
      */
-    const slowWrite = (recordId: string, commitMs: number, commits = true) =>
+    const slowWrite = (
+      recordId: string,
+      commitMs: number,
+      { commits = true, workspaceId = fixture.organizationId } = {},
+    ) =>
       writeWithBookkeeping<string, [id: string]>({
-        bookkeeping: async (tx, id) => {
+        bookkeeping: async (tx, _attempt, id) => {
           const [row] = await tx.execute(sql`SELECT pg_backend_pid() AS "pid"`);
           backends.set(id, pidSchema.parse(row).pid);
           await tx.insert(recordEvent).values({
@@ -672,6 +715,7 @@ describe(
           }
           return recordId;
         },
+        workspaceId,
       });
 
     /** How many events each record has. */
@@ -687,7 +731,10 @@ describe(
 
     test("slow COMMITs don't hold the app pool, and their bookkeeping lands once they do", async () => {
       const ids = Array.from({ length: 12 }, (_, index) => `slow-${index}`);
-      const writes = Promise.all(ids.map((id) => slowWrite(id, 6000)));
+      // Spread over six workspaces' slots, so the process-wide cap is what holds them back.
+      const writes = Promise.all(
+        ids.map((id, index) => slowWrite(id, 6000, { workspaceId: `tenant-${index % 6}` })),
+      );
       await sleep(1000);
       const started = Date.now();
       await db.execute(sql`SELECT 1`);
@@ -701,8 +748,39 @@ describe(
       );
     });
 
+    test("one workspace's slow COMMITs don't hold up another workspace's writes", async () => {
+      const { record } = await createRecord(fixture.workspace, {
+        object: "people",
+        values: {},
+      });
+      const people = await getObject(fixture.workspace, "people");
+      const name = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
+      // Another workspace writes to a source whose COMMIT takes 2.5 s, more writes at once than
+      // there are bookkeeping slots in the process.
+      const ids = Array.from({ length: 8 }, (_, index) => `tenant-a-${index}`);
+      const theirs = Promise.all(ids.map((id) => slowWrite(id, 2500, { workspaceId: "tenant-a" })));
+      await sleep(200);
+      const mine = await timed(
+        updateRecord(fixture.workspace, {
+          object: "people",
+          recordId: record.id,
+          values: { [name]: "Not held up" },
+        }),
+      );
+      assert.equal(mine.error, null);
+      assert.ok(mine.ms < 1500, `the update took ${mine.ms} ms`);
+      assert.deepEqual(await theirs, ids);
+      assert.deepEqual(
+        await eventCounts(ids),
+        ids.map(() => 1),
+      );
+    });
+
     test("a slow source that then fails leaves nothing behind", async () => {
-      await assert.rejects(slowWrite("failed-late", 4000, false), /failed for the test/u);
+      await assert.rejects(
+        slowWrite("failed-late", 4000, { commits: false }),
+        /failed for the test/u,
+      );
       await sleep(1500);
       assert.deepEqual(await eventCounts(["failed-late"]), [0]);
     });
@@ -732,3 +810,106 @@ describe(
     });
   },
 );
+
+/**
+ * A replay after a slow source COMMIT writes what the first attempt would have, as of when it
+ * started: a later write of the same record (which waited for the source's row lock, so it is
+ * strictly later) keeps its overlay values, and the timeline stays in the source's commit order.
+ */
+describe("a replayed write leaves a later write's changes be", { skip: connectedSuiteSkip }, () => {
+  let proxy: PgProxy;
+  let fixture: ConnectedFixture;
+  let objectId = "";
+  const ids = { name: "", note: "" };
+
+  before(async () => {
+    proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
+    fixture = await createConnectedFixture(
+      (S) => `CREATE TABLE ${S}.people (id int PRIMARY KEY, name text NOT NULL);
+          INSERT INTO ${S}.people VALUES (1, 'Orig');`,
+      ["people"],
+      { via: { host: "127.0.0.1", port: proxy.port } },
+    );
+    const people = await getObject(fixture.owner.workspace, "people");
+    objectId = people.object.id;
+    ids.name = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
+    const { attribute } = await createAttribute(fixture.owner.workspace, {
+      config: {},
+      label: "Note",
+      objectId,
+      type: "text",
+    });
+    ids.note = attribute.id;
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await proxy.close();
+  });
+
+  test("a later write's overlay value and event outlast an earlier write's replay", async () => {
+    const update = (value: string) =>
+      updateRecord(fixture.owner.workspace, {
+        object: "people",
+        recordId: "1",
+        values: { [ids.name]: value, [ids.note]: value },
+      });
+    await updateRecord(fixture.owner.workspace, {
+      object: "people",
+      recordId: "1",
+      values: { [ids.note]: "Orig" },
+    });
+    const started = new Date();
+    // A's COMMIT (the next one of a transaction that updated a row) reaches the source 4 s
+    // late: our first attempt gives up at 3 s and is replayed once the source committed.
+    proxy.addRule({
+      action: { kind: "delay", ms: 4000 },
+      inTransaction: /UPDATE/u,
+      match: /commit/iu,
+      once: true,
+    });
+    const a = timed(update("A"));
+    await sleep(1000);
+    // B waits for A's row lock, so the source commits it after A.
+    const b = timed(update("B"));
+    const [first, second] = await Promise.all([a, b]);
+    assert.equal(first.error, null);
+    assert.equal(second.error, null);
+
+    const [row] = await fixture.customer.unsafe(
+      `SELECT name FROM ${fixture.S}.people WHERE id = 1`,
+    );
+    assert.equal(row?.name, "B");
+    const notes = await db
+      .select({ value: recordValue.value })
+      .from(recordValue)
+      .where(
+        and(
+          eq(recordValue.objectId, objectId),
+          eq(recordValue.recordId, "1"),
+          eq(recordValue.attributeId, ids.note),
+        ),
+      );
+    assert.deepEqual(notes, [{ value: "B" }]);
+    const events = await db
+      .select({ changes: recordEvent.changes, createdAt: recordEvent.createdAt })
+      .from(recordEvent)
+      .where(and(eq(recordEvent.objectId, objectId), eq(recordEvent.recordId, "1")))
+      .orderBy(asc(recordEvent.createdAt), asc(recordEvent.id));
+    const since = events.filter((event) => event.createdAt >= started);
+    const nameChanges = since.map((event) =>
+      event.changes.find((change) => change.attributeId === ids.name),
+    );
+    assert.deepEqual(
+      nameChanges.map((change) => change && [change.before, change.after]),
+      [
+        ["Orig", "A"],
+        ["A", "B"],
+      ],
+      "A's event, then B's, and nothing after B's",
+    );
+    // The note B wrote is B's: whatever A's event says, nothing of A's came after it.
+    const last = since.at(-1);
+    assert.deepEqual(last?.changes.find((change) => change.attributeId === ids.note)?.after, "B");
+  });
+});

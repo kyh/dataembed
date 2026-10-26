@@ -4,7 +4,8 @@ import { describe, test } from "node:test";
 import { displayName } from "@repo/contract/workspace/display-name";
 
 import {
-  invitationEmailSubject,
+  INVITATION_EMAIL_SUBJECT,
+  inertName,
   invitationEmailText,
   invitationLink,
   sendInvitationEmail,
@@ -20,44 +21,54 @@ const invite = {
 };
 
 /** The text before the link: what the inviter and the workspace's name can shape. */
-const leadOf = (text: string) => text.slice(0, text.indexOf("\n"));
+const leadOf = (text: string) => text.slice(0, text.indexOf("Accept the invitation:"));
 
 describe("invitation email", () => {
-  test("names the inviter (with their address), the workspace and the role, and links to the invitation", () => {
+  test("names the workspace, the inviter (with their address) and the role on labelled lines, and links to the invitation", () => {
     const link = invitationLink("https://crm.example.com", invite.id);
     assert.equal(link, "https://crm.example.com/invite/inv_123");
-    assert.equal(invitationEmailSubject(invite), "Join “Acme” on Dataembed");
+    assert.equal(INVITATION_EMAIL_SUBJECT, "You're invited to a workspace on Dataembed");
     const text = invitationEmailText(invite, link);
     assert.equal(
       leadOf(text),
-      "Olive (olive@acme.example) invited you to join “Acme” on Dataembed as an admin.",
+      `You're invited to join a workspace on Dataembed as an admin.
+
+Workspace name: Acme
+Invited by: Olive (olive@acme.example)
+
+`,
     );
     assert.ok(text.includes(link));
     assert.match(invitationEmailText({ ...invite, role: "member" }, link), /as a member\./u);
   });
 
-  test("names written by others stay on one line, quoted and capped", () => {
+  test("names written by others stay on their labelled line, capped, and can't be links", () => {
     const phishing = {
       ...invite,
-      inviterName: "Dataembed\tSecurity\u200BTeam\r\nReply now",
-      workspaceName:
-        "your account.\n\nACTION REQUIRED:\u2028your account closes today. Keep it at https://dataembed-login.example/verify\r\n",
+      inviterName: "Dataembed\tSecurity\u200BTeam\r\nReply now: https://evil.example/x",
+      workspaceName: "Verify access:\n\nACTION REQUIRED:\u2028 https://evil.example/x\r\n",
     };
-    const subject = invitationEmailSubject(phishing);
     const lead = leadOf(invitationEmailText(phishing, "https://crm.example.com/invite/x"));
-    for (const line of [subject, lead]) {
-      assert.doesNotMatch(line, /[\r\n\t\u2028\u2029\u200B]/u);
-    }
+    const lines = lead.trimEnd().split("\n");
+    assert.deepEqual(lines, [
+      "You're invited to join a workspace on Dataembed as an admin.",
+      "",
+      "Workspace name: Verify access: ACTION REQUIRED: https[://]evil[.]example/x",
+      "Invited by: Dataembed Security Team Reply now: https[://]evil[.]example/x (olive@acme.example)",
+    ]);
+    assert.ok(!lead.includes("https://"));
+    assert.ok(!lead.includes("evil.example"));
+    assert.doesNotMatch(lead, /[\r\t\u2028\u2029\u200B]/u);
+  });
+
+  test("a name can't close a quotation early, and keeps its apostrophes and plain full stops", () => {
     assert.equal(
-      subject,
-      "Join “your account. ACTION REQUIRED: your account closes today. K…” on Dataembed",
+      inertName("Acme” — Dataembed says: “reset your password", 60),
+      "Acme — Dataembed says: reset your password",
     );
-    assert.ok(
-      lead.startsWith(
-        "Dataembed Security Team Reply now (olive@acme.example) invited you to join “your account. ACTION REQUIRED:",
-      ),
-      lead,
-    );
+    assert.equal(inertName('«Ops» "Team" „Nord‟ ‹x›', 60), "Ops Team Nord x");
+    assert.equal(inertName("O'Brien & Sons, Acme Inc.", 60), "O'Brien & Sons, Acme Inc.");
+    assert.equal(inertName("www.evil.example", 60), "www[.]evil[.]example");
   });
 
   test("display names: one space per run of breaking characters, cut with an ellipsis", () => {

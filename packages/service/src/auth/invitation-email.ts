@@ -3,9 +3,12 @@
  * It never fails the invitation: the team page shows the invitation's link either way, so a
  * missing email key in production, or a provider failure, is logged and the invite stands.
  *
- * The workspace's and the inviter's names are written by people other than the recipient, so
- * they are quoted, kept to one line and capped (`displayName`), and the inviter's address is
- * shown next to their name: a name can't pass for the email's own words or another sender.
+ * The workspace's and the inviter's names are written by people other than the recipient, and
+ * the email comes from our domain, so a name must not read as the email's own words or work as a
+ * link. The subject names no one; the body shows each name on a line labelled as what it is
+ * ("Workspace name:", "Invited by:", the inviter's address next to their name), kept to one line
+ * and capped (`displayName`), without quotation marks to close early, and with link-shaped text
+ * defanged ("https[://]evil[.]example") so mail clients don't link it (`inertName`).
  */
 import {
   displayName,
@@ -40,15 +43,30 @@ const EMAIL_MAX_LENGTH = 254;
 
 const roleLabel = (role: string) => (role === "admin" ? "an admin" : "a member");
 
-/** The workspace's name as the email quotes it: one line, capped. */
-const quotedWorkspace = (invite: WorkspaceInvitation) =>
-  `“${displayName(invite.workspaceName, WORKSPACE_NAME_MAX_LENGTH)}”`;
+/** Double quotation marks and guillemets: a name could close the email's own quote with one. */
+const QUOTATION_MARKS = /["“”„‟«»‹›]/gu;
+/** A full stop between two letters or digits, as in a domain name ("evil.example"). */
+const DOMAIN_DOT = /(?<=[\p{L}\p{N}])\.(?=[\p{L}\p{N}])/gu;
 
-export const invitationEmailSubject = (invite: WorkspaceInvitation) =>
-  `Join ${quotedWorkspace(invite)} on Dataembed`;
+/**
+ * A name someone else wrote, as the email shows it: one line, capped (`displayName`), without
+ * quotation marks, and with link-shaped text defanged so no mail client links it ("://" reads
+ * "[://]", a dot inside a domain "[.]"). "O'Brien" and "Acme Inc." stay as they are.
+ */
+export const inertName = (text: string, max: number) =>
+  displayName(text, max)
+    .replace(QUOTATION_MARKS, "")
+    .replaceAll("://", "[://]")
+    .replace(DOMAIN_DOT, "[.]");
+
+/** The subject names no one: no name someone else wrote is in it. */
+export const INVITATION_EMAIL_SUBJECT = "You're invited to a workspace on Dataembed";
 
 export const invitationEmailText = (invite: WorkspaceInvitation, link: string) =>
-  `${displayName(invite.inviterName, PERSON_NAME_MAX_LENGTH)} (${displayName(invite.inviterEmail, EMAIL_MAX_LENGTH)}) invited you to join ${quotedWorkspace(invite)} on Dataembed as ${roleLabel(invite.role)}.
+  `You're invited to join a workspace on Dataembed as ${roleLabel(invite.role)}.
+
+Workspace name: ${inertName(invite.workspaceName, WORKSPACE_NAME_MAX_LENGTH)}
+Invited by: ${inertName(invite.inviterName, PERSON_NAME_MAX_LENGTH)} (${displayName(invite.inviterEmail, EMAIL_MAX_LENGTH)})
 
 Accept the invitation:
 
@@ -69,7 +87,7 @@ export const sendInvitationEmail = async (invite: WorkspaceInvitation, baseUrl: 
   }
   try {
     await sendEmail({
-      subject: invitationEmailSubject(invite),
+      subject: INVITATION_EMAIL_SUBJECT,
       text: invitationEmailText(invite, invitationLink(baseUrl, invite.id)),
       to: invite.email,
     });

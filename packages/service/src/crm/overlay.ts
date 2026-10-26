@@ -13,7 +13,7 @@
 import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
 import type { FilterCondition, FilterOperator } from "@repo/contract/crm/filter-schema";
 import type { CellMeta, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
-import { and, eq, inArray, sql } from "@repo/db";
+import { and, eq, gt, inArray, lte, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordValue } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
@@ -267,12 +267,29 @@ export interface OverlayWrite {
   value: JsonValue | undefined;
 }
 
-/** Upserts overlay cells for one object. Undefined `value`/`provenance` keep what is stored. */
+/** Options of `writeOverlayRows` and `deleteOverlayRows`. */
+export interface OverlayGuard {
+  /**
+   * A timestamp (Postgres text): stored cells changed after it are left as they are (a later
+   * write changed them; see `write-bookkeeping.ts` on replays). Null: every cell is written.
+   */
+  unchangedSince?: string | null;
+}
+
+/** Only stored cells changed no later than `since` (unguarded without one). */
+const unchangedSinceCondition = (since: string | null | undefined) =>
+  since ? lte(recordValue.updatedAt, sql`${since}::timestamptz`) : undefined;
+
+/**
+ * Upserts overlay cells for one object. Undefined `value`/`provenance` keep what is stored. With
+ * `unchangedSince`, a stored cell changed after it is left as it is (new cells are still added).
+ */
 export const writeOverlayRows = async (
   executor: DbExecutor,
   organizationId: string,
   objectId: string,
   writes: readonly OverlayWrite[],
+  { unchangedSince }: OverlayGuard = {},
 ) => {
   const row = (write: OverlayWrite) => ({
     attributeId: write.attributeId,
@@ -307,7 +324,10 @@ export const writeOverlayRows = async (
     if (first.value !== undefined) {
       set.value = sql`excluded.value`;
     }
-    await executor.insert(recordValue).values(group.map(row)).onConflictDoUpdate({ set, target });
+    await executor
+      .insert(recordValue)
+      .values(group.map(row))
+      .onConflictDoUpdate({ set, setWhere: unchangedSinceCondition(unchangedSince), target });
   }
 };
 
@@ -359,12 +379,17 @@ WHERE rv.organization_id = ${organizationId}
   }
 };
 
-/** Removes every overlay value of these records (after the records were deleted). */
+/**
+ * Removes every overlay value of these records (after the records were deleted); with
+ * `unchangedSince`, only those not changed after it (a later write, such as a create reusing the
+ * id, keeps its values).
+ */
 export const deleteOverlayRows = async (
   executor: DbExecutor,
   organizationId: string,
   objectId: string,
   recordIds: readonly string[],
+  { unchangedSince }: OverlayGuard = {},
 ) => {
   if (recordIds.length === 0) {
     return;
@@ -376,6 +401,41 @@ export const deleteOverlayRows = async (
         eq(recordValue.organizationId, organizationId),
         eq(recordValue.objectId, objectId),
         inArray(recordValue.recordId, [...recordIds]),
+        unchangedSinceCondition(unchangedSince),
       ),
     );
+};
+
+/**
+ * The cells among `attributeIds` × `recordIds` whose stored value changed after `since` (Postgres
+ * text), keyed `recordId → attributeIds`.
+ */
+export const cellsChangedSince = async (
+  executor: DbExecutor,
+  organizationId: string,
+  objectId: string,
+  attributeIds: readonly string[],
+  recordIds: readonly string[],
+  since: string,
+) => {
+  const changed = new Map<string, Set<string>>();
+  if (attributeIds.length === 0 || recordIds.length === 0) {
+    return changed;
+  }
+  const rows = await executor
+    .select({ attributeId: recordValue.attributeId, recordId: recordValue.recordId })
+    .from(recordValue)
+    .where(
+      and(
+        eq(recordValue.organizationId, organizationId),
+        eq(recordValue.objectId, objectId),
+        inArray(recordValue.attributeId, [...attributeIds]),
+        inArray(recordValue.recordId, [...recordIds]),
+        gt(recordValue.updatedAt, sql`${since}::timestamptz`),
+      ),
+    );
+  for (const row of rows) {
+    changed.set(row.recordId, (changed.get(row.recordId) ?? new Set()).add(row.attributeId));
+  }
+  return changed;
 };

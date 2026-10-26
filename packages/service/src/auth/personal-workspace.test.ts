@@ -3,6 +3,7 @@ import "../testing/test-env";
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { after, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -12,7 +13,7 @@ import { member, organization, user } from "@repo/db/drizzle-schema-auth";
 
 import { getManagedPool } from "../datasource/pool-cache";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { ensurePersonalMembership } from "./personal-workspace";
+import { ensurePersonalMembership, PERSONAL_WORKSPACE_MAX_CREATING } from "./personal-workspace";
 
 /**
  * Someone with no workspace gets one, made once, and a request that finds another process making
@@ -130,6 +131,42 @@ describe("a personal workspace for someone with none", { skip }, () => {
     ]);
     assert.ok(bystanderMs < 1000, `a bystander's query took ${bystanderMs} ms`);
     assert.equal(new Set(memberships.map((row) => row.organizationId)).size, people.length);
+  });
+
+  test("a request waiting for a creation slot gives up at its deadline too", async () => {
+    // Two people's workspaces take a while to make: they hold both of the process's slots.
+    const gate = new AbortController();
+    const slow = await Promise.all(
+      Array.from({ length: PERSONAL_WORKSPACE_MAX_CREATING }, () => aPerson()),
+    );
+    const blocking = slow.map((userId) =>
+      ensurePersonalMembership(userId, async () => {
+        if (!gate.signal.aborted) {
+          await once(gate.signal, "abort");
+        }
+        return await makeWorkspace(userId);
+      }),
+    );
+    await sleep(100);
+    const waiter = await aPerson();
+    const started = Date.now();
+    await assert.rejects(
+      ensurePersonalMembership(waiter, () => makeWorkspace(waiter), { waitMs: 300 }),
+      (error: Error) =>
+        "code" in error &&
+        error.code === "SERVICE_UNAVAILABLE" &&
+        /still being set up/u.test(error.message),
+    );
+    const waited = Date.now() - started;
+    assert.ok(waited < 1000, `gave up after ${waited} ms`);
+    gate.abort();
+    const made = await Promise.all(blocking);
+    assert.deepEqual(
+      made.map((membership) => membership.role),
+      slow.map(() => "owner"),
+    );
+    const membership = await ensurePersonalMembership(waiter, () => makeWorkspace(waiter));
+    assert.equal(membership.role, "owner");
   });
 
   test("a request whose lock stays taken gives up with SERVICE_UNAVAILABLE", async () => {

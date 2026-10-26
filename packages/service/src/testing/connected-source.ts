@@ -33,9 +33,13 @@ export interface ConnectedFixture {
   S: string;
 }
 
+/** The customer database's URL (for a proxy in front of it, see `pg-proxy.ts`). */
+export const customerDatabaseUrl = () =>
+  customerUrl ?? "postgresql://placeholder@127.0.0.1:5432/placeholder";
+
 /** Connection details for the customer database, as `dataSources.create` takes them. */
 export const customerConnection = (schema: string) => {
-  const url = new URL(customerUrl ?? "postgresql://placeholder@127.0.0.1:5432/placeholder");
+  const url = new URL(customerDatabaseUrl());
   return {
     accessMode: "read_write" as const,
     database: decodeURIComponent(url.pathname.slice(1)),
@@ -50,11 +54,13 @@ export const customerConnection = (schema: string) => {
 
 /**
  * Creates the schema, runs `fixtureSql(S)` in it (S is the quoted schema name), connects it as a
- * data source of a fresh workspace and imports `tables`.
+ * data source of a fresh workspace and imports `tables`. `via` connects the data source through
+ * another host and port (a proxy in front of the customer database).
  */
 export const createConnectedFixture = async (
   fixtureSql: (S: string) => string,
   tables: readonly string[],
+  { via }: { via?: { host: string; port: number } } = {},
 ): Promise<ConnectedFixture> => {
   const schema = `crm_it_${randomBytes(4).toString("hex")}`;
   const S = `"${schema}"`;
@@ -64,6 +70,7 @@ export const createConnectedFixture = async (
   const owner = await createTestWorkspace();
   const { dataSource } = await createDataSource(owner.workspace, {
     ...customerConnection(schema),
+    ...via,
     name: `Fixture ${schema}`,
   });
   const importMore = async (names: readonly string[]) => {

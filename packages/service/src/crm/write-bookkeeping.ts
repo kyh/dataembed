@@ -17,7 +17,16 @@
  * When the source then commits, or it committed but our COMMIT failed (an idle timeout, a
  * terminated backend, a lost connection), the bookkeeping is replayed in a new transaction of
  * ours: up to three times, with a short backoff, each time after checking (by transaction id)
- * that no earlier attempt committed after all. Nothing is replayed after the source failed.
+ * that no earlier attempt committed after all. An earlier attempt can still be open on the server
+ * when our side already lost it (a connection cut on our side only leaves the backend idle in its
+ * transaction until our idle timeout): its backend is ended, only while it still runs that very
+ * transaction, and the replay goes on once it rolled back; when it can't be ended, the replay
+ * waits out the idle timeout. Nothing is replayed after the source failed.
+ *
+ * A replay writes what the first attempt would have, as of when it started: overlay values a
+ * later write changed since then (it ran while ours was rolled back) are left as they are and
+ * left out of the replay's event, and the replay's events are dated when the first attempt
+ * started, so the timeline keeps the order the source committed the writes in.
  *
  * Two splits remain, both rare. Every replay failing: the change happened without its activity
  * and overlay values. It is logged at error level with the record ids, and the write still
@@ -28,8 +37,12 @@
  * Our transactions are short and bounded: they set their own lock, statement and idle timeouts
  * (the idle one pinned, so a server or role default can't end ours while it waits), and at most
  * `BOOKKEEPING_MAX_OPEN` of them are open at once in a process, first attempts and replays alike,
- * so slow sources can't take the app pool from sign-in, reads and other tenants. They run on the
- * app pool (`db`), never on a source's pool (the managed source has its own).
+ * so slow sources can't take the app pool from sign-in, reads and other tenants; at most
+ * `BOOKKEEPING_MAX_OPEN_PER_WORKSPACE` of those are one workspace's (a workspace controls how slow
+ * its own source's COMMIT is), and a freed slot goes to the workspaces waiting in turn. They run
+ * on the app pool (`db`), never on a source's pool (the managed source has its own). A lost
+ * connection fails our transaction like any other error (the driver fails what it would send on a
+ * closed connection, see `patches/postgres@3.4.9.patch`).
  */
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -38,6 +51,7 @@ import { db } from "@repo/db/drizzle-client";
 import { z } from "zod";
 
 import { timeoutError } from "../datasource/errors";
+import { BEFORE_COMMIT_BUDGET_MS } from "../datasource/postgres/adapter";
 import { hasErrorCode } from "../datasource/postgres/connect";
 import type { DbTransaction } from "./db-executor";
 import { createSemaphore } from "./semaphore";
@@ -52,10 +66,20 @@ export const BOOKKEEPING_COMMIT_WAIT_MS = 3000;
 const BOOKKEEPING_IDLE_TIMEOUT_MS = BOOKKEEPING_COMMIT_WAIT_MS + 2000;
 /** Bookkeeping transactions open at once in this process (the app pool has 10 connections). */
 export const BOOKKEEPING_MAX_OPEN = 4;
+/** Of those, how many one workspace may hold. */
+export const BOOKKEEPING_MAX_OPEN_PER_WORKSPACE = 2;
 /** Pauses before each replay of bookkeeping that didn't commit after the source did. */
 const REPLAY_DELAYS_MS = [200, 500, 1000];
+/** How often an earlier attempt's status is checked while a replay waits for it to end. */
+const SETTLE_POLL_MS = 100;
+/** How long a replay waits for an earlier attempt whose backend it ended to roll back. */
+const ENDED_SETTLE_MS = 1500;
+/** Beyond our idle timeout, how long a replay waits for an attempt it couldn't end. */
+const IDLE_SETTLE_MARGIN_MS = 500;
 
-const openTransactions = createSemaphore(BOOKKEEPING_MAX_OPEN);
+const openTransactions = createSemaphore(BOOKKEEPING_MAX_OPEN, {
+  perKeyMax: BOOKKEEPING_MAX_OPEN_PER_WORKSPACE,
+});
 
 /** SQLSTATEs of a lock wait or statement our timeouts cut short. */
 const TIMEOUT_CODES: ReadonlySet<string> = new Set(["55P03", "57014"]);
@@ -70,99 +94,135 @@ const isTimeout = (cause: unknown): boolean =>
 const asWriteFailure = (cause: unknown) =>
   cause instanceof Error && isTimeout(cause) ? timeoutError(cause) : cause;
 
-const settingsRowSchema = z.object({ xid: z.string().min(1) });
+/** One transaction of ours, as its first statement reports it. */
+export interface OurTransaction {
+  /** The backend running it (to end it, see `endOurTransaction`). */
+  pid: number;
+  /** When it started (`now()` as text: microseconds, which a JS date would lose). */
+  startedAt: string;
+  /** Its id, assigned up front so whether it committed can be asked later. */
+  xid: string;
+}
 
-/** Driver codes of a connection that is gone (postgres.js, node). */
-const LOST_CONNECTION_CODES: ReadonlySet<string> = new Set([
-  "CONNECTION_CLOSED",
-  "CONNECTION_DESTROYED",
-  "CONNECTION_ENDED",
-  "ECONNRESET",
-  "EPIPE",
-]);
-
-/**
- * Whether a failure (or one it wraps) means the connection is gone: a driver code above, or a
- * server error that ends the session (connection exceptions, operator intervention such as
- * `pg_terminate_backend`, an idle-in-transaction timeout).
- */
-const isConnectionLoss = (cause: unknown): boolean =>
-  cause instanceof Error &&
-  ((hasErrorCode(cause) &&
-    (LOST_CONNECTION_CODES.has(cause.code) ||
-      cause.code.startsWith("08") ||
-      cause.code.startsWith("57P") ||
-      cause.code === "25P03")) ||
-    (cause.cause !== cause && isConnectionLoss(cause.cause)));
+const ourTransactionSchema = z.object({
+  pid: z.number().int(),
+  startedAt: z.string().min(1),
+  xid: z.string().min(1),
+});
 
 /**
- * Never settles. A transaction callback awaits it once the transaction's connection is gone:
- * returning or throwing would make postgres.js send COMMIT or ROLLBACK on the closed socket, which
- * throws outside any promise (an uncaught exception). The transaction itself has already failed
- * by then, and nothing else holds the callback, so it is collected.
+ * Runs `work` in a transaction of ours with the bookkeeping timeouts, handing it the transaction
+ * (`OurTransaction`). Takes no slot itself. Any failure rolls it back and is rethrown as the write
+ * reports it; a lost connection too, failing the ROLLBACK or COMMIT the driver would send on it.
  */
-const abandonDeadConnection = () =>
-  // oxlint-disable-next-line promise/avoid-new -- a promise that deliberately never settles
-  new Promise<never>(() => {
-    // Nothing resolves it.
+const inTransaction = <T>(work: (tx: DbTransaction, ours: OurTransaction) => Promise<T>) =>
+  db.transaction(async (tx) => {
+    try {
+      const [row] = await tx.execute(
+        sql`SELECT set_config('lock_timeout', ${String(BOOKKEEPING_LOCK_TIMEOUT_MS)}, true), set_config('statement_timeout', ${String(BOOKKEEPING_STATEMENT_TIMEOUT_MS)}, true), set_config('idle_in_transaction_session_timeout', ${String(BOOKKEEPING_IDLE_TIMEOUT_MS)}, true), pg_current_xact_id()::text AS "xid", pg_backend_pid() AS "pid", now()::text AS "startedAt"`,
+      );
+      return await work(tx, ourTransactionSchema.parse(row));
+    } catch (error) {
+      throw asWriteFailure(error);
+    }
   });
 
+export interface BookkeepingTransactionOptions {
+  /** How long to wait for a slot before failing as a timeout (default: a write's budget). */
+  deadlineMs?: number;
+  /** The workspace it writes for (see `BOOKKEEPING_MAX_OPEN_PER_WORKSPACE`). */
+  workspaceId: string;
+}
+
 /**
- * Runs `work` in a transaction of ours with the bookkeeping timeouts, handing it the transaction's
- * id (assigned up front, so whether it committed can be asked later). Takes no slot itself. When
- * the connection is lost (the transaction fails while `work` still runs, or a statement fails
- * because of it), the callback is left unsettled rather than sending anything more on it.
+ * Runs `work` in a transaction of ours with the bookkeeping timeouts, once one of the workspace's
+ * slots is free. Waiting longer than `deadlineMs` for one fails with a timeout (GATEWAY_TIMEOUT
+ * through `withClientErrors`).
  */
-const inTransaction = async <T>(work: (tx: DbTransaction, xid: string) => Promise<T>) => {
-  const connection = { lost: false };
+export const bookkeepingTransaction = async <T>(
+  work: (tx: DbTransaction) => Promise<T>,
+  { deadlineMs = BEFORE_COMMIT_BUDGET_MS, workspaceId }: BookkeepingTransactionOptions,
+) => {
+  const signal = AbortSignal.timeout(deadlineMs);
   try {
-    return await db.transaction(async (tx) => {
-      const [settings] = await tx.execute(
-        sql`SELECT set_config('lock_timeout', ${String(BOOKKEEPING_LOCK_TIMEOUT_MS)}, true), set_config('statement_timeout', ${String(BOOKKEEPING_STATEMENT_TIMEOUT_MS)}, true), set_config('idle_in_transaction_session_timeout', ${String(BOOKKEEPING_IDLE_TIMEOUT_MS)}, true), pg_current_xact_id()::text AS "xid"`,
-      );
-      const { xid } = settingsRowSchema.parse(settings);
-      let value: T;
-      try {
-        value = await work(tx, xid);
-      } catch (error) {
-        if (connection.lost || isConnectionLoss(error)) {
-          return await abandonDeadConnection();
-        }
-        throw asWriteFailure(error);
-      }
-      if (connection.lost) {
-        return await abandonDeadConnection();
-      }
-      return value;
+    return await openTransactions.use(() => inTransaction((tx) => work(tx)), {
+      key: workspaceId,
+      signal,
     });
-  } finally {
-    // Settled while the callback may still run: only a lost connection does that (postgres.js
-    // fails the transaction as soon as its connection closes).
-    connection.lost = true;
+  } catch (error) {
+    if (signal.aborted && error === signal.reason) {
+      throw timeoutError(error instanceof Error ? error : undefined);
+    }
+    throw error;
+  }
+};
+
+const statusRowSchema = z.object({ status: z.string().nullable() });
+
+/** How our earlier transactions stand: one committed, or which may still. */
+const standingOf = async (transactions: readonly OurTransaction[]) => {
+  const running: OurTransaction[] = [];
+  for (const transaction of transactions) {
+    const [row] = await db.execute(
+      sql`SELECT pg_xact_status(${transaction.xid}::xid8) AS "status"`,
+    );
+    const { status } = statusRowSchema.parse(row);
+    if (status === "committed") {
+      return { committed: true, running: [] };
+    }
+    if (status === "in progress") {
+      running.push(transaction);
+    }
+  }
+  return { committed: false, running };
+};
+
+const endedRowSchema = z.object({ ended: z.boolean() });
+
+/**
+ * Ends the backend running our transaction `transaction`, only while it still runs that very one
+ * (a pid is reused by later sessions; a transaction id isn't): whether it was signalled. False
+ * when no backend runs it (any more), or when the server refuses (a role may only end its own
+ * sessions).
+ */
+export const endOurTransaction = async (transaction: OurTransaction) => {
+  try {
+    const [row] = await db.execute(
+      sql`SELECT pg_terminate_backend(pid) AS "ended" FROM pg_stat_activity WHERE pid = ${transaction.pid} AND backend_xid = ${transaction.xid}::xid8::xid`,
+    );
+    return row !== undefined && endedRowSchema.parse(row).ended;
+  } catch {
+    // Refused: the replay waits out our idle timeout instead.
+    return false;
   }
 };
 
 /**
- * Runs `work` in a transaction of ours with the bookkeeping timeouts, once one of the
- * `BOOKKEEPING_MAX_OPEN` slots is free.
+ * How our earlier transactions ended, waiting while one may still commit (see the module
+ * comment): "committed" when one did, "aborted" once none can, or "in progress" when one is still
+ * running when the wait is over. A running one is ended first; its status is then awaited for
+ * `ENDED_SETTLE_MS`, or until `waitOutUntil` when it couldn't be ended (our idle timeout ends it).
  */
-export const bookkeepingTransaction = <T>(work: (tx: DbTransaction) => Promise<T>) =>
-  openTransactions.use(() => inTransaction((tx) => work(tx)));
-
-const statusRowSchema = z.object({ status: z.string().nullable() });
-
-/** Whether any of our transactions `xids` committed: true, false, or null while one is running. */
-const anyCommitted = async (xids: readonly string[]) => {
-  let running = false;
-  for (const xid of xids) {
-    const [row] = await db.execute(sql`SELECT pg_xact_status(${xid}::xid8) AS "status"`);
-    const { status } = statusRowSchema.parse(row);
-    if (status === "committed") {
-      return true;
+const settleEarlierTransactions = async (
+  transactions: readonly OurTransaction[],
+  waitOutUntil: number,
+) => {
+  let standing = await standingOf(transactions);
+  if (standing.running.length > 0) {
+    let ended = true;
+    for (const transaction of standing.running) {
+      ended = (await endOurTransaction(transaction)) && ended;
     }
-    running ||= status === "in progress";
+    const until = ended ? Date.now() + ENDED_SETTLE_MS : waitOutUntil;
+    while (!standing.committed && standing.running.length > 0 && Date.now() < until) {
+      await delay(SETTLE_POLL_MS);
+      standing = await standingOf(transactions);
+    }
   }
-  return running ? null : false;
+  if (standing.committed) {
+    return "committed";
+  }
+  return standing.running.length > 0 ? "in progress" : "aborted";
 };
 
 /** A decision one side of the write waits for and the other makes. */
@@ -209,31 +269,54 @@ interface Failure {
 /** How one side of the write ended; never a rejection, so nothing is left unhandled. */
 type Outcome = { ok: true } | Failure;
 
+/** Which attempt at a write's bookkeeping a call is. */
+export interface BookkeepingAttempt {
+  /**
+   * Null on the first attempt. On a replay, when the first one started (`now()` as text): an
+   * overlay value changed after that was written by a later write and stays as it is, and the
+   * replay's events are dated then (see the module comment).
+   */
+  replayOf: string | null;
+}
+
 export interface BookkeepingWrite<Result, Args extends unknown[]> {
   /**
    * Writes the bookkeeping in our open transaction from what the source write hands its
    * `beforeCommit`; returns the ids of the records it is for (for the log). It may run again, in
-   * a new transaction, after an attempt that rolled back (see the module comment).
+   * a new transaction, after an attempt that rolled back (`attempt.replayOf` set, see the module
+   * comment).
    */
-  bookkeeping: (tx: DbTransaction, ...args: Args) => Promise<readonly string[]>;
+  bookkeeping: (
+    tx: DbTransaction,
+    attempt: BookkeepingAttempt,
+    ...args: Args
+  ) => Promise<readonly string[]>;
   /** Names the object in logs, e.g. `People (<object id>)`. */
   label: string;
   /** The source write; it calls `beforeCommit` inside its transaction, before COMMIT. */
   sourceWrite: (beforeCommit: (...args: Args) => Promise<void>) => Promise<Result>;
+  /** The workspace it writes for (see `BOOKKEEPING_MAX_OPEN_PER_WORKSPACE`). */
+  workspaceId: string;
+}
+
+/** Our first attempt, once its bookkeeping was written, and what the source handed it. */
+interface Prepared<Args> {
+  args: Args;
+  transaction: OurTransaction;
 }
 
 /** Where our side of one write stands. */
 interface OurSide<Args> {
-  /** What the source handed `beforeCommit` (a replay writes from it again). */
-  args: Args | null;
   /** Settles once our first transaction committed or didn't; null until `beforeCommit` ran. */
   done: Promise<Outcome> | null;
+  /** The first attempt, once prepared (a replay writes from it again). */
+  prepared: Prepared<Args> | null;
   /** Ids the bookkeeping is for, once it ran. */
   recordIds: readonly string[];
   /** Whether our transaction's callback started (it then holds an app connection). */
   started: boolean;
-  /** Ids of our transactions so far (each may have committed even if its COMMIT seemed to fail). */
-  xids: string[];
+  /** Our transactions so far (each may have committed even if its COMMIT seemed to fail). */
+  transactions: OurTransaction[];
 }
 
 /**
@@ -243,27 +326,32 @@ interface OurSide<Args> {
 const replay = async <Args extends unknown[]>(
   write: BookkeepingWrite<unknown, Args>,
   ours: OurSide<Args>,
-  args: Args,
+  prepared: Prepared<Args>,
   first: Failure,
 ) => {
+  const attempt: BookkeepingAttempt = { replayOf: prepared.transaction.startedAt };
+  // An earlier attempt we can't end has been idle since before the source committed, so our idle
+  // timeout ends it by then.
+  const waitOutUntil = Date.now() + BOOKKEEPING_IDLE_TIMEOUT_MS + IDLE_SETTLE_MARGIN_MS;
   let failure = first.cause;
   for (const pause of REPLAY_DELAYS_MS) {
     await delay(pause);
     try {
-      const committed = await anyCommitted(ours.xids);
-      if (committed) {
+      const earlier = await settleEarlierTransactions(ours.transactions, waitOutUntil);
+      if (earlier === "committed") {
         return;
       }
-      if (committed === null) {
-        // An earlier attempt is still finishing (its COMMIT may yet land): look again later.
+      if (earlier === "in progress") {
         failure = new Error("An earlier bookkeeping transaction is still in progress.");
         continue;
       }
-      await openTransactions.use(() =>
-        inTransaction(async (tx, xid) => {
-          ours.xids.push(xid);
-          ours.recordIds = await write.bookkeeping(tx, ...args);
-        }),
+      await openTransactions.use(
+        () =>
+          inTransaction(async (tx, transaction) => {
+            ours.transactions.push(transaction);
+            ours.recordIds = await write.bookkeeping(tx, attempt, ...prepared.args);
+          }),
+        { key: write.workspaceId },
       );
       return;
     } catch (error) {
@@ -284,41 +372,50 @@ const replay = async <Args extends unknown[]>(
 export const writeWithBookkeeping = async <Result, Args extends unknown[]>(
   write: BookkeepingWrite<Result, Args>,
 ): Promise<Result> => {
-  const { bookkeeping, sourceWrite } = write;
+  const { bookkeeping, sourceWrite, workspaceId } = write;
   /** Ours wrote its bookkeeping and waits, open, for the source (or failed doing so). */
   const prepared = createSignal<Outcome>();
   /** Whether the source committed: ours commits on true and rolls back on false. */
   const sourceCommitted = createSignal<boolean>();
-  const ours: OurSide<Args> = { args: null, done: null, recordIds: [], started: false, xids: [] };
-  let sourceFailed = false;
+  /** Aborts once the source write failed: ours, if still waiting for a slot, stops waiting. */
+  const sourceGaveUp = new AbortController();
+  const ours: OurSide<Args> = {
+    done: null,
+    prepared: null,
+    recordIds: [],
+    started: false,
+    transactions: [],
+  };
 
   const runOurs = async (args: Args): Promise<Outcome> => {
     try {
-      await openTransactions.use(async () => {
-        // The source gave up while this waited for a slot (its budget ran out): write nothing.
-        if (sourceFailed) {
-          throw new Error("The source write failed before its bookkeeping started.");
-        }
-        await inTransaction(async (tx, xid) => {
-          ours.started = true;
-          ours.xids.push(xid);
-          if (sourceFailed) {
-            throw new Error("The source write failed before its bookkeeping started.");
-          }
-          ours.recordIds = await bookkeeping(tx, ...args);
-          prepared.send({ ok: true });
-          const decision = await decisionWithin(
-            sourceCommitted.promise,
-            BOOKKEEPING_COMMIT_WAIT_MS,
-          );
-          if (decision === "expired") {
-            throw new Error("The source's COMMIT outlasted our wait: the bookkeeping rolls back.");
-          }
-          if (!decision) {
-            throw new Error("The source write failed; its bookkeeping rolls back.");
-          }
-        });
-      });
+      await openTransactions.use(
+        async () => {
+          // The source gave up as this got its slot (its budget ran out): write nothing.
+          sourceGaveUp.signal.throwIfAborted();
+          await inTransaction(async (tx, transaction) => {
+            ours.started = true;
+            ours.transactions.push(transaction);
+            sourceGaveUp.signal.throwIfAborted();
+            ours.recordIds = await bookkeeping(tx, { replayOf: null }, ...args);
+            ours.prepared = { args, transaction };
+            prepared.send({ ok: true });
+            const decision = await decisionWithin(
+              sourceCommitted.promise,
+              BOOKKEEPING_COMMIT_WAIT_MS,
+            );
+            if (decision === "expired") {
+              throw new Error(
+                "The source's COMMIT outlasted our wait: the bookkeeping rolls back.",
+              );
+            }
+            if (!decision) {
+              throw new Error("The source write failed; its bookkeeping rolls back.");
+            }
+          });
+        },
+        { key: workspaceId, signal: sourceGaveUp.signal },
+      );
       return { ok: true };
     } catch (error) {
       // Before `prepared`, this fails the source write; after it, `prepared` was already sent.
@@ -331,7 +428,6 @@ export const writeWithBookkeeping = async <Result, Args extends unknown[]>(
     if (ours.done) {
       throw new Error("A write's bookkeeping can only be prepared once.");
     }
-    ours.args = args;
     ours.done = runOurs(args);
     const outcome = await prepared.promise;
     if (!outcome.ok) {
@@ -343,7 +439,7 @@ export const writeWithBookkeeping = async <Result, Args extends unknown[]>(
   try {
     result = await sourceWrite(beforeCommit);
   } catch (error) {
-    sourceFailed = true;
+    sourceGaveUp.abort(new Error("The source write failed before its bookkeeping started."));
     sourceCommitted.send(false);
     // Wait for ours to roll back, unless it never got a connection: it then rolls back as soon
     // as it starts, without writing anything.
@@ -354,8 +450,8 @@ export const writeWithBookkeeping = async <Result, Args extends unknown[]>(
   }
   sourceCommitted.send(true);
   const outcome = await ours.done;
-  if (outcome && !outcome.ok && ours.args) {
-    await replay(write, ours, ours.args, outcome);
+  if (outcome && !outcome.ok && ours.prepared) {
+    await replay(write, ours, ours.prepared, outcome);
   }
   return result;
 };

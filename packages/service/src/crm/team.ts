@@ -3,6 +3,9 @@
  * workspaces, the active workspace's members (with what the viewer may do to each, mirroring
  * better-auth's own checks), its pending invitations, and an invitation as its link shows it.
  * Changes go through better-auth's organization endpoints, which enforce the same rules.
+ *
+ * Names are shown as `displayName` keeps them (one line, no invisible characters, capped), also
+ * those stored before names were normalized on write.
  */
 import type {
   InvitationDetails,
@@ -14,6 +17,11 @@ import type {
   WorkspaceMember,
   WorkspaceMembers,
 } from "@repo/contract/workspace/workspace-schema";
+import {
+  displayName,
+  PERSON_NAME_MAX_LENGTH,
+  WORKSPACE_NAME_MAX_LENGTH,
+} from "@repo/contract/workspace/display-name";
 import { INVITATION_STATUSES, memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
 import { and, asc, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -43,6 +51,12 @@ const invitedRole = (role: string | null): InvitedRole =>
   strongestRole(role) === "member" ? "member" : "admin";
 
 const isAdmin = (role: MemberRole) => role === "owner" || role === "admin";
+
+/** A person's name as shown (see the module comment). */
+export const shownPersonName = (name: string) => displayName(name, PERSON_NAME_MAX_LENGTH);
+
+/** A workspace's name as shown (see the module comment). */
+export const shownWorkspaceName = (name: string) => displayName(name, WORKSPACE_NAME_MAX_LENGTH);
 
 const ASSIGNABLE_ROLES: Record<MemberRole, MemberRole[]> = {
   admin: ["admin", "member"],
@@ -74,7 +88,7 @@ export const listWorkspaces = async (workspace: WorkspaceContext): Promise<Works
     workspaces: rows.map((row) => ({
       current: row.id === workspace.organizationId,
       id: row.id,
-      name: row.name,
+      name: shownWorkspaceName(row.name),
       role: strongestRole(row.role),
       slug: row.slug,
     })),
@@ -121,7 +135,7 @@ export const listMembers = async (workspace: WorkspaceContext): Promise<Workspac
       id: row.id,
       isYou,
       joinedAt: row.joinedAt.toISOString(),
-      name: row.name,
+      name: shownPersonName(row.name),
       role,
       userId: row.userId,
     };
@@ -167,7 +181,7 @@ export const listPendingInvitations = async (
       expired: row.expiresAt.getTime() <= now,
       expiresAt: row.expiresAt.toISOString(),
       id: row.id,
-      inviterName: row.inviterName,
+      inviterName: shownPersonName(row.inviterName),
       role: invitedRole(row.role),
     })),
   };
@@ -213,6 +227,7 @@ export const getInvitation = async (
       email: invitation.email,
       expiresAt: invitation.expiresAt,
       id: invitation.id,
+      inviterEmail: user.email,
       inviterName: user.name,
       organizationId: invitation.organizationId,
       role: invitation.role,
@@ -234,10 +249,11 @@ export const getInvitation = async (
     forYou: row.email.toLowerCase() === viewer.email.toLowerCase(),
     id: row.id,
     invitedEmailHint: maskEmail(row.email),
-    inviterName: row.inviterName,
+    inviterEmail: row.inviterEmail,
+    inviterName: shownPersonName(row.inviterName),
     role: invitedRole(row.role),
     status: statusOf(row.status, row.expiresAt, new Date()),
     workspaceId: alreadyMember ? row.organizationId : null,
-    workspaceName: row.workspaceName,
+    workspaceName: shownWorkspaceName(row.workspaceName),
   };
 };

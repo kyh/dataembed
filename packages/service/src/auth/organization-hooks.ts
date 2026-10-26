@@ -10,7 +10,9 @@
  *   a new invitation cancels the expired ones it replaces, so the list keeps one per address;
  * - a removed member's API keys are revoked — keys act for the person who made them — and so are
  *   the keys of a member who leaves on their own (`/organization/leave` skips better-auth's
- *   member-removal hooks, so `auth.ts` catches it with an after hook);
+ *   member-removal hooks, so `auth.ts` catches it with an after hook); either way the
+ *   workspace's pending invitations to their address are cancelled, so they rejoin only through
+ *   a new one;
  * - a deleted workspace's managed schema (`ws_…`, its People, Companies, Deals and custom
  *   objects) is dropped and its connected sources' pools are closed. The data-source rows are
  *   read before the delete (the cascade removes them) and acted on after it succeeded.
@@ -69,15 +71,20 @@ export const storableWorkspaceName = (name: string) => {
 
 /**
  * better-auth's endpoints that return a workspace's invitations, ids included, to its members:
- * `hooks.before` in `auth.ts` keeps them to owners and admins (`assertSeesInvitations`). The other
- * endpoints that return an invitation id are safe as they are: `list-user-invitations` requires a
- * verified email (and lists only the caller's own), `get-invitation` answers only its recipient,
- * and `set-active` returns the organization alone.
+ * `hooks.before` in `auth.ts` keeps them to owners and admins (`invitationListingTargets`, then
+ * `assertSeesInvitations`). The other endpoints that return an invitation id are safe as they
+ * are: `list-user-invitations` requires a verified email (and lists only the caller's own),
+ * `get-invitation` answers only its recipient, and `set-active` returns the organization alone.
  */
-export const INVITATION_LISTING_PATHS: ReadonlySet<string> = new Set([
+const INVITATION_LISTING_PATH_LIST = [
   "/organization/get-full-organization",
   "/organization/list-invitations",
-]);
+] as const;
+export type InvitationListingPath = (typeof INVITATION_LISTING_PATH_LIST)[number];
+const INVITATION_LISTING_PATHS: ReadonlySet<string> = new Set(INVITATION_LISTING_PATH_LIST);
+
+export const isInvitationListingPath = (path: string): path is InvitationListingPath =>
+  INVITATION_LISTING_PATHS.has(path);
 
 /** The workspace a request's query names (better-auth's organization endpoints take either). */
 export const organizationQuerySchema = z
@@ -85,14 +92,28 @@ export const organizationQuerySchema = z
   .nullish();
 export type OrganizationQuery = z.infer<typeof organizationQuerySchema>;
 
+/** The refusal a plain member gets, and anyone whose request names no workspace we can tell. */
+export const invitationsForbidden = () =>
+  new APIError("FORBIDDEN", { message: "Only workspace admins can see pending invitations." });
+
 /**
- * The workspaces a request to one of `INVITATION_LISTING_PATHS` may read: every one its query
- * names (by id, or by slug, which `get-full-organization` prefers), else the session's active one.
+ * The workspaces a request to one of `INVITATION_LISTING_PATHS` reads, as the endpoint itself
+ * picks them (a falsy key counts as absent, as it does there):
+ * - `list-invitations` reads `organizationId`, else the session's active workspace. It ignores
+ *   `organizationSlug`, so a slug never stands in for the workspace it actually lists.
+ * - `get-full-organization` reads `organizationSlug`, else `organizationId`, else the active one.
+ *   Every workspace the query names is checked (a slug resolved to its id); a slug that names no
+ *   workspace is FORBIDDEN rather than guessed at.
  */
 export const invitationListingTargets = async (
+  path: InvitationListingPath,
   named: OrganizationQuery,
   activeOrganizationId: string | null,
-) => {
+): Promise<string[]> => {
+  if (path === "/organization/list-invitations") {
+    const target = named?.organizationId || activeOrganizationId;
+    return target ? [target] : [];
+  }
   const targets: string[] = [];
   if (named?.organizationId) {
     targets.push(named.organizationId);
@@ -102,11 +123,12 @@ export const invitationListingTargets = async (
       columns: { id: true },
       where: { slug: named.organizationSlug },
     });
-    if (bySlug) {
-      targets.push(bySlug.id);
+    if (!bySlug) {
+      throw invitationsForbidden();
     }
+    targets.push(bySlug.id);
   }
-  if (!named?.organizationId && !named?.organizationSlug && activeOrganizationId) {
+  if (targets.length === 0 && activeOrganizationId) {
     targets.push(activeOrganizationId);
   }
   return targets;
@@ -123,9 +145,7 @@ export const assertSeesInvitations = async (organizationIds: readonly string[], 
       where: { organizationId, userId },
     });
     if (membership && !isAdminRole(membership.role)) {
-      throw new APIError("FORBIDDEN", {
-        message: "Only workspace admins can see pending invitations.",
-      });
+      throw invitationsForbidden();
     }
   }
 };
@@ -142,14 +162,17 @@ export const assertNotAMember = async (organizationId: string, userId: string) =
   }
 };
 
-/** The workspace's pending invitations to `email` (case-insensitively), but `keepId`. */
-const otherPendingInvitations = (organizationId: string, email: string, keepId: string) =>
+/** The workspace's pending invitations to `email` (case-insensitively). */
+const pendingInvitationsTo = (organizationId: string, email: string) =>
   and(
     eq(invitation.organizationId, organizationId),
     eq(sql`lower(${invitation.email})`, email.toLowerCase()),
     eq(invitation.status, "pending"),
-    ne(invitation.id, keepId),
   );
+
+/** The workspace's pending invitations to `email` (case-insensitively), but `keepId`. */
+const otherPendingInvitations = (organizationId: string, email: string, keepId: string) =>
+  and(pendingInvitationsTo(organizationId, email), ne(invitation.id, keepId));
 
 /** After an invitation was accepted: the workspace's other pending invitations to that address. */
 export const cancelOtherInvitations = async (accepted: {
@@ -183,6 +206,27 @@ export const cancelReplacedInvitations = async (created: {
         lte(invitation.expiresAt, new Date()),
       ),
     );
+};
+
+/**
+ * After someone was removed from a workspace or left it: its pending invitations to their address.
+ * Accepting cancels the others, but two accepts racing can leave one pending (better-auth puts
+ * the loser's back after the winner's cancelled the rest), and it would let them rejoin without
+ * a new invitation.
+ */
+export const cancelPendingInvitationsFor = async (organizationId: string, email: string) => {
+  await db
+    .update(invitation)
+    .set({ status: "canceled" })
+    .where(pendingInvitationsTo(organizationId, email));
+};
+
+/** `cancelPendingInvitationsFor` the person `userId` (`/organization/leave` names only them). */
+export const cancelPendingInvitationsOfUser = async (organizationId: string, userId: string) => {
+  const person = await db.query.user.findFirst({ columns: { email: true }, where: { id: userId } });
+  if (person) {
+    await cancelPendingInvitationsFor(organizationId, person.email);
+  }
 };
 
 /** Revokes every key `userId` created in the workspace (they were removed from it). */
