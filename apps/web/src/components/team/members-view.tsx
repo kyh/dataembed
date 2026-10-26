@@ -193,7 +193,8 @@ export const MembersView = ({ origin }: { origin: string }) => {
         organizationId={workspace.id}
         workspaceName={workspace.name}
       />
-      {team.canInvite ? (
+      {/* Kept while open: a refused invitation (they're no longer an admin) still shows why. */}
+      {team.canInvite || inviting ? (
         <InviteDialog
           open={inviting}
           onOpenChange={setInviting}

@@ -1,7 +1,8 @@
 /**
  * better-auth's client answers `{ data, error }` instead of throwing. The team pages turn an error
- * into a thrown `Error` (so react-query's `onError` and toasts show its message), with plainer
- * words for the refusals people actually run into.
+ * into a thrown `AuthActionError` (so react-query's `onError` and toasts show its message), with
+ * plainer words for the refusals people actually run into, and the status and code kept for the
+ * callers that recover from a refusal.
  */
 
 /** The error half of a better-auth client answer. */
@@ -42,18 +43,59 @@ export const authErrorMessage = (error: AuthClientError, fallback: string): stri
     return friendly;
   }
   if (error.status === TOO_MANY_REQUESTS) {
-    return "Too many attempts. Wait a minute and try again.";
+    // Some limits run for an hour (creating workspaces), so no promise of when.
+    return "Too many attempts. Try again later.";
   }
   return error.message?.trim() || fallback;
 };
 
-/** The answer's data, or a thrown `Error` carrying `authErrorMessage`. */
+/** A refused better-auth call: `authErrorMessage` as its message, with the server's status and code. */
+export class AuthActionError extends Error {
+  override name = "AuthActionError";
+  readonly code: string | undefined;
+  readonly status: number;
+
+  constructor(error: AuthClientError, fallback: string) {
+    super(authErrorMessage(error, fallback));
+    this.code = error.code;
+    this.status = error.status;
+  }
+}
+
+/** The answer's data, or a thrown `AuthActionError`. */
 export const authResult = <TData>(result: AuthClientResult<TData>, fallback: string): TData => {
   if (result.error) {
-    throw new Error(authErrorMessage(result.error, fallback));
+    throw new AuthActionError(result.error, fallback);
   }
   return result.data;
 };
+
+/** better-auth's codes for a viewer who isn't (or is no longer) a member of the workspace named. */
+const NOT_A_MEMBER_CODES: ReadonlySet<string> = new Set([
+  "MEMBER_NOT_FOUND",
+  "USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION",
+  "YOU_ARE_NOT_A_MEMBER_OF_THIS_ORGANIZATION",
+]);
+
+const UNAUTHORIZED = 401;
+const FORBIDDEN = 403;
+
+/**
+ * True when a team change was refused because the viewer's standing changed under the page:
+ * they were made a member, removed, or signed out. What the page offers them is then out of date.
+ * (`MEMBER_NOT_FOUND` can also mean the member acted on is gone, which the page should show too.)
+ */
+export const isStandingRefusal = (error: Error): boolean =>
+  error instanceof AuthActionError &&
+  (error.status === UNAUTHORIZED ||
+    error.status === FORBIDDEN ||
+    (error.code !== undefined && NOT_A_MEMBER_CODES.has(error.code)));
+
+/** True when the call was refused because the viewer isn't a member of that workspace any more. */
+export const isNotAMemberRefusal = (error: Error): boolean =>
+  error instanceof AuthActionError &&
+  error.code !== undefined &&
+  NOT_A_MEMBER_CODES.has(error.code);
 
 const SLUG_TAKEN_CODES: ReadonlySet<string> = new Set([
   "ORGANIZATION_ALREADY_EXISTS",

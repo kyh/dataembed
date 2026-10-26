@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { Button } from "@repo/ui/components/button";
+import { buttonVariants } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { loginPathFor } from "@/auth/protected-routes";
@@ -22,7 +22,10 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-/** Signed out: no workspace details, just the ways in that come back here. */
+/**
+ * Signed out: no workspace details, just the ways in that come back here. Navigation is a link
+ * styled as a button (not a button rendering a link), so assistive tech announces a link.
+ */
 const SignedOut = ({ id }: { id: string }) => {
   const back = invitationPath(id);
   return (
@@ -30,16 +33,12 @@ const SignedOut = ({ id }: { id: string }) => {
       title="You've been invited to a Dataembed workspace"
       actions={
         <>
-          <Button render={<Link href={loginPathFor(back)} />} nativeButton={false}>
+          <Link href={loginPathFor(back)} className={buttonVariants()}>
             Sign in
-          </Button>
-          <Button
-            variant="outline"
-            render={<Link href={registerPathFor(back)} />}
-            nativeButton={false}
-          >
+          </Link>
+          <Link href={registerPathFor(back)} className={buttonVariants({ variant: "outline" })}>
             Create account
-          </Button>
+          </Link>
         </>
       }
     >
@@ -55,9 +54,9 @@ const Missing = () => (
   <InvitationPanel
     title="This invitation doesn't exist"
     actions={
-      <Button variant="outline" render={<Link href="/home" />} nativeButton={false}>
+      <Link href="/home" className={buttonVariants({ variant: "outline" })}>
         Go to your workspace
-      </Button>
+      </Link>
     }
   >
     <p>The link may be incomplete. Ask whoever invited you to send it again.</p>

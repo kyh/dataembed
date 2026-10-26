@@ -1,10 +1,16 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@repo/ui/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 
@@ -14,46 +20,76 @@ import { SettingsSection } from "@/components/settings/settings-nav";
 import { isAdminRole } from "@/lib/workspace-role";
 import { orpc } from "@/orpc/react";
 
-import { MAX_WORKSPACE_NAME_LENGTH } from "./create-workspace-dialog";
 import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
 import { useRenameWorkspace } from "./use-workspace-mutations";
+import {
+  normalizeWorkspaceName,
+  WORKSPACE_NAME_TOO_LONG,
+  workspaceNameProblem,
+} from "./workspace-name";
 
+/**
+ * Renames the workspace. The field holds the saved name until the person edits it (and again
+ * once their edit is saved), so a rename from elsewhere shows up without remounting the form,
+ * which would drop focus.
+ */
 const RenameForm = ({ workspace }: { workspace: Workspace }) => {
   const id = useId();
-  const [name, setName] = useState(workspace.name);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [edited, setEdited] = useState<string | null>(null);
   const rename = useRenameWorkspace(workspace.id);
-  const trimmed = name.trim();
+  const name = edited ?? workspace.name;
+  // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
+  const normalized = normalizeWorkspaceName(name);
+  const problem = workspaceNameProblem(normalized);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    rename.mutate(trimmed, {
+    if (problem !== null) {
+      return;
+    }
+    rename.mutate(normalized, {
       onError: (error) => toast.error(error.message),
-      onSuccess: () => toast.success("Workspace renamed"),
+      onSettled: () => {
+        // Save is disabled while saving, which drops its focus; give it back to the field.
+        if (document.activeElement === null || document.activeElement === document.body) {
+          inputRef.current?.focus();
+        }
+      },
+      onSuccess: () => {
+        setEdited(null);
+        toast.success("Workspace renamed");
+      },
     });
   };
 
   return (
     <form className="flex flex-col gap-4 rounded-lg border p-4" onSubmit={handleSubmit}>
       <FieldGroup className="gap-4">
-        <Field>
+        <Field data-invalid={problem === "too-long"}>
           <FieldLabel htmlFor={id}>Workspace name</FieldLabel>
           <Input
+            ref={inputRef}
             id={id}
             value={name}
             required
-            maxLength={MAX_WORKSPACE_NAME_LENGTH}
+            aria-invalid={problem === "too-long"}
             autoComplete="off"
             className="max-w-sm"
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => setEdited(event.target.value)}
           />
-          <FieldDescription>Shown in the sidebar and in invitations.</FieldDescription>
+          {problem === "too-long" ? (
+            <FieldError>{WORKSPACE_NAME_TOO_LONG}</FieldError>
+          ) : (
+            <FieldDescription>Shown in the sidebar and in invitations.</FieldDescription>
+          )}
         </Field>
       </FieldGroup>
       <div>
         <Button
           type="submit"
           size="sm"
-          disabled={trimmed.length === 0 || trimmed === workspace.name}
+          disabled={problem !== null || normalized === workspace.name}
           loading={rename.isPending}
         >
           Save
@@ -67,7 +103,7 @@ const ReadOnlyName = ({ workspace }: { workspace: Workspace }) => (
   <div className="flex flex-col gap-3 rounded-lg border p-4">
     <div className="flex flex-col gap-1">
       <span className="text-sm font-medium">Workspace name</span>
-      <span className="text-sm">{workspace.name}</span>
+      <span className="text-sm [overflow-wrap:anywhere]">{workspace.name}</span>
     </div>
     <AdminOnlyNote>Only owners and admins can rename the workspace.</AdminOnlyNote>
   </div>
@@ -84,7 +120,7 @@ const DangerZone = ({ workspace }: { workspace: Workspace }) => {
         <h3 id="delete-workspace" className="font-medium">
           Delete workspace
         </h3>
-        <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+        <p className="mt-1 max-w-xl text-sm text-muted-foreground [overflow-wrap:anywhere]">
           Removes {workspace.name} for everyone: its members, invitations, API keys, views and the
           records stored in it. Connected databases aren&apos;t touched.
         </p>
@@ -113,8 +149,7 @@ export const WorkspaceGeneral = () => {
       }
     >
       {isAdminRole(workspace.role) ? (
-        // Keyed by the saved name, so the field starts over from it after a rename elsewhere.
-        <RenameForm key={workspace.name} workspace={workspace} />
+        <RenameForm workspace={workspace} />
       ) : (
         <ReadOnlyName workspace={workspace} />
       )}

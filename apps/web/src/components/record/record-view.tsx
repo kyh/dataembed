@@ -20,7 +20,8 @@ import { ErrorState } from "@/components/app/error-state";
 import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
 import { useActionRunner } from "@/components/plugins/action-runner";
-import { PluginSetupNotice, pluginsNeedingSetup } from "@/components/plugins/plugin-setup-notice";
+import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
+import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 import { useObjectActions, usePluginCatalog } from "@/components/plugins/use-plugins";
 import { isVisibleAttribute, typeIconOf } from "@/lib/attribute-types";
 import { formatAttributeValue } from "@/lib/format-value";
@@ -285,7 +286,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
         actions={
           <>
             <PluginSetupNotice
-              plugins={pluginsNeedingSetup(cells.plugins, attributes).filter((plugin) =>
+              plugins={pluginsNeedingSetup(cells.plugins, attributes, object).filter((plugin) =>
                 attributes.some((attribute) => attribute.type.startsWith(`${plugin.id}/`)),
               )}
             />

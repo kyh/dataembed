@@ -3,10 +3,10 @@ import { redirect } from "next/navigation";
 
 import { requireUser } from "@/auth/require-user";
 
-// `/settings` opens its first section.
+// `/settings` opens its first section, General (the sidebar and the tabs list it first).
 const Gated = async () => {
   await requireUser("/settings");
-  redirect("/settings/data-sources");
+  redirect("/settings/workspace");
 };
 
 const Page = () => (

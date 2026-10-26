@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -39,6 +39,70 @@ import {
   roleInSentence,
 } from "./team-labels";
 import { useInviteMember } from "./use-team-mutations";
+
+interface SentInvitation {
+  email: string;
+  expiresAt: Date | string;
+  id: string;
+}
+
+/**
+ * What replaces the form once the invitation exists: its link to copy. Focus moves to its title,
+ * since the form's controls that held it are gone, so a screen reader announces the result.
+ */
+const InvitationReady = ({
+  invitation,
+  onDone,
+  onInviteAnother,
+  origin,
+  role,
+  workspaceName,
+}: {
+  invitation: SentInvitation;
+  onDone: () => void;
+  onInviteAnother: () => void;
+  origin: string;
+  role: InvitedRole;
+  workspaceName: string;
+}) => {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
+  return (
+    <>
+      {/* `min-w-0` and wrapping anywhere: a long email or name mustn't widen the dialog. */}
+      <DialogHeader className="min-w-0">
+        <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
+          Invitation ready
+        </DialogTitle>
+        <DialogDescription className="[overflow-wrap:anywhere]">
+          {invitation.email} can join {workspaceName} as {roleInSentence(role)} with this link.
+          Share this link if the email doesn&apos;t arrive.
+        </DialogDescription>
+      </DialogHeader>
+      {/* `min-w-0`: the dialog is a grid, and a long link must scroll rather than widen it. */}
+      <div className="flex min-w-0 flex-col gap-2">
+        <InvitationLinkBox
+          link={invitationLink(origin, invitation.id)}
+          label={`Copy the invitation link for ${invitation.email}`}
+        />
+        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          It works until <LocalDate value={new Date(invitation.expiresAt).toISOString()} />, for{" "}
+          {invitation.email} only.
+        </p>
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onInviteAnother}>
+          Invite someone else
+        </Button>
+        <Button type="button" onClick={onDone}>
+          Done
+        </Button>
+      </DialogFooter>
+    </>
+  );
+};
 
 interface InviteDialogProps {
   onOpenChange: (open: boolean) => void;
@@ -86,37 +150,18 @@ export const InviteDialog = ({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md">
         {invitation ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>Invitation ready</DialogTitle>
-              <DialogDescription>
-                {invitation.email} can join {workspaceName} as {roleInSentence(role)} with this
-                link. Share this link if the email doesn&apos;t arrive.
-              </DialogDescription>
-            </DialogHeader>
-            {/* `min-w-0`: the dialog is a grid, and a long link must scroll rather than widen it. */}
-            <div className="flex min-w-0 flex-col gap-2">
-              <InvitationLinkBox
-                link={invitationLink(origin, invitation.id)}
-                label={`Copy the invitation link for ${invitation.email}`}
-              />
-              <p className="text-xs text-muted-foreground">
-                It works until <LocalDate value={new Date(invitation.expiresAt).toISOString()} />,
-                for {invitation.email} only.
-              </p>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={reset}>
-                Invite someone else
-              </Button>
-              <Button type="button" onClick={() => close(false)}>
-                Done
-              </Button>
-            </DialogFooter>
-          </>
+          <InvitationReady
+            invitation={invitation}
+            onDone={() => close(false)}
+            onInviteAnother={reset}
+            origin={origin}
+            role={role}
+            workspaceName={workspaceName}
+          />
         ) : (
+          // `min-w-0` down the grid: a long workspace name wraps instead of widening the dialog.
           <form
-            className="grid gap-6"
+            className="grid min-w-0 gap-6 *:min-w-0"
             onSubmit={(event) => {
               event.preventDefault();
               invite.mutate({ email: email.trim(), role });
@@ -124,7 +169,7 @@ export const InviteDialog = ({
           >
             <DialogHeader>
               <DialogTitle>Invite people</DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="[overflow-wrap:anywhere]">
                 They get an email with a link to join {workspaceName}, and you get the link to share
                 yourself.
               </DialogDescription>

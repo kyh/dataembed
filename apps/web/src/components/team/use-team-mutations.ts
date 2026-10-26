@@ -12,7 +12,7 @@ import type {
 import { authClient } from "@/auth/auth-client";
 import { orpc } from "@/orpc/react";
 
-import { authResult } from "./auth-result";
+import { authResult, isNotAMemberRefusal, isStandingRefusal } from "./auth-result";
 import { supersededInvitations } from "./superseded-invitations";
 
 /*
@@ -21,6 +21,34 @@ import { supersededInvitations } from "./superseded-invitations";
  * session's active one, which another tab may have switched in the meantime. Each mutation
  * invalidates only the reads it changes.
  */
+
+const openHome = () => {
+  window.location.assign("/home");
+};
+
+/**
+ * Re-reads the team. The members and the viewer's role first: the pending invitations are an
+ * admin-only read, which the page stops showing once the viewer is no longer an admin.
+ */
+const refreshTeam = async (queryClient: QueryClient) => {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: orpc.workspace.members.key() }),
+    queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
+  ]);
+  await queryClient.invalidateQueries({ queryKey: orpc.workspace.invitations.key() });
+};
+
+/**
+ * Every team change's `onError`: a refusal because the viewer's standing changed under the page
+ * (made a member, removed, signed out) re-reads the team, so controls they no longer have go away
+ * instead of failing again. Not awaited: the caller's own `onError` (its toast) runs first, while
+ * the control that failed is still on the page to report it.
+ */
+const refreshAfterRefusal = (queryClient: QueryClient) => (refusal: Error) => {
+  if (isStandingRefusal(refusal)) {
+    void refreshTeam(queryClient);
+  }
+};
 
 /**
  * Revokes the expired invitations to `email` that a new or renewed invitation (`keepId`) replaces,
@@ -51,6 +79,7 @@ export const useInviteMember = (organizationId: string) => {
       await revokeSuperseded(queryClient, email, invitation.id);
       return invitation;
     },
+    onError: refreshAfterRefusal(queryClient),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.workspace.invitations.key() }),
   });
 };
@@ -77,6 +106,7 @@ export const useResendInvitation = (organizationId: string) => {
       }
       return renewed;
     },
+    onError: refreshAfterRefusal(queryClient),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.workspace.invitations.key() }),
   });
 };
@@ -90,6 +120,7 @@ export const useRevokeInvitation = () => {
         await authClient.organization.cancelInvitation({ invitationId: invitation.id }),
         "Couldn't revoke the invitation.",
       ),
+    onError: refreshAfterRefusal(queryClient),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.workspace.invitations.key() }),
   });
 };
@@ -107,6 +138,7 @@ export const useUpdateMemberRole = (organizationId: string) => {
         }),
         "Couldn't change the role.",
       ),
+    onError: refreshAfterRefusal(queryClient),
     onSuccess: async (_data, { member }) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: orpc.workspace.members.key() }),
@@ -118,19 +150,41 @@ export const useUpdateMemberRole = (organizationId: string) => {
   });
 };
 
+/**
+ * Runs a call that takes the viewer out of the workspace (leaving, removing themselves). Someone
+ * removed while the page was open is out already, which is all the call was for: that refusal
+ * counts as done, so home opens as after leaving instead of showing an error.
+ */
+const leaving = async <TResult>(call: () => Promise<TResult>): Promise<void> => {
+  try {
+    await call();
+  } catch (error) {
+    if (!(error instanceof Error && isNotAMemberRefusal(error))) {
+      throw error;
+    }
+  }
+};
+
 /** Removes a member from the workspace (their API keys stop working too). */
 export const useRemoveMember = (organizationId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (member: WorkspaceMember) =>
-      authResult(
-        await authClient.organization.removeMember({
-          memberIdOrEmail: member.id,
-          organizationId,
-        }),
-        "Couldn't remove them.",
-      ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.workspace.members.key() }),
+    mutationFn: async (member: WorkspaceMember) => {
+      const remove = async () =>
+        authResult(
+          await authClient.organization.removeMember({
+            memberIdOrEmail: member.id,
+            organizationId,
+          }),
+          "Couldn't remove them.",
+        );
+      await (member.isYou ? leaving(remove) : remove());
+    },
+    onError: refreshAfterRefusal(queryClient),
+    onSuccess: (_data, member) =>
+      member.isYou
+        ? openHome()
+        : queryClient.invalidateQueries({ queryKey: orpc.workspace.members.key() }),
   });
 };
 
@@ -138,14 +192,17 @@ export const useRemoveMember = (organizationId: string) => {
  * Leaves the workspace, then loads home afresh: the server opens another workspace of theirs (or
  * a new personal one), and nothing cached for this one may be shown again.
  */
-export const useLeaveWorkspace = (organizationId: string) =>
-  useMutation({
-    mutationFn: async () =>
-      authResult(
-        await authClient.organization.leave({ organizationId }),
-        "Couldn't leave the workspace.",
+export const useLeaveWorkspace = (organizationId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      leaving(async () =>
+        authResult(
+          await authClient.organization.leave({ organizationId }),
+          "Couldn't leave the workspace.",
+        ),
       ),
-    onSuccess: () => {
-      window.location.assign("/home");
-    },
+    onError: refreshAfterRefusal(queryClient),
+    onSuccess: openHome,
   });
+};

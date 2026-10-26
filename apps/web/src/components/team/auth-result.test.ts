@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { authErrorMessage, authResult, isSlugTaken } from "./auth-result";
+import {
+  AuthActionError,
+  authErrorMessage,
+  authResult,
+  isNotAMemberRefusal,
+  isSlugTaken,
+  isStandingRefusal,
+} from "./auth-result";
 
 describe("authResult", () => {
   test("returns the data of a successful answer", () => {
@@ -18,6 +25,25 @@ describe("authResult", () => {
           "Couldn't invite them.",
         ),
       { message: "Not allowed here" },
+    );
+  });
+
+  test("keeps the server's status and code on the thrown error", () => {
+    assert.throws(
+      () =>
+        authResult(
+          {
+            data: null,
+            error: { code: "MEMBER_NOT_FOUND", message: "Member not found", status: 400 },
+          },
+          "Couldn't leave.",
+        ),
+      {
+        code: "MEMBER_NOT_FOUND",
+        message: "Member not found",
+        name: "AuthActionError",
+        status: 400,
+      },
     );
   });
 
@@ -54,10 +80,10 @@ describe("authErrorMessage", () => {
     );
   });
 
-  test("says to wait when rate limited", () => {
+  test("says to try later when rate limited, without promising when", () => {
     assert.equal(
       authErrorMessage({ message: "Too many requests", status: 429 }, "fallback"),
-      "Too many attempts. Wait a minute and try again.",
+      "Too many attempts. Try again later.",
     );
   });
 
@@ -79,5 +105,47 @@ describe("isSlugTaken", () => {
   test("leaves every other failure alone", () => {
     assert.equal(isSlugTaken({ message: "Too many requests", status: 429 }), false);
     assert.equal(isSlugTaken({ code: "UNAUTHORIZED", status: 401 }), false);
+  });
+});
+
+const refused = (status: number, code?: string) =>
+  new AuthActionError({ code, message: "Refused", status }, "fallback");
+
+describe("isStandingRefusal", () => {
+  test("a refusal because the viewer lost a role or their membership refreshes the page", () => {
+    assert.equal(
+      isStandingRefusal(refused(401, "YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER")),
+      true,
+    );
+    assert.equal(isStandingRefusal(refused(403, "YOU_ARE_NOT_ALLOWED_TO_INVITE_USERS")), true);
+    assert.equal(isStandingRefusal(refused(403)), true);
+    assert.equal(isStandingRefusal(refused(400, "MEMBER_NOT_FOUND")), true);
+    assert.equal(isStandingRefusal(refused(400, "USER_IS_NOT_A_MEMBER_OF_THE_ORGANIZATION")), true);
+  });
+
+  test("other failures don't", () => {
+    assert.equal(
+      isStandingRefusal(refused(400, "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION")),
+      false,
+    );
+    assert.equal(isStandingRefusal(refused(429)), false);
+    assert.equal(isStandingRefusal(refused(500)), false);
+    assert.equal(isStandingRefusal(new Error("Failed to fetch")), false);
+  });
+});
+
+describe("isNotAMemberRefusal", () => {
+  test("recognizes a viewer who isn't in the workspace any more", () => {
+    assert.equal(isNotAMemberRefusal(refused(400, "MEMBER_NOT_FOUND")), true);
+    assert.equal(
+      isNotAMemberRefusal(refused(403, "YOU_ARE_NOT_A_MEMBER_OF_THIS_ORGANIZATION")),
+      true,
+    );
+  });
+
+  test("a refusal of a member who may not do this isn't one", () => {
+    assert.equal(isNotAMemberRefusal(refused(403, "YOU_ARE_NOT_ALLOWED_TO_INVITE_USERS")), false);
+    assert.equal(isNotAMemberRefusal(refused(403)), false);
+    assert.equal(isNotAMemberRefusal(new Error("MEMBER_NOT_FOUND")), false);
   });
 });

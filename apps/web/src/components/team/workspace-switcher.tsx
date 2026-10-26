@@ -3,8 +3,15 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { CheckIcon, ChevronsUpDownIcon, PlusIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CheckIcon,
+  ChevronsUpDownIcon,
+  PlusIcon,
+  RotateCwIcon,
+  SettingsIcon,
+  UsersIcon,
+} from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,6 +26,9 @@ import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
 import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-schema";
+import { reloadPage } from "@/components/app/reload-button";
+import { routeErrorKind } from "@/components/app/route-error-kind";
+import { initialOf } from "@/lib/initial";
 import { orpc } from "@/orpc/react";
 
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
@@ -34,7 +44,7 @@ export const WorkspaceInitial = ({ className, name }: { className?: string; name
       className,
     )}
   >
-    {name.charAt(0).toUpperCase()}
+    {initialOf(name)}
   </span>
 );
 
@@ -61,20 +71,31 @@ const WorkspaceItems = ({
       </MenuNote>
     );
   }
-  if (list.isError) {
-    return <MenuNote>Couldn&apos;t load your workspaces.</MenuNote>;
+  // A failed refetch keeps showing the list it had; only a list never loaded shows the failure.
+  if (list.data === undefined) {
+    // The out-of-date note as in the sidebar's object links, with Reload as an item of the menu
+    // so the keyboard reaches it.
+    return routeErrorKind(list.error) === "stale" ? (
+      <>
+        <MenuNote>This tab is out of date.</MenuNote>
+        <DropdownMenuItem onClick={reloadPage}>
+          <RotateCwIcon />
+          Reload
+        </DropdownMenuItem>
+      </>
+    ) : (
+      <MenuNote>Couldn&apos;t load your workspaces.</MenuNote>
+    );
   }
   return (
     <>
       {list.data.workspaces.map((workspace) => (
+        // The current one too: a tab left on a workspace its session has since moved away from
+        // still marks it current, and opening it again is how that tab gets back to it.
         <DropdownMenuItem
           key={workspace.id}
           aria-current={workspace.current ? "true" : undefined}
-          onClick={() => {
-            if (!workspace.current) {
-              onSwitch(workspace);
-            }
-          }}
+          onClick={() => onSwitch(workspace)}
         >
           <WorkspaceInitial name={workspace.name} className="size-5 text-[10px]" />
           <span className="min-w-0 flex-1 truncate" title={workspace.name}>
@@ -101,10 +122,13 @@ interface WorkspaceSwitcherProps {
 }
 
 /**
- * The sidebar's workspace name as a menu: the person's workspaces (switching opens the other one
- * with a full page load), creating one, and links to the team and the workspace's settings.
+ * The sidebar's workspace name as a menu: the person's workspaces (choosing one makes it the
+ * session's and opens it with a full page load), creating one, and links to the team and the
+ * workspace's settings. The list is read again each time the menu opens, so it never offers a
+ * stale choice; in a tab that is out of date, that read is refused and reloads the tab.
  */
 export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) => {
+  const queryClient = useQueryClient();
   const [opened, setOpened] = useState(false);
   const [creating, setCreating] = useState(false);
   const switchTo = useSwitchWorkspace();
@@ -123,6 +147,8 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
           onOpenChange={(open) => {
             if (open) {
               setOpened(true);
+              // Refetched as the menu mounts it (or at once, if it is still mounted).
+              void queryClient.invalidateQueries({ queryKey: orpc.workspace.list.key() });
             }
           }}
         >

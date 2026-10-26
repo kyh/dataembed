@@ -19,6 +19,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 
 import { CreateObjectDialog } from "@/components/objects/create-object-dialog";
 import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
+import { initialOf } from "@/lib/initial";
 import { orpc } from "@/orpc/react";
 
 import { AppIcon } from "./app-icon";
@@ -52,7 +53,7 @@ const SidebarNavigate = createContext<(() => void) | undefined>(undefined);
 const WorkspaceNameView = ({ name }: { name: string | undefined }) => (
   <div className="flex h-12 items-center gap-2 px-3">
     <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
-      {name ? name.charAt(0).toUpperCase() : ""}
+      {name ? initialOf(name) : ""}
     </span>
     {name ? (
       <span className="truncate text-sm font-semibold">{name}</span>

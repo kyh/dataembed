@@ -33,7 +33,8 @@ import { AppIcon } from "@/components/app/app-icon";
 import { useSetPageContext } from "@/components/app/page-context";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { useActionRunner } from "@/components/plugins/action-runner";
-import { PluginSetupNotice, pluginsNeedingSetup } from "@/components/plugins/plugin-setup-notice";
+import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
+import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 import {
   actionAppliesTo,
   useObjectActions,
@@ -336,7 +337,7 @@ export const ObjectRecords = ({
         <DataGridRowHeightMenu table={grid.table} />
         <DataGridViewMenu table={grid.table} />
         <div className="ms-auto flex items-center gap-2">
-          <PluginSetupNotice plugins={pluginsNeedingSetup(plugins, attributes)} />
+          <PluginSetupNotice plugins={pluginsNeedingSetup(plugins, attributes, object)} />
           <ActiveRuns objectId={object.id} />
           <DataGridRowCount
             table={grid.table}

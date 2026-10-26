@@ -5,26 +5,12 @@ import { TriangleAlertIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { AppIcon } from "@/components/app/app-icon";
 import { useIsWorkspaceAdminOnceKnown } from "@/hooks/use-is-workspace-admin";
 import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
 
-/**
- * Enabled plugins that matter on this object but can't run yet (no AI key, no search key): ones
- * whose fields it has, or that offer actions on objects. Their actions are hidden until then,
- * so this says why, and where to fix it.
- */
-export const pluginsNeedingSetup = (plugins: PluginInfo[], attributes: Attribute[]) =>
-  plugins.filter(
-    (plugin) =>
-      plugin.enabled &&
-      plugin.status === "needs_configuration" &&
-      (attributes.some((attribute) => attribute.type.startsWith(`${plugin.id}/`)) ||
-        plugin.actions.some((action) => action.target === "object")),
-  );
-
+/** "Setup needed" for the plugins `pluginsNeedingSetup` picked, with where to fix each. */
 export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
   // Members can't change the AI settings: they're asked to go to an admin, with no link there.
   const admin = useIsWorkspaceAdminOnceKnown();

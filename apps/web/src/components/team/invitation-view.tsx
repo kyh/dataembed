@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Button } from "@repo/ui/components/button";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { InvitationDetails } from "@repo/contract/workspace/workspace-schema";
@@ -17,10 +17,11 @@ import {
 } from "./use-invitation-actions";
 import { useSwitchWorkspace } from "./use-workspace-mutations";
 
+/** Navigation, so a link styled as a button: assistive tech announces a link. */
 const HomeButton = ({ label = "Go to your workspace" }: { label?: string }) => (
-  <Button variant="outline" render={<Link href="/home" />} nativeButton={false}>
+  <Link href="/home" className={buttonVariants({ variant: "outline" })}>
     {label}
-  </Button>
+  </Link>
 );
 
 /** Open, and sent to the viewer: join, or turn it down. */

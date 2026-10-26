@@ -15,6 +15,7 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 
 import { authClient } from "@/auth/auth-client";
+import { initialOf } from "@/lib/initial";
 
 import { themeSchema, useTheme } from "./theme";
 
@@ -41,7 +42,7 @@ const THEMES = [
 export const UserMenu = ({ email, name }: UserMenuProps) => {
   const [signingOut, setSigningOut] = useState(false);
   const { setTheme, theme } = useTheme();
-  const initial = (name.trim() || email).charAt(0).toUpperCase();
+  const initial = initialOf(name.trim() || email);
 
   const handleSignOut = async () => {
     setSigningOut(true);

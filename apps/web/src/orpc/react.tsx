@@ -1,6 +1,6 @@
 "use client";
 
-import { createORPCClient, onError, ORPCError } from "@orpc/client";
+import { createORPCClient, onError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { ContractClient } from "@repo/contract";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
 import { createQueryClient } from "./query-client";
+import { isStaleWorkspaceError, staleWorkspaceError } from "./stale-workspace";
 
 let clientQueryClientSingleton: QueryClient | undefined;
 const getQueryClient = () => {
@@ -38,15 +39,14 @@ const getBaseUrl = () => {
  */
 let tabWorkspaceId: string | null = null;
 
-/** Set while the tab, found stale, reloads (see `rememberTabWorkspace`). */
+/** Set while the tab, found stale, reloads (see `rememberTabWorkspace` and `reloadStaleTab`). */
 let reloading = false;
+
+/** Set once a stale-workspace refusal has reloaded this page (`reloadStaleTab`). */
+let reloadedForRefusal = false;
 
 /** How long a call made during that reload waits for the page to be replaced. */
 const RELOAD_HOLD_MS = 8000;
-
-/** The server's own words for a stale tab, so the call fails as the server would refuse it. */
-const STALE_TAB_MESSAGE =
-  "This tab shows a different workspace than the one you're signed in to now. Reload the page.";
 
 /**
  * Holds a call while the page is being replaced: nobody will be left to read its answer. If the
@@ -59,9 +59,35 @@ const untilReloaded = () =>
   new Promise<never>((_resolve, reject) => {
     setTimeout(() => {
       reloading = false;
-      reject(new ORPCError("CONFLICT", { message: STALE_TAB_MESSAGE }));
+      reject(staleWorkspaceError());
     }, RELOAD_HOLD_MS);
   });
+
+const startReload = () => {
+  reloading = true;
+  window.location.reload();
+};
+
+/**
+ * A call the server refused because this tab shows another workspace than its session acts in
+ * now (the person was removed from it, or another tab switched workspaces) means every later call
+ * will be refused too: the tab reloads into the session's workspace, and calls made meanwhile,
+ * such as the runs poll, are held (`untilReloaded`) instead of sent. Once per page: if that reload
+ * is stopped, calls fail with the CONFLICT and the page shows "This tab is out of date" with its
+ * Reload button rather than reloading again. Any other CONFLICT (a taken slug, say) never reloads.
+ */
+const reloadStaleTab = (error: Error) => {
+  if (
+    typeof window === "undefined" ||
+    reloading ||
+    reloadedForRefusal ||
+    !isStaleWorkspaceError(error)
+  ) {
+    return;
+  }
+  reloadedForRefusal = true;
+  startReload();
+};
 
 // A page restored from the back/forward cache may have been frozen mid-reload; it is live again.
 if (typeof window !== "undefined") {
@@ -88,8 +114,7 @@ export const rememberTabWorkspace = (workspaceId: string) => {
   if (tabWorkspaceId === null) {
     tabWorkspaceId = workspaceId;
   } else if (tabWorkspaceId !== workspaceId && !reloading) {
-    reloading = true;
-    window.location.reload();
+    startReload();
   }
 };
 
@@ -101,6 +126,9 @@ const link = new RPCLink({
     (options) => (reloading ? untilReloaded() : options.next()),
     // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
     onError((error) => {
+      if (error instanceof Error) {
+        reloadStaleTab(error);
+      }
       // An aborted call is react-query cancelling a query nobody watches any more, not a fault.
       const aborted = error instanceof Error && error.name === "AbortError";
       if (process.env.NODE_ENV === "development" && !aborted) {

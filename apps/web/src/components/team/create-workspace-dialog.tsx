@@ -14,9 +14,11 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/f
 import { Input } from "@repo/ui/components/input";
 
 import { useCreateWorkspace } from "./use-workspace-mutations";
-
-/** The longest workspace name the forms accept. */
-export const MAX_WORKSPACE_NAME_LENGTH = 60;
+import {
+  normalizeWorkspaceName,
+  WORKSPACE_NAME_TOO_LONG,
+  workspaceNameProblem,
+} from "./workspace-name";
 
 interface CreateWorkspaceDialogProps {
   onOpenChange: (open: boolean) => void;
@@ -42,16 +44,20 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
     }
   };
 
-  const trimmed = name.trim();
+  // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
+  const normalized = normalizeWorkspaceName(name);
+  const problem = workspaceNameProblem(normalized);
 
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md">
         <form
-          className="grid gap-6"
+          className="grid min-w-0 gap-6"
           onSubmit={(event) => {
             event.preventDefault();
-            create.mutate(trimmed);
+            if (problem === null) {
+              create.mutate(normalized);
+            }
           }}
         >
           <DialogHeader>
@@ -62,17 +68,18 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
-            <Field>
+            <Field data-invalid={problem === "too-long"}>
               <FieldLabel htmlFor={nameId}>Name</FieldLabel>
               <Input
                 id={nameId}
                 value={name}
                 required
-                maxLength={MAX_WORKSPACE_NAME_LENGTH}
+                aria-invalid={problem === "too-long"}
                 placeholder="Acme"
                 autoComplete="off"
                 onChange={(event) => setName(event.target.value)}
               />
+              {problem === "too-long" ? <FieldError>{WORKSPACE_NAME_TOO_LONG}</FieldError> : null}
             </Field>
             {create.error ? <FieldError>{create.error.message}</FieldError> : null}
           </FieldGroup>
@@ -80,7 +87,7 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
             <Button type="button" variant="ghost" disabled={busy} onClick={() => close(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={trimmed.length === 0} loading={busy}>
+            <Button type="submit" disabled={problem !== null} loading={busy}>
               Create workspace
             </Button>
           </DialogFooter>
