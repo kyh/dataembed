@@ -53,22 +53,38 @@ Sign-up creates the user's workspace (a better-auth organization) through the
 returned cookie to Playwright or `curl` for authenticated checks. External agents authenticate
 with workspace API keys instead (`Authorization: Bearer de_…`, created at `/settings/ai`).
 
+A second member, without a browser (every call carries the cookie and
+`-H 'content-type: application/json' -H 'origin: http://localhost:3000'`):
+
+1. As an owner or admin, `POST /api/auth/organization/invite-member` with
+   `{"email":"…","role":"member"}` (or `"admin"`). The response's `id` is the invitation id; its
+   accept link is `<origin>/invite/<id>` (without `RESEND_API_KEY`, development logs the email).
+2. Sign up the invitee with that address, then, with their cookie,
+   `POST /api/auth/organization/accept-invitation` with `{"invitationId":"<id>"}`. That workspace
+   becomes their session's active one.
+3. Switch workspaces with `POST /api/auth/organization/set-active` and `{"organizationId":"…"}`.
+4. Read the team through oRPC: `POST /api/orpc/workspace/list` (your workspaces, `current` marks
+   the active one), `workspace/members`, `workspace/invitations` (owners and admins) and
+   `workspace/invitation` (`{"id":"<id>"}`, as the invitee sees it). Each takes `{"json": …}`
+   (`{"json":null}` when there is no input).
+
 ## Environment
 
 `.env` at the repo root; every app loads it via `dotenv -e ../../.env`. See `.env.example`.
 
-| Key                                                      | Needed for                                                                         |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `POSTGRES_URL`                                           | **Required.** Our database: metadata, overlay, and every managed workspace.        |
-| `BETTER_AUTH_SECRET`                                     | **Required.** Sessions; root for derived keys (agent tokens, run engine).          |
-| `BETTER_AUTH_URL`                                        | **Required** off `localhost:$PORT` and Vercel: the auth origin (see below).        |
-| `DATA_ENCRYPTION_KEY`                                    | Encrypts stored credentials. Set it in production (see below).                     |
-| `AI_GATEWAY_API_KEY` / `AI_DEFAULT_MODEL`                | Default model access for workspaces that don't bring their own key.                |
-| `EXA_API_KEY` · `PARALLEL_API_KEY` · `FIRECRAWL_API_KEY` | Deployment-wide fallbacks for the web-search plugin's per-workspace secrets.       |
-| `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`                        | `true` lets data sources (only) use private/loopback hosts. Development only.      |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`              | Shows and wires the GitHub sign-in button.                                         |
-| `RESEND_API_KEY` / `EMAIL_FROM`                          | Password-reset email; **required in production**. In development links are logged. |
-| `EVE_ORIGIN`                                             | Only for split self-hosted topologies (eve served from another origin).            |
+| Key                                                      | Needed for                                                                        |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `POSTGRES_URL`                                           | **Required.** Our database: metadata, overlay, and every managed workspace.       |
+| `BETTER_AUTH_SECRET`                                     | **Required.** Sessions; root for derived keys (agent tokens, run engine).         |
+| `BETTER_AUTH_URL`                                        | **Required** off `localhost:$PORT` and Vercel: the auth origin (see below).       |
+| `DATA_ENCRYPTION_KEY`                                    | Encrypts stored credentials. Set it in production (see below).                    |
+| `AI_GATEWAY_API_KEY` / `AI_DEFAULT_MODEL`                | Default model access for workspaces that don't bring their own key.               |
+| `EXA_API_KEY` · `PARALLEL_API_KEY` · `FIRECRAWL_API_KEY` | Deployment-wide fallbacks for the web-search plugin's per-workspace secrets.      |
+| `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`                        | `true` lets data sources (only) use private/loopback hosts. Development only.     |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`              | Shows and wires the GitHub sign-in button.                                        |
+| `RESEND_API_KEY` / `EMAIL_FROM`                          | Password-reset (**required in production**) and invitation email; dev logs links. |
+| `EVE_ORIGIN`                                             | Only for split self-hosted topologies (eve served from another origin).           |
+| `AUTH_TRUSTED_PROXIES` / `AUTH_CLIENT_IP_HEADER`         | Self-hosted behind a proxy: which client IP the sign-in rate limits key on.       |
 
 Missing keys disable a feature rather than crashing boot — `packages/service/src/env.ts` parses the
 package's environment once, with a default or `optional()` for every key. Anything added there
@@ -81,7 +97,15 @@ must also go in `turbo.json`'s `globalEnv`, or turbo's cache hash ignores it.
 - **Connecting `127.0.0.1` as a data source** needs `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`. It
   never opens page fetches (web search, AI fields reading a website) to private hosts.
 - **Serving from another origin** (a tunnel, `next start` behind a proxy, a custom domain) needs
-  `BETTER_AUTH_URL` set to that origin, or sign-up returns `INVALID_ORIGIN`.
+  `BETTER_AUTH_URL` set to that origin, or sign-up returns `INVALID_ORIGIN`. Behind a proxy, also
+  set `AUTH_CLIENT_IP_HEADER` (a header the proxy overwrites with the client's address, such as
+  `x-real-ip`) or `AUTH_TRUSTED_PROXIES` (its addresses or CIDR ranges, comma-separated), or the
+  auth rate limits key on whatever `X-Forwarded-For` a client sends (production logs a warning
+  at boot). Don't expose `next start` directly: it can't tell a client's `X-Forwarded-For` from a
+  proxy's. Vercel needs neither.
+- **Auth rate limits** are per client IP, counted in Postgres: sign-in 10/min, sign-up 5/min,
+  password-reset requests 3 per 5 min, every other `/api/auth` path 100/min (a few account and
+  invitation paths are stricter; session reads aren't counted).
 
 ## Verify a change end-to-end
 
@@ -167,6 +191,7 @@ Don't stop at typecheck — open the flow and look at it.
 apps/web/src/app/
   (marketing)/      landing, privacy, terms
   (auth)/auth/      login · register · password-reset · password-update
+  (auth)/invite/[id] accept an invitation
   (app)/            home · objects/[slug] (grid) · objects/[slug]/[recordId] · settings/*
   (docs)/docs/      fumadocs, content in apps/web/content/docs
   api/              auth · orpc · v1 (OpenAPI) · mcp · runs/[runId]/continue · search (docs)

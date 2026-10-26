@@ -24,8 +24,8 @@ const BATCH_SIZE = 8;
 const RELEASE_CHUNK = 500;
 /** What a run that stopped without saying why tells its cells. */
 const STOPPED_ERROR = "The run stopped.";
-/** Cell statuses that mean a run still holds the cell. */
-const HELD_STATUSES: ReadonlySet<CellStatus> = new Set(["queued", "running"]);
+/** Cell statuses that mean a run still holds the cell: the only ones a release overwrites. */
+const HELD_STATUSES = ["queued", "running"] as const satisfies readonly CellStatus[];
 
 export const fillJobInput = z.object({
   attributeIds: z.array(z.string().min(1)).min(1).max(50),
@@ -94,9 +94,11 @@ const releaseChunks = (cells: readonly CellRef[], write: CellRelease): CellWrite
 };
 
 /**
- * Moves this run's queued cells out of `queued` (to idle on cancel, failed on error). With
- * `bestEffort`, a chunk that can't be written is logged and the rest still go; the raw error
- * stays in the server log (the run log is read by the workspace).
+ * Moves this run's cells out of `queued`/`running` (to idle on cancel, failed on error). Each
+ * write is conditional on the cell still being queued or running, checked atomically by the
+ * record service, so a cell another run finished meanwhile keeps its value. With `bestEffort`,
+ * a chunk that can't be written is logged and the rest still go; the raw error stays in the
+ * server log (the run log is read by the workspace).
  */
 const releaseCells = async (
   ctx: PluginContext,
@@ -107,7 +109,7 @@ const releaseCells = async (
 ) => {
   for (const chunk of releaseChunks(cells, write)) {
     try {
-      await ctx.records.setCells({ cells: chunk, object: objectId });
+      await ctx.records.setCells({ cells: chunk, object: objectId, onlyIfStatus: HELD_STATUSES });
     } catch (error) {
       if (!bestEffort) {
         throw error;
@@ -267,33 +269,13 @@ const step = async (
 };
 
 const isHeld = (status: CellStatus | undefined) =>
-  status !== undefined && HELD_STATUSES.has(status);
-
-/** Which of `cells` are still queued or running; all of them when that can't be read. */
-const stillHeld = async (
-  ctx: PluginContext,
-  objectId: string,
-  cells: readonly CellRef[],
-): Promise<CellRef[]> => {
-  if (cells.length === 0) {
-    return [];
-  }
-  try {
-    const recordIds = [...new Set(cells.map((cell) => cell.recordId))];
-    const rows = await ctx.records.getMany({ object: objectId, recordIds });
-    const records = new Map(rows.map((row) => [row.id, row]));
-    return cells.filter((cell) =>
-      isHeld(records.get(cell.recordId)?.cells[cell.attributeId]?.status),
-    );
-  } catch (error) {
-    console.warn(`[plugin:${ctx.pluginId}] couldn't read the cells of a stopped run`, error);
-    return [...cells];
-  }
-};
+  status !== undefined && HELD_STATUSES.some((held) => held === status);
 
 /**
- * The cells a column scan's last, unsaved step may have loaded and started: the page after the
- * saved cursor, where still queued or running. None when that page can't be read.
+ * The cells a column scan's last step may have loaded and started before it threw: the page
+ * after the saved cursor (the step loads one only when the saved queue is empty), where still
+ * queued or running. With `onlyEmpty`, cells holding a value are skipped: this run never queued
+ * those. None when that page can't be read.
  */
 const heldOnNextPage = async (
   ctx: PluginContext,
@@ -301,7 +283,7 @@ const heldOnNextPage = async (
   state: FillState,
   attributeIds: string[],
 ): Promise<CellRef[]> => {
-  if (input.recordIds || state.exhausted || attributeIds.length === 0) {
+  if (input.recordIds || state.exhausted || state.pending.length > 0 || attributeIds.length === 0) {
     return [];
   }
   try {
@@ -313,7 +295,10 @@ const heldOnNextPage = async (
     });
     return page.rows.flatMap((row) =>
       attributeIds.flatMap((attributeId) =>
-        isHeld(row.cells[attributeId]?.status) ? [{ attributeId, recordId: row.id }] : [],
+        isHeld(row.cells[attributeId]?.status) &&
+        (!input.onlyEmpty || isEmptyValue(row.values[attributeId]))
+          ? [{ attributeId, recordId: row.id }]
+          : [],
       ),
     );
   } catch (error) {
@@ -338,16 +323,21 @@ const liveAttributeIds = async (ctx: PluginContext, input: FillJobInput): Promis
 };
 
 /**
- * Releases what a run the engine ended without a settling step still holds: its queued cells,
- * and those of the batch in flight that are still running. The saved state is from before that
- * step, so the head of the queue (the batch it took) may hold finished cells, which are left
- * alone; a column scan's step may have loaded a page the state doesn't list yet. Best effort:
- * every chunk is tried.
+ * Releases what a run the engine ended without a settling step still holds: its queued cells
+ * (the saved queue and the explicit cells not loaded yet), including the head batch a failed step
+ * may have started. When that last step threw on a column scan whose saved queue was empty, it
+ * may also have loaded and started the next page, which the saved state doesn't list yet; when
+ * the engine ended the run without a step (plugin turned off, starter lost access), nothing is in
+ * flight there, so that page isn't touched. Every release is conditional on the cell still being
+ * queued or running, so finished cells, this run's or another's, keep their values. A cell
+ * another run still holds can still be released with it (cells don't record their run). Best
+ * effort: every chunk is tried.
  */
 const abandon: NonNullable<FillJob["onAbandon"]> = async ({
   ctx,
   error,
   input,
+  lastStepFailed,
   outcome,
   state,
 }) => {
@@ -357,17 +347,12 @@ const abandon: NonNullable<FillJob["onAbandon"]> = async ({
   const queued = queuedCells(input, current, attributeIds).filter((cell) =>
     live.has(cell.attributeId),
   );
-  const inFlight =
-    queued.length > 0
-      ? await stillHeld(ctx, input.object, queued.slice(0, BATCH_SIZE))
-      : await heldOnNextPage(ctx, input, current, attributeIds);
+  const loaded = lastStepFailed ? await heldOnNextPage(ctx, input, current, attributeIds) : [];
   const write: CellRelease =
     outcome === "cancelled"
       ? { error: null, status: "idle" }
       : { error: error ?? STOPPED_ERROR, status: "failed" };
-  await releaseCells(ctx, input.object, [...inFlight, ...queued.slice(BATCH_SIZE)], write, {
-    bestEffort: true,
-  });
+  await releaseCells(ctx, input.object, [...queued, ...loaded], write, { bestEffort: true });
 };
 
 type FillJob = JobDefinition<typeof fillJobInput, typeof fillState>;
@@ -380,6 +365,8 @@ type FillJob = JobDefinition<typeof fillJobInput, typeof fillState>;
  * go back to idle and the step returns `done` with `result.cancelled: true`. A run the engine
  * ends without such a step (its starter lost access, the plugin was turned off, its retries ran
  * out) releases its cells in `onAbandon`: idle when cancelled, failed with the run's error.
+ * Every release only moves cells that are still queued or running (`onlyIfStatus`), so it never
+ * overwrites a cell another run already finished.
  */
 export const fillJob: FillJob = {
   id: FILL_JOB_ID,

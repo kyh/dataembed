@@ -59,6 +59,7 @@ Create keys in **Settings → AI & agents** ([how](./agents.mdx#1-create-an-api-
 | `plugins.runAction`, `plugins.call`, `runs.*`                                                   | `plugins:run`; actions on records also need `records:read` |
 | `workspace.get`, `plugins.list`, `get`, `listActions`                                           | any key                                                    |
 | `dataSources.*`, `plugins.setEnabled`, `plugins.updateSettings`, `ai.*`, `apiKeys.*`, `agent.*` | a signed-in person (not available to keys)                 |
+| `workspace.list`, `members`, `invitations`, `invitation`                                        | a signed-in person (not available to keys)                 |
 
 A key without `records:read` gets back only the ids of the records it creates or updates; a missing id still answers not found.
 

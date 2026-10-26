@@ -14,7 +14,7 @@ const DESCRIPTION = [
   `The ${siteConfig.name} API: the CRM's whole surface — objects and their attributes, records, saved views, data sources, plugins and their runs — the same operations the app and its copilot use.`,
   "Every operation is a POST with a JSON body; errors are JSON with `code` and `message`.",
   "Authenticate scripts and agents with a workspace API key (`Authorization: Bearer de_…`, created in Settings → AI & agents). A key acts in its own workspace with the scopes it was given: `records:read` and `records:write` for records, `schema:read` to read objects and `schema:write` to change objects, attributes and views, `plugins:run` to run plugin actions (actions on records also need `records:read`) and read their runs. Changes are recorded under the key's name.",
-  "Data sources, plugin settings, AI settings, API keys and copilot threads handle credentials or belong to a person: they need a signed-in session (the `sessionCookie` scheme) and refuse API keys.",
+  "Data sources, plugin settings, AI settings, API keys, copilot threads and the team (members, invitations, the caller's workspaces) handle credentials or belong to a person: they need a signed-in session (the `sessionCookie` scheme) and refuse API keys.",
   "Agents that speak MCP can use the same API key at /api/mcp instead.",
 ].join("\n\n");
 
@@ -29,10 +29,23 @@ const SESSION_ONLY_OPERATIONS: readonly string[] = [
   "/dataSources/",
   "/plugins/setEnabled",
   "/plugins/updateSettings",
+  "/workspace/invitations",
+  "/workspace/list",
+  "/workspace/members",
 ];
 
 export const isSessionOnlyOperation = (path: string) =>
   SESSION_ONLY_OPERATIONS.some((prefix) => path.startsWith(prefix));
+
+/**
+ * Operations that need a signed-in person but no workspace (`requireSession`): an API key is
+ * answered UNAUTHORIZED there, like any caller without a session. Exact paths.
+ */
+const SIGNED_IN_OPERATIONS: ReadonlySet<string> = new Set(["/workspace/invitation"]);
+
+/** Whether an operation takes only the session cookie, never an API key. */
+export const requiresSessionCookie = (path: string) =>
+  isSessionOnlyOperation(path) || SIGNED_IN_OPERATIONS.has(path);
 
 const generate = () =>
   generator.generate(appRouter, {
@@ -77,7 +90,7 @@ const generate = () =>
 export const generateOpenAPISpec = async () => {
   const spec = await generate();
   for (const [path, item] of Object.entries(spec.paths ?? {})) {
-    if (item?.post && isSessionOnlyOperation(path)) {
+    if (item?.post && requiresSessionCookie(path)) {
       item.post.security = [{ sessionCookie: [] }];
     }
   }

@@ -6,7 +6,10 @@ const unavailable = () => Promise.reject(new Error("Not available in this test")
 /**
  * Records and overlay cell writes kept in memory: `list` pages through the rows two at a time
  * (so tests cross page boundaries), `setCells` records every write in order and applies its
- * value and status (read back through `cells`, like the record service's rows).
+ * value and status (read back through `cells`, like the record service's rows). With
+ * `onlyIfStatus` it behaves like the record service: status-only writes (a value is refused),
+ * and a cell is written only if it is stored with one of those statuses; skipped cells aren't
+ * recorded as writes.
  */
 export const makeCellStore = (initial: RecordRow[]) => {
   const rows = initial.map((row) => ({
@@ -30,10 +33,17 @@ export const makeCellStore = (initial: RecordRow[]) => {
         total: { count: rows.length, exact: true },
       });
     },
-    setCells: ({ cells }) => {
+    setCells: ({ cells, onlyIfStatus }) => {
+      if (onlyIfStatus && cells.some((cell) => cell.value !== undefined)) {
+        return Promise.reject(new Error("onlyIfStatus only changes a cell's status"));
+      }
       for (const cell of cells) {
-        writes.push(cell);
         const row = rows.find((candidate) => candidate.id === cell.recordId);
+        const stored = row?.cells[cell.attributeId]?.status;
+        if (onlyIfStatus && (stored === undefined || !onlyIfStatus.includes(stored))) {
+          continue;
+        }
+        writes.push(cell);
         if (row && cell.value !== undefined) {
           row.values[cell.attributeId] = cell.value;
         }

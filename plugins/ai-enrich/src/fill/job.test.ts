@@ -95,6 +95,21 @@ const runToEnd = async (ctx: PluginContext, input: FillJobInput, run: RunHandle)
   throw new Error("The job did not finish");
 };
 
+/** A run over explicit cells: these records × the shout attribute. */
+const explicit = (recordIds: string[]): FillJobInput => ({
+  attributeIds: [shout.id],
+  object: "object-1",
+  onlyEmpty: false,
+  recordIds,
+});
+
+/** Marks the records' shout cells queued, as an action does before it starts a run. */
+const queue = (store: ReturnType<typeof makeCellStore>, recordIds: string[]) =>
+  store.records.setCells({
+    cells: queuedWrites(cellsOf(recordIds, [shout.id])),
+    object: "object-1",
+  });
+
 describe("fillJob", () => {
   it("scans the column page by page, filling only empty cells", async () => {
     const store = makeCellStore(rows);
@@ -129,16 +144,17 @@ describe("fillJob", () => {
 
   it("fails the run and its queued cells when AI isn't configured", async () => {
     const store = makeCellStore(rows);
+    await queue(store, ["1", "3"]);
+    // Another run finished record 3 in the meantime: its result stays.
+    await store.records.setCells({
+      cells: [{ attributeId: shout.id, error: null, recordId: "3", status: "done", value: "G" }],
+      object: "object-1",
+    });
     const { run } = makeRun();
     await assert.rejects(
       fillJob.step({
         ctx: contextWith(store.records, false),
-        input: {
-          attributeIds: [shout.id],
-          object: "object-1",
-          onlyEmpty: false,
-          recordIds: ["1", "3"],
-        },
+        input: explicit(["1", "3"]),
         run,
         state: null,
       }),
@@ -146,25 +162,18 @@ describe("fillJob", () => {
     );
     assert.deepEqual(store.statuses(), {
       [`1:${shout.id}`]: "failed",
-      [`3:${shout.id}`]: "failed",
+      [`3:${shout.id}`]: "done",
     });
-    assert.equal(store.writes[0]?.error, AI_NOT_CONFIGURED);
+    assert.equal(store.rows[0]?.cells[shout.id]?.error, AI_NOT_CONFIGURED);
+    assert.equal(store.rows[2]?.values[shout.id], "G");
   });
 
   it("returns untouched cells to idle when cancelled", async () => {
     const store = makeCellStore(rows);
+    await queue(store, ["1", "2", "3"]);
     // The step-start check passes, then the first cell starts, then cancellation lands.
     const { run } = makeRun(2);
-    const result = await runToEnd(
-      contextWith(store.records),
-      {
-        attributeIds: [shout.id],
-        object: "object-1",
-        onlyEmpty: false,
-        recordIds: ["1", "2", "3"],
-      },
-      run,
-    );
+    const result = await runToEnd(contextWith(store.records), explicit(["1", "2", "3"]), run);
     assert.deepEqual(result, { cancelled: true, failed: 0, filled: 1, processed: 1 });
     assert.deepEqual(store.statuses(), {
       [`1:${shout.id}`]: "done",
@@ -173,21 +182,6 @@ describe("fillJob", () => {
     });
   });
 });
-
-/** A run over explicit cells: these records × the shout attribute. */
-const explicit = (recordIds: string[]): FillJobInput => ({
-  attributeIds: [shout.id],
-  object: "object-1",
-  onlyEmpty: false,
-  recordIds,
-});
-
-/** Marks the records' shout cells queued, as an action does before it starts a run. */
-const queue = (store: ReturnType<typeof makeCellStore>, recordIds: string[]) =>
-  store.records.setCells({
-    cells: queuedWrites(cellsOf(recordIds, [shout.id])),
-    object: "object-1",
-  });
 
 describe("fillJob.onAbandon", () => {
   const { onAbandon } = fillJob;
@@ -205,6 +199,7 @@ describe("fillJob.onAbandon", () => {
       ctx: contextWith(store.records),
       error: "The API key that started this run was revoked.",
       input: explicit(["1", "2", "3", "4"]),
+      lastStepFailed: false,
       outcome: "failed",
       state: null,
     });
@@ -222,6 +217,7 @@ describe("fillJob.onAbandon", () => {
       ctx: contextWith(store.records),
       error: null,
       input: explicit(["1", "2", "3", "4"]),
+      lastStepFailed: false,
       outcome: "cancelled",
       state: null,
     });
@@ -261,6 +257,7 @@ describe("fillJob.onAbandon", () => {
       ctx: contextWith(store.records),
       error: null,
       input: explicit(ids),
+      lastStepFailed: true,
       outcome: "failed",
       state,
     });
@@ -273,7 +270,7 @@ describe("fillJob.onAbandon", () => {
     assert.equal(store.rows[2]?.cells[shout.id]?.error, "The run stopped.");
   });
 
-  it("releases the cells a column scan's unsaved step loaded", async () => {
+  it("releases the cells a column scan's failed step loaded", async () => {
     assert.ok(onAbandon);
     const store = makeCellStore(rows);
     // The step loaded the first page (rows 1 and 2), started row 1 and finished row 2.
@@ -286,8 +283,9 @@ describe("fillJob.onAbandon", () => {
     });
     await onAbandon({
       ctx: contextWith(store.records),
-      error: "AI attributes was turned off for this workspace.",
+      error: "The provider is down",
       input: { attributeIds: [shout.id], object: "object-1", onlyEmpty: true, recordIds: null },
+      lastStepFailed: true,
       outcome: "failed",
       state: null,
     });
@@ -318,7 +316,6 @@ describe("fillJob.onAbandon", () => {
           },
           records: {
             ...store.records,
-            getMany: () => Promise.reject(new Error("connection reset")),
             setCells: (options) => {
               calls += 1;
               return calls === 1
@@ -329,6 +326,7 @@ describe("fillJob.onAbandon", () => {
         }),
         error: null,
         input: { ...explicit(ids), attributeIds: [shout.id, other.id] },
+        lastStepFailed: false,
         outcome: "cancelled",
         state: null,
       });
@@ -338,9 +336,151 @@ describe("fillJob.onAbandon", () => {
       assert.equal(statuses.filter((status) => status === "idle").length, 100);
       // The run log gets safe words; the raw errors go to the server log.
       assert.deepEqual(warnings, ["500 cells couldn't be released; run them again to clear them."]);
-      assert.equal(serverLog.mock.callCount(), 2);
+      assert.equal(serverLog.mock.callCount(), 1);
     } finally {
       serverLog.mock.restore();
     }
+  });
+
+  it("leaves a cell another run finished, anywhere in the saved queue", async () => {
+    assert.ok(onAbandon);
+    const ids = Array.from({ length: 20 }, (_, index) => String(index + 1));
+    const store = makeCellStore(
+      ids.map((id) => ({ cells: {}, id, values: { [name.id]: `company${id}`, [shout.id]: null } })),
+    );
+    await queue(store, ids);
+    // Run A finished records 1-8 and saved 9-20 as its queue; another run then finished record 20.
+    await store.records.setCells({
+      cells: ids.slice(0, 8).map((recordId) => ({
+        attributeId: shout.id,
+        error: null,
+        recordId,
+        status: "done" as const,
+        value: `A${recordId}`,
+      })),
+      object: "object-1",
+    });
+    await store.records.setCells({
+      cells: [
+        { attributeId: shout.id, error: null, recordId: "20", status: "done", value: "FRESH" },
+      ],
+      object: "object-1",
+    });
+    const state = fillJob.state.parse({
+      cursor: null,
+      exhausted: true,
+      failed: 0,
+      filled: 8,
+      offset: 20,
+      pending: ids.slice(8).map((recordId) => ({ attributeId: shout.id, recordId })),
+      processed: 8,
+      total: 20,
+    });
+    await onAbandon({
+      ctx: contextWith(store.records),
+      error: "The provider is down",
+      input: explicit(ids),
+      lastStepFailed: true,
+      outcome: "failed",
+      state,
+    });
+    assert.deepEqual(
+      store.rows.map((row) => row.cells[shout.id]?.status),
+      [
+        ...Array.from({ length: 8 }, () => "done"),
+        ...Array.from({ length: 11 }, () => "failed"),
+        "done",
+      ],
+    );
+    assert.equal(store.rows[19]?.values[shout.id], "FRESH");
+    assert.equal(store.rows[18]?.cells[shout.id]?.error, "The provider is down");
+  });
+
+  it("doesn't fail finished cells when no state was saved", async () => {
+    assert.ok(onAbandon);
+    const ids = Array.from({ length: 12 }, (_, index) => String(index + 1));
+    const store = makeCellStore(
+      ids.map((id) => ({ cells: {}, id, values: { [name.id]: `company${id}`, [shout.id]: null } })),
+    );
+    await queue(store, ids);
+    // No state was ever saved; another run has since finished records 2 and 11.
+    await store.records.setCells({
+      cells: ["2", "11"].map((recordId) => ({
+        attributeId: shout.id,
+        error: null,
+        recordId,
+        status: "done" as const,
+        value: `B${recordId}`,
+      })),
+      object: "object-1",
+    });
+    await onAbandon({
+      ctx: contextWith(store.records),
+      error: "The provider is down",
+      input: explicit(ids),
+      lastStepFailed: true,
+      outcome: "failed",
+      state: null,
+    });
+    assert.deepEqual(
+      store.rows.map((row) => row.cells[shout.id]?.status),
+      ids.map((id) => (id === "2" || id === "11" ? "done" : "failed")),
+    );
+    assert.deepEqual(
+      [store.rows[1]?.values[shout.id], store.rows[10]?.values[shout.id]],
+      ["B2", "B11"],
+    );
+  });
+
+  it("doesn't scan the next page when the engine ended the run without a step", async () => {
+    assert.ok(onAbandon);
+    const store = makeCellStore(fourRows);
+    // Run B, over the same column, holds the first page's cells.
+    await store.records.setCells({
+      cells: [
+        { attributeId: shout.id, error: null, recordId: "1", status: "queued" },
+        { attributeId: shout.id, error: null, recordId: "2", status: "running" },
+      ],
+      object: "object-1",
+    });
+    const before = store.writes.length;
+    await onAbandon({
+      ctx: contextWith(store.records),
+      error: "AI attributes was turned off for this workspace.",
+      input: { attributeIds: [shout.id], object: "object-1", onlyEmpty: false, recordIds: null },
+      lastStepFailed: false,
+      outcome: "failed",
+      state: null,
+    });
+    assert.equal(store.writes.length, before);
+    assert.deepEqual(
+      store.rows.map((row) => row.cells[shout.id]?.status),
+      ["queued", "running", undefined, undefined],
+    );
+  });
+
+  it("leaves filled cells on the next page alone when the scan only fills empty ones", async () => {
+    assert.ok(onAbandon);
+    const store = makeCellStore(rows);
+    // The failed step started record 1; another run is recomputing record 2, which has a value.
+    await store.records.setCells({
+      cells: [
+        { attributeId: shout.id, error: null, recordId: "1", status: "running" },
+        { attributeId: shout.id, error: null, recordId: "2", status: "queued" },
+      ],
+      object: "object-1",
+    });
+    await onAbandon({
+      ctx: contextWith(store.records),
+      error: "The provider is down",
+      input: { attributeIds: [shout.id], object: "object-1", onlyEmpty: true, recordIds: null },
+      lastStepFailed: true,
+      outcome: "failed",
+      state: null,
+    });
+    assert.deepEqual(store.statuses(), {
+      [`1:${shout.id}`]: "failed",
+      [`2:${shout.id}`]: "queued",
+    });
   });
 });

@@ -2,6 +2,7 @@
   "pages": [
     "index",
     "getting-started",
+    "team-and-workspaces",
     "data-sources",
     "objects-and-fields",
     "plugins",

@@ -90,7 +90,14 @@ describe("OpenAPI spec", async () => {
       .filter(({ operation }) => operation.security !== undefined)
       .map(({ path }) => path.split("/")[1])
       .filter((namespace, index, all) => all.indexOf(namespace) === index);
-    assert.deepEqual(sessionOnly.toSorted(), ["agent", "ai", "apiKeys", "dataSources", "plugins"]);
+    assert.deepEqual(sessionOnly.toSorted(), [
+      "agent",
+      "ai",
+      "apiKeys",
+      "dataSources",
+      "plugins",
+      "workspace",
+    ]);
     for (const { operation, path } of operations) {
       if (operation.security) {
         assert.deepEqual(operation.security, [{ sessionCookie: [] }], path);
@@ -101,5 +108,16 @@ describe("OpenAPI spec", async () => {
       .map(({ path }) => path)
       .toSorted();
     assert.deepEqual(plugins, ["/plugins/setEnabled", "/plugins/updateSettings"]);
+    // The team is a person's; the workspace itself (`workspace.get`) takes either credential.
+    const team = operations
+      .filter(({ operation, path }) => path.startsWith("/workspace/") && operation.security)
+      .map(({ path }) => path)
+      .toSorted();
+    assert.deepEqual(team, [
+      "/workspace/invitation",
+      "/workspace/invitations",
+      "/workspace/list",
+      "/workspace/members",
+    ]);
   });
 });

@@ -23,7 +23,8 @@ This file is the map. `AGENTS.md` is the runnable guide; `CLAUDE.md` the Claude 
 4. **Missing configuration disables, never crashes.** No AI key → AI features say so. No search
    key → the web-search plugin reports `needs-configuration`.
 5. **Workspace = better-auth organization.** Every app table carries `organization_id`, read from
-   `session.activeOrganizationId` (guaranteed at sign-up), never from client input.
+   the verified principal (the session's active organization, or an API key's workspace), never
+   from client input. See [Workspaces and members](#workspaces-and-members).
 
 ## Packages
 
@@ -81,6 +82,11 @@ interface RecordRow {
 
 Values are normalized by the adapter: numbers → `number` (or string when not a safe integer),
 `date` → `YYYY-MM-DD`, `timestamp/timestamptz` → ISO string, arrays → arrays, json → `JsonValue`.
+
+A write's bookkeeping (its overlay values and the activity event) goes in a transaction of ours
+that runs inside the source's open transaction and commits only after the source's commit
+(`crm/write-bookkeeping.ts`): a failure of either rolls both back, and the only split left, our
+own commit failing after the source's, is logged with the record ids.
 
 ### Attribute types
 
@@ -217,10 +223,13 @@ export default definePluginServer(manifest, (api) => {
                             config: aiConfigSchema, cellAction: "run-cells" }); // always overlay
   api.actions.register({ id: "run-column", target: "attribute", title, description, icon,
                          input: z.object({...}), readOnly?, destructive?, agent?,
+                         requires?: ["insert" | "update" | "delete"],  // object capabilities
                          execute: async ({ ctx, input, target }) =>
                            ({ kind: "run", run: await ctx.runs.start({ jobId, input, title }) }) });
   api.jobs.register({ id: "fill-column", input, state,
-                      step: async ({ ctx, input, run, state }) => ({ state, progress, done }) });
+                      step: async ({ ctx, input, run, state }) => ({ state, progress, done }),
+                      onAbandon?: async ({ ctx, input, state, outcome, error, lastStepFailed }) =>
+                        { /* release what the run holds */ } });
   api.events.on("record.created", async ({ ctx, event }) => { ... });
   api.instructions.contribute(async ({ ctx }) => "...");
   api.methods.register({ id, input, output, handler: async ({ ctx, input }) => ... });
@@ -237,8 +246,10 @@ export default definePluginApp(manifest, {
 
 `PluginContext` (handed to every execute/step/handler) is workspace-scoped: `workspace`, `actor`,
 `settings`, `secrets.get(key)` (falls back to the declared env var), `records` (the record
-service), `objects`, `ai.model()` / `ai.modelId()` (the workspace's model, BYO key or gateway;
-null when AI isn't configured), `web.fetchPage(url)` (SSRF-guarded page fetch → text), `kv`,
+service; `setCells({ object, cells, onlyIfStatus? })` writes plugin cells, and with
+`onlyIfStatus` only those whose stored status still matches, atomically), `objects`,
+`ai.model()` / `ai.modelId()` (the workspace's model, BYO key or gateway; null when AI isn't
+configured), `web.fetchPage(url)` (SSRF-guarded page fetch → text), `kv`,
 `runs.start({ jobId, input, title })`, `log`, `signal`.
 
 **Authority.** A plugin's writes are recorded as the plugin (`actor.type: "plugin"`). An action
@@ -257,10 +268,16 @@ Actions are the unit of capability: they appear in the grid (object toolbar, row
 column menus by `target`), to the copilot and MCP clients through `list_actions`/`run_action`,
 and via `plugins.runAction` on `/api/v1`. Inputs are zod; UIs render a schema-driven form unless
 the app entry supplies one. An action declared `readOnly` changes nothing (e.g. web search), so
-the copilot runs it without asking for approval; every other action waits for the person. Long
-work returns a `run` driven by the **run engine** (`packages/service/src/runs`): a DB lease +
-heartbeat, steps executed in `after()` with a time budget, re-kicked when a reader sees a stale
-lease, cooperatively cancellable.
+the copilot runs it without asking for approval; every other action waits for the person. An
+action's `requires` names the object capabilities it needs (`insert`, `update`, `delete`): it is
+hidden on, and refused for, objects without them. Long work returns a `run` driven by the **run
+engine** (`packages/service/src/runs`): a DB lease + heartbeat, steps executed in `after()` with
+a time budget, re-kicked when a reader sees a stale lease, cooperatively cancellable. A run the
+engine ends without a step that settled it (cancelled, failed after its retries, refused because
+the plugin was turned off or its starter lost access) gets the job's `onAbandon` once, best
+effort. Its saved `state` may be a step behind and other runs may hold the same cells, so jobs
+release with `setCells({ onlyIfStatus: ["queued", "running"] })`, and look for work started but
+not saved only when `lastStepFailed`.
 
 Registries: `packages/service/src/plugins/registry.ts` (server entries, static imports) and
 `apps/web/src/plugins/registry.ts` (app entries). Collisions (action ids, field types) fail
@@ -281,7 +298,8 @@ Registries: `packages/service/src/plugins/registry.ts` (server entries, static i
   `{userId, organizationId, threadId, exp}` and talks to `/eve/v1/*` with it as a bearer. The eve
   channel verifies it, pins every session route to the thread the token names (eve does not
   enforce session ownership itself), and checks that the person is still a member of the
-  workspace on every request. A follow-up message marks the thread active.
+  workspace and not banned, on every request and again before every model step and tool call. A
+  follow-up message marks the thread active.
 - Model: `ai_settings` per workspace — the AI Gateway by default, or a BYO Anthropic/OpenAI key,
   resolved per step.
 
@@ -292,14 +310,42 @@ Registries: `packages/service/src/plugins/registry.ts` (server entries, static i
 - `/api/v1` — the OpenAPI surface of the whole contract, same API keys (scopes gate writes).
 - Every write records its actor (`api_key:<name>`) on `record_event`.
 
+## Workspaces and members
+
+`member` and `invitation` are better-auth's organization tables. Roles are `owner`, `admin` and
+`member`: owners and admins manage data sources, plugins, AI settings, API keys and the team;
+only owners delete the workspace; everyone works with records, views and the copilot.
+
+- **Reads go through oRPC** (`workspace.list`, `workspace.members` with what the viewer may do to
+  each, `workspace.invitations`, and `workspace.invitation`, which is what an invite link shows
+  the signed-in person whatever workspace they are in).
+- **Changes go through better-auth's organization endpoints** (invite, accept, change role,
+  remove, leave, set active, create, update, delete), with hooks in `packages/service/src/auth`:
+  an invitation grants admin or member, never owner; a member who is removed or leaves has their
+  API keys revoked; deleting a workspace drops its managed schema and closes its connected
+  sources' pools (customer databases are untouched). An invitation's link is `/invite/<id>`,
+  valid 7 days; it is emailed when Resend is configured and shown on the members page either way.
+- **The session's workspace** is its active organization while the person belongs to it, else
+  their oldest membership; someone left without any workspace (removed from every one, or their
+  last one deleted) gets a new personal one (`ensurePersonalWorkspace`, once per person under
+  concurrent requests). Pages send the workspace they were rendered for (`x-dataembed-workspace`),
+  so a tab left on another workspace gets CONFLICT rather than acting in the new one.
+- **Auth rate limits** are stored in Postgres, per client IP and path: sign-in 10/min, sign-up
+  5/min, password-reset requests 3 per 5 min, other auth paths 100/min (a few stricter). Behind a
+  proxy the client IP comes from `AUTH_CLIENT_IP_HEADER` or `AUTH_TRUSTED_PROXIES`, on Vercel
+  from its headers (`auth/client-ip.ts`).
+
 ## Web app
 
 ```
 (marketing)/                 landing
 (auth)/auth/*                login · register · password reset
+(auth)/invite/[id]           accept or decline an invitation
 (app)/home                   workspace home: objects, recent activity, onboarding
 (app)/objects/[slug]         records grid (views, filter/sort, inline edit, AI columns, actions)
 (app)/objects/[slug]/[id]    record page: fields, related records, activity, AI cells
+(app)/settings/workspace     General: rename the workspace, delete it (owners)
+(app)/settings/members       members and roles, invitations, leave the workspace
 (app)/settings/data-sources  connect Postgres, test, import tables
 (app)/settings/objects       objects + fields editor
 (app)/settings/plugins       enable/disable, settings, secrets
@@ -307,7 +353,8 @@ Registries: `packages/service/src/plugins/registry.ts` (server entries, static i
 ```
 
 The copilot panel docks on the right of every `(app)` page and receives the current object, view
-and selection as client context.
+and selection as client context. The sidebar's workspace menu switches between the person's
+workspaces and creates new ones.
 
 ## Not in v1
 
