@@ -41,30 +41,56 @@ run `pnpm verify` and `pnpm build` but not any authed or data flow. If `turbo` f
 ## Upgrading a database
 
 `pnpm db:push` applies the schema as it is now. On a database from before a unique index was
-added, remove the rows that would break it first, or the push fails:
+added, remove the rows that would break it first, or the push fails. Production is the database
+most likely to predate an index: run the same clean-up there before `pnpm db:push-remote` (a
+person's step; an agent never pushes to production).
 
 - **`member_org_user_uidx`** (one membership per person and workspace): delete duplicate
   memberships, keeping each person's highest role in the workspace (a role can be a
-  comma-separated list, which counts as its highest), then their oldest membership:
+  comma-separated list, which counts as its highest), then their oldest membership. API keys
+  move to the membership that stays before the others are deleted, because a key whose
+  membership row is gone is revoked for good on its next use, and an older key with no recorded
+  membership is revoked when the one that stays is newer than the key (`standingOf` in
+  `packages/service/src/api-keys/api-key-auth.ts`). The script is one transaction (run it with
+  `psql -f`): if any statement fails, nothing changes.
 
   ```sql
-  DELETE FROM member WHERE id IN (
-    SELECT id FROM (
-      SELECT id, row_number() OVER (
-        PARTITION BY organization_id, user_id
-        ORDER BY
-          CASE
-            WHEN 'owner' = ANY (string_to_array(replace(role, ' ', ''), ',')) THEN 0
-            WHEN 'admin' = ANY (string_to_array(replace(role, ' ', ''), ',')) THEN 1
-            ELSE 2
-          END,
-          created_at,
-          id
-      ) AS n
-      FROM member
-    ) ranked
-    WHERE n > 1
-  );
+  BEGIN;
+  CREATE TEMP TABLE member_ranked ON COMMIT DROP AS
+    SELECT id, organization_id, user_id, created_at, row_number() OVER (
+      PARTITION BY organization_id, user_id
+      ORDER BY
+        CASE
+          WHEN 'owner' = ANY (string_to_array(replace(role, ' ', ''), ',')) THEN 0
+          WHEN 'admin' = ANY (string_to_array(replace(role, ' ', ''), ',')) THEN 1
+          ELSE 2
+        END,
+        created_at,
+        id
+    ) AS n
+    FROM member;
+  -- A database from before api_key.creator_member_id gets it now (as db:push would add it).
+  ALTER TABLE api_key ADD COLUMN IF NOT EXISTS creator_member_id text;
+  -- Keys made under a membership that goes point at the one that stays.
+  UPDATE api_key k SET creator_member_id = keep.id
+    FROM member_ranked gone
+    JOIN member_ranked keep ON keep.organization_id = gone.organization_id
+      AND keep.user_id = gone.user_id AND keep.n = 1
+    WHERE gone.n > 1 AND k.creator_member_id = gone.id;
+  -- Older keys (no creator_member_id) of a person with duplicates are pinned to the one that
+  -- stays when one of their memberships is at least as old as the key.
+  UPDATE api_key k SET creator_member_id = keep.id
+    FROM member_ranked keep
+    WHERE k.creator_member_id IS NULL AND keep.n = 1
+      AND keep.organization_id = k.organization_id AND keep.user_id = k.created_by
+      AND EXISTS (SELECT 1 FROM member_ranked r
+        WHERE r.organization_id = k.organization_id AND r.user_id = k.created_by AND r.n > 1)
+      AND EXISTS (SELECT 1 FROM member_ranked r
+        WHERE r.organization_id = k.organization_id AND r.user_id = k.created_by
+          -- member.created_at holds UTC without a time zone
+          AND (r.created_at AT TIME ZONE 'UTC') <= k.created_at);
+  DELETE FROM member WHERE id IN (SELECT id FROM member_ranked WHERE n > 1);
+  COMMIT;
   ```
 
 ## Login

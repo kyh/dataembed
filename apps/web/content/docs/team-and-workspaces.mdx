@@ -33,7 +33,7 @@ Each link works for **7 days**, and only for the address it was sent to. **Pendi
 
 ## Accept an invitation
 
-The link opens `/invite/<id>`. Sign in, or create an account, with the address the invitation was sent to, and you come back to the same page: it names the workspace, who invited you and the role you'll have. **Accept and join** opens the workspace; **Decline** turns it down. Signed in with another address, the page says the invitation is for someone else and offers **Sign in with another account**.
+The link opens `/invite/<id>`. Sign in, or create an account, with the address the invitation was sent to, and you come back to the same page: it names the workspace, who invited you and the role you'll have. Like the invitation email, it shows the inviter's email address only once they've verified it. **Accept and join** opens the workspace; **Decline** turns it down. Signed in with another address, the page says the invitation is for someone else and offers **Sign in with another account**.
 
 ## Switch and create workspaces
 
@@ -45,9 +45,11 @@ The workspace's name at the top of the sidebar opens the workspace menu:
 
 ### Tabs left open
 
-A tab keeps showing the workspace it was opened in. When another tab switches to a different workspace, or you're removed from the one a tab shows, that tab moves to your current workspace the next time it reaches the server or you come back to it, and a message says why. If a change you had just made couldn't be saved, the message says that too.
+A tab keeps showing the workspace it was opened in. When another tab switches to a different workspace, or you're removed from the one a tab shows, that tab moves to your current workspace the next time it reaches the server or you come back to it, and a message says why. It reloads the page it was on, or opens your current workspace's home from a page that only exists in the old workspace: an object's records or one of its records, an object's settings, a data source or a plugin. If a change you had just made couldn't be saved, the message says that too.
 
-If you're in the middle of something there (typing, or a dialog open), the tab stays put instead and asks you to reload: copy anything you want to keep first.
+If you're in the middle of something there (typing, or a dialog open), the tab stays put instead and asks you to reload: copy anything you want to keep first. If the other tab switches back before you reload, that message goes away and you can carry on.
+
+When you switch, create, leave or delete a workspace, or accept an invitation, in the tab you're using, that tab simply opens the workspace you're in next: none of this applies to it.
 
 ## Leave or delete a workspace
 

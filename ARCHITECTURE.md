@@ -94,20 +94,31 @@ transaction, the source commits, then ours commits.
   replayed in a new transaction once the source commits, up to three times, each after checking
   that no earlier attempt committed. A first attempt still open on the server (our side lost its
   connection, the server didn't) is terminated before the replay, or waited out when the server
-  refuses. A replay never overwrites an overlay value another write changed since, and its event
-  keeps the first attempt's time, so the timeline keeps the order the source committed in.
-  Nothing is replayed after the source failed.
-- **Slots.** At most 4 bookkeeping transactions are open per process (the app pool has 10
-  connections) and at most 2 per workspace, handed out round-robin across the workspaces
-  waiting. A write that can't get a slot within the source's 5 s budget fails as a timeout
+  refuses. A replay never overwrites an overlay value another write changed since, and writes
+  nothing for a record deleted since (`crm/replay-guard.ts`). It dates both its events and the
+  overlay values it writes when the first attempt started: the timeline keeps the order the
+  source committed in, and a replay of a later write of the same cell still counts the value
+  this one wrote as older than itself. Nothing is replayed after the source failed.
+- **Slots.** Bookkeeping transactions run on the app pool (10 connections) in slots of two
+  lanes, each handed out round-robin across the workspaces waiting for it. **External** slots (4
+  per process, 2 per workspace) are for first attempts of writes to a connected database, whose
+  COMMIT we don't control. **Fast** slots (2 per process, 1 per workspace) are for everything
+  that never waits on such a COMMIT: managed-source writes, overlay-only updates and every
+  replay. A write that can't get a slot within the source's 5 s budget fails as a timeout
   (GATEWAY_TIMEOUT) and changes nothing; so does an update that only writes overlay values.
+- **The limit that remains:** workspaces are free to make, so someone with many of them, each
+  with a slow connected database, can hold every external slot and delay other workspaces'
+  writes to connected databases (up to the write's budget, then a timeout). Managed-source
+  writes, overlay-only writes and replays don't wait behind them.
 - **Two rare splits remain:** a replay that keeps failing, where the change stands without its
   bookkeeping (it is logged with the record ids, and the write still succeeds), and a source
   deadline firing during its COMMIT, reported as a failure (so ours rolls back) even if that
   COMMIT lands.
 - **A pnpm patch to postgres.js** (`patches/postgres@3.4.9.patch`) makes a query on a closed
   connection, such as the ROLLBACK after a lost connection, reject instead of crashing the
-  process. Drop it after an upgrade that fixes this upstream.
+  process, and keeps a transaction whose connection was lost from sending anything more (its
+  COMMIT or ROLLBACK included) on that connection once the pool has reconnected it for someone
+  else. Drop it after an upgrade that fixes this upstream.
 
 ### Attribute types
 
@@ -351,10 +362,20 @@ only owners delete the workspace; everyone works with records, views and the cop
   an invite link shows the signed-in person whatever workspace they are in).
 - **Changes go through better-auth's organization endpoints** (invite, accept, change role,
   remove, leave, set active, create, update, delete), with hooks in `packages/service/src/auth`:
-  an invitation grants admin or member, never owner; a member who is removed or leaves has their
-  API keys revoked; deleting a workspace drops its managed schema and closes its connected
-  sources' pools (customer databases are untouched). An invitation's link is `/invite/<id>`,
-  valid 7 days; it is emailed when Resend is configured and shown on the members page either way.
+  an invitation grants admin or member, never owner; only an owner removes an owner
+  (`assertOwnerRemovesOwner`); a member who is removed or leaves has their API keys revoked;
+  deleting a workspace drops its managed schema and closes its connected sources' pools
+  (customer databases are untouched). An invitation's link is `/invite/<id>`, valid 7 days; it is
+  emailed when Resend is configured and shown on the members page either way. The email and the
+  invite page name the inviter, with their address only once they verified it (anyone can sign
+  up with someone else's address), and the page shows it only to the invitation's recipient,
+  while it is pending.
+- **Reading a workspace one isn't in is refused up front.** better-auth's `get-organization` and
+  `get-full-organization` clear the caller's active workspace before refusing a non-member, and
+  as GETs they skip its origin check, so a link on another site could move a signed-in person out
+  of their workspace. A `hooks.before` in `auth.ts` refuses a non-member first
+  (`assertReadsOwnWorkspace`), and any GET under `/organization/` another site started
+  (`isCrossSiteOrganizationRead`, from `Sec-Fetch-Site`).
 - **Pending invitations, and so their links, are visible only to owners and admins.** Besides
   `workspace.invitations`, better-auth's own `list-invitations` and `get-full-organization`
   (which would list them, ids included, to any member) are restricted by a `hooks.before` in
@@ -362,29 +383,40 @@ only owners delete the workspace; everyone works with records, views and the cop
   (`workspace.invitation`, which masks the invited address).
 - **A person has one membership per workspace** (a unique index on `member`): accepting an
   invitation to a workspace they already belong to is refused, and accepting one cancels the
-  workspace's other pending invitations to that address. A database from before that index
-  needs its duplicate memberships removed before `pnpm db:push` (see `AGENTS.md`, "Upgrading a
-  database").
+  workspace's other pending invitations to that address. A database from before that index,
+  production included, needs its duplicate memberships removed (their API keys moved to the
+  membership that stays) before `pnpm db:push` or `pnpm db:push-remote` (see `AGENTS.md`,
+  "Upgrading a database").
 - **Workspace names** are one line (`collapseDisplayText`): each run of whitespace, control
   characters or zero-width spaces becomes one space; invisible format characters are removed (the
   soft hyphen, direction marks, embeddings, overrides and isolates); the zero-width joiner and
   non-joiner, variation selectors and emoji tag characters are kept (scripts such as Persian and
   Sinhala, and emoji sequences, are spelled with them); and the name is NFC-normalized. The
-  result is at most 60 UTF-16 code units (an emoji can count as two): creating or renaming a
-  workspace with a name that is empty or longer after that is refused (`storableWorkspaceName`);
-  the name a personal workspace is given is cut to fit, and a name stored before the rule is
-  shown as the rule would store it, cut to fit.
+  result is at most 60 UTF-16 code units (an emoji can count as two) and needs at least one
+  visible character (`hasVisibleText`: not only joiners, variation selectors, tag characters,
+  marks, whitespace or blank characters such as the Hangul fillers). Creating or renaming a
+  workspace with a name that breaks either rule after that is refused (`storableWorkspaceName`).
+  The name a personal workspace is given is cut to fit ("My workspace" when the person's name has
+  nothing visible), and a name stored before the rule is shown as the rule would store it, cut to
+  fit, or as the workspace's slug when nothing visible is left (`shownWorkspaceName`).
 - **The session's workspace** is its active organization while the person belongs to it, else
   their oldest membership; someone left without any workspace (removed from every one, or their
   last one deleted) gets a new personal one (`ensurePersonalWorkspace`, once per person under
-  concurrent requests). The request that creates it waits for it; the others wait up to 15 s,
-  then get SERVICE_UNAVAILABLE ("Your workspace is still being set up. Reload the page in a
-  moment."). Pages send the workspace they were rendered for (`x-dataembed-workspace`), so a tab
-  left on another workspace gets CONFLICT rather than acting in the new one. The tab then reloads
-  in the session's workspace (home instead, from the page of one record, data source, object or
-  plugin) and says why, and whether a change was lost; with work open on the page (a dialog, a
-  field being edited, typed text) it stays and asks the person to reload
-  (`apps/web/src/orpc/stale-tab-guard.ts`).
+  concurrent requests). Requests in the process creating it share that attempt and wait for it
+  to finish. Requests elsewhere, and any request still waiting for one of the process's 2
+  creation slots (`PERSONAL_WORKSPACE_MAX_CREATING`), give up after 15 s with
+  SERVICE_UNAVAILABLE ("Your workspace is still being set up. Reload the page in a moment.").
+- **Stale tabs.** Pages send the workspace they were rendered for (`x-dataembed-workspace`), so a
+  tab left on another workspace (another tab switched, or the person was removed) gets CONFLICT
+  rather than acting in the new one. The tab then reloads in the session's workspace, or goes
+  home from a page of one workspace's own things: any object page (its records grid or a
+  record), an object's settings, a data source or a plugin (`leaveTargetFor`). The next page
+  says why, and that a change was lost when the refused call was a write (`isWriteProcedure`).
+  With work open on the page (typed text, a field being edited, a dialog) the tab stays instead,
+  and a toast asks the person to reload; the toast clears once calls succeed again (another tab
+  switched back). Switching, creating, leaving or deleting a workspace, or accepting an
+  invitation, in the same tab never triggers it: the tab holds its calls until the new page
+  opens (`expectWorkspaceChange`). See `apps/web/src/orpc/stale-tab-guard.ts`.
 - **Auth rate limits** are stored in Postgres, per client IP and path: sign-in 10/min, sign-up
   5/min, password-reset requests 3 per 5 min, and the other paths that check a password 5/min
   (changing or resetting it, `verify-password`); other auth paths 100/min (a few more are
