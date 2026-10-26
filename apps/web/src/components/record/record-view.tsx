@@ -23,9 +23,10 @@ import { useActionRunner } from "@/components/plugins/action-runner";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 import { useObjectActions, usePluginCatalog } from "@/components/plugins/use-plugins";
+import { isReadBack } from "@/components/records/written-records";
 import { isVisibleAttribute, typeIconOf } from "@/lib/attribute-types";
 import { formatAttributeValue } from "@/lib/format-value";
-import { showError } from "@/lib/show-error";
+import { showError, showWriteWarning } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { ActivityTimeline } from "./activity-timeline";
@@ -178,8 +179,11 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
           queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
         ]);
       },
-      onSuccess: ({ record: saved }) => {
-        if (savesInFlight() > 1) {
+      onSuccess: ({ record: saved, warning }) => {
+        showWriteWarning(warning);
+        // A record returned with its id only (not read back) would blank every field: the edit
+        // stays as shown, and `onSettled`'s refetch brings the stored values.
+        if (savesInFlight() > 1 || !isReadBack(saved)) {
           return;
         }
         queryClient.setQueryData(recordOptions.queryKey, (previous) =>
@@ -191,7 +195,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
       onError: (error) => showError(error),
-      onSuccess: async () => {
+      onSuccess: async ({ warning }) => {
         setDeleted(true);
         // Drop this record's reads before leaving, so nothing refetches (and 404s) on the way out.
         const own = [
@@ -204,6 +208,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
           queryClient.removeQueries({ queryKey });
         }
         toast.success(`${object.labelSingular} deleted`);
+        showWriteWarning(warning);
         // Replace: the deleted record's page leaves the history, so Back can't return to it.
         router.replace(`/objects/${object.slug}`);
         await Promise.all([

@@ -12,9 +12,16 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
-import type { RecordPage, ReferenceLabels } from "@repo/contract/record/record-schema";
-import { showError } from "@/lib/show-error";
+import { recordValuesInput } from "@repo/contract/crm/value-schema";
+import type {
+  RecordPage,
+  ReferenceLabels,
+  WriteWarning,
+} from "@repo/contract/record/record-schema";
+import { showError, showWriteWarning } from "@/lib/show-error";
 import { client, orpc } from "@/orpc/react";
+
+import { createdRow, withWrittenRecords } from "./written-records";
 
 const PAGE_SIZE = 100;
 
@@ -49,13 +56,9 @@ const applyValues = (data: ListData | undefined, updates: RecordUpdate[]) => {
   }));
 };
 
-const replaceRows = (data: ListData | undefined, rows: RecordRow[]) => {
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  return mapPages(data, (page) => ({
-    ...page,
-    rows: page.rows.map((row) => byId.get(row.id) ?? row),
-  }));
-};
+/** The written records in place of their rows (those not read back leave their row as is). */
+const replaceRows = (data: ListData | undefined, written: RecordRow[]) =>
+  mapPages(data, (page) => ({ ...page, rows: withWrittenRecords(page.rows, written) }));
 
 const withTotal = (page: RecordPage, delta: number): RecordPage => ({
   ...page,
@@ -123,7 +126,7 @@ export const useRecordList = (params: RecordListParams) => {
 
   // The context is the list as it was, restored when the write fails.
   const updateMany = useMutation<
-    { records: RecordRow[] },
+    { records: RecordRow[]; warning?: WriteWarning },
     Error,
     RecordUpdate[],
     ListData | undefined
@@ -139,8 +142,9 @@ export const useRecordList = (params: RecordListParams) => {
       setList((data) => applyValues(data, updates));
       return snapshot;
     },
-    onSuccess: async ({ records }) => {
+    onSuccess: async ({ records, warning }) => {
       setList((data) => replaceRows(data, records));
+      showWriteWarning(warning);
       await Promise.all([staleLists(queryClient), invalidateRecordReads(queryClient)]);
     },
   });
@@ -148,11 +152,14 @@ export const useRecordList = (params: RecordListParams) => {
   const create = useMutation(
     orpc.records.create.mutationOptions({
       onError: (error) => showError(error),
-      onSuccess: async ({ record }) => {
+      onSuccess: async ({ record, warning }, { values }) => {
+        showWriteWarning(warning);
         // The new row goes on top of what's loaded, where the person is looking.
+        const written = recordValuesInput.safeParse(values);
+        const row = createdRow(record, written.success ? written.data : {});
         setList((data) =>
           mapPages(data, (page, index) =>
-            index === 0 ? withTotal({ ...page, rows: [record, ...page.rows] }, 1) : page,
+            index === 0 ? withTotal({ ...page, rows: [row, ...page.rows] }, 1) : page,
           ),
         );
         await Promise.all([staleLists(queryClient), invalidateRecordReads(queryClient)]);
@@ -163,7 +170,7 @@ export const useRecordList = (params: RecordListParams) => {
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
       onError: (error) => showError(error),
-      onSuccess: async ({ deleted }, { recordIds }) => {
+      onSuccess: async ({ deleted, warning }, { recordIds }) => {
         const gone = new Set(recordIds);
         setList((data) =>
           mapPages(data, (page, index) => {
@@ -172,6 +179,7 @@ export const useRecordList = (params: RecordListParams) => {
           }),
         );
         toast.success(`Deleted ${deleted} ${deleted === 1 ? "record" : "records"}`);
+        showWriteWarning(warning);
         await Promise.all([staleLists(queryClient), invalidateRecordReads(queryClient)]);
       },
     }),

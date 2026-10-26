@@ -1,3 +1,4 @@
+import type { WriteWarning } from "@repo/contract/record/record-schema";
 import { toast } from "@repo/ui/components/sonner";
 
 import { isStaleWorkspaceError } from "@/orpc/stale-workspace";
@@ -24,5 +25,16 @@ export const showError = (problem: Error | string) => {
   const message = errorToShow(problem);
   if (message !== null) {
     toast.error(message);
+  }
+};
+
+/**
+ * Shows a write's warning (the change was saved, but not its activity or some field values) as
+ * a warning toast that stays until dismissed: the person may need to set those fields again, and
+ * must not redo the write itself (a create would make a duplicate).
+ */
+export const showWriteWarning = (warning: WriteWarning | undefined) => {
+  if (warning) {
+    toast.warning(warning.message, { closeButton: true, duration: Number.POSITIVE_INFINITY });
   }
 };
