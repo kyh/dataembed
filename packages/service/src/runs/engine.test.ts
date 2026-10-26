@@ -17,6 +17,7 @@ import { z } from "zod";
 
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
 import { ensureWorkspace } from "../crm/bootstrap";
+import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { createPluginRegistry } from "../plugins/registry";
 import { setPluginEnabled } from "../plugins/runtime";
 import { apiKeyWorkspace, hasCode, waitFor, waitForSettledRun } from "../plugins/testing";
@@ -183,6 +184,15 @@ const jobsKit = definePluginServer(manifest, (api) => {
     },
   });
   api.jobs.register({
+    id: "create-record",
+    input: z.object({ object: z.string() }),
+    state: z.null(),
+    step: async ({ ctx, input }) => {
+      await ctx.records.create({ object: input.object, values: {} });
+      return { done: true, state: null };
+    },
+  });
+  api.jobs.register({
     id: "write-cells",
     input: z.object({ attributeId: z.string(), object: z.string(), recordId: z.string() }),
     state: z.null(),
@@ -270,6 +280,26 @@ describe("run engine", { skip }, () => {
     );
     const rows = await db.query.runEvent.findMany({ where: { runId: started.id } });
     assert.ok(rows.every((row) => row.organizationId === fixture.organizationId));
+  });
+
+  test("a record a job creates without its bookkeeping is logged to the run as a warning", async () => {
+    const settled = await withAppTrigger(
+      "record_event",
+      fixture.organizationId,
+      REFUSE_FOR_GOOD,
+      async () => {
+        const started = await start({ object: "people" }, "create-record");
+        return await waitForSettledRun(started.id);
+      },
+    );
+    assert.equal(settled.status, "completed");
+    const { events } = await getRun(fixture.workspace, settled.id, options);
+    const warnings = events.filter((event) => event.level === "warn");
+    assert.equal(warnings.length, 1);
+    assert.match(
+      warnings[0]?.message ?? "",
+      /^Saved to Workspace database, but its activity wasn't recorded\. Records: [\da-f-]{36}\.$/u,
+    );
   });
 
   test("refuses unknown jobs and invalid input before queueing", async () => {

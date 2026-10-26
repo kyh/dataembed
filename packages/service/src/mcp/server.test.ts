@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
 import { ensureWorkspace } from "../crm/bootstrap";
+import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
@@ -180,6 +181,37 @@ describe("MCP server", { skip }, () => {
     assert.deepEqual(
       read.activity.map((event) => [event.kind, event.actor]),
       [["created", "Codex (api_key)"]],
+    );
+  });
+
+  test("a write saved without its bookkeeping is a result with a warning, not a tool error", async () => {
+    const client = await clientWith("Loader", ["records:read", "records:write"]);
+    const result = await withAppTrigger(
+      "record_event",
+      fixture.organizationId,
+      REFUSE_FOR_GOOD,
+      async () =>
+        CallToolResultSchema.parse(
+          await client.callTool({
+            arguments: { object: "people", values: { name: "Lou Unrecorded" } },
+            name: "create_record",
+          }),
+        ),
+    );
+    assert.notEqual(result.isError, true);
+    const output = z
+      .object({
+        created: z.object({ id: z.string() }),
+        warning: z.object({
+          attributeIds: z.array(z.string()),
+          code: z.literal("NOT_RECORDED"),
+          message: z.string(),
+        }),
+      })
+      .parse(JSON.parse(textOf(result)));
+    assert.equal(
+      output.warning.message,
+      "Saved to Workspace database, but its activity wasn't recorded.",
     );
   });
 

@@ -13,7 +13,7 @@
 import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
 import type { FilterCondition, FilterOperator } from "@repo/contract/crm/filter-schema";
 import type { CellMeta, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
-import { and, eq, gt, inArray, lte, sql } from "@repo/db";
+import { and, eq, inArray, lt, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordValue } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
@@ -267,44 +267,45 @@ export interface OverlayWrite {
   value: JsonValue | undefined;
 }
 
-/** Options of `writeOverlayRows` and `deleteOverlayRows`. */
-export interface OverlayGuard {
-  /**
-   * A bookkeeping replay's first attempt's start (Postgres text, see `write-bookkeeping.ts`):
-   * stored cells changed after it are left as they are (a later write changed them), and the
-   * cells written are dated then, not now, so a replay of a later write still counts them as
-   * older than itself. Null: every cell is written, dated now.
-   */
-  unchangedSince?: string | null;
+/** Rows per upsert statement (each row binds a handful of parameters; Postgres allows 65,535). */
+const UPSERT_CHUNK = 1000;
+
+/** Where a write is ordered (see `bookkeeping.ts`): its `seq`, and its floor below it. */
+export interface CellOrder {
+  /** A `seq` taken before the write proved its records exist (its `seq`, with a source part). */
+  floorSeq: number;
+  seq: number;
 }
 
-/** Only stored cells changed no later than `since` (unguarded without one). */
-const unchangedSinceCondition = (since: string | null | undefined) =>
-  since ? lte(recordValue.updatedAt, sql`${since}::timestamptz`) : undefined;
-
 /**
- * Upserts overlay cells for one object. Undefined `value`/`provenance` keep what is stored. With
- * `unchangedSince` (a replay), a stored cell changed after it is left as it is (new cells are
- * still added), and the cells written are dated `unchangedSince` instead of now.
+ * Upserts overlay cells for one object, as the write ordered at `order` (see `bookkeeping.ts`).
+ * Undefined `value`/`provenance` keep what is stored. A cell with a value stores the write's
+ * `seq` (`write_seq`) and floor (`floor_seq`) with it and replaces only a value a write with a
+ * lower `seq` set (stored `write_seq` below it). A status-only cell (no value) sets status, error
+ * and provenance only, never `value`, `write_seq` or `floor_seq` (a row it creates starts at 0),
+ * and only where no write with a higher `seq` set the value. `beforeStatement` runs before each
+ * statement (an attempt that was abandoned throws there, so nothing more is sent).
  */
 export const writeOverlayRows = async (
   executor: DbExecutor,
   organizationId: string,
   objectId: string,
   writes: readonly OverlayWrite[],
-  { unchangedSince }: OverlayGuard = {},
+  order: CellOrder,
+  beforeStatement?: () => void,
 ) => {
-  const changedAt = unchangedSince ? sql`${unchangedSince}::timestamptz` : sql`now()`;
   const row = (write: OverlayWrite) => ({
     attributeId: write.attributeId,
     error: write.error,
+    floorSeq: write.value === undefined ? 0 : order.floorSeq,
     objectId,
     organizationId,
     provenance: write.provenance ?? null,
     recordId: write.recordId,
     status: write.status,
-    updatedAt: changedAt,
+    updatedAt: sql`now()`,
     value: write.value ?? null,
+    writeSeq: write.value === undefined ? 0 : order.seq,
   });
   const target = [recordValue.attributeId, recordValue.recordId];
   // One upsert per combination of kept fields: the conflict update can only name columns.
@@ -321,18 +322,27 @@ export const writeOverlayRows = async (
     const set: PgUpdateSetSource<typeof recordValue> = {
       error: sql`excluded.error`,
       status: sql`excluded.status`,
-      updatedAt: changedAt,
+      updatedAt: sql`now()`,
     };
     if (first.provenance !== undefined) {
       set.provenance = sql`excluded.provenance`;
     }
-    if (first.value !== undefined) {
+    const statusOnly = first.value === undefined;
+    if (!statusOnly) {
       set.value = sql`excluded.value`;
+      set.writeSeq = sql`excluded.write_seq`;
+      set.floorSeq = sql`excluded.floor_seq`;
     }
-    await executor
-      .insert(recordValue)
-      .values(group.map(row))
-      .onConflictDoUpdate({ set, setWhere: unchangedSinceCondition(unchangedSince), target });
+    const setWhere = statusOnly
+      ? sql`${recordValue.writeSeq} <= ${order.seq}`
+      : sql`${recordValue.writeSeq} < excluded.write_seq`;
+    for (let start = 0; start < group.length; start += UPSERT_CHUNK) {
+      beforeStatement?.();
+      await executor
+        .insert(recordValue)
+        .values(group.slice(start, start + UPSERT_CHUNK).map(row))
+        .onConflictDoUpdate({ set, setWhere, target });
+    }
   }
 };
 
@@ -343,7 +353,8 @@ const STATUS_UPDATE_CHUNK = 500;
  * Updates the status and error (and provenance, when a write gives one) of stored cells whose
  * status is one of `statuses` right now. Condition and write are one statement per chunk, so a
  * cell another writer moved on meanwhile is left alone. Cells with no stored row are skipped,
- * never created; values are never written (callers pass status-only writes).
+ * never created; values are never written (callers pass status-only writes). `beforeStatement`
+ * runs before each statement (see `writeOverlayRows`).
  */
 export const updateOverlayStatusIf = async (
   executor: DbExecutor,
@@ -351,6 +362,7 @@ export const updateOverlayStatusIf = async (
   objectId: string,
   writes: readonly OverlayWrite[],
   statuses: readonly RecordValueRow["status"][],
+  beforeStatement?: () => void,
 ) => {
   if (statuses.length === 0) {
     return;
@@ -368,6 +380,7 @@ export const updateOverlayStatusIf = async (
       record_id: write.recordId,
       status: write.status,
     }));
+    beforeStatement?.();
     await executor.execute(sql`UPDATE public.record_value AS rv
 SET status = cell.status::cell_status,
   error = cell.error,
@@ -385,16 +398,23 @@ WHERE rv.organization_id = ${organizationId}
 };
 
 /**
- * Removes every overlay value of these records (after the records were deleted); with
- * `unchangedSince`, only those not changed after it (a later write, such as a create reusing the
- * id, keeps its values).
+ * Removes the cells these records' earlier life left behind (see `bookkeeping.ts`), as a write at
+ * `seq` of `kind`:
+ * - a delete removes every cell whose write began before it (`floor_seq` below its `seq`; never
+ *   above `write_seq`, and 0 where a status-only write created the row), whenever that write
+ *   booked: no value of a write the source applied before the delete, or that found the record
+ *   before it, survives it;
+ * - a create removes every cell a write booked below its `seq` (`write_seq`), so a reused id never
+ *   inherits values of a record deleted before (when that delete's bookkeeping failed, or the
+ *   source deleted it on its own).
+ * Cells of writes that began after the delete stay: they belong to a record created after it.
  */
-export const deleteOverlayRows = async (
+export const clearOverlayRowsBefore = async (
   executor: DbExecutor,
   organizationId: string,
   objectId: string,
   recordIds: readonly string[],
-  { unchangedSince }: OverlayGuard = {},
+  { kind, seq }: { kind: "created" | "deleted"; seq: number },
 ) => {
   if (recordIds.length === 0) {
     return;
@@ -406,41 +426,7 @@ export const deleteOverlayRows = async (
         eq(recordValue.organizationId, organizationId),
         eq(recordValue.objectId, objectId),
         inArray(recordValue.recordId, [...recordIds]),
-        unchangedSinceCondition(unchangedSince),
+        lt(kind === "deleted" ? recordValue.floorSeq : recordValue.writeSeq, seq),
       ),
     );
-};
-
-/**
- * The cells among `attributeIds` × `recordIds` whose stored value changed after `since` (Postgres
- * text), keyed `recordId → attributeIds`.
- */
-export const cellsChangedSince = async (
-  executor: DbExecutor,
-  organizationId: string,
-  objectId: string,
-  attributeIds: readonly string[],
-  recordIds: readonly string[],
-  since: string,
-) => {
-  const changed = new Map<string, Set<string>>();
-  if (attributeIds.length === 0 || recordIds.length === 0) {
-    return changed;
-  }
-  const rows = await executor
-    .select({ attributeId: recordValue.attributeId, recordId: recordValue.recordId })
-    .from(recordValue)
-    .where(
-      and(
-        eq(recordValue.organizationId, organizationId),
-        eq(recordValue.objectId, objectId),
-        inArray(recordValue.attributeId, [...attributeIds]),
-        inArray(recordValue.recordId, [...recordIds]),
-        gt(recordValue.updatedAt, sql`${since}::timestamptz`),
-      ),
-    );
-  for (const row of rows) {
-    changed.set(row.recordId, (changed.get(row.recordId) ?? new Set()).add(row.attributeId));
-  }
-  return changed;
 };

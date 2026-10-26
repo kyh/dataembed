@@ -2,6 +2,12 @@
  * Which adapter serves a data source: the managed source runs on our own database; a connected
  * Postgres gets an external adapter whose pool is shared by `<id>:<secretVersion>` and whose
  * password is decrypted per call (cheap) so a key problem surfaces as a clear error.
+ *
+ * Every workspace's managed source shares one small pool. Each holds at most
+ * `MANAGED_SHARE_PER_WORKSPACE` of its connections at once, handed out round-robin across
+ * workspaces (`semaphore.ts`), so one workspace's bulk writes or slow reads wait on its own share
+ * and never hold up another workspace's records. A transaction that waits longer than
+ * `MANAGED_SHARE_WAIT_MS` for its share fails as a timeout, before anything is written.
  */
 import { randomUUID } from "node:crypto";
 
@@ -9,15 +15,41 @@ import type { ConnectionInput } from "@repo/contract/data-source/data-source-sch
 
 import { openSecret, SecretBoxError } from "../crypto/secret-box";
 import type { DataSourceAdapter, ExternalConnection } from "../datasource/adapter";
-import { evictExternalPool } from "../datasource/pool-cache";
+import { timeoutError } from "../datasource/errors";
+import { evictExternalPool, MANAGED_POOL_SIZE } from "../datasource/pool-cache";
+import type { Admit } from "../datasource/postgres/adapter";
 import { createExternalAdapter, createManagedAdapter } from "../datasource/postgres/adapter";
 import type { DataSourceRow } from "./dto";
 import { badRequest, toClientError } from "./errors";
+import { createSemaphore } from "./semaphore";
 
 /** Connections per external pool. Small: serverless instances each hold their own pools. */
 const EXTERNAL_MAX_CONNECTIONS = 3;
 /** Statement timeout for queries against customer databases. */
 const EXTERNAL_STATEMENT_TIMEOUT_MS = 15_000;
+/** Managed-pool connections one workspace may hold at once (of `MANAGED_POOL_SIZE`). */
+export const MANAGED_SHARE_PER_WORKSPACE = 2;
+/** Longest wait for a workspace's share of the managed pool. */
+export const MANAGED_SHARE_WAIT_MS = 10_000;
+
+const managedShare = createSemaphore(MANAGED_POOL_SIZE, { perKeyMax: MANAGED_SHARE_PER_WORKSPACE });
+
+/** Admits a workspace's managed-source transactions within its share (see the module comment). */
+const managedShareOf =
+  (organizationId: string): Admit =>
+  async (transaction) => {
+    const wait = AbortSignal.timeout(MANAGED_SHARE_WAIT_MS);
+    try {
+      return await managedShare.use(transaction, { key: organizationId, signal: wait });
+    } catch (error) {
+      // Only waiting for the share fails with the signal's reason; the transaction's own errors
+      // pass through.
+      if (error === wait.reason) {
+        throw timeoutError(error instanceof Error ? error : undefined);
+      }
+      throw error;
+    }
+  };
 
 /** Additional authenticated data binding a stored password to its row and workspace. */
 export const dataSourceSecretAad = (organizationId: string, dataSourceId: string) =>
@@ -75,7 +107,7 @@ export const closeDataSourcePool = async (row: DataSourceRow) => {
 /** The adapter for a stored data source. Cheap to create per call. */
 export const adapterForDataSource = (row: DataSourceRow): DataSourceAdapter => {
   if (row.kind === "managed") {
-    return createManagedAdapter();
+    return createManagedAdapter(managedShareOf(row.organizationId));
   }
   const password = storedPassword(row);
   return createExternalAdapter({

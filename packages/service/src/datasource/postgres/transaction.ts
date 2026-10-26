@@ -7,6 +7,13 @@
  *
  * A client-side deadline backs up `statement_timeout` for servers that ignore it: when it fires,
  * in-flight queries are cancelled and the operation fails with a timeout immediately.
+ *
+ * A transaction the client gave up on (the deadline fired) or whose connection was lost is also
+ * ended on the server, from another connection of the pool (`endSession`). Its backend may live
+ * on, holding the rows it locked, where none of its timeouts runs: postgres.js sends a statement
+ * with parameters in two halves (its text, then its values once the server described it), and a
+ * backend left waiting for the second half (its client gone, a proxy holding its side open) is
+ * neither idle nor running a statement.
  */
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -16,6 +23,7 @@ import type postgres from "postgres";
 import { queryError, timeoutError, validationError } from "../errors";
 import type { DataSourceSql } from "../pool-cache";
 import type { TextRow } from "./compile";
+import { isConnectionFailure } from "./connect";
 import { toDataSourceError } from "./driver-error";
 import type { SqlQuery } from "./sql";
 
@@ -25,6 +33,9 @@ export const DEADLINE_GRACE_MS = 10_000;
 export const MAX_LOCK_TIMEOUT_MS = 5000;
 export const MIN_STATEMENT_TIMEOUT_MS = 100;
 export const MAX_STATEMENT_TIMEOUT_MS = 10 * 60_000;
+
+/** How long ending a lost or abandoned transaction on the server may take. */
+export const END_SESSION_DEADLINE_MS = 2000;
 
 /** An in-flight query, as far as the deadline is concerned. */
 interface Cancellable {
@@ -76,8 +87,16 @@ const sessionSettings = (options: TransactionOptions): SqlQuery => ({
   set_config('idle_in_transaction_session_timeout', $3, true)::text AS "c",
   set_config('TimeZone', 'UTC', true)::text AS "d",
   set_config('DateStyle', 'ISO, YMD', true)::text AS "e",
-  set_config('extra_float_digits', '3', true)::text AS "f"`,
+  set_config('extra_float_digits', '3', true)::text AS "f",
+  pg_backend_pid()::text AS "pid",
+  to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "started"`,
 });
+
+/** The server session a transaction runs in: its backend, and when the transaction began. */
+interface Session {
+  pid: string;
+  startedAt: string;
+}
 
 /**
  * Settles with `work`, or rejects with a timeout after `ms` (calling `onTimeout` first so the
@@ -94,6 +113,25 @@ export const withDeadline = async <T>(work: Promise<T>, ms: number, onTimeout: (
     return await Promise.race([work, deadline()]);
   } finally {
     controller.abort();
+  }
+};
+
+/**
+ * Ends a transaction on the server (see the module comment), matched by its backend and start,
+ * so nothing else is ended (not that backend's next transaction, behind a pooler). Best effort:
+ * never rejects.
+ */
+const endSession = async (sql: DataSourceSql, session: Session) => {
+  const ending = sql.unsafe(
+    `SELECT pg_terminate_backend(pid)::text AS "ended" FROM pg_catalog.pg_stat_activity WHERE pid = $1::int AND xact_start = $2::timestamptz`,
+    [session.pid, session.startedAt],
+  );
+  try {
+    await withDeadline(ending, END_SESSION_DEADLINE_MS, () => {
+      ending.cancel();
+    });
+  } catch (error) {
+    console.warn("[data source] couldn't end an abandoned transaction on the server", error);
   }
 };
 
@@ -122,6 +160,7 @@ export const runTransaction = async <T>(
   assertTimeout(options.statementTimeoutMs);
   const inflight = new Set<Cancellable>();
   const outcome: Outcome<T> = { abandoned: false };
+  let session: Session | null = null;
 
   const transaction = sql.begin(
     options.accessMode === "read_only" ? "read only" : "read write",
@@ -148,7 +187,10 @@ export const runTransaction = async <T>(
           return rows.map(toTextRow);
         },
       };
-      await scope.query(sessionSettings(options));
+      const [settings] = await scope.query(sessionSettings(options));
+      if (settings?.pid && settings.started) {
+        session = { pid: settings.pid, startedAt: settings.started };
+      }
       const value = await work(scope);
       // The deadline fired while `work` ran (in code of its own, past any statement): the caller
       // was told this failed, so it must not commit.
@@ -167,6 +209,9 @@ export const runTransaction = async <T>(
       }
     });
   } catch (error) {
+    if (session && (outcome.abandoned || (error instanceof Error && isConnectionFailure(error)))) {
+      await endSession(sql, session);
+    }
     throw toDataSourceError(error);
   }
   if (!outcome.result) {

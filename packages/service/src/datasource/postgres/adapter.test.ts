@@ -6,8 +6,9 @@
  */
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { after, before, describe, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
+import { setTimeout as delay } from "node:timers/promises";
 
 import type { SortDirection } from "@repo/contract/crm/filter-schema";
 import postgres from "postgres";
@@ -22,7 +23,7 @@ import type {
 import type { DataSourceErrorCode } from "../errors";
 import { DataSourceError } from "../errors";
 import { closeExternalPools, getExternalPool } from "../pool-cache";
-import { createExternalAdapter, createPostgresAdapter } from "./adapter";
+import { createExternalAdapter } from "./adapter";
 import { runTransaction } from "./transaction";
 import { bindColumn } from "./type-map";
 
@@ -46,6 +47,11 @@ const connection = (overrides: Partial<ExternalConnection> = {}): ExternalConnec
   ...overrides,
 });
 
+/** Whether a failure is a deadlock (40P01), wherever it sits in the error's chain. */
+const isDeadlock = (error: Error): boolean =>
+  ("code" in error && error.code === "40P01") ||
+  (error.cause instanceof Error && error.cause !== error && isDeadlock(error.cause));
+
 const adapterFor = (overrides: Partial<ExternalConnection> = {}) =>
   createExternalAdapter(connection(overrides), { allowPrivateHosts: true });
 
@@ -61,6 +67,39 @@ const dayFromToday = (offset: number) =>
 
 const hasCode = (code: DataSourceErrorCode) => (thrown: Error) =>
   thrown instanceof DataSourceError && thrown.code === code;
+
+/** A two-column `(id int, name text)` binding of a table in the test schema. */
+const idName = (table: string): ObjectBinding => ({
+  columns: [
+    bindColumn({ isArray: false, name: "id", pgType: "int4" }),
+    bindColumn({ isArray: false, name: "name", pgType: "text" }),
+  ],
+  primaryKey: ["id"],
+  schema,
+  table,
+});
+
+/** A gate a write's hook waits at until `open`, and whether the hook got there. */
+const hookGate = () => {
+  const reached = new AbortController();
+  const opened = new AbortController();
+  return {
+    open: () => {
+      opened.abort();
+    },
+    pass: async () => {
+      reached.abort();
+      if (!opened.signal.aborted) {
+        await once(opened.signal, "abort");
+      }
+    },
+    reached: async () => {
+      if (!reached.signal.aborted) {
+        await once(reached.signal, "abort");
+      }
+    },
+  };
+};
 
 const FIXTURE = `
 CREATE TYPE ${S}.stage AS ENUM ('lead', 'qualified', 'won', 'lost');
@@ -139,6 +178,22 @@ FROM generate_series(1, 9) AS i;
 
 describe("postgres adapter (integration)", { skip }, () => {
   const admin = postgres(url.toString(), { max: 2, onnotice: () => null });
+
+  /** Resolves once a session waits on a lock in a statement whose text is like `like`. */
+  const lockWait = async (like: string) => {
+    for (let tries = 0; tries < 400; tries += 1) {
+      const [row] = await admin.unsafe(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE $1`,
+        [like],
+      );
+      if ((row?.n ?? 0) > 0) {
+        return;
+      }
+      await delay(25);
+    }
+    throw new Error(`No session waited on a lock in a statement like ${like}.`);
+  };
   const adapter = adapterFor();
   let tables: IntrospectedTableDetail[] = [];
 
@@ -765,7 +820,10 @@ describe("postgres adapter (integration)", { skip }, () => {
       assert.equal(updated.id, '["2","3"]');
       const rows = await adapter.getMany(notes, ['["2","3"]', '["1","1"]', '["99","1"]'], ["body"]);
       assert.deepEqual(rows.map((row) => row.id).toSorted(), ['["1","1"]', '["2","3"]']);
-      assert.equal(await adapter.delete(notes, ['["2","3"]', '["99","1"]']), 1);
+      assert.deepEqual(await adapter.delete(notes, ['["2","3"]', '["99","1"]']), {
+        count: 1,
+        recordIds: ['["2","3"]'],
+      });
     });
 
     test("constraint violations are typed and name the culprit", async () => {
@@ -805,9 +863,12 @@ describe("postgres adapter (integration)", { skip }, () => {
       const deals = bindingOf("deals");
       const created = await adapter.insert(deals, { title: "to delete" });
       assert.ok(created.id);
-      assert.equal(await adapter.delete(deals, [created.id, "999999"]), 1);
+      assert.deepEqual(await adapter.delete(deals, [`0${created.id}`, "999999"]), {
+        count: 1,
+        recordIds: [created.id],
+      });
       assert.deepEqual(await adapter.getMany(deals, [created.id], ["title"]), []);
-      assert.equal(await adapter.delete(deals, []), 0);
+      assert.deepEqual(await adapter.delete(deals, []), { count: 0, recordIds: [] });
     });
 
     test("delete works through a view whose rule archives rows instead", async () => {
@@ -828,7 +889,7 @@ describe("postgres adapter (integration)", { skip }, () => {
         schema,
         table: "active",
       };
-      assert.equal(await adapter.delete(active, ["2", "99"]), 1);
+      assert.deepEqual(await adapter.delete(active, ["2", "99"]), { count: 1, recordIds: ["2"] });
       const rows = await admin.unsafe(`SELECT id, archived FROM ${S}.base ORDER BY id`);
       assert.deepEqual(
         rows.map((row) => [row.id, row.archived]),
@@ -868,161 +929,81 @@ describe("postgres adapter (integration)", { skip }, () => {
     });
   });
 
-  describe("beforeCommit", () => {
-    test("runs inside the write; when it throws, the write rolls back and its error is rethrown", async () => {
-      const deals = bindingOf("deals");
-      const refused = new Error("bookkeeping failed");
-      const seen: string[] = [];
-      await assert.rejects(
-        adapter.insert(
-          deals,
-          { title: "never" },
-          {
-            beforeCommit: (row) => {
-              seen.push(String(row.values.title));
-              return Promise.reject(refused);
-            },
-          },
-        ),
-        (error: Error) => error === refused,
-      );
-      assert.deepEqual(seen, ["never"]);
-      assert.deepEqual(await truthIds(`title = 'never'`), []);
-
-      await assert.rejects(
-        adapter.updateMany(deals, [{ recordId: "3", values: { title: "Rolled back" } }], {
-          beforeCommit: () => Promise.reject(refused),
-        }),
-        (error: Error) => error === refused,
-      );
-      assert.deepEqual(await truthIds(`title = 'Rolled back'`), []);
-    });
-
-    test("delete hands over the canonical ids it removed; when the hook throws, nothing is deleted", async () => {
-      const deals = bindingOf("deals");
-      const first = await adapter.insert(deals, { title: "delete me 1" });
-      const second = await adapter.insert(deals, { title: "delete me 2" });
-      const ids = [first.id ?? "", second.id ?? ""];
-      const refused = new Error("bookkeeping failed");
-      const handed: string[][] = [];
-      await assert.rejects(
-        adapter.delete(deals, [...ids, "999999"], {
-          beforeCommit: (recordIds) => {
-            handed.push([...recordIds].toSorted());
-            return Promise.reject(refused);
-          },
-        }),
-        (error: Error) => error === refused,
-      );
-      assert.deepEqual(await truthIds(`title LIKE 'delete me %'`), ids);
-      const deleted = await adapter.delete(deals, [`0${ids[0] ?? ""}`, ids[1] ?? ""], {
-        beforeCommit: (recordIds) => {
-          handed.push([...recordIds].toSorted());
-          return Promise.resolve();
-        },
-      });
-      assert.equal(deleted, 2);
-      assert.deepEqual(handed, [ids.toSorted(), ids.toSorted()], "canonical ids, as stored");
-      assert.deepEqual(await truthIds(`title LIKE 'delete me %'`), []);
-    });
-
-    test("deferred constraints are checked before the hook runs", async () => {
-      await admin.unsafe(
-        `CREATE TABLE ${S}.deferred_codes (
-           id int PRIMARY KEY,
-           code text,
-           CONSTRAINT deferred_code_key UNIQUE (code) DEFERRABLE INITIALLY DEFERRED
-         );
-         INSERT INTO ${S}.deferred_codes VALUES (1, 'A');`,
-      );
-      const codes: ObjectBinding = {
-        columns: [
-          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
-          bindColumn({ isArray: false, name: "code", pgType: "text" }),
-        ],
-        primaryKey: ["id"],
-        schema,
-        table: "deferred_codes",
-      };
-      let hookRan = false;
-      const beforeCommit = () => {
-        hookRan = true;
-        return Promise.resolve();
-      };
-      await assert.rejects(
-        adapter.insert(codes, { code: "A", id: 2 }, { beforeCommit }),
-        (error: Error) =>
-          error instanceof DataSourceError &&
-          error.code === "constraint" &&
-          error.constraint === "deferred_code_key",
-      );
-      await assert.rejects(
-        adapter.updateMany(codes, [{ recordId: "1", values: { code: null } }], {
-          beforeCommit: () => Promise.reject(new Error("not this")),
-        }),
-        (error: Error) => error.message === "not this",
-        "a write without a violation reaches the hook",
-      );
-      assert.equal(hookRan, false, "the violation failed the write before its hook");
-      const rows = await admin.unsafe(`SELECT id, code FROM ${S}.deferred_codes ORDER BY id`);
-      assert.deepEqual(
-        rows.map((row) => [row.id, row.code]),
-        [[1, "A"]],
-      );
-    });
-
-    test("a hook that outlasts the budget rolls the write back with a timeout", async () => {
-      const sql = await getExternalPool(connection(), { allowPrivateHosts: true });
-      const budgeted = createPostgresAdapter(sql, {
-        accessMode: "read_write",
-        beforeCommitBudgetMs: 200,
-        statementTimeoutMs: 5000,
-      });
-      const started = Date.now();
-      await assert.rejects(
-        budgeted.insert(
-          bindingOf("deals"),
-          { title: "over budget" },
-          { beforeCommit: () => sleep(1500) },
-        ),
-        hasCode("timeout"),
-      );
-      assert.ok(Date.now() - started < 1200, "it failed at the budget, not after the hook");
-      assert.deepEqual(await truthIds(`title = 'over budget'`), []);
-    });
-
-    test("updateMany hands over the rows before and after, read under a row lock", async () => {
+  describe("writes report what they changed", () => {
+    test("updateMany returns the rows after and before, read under a row lock", async () => {
       const deals = bindingOf("deals");
       const [stored] = await admin.unsafe(
         `SELECT title, amount::text AS amount FROM ${S}.deals WHERE id = 4`,
       );
-      const handed: { after: unknown[]; before: unknown[] }[] = [];
-      const rows = await adapter.updateMany(
-        deals,
-        [
-          { recordId: "4", values: { title: "Four" } },
-          { recordId: "4", values: { amount: 44 } },
-        ],
-        {
-          beforeCommit: (rowsAfter, rowsBefore) => {
-            handed.push({
-              after: rowsAfter.map((row) => [row.values.title, row.values.amount]),
-              before: [...rowsBefore].map(([id, row]) => [id, row.values.title, row.values.amount]),
-            });
-            return Promise.resolve();
-          },
-        },
-      );
-      assert.equal(rows.length, 2);
-      assert.deepEqual(handed, [
-        {
-          after: [
-            ["Four", stored?.amount === null ? null : Number(stored?.amount)],
-            ["Four", 44],
-          ],
-          before: [["4", stored?.title, stored?.amount === null ? null : Number(stored?.amount)]],
-        },
+      const amount = stored?.amount === null ? null : Number(stored?.amount);
+      const { before: rowsBefore, rows } = await adapter.updateMany(deals, [
+        { recordId: "4", values: { title: "Four" } },
+        { recordId: "4", values: { amount: 44 } },
+        { recordId: "3", values: {} },
       ]);
+      assert.deepEqual(
+        rows.map((row) => [row.id, row.values.title, row.values.amount]),
+        [
+          ["4", "Four", amount],
+          ["4", "Four", 44],
+          ["3", rows[2]?.values.title, rows[2]?.values.amount],
+        ],
+      );
+      assert.deepEqual(
+        [...rowsBefore].map(([id, row]) => [id, row.values.title, row.values.amount]),
+        [
+          ["3", rows[2]?.values.title, rows[2]?.values.amount],
+          ["4", stored?.title, amount],
+        ],
+        "before holds every updated row, in key order",
+      );
+      await assert.rejects(
+        adapter.updateMany(deals, [
+          { recordId: "4", values: { title: "Rolled back" } },
+          { recordId: "100000", values: {} },
+        ]),
+        hasCode("not_found"),
+        "an update with no values still needs its row",
+      );
+      assert.deepEqual(await truthIds(`title = 'Rolled back'`), []);
+    });
+
+    test("overlapping updates in opposite orders lock rows in key order and don't deadlock", async () => {
+      // Stored in the opposite order to the key: a scan meets the rows from the highest id down.
+      await admin.unsafe(
+        `CREATE TABLE ${S}.reversed (id int PRIMARY KEY, n int);
+         INSERT INTO ${S}.reversed SELECT i, 0 FROM generate_series(12, 1, -1) AS i;`,
+      );
+      const reversed: ObjectBinding = {
+        columns: [
+          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
+          bindColumn({ isArray: false, name: "n", pgType: "int4" }),
+        ],
+        primaryKey: ["id"],
+        schema,
+        table: "reversed",
+      };
+      const keys = Array.from({ length: 12 }, (_, index) => String(index + 1));
+      const { before: lockedRows } = await adapter.updateMany(
+        reversed,
+        keys.toReversed().map((recordId) => ({ recordId, values: { n: 1 } })),
+      );
+      assert.deepEqual([...lockedRows.keys()], keys, "rows are read (and locked) in key order");
+      const deals = bindingOf("deals");
+      const ids = Array.from({ length: 20 }, (_, index) => String(index + 1));
+      const forward = ids.map((recordId) => ({ recordId, values: { probability: 0.1 } }));
+      const backward = ids
+        .toReversed()
+        .map((recordId) => ({ recordId, values: { probability: 0.2 } }));
+      const outcomes = await Promise.allSettled(
+        Array.from({ length: 6 }, (_, index) =>
+          adapter.updateMany(deals, index % 2 === 0 ? forward : backward),
+        ),
+      );
+      assert.deepEqual(
+        outcomes.map((outcome) => outcome.status),
+        outcomes.map(() => "fulfilled"),
+      );
     });
 
     test("a relation that can't lock rows is read without the lock", async () => {
@@ -1045,16 +1026,303 @@ describe("postgres adapter (integration)", { skip }, () => {
         schema,
         table: "tags_distinct",
       };
-      const befores: unknown[] = [];
-      await adapter.updateMany(view, [{ recordId: "2", values: { name: "green" } }], {
-        beforeCommit: (_rowsAfter, rowsBefore) => {
-          befores.push(rowsBefore.get("2")?.values.name);
-          return Promise.resolve();
-        },
-      });
-      assert.deepEqual(befores, ["blue"]);
+      const { before: viewBefore, rows } = await adapter.updateMany(view, [
+        { recordId: "2", values: { name: "green" } },
+        { recordId: "1", values: { name: "pink" } },
+      ]);
+      assert.equal(viewBefore.get("2")?.values.name, "blue");
+      assert.equal(viewBefore.get("1")?.values.name, "red");
+      assert.deepEqual(
+        rows.map((row) => [row.id, row.values.name]),
+        [
+          ["2", "green"],
+          ["1", "pink"],
+        ],
+        "returned in the order given",
+      );
       const [row] = await admin.unsafe(`SELECT name FROM ${S}.tags_base WHERE id = 2`);
       assert.equal(row?.name, "green");
+    });
+
+    test("a delete and an update of the same rows, stored in reverse key order, never fail with a deadlock", async () => {
+      await admin.unsafe(`CREATE TABLE ${S}.heap (id int PRIMARY KEY, name text NOT NULL)`);
+      const heap: ObjectBinding = {
+        columns: [
+          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
+          bindColumn({ isArray: false, name: "name", pgType: "text" }),
+        ],
+        primaryKey: ["id"],
+        schema,
+        table: "heap",
+      };
+      const ids = Array.from({ length: 400 }, (_, index) => String(index + 1));
+      for (let round = 0; round < 8; round += 1) {
+        // Inserted in descending key order: a DELETE scanning the table meets the rows that way,
+        // while an update locks them in key order. The delete locks them in key order first, so
+        // one of the two waits for the other.
+        await admin.unsafe(
+          `INSERT INTO ${S}.heap SELECT i, 'Row ' || i FROM generate_series(400, 1, -1) AS i`,
+        );
+        const outcomes = await Promise.allSettled([
+          adapter.updateMany(
+            heap,
+            ids.map((recordId) => ({ recordId, values: { name: `Round ${round}` } })),
+          ),
+          adapter.delete(heap, ids),
+        ]);
+        for (const outcome of outcomes) {
+          if (outcome.status === "rejected") {
+            const reason =
+              outcome.reason instanceof Error ? outcome.reason : new Error(String(outcome.reason));
+            assert.ok(!isDeadlock(reason), `round ${round}: ${reason.message}`);
+          }
+        }
+        // The delete always lands (an update that came second finds no rows: NOT_FOUND).
+        assert.equal(outcomes[1]?.status, "fulfilled", `round ${round}`);
+        await admin.unsafe(`DELETE FROM ${S}.heap`);
+      }
+    });
+
+    test("delete refuses a key that matches more rows than ids, and changes nothing", async () => {
+      await admin.unsafe(
+        `CREATE TABLE ${S}.dupes (code text NOT NULL, region text NOT NULL);
+         INSERT INTO ${S}.dupes VALUES ('dup', 'eu'), ('dup', 'us'), ('one', 'eu');`,
+      );
+      const dupes: ObjectBinding = {
+        columns: [
+          bindColumn({ isArray: false, name: "code", pgType: "text" }),
+          bindColumn({ isArray: false, name: "region", pgType: "text" }),
+        ],
+        primaryKey: ["code"],
+        schema,
+        table: "dupes",
+      };
+      await assert.rejects(adapter.delete(dupes, ["dup"]), hasCode("validation"));
+      await assert.rejects(adapter.delete(dupes, ["dup", "one"]), hasCode("validation"));
+      const [left] = await admin.unsafe(`SELECT count(*)::int AS n FROM ${S}.dupes`);
+      assert.equal(left?.n, 3);
+    });
+
+    test("beforeCommit runs under the write's row locks, before COMMIT; its failure rolls the write back", async () => {
+      await admin.unsafe(
+        `CREATE TABLE ${S}.hooked (id int PRIMARY KEY, name text NOT NULL);
+         INSERT INTO ${S}.hooked VALUES (1, 'one'), (2, 'two');`,
+      );
+      const hooked: ObjectBinding = {
+        columns: [
+          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
+          bindColumn({ isArray: false, name: "name", pgType: "text" }),
+        ],
+        primaryKey: ["id"],
+        schema,
+        table: "hooked",
+      };
+      /** What another session sees of row `id`: its committed name, and whether it is locked. */
+      const seen = async (id: number) => {
+        const [row] = await admin.unsafe(`SELECT name FROM ${S}.hooked WHERE id = $1`, [id]);
+        const locked = await admin
+          .begin(async (tx) => {
+            await tx.unsafe("SET LOCAL lock_timeout = '50ms'");
+            await tx.unsafe(`SELECT 1 FROM ${S}.hooked WHERE id = $1 FOR NO KEY UPDATE`, [id]);
+            return false;
+          })
+          .catch(() => true);
+        return { locked, name: row ? String(row.name) : null };
+      };
+      const views: Awaited<ReturnType<typeof seen>>[] = [];
+      const looking = (id: number) => ({
+        beforeCommit: async () => {
+          views.push(await seen(id));
+        },
+      });
+      await adapter.updateMany(hooked, [{ recordId: "1", values: { name: "uno" } }], looking(1));
+      await adapter.insert(hooked, { id: 3, name: "three" }, looking(3));
+      await adapter.delete(hooked, ["2"], looking(2));
+      assert.deepEqual(views, [
+        { locked: true, name: "one" },
+        { locked: false, name: null },
+        { locked: true, name: "two" },
+      ]);
+      // A failure rolls the write back and comes back as it was thrown.
+      const refusal = new Error("no seq for you");
+      const refuse = {
+        beforeCommit: () => {
+          throw refusal;
+        },
+      };
+      const isRefusal = (error: Error) => error === refusal;
+      await assert.rejects(
+        adapter.updateMany(hooked, [{ recordId: "1", values: { name: "never" } }], refuse),
+        isRefusal,
+      );
+      await assert.rejects(adapter.insert(hooked, { id: 4, name: "never" }, refuse), isRefusal);
+      await assert.rejects(adapter.delete(hooked, ["3"], refuse), isRefusal);
+      const rows = await admin.unsafe(`SELECT id, name FROM ${S}.hooked ORDER BY id`);
+      assert.deepEqual(
+        rows.map((row) => [row.id, row.name]),
+        [
+          [1, "uno"],
+          [3, "three"],
+        ],
+      );
+    });
+
+    test("an insert whose row comes back without a usable id rolls back", async () => {
+      // The view's trigger inserts the row but returns a NULL key; another id is too long.
+      await admin.unsafe(
+        `CREATE TABLE ${S}.keyed_base (id text PRIMARY KEY, name text);
+         CREATE VIEW ${S}.keyed AS SELECT id, name FROM ${S}.keyed_base;
+         CREATE FUNCTION ${S}.keyed_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+           INSERT INTO ${S}.keyed_base VALUES (coalesce(NEW.id, 'generated'), NEW.name);
+           IF NEW.name = 'lose the key' THEN NEW.id := NULL; ELSE NEW.id := coalesce(NEW.id, 'generated'); END IF;
+           RETURN NEW;
+         END $$;
+         CREATE TRIGGER keyed_insert INSTEAD OF INSERT ON ${S}.keyed
+           FOR EACH ROW EXECUTE FUNCTION ${S}.keyed_insert();`,
+      );
+      const keyed: ObjectBinding = {
+        columns: [
+          bindColumn({ isArray: false, name: "id", pgType: "text" }),
+          bindColumn({ isArray: false, name: "name", pgType: "text" }),
+        ],
+        primaryKey: ["id"],
+        schema,
+        table: "keyed",
+      };
+      await assert.rejects(adapter.insert(keyed, { name: "lose the key" }), hasCode("query"));
+      await assert.rejects(
+        adapter.insert(keyed, { id: "é".repeat(1025), name: "too long" }),
+        hasCode("validation"),
+      );
+      const kept = await adapter.insert(keyed, { id: "é".repeat(1024), name: "just fits" });
+      assert.equal(kept.id, "é".repeat(1024));
+      const rows = await admin.unsafe(`SELECT name FROM ${S}.keyed_base ORDER BY name`);
+      assert.deepEqual(
+        rows.map((row) => row.name),
+        ["just fits"],
+      );
+    });
+
+    test("an insert under a deferred key takes its place after a delete of that key in flight", async () => {
+      // The unique check of a DEFERRABLE INITIALLY DEFERRED key runs at COMMIT, so the INSERT
+      // doesn't wait for the DELETE: the write checks its deferred constraints before its
+      // beforeCommit, which then runs only once the delete committed.
+      await admin.unsafe(
+        `CREATE TABLE ${S}.deferred (id int PRIMARY KEY DEFERRABLE INITIALLY DEFERRED, name text NOT NULL);
+         INSERT INTO ${S}.deferred VALUES (5, 'old');`,
+      );
+      const deferred = idName("deferred");
+      const order: string[] = [];
+      const held = hookGate();
+      const insertHook = new AbortController();
+      const deleting = adapter.delete(deferred, ["5"], {
+        beforeCommit: async () => {
+          await held.pass();
+          order.push("delete");
+        },
+      });
+      await held.reached();
+      const inserting = adapter.insert(
+        deferred,
+        { id: 5, name: "new" },
+        {
+          beforeCommit: async () => {
+            insertHook.abort();
+            order.push("insert");
+            await Promise.resolve();
+          },
+        },
+      );
+      // Either the insert waits for the delete (its deferred check), or its hook runs first.
+      await Promise.race([
+        lockWait("SET CONSTRAINTS ALL IMMEDIATE"),
+        once(insertHook.signal, "abort"),
+      ]);
+      held.open();
+      assert.deepEqual(await deleting, { count: 1, recordIds: ["5"] });
+      const inserted = await inserting;
+      assert.equal(inserted.id, "5");
+      assert.deepEqual(order, ["delete", "insert"], "in the order the database applied them");
+      const rows = await admin.unsafe(`SELECT name FROM ${S}.deferred`);
+      assert.deepEqual(
+        rows.map((row) => row.name),
+        ["new"],
+      );
+    });
+
+    test("updateMany reads before a row deleted and created again while it waited for the lock", async () => {
+      // The locked read waits for the delete, then skips the deleted row and can't see the new one
+      // (its snapshot is older); the UPDATE, a statement of its own, finds and changes the new row.
+      await admin.unsafe(
+        `CREATE TABLE ${S}.reborn (id int PRIMARY KEY, name text NOT NULL);
+         INSERT INTO ${S}.reborn VALUES (5, 'old'), (6, 'six');`,
+      );
+      const reborn = idName("reborn");
+      const holder = await admin.reserve();
+      try {
+        await holder.unsafe("BEGIN");
+        await holder.unsafe(`DELETE FROM ${S}.reborn WHERE id = 5`);
+        await holder.unsafe(`INSERT INTO ${S}.reborn VALUES (5, 're-created')`);
+        const updating = adapter.updateMany(reborn, [
+          { recordId: "6", values: { name: "six, updated" } },
+          { recordId: "5", values: { name: "updated" } },
+        ]);
+        await lockWait(`%${schema}%reborn%FOR NO KEY UPDATE%`);
+        await holder.unsafe("COMMIT");
+        const { before: rowsBefore, rows } = await updating;
+        assert.deepEqual(
+          [...rowsBefore].map(([id, row]) => [id, row.values.name]),
+          [
+            ["6", "six"],
+            ["5", "re-created"],
+          ],
+          "before holds the row the UPDATE changed",
+        );
+        assert.deepEqual(
+          rows.map((row) => [row.id, row.values.name]),
+          [
+            ["6", "six, updated"],
+            ["5", "updated"],
+          ],
+        );
+      } finally {
+        holder.release();
+      }
+    });
+
+    test("a delete locks its rows in key order: it waits behind an update instead of deadlocking", async () => {
+      // Stored in descending key order, so a scan meets them from the highest id down; an update
+      // locks them in key order. Held at row 1, the update waits there; a delete that locked as it
+      // scanned would take rows 2…60 first, and the two would deadlock once row 1 frees (found
+      // after deadlock_timeout, 1 s). Locking in key order, the delete queues behind the update.
+      await admin.unsafe(
+        `CREATE TABLE ${S}.queued (id int PRIMARY KEY, name text NOT NULL);
+         INSERT INTO ${S}.queued SELECT i, 'Row ' || i FROM generate_series(60, 1, -1) AS i;`,
+      );
+      const queued = idName("queued");
+      const ids = Array.from({ length: 60 }, (_, index) => String(index + 1));
+      const holder = await admin.reserve();
+      try {
+        await holder.unsafe("BEGIN");
+        await holder.unsafe(`SELECT 1 FROM ${S}.queued WHERE id = 1 FOR UPDATE`);
+        const updating = adapter.updateMany(
+          queued,
+          ids.map((recordId) => ({ recordId, values: { name: "updated" } })),
+        );
+        await lockWait(`%${schema}%queued%FOR NO KEY UPDATE%`);
+        const deleting = adapter.delete(queued, ids);
+        await lockWait(`DELETE FROM%${schema}%queued%`);
+        const released = Date.now();
+        await holder.unsafe("COMMIT");
+        const [updated, deleted] = await Promise.all([updating, deleting]);
+        const tookMs = Date.now() - released;
+        assert.equal(updated.rows.length, 60);
+        assert.equal(deleted.count, 60);
+        assert.ok(tookMs < 900, `both finished ${tookMs} ms after the lock freed: no deadlock`);
+      } finally {
+        holder.release();
+      }
     });
   });
 

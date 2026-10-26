@@ -9,6 +9,7 @@ import type {
   RecordSearchResult,
   ReferenceLabels,
   RelatedRecords,
+  WriteWarning,
 } from "./record-schema";
 import {
   commentInput,
@@ -32,17 +33,17 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Creates a record. Values are keyed by attribute id; overlay attributes are stored in dataembed, the rest in the object's table.",
+          "Creates a record. Values are keyed by attribute id; overlay attributes are stored in dataembed, the rest in the object's table. The record comes back as stored, or with only its id (empty values) when it couldn't be read back: the key can't read records, or the read failed or took too long.",
         summary: "Create a record",
       }),
     )
     .input(createRecordInput)
-    .output(type<{ record: RecordRow }>()),
+    .output(type<{ record: RecordRow; warning?: WriteWarning }>()),
 
   delete: protectedBase
     .meta(openapi({ summary: "Delete records" }))
     .input(deleteRecordsInput)
-    .output(type<{ deleted: number }>()),
+    .output(type<{ deleted: number; warning?: WriteWarning }>()),
 
   events: protectedBase
     .meta(
@@ -91,17 +92,24 @@ export const recordContract = {
     .output(type<{ results: RecordSearchResult[] }>()),
 
   update: protectedBase
-    .meta(openapi({ summary: "Update a record" }))
+    .meta(
+      openapi({
+        description:
+          "Updates a record. It comes back as stored, or with only its id (empty values) when it couldn't be read back, as for a create.",
+        summary: "Update a record",
+      }),
+    )
     .input(updateRecordInput)
-    .output(type<{ record: RecordRow }>()),
+    .output(type<{ record: RecordRow; warning?: WriteWarning }>()),
 
   updateMany: protectedBase
     .meta(
       openapi({
-        description: "Applies several record updates (grid paste, bulk edit) in one call.",
+        description:
+          "Applies several record updates (grid paste, bulk edit) in one call. Each record comes back as stored, or with only its id (empty values) when it couldn't be read back, as for a create.",
         summary: "Update records",
       }),
     )
     .input(updateRecordsInput)
-    .output(type<{ records: RecordRow[] }>()),
+    .output(type<{ records: RecordRow[]; warning?: WriteWarning }>()),
 };

@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { DataSourceError } from "./errors";
-import { decodeRecordId, encodeRecordId, MAX_RECORD_ID_LENGTH } from "./record-id";
+import {
+  assertWritableRecordId,
+  decodeRecordId,
+  encodeRecordId,
+  isWritableRecordId,
+  MAX_RECORD_ID_BYTES,
+  MAX_RECORD_ID_LENGTH,
+} from "./record-id";
 
 const isValidationError = (error: Error) =>
   error instanceof DataSourceError && error.code === "validation";
@@ -58,5 +65,16 @@ describe("record ids", () => {
     assert.throws(() => encodeRecordId([null]), isValidationError);
     assert.throws(() => encodeRecordId(["a", null]), isValidationError);
     assert.throws(() => encodeRecordId([]), isValidationError);
+  });
+
+  test("records are written under ids of at most 2048 UTF-8 bytes", () => {
+    assert.equal(MAX_RECORD_ID_BYTES, 2048);
+    assert.equal(isWritableRecordId("x".repeat(2048)), true);
+    assert.equal(isWritableRecordId("x".repeat(2049)), false);
+    // Bytes, not characters: 1024 two-byte letters fit, 1025 don't.
+    assert.equal(isWritableRecordId("é".repeat(1024)), true);
+    assert.equal(isWritableRecordId("é".repeat(1025)), false);
+    assert.throws(() => assertWritableRecordId("🔑".repeat(513)), isValidationError);
+    assert.doesNotThrow(() => assertWritableRecordId("🔑".repeat(512)));
   });
 });

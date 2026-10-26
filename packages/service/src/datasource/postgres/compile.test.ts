@@ -617,9 +617,25 @@ describe("other statements", () => {
     assert.deepEqual(deleted.remove.params, ['{"1","2"}']);
     assert.equal(
       deleted.remove.text,
+      `DELETE FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) RETURNING "id"::text AS "v0", ("id")::text AS "k0"`,
+      "returns the removed rows' keys",
+    );
+    assert.equal(
+      deleted.lockedRemove.text,
+      `DELETE FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) AND ("id") IN (SELECT "id" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) ORDER BY "id" ASC FOR UPDATE) RETURNING "id"::text AS "v0", ("id")::text AS "k0"`,
+      "locks its rows in key order before deleting any",
+    );
+    assert.deepEqual(deleted.lockedRemove.params, ['{"1","2"}']);
+    assert.match(
+      compileDelete(notes, ['["1","2024-01-01"]']).lockedRemove.text,
+      /AND \("deal_id", "day"\) IN \(SELECT "deal_id", "day" FROM "crm"\."notes" WHERE .* ORDER BY "deal_id" ASC, "day" ASC FOR UPDATE\) RETURNING /u,
+    );
+    assert.equal(
+      deleted.plainRemove.text,
       `DELETE FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[])`,
       "no RETURNING: rule-based views refuse it",
     );
+    assert.deepEqual(deleted.plainRemove.params, ['{"1","2"}']);
     assert.deepEqual(deleted.check.params, ['{"1","2"}']);
     assert.equal(
       deleted.check.text,
@@ -637,13 +653,17 @@ describe("other statements", () => {
     );
   });
 
-  test("an update's before-read locks the rows it reads", () => {
+  test("an update's before-read locks the rows it reads, in key order", () => {
     const locked = compileLockRows(deals, ["1", "2"], ["title"]);
     assert.equal(
       locked.text,
-      `SELECT "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) FOR NO KEY UPDATE`,
+      `SELECT "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) ORDER BY "id" ASC FOR NO KEY UPDATE`,
     );
     assert.deepEqual(locked.params, ['{"1","2"}']);
+    assert.match(
+      compileLockRows(notes, ['["1","2024-01-01"]'], []).text,
+      / ORDER BY "deal_id" ASC, "day" ASC FOR NO KEY UPDATE$/u,
+    );
   });
 
   test("matchIds joins each requested id to its row, one statement for every id", () => {

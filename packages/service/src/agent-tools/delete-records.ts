@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { deleteRecords as removeRecords } from "../crm/records";
 import { defineAgentTool } from "./agent-tool";
+import { compactWarning } from "./compact";
 import { openObjectIndex } from "./object-index";
 import { objectReference, recordIdInput } from "./references";
 
@@ -14,15 +15,20 @@ const deleteRecordsInput = z.object({
 });
 
 export const deleteRecords = defineAgentTool({
-  description: `Permanently deletes records (up to ${MAX_DELETE_IDS}) of one object from its database, with their AI values. This can't be undone: confirm with the person first. Ids that don't exist are skipped.`,
+  description: `Permanently deletes records (up to ${MAX_DELETE_IDS}) of one object from its database, with their AI values. This can't be undone: confirm with the person first. Ids that don't exist are skipped. A result with a warning deleted the records, but the deletion wasn't recorded in their activity: don't retry.`,
   effects: { destructive: true, idempotent: true, openWorld: false, writes: true },
   execute: async (workspace, input) => {
     const index = await openObjectIndex(workspace, input.object);
-    const { deleted } = await removeRecords(workspace, {
+    const { deleted, warning } = await removeRecords(workspace, {
       object: index.object.id,
       recordIds: input.recordIds,
     });
-    return { deleted, object: index.object.slug, requested: input.recordIds.length };
+    return {
+      deleted,
+      object: index.object.slug,
+      requested: input.recordIds.length,
+      ...compactWarning(warning),
+    };
   },
   inputSchema: deleteRecordsInput,
   label: (input) =>

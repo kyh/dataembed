@@ -364,6 +364,11 @@ export const deleteObject = async (workspace: WorkspaceContext, id: string) => {
     );
   }
   await db.transaction(async (tx) => {
+    // The object's row first, before any of its children (attributes, a self-reference among
+    // them): record bookkeeping locks parents before children too, so the two can't deadlock.
+    await tx.execute(
+      sql`SELECT 1 FROM public.object WHERE organization_id = ${workspace.organizationId} AND id = ${object.id}::uuid FOR UPDATE`,
+    );
     const dropped = new Set(managedReferences.map((row) => row.id));
     if (dropped.size > 0) {
       await tx.delete(attribute).where(inArray(attribute.id, [...dropped]));

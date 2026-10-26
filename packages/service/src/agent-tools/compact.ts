@@ -6,7 +6,7 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import type { ReferenceLabels, WriteWarning } from "@repo/contract/record/record-schema";
 
 import type { ObjectIndex } from "./object-index";
 
@@ -131,3 +131,19 @@ export const compactRecord = (
   }
   return compact;
 };
+
+/**
+ * A write's warning for a model (`{ warning }`, or nothing without one): the write was saved, but
+ * its activity or the field values `attributeIds` name weren't, so retrying it would apply it
+ * twice; the fields can be set again with update_record (it takes attribute ids too).
+ */
+export const compactWarning = (warning: WriteWarning | undefined): { warning?: JsonObject } =>
+  warning
+    ? {
+        warning: {
+          attributeIds: warning.attributeIds,
+          code: warning.code,
+          message: warning.message,
+        },
+      }
+    : {};

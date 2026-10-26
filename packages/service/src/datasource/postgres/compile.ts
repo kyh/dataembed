@@ -271,7 +271,8 @@ export const compileGetMany = (
 /**
  * Rows by record id, locked for this transaction (`FOR NO KEY UPDATE`, the lock an UPDATE of
  * non-key columns takes): what an update reads first, so the values it reports as "before" are
- * the ones it replaces.
+ * the ones it replaces. Ordered by the key: the lock is taken above the sort, row by row in key
+ * order, so two writes locking overlapping rows always meet in the same order and can't deadlock.
  */
 export const compileLockRows = (
   object: ObjectBinding,
@@ -279,7 +280,8 @@ export const compileLockRows = (
   select: readonly string[],
 ): PlannedQuery => {
   const compiled = compileGetMany(object, recordIds, select);
-  return { ...compiled, text: `${compiled.text} FOR NO KEY UPDATE` };
+  const key = (keyColumnsOf(object) ?? []).map(keyComparableOf);
+  return { ...compiled, text: `${compiled.text}${orderClause([], key)} FOR NO KEY UPDATE` };
 };
 
 /** The alias `compileMatchIds` returns each requested id under. */
@@ -380,16 +382,29 @@ export const compileUpdate = (
 };
 
 /**
- * A delete of the rows with these ids, in two statements for one transaction: `check` selects
- * their keys first, so the adapter can refuse a delete that would match more rows than it was
- * asked to, and `remove` is a plain `DELETE … WHERE key IN ids`. No `RETURNING`: Postgres refuses
- * it on a view whose `ON DELETE … DO INSTEAD` rule has none (a soft-delete view, say).
+ * A delete of the rows with these ids. `lockedRemove` and `remove` return the key of each row
+ * they removed, so the adapter learns exactly what went (and can refuse a delete that matched
+ * more rows than it was asked to). `lockedRemove` locks its rows in key order first, as an
+ * update's read does (`compileLockRows`), so the two never deadlock; a relation that can't lock
+ * rows (0A000, 42809) is deleted from with `remove`, which locks rows in the order it meets them.
+ * A view whose `ON DELETE … DO INSTEAD` rule has no `RETURNING` (a soft-delete view, say) refuses
+ * both (0A000); for it, `check` selects the keys first and `plainRemove` deletes without
+ * `RETURNING`, in one transaction.
  */
 export interface CompiledDelete {
-  /** Selects the keys of the rows the delete would remove. */
+  /** Selects the keys of the rows the delete would remove (the fallback's first statement). */
   check: PlannedQuery;
-  /** The delete itself. */
-  remove: SqlQuery;
+  /**
+   * The delete, its rows locked first in key order (a subquery `FOR UPDATE` above a sort: every
+   * row is locked before any is deleted), returning the removed rows' keys. One statement, one
+   * snapshot: a row another delete removed while this waited is skipped, and one created again
+   * under its id since is invisible to it, never deleted in its place.
+   */
+  lockedRemove: PlannedQuery;
+  /** The delete without `RETURNING` (the fallback's second statement). */
+  plainRemove: SqlQuery;
+  /** The delete, returning the removed rows' keys. */
+  remove: PlannedQuery;
 }
 
 export const compileDelete = (
@@ -398,9 +413,25 @@ export const compileDelete = (
 ): CompiledDelete => {
   const params = createParamList();
   const membership = recordMembership(params, object, recordIds);
+  const plainRemove = {
+    params: params.values,
+    text: `DELETE FROM ${tableOf(object)} WHERE ${membership}`,
+  };
+  const { list, plan } = selectPlan(object, []);
+  const remove = { ...plainRemove, plan, text: `${plainRemove.text} RETURNING ${list}` };
+  const key = (keyColumnsOf(object) ?? []).map(keyComparableOf);
+  const keyList = key.map((part) => part.expression).join(", ");
   return {
     check: compileGetMany(object, recordIds, []),
-    remove: { params: params.values, text: `DELETE FROM ${tableOf(object)} WHERE ${membership}` },
+    lockedRemove:
+      key.length === 0
+        ? remove
+        : {
+            ...remove,
+            text: `DELETE FROM ${tableOf(object)} WHERE ${membership} AND (${keyList}) IN (SELECT ${keyList} FROM ${tableOf(object)} WHERE ${membership}${orderClause([], key)} FOR UPDATE) RETURNING ${list}`,
+          },
+    plainRemove,
+    remove,
   };
 };
 

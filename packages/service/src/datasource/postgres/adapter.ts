@@ -12,18 +12,27 @@ import type {
   AdapterRow,
   CountResult,
   DataSourceAdapter,
-  DeleteOptions,
+  DeletedRows,
   ExternalConnection,
   KeyCheck,
   ListQuery,
   MatchedId,
   ObjectBinding,
   RowUpdate,
-  UpdateManyOptions,
+  UpdatedRows,
+  WriteOptions,
 } from "../adapter";
-import { DataSourceError, notFoundError, readOnlyError, validationError } from "../errors";
+import {
+  DataSourceError,
+  notFoundError,
+  queryError,
+  readOnlyError,
+  validationError,
+} from "../errors";
 import type { DataSourceSql, ExternalPoolOptions } from "../pool-cache";
 import { evictExternalPool, getExternalPool, getManagedPool } from "../pool-cache";
+import { assertWritableRecordId } from "../record-id";
+import { keyColumnsOf } from "./binding";
 import {
   compileCappedCount,
   compileDelete,
@@ -39,30 +48,23 @@ import {
   readRow,
   REQUESTED_ALIAS,
 } from "./compile";
+import type { RowPlan, TextRow } from "./compile";
 import { classifyConnectionError, hasErrorCode } from "./connect";
 import { introspectSchemas } from "./introspect";
 import type { SqlQuery } from "./sql";
 import type { TransactionScope } from "./transaction";
-import { runTransaction, withDeadline } from "./transaction";
+import { runTransaction } from "./transaction";
 
 /** Statement timeout for the managed source (our own database). */
 export const MANAGED_STATEMENT_TIMEOUT_MS = 15_000;
 
-/**
- * Default for `beforeCommitBudgetMs`. It stays below the shortest idle-in-transaction timeout a
- * source transaction sets (the minimum statement timeout plus `DEADLINE_GRACE_MS`, 10.1 s), so the
- * server never kills a session that is waiting on `beforeCommit`.
- */
-export const BEFORE_COMMIT_BUDGET_MS = 5000;
+/** Runs one transaction of the adapter's when it may (e.g. once a share of the pool is free). */
+export type Admit = <T>(transaction: () => Promise<T>) => Promise<T>;
 
 export interface PostgresAdapterOptions {
   accessMode: AccessMode;
-  /**
-   * How long a write's `beforeCommit` may take (default `BEFORE_COMMIT_BUDGET_MS`). The source
-   * transaction sits idle, holding its row locks, while it runs; past the budget it rolls back
-   * with a timeout.
-   */
-  beforeCommitBudgetMs?: number;
+  /** Gates each transaction (the managed source's per-workspace share); none: runs at once. */
+  admit?: Admit;
   statementTimeoutMs: number;
   /** Time zone for date filters when a query names none (default UTC). */
   timeZoneDefault?: string;
@@ -107,24 +109,38 @@ const LOCK_UNSUPPORTED_CODES: ReadonlySet<string> = new Set(["0A000", "42809"]);
 const isLockUnsupported = (error: Error) =>
   hasErrorCode(error) && LOCK_UNSUPPORTED_CODES.has(error.code);
 
-/** Runs the deferred constraint checks COMMIT would run, now. */
-const CHECK_DEFERRED_CONSTRAINTS: SqlQuery = { params: [], text: "SET CONSTRAINTS ALL IMMEDIATE" };
+/** A view whose `ON DELETE … DO INSTEAD` rule has no `RETURNING` refuses a `DELETE … RETURNING`. */
+const isReturningUnsupported = (error: Error) => hasErrorCode(error) && error.code === "0A000";
 
-/** A `beforeCommit` failure, kept so the write rethrows it as thrown. */
+/**
+ * `work` (one write transaction), run again once if the server ended it to break a deadlock
+ * (40P01): it rolled back whole, and the transaction it deadlocked with went on, so the second
+ * run meets it no more. Updates and deletes lock their rows in key order and can't deadlock with
+ * each other on them; a relation that can't lock rows (see `updateMany`, `deleteRows`) is written
+ * in the order its statements meet the rows, and can.
+ */
+const onceMoreAfterDeadlock = async <T>(work: () => Promise<T>) => {
+  try {
+    return await work();
+  } catch (error) {
+    if (
+      error instanceof DataSourceError &&
+      error.cause instanceof Error &&
+      hasErrorCode(error.cause) &&
+      error.cause.code === "40P01"
+    ) {
+      return await work();
+    }
+    throw error;
+  }
+};
+
+/** Runs the transaction's deferred constraint checks now (they would run at COMMIT). */
+const CHECK_DEFERRED: SqlQuery = { params: [], text: "SET CONSTRAINTS ALL IMMEDIATE" };
+
+/** A write's `beforeCommit` failure, kept so the write rethrows it as it was thrown. */
 interface HookOutcome {
   failure: { error: unknown } | null;
-}
-
-/** What `updateMany` writes: the rows after the updates, and before them (by canonical id). */
-interface UpdatedRows {
-  before: ReadonlyMap<string, AdapterRow>;
-  rows: AdapterRow[];
-}
-
-/** What `delete` removed: how many rows, and their canonical ids. */
-interface DeletedRows {
-  count: number;
-  recordIds: string[];
 }
 
 const keyNotUnique = () =>
@@ -137,43 +153,36 @@ export const createPostgresAdapter = (
   sql: DataSourceSql,
   options: PostgresAdapterOptions,
 ): DataSourceAdapter => {
+  const admit: Admit = options.admit ?? ((run) => run());
   const transaction = <T>(work: (scope: TransactionScope) => Promise<T>) =>
-    runTransaction(sql, options, work);
+    admit(() => runTransaction(sql, options, work));
 
-  const write = <T>(work: (scope: TransactionScope) => Promise<T>) => {
+  /**
+   * A write transaction: `work`, then the write's `beforeCommit` (see `WriteOptions`), whose
+   * failure rolls the write back and is rethrown as it was thrown, not as a database error.
+   * Deferred constraints are checked before the hook (`SET CONSTRAINTS ALL IMMEDIATE`): a
+   * deferred unique key's check is what makes an INSERT wait for a DELETE of its key in flight,
+   * so the hook runs only once the write is ordered after every write it conflicts with.
+   */
+  const write = async <T>(
+    work: (scope: TransactionScope) => Promise<T>,
+    { beforeCommit }: WriteOptions = {},
+  ) => {
     if (options.accessMode === "read_only") {
       throw readOnlyError();
     }
-    return transaction(work);
-  };
-
-  const beforeCommitBudgetMs = options.beforeCommitBudgetMs ?? BEFORE_COMMIT_BUDGET_MS;
-
-  /**
-   * A write whose result `beforeCommit` sees inside the transaction, before COMMIT and after the
-   * deferred constraints were checked (a violation COMMIT would raise fails the write first). When
-   * `beforeCommit` throws, the transaction rolls back and its error is rethrown as thrown: it is
-   * the caller's failure, not the database's, so it isn't translated. When it outlasts the budget,
-   * the transaction rolls back with a timeout instead of holding its locks while it waits.
-   */
-  const writeThen = async <T>(
-    work: (scope: TransactionScope) => Promise<T>,
-    beforeCommit: ((value: T) => Promise<void>) | undefined,
-  ) => {
     const hook: HookOutcome = { failure: null };
     try {
-      return await write(async (scope) => {
+      return await transaction(async (scope) => {
         const value = await work(scope);
         if (beforeCommit) {
-          await scope.execute(CHECK_DEFERRED_CONSTRAINTS);
-          try {
-            await withDeadline(beforeCommit(value), beforeCommitBudgetMs, () => {
-              // The hook keeps running; the caller learns of the rollback through the write.
-            });
-          } catch (error) {
-            hook.failure = { error };
-            throw error;
-          }
+          await scope.execute(CHECK_DEFERRED);
+        }
+        try {
+          await beforeCommit?.();
+        } catch (error) {
+          hook.failure = { error };
+          throw error;
         }
         return value;
       });
@@ -215,10 +224,12 @@ export const createPostgresAdapter = (
 
   const checkKey = async (object: ObjectBinding, columns: string[]): Promise<KeyCheck> => {
     const compiled = compileKeyCheck(object, columns);
-    const row = await runTransaction(
-      sql,
-      { accessMode: "read_only", statementTimeoutMs: options.statementTimeoutMs },
-      (scope) => firstRow(scope, compiled),
+    const row = await admit(() =>
+      runTransaction(
+        sql,
+        { accessMode: "read_only", statementTimeoutMs: options.statementTimeoutMs },
+        (scope) => firstRow(scope, compiled),
+      ),
     );
     return { duplicates: Number(row?.duplicates ?? 0), nulls: Number(row?.nulls ?? 0) };
   };
@@ -226,10 +237,10 @@ export const createPostgresAdapter = (
   const updateMany = async (
     object: ObjectBinding,
     updates: RowUpdate[],
-    { beforeCommit }: UpdateManyOptions = {},
-  ) => {
+    writeOptions: WriteOptions = {},
+  ): Promise<UpdatedRows> => {
     if (updates.length === 0) {
-      return [];
+      return { before: new Map(), rows: [] };
     }
     const everyColumn = object.columns.map((column) => column.column);
     // Compiled up front: a bad value fails before anything is written.
@@ -240,49 +251,73 @@ export const createPostgresAdapter = (
     );
     const ids = [...new Set(updates.map((update) => update.recordId))];
     const written = [...new Set(updates.flatMap((update) => Object.keys(update.values)))];
-    const lockedRead = compileLockRows(object, ids, written);
-    const plainRead = compileGetMany(object, ids, written);
-    /** The updated rows as they are now, keyed by canonical id (locked unless `lock` is off). */
+    const readOf = (lock: boolean, recordIds: readonly string[]) =>
+      lock
+        ? compileLockRows(object, recordIds, written)
+        : compileGetMany(object, recordIds, written);
+    /**
+     * The order the statements run in. With the rows locked up front (in key order), as given;
+     * without, sorted by record id (and as given within a record), so two such writes take their
+     * row locks in the same order.
+     */
+    const inOrder = updates.map((_, index) => index);
+    const byRecord = inOrder.toSorted((a, b) => {
+      const left = updates[a]?.recordId ?? "";
+      const right = updates[b]?.recordId ?? "";
+      if (left === right) {
+        return a - b;
+      }
+      return left < right ? -1 : 1;
+    });
+    /**
+     * The updated rows as they are now, keyed by canonical id (locked unless `lock` is off). A
+     * row deleted while the read waited for its lock is skipped, and one created again under its
+     * id since isn't in the read's snapshot, though the UPDATE (a statement of its own) would
+     * change it: missing ids are read once more, in a new snapshot. Still missing, NOT_FOUND.
+     */
     const readBefore = async (scope: TransactionScope, lock: boolean) => {
-      const read = lock ? lockedRead : plainRead;
       const before = new Map<string, AdapterRow>();
-      for (const text of await scope.query(read)) {
-        const row = readRow(read.plan, text);
-        if (row.id) {
-          before.set(row.id, row);
+      const readInto = async (recordIds: readonly string[]) => {
+        const read = readOf(lock, recordIds);
+        for (const text of await scope.query(read)) {
+          const row = readRow(read.plan, text);
+          if (row.id) {
+            before.set(row.id, row);
+          }
         }
+        return recordIds.filter((id) => !before.has(id));
+      };
+      const missing = await readInto(ids);
+      const [gone] = missing.length > 0 ? await readInto(missing) : [];
+      if (gone !== undefined) {
+        throw notFoundError(`Record ${gone} not found.`);
       }
       return before;
     };
     const attempt = async (lock: boolean): Promise<UpdatedRows> => {
       const outcome = { lockUnsupported: false };
-      const run = async (scope: TransactionScope) => {
-        let before = new Map<string, AdapterRow>();
-        if (beforeCommit) {
+      try {
+        return await write(async (scope) => {
+          let before = new Map<string, AdapterRow>();
           try {
             before = await readBefore(scope, lock);
           } catch (error) {
             outcome.lockUnsupported = lock && error instanceof Error && isLockUnsupported(error);
             throw error;
           }
-        }
-        const rows: AdapterRow[] = [];
-        for (const [index, compiled] of statements.entries()) {
-          const result = await scope.query(compiled);
-          const [row] = result;
-          // Throwing inside the transaction rolls every update back: all apply, or none.
-          if (result.length !== 1 || !row) {
-            throw notFoundError(`Record ${updates[index]?.recordId ?? ""} not found.`);
+          const rows: AdapterRow[] = [];
+          for (const index of lock ? inOrder : byRecord) {
+            const compiled = statements[index];
+            const result = compiled ? await scope.query(compiled) : [];
+            const [row] = result;
+            // Throwing inside the transaction rolls every update back: all apply, or none.
+            if (!compiled || result.length !== 1 || !row) {
+              throw notFoundError(`Record ${updates[index]?.recordId ?? ""} not found.`);
+            }
+            rows[index] = readRow(compiled.plan, row);
           }
-          rows.push(readRow(compiled.plan, row));
-        }
-        return { before, rows };
-      };
-      try {
-        return await writeThen(
-          run,
-          beforeCommit && ((result) => beforeCommit(result.rows, result.before)),
-        );
+          return { before, rows };
+        }, writeOptions);
       } catch (error) {
         // A relation that can't lock rows is read without the lock, in a new transaction.
         if (outcome.lockUnsupported) {
@@ -291,8 +326,73 @@ export const createPostgresAdapter = (
         throw error;
       }
     };
-    const { rows } = await attempt(true);
-    return rows;
+    return await onceMoreAfterDeadlock(async () => await attempt(true));
+  };
+
+  /**
+   * Deletes the rows and returns their keys, the first way the relation accepts (each in a
+   * transaction of its own; see `compileDelete`): locking its rows in key order first, so it
+   * never deadlocks with an update of the same rows (which locks them in that order too); for a
+   * view or foreign table that can't lock rows (0A000, 42809), locking them as the DELETE meets
+   * them; for a view whose delete rule can't return rows (0A000), as before `RETURNING` was used:
+   * its keys are read first and the plain delete runs after. Its rule reports what the rule did
+   * (often 0 rows), so the keys read first are the answer; a row a concurrent delete removed in
+   * between may be among them. A deadlock (only the unlocked ways can meet one) is retried once.
+   */
+  const deleteRows = async (
+    object: ObjectBinding,
+    recordIds: string[],
+    writeOptions: WriteOptions = {},
+  ): Promise<DeletedRows> => {
+    if (recordIds.length === 0) {
+      return { count: 0, recordIds: [] };
+    }
+    const asked = new Set(recordIds).size;
+    const { check, lockedRemove, plainRemove, remove } = compileDelete(object, recordIds);
+    /** The removed rows' keys; more rows than ids, or a key twice, means the key isn't unique. */
+    const removedOf = (plan: RowPlan, rows: readonly TextRow[]): DeletedRows => {
+      const keys = new Set(rows.map((row) => readRow(plan, row).id));
+      if (rows.length > asked || rows.length > keys.size) {
+        throw keyNotUnique();
+      }
+      return {
+        count: rows.length,
+        recordIds: [...keys].filter((id): id is string => id !== null),
+      };
+    };
+    const ways = [
+      { query: lockedRemove, refused: isLockUnsupported },
+      { query: remove, refused: isReturningUnsupported },
+    ];
+    const attempt = async (): Promise<DeletedRows> => {
+      for (const { query, refused } of ways) {
+        const outcome = { refused: false };
+        try {
+          return await write(async (scope) => {
+            try {
+              // Throwing inside the transaction rolls the delete back.
+              return removedOf(query.plan, await scope.query(query));
+            } catch (error) {
+              outcome.refused = error instanceof Error && refused(error);
+              throw error;
+            }
+          }, writeOptions);
+        } catch (error) {
+          if (!outcome.refused) {
+            throw error;
+          }
+        }
+      }
+      return await write(async (scope) => {
+        const removed = removedOf(check.plan, await scope.query(check));
+        // More rows removed than read first means rows arrived since: roll the delete back.
+        if ((await scope.execute(plainRemove)) > removed.count) {
+          throw keyNotUnique();
+        }
+        return removed;
+      }, writeOptions);
+    };
+    return await onceMoreAfterDeadlock(attempt);
   };
 
   const matchIds = async (
@@ -320,45 +420,30 @@ export const createPostgresAdapter = (
       await sql.end({ timeout: 2 });
     },
     count,
-    delete: async (object, recordIds, { beforeCommit }: DeleteOptions = {}) => {
-      if (recordIds.length === 0) {
-        return 0;
-      }
-      const { check, remove } = compileDelete(object, recordIds);
-      const deleted = await writeThen(
-        async (scope): Promise<DeletedRows> => {
-          const rows = await scope.query(check);
-          const keys = new Set(rows.map((row) => readRow(check.plan, row).id));
-          // More rows than ids (or several rows per key) means the key isn't unique.
-          if (rows.length > new Set(recordIds).size || rows.length > keys.size) {
-            throw keyNotUnique();
-          }
-          // A rule-rewritten delete reports what its rule did (often 0 rows), so the count read
-          // first is the answer; more than that means rows arrived since: throwing inside the
-          // transaction rolls the delete back.
-          const removed = await scope.execute(remove);
-          if (removed > rows.length) {
-            throw keyNotUnique();
-          }
-          return {
-            count: rows.length,
-            recordIds: [...keys].filter((id): id is string => id !== null),
-          };
-        },
-        beforeCommit && ((result) => beforeCommit(result.recordIds)),
-      );
-      return deleted.count;
-    },
+    delete: deleteRows,
     getMany,
-    insert: async (object, values, insertOptions = {}) => {
+    insert: async (object, values, writeOptions) => {
       const compiled = compileInsert(object, values);
-      return await writeThen(async (scope) => {
+      const keyed = keyColumnsOf(object) !== null;
+      return await write(async (scope) => {
         const row = await firstRow(scope, compiled);
         if (!row) {
           throw notFoundError("The database did not return the inserted record.");
         }
-        return readRow(compiled.plan, row);
-      }, insertOptions.beforeCommit);
+        const inserted = readRow(compiled.plan, row);
+        // Throwing inside the transaction rolls the insert back: a record nothing can address
+        // (a view whose trigger returns a NULL key), or one whose id is too long to write to,
+        // isn't created.
+        if (keyed && inserted.id === null) {
+          throw queryError(
+            "The database returned the new record without its key, so it wasn't saved.",
+          );
+        }
+        if (inserted.id !== null) {
+          assertWritableRecordId(inserted.id);
+        }
+        return inserted;
+      }, writeOptions);
     },
     introspect: (schemas) => transaction((scope) => introspectSchemas(scope, schemas)),
     list: async (query) => {
@@ -439,12 +524,12 @@ export const createExternalAdapter = (
     checkKey: (object, columns) => call((adapter) => adapter.checkKey(object, columns)),
     close: () => evictExternalPool(connection.cacheKey),
     count: (query, cap) => call((adapter) => adapter.count(query, cap)),
-    delete: (object, recordIds, deleteOptions) =>
-      call((adapter) => adapter.delete(object, recordIds, deleteOptions)),
+    delete: (object, recordIds, writeOptions) =>
+      call((adapter) => adapter.delete(object, recordIds, writeOptions)),
     getMany: (object, recordIds, select) =>
       call((adapter) => adapter.getMany(object, recordIds, select)),
-    insert: (object, values, insertOptions) =>
-      call((adapter) => adapter.insert(object, values, insertOptions)),
+    insert: (object, values, writeOptions) =>
+      call((adapter) => adapter.insert(object, values, writeOptions)),
     introspect: (schemas) => call((adapter) => adapter.introspect(schemas)),
     list: (query) => call((adapter) => adapter.list(query)),
     matchIds: (object, recordIds, select) =>
@@ -458,18 +543,20 @@ export const createExternalAdapter = (
     },
     update: (object, recordId, values) =>
       call((adapter) => adapter.update(object, recordId, values)),
-    updateMany: (object, updates, updateOptions) =>
-      call((adapter) => adapter.updateMany(object, updates, updateOptions)),
+    updateMany: (object, updates, writeOptions) =>
+      call((adapter) => adapter.updateMany(object, updates, writeOptions)),
   };
 };
 
 /**
  * The adapter for the workspace's managed source: our own database through the shared managed
- * pool (trusted: no SSRF check), read-write. `close` is a no-op; `closeManagedPool` ends the pool.
+ * pool (trusted: no SSRF check), read-write. `admit` gates each transaction (the workspace's
+ * share of the pool). `close` is a no-op; `closeManagedPool` ends the pool.
  */
-export const createManagedAdapter = (): DataSourceAdapter => ({
+export const createManagedAdapter = (admit?: Admit): DataSourceAdapter => ({
   ...createPostgresAdapter(getManagedPool(), {
     accessMode: "read_write",
+    admit,
     statementTimeoutMs: MANAGED_STATEMENT_TIMEOUT_MS,
   }),
   close: async () => {

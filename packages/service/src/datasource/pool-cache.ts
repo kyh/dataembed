@@ -8,7 +8,8 @@
  * postgres.js otherwise falls back to `PG*` environment variables (our own database's).
  *
  * The managed pool is one small pool on `POSTGRES_URL` (our database), shared by the managed
- * adapter and the schema manager.
+ * adapter (every workspace's managed source, each held to a share of it: see `crm/adapters.ts`)
+ * and the schema manager.
  *
  * Both parse `date`/`timestamp`/`timestamptz` as raw strings (never JS `Date`s in the server's
  * zone); `int8`/`numeric` already arrive as strings. The adapter selects text anyway.
@@ -42,7 +43,8 @@ export type DataSourceSql = postgres.Sql<{ rawDateTime: string }>;
 export const MAX_EXTERNAL_POOLS = 50;
 /** Hard ceiling on one external pool's size, whatever the data source asks for. */
 export const MAX_POOL_CONNECTIONS = 10;
-const MANAGED_POOL_SIZE = 4;
+/** Connections of the managed pool (see `crm/adapters.ts` for each workspace's share). */
+export const MANAGED_POOL_SIZE = 4;
 const CONNECT_TIMEOUT_S = 8;
 const IDLE_TIMEOUT_S = 10;
 const MAX_LIFETIME_S = 300;

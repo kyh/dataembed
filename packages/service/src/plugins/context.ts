@@ -140,7 +140,13 @@ export const createPluginContext = async (
     log: { error: log("error"), info: log("info"), warn: log("warn") },
     objects: createObjectsApi(writer),
     pluginId: manifest.id,
-    records: createRecordsApi(writer),
+    records: createRecordsApi(writer, {
+      onWarning: (warning) => {
+        log("warn")(
+          `${warning.message} Records: ${warning.recordIds.join(", ")}.${warning.attributeIds.length > 0 ? ` Attributes not saved: ${warning.attributeIds.join(", ")}.` : ""}`,
+        );
+      },
+    }),
     runs: {
       start: ({ input, jobId, objectId, title }) =>
         options.startJob({

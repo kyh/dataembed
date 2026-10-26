@@ -60,6 +60,25 @@ export const findUnstorableText = (value: JsonValue): UnstorableText | null => {
 export const toStorableText = (text: string) =>
   text.replaceAll(NUL, "").replaceAll(LONE_SURROGATES, "�");
 
+/**
+ * A JSON value made storable: every string in it, object keys included, through `toStorableText`.
+ * For values read from a source, which nothing validated (a `json` column can hold `\u0000`).
+ */
+export const toStorableJson = (value: JsonValue): JsonValue => {
+  if (isText(value)) {
+    return toStorableText(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(toStorableJson);
+  }
+  if (isJsonObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [toStorableText(key), toStorableJson(inner)]),
+    );
+  }
+  return value;
+};
+
 const optionalText = (text: string | undefined) =>
   text === undefined ? undefined : toStorableText(text);
 

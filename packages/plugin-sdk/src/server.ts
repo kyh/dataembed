@@ -50,6 +50,7 @@ export interface CellWrite {
 }
 
 export interface SetCellsOptions {
+  /** At most 10,000 per call (more is refused, nothing written). */
   cells: CellWrite[];
   object: string;
   /**

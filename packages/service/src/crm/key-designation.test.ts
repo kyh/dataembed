@@ -172,7 +172,7 @@ describe("designating a key", { skip: connectedSuiteSkip }, () => {
         `SELECT count(*)::int AS n FROM ${fixture.S}.dupes WHERE code = 'x'`,
       );
       assert.equal(left?.n, 2);
-      assert.equal(await adapter.delete(binding, ["y"]), 1);
+      assert.deepEqual(await adapter.delete(binding, ["y"]), { count: 1, recordIds: ["y"] });
       assert.deepEqual(await adapter.checkKey(binding, ["code"]), { duplicates: 1, nulls: 0 });
     } finally {
       await adapter.close();

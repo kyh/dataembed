@@ -118,35 +118,36 @@ export interface MatchedId {
   row: AdapterRow;
 }
 
-/**
- * Work a write runs inside the source's open transaction, after its statements and before COMMIT.
- * Deferred constraints are checked first (`SET CONSTRAINTS ALL IMMEDIATE`), so a violation the
- * COMMIT would raise fails the write before this runs. When it throws, the source rolls back and
- * the write rethrows that error as thrown; when it doesn't settle within the adapter's budget
- * (`beforeCommitBudgetMs`), the source rolls back with a timeout, so customer row locks are never
- * held for long. Its own effects elsewhere (another database) are its own: work that must not
- * outlive a failed COMMIT stays uncommitted until the write resolves (see
- * `crm/write-bookkeeping.ts`).
- */
-export type BeforeCommit<Args extends unknown[]> = (...args: Args) => Promise<void>;
-
-export interface DeleteOptions {
-  /** Receives the canonical ids of the rows the delete removed. */
-  beforeCommit?: BeforeCommit<[recordIds: string[]]>;
-}
-
-export interface InsertOptions {
-  /** Receives the inserted row. */
-  beforeCommit?: BeforeCommit<[row: AdapterRow]>;
-}
-
-export interface UpdateManyOptions {
+/** What `updateMany` wrote. */
+export interface UpdatedRows {
   /**
-   * Receives the rows after the updates (in the order given) and the updated rows as they were
-   * before them (canonical id → the written columns), read with a row lock inside the same
-   * transaction, so they are exactly the values the updates replaced.
+   * The updated rows as they were before the updates (canonical id → the written columns), read
+   * in the same transaction under a row lock where the relation allows one, so they are exactly
+   * the values the updates replaced.
    */
-  beforeCommit?: BeforeCommit<[rows: AdapterRow[], before: ReadonlyMap<string, AdapterRow>]>;
+  before: ReadonlyMap<string, AdapterRow>;
+  /** The rows after the updates, in the order given. */
+  rows: AdapterRow[];
+}
+
+/** What `delete` removed. */
+export interface DeletedRows {
+  count: number;
+  /** Canonical ids of the rows it removed. */
+  recordIds: string[];
+}
+
+/** Options of a write (`insert`, `updateMany`, `delete`). */
+export interface WriteOptions {
+  /**
+   * Runs inside the write's transaction once every row it writes is locked and written and its
+   * deferred constraints are checked (a deferred unique key makes an INSERT wait there for a
+   * DELETE of its key in flight), right before COMMIT: the record service takes the write's place
+   * in the order of record writes there (`crm/bookkeeping.ts`), so writes of the same row are
+   * ordered as the database applied them. When it throws, the write rolls back and its error is
+   * rethrown as it was thrown.
+   */
+  beforeCommit?: () => Promise<void>;
 }
 
 export interface IntrospectedColumnDetail extends IntrospectedColumn {
@@ -177,16 +178,26 @@ export interface DataSourceAdapter {
     cap: number,
   ) => Promise<CountResult>;
   /**
-   * Deletes by record id; returns how many rows were deleted. When the key matches more rows
-   * than ids were given (a designated key that isn't unique), nothing is deleted and it throws.
+   * Deletes by record id; returns how many rows were deleted and their canonical ids. The rows are
+   * locked first, in key order, so a delete and an update of overlapping rows can't deadlock. When
+   * the key matches more rows than ids were given (a designated key that isn't unique), nothing is
+   * deleted and it throws.
    */
-  delete: (object: ObjectBinding, recordIds: string[], options?: DeleteOptions) => Promise<number>;
+  delete: (
+    object: ObjectBinding,
+    recordIds: string[],
+    options?: WriteOptions,
+  ) => Promise<DeletedRows>;
   getMany: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<AdapterRow[]>;
-  /** Inserts the given columns only (defaults and identities apply) and returns the new row. */
+  /**
+   * Inserts the given columns only (defaults and identities apply) and returns the new row. A row
+   * that comes back without a usable id (a NULL key part, or an id too long to write to) rolls
+   * back and throws.
+   */
   insert: (
     object: ObjectBinding,
     values: Record<string, JsonValue>,
-    options?: InsertOptions,
+    options?: WriteOptions,
   ) => Promise<AdapterRow>;
   introspect: (schemas: string[]) => Promise<IntrospectedTableDetail[]>;
   list: (query: ListQuery) => Promise<{ nextCursor: string | null; rows: AdapterRow[] }>;
@@ -205,14 +216,16 @@ export interface DataSourceAdapter {
   ) => Promise<AdapterRow>;
   /**
    * Updates several rows in one transaction, each by id; every update must match exactly one row
-   * or nothing changes. Returns the rows after the update, in the order given (an update with no
-   * values returns the row as it is).
+   * or nothing changes (an update with no values only checks its row is there). The rows are
+   * locked first, in key order, so overlapping bulk updates can't deadlock. Returns the rows
+   * after the updates, in the order given, and the updated rows as they were before them (every
+   * one of them: a row created again under its id while the lock was awaited is read again).
    */
   updateMany: (
     object: ObjectBinding,
     updates: RowUpdate[],
-    options?: UpdateManyOptions,
-  ) => Promise<AdapterRow[]>;
+    options?: WriteOptions,
+  ) => Promise<UpdatedRows>;
 }
 
 /** Connection settings for a customer database. The password is resolved lazily. */

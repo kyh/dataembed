@@ -3,6 +3,7 @@
  * `ctx.objects`). The plugin runtime builds these per context, so plugins write through exactly
  * the code path — and the authorization — the API uses.
  */
+import type { WriteWarning } from "@repo/contract/record/record-schema";
 import type { ObjectsApi, RecordsApi } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
 
@@ -30,9 +31,23 @@ const orNull = async <T>(work: () => Promise<T>): Promise<T | null> => {
   }
 };
 
-export const createRecordsApi = (workspace: WorkspaceContext): RecordsApi => ({
+export interface RecordsApiOptions {
+  /**
+   * Called when a write saved its change but not all of its bookkeeping (its activity, some
+   * field values): the SDK's results stay records, so the plugin runtime logs it to the run.
+   */
+  onWarning?: (warning: WriteWarning) => void;
+}
+
+export const createRecordsApi = (
+  workspace: WorkspaceContext,
+  { onWarning }: RecordsApiOptions = {},
+): RecordsApi => ({
   create: async (options) => {
-    const { record } = await createRecord(workspace, options);
+    const { record, warning } = await createRecord(workspace, options);
+    if (warning) {
+      onWarning?.(warning);
+    }
     return record;
   },
   get: (options) =>
@@ -44,7 +59,10 @@ export const createRecordsApi = (workspace: WorkspaceContext): RecordsApi => ({
   list: (options) => listRecords(workspace, options),
   setCells: (options) => setRecordCells(workspace, options),
   update: async (options) => {
-    const { record } = await updateRecord(workspace, options);
+    const { record, warning } = await updateRecord(workspace, options);
+    if (warning) {
+      onWarning?.(warning);
+    }
     return record;
   },
 });

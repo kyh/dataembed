@@ -24,8 +24,9 @@ import { createRecord, getRecords, setRecordCells, updateRecord, updateRecords }
  * Writes to a connected Postgres that touch both the customer's row and our database: a unique
  * violation keeps its precise message through the API, a value our database can't store is
  * refused before anything is written (and plugin-reported text is cleaned), a failure saving
- * activity rolls the source write back, ids that name one record in two spellings resolve to it,
- * and cell status is still recorded while the source is down.
+ * activity leaves the source change standing (with a warning, never an error), ids that name one
+ * record in two spellings resolve to it, and cell status is still recorded while the source is
+ * down.
  */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (
@@ -222,8 +223,9 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
     ]);
   });
 
-  test("a failure saving activity rolls the source write back", async () => {
-    // Our database refuses this object's events, as an outage between the two writes would.
+  test("a failure saving activity leaves the source change standing, with a warning", async () => {
+    // Our database refuses this object's events with an error no retry fixes: the source has
+    // committed by then, so the write succeeds with a warning and nothing of ours is half-saved.
     const name = quoteIdent(`refuse_events_${randomBytes(4).toString("hex")}`);
     const app = getManagedPool();
     await app.unsafe(
@@ -236,36 +238,58 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
     );
     try {
       const events = await eventCount();
-      await assert.rejects(
-        updateRecords(fixture.owner.workspace, {
-          object: "people",
-          updates: [
-            { recordId: "1", values: { [nameId]: "Annie", [noteId]: "first" } },
-            { recordId: "2", values: { [nameId]: "Bobby" } },
-            { recordId: "2", values: { [emailId]: "robert@x.io" } },
-          ],
-        }),
+      const { records, warning } = await updateRecords(fixture.owner.workspace, {
+        object: "people",
+        updates: [
+          { recordId: "1", values: { [nameId]: "Annie", [noteId]: "first" } },
+          { recordId: "2", values: { [nameId]: "Bobby" } },
+          { recordId: "2", values: { [emailId]: "robert@x.io" } },
+        ],
+      });
+      assert.deepEqual(
+        records.map((record) => [record.id, record.values[nameId]]),
+        [
+          ["1", "Annie"],
+          ["2", "Bobby"],
+          ["2", "Bobby"],
+        ],
       );
-      assert.equal(await nameOf(1), "Ann");
-      assert.equal(await nameOf(2), "Bob");
+      assert.equal(warning?.code, "NOT_RECORDED");
+      assert.deepEqual(warning?.recordIds, ["1", "2"]);
+      assert.deepEqual(warning?.attributeIds, [noteId]);
+      assert.match(
+        warning?.message ?? "",
+        /^Saved to Fixture crm_it_\w+, but its activity and field values weren't recorded\.$/u,
+      );
+      assert.equal(await nameOf(1), "Annie");
+      assert.equal(await nameOf(2), "Bobby");
       const [bob] = await fixture.customer.unsafe(
         `SELECT email FROM ${fixture.S}.people WHERE id = 2`,
       );
-      assert.equal(bob?.email, "bob@x.io");
+      assert.equal(bob?.email, "robert@x.io");
       const notes = await db
         .select()
         .from(recordValue)
         .where(and(eq(recordValue.attributeId, noteId), eq(recordValue.recordId, "1")));
       assert.deepEqual(notes, [], "the overlay value rolled back with the event");
 
-      await assert.rejects(
-        createRecord(fixture.owner.workspace, { object: "people", values: { [nameId]: "Cara" } }),
-      );
-      assert.equal(await rowCount(), 2, "the insert rolled back");
+      const created = await createRecord(fixture.owner.workspace, {
+        object: "people",
+        values: { [nameId]: "Cara" },
+      });
+      assert.equal(created.warning?.code, "NOT_RECORDED");
+      assert.deepEqual(created.warning?.recordIds, [created.record.id]);
+      assert.deepEqual(created.warning?.attributeIds, []);
+      assert.match(created.warning?.message ?? "", /but its activity wasn't recorded\.$/u);
+      assert.equal(await rowCount(), 3, "the insert stands");
       assert.equal(await eventCount(), events);
     } finally {
       await app.unsafe(`DROP TRIGGER IF EXISTS ${name} ON record_event`);
       await app.unsafe(`DROP FUNCTION IF EXISTS public.${name}()`);
+      await fixture.customer.unsafe(
+        `UPDATE ${fixture.S}.people SET name = CASE id WHEN 1 THEN 'Ann' ELSE 'Bob' END, email = CASE id WHEN 1 THEN 'ann@x.io' ELSE 'bob@x.io' END WHERE id IN (1, 2);
+         DELETE FROM ${fixture.S}.people WHERE id NOT IN (1, 2);`,
+      );
     }
   });
 

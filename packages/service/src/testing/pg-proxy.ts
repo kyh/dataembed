@@ -2,7 +2,10 @@
  * A TCP proxy in front of a Postgres server, for tests that break connections on purpose. Rules
  * match what a client sends (statements arrive as text inside protocol messages) and delay it, or
  * cut the connection: both sides (a lost connection), or only the client's (a NAT or load balancer
- * dropping it: the server's backend lives on, idle, until its own timeout ends it).
+ * dropping it: the server's backend lives on, idle, until its own timeout ends it). A connection
+ * can also stall (the server's replies stop being read, so a backend sending a large reply
+ * blocks writing it) or fall into a black hole (nothing passes either way, and neither side is
+ * told: both sockets stay open).
  */
 import { once } from "node:events";
 import type { AddressInfo, Socket } from "node:net";
@@ -10,6 +13,11 @@ import { connect, createServer } from "node:net";
 
 export interface PgProxyConnection {
   client: Socket;
+  /**
+   * `stalled`: the server's replies are no longer read. `blackholed`: nothing is passed on
+   * either way, and the server closing its side doesn't close the client's.
+   */
+  state: "open" | "stalled" | "blackholed";
   /** What the client sent since its last COMMIT or ROLLBACK (latin1 text). */
   transaction: string;
   upstream: Socket;
@@ -18,12 +26,19 @@ export interface PgProxyConnection {
 export type PgProxyAction =
   /** Holds what the client sent for `ms` before passing it on (later messages queue behind it). */
   | { kind: "delay"; ms: number }
-  /** Closes both sides: the server sees the client go, the client sees the server go. */
+  /** Cuts both sides: the server sees the client go, the client sees its connection reset. */
   | { kind: "kill" }
-  /** Closes the client's side only: the server's backend keeps its session and transaction. */
+  /** Resets the client's side only: the server's backend keeps its session and transaction. */
   | { kind: "killClient" }
   /** Passes it on; for `onFire` to see the connection. */
-  | { kind: "observe" };
+  | { kind: "observe" }
+  /**
+   * Passes it on, then stops reading what the server sends: once the socket buffers fill, the
+   * server's backend blocks writing its reply (wait event ClientWrite).
+   */
+  | { kind: "stall" }
+  /** Drops it and everything after, both ways, keeping both sockets open. */
+  | { kind: "blackhole" };
 
 export interface PgProxyRule {
   action: PgProxyAction;
@@ -43,6 +58,11 @@ export interface PgProxy {
   /** Closes every connection and stops listening. */
   close: () => Promise<void>;
   port: number;
+  /**
+   * Closes the sockets of stalled and black-holed connections, so both ends finally learn they
+   * are gone.
+   */
+  releaseStuck: () => void;
   /** `url` with its host and port pointing at the proxy. */
   urlFor: (url: string) => string;
 }
@@ -53,12 +73,17 @@ const ENDS_TRANSACTION = /\b(?:commit|rollback)\b/iu;
 export const startPgProxy = async (target: { host: string; port: number }): Promise<PgProxy> => {
   const rules: PgProxyRule[] = [];
   const connections = new Set<PgProxyConnection>();
+  /** Black-holed connections, kept until released or closed (whatever either side does). */
+  const blackholed = new Set<PgProxyConnection>();
 
   const server = createServer((client) => {
     const upstream = connect(target.port, target.host);
-    const connection: PgProxyConnection = { client, transaction: "", upstream };
+    const connection: PgProxyConnection = { client, state: "open", transaction: "", upstream };
     connections.add(connection);
     client.on("data", (chunk) => {
+      if (connection.state === "blackholed") {
+        return;
+      }
       const text = chunk.toString("latin1");
       connection.transaction += text;
       const fired = rules.filter(
@@ -68,6 +93,7 @@ export const startPgProxy = async (target: { host: string; port: number }): Prom
       );
       let holdMs = 0;
       let cut: "both" | "client" | null = null;
+      let stall = false;
       for (const rule of fired) {
         if (rule.once) {
           rules.splice(rules.indexOf(rule), 1);
@@ -79,17 +105,31 @@ export const startPgProxy = async (target: { host: string; port: number }): Prom
           cut = "both";
         } else if (rule.action.kind === "killClient") {
           cut ??= "client";
+        } else if (rule.action.kind === "stall") {
+          stall = true;
+        } else if (rule.action.kind === "blackhole") {
+          connection.state = "blackholed";
+          blackholed.add(connection);
         }
       }
       if (ENDS_TRANSACTION.test(text)) {
         connection.transaction = "";
       }
+      if (connection.state === "blackholed") {
+        return;
+      }
       if (cut) {
-        client.destroy();
+        // A reset, as a lost connection usually is: the client learns at once, even mid-startup
+        // (a clean close then only makes postgres.js reconnect, and wait).
+        client.resetAndDestroy();
         if (cut === "both") {
           upstream.destroy();
         }
         return;
+      }
+      if (stall) {
+        connection.state = "stalled";
+        upstream.pause();
       }
       if (holdMs === 0) {
         upstream.write(chunk);
@@ -105,14 +145,17 @@ export const startPgProxy = async (target: { host: string; port: number }): Prom
       }, holdMs);
     });
     upstream.on("data", (chunk) => {
-      if (!client.destroyed) {
+      if (!client.destroyed && connection.state !== "blackholed") {
         client.write(chunk);
       }
     });
-    // The server ending the session ends the client's too; the client going away doesn't end
-    // the server's (that is what `killClient` keeps): it leaves when its own timeout fires.
+    // The server ending the session ends the client's too (except in a black hole); the client
+    // going away doesn't end the server's (that is what `killClient` keeps): it leaves when its
+    // own timeout fires.
     upstream.on("close", () => {
-      client.destroy();
+      if (connection.state !== "blackholed") {
+        client.destroy();
+      }
       connections.delete(connection);
     });
     client.on("error", () => null);
@@ -132,7 +175,7 @@ export const startPgProxy = async (target: { host: string; port: number }): Prom
       rules.length = 0;
     },
     close: async () => {
-      for (const connection of connections) {
+      for (const connection of [...connections, ...blackholed]) {
         connection.client.destroy();
         connection.upstream.destroy();
       }
@@ -140,6 +183,15 @@ export const startPgProxy = async (target: { host: string; port: number }): Prom
       await once(server, "close");
     },
     port,
+    releaseStuck: () => {
+      for (const connection of [...connections, ...blackholed]) {
+        if (connection.state !== "open") {
+          connection.client.destroy();
+          connection.upstream.destroy();
+        }
+      }
+      blackholed.clear();
+    },
     urlFor: (url) => {
       const proxied = new URL(url);
       proxied.hostname = "127.0.0.1";

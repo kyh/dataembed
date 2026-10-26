@@ -13,6 +13,7 @@ import { definePluginServer } from "@repo/plugin-sdk/server";
 import { ensureWorkspace } from "../crm/bootstrap";
 import { createPluginRegistry, getPluginRegistry } from "../plugins/registry";
 import { hasCode } from "../plugins/testing";
+import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
@@ -605,6 +606,47 @@ describe("agent tools", { skip }, () => {
       call(writeOnly, "get_record", { object: "deals", recordId: id }),
       hasCode("FORBIDDEN"),
     );
+  });
+
+  test("a write saved without its bookkeeping says so, and not to retry it", async () => {
+    for (const name of ["create_record", "update_record", "delete_records"]) {
+      assert.match(findAgentTool(name)?.description ?? "", /don't retry/u, name);
+    }
+    const warningSchema = z.object({
+      attributeIds: z.array(z.string()),
+      code: z.literal("NOT_RECORDED"),
+      message: z.string(),
+    });
+    const outcomes = await withAppTrigger(
+      "record_event",
+      fixture.organizationId,
+      REFUSE_FOR_GOOD,
+      async () => {
+        const created = await call(copilot, "create_record", {
+          object: "deals",
+          values: { name: "Unrecorded" },
+        });
+        const { id } = z.object({ created: z.object({ id: z.string() }) }).parse(created).created;
+        const updated = await call(copilot, "update_record", {
+          object: "deals",
+          recordId: id,
+          values: { name: "Still unrecorded" },
+        });
+        const deleted = await call(copilot, "delete_records", { object: "deals", recordIds: [id] });
+        return [created, updated, deleted];
+      },
+    );
+    const [created, updated, deleted] = outcomes.map((outcome) =>
+      warningSchema.parse(outcome.warning),
+    );
+    assert.match(
+      created?.message ?? "",
+      /^Saved to Workspace database, but its activity wasn't recorded\.$/u,
+    );
+    assert.deepEqual(created?.attributeIds, []);
+    assert.match(updated?.message ?? "", /^Saved to Workspace database/u);
+    assert.match(deleted?.message ?? "", /^Deleted from Workspace database/u);
+    assert.equal(outcomes[2]?.deleted, 1);
   });
 
   test("the copilot acts with the person's rights only for a verified copilot caller", () => {

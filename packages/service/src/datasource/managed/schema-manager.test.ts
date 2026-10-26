@@ -183,7 +183,8 @@ describe("schema manager (integration)", { skip }, () => {
     assert.equal(updated.values.name, "Ada L.");
     assert.ok(String(updated.values.updated_at) > before, "updated_at is bumped by the trigger");
 
-    assert.equal(await adapter.delete(companies, [company.id]), 1);
+    const removed = await adapter.delete(companies, [company.id]);
+    assert.equal(removed.count, 1);
     const [orphan] = await adapter.getMany(people, [person.id], ["company_id"]);
     assert.equal(orphan?.values.company_id, null, "ON DELETE SET NULL");
     await adapter.close();

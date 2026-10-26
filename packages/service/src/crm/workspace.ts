@@ -52,7 +52,7 @@ const recentActivity = async (workspace: WorkspaceContext) => {
       ),
     )
     .where(eq(recordEvent.organizationId, workspace.organizationId))
-    .orderBy(desc(recordEvent.createdAt))
+    .orderBy(desc(recordEvent.seq))
     .limit(ACTIVITY_LIMIT);
 };
 

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { updateRecord as patchRecord } from "../crm/records";
 import { hasScope } from "../workspace/workspace-context";
 import { defineAgentTool } from "./agent-tool";
-import { compactRecord, LIST_TEXT_LIMIT } from "./compact";
+import { compactRecord, compactWarning, LIST_TEXT_LIMIT } from "./compact";
 import { openObjectIndex } from "./object-index";
 import { objectReference, recordIdInput, toValuesById, valuesInput } from "./references";
 
@@ -17,11 +17,11 @@ const updateRecordInput = z.object({
 
 export const updateRecord = defineAgentTool({
   description:
-    "Changes some values of one record (keyed by attribute slug; the others are kept) and returns the updated record (only its id without the records:read scope). Read-only, system and key attributes can't be changed.",
+    "Changes some values of one record (keyed by attribute slug; the others are kept) and returns the updated record (only its id without the records:read scope). Read-only, system and key attributes can't be changed. A result with a warning was saved, but its activity or some field values weren't: don't retry; re-apply the warning's attributeIds with update_record.",
   effects: { destructive: true, idempotent: true, openWorld: false, writes: true },
   execute: async (workspace, input) => {
     const index = await openObjectIndex(workspace, input.object);
-    const { record } = await patchRecord(workspace, {
+    const { record, warning } = await patchRecord(workspace, {
       object: index.object.id,
       recordId: input.recordId,
       values: toValuesById(index, input.values),
@@ -32,6 +32,7 @@ export const updateRecord = defineAgentTool({
       updated: hasScope(workspace, "records:read")
         ? compactRecord(index, record, { referenceLabels: {}, textLimit: LIST_TEXT_LIMIT })
         : { id: record.id },
+      ...compactWarning(warning),
     };
   },
   inputSchema: updateRecordInput,

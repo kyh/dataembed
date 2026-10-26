@@ -99,6 +99,27 @@ export interface RecordPage {
   total: { count: number; exact: boolean };
 }
 
+/**
+ * A write that saved its change to the record's data source, but not all of its bookkeeping in
+ * dataembed: its activity and field values (overlay attributes). The write succeeded; retrying
+ * it would apply it twice (a create would duplicate the record). `attributeIds` are the field
+ * values that weren't saved: set them again with an update.
+ */
+export interface WriteWarning {
+  /** Overlay attributes whose values weren't saved; empty for a delete. */
+  attributeIds: string[];
+  /**
+   * `NOT_RECORDED`: bookkeeping failed ("Saved to <source>, but its activity and field values
+   * weren't recorded."), some field values were dropped because the record was deleted at the
+   * same time, or a delete wasn't recorded in the activity (its field values may come back if
+   * the id is used again).
+   */
+  code: "NOT_RECORDED";
+  message: string;
+  /** Canonical ids of the records affected. */
+  recordIds: string[];
+}
+
 export interface RecordChange {
   after: JsonValue;
   attributeId: string;
