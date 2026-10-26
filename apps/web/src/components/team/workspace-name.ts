@@ -1,6 +1,7 @@
 import {
   collapseDisplayText,
   hasVisibleText,
+  withoutUnseen,
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
 import type { Workspace } from "@repo/contract/workspace/workspace-contract";
@@ -45,11 +46,8 @@ export const deleteConfirmationText = (workspace: Pick<Workspace, "name" | "slug
   return hasVisibleText(shown) && !shown.endsWith("…") ? shown : workspace.slug;
 };
 
-/** Characters a reader doesn't see (joiners, variation selectors, tag characters). */
-const UNSEEN = /\p{Default_Ignorable_Code_Point}/gu;
-
 /** A name as a reader sees it: normalized, without the characters nobody sees or types. */
-const asSeen = (text: string) => normalizeWorkspaceName(text).replace(UNSEEN, "");
+const asSeen = (text: string) => withoutUnseen(normalizeWorkspaceName(text));
 
 /**
  * Whether `typed` confirms deleting a workspace whose confirmation is `expected`

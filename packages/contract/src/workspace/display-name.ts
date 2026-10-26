@@ -71,6 +71,16 @@ const INVISIBLE_ON_ITS_OWN =
 export const hasVisibleText = (text: string) => text.replace(INVISIBLE_ON_ITS_OWN, "").length > 0;
 
 /**
+ * Characters nobody sees or types wherever they sit: default-ignorable ones (joiners, variation
+ * selectors, tag characters) and the letters that render blank. Unlike `INVISIBLE_ON_ITS_OWN`,
+ * combining marks and spaces stay: next to other text they show.
+ */
+const UNSEEN = /[\p{Default_Ignorable_Code_Point}\u115F\u1160\u2800\u3164\uFFA0]/gu;
+
+/** `text` without the characters nobody sees: what a reader can type back from the page. */
+export const withoutUnseen = (text: string) => text.replace(UNSEEN, "");
+
+/**
  * The part of an email address before its last "@": a person's name to show when theirs has no
  * visible text.
  */

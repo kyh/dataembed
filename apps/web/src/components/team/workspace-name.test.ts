@@ -85,6 +85,11 @@ describe("deleting a workspace", () => {
       true,
     );
     assert.equal(confirmsDeletion("Second Space", "Second Space"), true);
+    // Letters that render blank (a Hangul filler, the braille blank) can't be typed back either.
+    assert.equal(confirmsDeletion("Acme", "Acmeㅤ"), true);
+    assert.equal(confirmsDeletion("Acme", "Ac⠀me"), true);
+    // Combining marks still count: they show on the letter they sit on.
+    assert.equal(confirmsDeletion("Cafe", "Café"), false);
     assert.equal(confirmsDeletion(slug, slug), true);
   });
 

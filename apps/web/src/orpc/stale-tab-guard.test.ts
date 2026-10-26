@@ -412,6 +412,20 @@ describe("forget (the tab left the app)", () => {
     assert.deepEqual(toasts, []);
   });
 
+  test("ends a leave under way: held calls go out, and the tab is adopted cleanly back in the app", async () => {
+    const { clock, guard, leaves, toasts } = onShared();
+    guard.expectLeave();
+    const held = outcome(guard.hold(send));
+    guard.forget();
+    assert.equal(await held, "sent");
+    assert.equal(clock.pending(), 0);
+    assert.equal(await outcome(guard.hold(send)), "sent");
+    guard.remember("ws-own");
+    guard.onError(staleWorkspaceError(), READ);
+    assert.deepEqual(leaves, ["reload"]);
+    assert.deepEqual(toasts, []);
+  });
+
   test("clears a stale tab and its toast; back in the app, the page's workspace is adopted", () => {
     const { dismissals, guard, leaves, state } = onShared();
     state.unsaved = "typed";

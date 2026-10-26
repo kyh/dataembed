@@ -235,21 +235,25 @@ export const createStaleTabGuard = <TTimer>(deps: StaleTabGuardDeps<TTimer>): St
       held.add(heldCall);
     });
 
+  /** Stops leaving: held calls go out after all, and new ones are sent. */
+  const releaseHeld = () => {
+    leaveExpected = false;
+    reloading = false;
+    const calls = [...held];
+    held.clear();
+    for (const call of calls) {
+      deps.clearTimeout(call.timer);
+      void call.release();
+    }
+  };
+
   const guard: StaleTabGuard = {
     expectLeave: () => {
       reloading = true;
       leaveExpected = true;
       return () => {
-        if (!leaveExpected) {
-          return;
-        }
-        leaveExpected = false;
-        reloading = false;
-        const calls = [...held];
-        held.clear();
-        for (const call of calls) {
-          deps.clearTimeout(call.timer);
-          void call.release();
+        if (leaveExpected) {
+          releaseHeld();
         }
       };
     },
@@ -259,6 +263,9 @@ export const createStaleTabGuard = <TTimer>(deps: StaleTabGuardDeps<TTimer>): St
         markCurrent();
       }
       reloadedForRefusal = false;
+      // A leave still under way ended with the app's pages: its held calls go out, now naming no
+      // workspace, and nothing is left to surface as stale once the tab is back in the app.
+      releaseHeld();
     },
     hold: (call) => (reloading ? untilLeft(call) : send(call)),
     isStale: () => stale,
