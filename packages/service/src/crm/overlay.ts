@@ -270,8 +270,10 @@ export interface OverlayWrite {
 /** Options of `writeOverlayRows` and `deleteOverlayRows`. */
 export interface OverlayGuard {
   /**
-   * A timestamp (Postgres text): stored cells changed after it are left as they are (a later
-   * write changed them; see `write-bookkeeping.ts` on replays). Null: every cell is written.
+   * A bookkeeping replay's first attempt's start (Postgres text, see `write-bookkeeping.ts`):
+   * stored cells changed after it are left as they are (a later write changed them), and the
+   * cells written are dated then, not now, so a replay of a later write still counts them as
+   * older than itself. Null: every cell is written, dated now.
    */
   unchangedSince?: string | null;
 }
@@ -282,7 +284,8 @@ const unchangedSinceCondition = (since: string | null | undefined) =>
 
 /**
  * Upserts overlay cells for one object. Undefined `value`/`provenance` keep what is stored. With
- * `unchangedSince`, a stored cell changed after it is left as it is (new cells are still added).
+ * `unchangedSince` (a replay), a stored cell changed after it is left as it is (new cells are
+ * still added), and the cells written are dated `unchangedSince` instead of now.
  */
 export const writeOverlayRows = async (
   executor: DbExecutor,
@@ -291,6 +294,7 @@ export const writeOverlayRows = async (
   writes: readonly OverlayWrite[],
   { unchangedSince }: OverlayGuard = {},
 ) => {
+  const changedAt = unchangedSince ? sql`${unchangedSince}::timestamptz` : sql`now()`;
   const row = (write: OverlayWrite) => ({
     attributeId: write.attributeId,
     error: write.error,
@@ -299,6 +303,7 @@ export const writeOverlayRows = async (
     provenance: write.provenance ?? null,
     recordId: write.recordId,
     status: write.status,
+    updatedAt: changedAt,
     value: write.value ?? null,
   });
   const target = [recordValue.attributeId, recordValue.recordId];
@@ -316,7 +321,7 @@ export const writeOverlayRows = async (
     const set: PgUpdateSetSource<typeof recordValue> = {
       error: sql`excluded.error`,
       status: sql`excluded.status`,
-      updatedAt: sql`now()`,
+      updatedAt: changedAt,
     };
     if (first.provenance !== undefined) {
       set.provenance = sql`excluded.provenance`;

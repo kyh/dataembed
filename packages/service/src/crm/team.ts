@@ -5,7 +5,8 @@
  * Changes go through better-auth's organization endpoints, which enforce the same rules.
  *
  * Names are shown as `displayName` keeps them (one line, no invisible characters, capped), also
- * those stored before names were normalized on write.
+ * those stored before names were normalized on write; one stored with nothing visible in it shows
+ * the workspace's slug, or the person's email local part.
  */
 import type {
   InvitationDetails,
@@ -19,6 +20,8 @@ import type {
 } from "@repo/contract/workspace/workspace-schema";
 import {
   displayName,
+  emailLocalPart,
+  hasVisibleText,
   PERSON_NAME_MAX_LENGTH,
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
@@ -52,11 +55,24 @@ const invitedRole = (role: string | null): InvitedRole =>
 
 const isAdmin = (role: MemberRole) => role === "owner" || role === "admin";
 
-/** A person's name as shown (see the module comment). */
-export const shownPersonName = (name: string) => displayName(name, PERSON_NAME_MAX_LENGTH);
+/**
+ * A person's name as shown (see the module comment); with nothing visible in it, their email's
+ * local part, or "Unnamed" when their address isn't to be shown (`email` null).
+ */
+export const shownPersonName = (name: string, email: string | null) => {
+  const shown = displayName(name, PERSON_NAME_MAX_LENGTH);
+  if (hasVisibleText(shown)) {
+    return shown;
+  }
+  const local = email === null ? "" : displayName(emailLocalPart(email), PERSON_NAME_MAX_LENGTH);
+  return hasVisibleText(local) ? local : "Unnamed";
+};
 
-/** A workspace's name as shown (see the module comment). */
-export const shownWorkspaceName = (name: string) => displayName(name, WORKSPACE_NAME_MAX_LENGTH);
+/** A workspace's name as shown (see the module comment); with nothing visible in it, its slug. */
+export const shownWorkspaceName = (name: string, slug: string) => {
+  const shown = displayName(name, WORKSPACE_NAME_MAX_LENGTH);
+  return hasVisibleText(shown) ? shown : displayName(slug, WORKSPACE_NAME_MAX_LENGTH);
+};
 
 const ASSIGNABLE_ROLES: Record<MemberRole, MemberRole[]> = {
   admin: ["admin", "member"],
@@ -88,7 +104,7 @@ export const listWorkspaces = async (workspace: WorkspaceContext): Promise<Works
     workspaces: rows.map((row) => ({
       current: row.id === workspace.organizationId,
       id: row.id,
-      name: shownWorkspaceName(row.name),
+      name: shownWorkspaceName(row.name, row.slug),
       role: strongestRole(row.role),
       slug: row.slug,
     })),
@@ -135,7 +151,7 @@ export const listMembers = async (workspace: WorkspaceContext): Promise<Workspac
       id: row.id,
       isYou,
       joinedAt: row.joinedAt.toISOString(),
-      name: shownPersonName(row.name),
+      name: shownPersonName(row.name, row.email),
       role,
       userId: row.userId,
     };
@@ -161,6 +177,7 @@ export const listPendingInvitations = async (
       email: invitation.email,
       expiresAt: invitation.expiresAt,
       id: invitation.id,
+      inviterEmail: user.email,
       inviterName: user.name,
       role: invitation.role,
     })
@@ -181,7 +198,7 @@ export const listPendingInvitations = async (
       expired: row.expiresAt.getTime() <= now,
       expiresAt: row.expiresAt.toISOString(),
       id: row.id,
-      inviterName: shownPersonName(row.inviterName),
+      inviterName: shownPersonName(row.inviterName, row.inviterEmail),
       role: invitedRole(row.role),
     })),
   };
@@ -216,7 +233,9 @@ export interface InvitationViewer {
 /**
  * An invitation as its link shows it to a signed-in person, whichever workspace they are in.
  * NOT_FOUND for an unknown id. Names the workspace and inviter, masks the invited address, and
- * gives the workspace's id only to someone already in it (the page offers to open it).
+ * gives the workspace's id only to someone already in it (the page offers to open it). The
+ * inviter's address only goes to the invitation's recipient, while it is pending, and only once
+ * the inviter verified it (anyone can sign up as someone else's address); null otherwise.
  */
 export const getInvitation = async (
   viewer: InvitationViewer,
@@ -228,11 +247,13 @@ export const getInvitation = async (
       expiresAt: invitation.expiresAt,
       id: invitation.id,
       inviterEmail: user.email,
+      inviterEmailVerified: user.emailVerified,
       inviterName: user.name,
       organizationId: invitation.organizationId,
       role: invitation.role,
       status: invitation.status,
       workspaceName: organization.name,
+      workspaceSlug: organization.slug,
     })
     .from(invitation)
     .innerJoin(organization, eq(organization.id, invitation.organizationId))
@@ -243,17 +264,21 @@ export const getInvitation = async (
     throw notFound("This invitation doesn't exist. Ask for a new link.");
   }
   const alreadyMember = await isWorkspaceMember(row.organizationId, viewer.id);
+  const forYou = row.email.toLowerCase() === viewer.email.toLowerCase();
+  const status = statusOf(row.status, row.expiresAt, new Date());
+  const inviterEmail =
+    forYou && status === "pending" && row.inviterEmailVerified ? row.inviterEmail : null;
   return {
     alreadyMember,
     expiresAt: row.expiresAt.toISOString(),
-    forYou: row.email.toLowerCase() === viewer.email.toLowerCase(),
+    forYou,
     id: row.id,
     invitedEmailHint: maskEmail(row.email),
-    inviterEmail: row.inviterEmail,
-    inviterName: shownPersonName(row.inviterName),
+    inviterEmail,
+    inviterName: shownPersonName(row.inviterName, inviterEmail),
     role: invitedRole(row.role),
-    status: statusOf(row.status, row.expiresAt, new Date()),
+    status,
     workspaceId: alreadyMember ? row.organizationId : null,
-    workspaceName: shownWorkspaceName(row.workspaceName),
+    workspaceName: shownWorkspaceName(row.workspaceName, row.workspaceSlug),
   };
 };

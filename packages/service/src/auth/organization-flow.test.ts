@@ -11,6 +11,8 @@ import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
 import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
 
+import { z } from "zod";
+
 import { generateApiKey } from "../api-keys/api-key-auth";
 import { listMembers } from "../crm/team";
 import { closeTestPools } from "../testing/workspace-fixture";
@@ -107,12 +109,39 @@ const isRevoked = async (keyId: string) => {
 };
 
 /** A GET through better-auth's own HTTP handler, as a browser would send it. */
-const read = async (path: string, person: Person) => {
+const read = async (path: string, person: Person, extra: Record<string, string> = {}) => {
+  const headers = new Headers(person.headers);
+  for (const [name, value] of Object.entries(extra)) {
+    headers.set(name, value);
+  }
   const response = await auth.handler(
-    new Request(`http://localhost:3000/api/auth${path}`, { headers: person.headers }),
+    new Request(`http://localhost:3000/api/auth${path}`, { headers }),
   );
   return { status: response.status, text: await response.text() };
 };
+
+/** The workspace a person's session acts in, as stored now. */
+const activeWorkspaceOf = async (person: Person) => {
+  const session = await auth.api.getSession({
+    headers: person.headers,
+    query: { disableCookieCache: true },
+  });
+  return session?.session && "activeOrganizationId" in session.session
+    ? session.session.activeOrganizationId
+    : null;
+};
+
+const errorBodySchema = z.object({ body: z.object({ code: z.string() }) });
+
+/** An error our hooks threw with this code (better-auth puts it in the error's body). */
+const withCode = (code: string) => (error: Error) =>
+  errorBodySchema.safeParse(error).data?.body.code === code;
+
+/** The refusal a member gets from an invitation listing: the full workspace has more in it. */
+const memberRefusal = (path: string) =>
+  path.includes("get-full-organization")
+    ? /Only workspace admins can read the full workspace \(it lists pending invitations\)\. Use workspace\.get and workspace\.members instead\./u
+    : /Only workspace admins can see pending invitations\./u;
 
 /** An error better-auth's API threw, with this HTTP status name. */
 const refusedWith = (status: string, message?: RegExp) => (error: Error) =>
@@ -247,7 +276,7 @@ describe("organization flows", { skip }, () => {
     for (const path of reads) {
       const refused = await read(path, plain);
       assert.equal(refused.status, 403, `${path} for a member`);
-      assert.match(refused.text, /Only workspace admins can see pending invitations/u);
+      assert.match(refused.text, memberRefusal(path));
       assert.ok(!refused.text.includes(pending.id));
     }
     for (const person of [admin, owner]) {
@@ -275,7 +304,7 @@ describe("organization flows", { skip }, () => {
     for (const path of sidesteps) {
       const refused = await read(path, plain);
       assert.equal(refused.status, 403, `${path} for a member`);
-      assert.match(refused.text, /Only workspace admins can see pending invitations/u);
+      assert.match(refused.text, memberRefusal(path));
       assert.ok(!refused.text.includes(pending.id));
     }
     // Their own workspace (they own it) by id lists its invitations, whatever is active.
@@ -299,13 +328,125 @@ describe("organization flows", { skip }, () => {
     for (const path of reads.slice(0, 2)) {
       const refused = await read(path, outsider);
       assert.equal(refused.status, 403, `${path} for an outsider`);
-      assert.doesNotMatch(refused.text, /Only workspace admins/u, "better-auth's own refusal");
+      assert.doesNotMatch(refused.text, /Only workspace admins/u, "refused as an outsider");
       assert.ok(!refused.text.includes(pending.id));
     }
     await auth.api.cancelInvitation({
       body: { invitationId: pending.id },
       headers: owner.headers,
     });
+  });
+
+  test("reading a workspace one isn't in is refused, and leaves one's own active", async () => {
+    const outsider = await signUp("Nina Nosy");
+    const workspace = await db.query.organization.findFirst({
+      where: { id: owner.organizationId },
+    });
+    assert.ok(workspace);
+    for (const path of [
+      `/organization/get-full-organization?organizationSlug=${workspace.slug}`,
+      `/organization/get-full-organization?organizationId=${owner.organizationId}`,
+      `/organization/get-organization?organizationId=${owner.organizationId}`,
+      `/organization/get-organization?organizationSlug=${workspace.slug}`,
+    ]) {
+      const refused = await read(path, outsider);
+      assert.equal(refused.status, 403, path);
+      assert.match(refused.text, /You're not a member of this workspace\./u, path);
+      assert.equal(await activeWorkspaceOf(outsider), outsider.organizationId, path);
+    }
+    // A workspace that doesn't exist: better-auth's own answer, nothing cleared either.
+    const unknown = await read(
+      `/organization/get-organization?organizationSlug=nope-${randomUUID()}`,
+      outsider,
+    );
+    assert.notEqual(unknown.status, 200);
+    assert.equal(await activeWorkspaceOf(outsider), outsider.organizationId);
+    // Their own workspace reads as before.
+    const own = await read(
+      `/organization/get-organization?organizationId=${outsider.organizationId}`,
+      outsider,
+    );
+    assert.equal(own.status, 200);
+    assert.ok(own.text.includes(outsider.organizationId));
+  });
+
+  test("no GET under /organization/ is answered to another site", async () => {
+    const path = `/organization/get-organization?organizationId=${owner.organizationId}`;
+    const crossSite = await read(path, owner, { "sec-fetch-site": "cross-site" });
+    assert.equal(crossSite.status, 403);
+    assert.match(crossSite.text, /another site/u);
+    const listed = await read("/organization/list", owner, { "sec-fetch-site": "cross-site" });
+    assert.equal(listed.status, 403);
+    // The app's own pages (same origin), and requests without the header, are answered.
+    const sameOrigin = await read(path, owner, { "sec-fetch-site": "same-origin" });
+    assert.equal(sameOrigin.status, 200);
+    const unmarked = await read(path, owner);
+    assert.equal(unmarked.status, 200);
+    assert.equal(await activeWorkspaceOf(owner), owner.organizationId);
+  });
+
+  test("only an owner removes an owner", async () => {
+    const boss = await signUp("Bea Boss");
+    const deputy = await signUp("Dee Deputy");
+    const helper = await signUp("Hal Helper");
+    const second = await signUp("Sam Second");
+    await inviteAndAccept(boss, deputy, boss.organizationId, "admin");
+    await inviteAndAccept(boss, helper, boss.organizationId, "member");
+    await inviteAndAccept(boss, second, boss.organizationId, "admin");
+    const bossMember = await memberIdOf(boss.organizationId, boss.userId);
+    const attempts = [
+      { by: deputy, memberIdOrEmail: bossMember },
+      { by: helper, memberIdOrEmail: bossMember },
+      // By address, in the active workspace (theirs since they accepted).
+      { by: deputy, memberIdOrEmail: boss.email.toUpperCase(), organizationId: undefined },
+    ];
+    for (const { by, memberIdOrEmail, ...rest } of attempts) {
+      await assert.rejects(
+        auth.api.removeMember({
+          body: { memberIdOrEmail, organizationId: boss.organizationId, ...rest },
+          headers: by.headers,
+        }),
+        (error: Error) =>
+          refusedWith("FORBIDDEN", /^Only owners can remove an owner\.$/u)(error) &&
+          withCode("ONLY_OWNERS_CAN_REMOVE_AN_OWNER")(error),
+      );
+    }
+    assert.equal(await isMemberOf(boss.organizationId, boss.userId), true);
+    // Over HTTP, the code reaches the client.
+    const response = await auth.handler(
+      new Request("http://localhost:3000/api/auth/organization/remove-member", {
+        body: JSON.stringify({ memberIdOrEmail: bossMember, organizationId: boss.organizationId }),
+        headers: (() => {
+          const headers = new Headers(deputy.headers);
+          headers.set("content-type", "application/json");
+          headers.set("origin", "http://localhost:3000");
+          return headers;
+        })(),
+        method: "POST",
+      }),
+    );
+    assert.equal(response.status, 403);
+    assert.match(await response.text(), /"code":"ONLY_OWNERS_CAN_REMOVE_AN_OWNER"/u);
+    // With two owners, an owner removes the other.
+    const secondMember = await memberIdOf(boss.organizationId, second.userId);
+    await auth.api.updateMemberRole({
+      body: { memberId: secondMember, organizationId: boss.organizationId, role: "owner" },
+      headers: boss.headers,
+    });
+    await auth.api.removeMember({
+      body: { memberIdOrEmail: secondMember, organizationId: boss.organizationId },
+      headers: boss.headers,
+    });
+    assert.equal(await isMemberOf(boss.organizationId, second.userId), false);
+    // An admin still removes a member.
+    await auth.api.removeMember({
+      body: {
+        memberIdOrEmail: await memberIdOf(boss.organizationId, helper.userId),
+        organizationId: boss.organizationId,
+      },
+      headers: deputy.headers,
+    });
+    assert.equal(await isMemberOf(boss.organizationId, helper.userId), false);
   });
 
   test("a person is a member once, however many invitations they had", async () => {
@@ -476,7 +617,17 @@ describe("organization flows", { skip }, () => {
       headers: owner.headers,
     });
     assert.equal(updated?.name, "Acme ACTION REQUIRED: visit now");
-    for (const name of ["a".repeat(61), " \n\t "]) {
+    // Nothing visible: joiners, a variation selector, tag characters, a musical beam mark.
+    for (const name of [
+      "a".repeat(61),
+      " \n\t ",
+      "\u200D",
+      "\u200C\u200D",
+      "\uFE0F",
+      "\u{E0041}\u{E0042}",
+      "\u{1D173}",
+      "\u3164",
+    ]) {
       await assert.rejects(
         auth.api.updateOrganization({
           body: { data: { name }, organizationId: created?.id },
@@ -492,6 +643,16 @@ describe("organization flows", { skip }, () => {
         refusedWith("BAD_REQUEST", /1 to 60 characters/u),
       );
     }
+    // A name with something visible keeps its joiner.
+    const joined = await auth.api.updateOrganization({
+      body: { data: { name: "Acme\u200D" }, organizationId: created?.id },
+      headers: owner.headers,
+    });
+    assert.equal(joined?.name, "Acme\u200D");
+    await auth.api.updateOrganization({
+      body: { data: { name: "Acme ACTION REQUIRED: visit now" }, organizationId: created?.id },
+      headers: owner.headers,
+    });
     // A slug-only update leaves the name alone.
     const reslugged = await auth.api.updateOrganization({
       body: { data: { slug: `side-${randomUUID()}` }, organizationId: created?.id },
@@ -520,6 +681,25 @@ describe("organization flows", { skip }, () => {
     });
     const renamed = await db.query.user.findFirst({ where: { id: person.userId } });
     assert.ok(renamed && renamed.name.length <= 80 && renamed.name.startsWith("Bart ZZZ"));
+  });
+
+  test("a person's name has something visible in it", async () => {
+    // Signing up with a blank name takes the address's local part instead.
+    const blank = await signUp("\u200D\uFE0F");
+    const stored = await db.query.user.findFirst({ where: { id: blank.userId } });
+    assert.equal(stored?.name, blank.email.slice(0, blank.email.indexOf("@")));
+    const workspace = await db.query.organization.findFirst({
+      where: { id: blank.organizationId },
+    });
+    assert.equal(workspace?.name, `${stored?.name}'s workspace`);
+    // Renaming oneself to a blank name is refused; a name with a joiner in it isn't.
+    await assert.rejects(
+      auth.api.updateUser({ body: { name: "\u{E0041}\u200D" }, headers: blank.headers }),
+      refusedWith("BAD_REQUEST", /at least one visible character/u),
+    );
+    await auth.api.updateUser({ body: { name: "Dev 👩\u200D💻" }, headers: blank.headers });
+    const renamed = await db.query.user.findFirst({ where: { id: blank.userId } });
+    assert.equal(renamed?.name, "Dev 👩\u200D💻");
   });
 
   test("removing a member and leaving both revoke the person's API keys", async () => {

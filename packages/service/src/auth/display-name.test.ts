@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { collapseDisplayText, displayName } from "@repo/contract/workspace/display-name";
+import {
+  collapseDisplayText,
+  displayName,
+  emailLocalPart,
+  hasVisibleText,
+} from "@repo/contract/workspace/display-name";
 
 /**
  * Names are one line without invisible tricks, but whatever a script or an emoji needs to be
@@ -48,5 +53,49 @@ describe("displayName", () => {
     const cut = displayName(`${"a".repeat(8)}👩\u200D💻`, 12);
     assert.equal(cut, `${"a".repeat(8)}…`, "not half an emoji sequence");
     assert.equal(displayName("Bartholomew Quincy", 10), "Bartholom…");
+  });
+});
+
+describe("hasVisibleText", () => {
+  test("is false for a name made only of characters that render as nothing", () => {
+    for (const name of [
+      "",
+      " ",
+      "\u200D",
+      "\u200C\u200D",
+      "\uFE0F",
+      "\u{E0041}\u{E0042}",
+      "\u034F",
+      "\u{1D173}",
+      "\u115F\u1160",
+      "\u3164",
+      "\uFFA0",
+      "\u2800",
+      // A combining mark with nothing to sit on.
+      " \u0301",
+    ]) {
+      assert.equal(hasVisibleText(name), false, JSON.stringify(name));
+    }
+  });
+
+  test("is true once anything shows, joiners and all", () => {
+    for (const name of [
+      "Acme\u200D",
+      "👩\u200D💻",
+      "کتاب\u200Cخانه",
+      "ශ්\u200Dරී ලංකා",
+      "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+      "a",
+    ]) {
+      assert.equal(hasVisibleText(name), true, JSON.stringify(name));
+    }
+  });
+});
+
+describe("emailLocalPart", () => {
+  test("is the part before the last @", () => {
+    assert.equal(emailLocalPart("ada.lovelace@example.com"), "ada.lovelace");
+    assert.equal(emailLocalPart('"a@b"@example.com'), '"a@b"');
+    assert.equal(emailLocalPart("no-at-sign"), "no-at-sign");
   });
 });

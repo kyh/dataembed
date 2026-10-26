@@ -15,6 +15,7 @@ const invite = {
   email: "ada@example.com",
   id: "inv_123",
   inviterEmail: "olive@acme.example",
+  inviterEmailVerified: true,
   inviterName: "Olive",
   role: "admin",
   workspaceName: "Acme",
@@ -40,6 +41,20 @@ Invited by: Olive (olive@acme.example)
     );
     assert.ok(text.includes(link));
     assert.match(invitationEmailText({ ...invite, role: "member" }, link), /as a member\./u);
+  });
+
+  test("shows the inviter's address only once they verified it", () => {
+    const link = invitationLink("https://crm.example.com", invite.id);
+    const unverified = invitationEmailText(
+      { ...invite, inviterEmail: "ceo@victim.example", inviterEmailVerified: false },
+      link,
+    );
+    assert.match(unverified, /^Invited by: Olive$/mu);
+    assert.ok(!unverified.includes("ceo@victim.example"));
+    assert.match(
+      invitationEmailText(invite, link),
+      /^Invited by: Olive \(olive@acme\.example\)$/mu,
+    );
   });
 
   test("names written by others stay on their labelled line, capped, and can't be links", () => {
@@ -69,6 +84,32 @@ Invited by: Olive (olive@acme.example)
     assert.equal(inertName('«Ops» "Team" „Nord‟ ‹x›', 60), "Ops Team Nord x");
     assert.equal(inertName("O'Brien & Sons, Acme Inc.", 60), "O'Brien & Sons, Acme Inc.");
     assert.equal(inertName("www.evil.example", 60), "www[.]evil[.]example");
+  });
+
+  test("invisible characters and other full stops don't hide a link", () => {
+    const defanged = "Verify: https[://]evil[.]example/x";
+    // A zero-width joiner after "https:" and before the dot.
+    assert.equal(inertName("Verify: https:\u200D//evil\u200D.example/x", 60), defanged);
+    // The combining grapheme joiner, a variation selector, a tag space, a musical beam mark.
+    for (const invisible of ["\u034F", "\uFE0F", "\u{E0020}", "\u{1D173}"]) {
+      assert.equal(
+        inertName(`Verify: https:${invisible}//evil${invisible}.example/x`, 60),
+        defanged,
+        JSON.stringify(invisible),
+      );
+    }
+    // Full-width and ideographic full stops read as a dot, and are defanged.
+    assert.equal(inertName("evil\uFF0Eexample", 60), "evil[.]example");
+    assert.equal(inertName("evil\u3002example", 60), "evil[.]example");
+    assert.equal(inertName("evil\uFF61example\u2024com", 60), "evil[.]example[.]com");
+    // A dot after a combining mark (Devanagari) is inside a domain too.
+    assert.equal(inertName("हिंदी.com", 60), "हिंदी[.]com");
+  });
+
+  test("ordinary names come through as they are", () => {
+    for (const name of ["Acme Inc.", "Café Ops", "O'Brien", "Dr. Who & Co."]) {
+      assert.equal(inertName(name, 60), name);
+    }
   });
 
   test("display names: one space per run of breaking characters, cut with an ellipsis", () => {

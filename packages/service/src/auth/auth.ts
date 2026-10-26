@@ -1,6 +1,8 @@
 import type { User } from "better-auth";
 import {
   displayName,
+  emailLocalPart,
+  hasVisibleText,
   PERSON_NAME_MAX_LENGTH,
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
@@ -8,7 +10,7 @@ import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { session as sessionSchema, user as userSchema } from "@repo/db/drizzle-schema-auth";
 import { betterAuth } from "better-auth";
-import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 // The default adapter entry reads `db._.fullSchema`, gone in drizzle 1.0; relations-v2 reads `db._.relations`.
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { nextCookies } from "better-auth/next-js";
@@ -21,20 +23,28 @@ import {
   activeOrganizationSchema,
   assertInvitableRole,
   assertNotAMember,
+  assertOwnerRemovesOwner,
+  assertReadsOwnWorkspace,
   assertSeesInvitations,
   cancelOtherInvitations,
   cancelPendingInvitationsFor,
   cancelPendingInvitationsOfUser,
   cancelReplacedInvitations,
+  crossSiteForbidden,
   invitationListingTargets,
   invitationsForbidden,
+  isCrossSiteOrganizationRead,
   isInvitationListingPath,
+  isWorkspaceReadPath,
   leftMembershipSchema,
   organizationQuerySchema,
   prepareWorkspaceTeardown,
+  removeMemberBodySchema,
   revokeMemberApiKeys,
   storableWorkspaceName,
   tearDownWorkspace,
+  unclearWorkspaceForbidden,
+  workspaceReadTarget,
 } from "./organization-hooks";
 import { ensurePersonalMembership } from "./personal-workspace";
 import { sendEmail } from "./send-email";
@@ -126,26 +136,41 @@ export const auth = betterAuth({
         before: async (session) => await setActiveOrganization(session),
       },
     },
-    // Names are one line of at most 80 characters (they appear in invitation emails). Cut rather
-    // than refused: GitHub sign-in supplies a name the person can't edit first.
+    // Names are one line of at most 80 characters (they appear in invitation emails), with
+    // something visible in it. Cut rather than refused on sign-up, and a blank one replaced by the
+    // address's local part: GitHub sign-in supplies a name the person can't edit first. A rename
+    // to a blank name is refused.
     user: {
       create: {
         after: async (user) => {
           // oxlint-disable-next-line no-use-before-define -- creating the org goes through auth.api, so the helper can only follow this config
           await createDefaultOrganization(user);
         },
-        before: (user) =>
-          Promise.resolve({
-            data: { ...user, name: displayName(user.name, PERSON_NAME_MAX_LENGTH) },
-          }),
+        before: (user) => {
+          const name = displayName(user.name, PERSON_NAME_MAX_LENGTH);
+          return Promise.resolve({
+            data: {
+              ...user,
+              name: hasVisibleText(name)
+                ? name
+                : displayName(emailLocalPart(user.email), PERSON_NAME_MAX_LENGTH),
+            },
+          });
+        },
       },
       update: {
-        before: (user) =>
-          Promise.resolve(
-            user.name === undefined
-              ? undefined
-              : { data: { ...user, name: displayName(user.name, PERSON_NAME_MAX_LENGTH) } },
-          ),
+        before: (user) => {
+          if (user.name === undefined) {
+            return Promise.resolve();
+          }
+          const name = displayName(user.name, PERSON_NAME_MAX_LENGTH);
+          if (!hasVisibleText(name)) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Enter a name with at least one visible character.",
+            });
+          }
+          return Promise.resolve({ data: { ...user, name } });
+        },
       },
     },
   },
@@ -173,29 +198,55 @@ export const auth = betterAuth({
         await cancelPendingInvitationsOfUser(left.data.organizationId, left.data.userId);
       }
     }),
-    // Only owners and admins see a workspace's invitations (see `INVITATION_LISTING_PATHS`).
+    // Guards in front of better-auth's organization endpoints (see `organization-hooks.ts`):
+    // - no GET under `/organization/` is answered to another site;
+    // - reading a workspace one isn't in is refused before better-auth clears the session's
+    //   active workspace;
+    // - only owners and admins see a workspace's invitations (see `INVITATION_LISTING_PATHS`);
+    // - only an owner removes an owner.
     // Without a session, the endpoint's own check answers. Fails closed: a query we can't read
     // (a repeated parameter arrives as an array) or a slug that names no workspace is refused,
     // since we couldn't tell which workspace the endpoint would read.
     before: createAuthMiddleware(async (ctx) => {
-      if (!isInvitationListingPath(ctx.path)) {
+      if (isCrossSiteOrganizationRead(ctx.path, ctx.request)) {
+        throw crossSiteForbidden();
+      }
+      const reads = isWorkspaceReadPath(ctx.path);
+      const removes = ctx.path === "/organization/remove-member";
+      if (!reads && !removes && !isInvitationListingPath(ctx.path)) {
         return;
       }
       const session = await getSessionFromCtx(ctx);
       if (!session) {
         return;
       }
+      const active = activeOrganizationSchema.safeParse(session.session);
+      const activeOrganizationId = active.success
+        ? (active.data.activeOrganizationId ?? null)
+        : null;
+      if (removes) {
+        const body = removeMemberBodySchema.safeParse(ctx.body);
+        if (body.success) {
+          await assertOwnerRemovesOwner(body.data, activeOrganizationId, session.user.id);
+        }
+        return;
+      }
       const query = organizationQuerySchema.safeParse(ctx.query);
       if (!query.success) {
-        throw invitationsForbidden();
+        throw isInvitationListingPath(ctx.path)
+          ? invitationsForbidden(ctx.path)
+          : unclearWorkspaceForbidden();
       }
-      const active = activeOrganizationSchema.safeParse(session.session);
-      const targets = await invitationListingTargets(
-        ctx.path,
-        query.data,
-        active.success ? (active.data.activeOrganizationId ?? null) : null,
-      );
-      await assertSeesInvitations(targets, session.user.id);
+      if (reads) {
+        await assertReadsOwnWorkspace(
+          await workspaceReadTarget(query.data, activeOrganizationId),
+          session.user.id,
+        );
+      }
+      if (isInvitationListingPath(ctx.path)) {
+        const targets = await invitationListingTargets(ctx.path, query.data, activeOrganizationId);
+        await assertSeesInvitations(ctx.path, targets, session.user.id);
+      }
     }),
   },
   plugins: [
@@ -247,6 +298,7 @@ export const auth = betterAuth({
             email,
             id,
             inviterEmail: inviter.user.email,
+            inviterEmailVerified: inviter.user.emailVerified,
             inviterName: inviter.user.name,
             role,
             workspaceName: invitedTo.name,
@@ -320,7 +372,7 @@ const WORKSPACE_NAME_SUFFIX = "'s workspace";
  */
 const workspaceNameFor = (user: WorkspaceOwner) => {
   const name = displayName(user.name, WORKSPACE_NAME_MAX_LENGTH - WORKSPACE_NAME_SUFFIX.length);
-  return name ? `${name}${WORKSPACE_NAME_SUFFIX}` : "My workspace";
+  return hasVisibleText(name) ? `${name}${WORKSPACE_NAME_SUFFIX}` : "My workspace";
 };
 
 /**

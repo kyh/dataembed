@@ -100,7 +100,7 @@ export const getWorkspaceSummary = async (
     objectCount,
     workspace: {
       id: organization.id,
-      name: shownWorkspaceName(organization.name),
+      name: shownWorkspaceName(organization.name, organization.slug),
       role,
       slug: organization.slug,
     },

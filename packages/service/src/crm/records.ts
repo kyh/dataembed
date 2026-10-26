@@ -69,6 +69,7 @@ import {
   updateOverlayStatusIf,
   writeOverlayRows,
 } from "./overlay";
+import { deletedSinceFirstAttempt, lockRecordBookkeeping } from "./replay-guard";
 import { toStorableProvenance, toStorableText } from "./storable-text";
 import { requireObjectView } from "./views";
 import type { BookkeepingAttempt } from "./write-bookkeeping";
@@ -681,8 +682,10 @@ const insertEvent = async (
  * run again in a new transaction after an attempt that rolled back, so it derives everything from
  * its arguments and what it reads in `tx` (each callback below does: upserts, a fresh diff, and
  * events that only exist once their transaction commits). On such a replay (`attempt.replayOf`)
- * it leaves overlay values a later write changed meanwhile as they are, and dates its events when
- * the first attempt started. Its bookkeeping slots are the workspace's.
+ * it leaves overlay values a later write changed meanwhile as they are, and dates its events and
+ * overlay values when the first attempt started. Its bookkeeping slots are the workspace's, in the
+ * fast lane for the managed source and the external lane for a connected database; `bookkeeping`
+ * itself only ever uses our database.
  */
 const writeRecords = <Result, Args extends unknown[]>(
   scope: RecordScope,
@@ -696,6 +699,8 @@ const writeRecords = <Result, Args extends unknown[]>(
   writeWithBookkeeping<Result, Args>({
     bookkeeping,
     label: `${scope.object.labelPlural} (${scope.object.id})`,
+    // The managed source's COMMIT is ours (milliseconds); a connected database's isn't.
+    lane: scope.source.kind === "managed" ? "fast" : "external",
     sourceWrite: (beforeCommit) => run(scope, () => sourceWrite(beforeCommit)),
     workspaceId: scope.workspace.organizationId,
   });
@@ -705,7 +710,8 @@ const writeRecords = <Result, Args extends unknown[]>(
  * source transaction is still open, its overlay values and `created` event are written in a
  * transaction of ours; the source commits first and ours after it (see `writeRecords`). A failed
  * bookkeeping leaves no row behind, so a retry can't duplicate one; a failed insert or source
- * COMMIT leaves no event or overlay value, even under an explicit id a later create reuses.
+ * COMMIT leaves no event or overlay value, even under an explicit id a later create reuses, and
+ * neither does a replay of the bookkeeping after the record was deleted (see `replay-guard.ts`).
  * `record.created` is announced once both committed. Returns the record (only its id without
  * `records:read`, see `writtenRecords`).
  */
@@ -725,6 +731,19 @@ export const createRecord = async (
       const recordId = row.id;
       if (!recordId) {
         throw new Error("The inserted record has no id.");
+      }
+      const deleted = await deletedSinceFirstAttempt(
+        tx,
+        {
+          objectId: scope.object.id,
+          organizationId: workspace.organizationId,
+          recordIds: [recordId],
+        },
+        attempt.replayOf,
+      );
+      if (deleted.has(recordId)) {
+        // A replay after the record was deleted: its values and event went with it.
+        return [recordId];
       }
       const changes = [
         ...writes.columnTargets.map((target) => ({
@@ -810,7 +829,8 @@ interface ChangedRecord {
  * each column update's row after it), then writes the overlay values and `updated` events.
  * Returns the records that changed. On a replay (`attempt.replayOf`), an overlay value changed
  * since the first attempt started belongs to a later write: it is neither written nor in the
- * event (that write's event has it); column changes still come from the source's rows.
+ * event (that write's event has it); column changes still come from the source's rows. A record
+ * deleted since gets nothing at all (see `replay-guard.ts`).
  */
 const recordUpdates = async (
   tx: DbTransaction,
@@ -821,10 +841,20 @@ const recordUpdates = async (
   afterOf: ReadonlyMap<PlannedUpdate, AdapterRow | undefined>,
 ): Promise<ChangedRecord[]> => {
   const { organizationId } = scope.workspace;
+  const deleted = await deletedSinceFirstAttempt(
+    tx,
+    {
+      objectId: scope.object.id,
+      organizationId,
+      recordIds: [...new Set(planned.map((update) => update.recordId))],
+    },
+    attempt.replayOf,
+  );
+  const current = planned.filter((update) => !deleted.has(update.recordId));
   const attributeIds = [
-    ...new Set(planned.flatMap((update) => update.writes.overlay.map(({ target }) => target.id))),
+    ...new Set(current.flatMap((update) => update.writes.overlay.map(({ target }) => target.id))),
   ];
-  const recordIds = [...new Set(planned.map((update) => update.recordId))];
+  const recordIds = [...new Set(current.map((update) => update.recordId))];
   const overlayBefore = await loadOverlayRows(
     tx,
     organizationId,
@@ -848,7 +878,7 @@ const recordUpdates = async (
   const cells = new Map<string, JsonValue>();
   const overlayWrites = new Map<string, OverlayWrite>();
   const changed: ChangedRecord[] = [];
-  for (const update of planned) {
+  for (const update of current) {
     const beforeRow = rows.get(update.recordId);
     const afterRow = afterOf.get(update) ?? beforeRow;
     if (afterRow) {
@@ -1026,7 +1056,9 @@ export const updateRecords = async (
  * Deletes records by id. Their overlay values and `deleted` events are prepared in our
  * transaction inside the source's delete transaction and committed after it (see
  * `writeRecords`): a failure saving them deletes nothing at the source, and a failed source
- * delete keeps every overlay value. `record.deleted` is announced for the records it removed.
+ * delete keeps every overlay value. A replay of an earlier write of these records never brings
+ * their values back (see `replay-guard.ts`). `record.deleted` is announced for the records it
+ * removed.
  */
 export const deleteRecords = async (
   workspace: WorkspaceContext,
@@ -1052,6 +1084,13 @@ export const deleteRecords = async (
       if (deletedIds.length === 0) {
         return [];
       }
+      // A replay of an earlier write of these records waits for this to commit, or this for it,
+      // and then leaves the deleted records alone (see `replay-guard.ts`).
+      await lockRecordBookkeeping(tx, {
+        objectId: scope.object.id,
+        organizationId: workspace.organizationId,
+        recordIds: deletedIds,
+      });
       await deleteOverlayRows(tx, workspace.organizationId, scope.object.id, deletedIds, {
         unchangedSince: attempt.replayOf,
       });

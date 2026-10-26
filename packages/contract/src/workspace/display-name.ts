@@ -11,7 +11,8 @@
  *
  * The zero-width joiner and non-joiner, variation selectors and tag characters stay: scripts
  * such as Persian, Sinhala and Devanagari spell words with them, and emoji sequences (👩‍💻, flags)
- * are built from them.
+ * are built from them. A name made of nothing else (or of marks and blank letters such as the
+ * Hangul fillers) renders blank, though: `hasVisibleText` tells, and such a name is refused.
  */
 
 /** Longest workspace name, in UTF-16 code units (what a text input's `maxLength` counts). */
@@ -53,4 +54,27 @@ export const displayName = (text: string, max: number) => {
     kept += segment;
   }
   return `${kept.trimEnd()}…`;
+};
+
+/**
+ * What renders as nothing on its own: default-ignorable characters (joiners, variation selectors,
+ * tag characters, the combining grapheme joiner and the like), combining marks with nothing to
+ * sit on, whitespace, and the letters that render blank (the Hangul fillers, the braille blank).
+ */
+const INVISIBLE_ON_ITS_OWN =
+  /[\p{Default_Ignorable_Code_Point}\p{M}\s\u115F\u1160\u2800\u3164\uFFA0]/gu;
+
+/**
+ * Whether `text` has at least one character a reader sees ("Acme\u200D" does; "\u200D",
+ * "\uFE0F" or a run of tag characters doesn't).
+ */
+export const hasVisibleText = (text: string) => text.replace(INVISIBLE_ON_ITS_OWN, "").length > 0;
+
+/**
+ * The part of an email address before its last "@": a person's name to show when theirs has no
+ * visible text.
+ */
+export const emailLocalPart = (email: string) => {
+  const at = email.lastIndexOf("@");
+  return at === -1 ? email : email.slice(0, at);
 };

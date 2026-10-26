@@ -36,6 +36,12 @@ interface Person {
 
 const DAY = 86_400_000;
 
+/** The inviter's address as an invitation's link shows it to `viewer`. */
+const inviterEmailOf = async (viewer: { email: string; id: string }, invitationId: string) => {
+  const details = await getInvitation(viewer, invitationId);
+  return details.inviterEmail;
+};
+
 describe("team reads", { skip }, () => {
   let owner: TestWorkspace;
   let admin: Person;
@@ -245,6 +251,7 @@ describe("team reads", { skip }, () => {
   });
 
   test("an invitation link shows its status, whom it is for and a masked address", async () => {
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, owner.userId));
     const outsider = { email: "Invitee@Example.COM", id: other.userId };
     const pending = await invite({
       email: "invitee@example.com",
@@ -268,8 +275,13 @@ describe("team reads", { skip }, () => {
     });
     const asSomeoneElse = await getInvitation({ email: admin.email, id: admin.userId }, pending);
     assert.deepEqual(
-      [asSomeoneElse.forYou, asSomeoneElse.alreadyMember, asSomeoneElse.workspaceId],
-      [false, true, owner.organizationId],
+      [
+        asSomeoneElse.forYou,
+        asSomeoneElse.alreadyMember,
+        asSomeoneElse.workspaceId,
+        asSomeoneElse.inviterEmail,
+      ],
+      [false, true, owner.organizationId, null],
     );
 
     const statusOf = async (status: string, expiresInMs: number) => {
@@ -290,6 +302,101 @@ describe("team reads", { skip }, () => {
     await assert.rejects(getInvitation(outsider, randomUUID()), hasCode("NOT_FOUND"));
   });
 
+  test("only the recipient of a pending invitation sees its inviter's address, once verified", async () => {
+    const recipient = { email: "recipient@example.com", id: other.userId };
+    const pending = await invite({
+      email: recipient.email,
+      expiresInMs: DAY,
+      role: "member",
+      status: "pending",
+    });
+    const accepted = await invite({
+      email: recipient.email,
+      expiresInMs: DAY,
+      role: "member",
+      status: "accepted",
+    });
+    const address = `${owner.userId}@example.com`;
+
+    await db.update(user).set({ emailVerified: true }).where(eq(user.id, owner.userId));
+    assert.equal(await inviterEmailOf(recipient, pending), address);
+    // Someone else holding the link, signed in to any account, doesn't.
+    const stranger = { email: `${randomUUID()}@example.com`, id: randomUUID() };
+    assert.equal(await inviterEmailOf(stranger, pending), null);
+    // Nor does the recipient once the invitation was answered.
+    assert.equal(await inviterEmailOf(recipient, accepted), null);
+
+    // An unverified address could be anyone's: nobody sees it.
+    await db.update(user).set({ emailVerified: false }).where(eq(user.id, owner.userId));
+    assert.equal(await inviterEmailOf(recipient, pending), null);
+  });
+
+  test("names stored with nothing visible show the workspace's slug or the person's address", async () => {
+    const workspaceId = randomUUID();
+    extraOrganizations.push(workspaceId);
+    const slug = `blank-${workspaceId}`;
+    await db.insert(organization).values({
+      createdAt: new Date(),
+      id: workspaceId,
+      name: "\u200D\uFE0F",
+      slug,
+    });
+    const inviterId = randomUUID();
+    extraUsers.push(inviterId);
+    await db.insert(user).values({
+      email: `blank.${inviterId}@example.com`,
+      emailVerified: true,
+      id: inviterId,
+      name: "\u{E0041}\u3164",
+    });
+    await db.insert(member).values({
+      createdAt: new Date(),
+      id: randomUUID(),
+      organizationId: workspaceId,
+      role: "owner",
+      userId: inviterId,
+    });
+    const asInviter = createWorkspaceContext({
+      actor: { id: inviterId, name: "Blank", type: "user" },
+      organizationId: workspaceId,
+      role: "owner",
+      userId: inviterId,
+    });
+    const { workspaces } = await listWorkspaces(asInviter);
+    assert.deepEqual(
+      workspaces.map((row) => row.name),
+      [slug],
+    );
+    const { members } = await listMembers(asInviter);
+    assert.deepEqual(
+      members.map((row) => row.name),
+      [`blank.${inviterId}`],
+    );
+    const invitationId = randomUUID();
+    await db.insert(invitation).values({
+      createdAt: new Date(),
+      email: "newcomer@example.com",
+      expiresAt: new Date(Date.now() + DAY),
+      id: invitationId,
+      inviterId,
+      organizationId: workspaceId,
+      role: "member",
+      status: "pending",
+    });
+    const forRecipient = await getInvitation(
+      { email: "newcomer@example.com", id: other.userId },
+      invitationId,
+    );
+    assert.equal(forRecipient.workspaceName, slug);
+    assert.equal(forRecipient.inviterName, `blank.${inviterId}`);
+    // Someone the inviter's address isn't shown to doesn't learn part of it from the name.
+    const forStranger = await getInvitation(
+      { email: `${randomUUID()}@example.com`, id: randomUUID() },
+      invitationId,
+    );
+    assert.equal(forStranger.inviterName, "Unnamed");
+  });
+
   test("names stored before they were kept to one line are shown on one line", async () => {
     // A workspace and an inviter as an older version stored them, without normalizing.
     const workspaceId = randomUUID();
@@ -302,9 +409,12 @@ describe("team reads", { skip }, () => {
     });
     const inviterId = randomUUID();
     extraUsers.push(inviterId);
-    await db
-      .insert(user)
-      .values({ email: `${inviterId}@example.com`, id: inviterId, name: "Ada\u200BL" });
+    await db.insert(user).values({
+      email: `${inviterId}@example.com`,
+      emailVerified: true,
+      id: inviterId,
+      name: "Ada\u200BL",
+    });
     await db.insert(member).values({
       createdAt: new Date(),
       id: randomUUID(),

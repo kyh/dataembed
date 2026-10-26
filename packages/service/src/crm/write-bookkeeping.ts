@@ -25,8 +25,11 @@
  *
  * A replay writes what the first attempt would have, as of when it started: overlay values a
  * later write changed since then (it ran while ours was rolled back) are left as they are and
- * left out of the replay's event, and the replay's events are dated when the first attempt
- * started, so the timeline keeps the order the source committed the writes in.
+ * left out of the replay's event. Both the replay's events and the overlay values it writes are
+ * dated when the first attempt started, not when the replay ran: the timeline keeps the order the
+ * source committed the writes in, and a replay of a later write of the same cell still finds the
+ * earlier write's value older than itself (the source commits writes of one row in the order
+ * their first attempts started). A record deleted since gets nothing (see `replay-guard.ts`).
  *
  * Two splits remain, both rare. Every replay failing: the change happened without its activity
  * and overlay values. It is logged at error level with the record ids, and the write still
@@ -35,14 +38,34 @@
  * then lands.
  *
  * Our transactions are short and bounded: they set their own lock, statement and idle timeouts
- * (the idle one pinned, so a server or role default can't end ours while it waits), and at most
- * `BOOKKEEPING_MAX_OPEN` of them are open at once in a process, first attempts and replays alike,
- * so slow sources can't take the app pool from sign-in, reads and other tenants; at most
- * `BOOKKEEPING_MAX_OPEN_PER_WORKSPACE` of those are one workspace's (a workspace controls how slow
- * its own source's COMMIT is), and a freed slot goes to the workspaces waiting in turn. They run
- * on the app pool (`db`), never on a source's pool (the managed source has its own). A lost
- * connection fails our transaction like any other error (the driver fails what it would send on a
- * closed connection, see `patches/postgres@3.4.9.patch`).
+ * (the idle one pinned, so a server or role default can't end ours while it waits). They run on
+ * the app pool (`db`, 10 connections), never on a source's pool (the managed source has its own),
+ * each in a slot of one of two lanes, so slow sources can't take the app pool from sign-in, reads
+ * and other tenants:
+ *
+ * - `external` (`BOOKKEEPING_MAX_OPEN_EXTERNAL` slots, at most
+ *   `BOOKKEEPING_MAX_OPEN_EXTERNAL_PER_WORKSPACE` of them one workspace's): first attempts of
+ *   writes to a connected database, which wait for a COMMIT we don't control (a workspace
+ *   controls how slow its own source's is).
+ * - `fast` (`BOOKKEEPING_MAX_OPEN_FAST` slots, at most `BOOKKEEPING_MAX_OPEN_FAST_PER_WORKSPACE`
+ *   of them one workspace's): everything that never waits on such a COMMIT. First attempts of
+ *   writes to the managed source (its COMMIT is ours, and takes milliseconds), overlay-only
+ *   updates (`bookkeepingTransaction`) and every replay (it runs once the source committed).
+ *   Nothing in this lane may call a connected database.
+ *
+ * A freed slot goes to the workspaces waiting for that lane in turn. The limit that remains:
+ * workspaces are free to make, so an attacker with many of them, each with a slow source, can
+ * still hold every external slot and delay other tenants' writes to connected databases (up to
+ * the write's budget, then a timeout). Managed-source writes, overlay-only writes and replays
+ * don't wait behind them; a fast transaction waits at most our lock timeout for a cell or record
+ * another transaction of ours holds. (Keying the external lane by a source's host or owner
+ * instead wouldn't hold: a wildcard DNS name, a new database or a new account defeats it, and a
+ * shared pooler host, such as Supabase's, would lump legitimate tenants together.)
+ *
+ * A lost connection fails our transaction like any other error. The driver (patched, see
+ * `patches/postgres@3.4.9.patch`) never sends another statement of a transaction whose connection
+ * was lost, its COMMIT or ROLLBACK included: the pool may already have reconnected that
+ * connection for another caller's transaction.
  */
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -54,6 +77,7 @@ import { timeoutError } from "../datasource/errors";
 import { BEFORE_COMMIT_BUDGET_MS } from "../datasource/postgres/adapter";
 import { hasErrorCode } from "../datasource/postgres/connect";
 import type { DbTransaction } from "./db-executor";
+import type { Semaphore } from "./semaphore";
 import { createSemaphore } from "./semaphore";
 
 /** Longest wait for a row or table lock in a bookkeeping transaction. */
@@ -64,10 +88,17 @@ export const BOOKKEEPING_STATEMENT_TIMEOUT_MS = 4000;
 export const BOOKKEEPING_COMMIT_WAIT_MS = 3000;
 /** Our idle-in-transaction timeout: longer than that wait, so the server never cuts it short. */
 const BOOKKEEPING_IDLE_TIMEOUT_MS = BOOKKEEPING_COMMIT_WAIT_MS + 2000;
-/** Bookkeeping transactions open at once in this process (the app pool has 10 connections). */
-export const BOOKKEEPING_MAX_OPEN = 4;
+/**
+ * Bookkeeping transactions that may wait on a COMMIT we don't control (a connected database's)
+ * open at once in this process. With the fast lane's, at most 6 of the app pool's 10 connections.
+ */
+export const BOOKKEEPING_MAX_OPEN_EXTERNAL = 4;
 /** Of those, how many one workspace may hold. */
-export const BOOKKEEPING_MAX_OPEN_PER_WORKSPACE = 2;
+export const BOOKKEEPING_MAX_OPEN_EXTERNAL_PER_WORKSPACE = 2;
+/** Bookkeeping transactions that never wait on a COMMIT we don't control, open at once. */
+export const BOOKKEEPING_MAX_OPEN_FAST = 2;
+/** Of those, how many one workspace may hold. */
+export const BOOKKEEPING_MAX_OPEN_FAST_PER_WORKSPACE = 1;
 /** Pauses before each replay of bookkeeping that didn't commit after the source did. */
 const REPLAY_DELAYS_MS = [200, 500, 1000];
 /** How often an earlier attempt's status is checked while a replay waits for it to end. */
@@ -77,9 +108,20 @@ const ENDED_SETTLE_MS = 1500;
 /** Beyond our idle timeout, how long a replay waits for an attempt it couldn't end. */
 const IDLE_SETTLE_MARGIN_MS = 500;
 
-const openTransactions = createSemaphore(BOOKKEEPING_MAX_OPEN, {
-  perKeyMax: BOOKKEEPING_MAX_OPEN_PER_WORKSPACE,
-});
+/**
+ * Which slots a bookkeeping transaction takes (see the module comment): `external` for a first
+ * attempt that waits on a connected database's COMMIT, `fast` for everything else.
+ */
+export type BookkeepingLane = "external" | "fast";
+
+const slots: Readonly<Record<BookkeepingLane, Semaphore>> = {
+  external: createSemaphore(BOOKKEEPING_MAX_OPEN_EXTERNAL, {
+    perKeyMax: BOOKKEEPING_MAX_OPEN_EXTERNAL_PER_WORKSPACE,
+  }),
+  fast: createSemaphore(BOOKKEEPING_MAX_OPEN_FAST, {
+    perKeyMax: BOOKKEEPING_MAX_OPEN_FAST_PER_WORKSPACE,
+  }),
+};
 
 /** SQLSTATEs of a lock wait or statement our timeouts cut short. */
 const TIMEOUT_CODES: ReadonlySet<string> = new Set(["55P03", "57014"]);
@@ -130,14 +172,14 @@ const inTransaction = <T>(work: (tx: DbTransaction, ours: OurTransaction) => Pro
 export interface BookkeepingTransactionOptions {
   /** How long to wait for a slot before failing as a timeout (default: a write's budget). */
   deadlineMs?: number;
-  /** The workspace it writes for (see `BOOKKEEPING_MAX_OPEN_PER_WORKSPACE`). */
+  /** The workspace it writes for (see `BOOKKEEPING_MAX_OPEN_FAST_PER_WORKSPACE`). */
   workspaceId: string;
 }
 
 /**
  * Runs `work` in a transaction of ours with the bookkeeping timeouts, once one of the workspace's
- * slots is free. Waiting longer than `deadlineMs` for one fails with a timeout (GATEWAY_TIMEOUT
- * through `withClientErrors`).
+ * fast slots is free (`work` may only use our database, see the module comment). Waiting longer
+ * than `deadlineMs` for one fails with a timeout (GATEWAY_TIMEOUT through `withClientErrors`).
  */
 export const bookkeepingTransaction = async <T>(
   work: (tx: DbTransaction) => Promise<T>,
@@ -145,7 +187,7 @@ export const bookkeepingTransaction = async <T>(
 ) => {
   const signal = AbortSignal.timeout(deadlineMs);
   try {
-    return await openTransactions.use(() => inTransaction((tx) => work(tx)), {
+    return await slots.fast.use(() => inTransaction((tx) => work(tx)), {
       key: workspaceId,
       signal,
     });
@@ -293,9 +335,15 @@ export interface BookkeepingWrite<Result, Args extends unknown[]> {
   ) => Promise<readonly string[]>;
   /** Names the object in logs, e.g. `People (<object id>)`. */
   label: string;
+  /**
+   * The first attempt's slots: `external` when the source is a connected database (its COMMIT
+   * may take as long as its owner makes it), `fast` for the managed source (see the module
+   * comment). Replays always take a fast slot.
+   */
+  lane: BookkeepingLane;
   /** The source write; it calls `beforeCommit` inside its transaction, before COMMIT. */
   sourceWrite: (beforeCommit: (...args: Args) => Promise<void>) => Promise<Result>;
-  /** The workspace it writes for (see `BOOKKEEPING_MAX_OPEN_PER_WORKSPACE`). */
+  /** The workspace it writes for (slots are handed out per workspace, see `slots`). */
   workspaceId: string;
 }
 
@@ -345,7 +393,8 @@ const replay = async <Args extends unknown[]>(
         failure = new Error("An earlier bookkeeping transaction is still in progress.");
         continue;
       }
-      await openTransactions.use(
+      // The source committed: nothing here waits on it, so a fast slot.
+      await slots.fast.use(
         () =>
           inTransaction(async (tx, transaction) => {
             ours.transactions.push(transaction);
@@ -372,7 +421,7 @@ const replay = async <Args extends unknown[]>(
 export const writeWithBookkeeping = async <Result, Args extends unknown[]>(
   write: BookkeepingWrite<Result, Args>,
 ): Promise<Result> => {
-  const { bookkeeping, sourceWrite, workspaceId } = write;
+  const { bookkeeping, lane, sourceWrite, workspaceId } = write;
   /** Ours wrote its bookkeeping and waits, open, for the source (or failed doing so). */
   const prepared = createSignal<Outcome>();
   /** Whether the source committed: ours commits on true and rolls back on false. */
@@ -389,7 +438,7 @@ export const writeWithBookkeeping = async <Result, Args extends unknown[]>(
 
   const runOurs = async (args: Args): Promise<Outcome> => {
     try {
-      await openTransactions.use(
+      await slots[lane].use(
         async () => {
           // The source gave up as this got its slot (its budget ran out): write nothing.
           sourceGaveUp.signal.throwIfAborted();

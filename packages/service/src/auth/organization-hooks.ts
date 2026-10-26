@@ -2,9 +2,14 @@
  * What happens to a workspace's own data when better-auth changes its organization (wired as
  * `organizationHooks` and `hooks` in `auth.ts`):
  * - an invitation grants admin or member, never owner (an owner promotes a member instead);
- * - a workspace's name is one line of at most 60 characters (it is shown in invitation emails);
+ * - a workspace's name is one line of at most 60 characters with something visible in it (it is
+ *   shown in invitation emails, and typed to confirm deleting the workspace);
  * - only owners and admins see a workspace's invitations: an invitation's id accepts it, so a
  *   member who could read it could sign up as the invited address and join in their place;
+ * - reading a workspace someone isn't in is refused before better-auth answers, which would
+ *   first clear their session's active workspace (a link on another site could do it: these are
+ *   GETs, with no origin check), and no GET under `/organization/` is answered to another site;
+ * - only an owner removes an owner (better-auth refuses anyone else as "the only owner");
  * - a person is a member of a workspace at most once: accepting an invitation to a workspace they
  *   are in is refused, and an accepted invitation cancels the other pending ones to that address;
  *   a new invitation cancels the expired ones it replaces, so the list keeps one per address;
@@ -19,12 +24,13 @@
  */
 import {
   collapseDisplayText,
+  hasVisibleText,
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
 import { and, eq, isNull, lte, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
-import { invitation } from "@repo/db/drizzle-schema-auth";
+import { invitation, member, user } from "@repo/db/drizzle-schema-auth";
 import { APIError } from "better-auth/api";
 import { z } from "zod";
 
@@ -56,12 +62,12 @@ export const assertInvitableRole = (role: string) => {
 
 /**
  * A workspace name as stored: on one line (`collapseDisplayText`); BAD_REQUEST when that leaves it
- * empty or longer than `WORKSPACE_NAME_MAX_LENGTH` (`beforeCreateOrganization`,
- * `beforeUpdateOrganization`).
+ * empty, with nothing visible (only joiners, say: `hasVisibleText`) or longer than
+ * `WORKSPACE_NAME_MAX_LENGTH` (`beforeCreateOrganization`, `beforeUpdateOrganization`).
  */
 export const storableWorkspaceName = (name: string) => {
   const normalized = collapseDisplayText(name);
-  if (normalized.length === 0 || normalized.length > WORKSPACE_NAME_MAX_LENGTH) {
+  if (!hasVisibleText(normalized) || normalized.length > WORKSPACE_NAME_MAX_LENGTH) {
     throw new APIError("BAD_REQUEST", {
       message: `Workspace names must be 1 to ${WORKSPACE_NAME_MAX_LENGTH} characters.`,
     });
@@ -92,9 +98,17 @@ export const organizationQuerySchema = z
   .nullish();
 export type OrganizationQuery = z.infer<typeof organizationQuerySchema>;
 
-/** The refusal a plain member gets, and anyone whose request names no workspace we can tell. */
-export const invitationsForbidden = () =>
-  new APIError("FORBIDDEN", { message: "Only workspace admins can see pending invitations." });
+/**
+ * The refusal a plain member gets, and anyone whose request names no workspace we can tell: each
+ * endpoint's own words (`get-full-organization` returns more than the invitations).
+ */
+export const invitationsForbidden = (path: InvitationListingPath) =>
+  new APIError("FORBIDDEN", {
+    message:
+      path === "/organization/get-full-organization"
+        ? "Only workspace admins can read the full workspace (it lists pending invitations). Use workspace.get and workspace.members instead."
+        : "Only workspace admins can see pending invitations.",
+  });
 
 /**
  * The workspaces a request to one of `INVITATION_LISTING_PATHS` reads, as the endpoint itself
@@ -124,7 +138,7 @@ export const invitationListingTargets = async (
       where: { slug: named.organizationSlug },
     });
     if (!bySlug) {
-      throw invitationsForbidden();
+      throw invitationsForbidden(path);
     }
     targets.push(bySlug.id);
   }
@@ -136,17 +150,137 @@ export const invitationListingTargets = async (
 
 /**
  * FORBIDDEN when `userId` is a plain member of any of `organizationIds`. Someone outside a
- * workspace passes here: better-auth then refuses them with its own error.
+ * workspace passes here: they are refused as an outsider (`assertReadsOwnWorkspace`), or by
+ * better-auth.
  */
-export const assertSeesInvitations = async (organizationIds: readonly string[], userId: string) => {
+export const assertSeesInvitations = async (
+  path: InvitationListingPath,
+  organizationIds: readonly string[],
+  userId: string,
+) => {
   for (const organizationId of organizationIds) {
     const membership = await db.query.member.findFirst({
       columns: { role: true },
       where: { organizationId, userId },
     });
     if (membership && !isAdminRole(membership.role)) {
-      throw invitationsForbidden();
+      throw invitationsForbidden(path);
     }
+  }
+};
+
+/**
+ * better-auth's endpoints that read one workspace and, when the caller isn't in it, clear their
+ * session's active workspace before refusing. They are GETs, which better-auth runs without an
+ * origin check, and a link on another site sends the session cookie (`SameSite=Lax`): it would
+ * move a signed-in person out of their workspace (every open tab then reloads). `hooks.before` in
+ * `auth.ts` refuses an outsider first (`workspaceReadTarget`, then `assertReadsOwnWorkspace`).
+ */
+const WORKSPACE_READ_PATH_LIST = [
+  "/organization/get-full-organization",
+  "/organization/get-organization",
+] as const;
+const WORKSPACE_READ_PATHS: ReadonlySet<string> = new Set(WORKSPACE_READ_PATH_LIST);
+
+export const isWorkspaceReadPath = (path: string) => WORKSPACE_READ_PATHS.has(path);
+
+/** The refusal of a query to a workspace read that names no workspace we can tell. */
+export const unclearWorkspaceForbidden = () =>
+  new APIError("FORBIDDEN", { message: "Name one workspace, by its id or its slug." });
+
+/**
+ * The workspace a request to one of the workspace reads reads, as the endpoint picks it:
+ * `organizationSlug`, else `organizationId`, else the session's active one (a falsy key counts as
+ * absent). Null when it names none, or none that exists: better-auth then answers null, or
+ * refuses with ORGANIZATION_NOT_FOUND, before it clears anything.
+ */
+export const workspaceReadTarget = async (
+  named: OrganizationQuery,
+  activeOrganizationId: string | null,
+) => {
+  const slug = named?.organizationSlug;
+  const id = named?.organizationId || activeOrganizationId;
+  if (!slug && !id) {
+    return null;
+  }
+  const found = await db.query.organization.findFirst({
+    columns: { id: true },
+    where: slug ? { slug } : { id: id ?? "" },
+  });
+  return found?.id ?? null;
+};
+
+/** FORBIDDEN, in our words, when `userId` isn't a member of the workspace `organizationId`. */
+export const assertReadsOwnWorkspace = async (organizationId: string | null, userId: string) => {
+  if (organizationId && !(await isWorkspaceMember(organizationId, userId))) {
+    throw new APIError("FORBIDDEN", { message: "You're not a member of this workspace." });
+  }
+};
+
+/**
+ * A GET better-auth answers under `/organization/` that another site started (the browser's
+ * `Sec-Fetch-Site: cross-site`). The app never reads these across sites, and some change the
+ * session as they answer (see `WORKSPACE_READ_PATH_LIST`).
+ */
+export const isCrossSiteOrganizationRead = (path: string, request: Request | undefined) =>
+  request?.method === "GET" &&
+  path.startsWith("/organization/") &&
+  request.headers.get("sec-fetch-site") === "cross-site";
+
+export const crossSiteForbidden = () =>
+  new APIError("FORBIDDEN", { message: "Workspaces can't be read from another site." });
+
+/** What `/organization/remove-member` takes: a member's id or address, and the workspace. */
+export const removeMemberBodySchema = z.object({
+  memberIdOrEmail: z.string().min(1),
+  organizationId: z.string().min(1).nullish(),
+});
+export type RemoveMemberBody = z.infer<typeof removeMemberBodySchema>;
+
+/** Whether a better-auth role value (possibly a comma-separated list) includes owner. */
+const includesOwner = (role: string) => role.split(",").some((part) => part.trim() === "owner");
+
+/**
+ * Refuses removing an owner to someone who isn't one, with its own code (better-auth refuses it
+ * too, but as "you cannot leave the organization as the only owner"). Resolves the member the way
+ * the endpoint does: an address (it has an "@") among the workspace's members, else a member id,
+ * in `organizationId` or the session's active workspace. Anything it can't resolve is left to
+ * better-auth's own errors.
+ */
+export const assertOwnerRemovesOwner = async (
+  body: RemoveMemberBody,
+  activeOrganizationId: string | null,
+  userId: string,
+) => {
+  const organizationId = body.organizationId || activeOrganizationId;
+  if (!organizationId) {
+    return;
+  }
+  const caller = await db.query.member.findFirst({
+    columns: { role: true },
+    where: { organizationId, userId },
+  });
+  if (!caller) {
+    return;
+  }
+  const [target] = await db
+    .select({ role: member.role })
+    .from(member)
+    .innerJoin(user, eq(user.id, member.userId))
+    .where(
+      and(
+        eq(member.organizationId, organizationId),
+        body.memberIdOrEmail.includes("@")
+          ? eq(sql`lower(${user.email})`, body.memberIdOrEmail.toLowerCase())
+          : eq(member.id, body.memberIdOrEmail),
+      ),
+    )
+    .limit(1);
+  if (target && includesOwner(target.role) && !includesOwner(caller.role)) {
+    throw new APIError("FORBIDDEN", {
+      code: "ONLY_OWNERS_CAN_REMOVE_AN_OWNER",
+      message: "Only owners can remove an owner.",
+    });
   }
 };
 
