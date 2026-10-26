@@ -2,13 +2,23 @@
 
 import { createContext, use, useState } from "react";
 import type { ReactNode } from "react";
-import { BotIcon, DatabaseIcon, HouseIcon, LayersIcon, PlugIcon, PlusIcon } from "lucide-react";
+import {
+  BotIcon,
+  DatabaseIcon,
+  HouseIcon,
+  LayersIcon,
+  PlugIcon,
+  PlusIcon,
+  SettingsIcon,
+  UsersIcon,
+} from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import { CreateObjectDialog } from "@/components/objects/create-object-dialog";
+import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
 import { orpc } from "@/orpc/react";
 
 import { AppIcon } from "./app-icon";
@@ -17,6 +27,8 @@ import { ReloadButton } from "./reload-button";
 import { routeErrorKind } from "./route-error-kind";
 
 const SETTINGS_LINKS = [
+  { href: "/settings/workspace", icon: SettingsIcon, label: "General" },
+  { href: "/settings/members", icon: UsersIcon, label: "Members" },
   { href: "/settings/data-sources", icon: DatabaseIcon, label: "Data sources" },
   { href: "/settings/objects", icon: LayersIcon, label: "Objects" },
   { href: "/settings/plugins", icon: PlugIcon, label: "Plugins" },
@@ -32,7 +44,8 @@ const SectionLabel = ({ action, children }: { action?: ReactNode; children: Reac
 
 /**
  * Closes the mobile navigation sheet after a link is followed. A context rather than a prop: the
- * object links are rendered by the layout on the server, which can't hand them a callback.
+ * object links and the workspace switcher are rendered by the layout on the server, which can't
+ * hand them a callback.
  */
 const SidebarNavigate = createContext<(() => void) | undefined>(undefined);
 
@@ -53,13 +66,20 @@ const WorkspaceNameView = ({ name }: { name: string | undefined }) => (
 export const WorkspaceNameSkeleton = () => <WorkspaceNameView name={undefined} />;
 
 /**
- * The workspace's name. The layout renders it inside `HydrateClient` with `workspace.get` already
- * fetched, so it hydrates from the server's snapshot rather than fetching again — the page's own
- * reads of that query then hydrate against the same data.
+ * The workspace's name, opening the workspace switcher. The layout renders it inside
+ * `HydrateClient` with `workspace.get` already fetched, so it hydrates from the server's snapshot
+ * rather than fetching again — the page's own reads of that query then hydrate against the same
+ * data.
  */
 export const WorkspaceName = () => {
+  const onNavigate = use(SidebarNavigate);
   const workspace = useQuery(orpc.workspace.get.queryOptions());
-  return <WorkspaceNameView name={workspace.data?.workspace.name} />;
+  const name = workspace.data?.workspace.name;
+  return name === undefined ? (
+    <WorkspaceNameView name={undefined} />
+  ) : (
+    <WorkspaceSwitcher name={name} onNavigate={onNavigate} />
+  );
 };
 
 /** The object links before the layout's server snapshot streams in. */
@@ -127,7 +147,7 @@ export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
-      {slots.workspace}
+      <SidebarNavigate value={onNavigate}>{slots.workspace}</SidebarNavigate>
       <nav
         aria-label="Workspace"
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-2"

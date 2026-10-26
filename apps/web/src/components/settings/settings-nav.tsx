@@ -4,10 +4,12 @@ import { Suspense } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BotIcon, DatabaseIcon, LayersIcon, PlugIcon } from "lucide-react";
+import { BotIcon, DatabaseIcon, LayersIcon, PlugIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import { cn } from "cn";
 
 export const SETTINGS_SECTIONS = [
+  { href: "/settings/workspace", icon: SettingsIcon, label: "General" },
+  { href: "/settings/members", icon: UsersIcon, label: "Members" },
   { href: "/settings/data-sources", icon: DatabaseIcon, label: "Data sources" },
   { href: "/settings/objects", icon: LayersIcon, label: "Objects" },
   { href: "/settings/plugins", icon: PlugIcon, label: "Plugins" },

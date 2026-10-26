@@ -1,0 +1,91 @@
+"use client";
+
+import { useId, useState } from "react";
+import { Button } from "@repo/ui/components/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@repo/ui/components/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
+import { Input } from "@repo/ui/components/input";
+
+import { useCreateWorkspace } from "./use-workspace-mutations";
+
+/** The longest workspace name the forms accept. */
+export const MAX_WORKSPACE_NAME_LENGTH = 60;
+
+interface CreateWorkspaceDialogProps {
+  onOpenChange: (open: boolean) => void;
+  open: boolean;
+}
+
+/** Name a new workspace; it opens once created, with People, Companies and Deals to start. */
+export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDialogProps) => {
+  const nameId = useId();
+  const [name, setName] = useState("");
+  const create = useCreateWorkspace();
+  // Stays busy after success: the new workspace is loading.
+  const busy = create.isPending || create.isSuccess;
+
+  const close = (next: boolean) => {
+    if (busy) {
+      return;
+    }
+    onOpenChange(next);
+    if (!next) {
+      setName("");
+      create.reset();
+    }
+  };
+
+  const trimmed = name.trim();
+
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-md">
+        <form
+          className="grid gap-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            create.mutate(trimmed);
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Create a workspace</DialogTitle>
+            <DialogDescription>
+              You&apos;ll be its owner. It starts with People, Companies and Deals, and you can
+              invite people once it&apos;s open.
+            </DialogDescription>
+          </DialogHeader>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+              <Input
+                id={nameId}
+                value={name}
+                required
+                maxLength={MAX_WORKSPACE_NAME_LENGTH}
+                placeholder="Acme"
+                autoComplete="off"
+                onChange={(event) => setName(event.target.value)}
+              />
+            </Field>
+            {create.error ? <FieldError>{create.error.message}</FieldError> : null}
+          </FieldGroup>
+          <DialogFooter>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => close(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={trimmed.length === 0} loading={busy}>
+              Create workspace
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
