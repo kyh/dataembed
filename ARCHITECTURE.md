@@ -83,10 +83,16 @@ interface RecordRow {
 Values are normalized by the adapter: numbers → `number` (or string when not a safe integer),
 `date` → `YYYY-MM-DD`, `timestamp/timestamptz` → ISO string, arrays → arrays, json → `JsonValue`.
 
-A write's bookkeeping (its overlay values and the activity event) goes in a transaction of ours
-that runs inside the source's open transaction and commits only after the source's commit
-(`crm/write-bookkeeping.ts`): a failure of either rolls both back, and the only split left, our
-own commit failing after the source's, is logged with the record ids.
+A write's bookkeeping (its overlay values and the activity event) lands in our database, the
+change in the source (`crm/write-bookkeeping.ts`): ours is prepared inside the source's open
+transaction, the source commits, then ours commits. A failure of either side before the source
+commits rolls both back. Ours waits at most a few seconds for the source's COMMIT (it holds an
+app connection and the overlay rows' locks meanwhile); past that it rolls back and, once the
+source has committed, is replayed in a new transaction (as it is when its own COMMIT fails after
+the source's), up to three times, each after checking that no earlier attempt landed. Two rare
+splits remain: a replay that keeps failing, where the change stands without its bookkeeping (it
+is logged with the record ids, and the write still succeeds), and a source deadline firing
+during its COMMIT, reported as a failure (so ours rolls back) even if that COMMIT lands.
 
 ### Attribute types
 
@@ -272,12 +278,21 @@ the copilot runs it without asking for approval; every other action waits for th
 action's `requires` names the object capabilities it needs (`insert`, `update`, `delete`): it is
 hidden on, and refused for, objects without them. Long work returns a `run` driven by the **run
 engine** (`packages/service/src/runs`): a DB lease + heartbeat, steps executed in `after()` with
-a time budget, re-kicked when a reader sees a stale lease, cooperatively cancellable. A run the
-engine ends without a step that settled it (cancelled, failed after its retries, refused because
-the plugin was turned off or its starter lost access) gets the job's `onAbandon` once, best
-effort. Its saved `state` may be a step behind and other runs may hold the same cells, so jobs
-release with `setCells({ onlyIfStatus: ["queued", "running"] })`, and look for work started but
-not saved only when `lastStepFailed`.
+a time budget, re-kicked when a reader sees a stale lease, cooperatively cancellable. A normal
+cancel is the step's job: it sees `run.isCancelled()`, releases what the run holds and returns,
+and `onAbandon` isn't called. A run the engine ends without a step that settled it gets the
+job's `onAbandon` once, best effort:
+
+- a cancel that came while a step was failing, or a throwing clean-up step of a run cancelled
+  before it started (`outcome: "cancelled"`);
+- retries exhausted, or at once for a permanent failure (`failed`, with the run's error);
+- the plugin turned off, or the starter (person or key) losing access (`failed`, with that
+  reason).
+
+Its saved `state` may be a step behind and other runs may hold the same cells, so jobs release
+with `setCells({ onlyIfStatus: ["queued", "running"] })`, and look for work started but not
+saved only when `lastStepFailed`: true when the run ended after a step that threw, even if that
+step's retry was then refused.
 
 Registries: `packages/service/src/plugins/registry.ts` (server entries, static imports) and
 `apps/web/src/plugins/registry.ts` (app entries). Collisions (action ids, field types) fail
@@ -317,23 +332,37 @@ Registries: `packages/service/src/plugins/registry.ts` (server entries, static i
 only owners delete the workspace; everyone works with records, views and the copilot.
 
 - **Reads go through oRPC** (`workspace.list`, `workspace.members` with what the viewer may do to
-  each, `workspace.invitations`, and `workspace.invitation`, which is what an invite link shows
-  the signed-in person whatever workspace they are in).
+  each, `workspace.invitations` for owners and admins, and `workspace.invitation`, which is what
+  an invite link shows the signed-in person whatever workspace they are in).
 - **Changes go through better-auth's organization endpoints** (invite, accept, change role,
   remove, leave, set active, create, update, delete), with hooks in `packages/service/src/auth`:
   an invitation grants admin or member, never owner; a member who is removed or leaves has their
   API keys revoked; deleting a workspace drops its managed schema and closes its connected
   sources' pools (customer databases are untouched). An invitation's link is `/invite/<id>`,
   valid 7 days; it is emailed when Resend is configured and shown on the members page either way.
+- **Pending invitations, and so their links, are visible only to owners and admins.** Besides
+  `workspace.invitations`, better-auth's own `list-invitations` and `get-full-organization`
+  (which would list them, ids included, to any member) are restricted by a `hooks.before` in
+  `auth.ts` (`INVITATION_LISTING_PATHS`). Anyone else sees an invitation only through its link
+  (`workspace.invitation`, which masks the invited address).
+- **A person has one membership per workspace** (a unique index on `member`): accepting an
+  invitation to a workspace they already belong to is refused, and accepting one cancels the
+  workspace's other pending invitations to that address.
+- **Workspace names** are one line (each run of whitespace, control or format characters becomes
+  one space), at most 60 characters: creating or renaming a workspace with a name that is empty
+  or longer after that is refused (`storableWorkspaceName`); the name a personal workspace is
+  given is cut to fit.
 - **The session's workspace** is its active organization while the person belongs to it, else
   their oldest membership; someone left without any workspace (removed from every one, or their
   last one deleted) gets a new personal one (`ensurePersonalWorkspace`, once per person under
   concurrent requests). Pages send the workspace they were rendered for (`x-dataembed-workspace`),
   so a tab left on another workspace gets CONFLICT rather than acting in the new one.
 - **Auth rate limits** are stored in Postgres, per client IP and path: sign-in 10/min, sign-up
-  5/min, password-reset requests 3 per 5 min, other auth paths 100/min (a few stricter). Behind a
-  proxy the client IP comes from `AUTH_CLIENT_IP_HEADER` or `AUTH_TRUSTED_PROXIES`, on Vercel
-  from its headers (`auth/client-ip.ts`).
+  5/min, password-reset requests 3 per 5 min, and the other paths that check a password 5/min
+  (changing or resetting it, `verify-password`); other auth paths 100/min (a few more are
+  stricter, such as invitations and creating workspaces). Behind a proxy the client IP comes from
+  `AUTH_CLIENT_IP_HEADER` or `AUTH_TRUSTED_PROXIES`, on Vercel from its headers
+  (`auth/client-ip.ts`).
 
 ## Web app
 
