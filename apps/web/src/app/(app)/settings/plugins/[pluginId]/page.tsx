@@ -4,7 +4,13 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { requireUser } from "@/auth/require-user";
 import { NotFoundState } from "@/components/app/error-state";
-import { fetchOrMissing, HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
+import {
+  fetchOrMissing,
+  HydrateClient,
+  orpc,
+  prefetchSettled,
+  TabWorkspaceGate,
+} from "@/orpc/server";
 
 import { PluginDetail } from "../_components/plugin-detail";
 
@@ -25,7 +31,12 @@ const Gated = async ({ params }: PageProps) => {
     prefetchSettled(orpc.workspace.get.queryOptions()),
   ]);
   if (plugin.missing !== undefined) {
-    return <NotFoundState message={plugin.missing} withHeader={false} />;
+    return (
+      <>
+        <TabWorkspaceGate />
+        <NotFoundState message={plugin.missing} withHeader={false} />
+      </>
+    );
   }
   return (
     <HydrateClient>

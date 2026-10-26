@@ -8,6 +8,8 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { AppIcon } from "@/components/app/app-icon";
 import { PageHeader } from "@/components/app/page-header";
+import { ReloadButton } from "@/components/app/reload-button";
+import { routeErrorKind } from "@/components/app/route-error-kind";
 import { formatCount } from "@/lib/format";
 
 /** "1,204", "~1,204" (an estimate) or "10,000+" (a capped count under a filter). */
@@ -109,7 +111,10 @@ interface RecordsEmptyStateProps {
   onClearFilters: () => void;
 }
 
-/** What the grid shows with no rows: the load error, "no matches", or "nothing yet". */
+/**
+ * What the grid shows with no rows: the load error (a Reload button for a stale tab), "no
+ * matches", or "nothing yet".
+ */
 export const RecordsEmptyState = ({
   error,
   filtered,
@@ -117,7 +122,15 @@ export const RecordsEmptyState = ({
   onClearFilters,
 }: RecordsEmptyStateProps) => {
   if (error) {
-    return <span className="text-destructive">{error.message}</span>;
+    // A tab showing another workspace than the one signed in to now: reloading is the fix.
+    return routeErrorKind(error) === "stale" ? (
+      <div className="flex flex-col items-center gap-2">
+        <span>This tab is out of date.</span>
+        <ReloadButton size="xs" />
+      </div>
+    ) : (
+      <span className="text-destructive">{error.message}</span>
+    );
   }
   const plural = object.labelPlural.toLowerCase();
   return (

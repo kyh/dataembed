@@ -4,7 +4,14 @@ import { Suspense } from "react";
 import { requireUser } from "@/auth/require-user";
 import { NotFoundState } from "@/components/app/error-state";
 import { RecordsView, RecordsViewSkeleton } from "@/components/records/records-view";
-import { fetchOrMissing, HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
+import {
+  fetchOrMissing,
+  HydrateClient,
+  orpc,
+  prefetch,
+  prefetchSettled,
+  TabWorkspaceGate,
+} from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Records",
@@ -28,7 +35,12 @@ const Gated = async ({ params }: PageProps) => {
     prefetchSettled(orpc.workspace.get.queryOptions()),
   ]);
   if (schema.missing !== undefined) {
-    return <NotFoundState message={schema.missing} withHeader />;
+    return (
+      <>
+        <TabWorkspaceGate />
+        <NotFoundState message={schema.missing} withHeader />
+      </>
+    );
   }
   return (
     <HydrateClient>

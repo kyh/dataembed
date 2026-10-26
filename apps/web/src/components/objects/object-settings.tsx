@@ -15,6 +15,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@repo/ui/components/field";
@@ -412,7 +413,32 @@ const FieldsTable = ({
   );
 };
 
-const DangerZone = ({ object, onDeleted }: { object: CrmObject; onDeleted: () => void }) => {
+/**
+ * After an object is deleted. Its own schema query (`deletedSchema`, the one this page reads)
+ * would only answer NOT_FOUND now: a read in flight is cancelled, and the query is marked stale
+ * but not refetched. It isn't removed: the page still reads it, and a suspense query left with no
+ * data would fetch again and throw.
+ */
+const refreshAfterObjectDelete = async (queryClient: QueryClient, deletedSchema: QueryKey) => {
+  await queryClient.cancelQueries({ exact: true, queryKey: deletedSchema });
+  await Promise.all([
+    queryClient.invalidateQueries({ exact: true, queryKey: deletedSchema, refetchType: "none" }),
+    invalidateObjectSchema(queryClient, { except: deletedSchema }),
+    queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
+    queryClient.invalidateQueries({ queryKey: orpc.dataSources.list.key() }),
+  ]);
+};
+
+const DangerZone = ({
+  object,
+  onDeleted,
+  slug,
+}: {
+  object: CrmObject;
+  onDeleted: () => void;
+  /** The slug this page reads the object by: the key of its `objects.get` query. */
+  slug: string;
+}) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const remove = useMutation(
@@ -423,11 +449,10 @@ const DangerZone = ({ object, onDeleted }: { object: CrmObject; onDeleted: () =>
         toast.success(`${object.labelPlural} deleted`);
         // Replace: the deleted object's settings leave the history, so Back can't return to them.
         router.replace("/settings/objects");
-        await Promise.all([
-          invalidateObjectSchema(queryClient),
-          queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.dataSources.list.key() }),
-        ]);
+        await refreshAfterObjectDelete(
+          queryClient,
+          orpc.objects.get.queryKey({ input: { object: slug } }),
+        );
       },
     }),
   );
@@ -522,7 +547,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
       <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
       <FieldsTable admin={admin} object={object} attributes={attributes} />
       {admin ? (
-        <DangerZone object={object} onDeleted={() => setDeletedId(object.id)} />
+        <DangerZone object={object} slug={slug} onDeleted={() => setDeletedId(object.id)} />
       ) : (
         <AdminOnlyNote>Only workspace admins can delete this object or its fields.</AdminOnlyNote>
       )}

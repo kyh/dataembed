@@ -1,6 +1,6 @@
 "use client";
 
-import { createORPCClient, onError } from "@orpc/client";
+import { createORPCClient, onError, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -38,15 +38,39 @@ const getBaseUrl = () => {
  */
 let tabWorkspaceId: string | null = null;
 
-/** Set once the tab found it is stale and started reloading (see `rememberTabWorkspace`). */
+/** Set while the tab, found stale, reloads (see `rememberTabWorkspace`). */
 let reloading = false;
 
-/** A call that never settles: the page is being replaced, so nobody is left to answer. */
+/** How long a call made during that reload waits for the page to be replaced. */
+const RELOAD_HOLD_MS = 8000;
+
+/** The server's own words for a stale tab, so the call fails as the server would refuse it. */
+const STALE_TAB_MESSAGE =
+  "This tab shows a different workspace than the one you're signed in to now. Reload the page.";
+
+/**
+ * Holds a call while the page is being replaced: nobody will be left to read its answer. If the
+ * reload never happens (stopped with Esc or `window.stop()`), the call fails as stale after
+ * `RELOAD_HOLD_MS` instead of hanging, so the page offers its Reload button, and the flag is
+ * cleared so the next page rendered for another workspace starts a reload again.
+ */
 const untilReloaded = () =>
-  // oxlint-disable-next-line promise/avoid-new -- a promise that never settles has no library form
-  new Promise<never>(() => {
-    // Never resolved or rejected.
+  // oxlint-disable-next-line promise/avoid-new -- settles from a timer, which has no promise form here
+  new Promise<never>((_resolve, reject) => {
+    setTimeout(() => {
+      reloading = false;
+      reject(new ORPCError("CONFLICT", { message: STALE_TAB_MESSAGE }));
+    }, RELOAD_HOLD_MS);
   });
+
+// A page restored from the back/forward cache may have been frozen mid-reload; it is live again.
+if (typeof window !== "undefined") {
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      reloading = false;
+    }
+  });
+}
 
 /**
  * Remembers the workspace this tab shows, from each page the server renders. Browser only: on the

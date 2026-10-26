@@ -82,6 +82,17 @@ export const HydrateClient = async ({
   );
 };
 
+/**
+ * Tells the tab which workspace this request rendered (`TabWorkspace`), for a page that returns
+ * without `HydrateClient`: a not-found state. That is exactly what a stale tab gets, since the
+ * server renders the workspace the person is signed in to now, where the tab's ids and slugs
+ * don't exist; with this beside it, the tab reloads instead of showing "Not found".
+ */
+export const TabWorkspaceGate = async () => {
+  const workspaceId = await renderedWorkspaceId();
+  return workspaceId === null ? null : <TabWorkspace id={workspaceId} />;
+};
+
 /** Starts a query in this request's cache; `HydrateClient` hands it over pending or settled. */
 export const prefetch = <TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
   queryOptions: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey>,

@@ -5,7 +5,14 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { requireUser } from "@/auth/require-user";
 import { NotFoundState } from "@/components/app/error-state";
 import { DataSourceDetail } from "@/components/data-sources/data-source-detail";
-import { fetchOrMissing, HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
+import {
+  fetchOrMissing,
+  HydrateClient,
+  orpc,
+  prefetch,
+  prefetchSettled,
+  TabWorkspaceGate,
+} from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Data source",
@@ -25,7 +32,12 @@ const Gated = async ({ params }: PageProps) => {
     prefetchSettled(orpc.workspace.get.queryOptions()),
   ]);
   if (source.missing !== undefined) {
-    return <NotFoundState message={source.missing} withHeader={false} />;
+    return (
+      <>
+        <TabWorkspaceGate />
+        <NotFoundState message={source.missing} withHeader={false} />
+      </>
+    );
   }
   return (
     <HydrateClient>

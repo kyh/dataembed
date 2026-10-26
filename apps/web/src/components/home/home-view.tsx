@@ -2,15 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import {
-  ArrowRightIcon,
-  BotIcon,
-  CheckIcon,
-  DatabaseIcon,
-  PlugIcon,
-  SparklesIcon,
-} from "lucide-react";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
 
@@ -19,9 +11,10 @@ import type { RecordEventKind } from "@repo/contract/record/record-schema";
 import { AppIcon } from "@/components/app/app-icon";
 import { PageHeader } from "@/components/app/page-header";
 import { TimeAgo } from "@/components/app/time-ago";
-import { useHydrated } from "@/hooks/use-hydrated";
 import { formatCount } from "@/lib/format";
 import { orpc } from "@/orpc/react";
+
+import { GetStarted } from "./get-started";
 
 const EVENT_VERBS: Record<RecordEventKind, string> = {
   comment: "commented on",
@@ -30,39 +23,6 @@ const EVENT_VERBS: Record<RecordEventKind, string> = {
   enriched: "enriched",
   updated: "updated",
 };
-
-interface OnboardingCardProps {
-  description: string;
-  done?: boolean;
-  href: string;
-  icon: ReactNode;
-  title: string;
-}
-
-const OnboardingCard = ({ description, done = false, href, icon, title }: OnboardingCardProps) => (
-  <Link
-    href={href}
-    className="group flex flex-col gap-2 rounded-lg border bg-card p-4 text-card-foreground outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50"
-  >
-    <div className="flex items-center justify-between">
-      <span className="flex size-8 items-center justify-center rounded-md bg-muted text-muted-foreground [&_svg]:size-4">
-        {icon}
-      </span>
-      {done ? (
-        <span className="flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-          <CheckIcon className="size-3.5" />
-          Done
-        </span>
-      ) : (
-        <ArrowRightIcon className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-      )}
-    </div>
-    <div>
-      <p className="text-sm font-medium">{title}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{description}</p>
-    </div>
-  </Link>
-);
 
 const Section = ({ children, title }: { children: ReactNode; title: string }) => (
   <section className="flex flex-col gap-3">
@@ -76,23 +36,6 @@ const objectSubtitle = (object: CrmObject): string => {
     return `~${formatCount(object.approxRows)} records`;
   }
   return object.origin === "managed" ? "Workspace database" : "Connected database";
-};
-
-/**
- * Optional status probes, not prefetched: an error means "unknown". Other panels (the copilot)
- * may have them cached before this page hydrates, so they count only after hydration, or the
- * hydrating render would differ from the server's.
- */
-const useAiReady = () => {
-  const hydrated = useHydrated();
-  const settings = useQuery({ ...orpc.ai.getSettings.queryOptions(), retry: false });
-  return hydrated && (settings.data?.settings.ready ?? false);
-};
-
-const usePluginsOn = () => {
-  const hydrated = useHydrated();
-  const plugins = useQuery({ ...orpc.plugins.list.queryOptions(), retry: false });
-  return hydrated && (plugins.data?.plugins ?? []).some((plugin) => plugin.enabled);
 };
 
 export const HomeViewSkeleton = () => (
@@ -125,8 +68,6 @@ export const HomeViewSkeleton = () => (
 export const HomeView = () => {
   const summary = useSuspenseQuery(orpc.workspace.get.queryOptions());
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
-  const aiReady = useAiReady();
-  const pluginsOn = usePluginsOn();
 
   const objectsById = new Map(objects.data.objects.map((object) => [object.id, object]));
   const { activity, dataSourceCount, workspace } = summary.data;
@@ -166,35 +107,7 @@ export const HomeView = () => {
         </Section>
 
         <Section title="Get started">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <OnboardingCard
-              href="/settings/data-sources"
-              icon={<DatabaseIcon />}
-              title="Connect your database"
-              description="Work on records that live in your own Postgres, read-only by default."
-              done={dataSourceCount > 1}
-            />
-            <OnboardingCard
-              href="/settings/plugins"
-              icon={<PlugIcon />}
-              title="Turn on plugins"
-              description="Find records on the web, enrich them with AI, and more."
-              done={pluginsOn}
-            />
-            <OnboardingCard
-              href="/settings/ai"
-              icon={<SparklesIcon />}
-              title="Set up AI"
-              description="Use the AI Gateway or bring your own Anthropic or OpenAI key."
-              done={aiReady}
-            />
-            <OnboardingCard
-              href="/settings/ai"
-              icon={<BotIcon />}
-              title="Connect your agent (MCP)"
-              description="Let Claude Code, Cursor or your own agent work on the CRM."
-            />
-          </div>
+          <GetStarted dataSourceCount={dataSourceCount} objects={objects.data.objects} />
         </Section>
 
         <Section title="Recent activity">

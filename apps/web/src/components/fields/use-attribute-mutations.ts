@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { QueryClient } from "@tanstack/react-query";
+import { matchQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
 
@@ -10,10 +10,21 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { client, orpc } from "@/orpc/react";
 
-/** An object's schema changed: its definition and every record read that carries its values. */
-export const invalidateObjectSchema = (queryClient: QueryClient) =>
+/**
+ * An object's schema changed: its definition and every record read that carries its values.
+ * `except` names one `objects.get` query to leave alone: a deleted object's own, which would only
+ * answer NOT_FOUND now (see the object settings' delete).
+ */
+export const invalidateObjectSchema = (
+  queryClient: QueryClient,
+  { except }: { except?: QueryKey } = {},
+) =>
   Promise.all([
-    queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() }),
+    queryClient.invalidateQueries({
+      predicate: (query) =>
+        except === undefined || !matchQuery({ exact: true, queryKey: except }, query),
+      queryKey: orpc.objects.get.key(),
+    }),
     queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() }),
     queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
     queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),

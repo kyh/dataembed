@@ -53,7 +53,10 @@ export const CopyButton = ({
   );
 };
 
-/** A block of code to paste somewhere else, with a copy button. */
+/**
+ * A block of code to paste somewhere else, with a copy button. The button sits beside the code,
+ * not over it, so the end of a long line scrolls into view instead of under the button.
+ */
 export const CodeSnippet = ({
   className,
   code,
@@ -64,14 +67,10 @@ export const CodeSnippet = ({
   /** Names the snippet for the copy button ("Copy the Claude Code command"). */
   label: string;
 }) => (
-  <div className={cn("relative min-w-0", className)}>
-    <pre className="relative overflow-x-auto rounded-md border bg-muted/50 py-2.5 pr-10 pl-3 font-mono text-xs leading-relaxed">
+  <div className={cn("flex min-w-0 items-start gap-1 rounded-md border bg-muted/50", className)}>
+    <pre className="min-w-0 flex-1 overflow-x-auto py-2.5 pr-2 pl-3 font-mono text-xs leading-relaxed">
       <code>{code}</code>
     </pre>
-    <CopyButton
-      label={label}
-      value={code}
-      className="absolute top-1.5 right-1.5 bg-muted/90 backdrop-blur-sm"
-    />
+    <CopyButton label={label} value={code} className="mt-1.5 mr-1.5 shrink-0" />
   </div>
 );

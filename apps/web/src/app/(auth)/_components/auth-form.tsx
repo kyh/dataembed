@@ -11,6 +11,7 @@ import { cn } from "cn";
 import { useForm } from "@tanstack/react-form";
 import { z } from "zod";
 
+import { DEFAULT_NEXT_PATH, safeNextPath } from "@/app/(auth)/_components/next-path";
 import { authClient } from "@/auth/auth-client";
 
 // TanStack validators return either a raw string or a `{ message }` issue;
@@ -33,9 +34,16 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
   // A page load, not a client navigation: the router may hold a redirect to this login page for
   // `nextPath` (a session that expired mid-visit), and the router and query caches may hold
   // another account's pages and data. A load starts all of them afresh as the new session.
-  // Replace, so Back doesn't return to the form.
+  // Replace, so Back doesn't return to the form. The page already narrowed `nextPath` with
+  // safeNextPath; it is resolved again against this origin so nothing off it is ever loaded.
   const handleAuthSuccess = () => {
-    window.location.replace(nextPath);
+    const { origin } = window.location;
+    const target = new URL(nextPath, origin);
+    window.location.replace(
+      target.origin === origin
+        ? safeNextPath(`${target.pathname}${target.search}${target.hash}`)
+        : DEFAULT_NEXT_PATH,
+    );
   };
 
   const form = useForm({

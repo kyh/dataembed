@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { requireUser } from "@/auth/require-user";
 import { HomeView, HomeViewSkeleton } from "@/components/home/home-view";
-import { HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { HydrateClient, orpc, prefetch, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Home",
@@ -13,8 +13,10 @@ export const metadata: Metadata = {
 // and the skeleton prerender.
 const Gated = async () => {
   await requireUser("/home");
-  prefetch(orpc.workspace.get.queryOptions());
   prefetch(orpc.objects.list.queryOptions());
+  // Settled before rendering: the "Get started" steps depend on the viewer's role
+  // (useIsWorkspaceAdmin).
+  await prefetchSettled(orpc.workspace.get.queryOptions());
   return (
     <HydrateClient>
       <HomeView />

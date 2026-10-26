@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { requireUser } from "@/auth/require-user";
 import { NotFoundState } from "@/components/app/error-state";
 import { RecordView, RecordViewSkeleton } from "@/components/record/record-view";
-import { fetchOrMissing, HydrateClient, orpc, prefetch } from "@/orpc/server";
+import { fetchOrMissing, HydrateClient, orpc, prefetch, TabWorkspaceGate } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Record",
@@ -22,14 +22,24 @@ const Gated = async ({ params }: PageProps) => {
   prefetch(orpc.objects.list.queryOptions());
   const schema = await fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } }));
   if (schema.missing !== undefined) {
-    return <NotFoundState message={schema.missing} withHeader />;
+    return (
+      <>
+        <TabWorkspaceGate />
+        <NotFoundState message={schema.missing} withHeader />
+      </>
+    );
   }
   // The record page reads the record by object id (see RecordView), so the key matches here.
   const record = await fetchOrMissing(
     orpc.records.get.queryOptions({ input: { object: schema.data.object.id, recordId } }),
   );
   if (record.missing !== undefined) {
-    return <NotFoundState message={record.missing} withHeader />;
+    return (
+      <>
+        <TabWorkspaceGate />
+        <NotFoundState message={record.missing} withHeader />
+      </>
+    );
   }
   return (
     <HydrateClient>

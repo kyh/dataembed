@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { AuthForm } from "@/app/(auth)/_components/auth-form";
 import type { SearchParamValue } from "@/app/(auth)/_components/next-path";
-import { safeNextPath } from "@/app/(auth)/_components/next-path";
+import { authPageHref, safeNextPath } from "@/app/(auth)/_components/next-path";
 
 export const metadata: Metadata = {
   title: "Register",
@@ -24,6 +24,17 @@ const Form = async ({ searchParams }: PageProps) => {
   return <AuthForm type="register" githubEnabled={githubEnabled} nextPath={safeNextPath(next)} />;
 };
 
+// Keeps `?next=` when switching forms, so someone who opens an invite link signed out and then
+// registers (or signs in) still lands back on it. The plain link is the prerendered fallback.
+const LoginLink = async ({ searchParams }: PageProps) => {
+  const { next } = await searchParams;
+  return (
+    <Link href={authPageHref("/auth/login", next)} className="underline">
+      Login
+    </Link>
+  );
+};
+
 const Page = ({ searchParams }: PageProps) => (
   <div className="mx-auto flex w-full flex-col justify-center space-y-6 sm:w-[350px]">
     <div className="flex flex-col text-center">
@@ -34,9 +45,15 @@ const Page = ({ searchParams }: PageProps) => (
     </Suspense>
     <p className="text-muted-foreground px-8 text-center text-sm">
       Already have an account?{" "}
-      <Link href="/auth/login" className="underline">
-        Login
-      </Link>
+      <Suspense
+        fallback={
+          <Link href="/auth/login" className="underline">
+            Login
+          </Link>
+        }
+      >
+        <LoginLink searchParams={searchParams} />
+      </Suspense>
     </p>
   </div>
 );

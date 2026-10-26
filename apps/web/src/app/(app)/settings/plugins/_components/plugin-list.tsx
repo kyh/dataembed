@@ -11,6 +11,7 @@ import { AppIcon } from "@/components/app/app-icon";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
+import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
 import { orpc } from "@/orpc/react";
 
 import { categoryLabel, PluginStatusBadge } from "./plugin-badges";
@@ -62,7 +63,9 @@ const PluginCard = ({ admin, plugin }: { admin: boolean; plugin: PluginInfo }) =
       </div>
       {/* A plugin that's off needs nothing yet; its readiness shows once it's turned on. */}
       {toggle.enabled && plugin.status === "needs_configuration" && plugin.statusMessage ? (
-        <p className="text-xs text-amber-700 dark:text-amber-400">{plugin.statusMessage}</p>
+        <p className="text-xs text-amber-700 dark:text-amber-400">
+          {aiSetupMessageFor(plugin.statusMessage, admin)}
+        </p>
       ) : null}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
