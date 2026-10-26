@@ -97,6 +97,12 @@ describe("procedure authorization", () => {
     });
     await assert.rejects(admin.dataSources.list(), { code: "FORBIDDEN" });
     await assert.rejects(admin.apiKeys.list(), { code: "FORBIDDEN" });
+    // Reads too, so the refusal doesn't talk about managing settings.
+    await assert.rejects(admin.workspace.list(), {
+      code: "FORBIDDEN",
+      message:
+        "This needs a signed-in session: API keys can't use it. Sign in to dataembed instead.",
+    });
   });
 
   test("validates the input of an authorized caller", async () => {

@@ -5,6 +5,7 @@
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { session as sessionTable } from "@repo/db/drizzle-schema-auth";
+import { STALE_WORKSPACE_REASON } from "@repo/contract/workspace/workspace-contract";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
@@ -33,7 +34,8 @@ const fromApiKey = (result: ApiKeyAuthResult, access: WorkspaceAccess): Workspac
   const { key } = result;
   if (access === "session") {
     throw new ORPCError("FORBIDDEN", {
-      message: "API keys can't manage workspace settings. Sign in to dataembed to do this.",
+      message:
+        "This needs a signed-in session: API keys can't use it. Sign in to dataembed instead.",
     });
   }
   if (access !== "any" && !key.scopes.includes(access)) {
@@ -56,8 +58,10 @@ const activeOrganizationSchema = z.object({ activeOrganizationId: z.string().min
  * The membership a session acts through: its active organization's; else — no active
  * organization, or the person was removed from it — their oldest membership; else — their last
  * workspace was deleted, or they were removed from every one — a new personal workspace
- * (`ensurePersonalWorkspace`, one even under concurrent requests). A fallback becomes the
- * session's active organization, so this is how a removed member gets back to a workspace.
+ * (`ensurePersonalWorkspace`: one even under concurrent requests, and no request waits for it
+ * holding a pooled connection; SERVICE_UNAVAILABLE if it isn't ready within 15 s). A fallback
+ * becomes the session's active organization, so this is how a removed member gets back to a
+ * workspace.
  */
 const membershipOf = async (
   person: Session["user"],
@@ -92,7 +96,8 @@ const membershipOf = async (
  * the session moved on (accepting an invitation makes that workspace active) — CONFLICT: the
  * request was meant for that workspace and never acts in this one, whether or not the person
  * still belongs to it; the message says which. The session already points at its workspace, so a
- * reload shows it.
+ * reload shows it. The CONFLICT carries `data.reason` `STALE_WORKSPACE_REASON`, so the browser
+ * can tell it from other CONFLICTs.
  */
 const fromSession = async (
   session: Session | null,
@@ -111,6 +116,7 @@ const fromSession = async (
   );
   if (expectedOrganizationId && expectedOrganizationId !== membership.organizationId) {
     throw new ORPCError("CONFLICT", {
+      data: { reason: STALE_WORKSPACE_REASON },
       message: (await isWorkspaceMember(expectedOrganizationId, session.user.id))
         ? "This tab shows a different workspace than the one you're signed in to now. Reload the page."
         : "This tab is showing a workspace you're no longer a member of. Reload the page.",

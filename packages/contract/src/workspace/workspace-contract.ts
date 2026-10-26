@@ -18,6 +18,13 @@ import { invitationIdInput } from "./workspace-schema";
  */
 export const WORKSPACE_HEADER = "x-dataembed-workspace";
 
+/**
+ * `data.reason` of that CONFLICT (`{ reason: STALE_WORKSPACE_REASON }`), which tells it apart from
+ * other CONFLICTs (a taken slug or name, a unique violation): the tab is out of date, and a reload
+ * shows the workspace the session acts in now.
+ */
+export const STALE_WORKSPACE_REASON = "stale-workspace" as const;
+
 export type WorkspaceRole = "owner" | "admin" | "member" | "api_key";
 
 export interface Workspace {

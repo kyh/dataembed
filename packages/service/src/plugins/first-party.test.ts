@@ -86,6 +86,34 @@ describe("first-party plugins without AI or search keys", { skip }, () => {
     assert.deepEqual(await listPluginActions(fixture.workspace, { object: "companies" }), []);
   });
 
+  test("each action says which object capabilities it needs", async () => {
+    const plugins = await listPlugins(fixture.workspace);
+    assert.deepEqual(
+      plugins.map((plugin) => [
+        plugin.id,
+        plugin.actions.map((action) => [action.id, action.target, action.requires]),
+      ]),
+      [
+        [
+          "web-search",
+          [
+            ["find-records", "object", ["insert"]],
+            ["web-search", "workspace", []],
+          ],
+        ],
+        [
+          "ai-enrich",
+          [
+            ["run-cells", "records", []],
+            ["run-column", "attribute", []],
+            ["enrich-records", "records", []],
+          ],
+        ],
+        ["copilot-instructions", []],
+      ],
+    );
+  });
+
   test("find-records is refused with the configuration it needs", async () => {
     await assert.rejects(
       runPluginAction(fixture.workspace, {

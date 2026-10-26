@@ -1,9 +1,14 @@
 import type { User } from "better-auth";
-import { and, eq, isNull, sql } from "@repo/db";
+import {
+  displayName,
+  PERSON_NAME_MAX_LENGTH,
+  WORKSPACE_NAME_MAX_LENGTH,
+} from "@repo/contract/workspace/display-name";
+import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { session as sessionSchema, user as userSchema } from "@repo/db/drizzle-schema-auth";
 import { betterAuth } from "better-auth";
-import { createAuthMiddleware } from "better-auth/api";
+import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 // The default adapter entry reads `db._.fullSchema`, gone in drizzle 1.0; relations-v2 reads `db._.relations`.
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { nextCookies } from "better-auth/next-js";
@@ -13,12 +18,22 @@ import { env } from "../env";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
 import { INVITATION_EXPIRES_IN_SECONDS, sendInvitationEmail } from "./invitation-email";
 import {
+  activeOrganizationSchema,
   assertInvitableRole,
+  assertNotAMember,
+  assertSeesInvitations,
+  cancelOtherInvitations,
+  cancelReplacedInvitations,
+  INVITATION_LISTING_PATHS,
+  invitationListingTargets,
   leftMembershipSchema,
+  organizationQuerySchema,
   prepareWorkspaceTeardown,
   revokeMemberApiKeys,
+  storableWorkspaceName,
   tearDownWorkspace,
 } from "./organization-hooks";
+import { ensurePersonalMembership } from "./personal-workspace";
 import { sendEmail } from "./send-email";
 import { FALLBACK_ORGANIZATION_SLUG, isSlugCollision, slugify } from "./utils";
 
@@ -108,12 +123,26 @@ export const auth = betterAuth({
         before: async (session) => await setActiveOrganization(session),
       },
     },
+    // Names are one line of at most 80 characters (they appear in invitation emails). Cut rather
+    // than refused: GitHub sign-in supplies a name the person can't edit first.
     user: {
       create: {
         after: async (user) => {
           // oxlint-disable-next-line no-use-before-define -- creating the org goes through auth.api, so the helper can only follow this config
           await createDefaultOrganization(user);
         },
+        before: (user) =>
+          Promise.resolve({
+            data: { ...user, name: displayName(user.name, PERSON_NAME_MAX_LENGTH) },
+          }),
+      },
+      update: {
+        before: (user) =>
+          Promise.resolve(
+            user.name === undefined
+              ? undefined
+              : { data: { ...user, name: displayName(user.name, PERSON_NAME_MAX_LENGTH) } },
+          ),
       },
     },
   },
@@ -139,6 +168,25 @@ export const auth = betterAuth({
         await revokeMemberApiKeys(left.data.organizationId, left.data.userId);
       }
     }),
+    // Only owners and admins see a workspace's invitations (see `INVITATION_LISTING_PATHS`).
+    // Without a session, a workspace or a membership the endpoint's own checks answer.
+    before: createAuthMiddleware(async (ctx) => {
+      if (!INVITATION_LISTING_PATHS.has(ctx.path)) {
+        return;
+      }
+      const session = await getSessionFromCtx(ctx);
+      if (!session) {
+        return;
+      }
+      // A query that doesn't parse names no workspace here; the endpoint's own schema refuses it.
+      const query = organizationQuerySchema.safeParse(ctx.query);
+      const active = activeOrganizationSchema.safeParse(session.session);
+      const targets = await invitationListingTargets(
+        query.success ? query.data : null,
+        active.success ? (active.data.activeOrganizationId ?? null) : null,
+      );
+      await assertSeesInvitations(targets, session.user.id);
+    }),
   },
   plugins: [
     ...(oAuthProxyProductionUrl
@@ -147,6 +195,12 @@ export const auth = betterAuth({
     organization({
       invitationExpiresIn: INVITATION_EXPIRES_IN_SECONDS,
       organizationHooks: {
+        afterAcceptInvitation: async ({ invitation }) => {
+          await cancelOtherInvitations(invitation);
+        },
+        afterCreateInvitation: async ({ invitation }) => {
+          await cancelReplacedInvitations(invitation);
+        },
         afterDeleteOrganization: async ({ organization: deleted }) => {
           await tearDownWorkspace(deleted.id);
         },
@@ -154,17 +208,37 @@ export const auth = betterAuth({
         afterRemoveMember: async ({ member }) => {
           await revokeMemberApiKeys(member.organizationId, member.userId);
         },
+        beforeAcceptInvitation: async ({ invitation, user }) => {
+          await assertNotAMember(invitation.organizationId, user.id);
+        },
         beforeCreateInvitation: ({ invitation }) => {
           assertInvitableRole(invitation.role);
           return Promise.resolve();
         },
+        beforeCreateOrganization: ({ organization: creating }) =>
+          Promise.resolve({
+            data: { ...creating, name: storableWorkspaceName(creating.name ?? "") },
+          }),
         beforeDeleteOrganization: async ({ organization: deleting }) => {
           await prepareWorkspaceTeardown(deleting.id);
         },
+        beforeUpdateOrganization: ({ organization: changes }) =>
+          Promise.resolve(
+            changes.name === undefined
+              ? undefined
+              : { data: { ...changes, name: storableWorkspaceName(changes.name) } },
+          ),
       },
       sendInvitationEmail: async ({ email, id, inviter, organization: invitedTo, role }) => {
         await sendInvitationEmail(
-          { email, id, inviterName: inviter.user.name, role, workspaceName: invitedTo.name },
+          {
+            email,
+            id,
+            inviterEmail: inviter.user.email,
+            inviterName: inviter.user.name,
+            role,
+            workspaceName: invitedTo.name,
+          },
           baseUrl,
         );
       },
@@ -193,6 +267,8 @@ export const auth = betterAuth({
       "/send-verification-email": { max: 3, window: 300 },
       "/sign-in/*": { max: 10, window: 60 },
       "/sign-up/*": { max: 5, window: 60 },
+      // Checks the signed-in person's password.
+      "/verify-password": { max: 5, window: 60 },
     },
     enabled: true,
     max: 100,
@@ -224,10 +300,15 @@ const MAX_SLUG_ATTEMPTS = 3;
 /** Who a personal workspace is made for. */
 type WorkspaceOwner = Pick<User, "id" | "name">;
 
-/** "Ada Lovelace" → "Ada Lovelace's workspace"; a blank name gets "My workspace". */
+const WORKSPACE_NAME_SUFFIX = "'s workspace";
+
+/**
+ * "Ada Lovelace" → "Ada Lovelace's workspace"; a blank name gets "My workspace". On one line and
+ * within the workspace name limit (a long name is cut), so the naming hooks never refuse it.
+ */
 const workspaceNameFor = (user: WorkspaceOwner) => {
-  const name = user.name.trim();
-  return name ? `${name}'s workspace` : "My workspace";
+  const name = displayName(user.name, WORKSPACE_NAME_MAX_LENGTH - WORKSPACE_NAME_SUFFIX.length);
+  return name ? `${name}${WORKSPACE_NAME_SUFFIX}` : "My workspace";
 };
 
 /**
@@ -294,25 +375,9 @@ const createDefaultOrganization = async (user: User) => {
 
 /**
  * The membership of someone left without any workspace (theirs was deleted, or they were removed
- * from every one): a new personal workspace, created like the one sign-up makes. Serialized per
- * person with an advisory lock and re-checked under it, so concurrent requests create one
- * workspace, not several; someone who has a membership by then just gets their oldest one.
+ * from every one): a new personal workspace, created like the one sign-up makes. One per person
+ * even under concurrent requests, and nobody waits for it holding an app-pool connection (see
+ * `personal-workspace.ts`); someone who has a membership by then just gets their oldest one.
  */
-export const ensurePersonalWorkspace = async (person: WorkspaceOwner) =>
-  await db.transaction(async (tx) => {
-    const lockKey = `personal-workspace:${person.id}`;
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
-    const oldestMembership = () =>
-      tx.query.member.findFirst({
-        columns: { organizationId: true, role: true },
-        orderBy: { createdAt: "asc", id: "asc" },
-        where: { userId: person.id },
-      });
-    const existing = await oldestMembership();
-    if (existing) {
-      return existing;
-    }
-    // Created through better-auth on its own connection; committed before this lock is released.
-    const created = await createPersonalOrganization(person);
-    return (await oldestMembership()) ?? { organizationId: created.id, role: "owner" };
-  });
+export const ensurePersonalWorkspace = (person: WorkspaceOwner) =>
+  ensurePersonalMembership(person.id, () => createPersonalOrganization(person));

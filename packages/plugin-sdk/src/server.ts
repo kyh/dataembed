@@ -18,7 +18,7 @@ import type {
   RecordRow,
 } from "@repo/contract/crm/value-schema";
 import type { CreateAttributeInput, CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTargetKind, Run } from "@repo/contract/plugin/plugin-schema";
+import type { ActionTargetKind, ObjectCapability, Run } from "@repo/contract/plugin/plugin-schema";
 import type { RecordPage } from "@repo/contract/record/record-schema";
 
 import type { PluginManifest } from "./manifest";
@@ -171,7 +171,7 @@ export type ActionOutcome =
   | { kind: "run"; run: Run };
 
 /** What an object lets records do: be created, edited, deleted (`canInsert`/`canUpdate`/`canDelete`). */
-export type ObjectCapability = "insert" | "update" | "delete";
+export type { ObjectCapability } from "@repo/contract/plugin/plugin-schema";
 
 export interface ActionDefinition<TInput extends z.ZodObject = z.ZodObject> {
   /** Copilot and MCP can call it (default true). */
@@ -243,9 +243,10 @@ export interface JobDefinition<
    * throw. Release anything the run holds; best effort, never retried.
    *
    * `outcome` is `cancelled` (with `error: null`) when a cancel ended the run, else `failed` with
-   * the run's error. `lastStepFailed` is true when the run ended right after a step that threw:
-   * that step may have started work its saved state doesn't show. It is false when the engine
-   * ended the run without running a step (the plugin was turned off, the starter lost access).
+   * the run's error. `lastStepFailed` is true when the run ended right after a step that threw,
+   * including when that step's retry was refused (the plugin was turned off, the starter lost
+   * access): that step may have started work its saved state doesn't show. It is false only when
+   * no step has thrown since the last one that returned.
    *
    * `state` is the last one saved, so it can be a step behind; and other runs may hold some of the
    * same items by now (a newer run over the same cells): release only what is still this run's,

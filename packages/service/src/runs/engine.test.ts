@@ -52,6 +52,8 @@ const abandoned: {
 }[] = [];
 /** Attempts each `fail-thrice` run made, by tag. */
 const attempts = new Map<string, number>();
+/** When each `fail-thrice` attempt started, by tag. */
+const attemptStarts = new Map<string, number[]>();
 /** Tags of steps waiting for the test; `releases` emits a tag to let its step go on. */
 const waiting = new Set<string>();
 const releases = new EventTarget();
@@ -164,6 +166,7 @@ const jobsKit = definePluginServer(manifest, (api) => {
     step: async ({ input }) => {
       const attempt = (attempts.get(input.tag) ?? 0) + 1;
       attempts.set(input.tag, attempt);
+      attemptStarts.set(input.tag, [...(attemptStarts.get(input.tag) ?? []), Date.now()]);
       if (attempt === 3) {
         await waitForTest(input.tag);
       }
@@ -522,6 +525,54 @@ describe("run engine", { skip }, () => {
     } finally {
       await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "jobs-kit" }, options);
     }
+  });
+
+  test("a step that threw and whose retry is then refused tells onAbandon its last step failed", async () => {
+    const started = await start({ tag: "refused-retry", waitFirst: true }, "hold");
+    await waitFor(() => Promise.resolve(waiting.has("refused-retry") ? true : null));
+    // Turned off while the step is failing: its retry is refused.
+    await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "jobs-kit" }, options);
+    try {
+      await release("refused-retry");
+      const settled = await waitForSettledRun(started.id);
+      assert.equal(settled.status, "failed");
+      assert.equal(settled.error, "Jobs kit was turned off for this workspace.");
+      assert.equal(settled.consecutiveFailures, 1);
+      await sleep(200);
+      assert.deepEqual(abandonedOf("refused-retry"), [
+        {
+          error: "Jobs kit was turned off for this workspace.",
+          lastStepFailed: true,
+          outcome: "failed",
+        },
+      ]);
+    } finally {
+      await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "jobs-kit" }, options);
+    }
+  });
+
+  test("a failed step's count is saved before the retry delay", async () => {
+    const started = await start({ tag: "saved-count" }, "fail-thrice");
+    const seenAt = await waitFor(
+      async () => {
+        const [row] = await db.select().from(run).where(eq(run.id, started.id));
+        return row && row.consecutiveFailures >= 1 ? Date.now() : null;
+      },
+      { intervalMs: 20 },
+    );
+    // Seen while the 1 s delay ran: well before the retry started.
+    const [, retriedAt = Number.POSITIVE_INFINITY] = await waitFor(() =>
+      Promise.resolve(
+        (attemptStarts.get("saved-count")?.length ?? 0) >= 2
+          ? attemptStarts.get("saved-count")
+          : null,
+      ),
+    );
+    assert.ok(retriedAt - seenAt >= 500, `seen ${retriedAt - seenAt} ms before the retry`);
+    await release("saved-count");
+    const settled = await waitForSettledRun(started.id);
+    assert.equal(settled.status, "failed");
+    assert.equal(settled.consecutiveFailures, 3);
   });
 
   test("a cancel requested while a step runs wins over the failure that step reports", async () => {

@@ -87,6 +87,9 @@ export interface PluginSecretInfo {
   label: string;
 }
 
+/** What an object lets records do: be created, edited, deleted (`canInsert`/`canUpdate`/`canDelete`). */
+export type ObjectCapability = "insert" | "update" | "delete";
+
 export interface PluginActionInfo {
   /** For `attribute` actions: the attribute types it applies to (empty = any). */
   attributeTypes: string[];
@@ -99,6 +102,11 @@ export interface PluginActionInfo {
   pluginId: string;
   /** Changes nothing (e.g. a web search): agents may call it without asking. */
   readOnly: boolean;
+  /**
+   * Capabilities the target object must have (empty when it needs none): the action is hidden
+   * on, and refused for, objects without them.
+   */
+  requires: ObjectCapability[];
   target: ActionTargetKind;
   title: string;
 }

@@ -9,6 +9,7 @@ import { eq, inArray, like, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, organization, rateLimit, user } from "@repo/db/drizzle-schema-auth";
 
+import { parseEnv } from "../env";
 import { auth, trustedOrigins } from "./auth";
 import { clientIpConfig } from "./client-ip";
 
@@ -150,6 +151,16 @@ describe("auth rate limits", { skip }, () => {
     assert.deepEqual(seen, [...Array.from({ length: 10 }, () => 401), 429]);
   });
 
+  test("the 6th wrong password check from one address within a minute is refused", async () => {
+    const { cookie } = await signUp();
+    const seen = await statuses(6, "/verify-password", {
+      body: { password: "wrong-password" },
+      cookie,
+      forwardedFor: freshIp(),
+    });
+    assert.deepEqual(seen, [...Array.from({ length: 5 }, () => 400), 429]);
+  });
+
   test("behind a trusted proxy, the counter is the address the proxy saw", async () => {
     const { cookie, email } = await signUp();
     // The proxy's own hop is skipped: the client is keyed, not the proxy.
@@ -179,7 +190,21 @@ describe("auth rate limits", { skip }, () => {
   });
 });
 
+/** `AUTH_CLIENT_IP_HEADER` as the environment parses it. */
+const clientIpHeader = (value: string) =>
+  parseEnv({ AUTH_CLIENT_IP_HEADER: value }).AUTH_CLIENT_IP_HEADER;
+
 describe("client IP settings", () => {
+  test("AUTH_CLIENT_IP_HEADER: blank is unset, a name is lowercased, anything else is refused", () => {
+    const header = clientIpHeader;
+    assert.equal(header(""), undefined);
+    assert.equal(header("   "), undefined);
+    assert.equal(parseEnv({}).AUTH_CLIENT_IP_HEADER, undefined);
+    assert.equal(header("X-Real-IP"), "x-real-ip");
+    assert.equal(header(" cf-connecting-ip "), "cf-connecting-ip");
+    assert.throws(() => header("a b"), /one header name/u);
+  });
+
   test("a configured header or proxy list is used as given, and isn't spoofable", () => {
     assert.deepEqual(clientIpConfig({ header: "x-real-ip", trustedProxies: [], vercel: true }), {
       ipAddress: { ipAddressHeaders: ["x-real-ip"] },

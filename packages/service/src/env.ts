@@ -28,6 +28,21 @@ const trustedProxies = z
   )
   .pipe(z.array(proxyEntry));
 
+/** One header name, lowercased; empty or blank reads as unset (it disables, never crashes). */
+const clientIpHeader = z
+  .string()
+  .optional()
+  .transform((value) => {
+    const name = value?.trim().toLowerCase();
+    return name === "" ? undefined : name;
+  })
+  .pipe(
+    z
+      .string()
+      .regex(/^[\w-]+$/u, "AUTH_CLIENT_IP_HEADER must be one header name")
+      .optional(),
+  );
+
 const envSchema = z.object({
   // Default gateway model for new workspaces (copilot, enrichment, planning).
   AI_DEFAULT_MODEL: z.string().default("anthropic/claude-sonnet-5"),
@@ -41,12 +56,7 @@ const envSchema = z.object({
   // client's address (`x-real-ip`, `cf-connecting-ip`); AUTH_TRUSTED_PROXIES lists the proxies'
   // addresses or CIDR ranges, comma-separated, so X-Forwarded-For is read from the right up to
   // the first hop that isn't one of them. On Vercel, unset, the platform's headers are used.
-  AUTH_CLIENT_IP_HEADER: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[\w-]+$/u, "AUTH_CLIENT_IP_HEADER must be one header name")
-    .optional(),
+  AUTH_CLIENT_IP_HEADER: clientIpHeader,
   AUTH_TRUSTED_PROXIES: trustedProxies,
 
   // better-auth's signing key; also the root for derived keys: copilot agent tokens
@@ -83,4 +93,7 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().optional(),
 });
 
-export const env = envSchema.parse(process.env);
+/** Parses an environment (`process.env`, or a test's) into the settings below. */
+export const parseEnv = (source: NodeJS.ProcessEnv) => envSchema.parse(source);
+
+export const env = parseEnv(process.env);

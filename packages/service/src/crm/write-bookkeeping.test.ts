@@ -6,10 +6,11 @@ import { randomBytes, randomInt } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { and, asc, eq } from "@repo/db";
+import { and, asc, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordValue } from "@repo/db/drizzle-schema";
 import postgres from "postgres";
+import { z } from "zod";
 
 import { closeExternalPools, getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
@@ -19,12 +20,15 @@ import {
   createConnectedFixture,
   customerConnection,
 } from "../testing/connected-source";
-import { closeTestPools } from "../testing/workspace-fixture";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
+import { ensureWorkspace } from "./bootstrap";
 import { createDataSource } from "./data-sources";
 import { importTables } from "./import";
 import { getObject } from "./objects";
 import { createRecord, deleteRecords, getRecords, updateRecord } from "./records";
+import { writeWithBookkeeping } from "./write-bookkeeping";
 
 /**
  * A record write saves its overlay values and timeline event inside the source's transaction,
@@ -565,6 +569,166 @@ describe(
       );
       assert.deepEqual(await contact(1), { email: "ann@x.io", manager: null, name: "Ann" });
       assert.deepEqual(await eventsOf("1"), []);
+    });
+
+    test("with every bookkeeping slot taken, a write times out at the budget and changes nothing", async () => {
+      // Writes whose source COMMIT takes 7 s: four hold the slots, four more wait for them.
+      const busy = Array.from({ length: 8 }, (_, index) =>
+        writeWithBookkeeping<string, [id: string]>({
+          bookkeeping: async (tx, id) => {
+            await tx.insert(recordEvent).values({
+              actor: fixture.owner.workspace.actor,
+              changes: [],
+              kind: "updated",
+              objectId,
+              organizationId: fixture.owner.organizationId,
+              recordId: id,
+            });
+            return [id];
+          },
+          label: "Busy (test)",
+          sourceWrite: async (beforeCommit) => {
+            await beforeCommit(`busy-${index}`);
+            await sleep(7000);
+            return `busy-${index}`;
+          },
+        }),
+      );
+      await sleep(200);
+      const events = await eventsOf("2");
+      const mine = await timed(
+        updateRecord(fixture.owner.workspace, {
+          object: "contacts",
+          recordId: "2",
+          values: { [ids.name]: "Robert" },
+        }),
+      );
+      assert.ok(mine.error && hasCode("GATEWAY_TIMEOUT")(mine.error), String(mine.error));
+      assert.ok(mine.ms < 6500, `the update failed after ${mine.ms} ms`);
+      const unchanged = await contact(2);
+      assert.equal(unchanged?.name, "Bob");
+      await Promise.all(busy);
+      assert.deepEqual(await eventsOf("2"), events, "no event for the write that timed out");
+      for (let index = 0; index < 8; index += 1) {
+        const logged = await eventsOf(`busy-${index}`);
+        assert.equal(logged.length, 1, `busy-${index}`);
+      }
+    });
+  },
+);
+
+/**
+ * The protocol itself, with a stand-in source whose COMMIT is slow: our transaction waits for it
+ * only so long (so slow sources can't hold the app pool), and the bookkeeping is replayed once the
+ * source commits, or after our own COMMIT failed; never after the source failed.
+ */
+describe(
+  "bookkeeping around a slow source COMMIT",
+  { skip: process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset" },
+  () => {
+    let fixture: TestWorkspace;
+    let objectId = "";
+    /** Backend pid of the bookkeeping transaction that last wrote, by record id. */
+    const backends = new Map<string, number>();
+
+    before(async () => {
+      fixture = await createTestWorkspace("Slow Source");
+      await ensureWorkspace(fixture.organizationId);
+      const people = await getObject(fixture.workspace, "people");
+      objectId = people.object.id;
+    });
+
+    after(async () => {
+      await fixture.remove();
+    });
+
+    const pidSchema = z.object({ pid: z.number().int() });
+
+    /**
+     * A write of record `recordId` whose bookkeeping is one `updated` event, and whose source's
+     * COMMIT takes `commitMs`, then succeeds or fails.
+     */
+    const slowWrite = (recordId: string, commitMs: number, commits = true) =>
+      writeWithBookkeeping<string, [id: string]>({
+        bookkeeping: async (tx, id) => {
+          const [row] = await tx.execute(sql`SELECT pg_backend_pid() AS "pid"`);
+          backends.set(id, pidSchema.parse(row).pid);
+          await tx.insert(recordEvent).values({
+            actor: fixture.workspace.actor,
+            changes: [],
+            kind: "updated",
+            objectId,
+            organizationId: fixture.organizationId,
+            recordId: id,
+          });
+          return [id];
+        },
+        label: "Slow source (test)",
+        sourceWrite: async (beforeCommit) => {
+          await beforeCommit(recordId);
+          await sleep(commitMs);
+          if (!commits) {
+            throw new Error("The source's COMMIT failed for the test.");
+          }
+          return recordId;
+        },
+      });
+
+    /** How many events each record has. */
+    const eventCounts = async (recordIds: readonly string[]) => {
+      const rows = await db
+        .select({ recordId: recordEvent.recordId })
+        .from(recordEvent)
+        .where(
+          and(eq(recordEvent.objectId, objectId), inArray(recordEvent.recordId, [...recordIds])),
+        );
+      return recordIds.map((id) => rows.filter((row) => row.recordId === id).length);
+    };
+
+    test("slow COMMITs don't hold the app pool, and their bookkeeping lands once they do", async () => {
+      const ids = Array.from({ length: 12 }, (_, index) => `slow-${index}`);
+      const writes = Promise.all(ids.map((id) => slowWrite(id, 6000)));
+      await sleep(1000);
+      const started = Date.now();
+      await db.execute(sql`SELECT 1`);
+      const waited = Date.now() - started;
+      assert.ok(waited < 500, `an unrelated query waited ${waited} ms`);
+      assert.deepEqual(await writes, ids);
+      // Each write's activity exists exactly once (replayed after its slow COMMIT).
+      assert.deepEqual(
+        await eventCounts(ids),
+        ids.map(() => 1),
+      );
+    });
+
+    test("a slow source that then fails leaves nothing behind", async () => {
+      await assert.rejects(slowWrite("failed-late", 4000, false), /failed for the test/u);
+      await sleep(1500);
+      assert.deepEqual(await eventCounts(["failed-late"]), [0]);
+    });
+
+    test("our COMMIT failing after the source's (a terminated backend) is replayed", async () => {
+      const uncaught: Error[] = [];
+      const recordUncaught = (cause: Error) => {
+        uncaught.push(cause);
+      };
+      process.on("uncaughtException", recordUncaught);
+      try {
+        const writing = slowWrite("terminated", 2000);
+        await sleep(600);
+        const pid = backends.get("terminated");
+        assert.ok(pid);
+        const [killed] = await getManagedPool().unsafe("SELECT pg_terminate_backend($1) AS ok", [
+          pid,
+        ]);
+        assert.equal(killed?.ok, true);
+        assert.equal(await writing, "terminated");
+        assert.deepEqual(await eventCounts(["terminated"]), [1]);
+        assert.notEqual(backends.get("terminated"), pid, "written by another transaction");
+      } finally {
+        process.off("uncaughtException", recordUncaught);
+      }
+      assert.deepEqual(uncaught, []);
     });
   },
 );

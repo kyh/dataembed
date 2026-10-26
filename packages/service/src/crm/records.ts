@@ -663,9 +663,13 @@ const insertEvent = async (
  * Runs a source write with our bookkeeping (overlay values, timeline events) under the two-phase
  * protocol of `writeWithBookkeeping`: the bookkeeping is written in a transaction of ours inside
  * the source's open transaction, the source commits, then ours does. A bookkeeping failure rolls
- * the source back; a source failure (including at COMMIT) rolls ours back. The one split left,
- * ours failing to commit after the source did, is logged with the record ids and the write still
- * succeeds. `bookkeeping` runs in our transaction (`tx`) and returns the ids it saved activity for.
+ * the source back; a source failure (including at COMMIT) rolls ours back. When ours didn't commit
+ * after the source did (a slow source COMMIT, a lost connection), the bookkeeping is replayed; only
+ * if every replay fails is the split logged with the record ids, and the write still succeeds.
+ * `bookkeeping` runs in our transaction (`tx`) and returns the ids it saved activity for. It may
+ * run again in a new transaction after an attempt that rolled back, so it derives everything from
+ * its arguments and what it reads in `tx` (each callback below does: upserts, a fresh diff, and
+ * events that only exist once their transaction commits).
  */
 const writeRecords = <Result, Args extends unknown[]>(
   scope: RecordScope,

@@ -402,7 +402,8 @@ interface Invocation {
  * Persists a failed step; returns the run to continue with, or null when it is over. A cancel
  * requested before or while the step ran (read fresh) ends the run cancelled; otherwise it fails
  * once retries are exhausted (at once for a permanent failure). A run it ends gets the job's
- * `onAbandon`, told that its last step failed.
+ * `onAbandon`, told that its last step failed. Otherwise the failure count is saved first, then
+ * the retry delay passes and the run comes back with its lease refreshed.
  */
 const recordFailure = async (invocation: Invocation, row: RunRow, cause: unknown) => {
   const message = pluginFailureMessage(cause);
@@ -435,9 +436,18 @@ const recordFailure = async (invocation: Invocation, row: RunRow, cause: unknown
     }
     return null;
   }
+  // Saved before the retry delay, so a run handed on or picked up after a crash meanwhile still
+  // knows its last step failed (for `onAbandon` if the retry is then refused).
+  const failed = await updateLeased(row.id, invocation.token, {
+    consecutiveFailures: failures,
+    heartbeatAt: sql`now()`,
+    leaseUntil: leaseUntil(invocation.options.leaseMs ?? LEASE_MS),
+  });
+  if (!failed) {
+    return null;
+  }
   await sleep(RETRY_DELAY_MS * failures);
   return updateLeased(row.id, invocation.token, {
-    consecutiveFailures: failures,
     heartbeatAt: sql`now()`,
     leaseUntil: leaseUntil(invocation.options.leaseMs ?? LEASE_MS),
   });
@@ -549,11 +559,12 @@ const stepUntilSettled = async (invocation: Invocation, claimed: RunRow) => {
         finishValues("failed", { error: refusal }),
       );
       if (finished) {
-        // No step ran: the run ended before one could.
+        // The next step never ran. Its predecessor may have thrown (this was its retry), and then
+        // what it started may not be saved.
         await abandonRun({
           ...invocation,
           error: refusal,
-          lastStepFailed: false,
+          lastStepFailed: row.consecutiveFailures > 0,
           outcome: "failed",
           row,
         });
