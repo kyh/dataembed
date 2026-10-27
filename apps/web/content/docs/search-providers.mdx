@@ -1,6 +1,7 @@
 ---
 title: Search providers
 description: The multi-provider search fan-out, reciprocal rank fusion, and model overrides.
+lastModified: 2026-09-29
 ---
 
 Every search query fans out concurrently to all configured providers. Different modalities — search-grounded LLM, semantic, agent-ranked, keyword + scrape — surface disjoint slices of the web, so adding providers widens coverage rather than duplicating it. Providers activate automatically when their API key is set; no other configuration is needed.

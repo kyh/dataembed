@@ -1,6 +1,7 @@
 ---
 title: How it works
 description: The lifecycle of a webset run — plan, search, verify, stream, resume.
+lastModified: 2026-09-29
 ---
 
 A webset build is a durable agent run on [eve](https://eve.dev). Starting a run creates an eve task session whose message names the webset id; the agent then works through four deterministic tools — `get_webset`, `save_plan`, `run_searches`, `verify_results` — while the app streams its progress to your browser. All judgment beyond planning lives in tool code, so runs are reproducible and resumable.

@@ -136,7 +136,8 @@ export interface DocPageInput {
   url: string;
   /** Path of the page's own social card. */
   image: string;
-  lastModified?: Date;
+  /** The `lastModified` date hand-set in the page's frontmatter. */
+  lastModified: Date;
 }
 
 const DOCS_ROOT = "/docs";
@@ -168,7 +169,7 @@ export const buildTechArticle = (page: DocPageInput) =>
     "@type": "TechArticle",
     author: { "@id": ORGANIZATION_ID },
     breadcrumb: { "@id": `${absoluteUrl(page.url)}#breadcrumb` },
-    dateModified: page.lastModified?.toISOString(),
+    dateModified: page.lastModified.toISOString(),
     description: page.description,
     headline: page.title,
     image: absoluteUrl(page.image),
