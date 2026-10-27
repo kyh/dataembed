@@ -13,7 +13,12 @@
 import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
 import type { FilterCondition, FilterOperator } from "@repo/contract/crm/filter-schema";
 import type { CellMeta, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
-import { and, eq, inArray, lt, sql } from "@repo/db";
+import {
+  cellStatusSchema,
+  jsonValueSchema,
+  provenanceSchema,
+} from "@repo/contract/crm/value-schema";
+import { and, eq, gt, inArray, lt, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordValue } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
@@ -256,93 +261,99 @@ export const toCellMeta = (row: RecordValueRow): CellMeta => ({
   updatedAt: row.updatedAt.toISOString(),
 });
 
-export interface OverlayWrite {
+/** What every cell write sets: the status part (status and error). */
+interface CellStatusPart {
   attributeId: string;
   error: string | null;
-  /** Undefined keeps the stored provenance (e.g. marking a cell `running` or `failed`). */
-  provenance: Provenance | null | undefined;
   recordId: string;
   status: RecordValueRow["status"];
-  /** Undefined keeps the stored value (e.g. marking a cell `running`). */
-  value: JsonValue | undefined;
 }
+
+/**
+ * One cell write. A write of a value sets both parts of the cell: its value, with the provenance
+ * describing it (`null`: none), and its status. A status-only write (marking a cell `queued`,
+ * `running` or `failed`) sets the status part only and never carries provenance: provenance
+ * describes a value.
+ */
+export type OverlayWrite =
+  | (CellStatusPart & { provenance: Provenance | null; value: JsonValue })
+  | (CellStatusPart & { provenance?: undefined; value?: undefined });
+
+const cellStatusFields = {
+  attributeId: z.string(),
+  error: z.string().nullable(),
+  recordId: z.string(),
+  status: cellStatusSchema,
+};
+
+/** A cell write as a stored plan holds it (see `OverlayWrite`). */
+export const overlayWriteSchema: z.ZodType<OverlayWrite> = z.union([
+  z.object({
+    ...cellStatusFields,
+    provenance: provenanceSchema.nullable(),
+    value: jsonValueSchema,
+  }),
+  z.object(cellStatusFields),
+]);
 
 /** Rows per upsert statement (each row binds a handful of parameters; Postgres allows 65,535). */
 const UPSERT_CHUNK = 1000;
 
-/** Where a write is ordered (see `bookkeeping.ts`): its `seq`, and its floor below it. */
-export interface CellOrder {
-  /** A `seq` taken before the write proved its records exist (its `seq`, with a source part). */
-  floorSeq: number;
-  seq: number;
-}
+/** A part of the stored cell, taken over from the upsert's row only when its `seq` is higher. */
+const fromLater = (part: "status" | "value", name: string) =>
+  sql.raw(
+    `CASE WHEN "record_value"."${part}_seq" < excluded."${part}_seq" THEN excluded."${name}" ELSE "record_value"."${name}" END`,
+  );
 
 /**
- * Upserts overlay cells for one object, as the write ordered at `order` (see `bookkeeping.ts`).
- * Undefined `value`/`provenance` keep what is stored. A cell with a value stores the write's
- * `seq` (`write_seq`) and floor (`floor_seq`) with it and replaces only a value a write with a
- * lower `seq` set (stored `write_seq` below it). A status-only cell (no value) sets status, error
- * and provenance only, never `value`, `write_seq` or `floor_seq` (a row it creates starts at 0),
- * and only where no write with a higher `seq` set the value. `beforeStatement` runs before each
- * statement (an attempt that was abandoned throws there, so nothing more is sent).
+ * Upserts overlay cells for one object, as the write ordered at `seq` (see `bookkeeping.ts`).
+ * Each part of a cell is written only over a part a lower `seq` set: the value part (value,
+ * provenance, `value_seq`) by a write of a value, the status part (status, error, `status_seq`)
+ * by every write. A row a status-only write creates has no value (`value_seq` 0). One upsert
+ * shape for every write: the conflict update takes each column from the row with the higher
+ * `seq` of its part. `beforeStatement` runs before each statement (an attempt that was
+ * abandoned throws there, so nothing more is sent).
  */
 export const writeOverlayRows = async (
   executor: DbExecutor,
   organizationId: string,
   objectId: string,
   writes: readonly OverlayWrite[],
-  order: CellOrder,
+  seq: number,
   beforeStatement?: () => void,
 ) => {
   const row = (write: OverlayWrite) => ({
     attributeId: write.attributeId,
     error: write.error,
-    floorSeq: write.value === undefined ? 0 : order.floorSeq,
     objectId,
     organizationId,
-    provenance: write.provenance ?? null,
+    provenance: write.value === undefined ? null : write.provenance,
     recordId: write.recordId,
     status: write.status,
+    statusSeq: seq,
     updatedAt: sql`now()`,
     value: write.value ?? null,
-    writeSeq: write.value === undefined ? 0 : order.seq,
+    valueSeq: write.value === undefined ? 0 : seq,
   });
-  const target = [recordValue.attributeId, recordValue.recordId];
-  // One upsert per combination of kept fields: the conflict update can only name columns.
-  const groups = new Map<string, OverlayWrite[]>();
-  for (const write of writes) {
-    const key = `${write.value === undefined}:${write.provenance === undefined}`;
-    groups.set(key, [...(groups.get(key) ?? []), write]);
-  }
-  for (const group of groups.values()) {
-    const [first] = group;
-    if (!first) {
-      continue;
-    }
-    const set: PgUpdateSetSource<typeof recordValue> = {
-      error: sql`excluded.error`,
-      status: sql`excluded.status`,
-      updatedAt: sql`now()`,
-    };
-    if (first.provenance !== undefined) {
-      set.provenance = sql`excluded.provenance`;
-    }
-    const statusOnly = first.value === undefined;
-    if (!statusOnly) {
-      set.value = sql`excluded.value`;
-      set.writeSeq = sql`excluded.write_seq`;
-      set.floorSeq = sql`excluded.floor_seq`;
-    }
-    const setWhere = statusOnly
-      ? sql`${recordValue.writeSeq} <= ${order.seq}`
-      : sql`${recordValue.writeSeq} < excluded.write_seq`;
-    for (let start = 0; start < group.length; start += UPSERT_CHUNK) {
-      beforeStatement?.();
-      await executor
-        .insert(recordValue)
-        .values(group.slice(start, start + UPSERT_CHUNK).map(row))
-        .onConflictDoUpdate({ set, setWhere, target });
-    }
+  const set: PgUpdateSetSource<typeof recordValue> = {
+    error: fromLater("status", "error"),
+    provenance: fromLater("value", "provenance"),
+    status: fromLater("status", "status"),
+    statusSeq: sql`GREATEST(${recordValue.statusSeq}, excluded.status_seq)`,
+    updatedAt: sql`now()`,
+    value: fromLater("value", "value"),
+    valueSeq: sql`GREATEST(${recordValue.valueSeq}, excluded.value_seq)`,
+  };
+  for (let start = 0; start < writes.length; start += UPSERT_CHUNK) {
+    beforeStatement?.();
+    await executor
+      .insert(recordValue)
+      .values(writes.slice(start, start + UPSERT_CHUNK).map(row))
+      .onConflictDoUpdate({
+        set,
+        setWhere: sql`${recordValue.valueSeq} < excluded.value_seq OR ${recordValue.statusSeq} < excluded.status_seq`,
+        target: [recordValue.attributeId, recordValue.recordId],
+      });
   }
 };
 
@@ -350,11 +361,12 @@ export const writeOverlayRows = async (
 const STATUS_UPDATE_CHUNK = 500;
 
 /**
- * Updates the status and error (and provenance, when a write gives one) of stored cells whose
- * status is one of `statuses` right now. Condition and write are one statement per chunk, so a
+ * Updates the status and error of stored cells whose status is one of `statuses` right now (a
+ * run releasing the cells it still holds). Condition and write are one statement per chunk, so a
  * cell another writer moved on meanwhile is left alone. Cells with no stored row are skipped,
- * never created; values are never written (callers pass status-only writes). `beforeStatement`
- * runs before each statement (see `writeOverlayRows`).
+ * never created; values, provenance and `status_seq` are left as they are: a release completes
+ * the mark it releases, so writes ordered after that mark still override it and writes ordered
+ * before it don't. `beforeStatement` runs before each statement (see `writeOverlayRows`).
  */
 export const updateOverlayStatusIf = async (
   executor: DbExecutor,
@@ -375,8 +387,6 @@ export const updateOverlayStatusIf = async (
     const cells = writes.slice(start, start + STATUS_UPDATE_CHUNK).map((write) => ({
       attribute_id: write.attributeId,
       error: write.error,
-      keep_provenance: write.provenance === undefined,
-      provenance: write.provenance ?? null,
       record_id: write.recordId,
       status: write.status,
     }));
@@ -384,10 +394,9 @@ export const updateOverlayStatusIf = async (
     await executor.execute(sql`UPDATE public.record_value AS rv
 SET status = cell.status::cell_status,
   error = cell.error,
-  provenance = CASE WHEN cell.keep_provenance THEN rv.provenance ELSE cell.provenance END,
   updated_at = now()
 FROM jsonb_to_recordset(${JSON.stringify(cells)}::jsonb) AS cell(
-  attribute_id uuid, record_id text, status text, error text, provenance jsonb, keep_provenance boolean
+  attribute_id uuid, record_id text, status text, error text
 )
 WHERE rv.organization_id = ${organizationId}
   AND rv.object_id = ${objectId}::uuid
@@ -398,35 +407,32 @@ WHERE rv.organization_id = ${organizationId}
 };
 
 /**
- * Removes the cells these records' earlier life left behind (see `bookkeeping.ts`), as a write at
- * `seq` of `kind`:
- * - a delete removes every cell whose write began before it (`floor_seq` below its `seq`; never
- *   above `write_seq`, and 0 where a status-only write created the row), whenever that write
- *   booked: no value of a write the source applied before the delete, or that found the record
- *   before it, survives it;
- * - a create removes every cell a write booked below its `seq` (`write_seq`), so a reused id never
- *   inherits values of a record deleted before (when that delete's bookkeeping failed, or the
- *   source deleted it on its own).
- * Cells of writes that began after the delete stay: they belong to a record created after it.
+ * Ends these records' earlier incarnation, as a write at `seq` that clears (a delete, or a create
+ * that made a new row; see `bookkeeping-plan.ts`): removes every cell whose status part is below
+ * `seq` (its value part is too: never above it), then the value part below `seq` of the cells a
+ * later write marked. Cells of writes ordered after it stay: they belong to the record after it.
  */
 export const clearOverlayRowsBefore = async (
   executor: DbExecutor,
   organizationId: string,
   objectId: string,
   recordIds: readonly string[],
-  { kind, seq }: { kind: "created" | "deleted"; seq: number },
+  seq: number,
+  beforeStatement?: () => void,
 ) => {
   if (recordIds.length === 0) {
     return;
   }
+  const ofRecords = and(
+    eq(recordValue.organizationId, organizationId),
+    eq(recordValue.objectId, objectId),
+    inArray(recordValue.recordId, [...recordIds]),
+  );
+  beforeStatement?.();
+  await executor.delete(recordValue).where(and(ofRecords, lt(recordValue.statusSeq, seq)));
+  beforeStatement?.();
   await executor
-    .delete(recordValue)
-    .where(
-      and(
-        eq(recordValue.organizationId, organizationId),
-        eq(recordValue.objectId, objectId),
-        inArray(recordValue.recordId, [...recordIds]),
-        lt(kind === "deleted" ? recordValue.floorSeq : recordValue.writeSeq, seq),
-      ),
-    );
+    .update(recordValue)
+    .set({ provenance: null, updatedAt: sql`now()`, value: null, valueSeq: 0 })
+    .where(and(ofRecords, gt(recordValue.valueSeq, 0), lt(recordValue.valueSeq, seq)));
 };

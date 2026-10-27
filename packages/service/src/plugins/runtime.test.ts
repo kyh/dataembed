@@ -7,7 +7,7 @@ import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 import { eq } from "@repo/db";
-import { crmObject, recordEvent } from "@repo/db/drizzle-schema";
+import { crmObject, recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
@@ -17,8 +17,11 @@ import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
 import { createRecord, getRecord } from "../crm/records";
 import { openSecret } from "../crypto/secret-box";
+import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import type { RunLogLevel } from "./context";
+import { createPluginContext, warningLogEntry } from "./context";
 import { startPluginEventDispatch } from "./event-dispatch";
 import { createPluginKv } from "./plugin-kv";
 import { pluginSecretsAad } from "./plugin-secrets";
@@ -662,6 +665,60 @@ describe("plugin runtime", { skip }, () => {
       return value === null ? null : value;
     });
     assert.deepEqual(stored, { actor: "plugin", recordId });
+  });
+
+  test("a write's warning goes to the run log: delayed recording as info, values not kept as warn", async () => {
+    assert.deepEqual(
+      warningLogEntry({
+        attributeIds: ["a1"],
+        code: "VALUES_NOT_KEPT",
+        message: "Saved, but some field values weren't kept.",
+        recordIds: ["r1", "r2"],
+      }),
+      {
+        level: "warn",
+        message:
+          "Saved, but some field values weren't kept. Records: r1, r2. Attributes not kept: a1.",
+      },
+    );
+    const plugin = registry.plugins.get("test-kit");
+    assert.ok(plugin);
+    const logged: [RunLogLevel, string][] = [];
+    const ctx = await createPluginContext({
+      initiator: fixture.workspace,
+      origin: "test",
+      plugin,
+      run: {
+        id: "run-log",
+        log: async (level, message) => {
+          logged.push([level, message]);
+          await Promise.resolve();
+        },
+      },
+      signal: AbortSignal.timeout(30_000),
+      startJob: () => Promise.reject(new Error("No jobs here.")),
+    });
+    const recordId = await firstCompanyId();
+    try {
+      // Our database refuses the workspace's events: the write is saved, its activity delayed.
+      await withAppTrigger("record_event", fixture.organizationId, REFUSE_FOR_GOOD, () =>
+        ctx.records.update({
+          object: "companies",
+          recordId,
+          values: { [nameId() ?? ""]: "Delayed Co" },
+        }),
+      );
+    } finally {
+      await db
+        .delete(recordWriteIntent)
+        .where(eq(recordWriteIntent.organizationId, fixture.organizationId));
+    }
+    assert.deepEqual(logged, [
+      [
+        "info",
+        `Saved to Workspace database. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest. Records: ${recordId}.`,
+      ],
+    ]);
   });
 
   test("kv stores JSON per plugin and workspace", async () => {

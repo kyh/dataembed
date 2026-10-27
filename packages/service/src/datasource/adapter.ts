@@ -15,6 +15,8 @@ import type {
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
 
+import type { CommitAnswer } from "./postgres/outcome";
+
 /** What the SQL compiler needs to know about a column's values. */
 export type ColumnKind =
   | "text"
@@ -137,18 +139,44 @@ export interface DeletedRows {
   recordIds: string[];
 }
 
-/** Options of a write (`insert`, `updateMany`, `delete`). */
-export interface WriteOptions {
+/** A write's transaction, as `txid_status` knows it (see `postgres/outcome.ts`). */
+export interface WriteContext {
+  /** The server it runs on: `sys:<system identifier>`, or its endpoint. */
+  identity: string;
+  /** `txid_current()`, epoch-qualified, decimal. */
+  xid: string;
+}
+
+/** Options of a write (`insert`, `updateMany`, `delete`) that returns `T`. */
+export interface WriteOptions<T> {
   /**
    * Runs inside the write's transaction once every row it writes is locked and written and its
    * deferred constraints are checked (a deferred unique key makes an INSERT wait there for a
-   * DELETE of its key in flight), right before COMMIT: the record service takes the write's place
-   * in the order of record writes there (`crm/bookkeeping.ts`), so writes of the same row are
-   * ordered as the database applied them. When it throws, the write rolls back and its error is
-   * rethrown as it was thrown.
+   * DELETE of its key in flight), right before COMMIT, with what the write wrote and its
+   * transaction: the record service records the write's intent there (`crm/bookkeeping.ts`), which
+   * takes its place in the order of record writes, so writes of the same row are ordered as the
+   * database applied them. When it throws, the write rolls back and its error is rethrown as it
+   * was thrown.
    */
-  beforeCommit?: () => Promise<void>;
+  beforeCommit?: (written: T, transaction: WriteContext) => Promise<void>;
 }
+
+/** What `insert` wrote. */
+export interface InsertedRow {
+  /**
+   * Whether the INSERT provably made a new row: the relation is a base table without rules, or
+   * the values named an id no row had and the row came back under it. A view's trigger or a
+   * rule may have turned it into an update of an existing row, or rewritten the key.
+   */
+  fresh: boolean;
+  row: AdapterRow;
+}
+
+/**
+ * A transaction's state as one read on a dedicated connection found it, and the server it read
+ * it from (see `postgres/outcome.ts`).
+ */
+export type CommitCheck = (xid: string) => Promise<CommitAnswer>;
 
 export interface IntrospectedColumnDetail extends IntrospectedColumn {
   cast: string;
@@ -178,27 +206,33 @@ export interface DataSourceAdapter {
     cap: number,
   ) => Promise<CountResult>;
   /**
-   * Deletes by record id; returns how many rows were deleted and their canonical ids. The rows are
-   * locked first, in key order, so a delete and an update of overlapping rows can't deadlock. When
-   * the key matches more rows than ids were given (a designated key that isn't unique), nothing is
-   * deleted and it throws.
+   * Runs `work` with `check`: one read of a transaction's state each (`commitStatus`), on one
+   * dedicated connection to the source opened for it (the recovery sweep's).
+   */
+  checkCommits: <T>(work: (check: CommitCheck) => Promise<T>) => Promise<T>;
+  /**
+   * Deletes by record id; returns how many rows were deleted and their canonical ids. Takes the
+   * object's key exclusively (a read-write source), then locks the rows in key order, so a
+   * delete and an update of overlapping rows can't deadlock. When the key matches more rows than
+   * ids were given (a designated key that isn't unique), nothing is deleted and it throws.
    */
   delete: (
     object: ObjectBinding,
     recordIds: string[],
-    options?: WriteOptions,
+    options?: WriteOptions<DeletedRows>,
   ) => Promise<DeletedRows>;
   getMany: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<AdapterRow[]>;
   /**
-   * Inserts the given columns only (defaults and identities apply) and returns the new row. A row
-   * that comes back without a usable id (a NULL key part, or an id too long to write to) rolls
-   * back and throws.
+   * Inserts the given columns only (defaults and identities apply) and returns the new row,
+   * under the object's key, shared. Values naming every key column (an explicit id) are first
+   * looked up: a row with that id fails it CONFLICT, inserting nothing. A row that comes back
+   * without a usable id (a NULL key part, or an id too long to write to) rolls back and throws.
    */
   insert: (
     object: ObjectBinding,
     values: Record<string, JsonValue>,
-    options?: WriteOptions,
-  ) => Promise<AdapterRow>;
+    options?: WriteOptions<InsertedRow>,
+  ) => Promise<InsertedRow>;
   introspect: (schemas: string[]) => Promise<IntrospectedTableDetail[]>;
   list: (query: ListQuery) => Promise<{ nextCursor: string | null; rows: AdapterRow[] }>;
   /**
@@ -207,24 +241,35 @@ export interface DataSourceAdapter {
    * with no row are left out.
    */
   matchIds: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<MatchedId[]>;
-  test: () => Promise<TestConnectionResult>;
-  /** Updates one row by id (exactly one row or it throws) and returns it. */
-  update: (
+  /**
+   * The rows these ids name, as `matchIds` finds them (canonical ids in one batch, the rest
+   * matched the way the database compares the key), in one `READ ONLY` transaction holding the
+   * object's key shared (a read-write source): what a write without a source part proves its
+   * records with. When any was found, `atProof` runs before the transaction ends (the write takes
+   * its place in the order of record writes there), so a delete of those records either
+   * committed before the lookup or waits for it. Once `atProof` returned the prove stands,
+   * however its COMMIT ends; when it throws, its error is rethrown as it was thrown.
+   */
+  proveRecords: (
     object: ObjectBinding,
-    recordId: string,
-    values: Record<string, JsonValue>,
-  ) => Promise<AdapterRow>;
+    recordIds: string[],
+    select: string[],
+    atProof: () => Promise<void>,
+  ) => Promise<MatchedId[]>;
+  test: () => Promise<TestConnectionResult>;
   /**
    * Updates several rows in one transaction, each by id; every update must match exactly one row
    * or nothing changes (an update with no values only checks its row is there). The rows are
-   * locked first, in key order, so overlapping bulk updates can't deadlock. Returns the rows
-   * after the updates, in the order given, and the updated rows as they were before them (every
-   * one of them: a row created again under its id while the lock was awaited is read again).
+   * locked first, in key order, so overlapping bulk updates can't deadlock, and ordered against
+   * deletes by those locks. A relation that can't lock rows takes the object's key exclusively
+   * instead (a read-write source), so its writes serialize. Returns the rows after the updates,
+   * in the order given, and the updated rows as they were before them (every one of them: a row
+   * created again under its id while the lock was awaited is read again).
    */
   updateMany: (
     object: ObjectBinding,
     updates: RowUpdate[],
-    options?: WriteOptions,
+    options?: WriteOptions<UpdatedRows>,
   ) => Promise<UpdatedRows>;
 }
 

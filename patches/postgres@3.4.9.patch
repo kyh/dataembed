@@ -1,8 +1,18 @@
 diff --git a/cf/src/connection.js b/cf/src/connection.js
-index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..96dbe309199213242f3780b8905737014bbed9d7 100644
+index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..68b26dc9bd81f452644c1175ef9e2aa2a43a936f 100644
 --- a/cf/src/connection.js
 +++ b/cf/src/connection.js
-@@ -159,6 +159,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -108,6 +108,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     , nonce = null
+     , query = null
+     , final = null
++    // What the server's last ReadyForQuery reported: 73 I(dle), 84 T (in a transaction block)
++    // or 69 E (in a failed one). See describeEnd.
++    , transactionStatus = 73
+ 
+   const connection = {
+     queue: queues.closed,
+@@ -159,6 +162,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      if (terminated)
        return queryError(q, Errors.connection('CONNECTION_DESTROYED', options))
  
@@ -17,7 +27,36 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..96dbe309199213242f3780b890573701
      if (stream)
        return queryError(q, Errors.generic('COPY_IN_PROGRESS', 'You cannot execute queries during copy'))
  
-@@ -254,6 +262,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -191,7 +202,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     return q.options.simple
+       ? b().Q().str(q.statement.string + b.N).end()
+       : q.describeFirst
+-        ? Buffer.concat([describe(q), Flush])
++        ? Buffer.concat([describe(q), describeEnd(q)])
+         : q.prepare
+           ? q.prepared
+             ? prepared(q)
+@@ -206,6 +217,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     ])
+   }
+ 
++  // A statement with parameters is sent in two halves: Parse and Describe, then Bind and Execute
++  // once the server described it. Inside a transaction block, the first half ends with Sync, not
++  // Flush: the server then reports ReadyForQuery and waits idle in transaction, where
++  // idle_in_transaction_session_timeout ends it if the second half never comes (its client gone,
++  // a proxy holding its side open). After Flush it waits mid-message with no timeout running, and
++  // holds its locks for good. Outside one, Sync would end the implicit transaction, which a pooler
++  // in transaction mode may then hand to another client: autocommit keeps Flush, and so do
++  // describe() and cursors, whose replies are read differently.
++  function describeEnd(q) {
++    q.describeSynced = transactionStatus !== 73 && !q.onlyDescribe && !q.cursorFn
++    return q.describeSynced ? Sync : Flush
++  }
++
+   function prepared(q) {
+     return Buffer.concat([
+       Bind(q.parameters, q.statement.types, q.statement.name, q.cursorName),
+@@ -254,6 +278,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
    }
  
    function nextWrite(fn) {
@@ -29,7 +68,16 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..96dbe309199213242f3780b890573701
      const x = socket.write(chunk, fn)
      nextWriteTimer !== null && clearImmediate(nextWriteTimer)
      chunk = nextWriteTimer = null
-@@ -427,6 +440,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -325,7 +354,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       try {
+         handle(incoming.subarray(0, length + 1))
+       } catch (e) {
+-        query && (query.cursorFn || query.describeFirst) && write(Sync)
++        query && (query.cursorFn || query.describeFirst) && !query.describeSynced && write(Sync)
+         errored(e)
+       }
+       incoming = incoming.subarray(length + 1)
+@@ -427,6 +456,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        error(Errors.connection('CONNECTION_DESTROYED', options))
  
      clearImmediate(nextWriteTimer)
@@ -38,7 +86,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..96dbe309199213242f3780b890573701
      if (socket) {
        socket.removeListener('data', data)
        socket.removeListener('connect', connected)
-@@ -440,6 +455,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -440,6 +471,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      remaining = 0
      incomings = null
      clearImmediate(nextWriteTimer)
@@ -47,7 +95,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..96dbe309199213242f3780b890573701
      socket.removeListener('data', data)
      socket.removeListener('connect', connected)
      idleTimer.cancel()
-@@ -452,7 +469,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -452,7 +485,16 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      if (initial)
        return reconnect()
  
@@ -58,9 +106,36 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..96dbe309199213242f3780b890573701
 +    // and would otherwise wait forever.
 +    if (query || sent.length)
 +      error(Errors.connection('CONNECTION_CLOSED', options, socket))
++    // An error the server sent just before it closed (the FATAL of pg_terminate_backend, say)
++    // belonged to a query failed just above. Kept, it would fail the first query of the next
++    // connection at that connection's first ReadyForQuery.
++    errorResponse = null
      closedTime = performance.now()
      hadError && options.shared.retries++
      delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
+@@ -535,6 +577,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function ReadyForQuery(x) {
++    transactionStatus = x[5]
++    // The ReadyForQuery of a first half's Sync (see describeEnd) once the second half went out:
++    // the query completes at the one after it.
++    if (query && query.describeSynced && !query.describeFirst)
++      return (query.describeSynced = false)
++
+     if (query) {
+       if (errorResponse) {
+         query.retried
+@@ -813,7 +861,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+   function ErrorResponse(x) {
+     if (query) {
+-      (query.cursorFn || query.describeFirst) && write(Sync)
++      // A first half that ended with Sync (see describeEnd) needs no other.
++      (query.cursorFn || query.describeFirst) && !query.describeSynced && write(Sync)
+       errorResponse = Errors.postgres(parseError(x))
+     } else {
+       errored(Errors.postgres(parseError(x)))
 diff --git a/cf/src/index.js b/cf/src/index.js
 index ffbe7aef075d6037c540cbd5e8f7e298d4345cc3..1dc455647c2a64ce8492884a15464a3ac05d6cf6 100644
 --- a/cf/src/index.js
@@ -99,10 +174,20 @@ index ffbe7aef075d6037c540cbd5e8f7e298d4345cc3..1dc455647c2a64ce8492884a15464a3a
          c.queue === full
            ? queries.push(q)
 diff --git a/cjs/src/connection.js b/cjs/src/connection.js
-index 07f6716702ac888215c86ad6e0071aaf55ae519c..8e8d676030fa5242fc56753365a6af2164c8c61e 100644
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..5dbb7f83c9b16c5b96ff5ef9a3852cd11cd006b6 100644
 --- a/cjs/src/connection.js
 +++ b/cjs/src/connection.js
-@@ -157,6 +157,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -106,6 +106,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     , nonce = null
+     , query = null
+     , final = null
++    // What the server's last ReadyForQuery reported: 73 I(dle), 84 T (in a transaction block)
++    // or 69 E (in a failed one). See describeEnd.
++    , transactionStatus = 73
+ 
+   const connection = {
+     queue: queues.closed,
+@@ -157,6 +160,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      if (terminated)
        return queryError(q, Errors.connection('CONNECTION_DESTROYED', options))
  
@@ -117,7 +202,36 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..8e8d676030fa5242fc56753365a6af21
      if (stream)
        return queryError(q, Errors.generic('COPY_IN_PROGRESS', 'You cannot execute queries during copy'))
  
-@@ -252,6 +260,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -189,7 +200,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     return q.options.simple
+       ? b().Q().str(q.statement.string + b.N).end()
+       : q.describeFirst
+-        ? Buffer.concat([describe(q), Flush])
++        ? Buffer.concat([describe(q), describeEnd(q)])
+         : q.prepare
+           ? q.prepared
+             ? prepared(q)
+@@ -204,6 +215,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     ])
+   }
+ 
++  // A statement with parameters is sent in two halves: Parse and Describe, then Bind and Execute
++  // once the server described it. Inside a transaction block, the first half ends with Sync, not
++  // Flush: the server then reports ReadyForQuery and waits idle in transaction, where
++  // idle_in_transaction_session_timeout ends it if the second half never comes (its client gone,
++  // a proxy holding its side open). After Flush it waits mid-message with no timeout running, and
++  // holds its locks for good. Outside one, Sync would end the implicit transaction, which a pooler
++  // in transaction mode may then hand to another client: autocommit keeps Flush, and so do
++  // describe() and cursors, whose replies are read differently.
++  function describeEnd(q) {
++    q.describeSynced = transactionStatus !== 73 && !q.onlyDescribe && !q.cursorFn
++    return q.describeSynced ? Sync : Flush
++  }
++
+   function prepared(q) {
+     return Buffer.concat([
+       Bind(q.parameters, q.statement.types, q.statement.name, q.cursorName),
+@@ -252,6 +276,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
    }
  
    function nextWrite(fn) {
@@ -129,7 +243,16 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..8e8d676030fa5242fc56753365a6af21
      const x = socket.write(chunk, fn)
      nextWriteTimer !== null && clearImmediate(nextWriteTimer)
      chunk = nextWriteTimer = null
-@@ -425,6 +438,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -323,7 +352,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       try {
+         handle(incoming.subarray(0, length + 1))
+       } catch (e) {
+-        query && (query.cursorFn || query.describeFirst) && write(Sync)
++        query && (query.cursorFn || query.describeFirst) && !query.describeSynced && write(Sync)
+         errored(e)
+       }
+       incoming = incoming.subarray(length + 1)
+@@ -425,6 +454,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        error(Errors.connection('CONNECTION_DESTROYED', options))
  
      clearImmediate(nextWriteTimer)
@@ -138,7 +261,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..8e8d676030fa5242fc56753365a6af21
      if (socket) {
        socket.removeListener('data', data)
        socket.removeListener('connect', connected)
-@@ -438,6 +453,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -438,6 +469,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      remaining = 0
      incomings = null
      clearImmediate(nextWriteTimer)
@@ -147,7 +270,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..8e8d676030fa5242fc56753365a6af21
      socket.removeListener('data', data)
      socket.removeListener('connect', connected)
      idleTimer.cancel()
-@@ -450,7 +467,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -450,7 +483,16 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      if (initial)
        return reconnect()
  
@@ -158,9 +281,36 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..8e8d676030fa5242fc56753365a6af21
 +    // and would otherwise wait forever.
 +    if (query || sent.length)
 +      error(Errors.connection('CONNECTION_CLOSED', options, socket))
++    // An error the server sent just before it closed (the FATAL of pg_terminate_backend, say)
++    // belonged to a query failed just above. Kept, it would fail the first query of the next
++    // connection at that connection's first ReadyForQuery.
++    errorResponse = null
      closedTime = performance.now()
      hadError && options.shared.retries++
      delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
+@@ -533,6 +575,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function ReadyForQuery(x) {
++    transactionStatus = x[5]
++    // The ReadyForQuery of a first half's Sync (see describeEnd) once the second half went out:
++    // the query completes at the one after it.
++    if (query && query.describeSynced && !query.describeFirst)
++      return (query.describeSynced = false)
++
+     if (query) {
+       if (errorResponse) {
+         query.retried
+@@ -811,7 +859,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+   function ErrorResponse(x) {
+     if (query) {
+-      (query.cursorFn || query.describeFirst) && write(Sync)
++      // A first half that ended with Sync (see describeEnd) needs no other.
++      (query.cursorFn || query.describeFirst) && !query.describeSynced && write(Sync)
+       errorResponse = Errors.postgres(parseError(x))
+     } else {
+       errored(Errors.postgres(parseError(x)))
 diff --git a/cjs/src/index.js b/cjs/src/index.js
 index f09c61c7e998f411560b95c9a8e1ed6a97972c11..90f0129a69387b171609a759148e7205428b53df 100644
 --- a/cjs/src/index.js
@@ -199,10 +349,20 @@ index f09c61c7e998f411560b95c9a8e1ed6a97972c11..90f0129a69387b171609a759148e7205
          c.queue === full
            ? queries.push(q)
 diff --git a/src/connection.js b/src/connection.js
-index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d6647f6d8a7ccb7d3b4eb67970f6c9f0468876f1 100644
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..10def3d40d3249f2b296abafaba8adf2956a44bd 100644
 --- a/src/connection.js
 +++ b/src/connection.js
-@@ -157,6 +157,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -106,6 +106,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     , nonce = null
+     , query = null
+     , final = null
++    // What the server's last ReadyForQuery reported: 73 I(dle), 84 T (in a transaction block)
++    // or 69 E (in a failed one). See describeEnd.
++    , transactionStatus = 73
+ 
+   const connection = {
+     queue: queues.closed,
+@@ -157,6 +160,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      if (terminated)
        return queryError(q, Errors.connection('CONNECTION_DESTROYED', options))
  
@@ -217,7 +377,36 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d6647f6d8a7ccb7d3b4eb67970f6c9f0
      if (stream)
        return queryError(q, Errors.generic('COPY_IN_PROGRESS', 'You cannot execute queries during copy'))
  
-@@ -252,6 +260,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -189,7 +200,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     return q.options.simple
+       ? b().Q().str(q.statement.string + b.N).end()
+       : q.describeFirst
+-        ? Buffer.concat([describe(q), Flush])
++        ? Buffer.concat([describe(q), describeEnd(q)])
+         : q.prepare
+           ? q.prepared
+             ? prepared(q)
+@@ -204,6 +215,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     ])
+   }
+ 
++  // A statement with parameters is sent in two halves: Parse and Describe, then Bind and Execute
++  // once the server described it. Inside a transaction block, the first half ends with Sync, not
++  // Flush: the server then reports ReadyForQuery and waits idle in transaction, where
++  // idle_in_transaction_session_timeout ends it if the second half never comes (its client gone,
++  // a proxy holding its side open). After Flush it waits mid-message with no timeout running, and
++  // holds its locks for good. Outside one, Sync would end the implicit transaction, which a pooler
++  // in transaction mode may then hand to another client: autocommit keeps Flush, and so do
++  // describe() and cursors, whose replies are read differently.
++  function describeEnd(q) {
++    q.describeSynced = transactionStatus !== 73 && !q.onlyDescribe && !q.cursorFn
++    return q.describeSynced ? Sync : Flush
++  }
++
+   function prepared(q) {
+     return Buffer.concat([
+       Bind(q.parameters, q.statement.types, q.statement.name, q.cursorName),
+@@ -252,6 +276,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
    }
  
    function nextWrite(fn) {
@@ -229,7 +418,16 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d6647f6d8a7ccb7d3b4eb67970f6c9f0
      const x = socket.write(chunk, fn)
      nextWriteTimer !== null && clearImmediate(nextWriteTimer)
      chunk = nextWriteTimer = null
-@@ -425,6 +438,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -323,7 +352,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       try {
+         handle(incoming.subarray(0, length + 1))
+       } catch (e) {
+-        query && (query.cursorFn || query.describeFirst) && write(Sync)
++        query && (query.cursorFn || query.describeFirst) && !query.describeSynced && write(Sync)
+         errored(e)
+       }
+       incoming = incoming.subarray(length + 1)
+@@ -425,6 +454,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        error(Errors.connection('CONNECTION_DESTROYED', options))
  
      clearImmediate(nextWriteTimer)
@@ -238,7 +436,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d6647f6d8a7ccb7d3b4eb67970f6c9f0
      if (socket) {
        socket.removeListener('data', data)
        socket.removeListener('connect', connected)
-@@ -438,6 +453,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -438,6 +469,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      remaining = 0
      incomings = null
      clearImmediate(nextWriteTimer)
@@ -247,7 +445,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d6647f6d8a7ccb7d3b4eb67970f6c9f0
      socket.removeListener('data', data)
      socket.removeListener('connect', connected)
      idleTimer.cancel()
-@@ -450,7 +467,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -450,7 +483,16 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      if (initial)
        return reconnect()
  
@@ -258,9 +456,36 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d6647f6d8a7ccb7d3b4eb67970f6c9f0
 +    // and would otherwise wait forever.
 +    if (query || sent.length)
 +      error(Errors.connection('CONNECTION_CLOSED', options, socket))
++    // An error the server sent just before it closed (the FATAL of pg_terminate_backend, say)
++    // belonged to a query failed just above. Kept, it would fail the first query of the next
++    // connection at that connection's first ReadyForQuery.
++    errorResponse = null
      closedTime = performance.now()
      hadError && options.shared.retries++
      delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
+@@ -533,6 +575,12 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function ReadyForQuery(x) {
++    transactionStatus = x[5]
++    // The ReadyForQuery of a first half's Sync (see describeEnd) once the second half went out:
++    // the query completes at the one after it.
++    if (query && query.describeSynced && !query.describeFirst)
++      return (query.describeSynced = false)
++
+     if (query) {
+       if (errorResponse) {
+         query.retried
+@@ -811,7 +859,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+   function ErrorResponse(x) {
+     if (query) {
+-      (query.cursorFn || query.describeFirst) && write(Sync)
++      // A first half that ended with Sync (see describeEnd) needs no other.
++      (query.cursorFn || query.describeFirst) && !query.describeSynced && write(Sync)
+       errorResponse = Errors.postgres(parseError(x))
+     } else {
+       errored(Errors.postgres(parseError(x)))
 diff --git a/src/index.js b/src/index.js
 index c7fba3dace20173f4cb13f3f138bb6d213b43683..541495adad34820753cf22a275a22a4d309ec2c5 100644
 --- a/src/index.js

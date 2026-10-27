@@ -30,9 +30,11 @@ type ClientErrorCode =
   | "PRECONDITION_FAILED";
 
 const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = {
+  conflict: "CONFLICT",
   connection: "BAD_GATEWAY",
   constraint: "BAD_REQUEST",
   not_found: "NOT_FOUND",
+  outcome_unknown: "BAD_GATEWAY",
   permission: "FORBIDDEN",
   query: "BAD_GATEWAY",
   read_only: "FORBIDDEN",
@@ -50,18 +52,6 @@ export const isUniqueViolation = (cause: unknown): boolean => {
     return cause.code === UNIQUE_VIOLATION;
   }
   return cause instanceof Error && cause.cause !== cause && isUniqueViolation(cause.cause);
-};
-
-/**
- * Whether a failure means the data source couldn't be reached or didn't answer in time (a
- * `DataSourceError` with code `connection` or `timeout`, possibly wrapped as a `cause`), as
- * opposed to the source refusing the work.
- */
-export const isSourceUnavailable = (cause: unknown): boolean => {
-  if (cause instanceof DataSourceError) {
-    return cause.code === "connection" || cause.code === "timeout";
-  }
-  return cause instanceof Error && cause.cause !== cause && isSourceUnavailable(cause.cause);
 };
 
 /** Names the attribute behind a column, for messages ("Amount: …"). */

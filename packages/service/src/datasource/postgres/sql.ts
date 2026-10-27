@@ -32,6 +32,17 @@ export const quoteIdent = (name: string) => {
 export const qualifiedName = (schema: string, table: string) =>
   `${quoteIdent(schema)}.${quoteIdent(table)}`;
 
+/**
+ * A string literal for SQL that carries no parameters: `E'…'` with backslashes and quotes
+ * escaped, read the same whatever `standard_conforming_strings` says. Rejects NUL.
+ */
+export const quoteLiteral = (text: string) => {
+  if (text.includes("\0")) {
+    throw validationError("Invalid SQL literal.");
+  }
+  return `E'${text.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
+};
+
 /** Escapes `%`, `_` and the escape character itself for `LIKE … ESCAPE '!'`. */
 export const escapeLike = (text: string) => text.replaceAll(/[!%_]/gu, (match) => `!${match}`);
 

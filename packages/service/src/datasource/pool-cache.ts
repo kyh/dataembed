@@ -11,6 +11,12 @@
  * adapter (every workspace's managed source, each held to a share of it: see `crm/adapters.ts`)
  * and the schema manager.
  *
+ * An evicted pool drains: postgres.js `end()` lets the transactions it reserved run to their own
+ * end (each has its deadline), and only new calls open a new pool. A transaction whose outcome
+ * must be learned after its connection broke (`postgres/outcome.ts`) does so on a dedicated
+ * connection (`withSideConnection`), never through a pool a connection failure may have ended or
+ * that may queue it behind a dead connection.
+ *
  * Both parse `date`/`timestamp`/`timestamptz` as raw strings (never JS `Date`s in the server's
  * zone); `int8`/`numeric` already arrive as strings. The adapter selects text anyway.
  */
@@ -21,6 +27,7 @@ import type { ExternalConnection } from "./adapter";
 import { connectionError, validationError } from "./errors";
 import type { ResolvedHost } from "./postgres/connect";
 import { resolveHost, tlsOptionsFor } from "./postgres/connect";
+import { DEADLINE_GRACE_MS } from "./postgres/limits";
 
 const DATE_OID = 1082;
 const TIMESTAMP_OID = 1114;
@@ -46,11 +53,13 @@ export const MAX_POOL_CONNECTIONS = 10;
 /** Connections of the managed pool (see `crm/adapters.ts` for each workspace's share). */
 export const MANAGED_POOL_SIZE = 4;
 const CONNECT_TIMEOUT_S = 8;
+/** A dedicated connection gives up connecting after this long (it is one try of a budget). */
+const SIDE_CONNECT_TIMEOUT_S = 2;
 const IDLE_TIMEOUT_S = 10;
 const MAX_LIFETIME_S = 300;
 const KEEP_ALIVE_S = 60;
-const EVICT_TIMEOUT_S = 2;
-const REPLACE_TIMEOUT_S = 30;
+/** How long closing every pool (tests, shutdown) waits for their queries. */
+const CLOSE_TIMEOUT_S = 2;
 const RESOLVE_TTL_MS = 5 * 60_000;
 const APPLICATION_NAME = "dataembed";
 
@@ -80,20 +89,31 @@ const requireText = (value: string, label: string) => {
   return value;
 };
 
-const createExternalSql = (connection: ExternalConnection, target: ResolvedHost): DataSourceSql => {
+/** How a pool is sized: the source's own pool, or one dedicated connection. */
+type PoolSizing = "pool" | "side";
+
+const createExternalSql = (
+  connection: ExternalConnection,
+  target: ResolvedHost,
+  sizing: PoolSizing = "pool",
+): DataSourceSql => {
   if (!Number.isInteger(connection.port) || connection.port < 1 || connection.port > 65_535) {
     throw validationError("Port must be between 1 and 65535.");
   }
+  const side = sizing === "side";
   const options: postgres.Options<RawDateTimeTypes> = {
     ...sharedOptions,
     backoff: reconnectBackoff,
+    connect_timeout: side ? SIDE_CONNECT_TIMEOUT_S : CONNECT_TIMEOUT_S,
     database: requireText(connection.database, "Database"),
     debug: false,
     // The adapter selects every value as text and binds every parameter as text, so the driver
     // never needs the server's array types: skip the catalog query on each new connection.
     fetch_types: false,
     keep_alive: KEEP_ALIVE_S,
-    max: Math.min(Math.max(1, Math.trunc(connection.maxConnections)), MAX_POOL_CONNECTIONS),
+    max: side
+      ? 1
+      : Math.min(Math.max(1, Math.trunc(connection.maxConnections)), MAX_POOL_CONNECTIONS),
     // A function, so an empty password never falls back to PGPASSWORD.
     pass: connection.password,
     publications: "alltables",
@@ -114,9 +134,18 @@ const createExternalSql = (connection: ExternalConnection, target: ResolvedHost)
   );
 };
 
+/**
+ * How long ending a source's pool waits for its transactions (seconds): their own deadline, the
+ * statement timeout plus `DEADLINE_GRACE_MS`, so none is cut off by the eviction.
+ */
+const drainSecondsOf = (connection: ExternalConnection) =>
+  Math.ceil((connection.statementTimeoutMs + DEADLINE_GRACE_MS) / 1000);
+
 interface PoolEntry {
   /** When the host was last resolved. */
   checkedAt: number;
+  /** How long ending the pool waits for the transactions in it (`drainSecondsOf`). */
+  drainS: number;
   ready: Promise<{ sql: DataSourceSql; target: ResolvedHost }>;
 }
 
@@ -131,7 +160,8 @@ const endEntry = async (entry: PoolEntry, timeout: number) => {
   }
 };
 
-const removeEntry = (cacheKey: string, entry: PoolEntry, timeout: number) => {
+/** Forgets a pool at once (new calls open another) and ends it once it drained. */
+const removeEntry = (cacheKey: string, entry: PoolEntry, timeout = entry.drainS) => {
   if (pools.get(cacheKey) === entry) {
     pools.delete(cacheKey);
   }
@@ -143,7 +173,7 @@ const trimToCapacity = () => {
     if (pools.size <= MAX_EXTERNAL_POOLS) {
       return;
     }
-    void removeEntry(cacheKey, entry, EVICT_TIMEOUT_S);
+    void removeEntry(cacheKey, entry);
   }
 };
 
@@ -164,7 +194,11 @@ const forgetOnFailure = async (cacheKey: string, entry: PoolEntry) => {
 };
 
 const openEntry = (connection: ExternalConnection, allowPrivate: boolean) => {
-  const entry: PoolEntry = { checkedAt: Date.now(), ready: openPool(connection, allowPrivate) };
+  const entry: PoolEntry = {
+    checkedAt: Date.now(),
+    drainS: drainSecondsOf(connection),
+    ready: openPool(connection, allowPrivate),
+  };
   pools.set(connection.cacheKey, entry);
   void forgetOnFailure(connection.cacheKey, entry);
   trimToCapacity();
@@ -185,7 +219,7 @@ const revalidate = async (
     ]);
     return fresh.addresses.includes(target.address);
   } catch (error) {
-    await removeEntry(connection.cacheKey, entry, EVICT_TIMEOUT_S);
+    void removeEntry(connection.cacheKey, entry);
     throw error;
   }
 };
@@ -208,7 +242,7 @@ export const getExternalPool = async (
   if (entry && Date.now() - entry.checkedAt > RESOLVE_TTL_MS) {
     const stillValid = await revalidate(connection, entry, allowPrivate);
     if (!stillValid) {
-      void removeEntry(connection.cacheKey, entry, REPLACE_TIMEOUT_S);
+      void removeEntry(connection.cacheKey, entry);
       entry = undefined;
     }
   }
@@ -223,11 +257,14 @@ export const getExternalPool = async (
   return sql;
 };
 
-/** Closes and forgets one external pool (credentials changed, source deleted, connection lost). */
+/**
+ * Forgets one external pool at once (credentials changed, source deleted, connection lost) and
+ * ends it once the transactions in it ran to their own end; settles then.
+ */
 export const evictExternalPool = async (cacheKey: string) => {
   const entry = pools.get(cacheKey);
   if (entry) {
-    await removeEntry(cacheKey, entry, EVICT_TIMEOUT_S);
+    await removeEntry(cacheKey, entry);
   }
 };
 
@@ -235,7 +272,72 @@ export const evictExternalPool = async (cacheKey: string) => {
 export const closeExternalPools = async () => {
   const entries = [...pools.entries()];
   pools.clear();
-  await Promise.all(entries.map(([, entry]) => endEntry(entry, EVICT_TIMEOUT_S)));
+  await Promise.all(entries.map(([, entry]) => endEntry(entry, CLOSE_TIMEOUT_S)));
+};
+
+/** Where a dedicated connection goes: our database, or a customer's (as its pool does). */
+export type SideTarget =
+  | { kind: "app" }
+  | { connection: ExternalConnection; kind: "external"; options: ExternalPoolOptions };
+
+/**
+ * The server a side target reaches, as an endpoint: what a transaction's identity falls back to
+ * when the role can't read the server's system identifier (see `postgres/outcome.ts`).
+ */
+export const endpointOf = (target: SideTarget) =>
+  target.kind === "app"
+    ? "target:managed"
+    : `target:${target.connection.host}:${target.connection.port}/${target.connection.database}`;
+
+/** A customer database's pinned address: its pool's, or resolved (and checked) afresh. */
+const sideAddressOf = async (connection: ExternalConnection, options: ExternalPoolOptions) => {
+  const entry = pools.get(connection.cacheKey);
+  if (entry) {
+    try {
+      const { target } = await entry.ready;
+      return target;
+    } catch {
+      // The pool never opened: resolve the host below.
+    }
+  }
+  return await resolveHost(connection.host, {
+    allowPrivate: options.allowPrivateHosts ?? env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS,
+  });
+};
+
+const openSide = async (target: SideTarget): Promise<DataSourceSql> => {
+  if (target.kind === "external") {
+    const address = await sideAddressOf(target.connection, target.options);
+    return createExternalSql(target.connection, address, "side");
+  }
+  const url = process.env.POSTGRES_URL;
+  if (!url) {
+    throw connectionError("unknown", "POSTGRES_URL is not set.");
+  }
+  return postgres(url, {
+    ...sharedOptions,
+    connect_timeout: SIDE_CONNECT_TIMEOUT_S,
+    fetch_types: false,
+    max: 1,
+  });
+};
+
+/**
+ * Runs `work` on one connection of its own to `target`'s server (a customer's: its pinned
+ * address and TLS; ours: `POSTGRES_URL`), connecting within 2 s per try, and ends it once `work`
+ * settled. For ending a transaction on the server and reading its outcome, which must not wait
+ * behind, or be lost with, the pool's connections.
+ */
+export const withSideConnection = async <T>(
+  target: SideTarget,
+  work: (sql: DataSourceSql) => Promise<T>,
+) => {
+  const sql = await openSide(target);
+  try {
+    return await work(sql);
+  } finally {
+    await sql.end({ timeout: 0 });
+  }
 };
 
 let managedPool: DataSourceSql | null = null;
@@ -252,9 +354,28 @@ export const getManagedPool = () => {
   return managedPool;
 };
 
+/** The role our database is reached as (`POSTGRES_URL`), for messages. */
+const managedUser = () => {
+  try {
+    return decodeURIComponent(new URL(process.env.POSTGRES_URL ?? "").username) || "postgres";
+  } catch {
+    return "postgres";
+  }
+};
+
+/**
+ * Where transactions on our own database run (managed sources and their DDL): the managed pool,
+ * and dedicated connections on `POSTGRES_URL`.
+ */
+export const managedTarget = () => ({
+  side: { kind: "app" } satisfies SideTarget,
+  sql: getManagedPool(),
+  user: managedUser(),
+});
+
 /** Closes the managed pool (tests, shutdown); the next `getManagedPool` opens a new one. */
 export const closeManagedPool = async () => {
   const pool = managedPool;
   managedPool = null;
-  await pool?.end({ timeout: EVICT_TIMEOUT_S });
+  await pool?.end({ timeout: CLOSE_TIMEOUT_S });
 };

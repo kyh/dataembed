@@ -1,4 +1,15 @@
+import { COMMON_ERROR_STATUS_MAP } from "@orpc/client";
+import { RECORD_WRITE_ERROR_STATUS } from "@repo/contract/record/record-schema";
 import { ORPCError } from "@orpc/server";
+
+/**
+ * HTTP status of each error code, for the handlers and the OpenAPI document: oRPC's common codes,
+ * and the contract's own (`OUTCOME_UNKNOWN` is a 502: the database's answer was lost).
+ */
+export const ERROR_STATUS_MAP = {
+  ...COMMON_ERROR_STATUS_MAP,
+  ...RECORD_WRITE_ERROR_STATUS,
+} satisfies Record<string, number>;
 
 /**
  * The session cookie's `SameSite=Lax` only covers half of this. `SameSite` keys

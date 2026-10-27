@@ -241,7 +241,7 @@ export const updateDataSource = async (
   }
   if (reconnect) {
     // The old settings' pool; the next call opens one under the new secret version.
-    await closeDataSourcePool(row);
+    closeDataSourcePool(row);
   }
   return { dataSource: await dto(updated, workspace) };
 };
@@ -254,11 +254,7 @@ export const deleteDataSource = async (workspace: WorkspaceContext, id: string) 
   await db
     .delete(dataSource)
     .where(and(eq(dataSource.organizationId, workspace.organizationId), eq(dataSource.id, row.id)));
-  try {
-    await closeDataSourcePool(row);
-  } catch (error) {
-    console.error("[crm] closing a deleted data source's pool failed", error);
-  }
+  closeDataSourcePool(row);
   return { deleted: true };
 };
 

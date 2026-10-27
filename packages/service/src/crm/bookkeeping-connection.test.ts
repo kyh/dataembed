@@ -2,7 +2,7 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { after, afterEach, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -11,6 +11,8 @@ import postgres from "postgres";
 
 import type { PgProxyConnection } from "../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
+import type { Timed } from "../testing/timing";
+import { timed } from "../testing/timing";
 
 /**
  * Bookkeeping when the path to our database breaks (`bookkeeping.ts`): a connection cut before,
@@ -41,50 +43,43 @@ if (appUrl && appProxy) {
 }
 const { and, eq, sql } = await import("@repo/db");
 const { db } = await import("@repo/db/drizzle-client");
-const { recordEvent, recordValue } = await import("@repo/db/drizzle-schema");
+const { recordEvent, recordValue, recordWriteIntent } = await import("@repo/db/drizzle-schema");
 const { createConnectedFixture } = await import("../testing/connected-source");
 const { closeTestPools, createTestWorkspace } = await import("../testing/workspace-fixture");
 const { createAttribute } = await import("./attributes");
 const { ensureWorkspace } = await import("./bootstrap");
-const { BOOKKEEPING_BUDGET_MS, NEXT_SEQ, SEQ_DEADLINE_MS } = await import("./bookkeeping");
-const { getObject } = await import("./objects");
-const { createRecord, deleteRecords, READ_BACK_DEADLINE_MS, updateRecord, updateRecords } =
-  await import("./records");
+const { BOOKKEEPING_BUDGET_MS, SEQ_DEADLINE_MS } = await import("./bookkeeping");
+const { deleteObject, getObject } = await import("./objects");
+const {
+  createRecord,
+  deleteRecords,
+  READ_BACK_DEADLINE_MS,
+  setRecordCells,
+  updateRecord,
+  updateRecords,
+} = await import("./records");
 const { managedSchemaName } = await import("../datasource/managed/schema-manager");
+const { alterSharedTable, REFUSE, withAppTrigger } = await import("../testing/app-trigger");
+const { createSwitch } = await import("../testing/record-state");
+const { INTENT_MAX_BYTES } = await import("./bookkeeping");
 const { quoteIdent } = await import("../datasource/postgres/sql");
+const { TRANSACTION_SETTINGS } = await import("@repo/db/session-limits");
 
 type ConnectedFixture = Awaited<ReturnType<typeof createConnectedFixture>>;
 type TestWorkspace = Awaited<ReturnType<typeof createTestWorkspace>>;
 type WorkspaceContext = TestWorkspace["workspace"];
 
-/** Statements of a bookkeeping attempt: its first (the settings) and those after it. */
-const ATTEMPT = /tcp_user_timeout/u;
+/** The first statement of every attempt of ours (bookings, intents, sweeps): its settings. */
+const ATTEMPT = /set_config\('lock_timeout', '250', true\)/u;
+/** A booking attempt's first lock (right after its settings): where a booking starts. */
+const BOOKING = /FROM public\.organization WHERE id = \$1 FOR KEY SHARE/u;
 const EVENT_INSERT = /insert into "record_event"/u;
 const CELL_UPSERT = /insert into "record_value"/u;
+/** The intent a write with a source part records in its source transaction, taking its seq. */
+const INTENT_INSERT = /INSERT INTO public\.record_write_intent/u;
 const CELL_READ = /from "record_value" where/u;
 /** A COMMIT (as a word: "read committed" and values like "committed" don't count). */
 const COMMIT = /\bcommit\b/iu;
-
-interface Timed<T> {
-  error: Error | null;
-  ms: number;
-  value: T | null;
-}
-
-/** How long `work` took, and how it ended (never rejects). */
-const timed = async <T>(work: Promise<T>): Promise<Timed<T>> => {
-  const started = Date.now();
-  try {
-    const value = await work;
-    return { error: null, ms: Date.now() - started, value };
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error : new Error(String(error)),
-      ms: Date.now() - started,
-      value: null,
-    };
-  }
-};
 
 /** Collects uncaught exceptions while `work` runs. */
 const catchingUncaught = async (work: () => Promise<void>) => {
@@ -103,12 +98,12 @@ const catchingUncaught = async (work: () => Promise<void>) => {
   return uncaught;
 };
 
-/** Counts the bookkeeping attempts that start while it is on (each sends `ATTEMPT` once). */
+/** Counts the booking attempts that start while it is on (each sends `BOOKING` once). */
 const countAttempts = () => {
   const counter = { attempts: 0 };
   appProxy?.addRule({
     action: { kind: "observe" },
-    match: ATTEMPT,
+    match: BOOKING,
     onFire: () => {
       counter.attempts += 1;
     },
@@ -123,9 +118,24 @@ const lose = (connection: PgProxyConnection | null) => {
   connection.upstream.destroy();
 };
 
-/** Opens all ten connections of the app pool, so a lost one is reconnected, not a new one. */
-const warmPool = () =>
-  Promise.all(Array.from({ length: 10 }, () => db.execute(sql`SELECT pg_sleep(0.2)`)));
+/**
+ * Opens all ten connections of the app pool, so a lost one is reconnected, not a new one. A
+ * connection an earlier test broke fails its query once: it is retried, reconnected.
+ */
+const warmPool = async () => {
+  for (let tries = 0; ; tries += 1) {
+    const outcomes = await Promise.allSettled(
+      Array.from({ length: 10 }, () => db.execute(sql`SELECT pg_sleep(0.2)`)),
+    );
+    const failed = outcomes.find((outcome) => outcome.status === "rejected");
+    if (!failed) {
+      return;
+    }
+    if (tries >= 5) {
+      throw failed.reason;
+    }
+  }
+};
 
 /** A plugin (overlay) attribute on `object`: its values live in our database only. */
 const aiAttribute = async (workspace: WorkspaceContext, object: string) => {
@@ -146,15 +156,15 @@ const failingRequests = async (outage: { over: boolean }) => {
 };
 
 /**
- * Makes our database unreachable (every message cut) from the next bookkeeping attempt on, so
- * after the source COMMIT: for good, or for `forMs` while other requests keep failing too, as in
- * a restart. `done` settles once those have stopped.
+ * Makes our database unreachable (every message cut) from the next booking on, so after the
+ * source COMMIT: for good, or for `forMs` while other requests keep failing too, as in a restart.
+ * `done` settles once those have stopped.
  */
-const downFromNextAttempt = (forMs: number | null) => {
+const downFromNextBooking = (forMs: number | null) => {
   const outage = { done: Promise.resolve(), over: false };
   appProxy?.addRule({
     action: { kind: "observe" },
-    match: ATTEMPT,
+    match: BOOKING,
     onFire: () => {
       appProxy.addRule({ action: { kind: "kill" }, match: /[\s\S]/u });
       if (forMs !== null) {
@@ -168,6 +178,22 @@ const downFromNextAttempt = (forMs: number | null) => {
     once: true,
   });
   return outage;
+};
+
+/** Forwards the next intent's COMMIT and loses its reply; then runs `andThen` (if any). */
+const loseIntentReply = (andThen?: () => void) => {
+  appProxy?.addRule({
+    action: { kind: "observe" },
+    inTransaction: INTENT_INSERT,
+    match: COMMIT,
+    onFire: (connection) => {
+      setImmediate(() => {
+        connection.client.resetAndDestroy();
+      });
+      andThen?.();
+    },
+    once: true,
+  });
 };
 
 /** Asserts that a write failed with `code`: nothing was saved. */
@@ -195,8 +221,10 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     // The customer's database is reached directly: only ours is behind the proxy.
     fixture = await createConnectedFixture(
       (S) => `CREATE TABLE ${S}.people (id int PRIMARY KEY, name text NOT NULL);
-              INSERT INTO ${S}.people SELECT i, 'Person ' || i FROM generate_series(1, 50) AS i;`,
-      ["people"],
+              INSERT INTO ${S}.people SELECT i, 'Person ' || i FROM generate_series(1, 50) AS i;
+              CREATE TABLE ${S}.wide (id int PRIMARY KEY, a text, b text, c text);
+              INSERT INTO ${S}.wide (id) SELECT generate_series(1, 500);`,
+      ["people", "wide"],
     );
     const people = await getObject(fixture.owner.workspace, "people");
     objectId = people.object.id;
@@ -246,6 +274,14 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     return { events: events.length, notes: notes.map((row) => row.value) };
   };
 
+  /** The intents of the fixture's people. */
+  const intentsOf = () =>
+    db.select().from(recordWriteIntent).where(eq(recordWriteIntent.objectId, objectId));
+
+  /** Drops the intents a test left behind on purpose, so no later sweep books them. */
+  const dropIntents = () =>
+    db.delete(recordWriteIntent).where(eq(recordWriteIntent.objectId, objectId));
+
   /** The customer's row's name. */
   const nameOf = async (recordId: string) => {
     const [row] = await fixture.customer.unsafe(
@@ -255,10 +291,10 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     return row ? String(row.name) : null;
   };
 
-  test("C1 a connection cut on an attempt's first statement is retried, and the pool keeps every connection", async () => {
+  test("C1 a connection cut as a booking starts is retried, and the pool keeps every connection", async () => {
     const uncaught = await catchingUncaught(async () => {
       for (let index = 0; index < 12; index += 1) {
-        appProxy?.addRule({ action: { kind: "kill" }, match: ATTEMPT, once: true });
+        appProxy?.addRule({ action: { kind: "kill" }, match: BOOKING, once: true });
         const outcome = await write(String(index + 1), `cut ${index}`);
         assert.equal(outcome.warning, undefined);
       }
@@ -342,7 +378,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     }
   });
 
-  test("C4 a COMMIT that went through before the connection broke is found by the next attempt", async () => {
+  test("C4/G9a a booking COMMIT that went through before the connection broke is resolved committed: one attempt", async () => {
     const attempts = countAttempts();
     appProxy?.addRule({
       action: { kind: "observe" },
@@ -357,20 +393,107 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     const outcome = await timed(write("22", "committed"));
     assert.equal(outcome.error, null, String(outcome.error));
     assert.equal(outcome.value?.warning, undefined);
-    assert.equal(attempts.attempts, 2, "the second attempt found the first one's events");
+    assert.equal(attempts.attempts, 1, "resolved on a dedicated connection, not retried");
     assert.deepEqual(await bookkeepingOf("22"), { events: 1, notes: ["committed"] });
+    assert.deepEqual(await intentsOf(), [], "the booking deleted the intent");
+
+    // A write without a source part alike: its COMMIT's outcome is learned, and it succeeds.
+    const overlayAttempts = countAttempts();
+    appProxy?.addRule({
+      action: { kind: "observe" },
+      inTransaction: EVENT_INSERT,
+      match: COMMIT,
+      onFire: (connection) => {
+        connection.client.destroy();
+      },
+      once: true,
+    });
+    const overlay = await timed(
+      updateRecord(fixture.owner.workspace, {
+        object: "people",
+        recordId: "22",
+        values: { [noteId]: "overlay committed" },
+      }),
+    );
+    assert.equal(overlay.error, null, String(overlay.error));
+    assert.equal(overlayAttempts.attempts, 1);
+    assert.deepEqual(await bookkeepingOf("22"), { events: 2, notes: ["overlay committed"] });
   });
 
-  test("C4b a retry that finds the write booked still warns about the cells a delete dropped", async () => {
-    // The update commits at the source; its first attempt is held up while a delete of the record
-    // (applied after it, so with a higher seq) books; the attempt then books without the note
-    // (tombstoned), and its COMMIT goes through but the reply is lost. The next attempt finds the
-    // write booked.
+  test("G9b booking COMMITs cut before they reach our database, for the whole budget: nothing booked, the intent kept", async () => {
+    appProxy?.addRule({ action: { kind: "kill" }, inTransaction: EVENT_INSERT, match: COMMIT });
+    const committed = await timed(write("31", "cut"));
+    const overlay = await timed(
+      updateRecord(fixture.owner.workspace, {
+        object: "people",
+        recordId: "32",
+        values: { [noteId]: "cut" },
+      }),
+    );
+    appProxy?.clearRules();
+    assert.equal(committed.error, null, String(committed.error));
+    assert.equal(committed.value?.warning?.code, "RECORDING_DELAYED");
+    assert.equal(await nameOf("31"), "cut", "the source change stands");
+    const intents = await intentsOf();
+    assert.equal(intents.length, 1, "the committed write's intent is kept for the sweep");
+    unsaved(overlay, "SERVICE_UNAVAILABLE");
+    assert.equal(overlay.error?.message, "Couldn't save the change. Try again.");
+    assert.deepEqual(await bookkeepingOf("31"), { events: 0, notes: [] });
+    assert.deepEqual(await bookkeepingOf("32"), { events: 0, notes: [] });
+    await dropIntents();
+  });
+
+  test("G9c a booking COMMIT whose outcome our database can't tell for the resolution budget: saving again is safe", async () => {
+    const refusing = new EventTarget();
+    const reopened = once(refusing, "reopened");
+    appProxy?.addRule({
+      action: { kind: "observe" },
+      inTransaction: EVENT_INSERT,
+      match: COMMIT,
+      onFire: (connection) => {
+        connection.client.destroy();
+        // Every new connection (the resolution's included) is refused for 8 s.
+        appProxy.addRule({ action: { kind: "kill" }, match: /[\s\S]/u });
+        setTimeout(() => {
+          appProxy.clearRules();
+          refusing.dispatchEvent(new Event("reopened"));
+        }, 8000);
+      },
+      once: true,
+    });
+    const overlay = await timed(
+      updateRecord(fixture.owner.workspace, {
+        object: "people",
+        recordId: "33",
+        values: { [noteId]: "unknown" },
+      }),
+    );
+    unsaved(overlay, "SERVICE_UNAVAILABLE");
+    assert.equal(
+      overlay.error?.message,
+      "Couldn't confirm the change was saved. Saving it again is safe.",
+    );
+    await reopened;
+    // It was saved: saving it again re-applies it harmlessly.
+    assert.deepEqual(await bookkeepingOf("33"), { events: 1, notes: ["unknown"] });
+    await updateRecord(fixture.owner.workspace, {
+      object: "people",
+      recordId: "33",
+      values: { [noteId]: "unknown" },
+    });
+    assert.deepEqual(await bookkeepingOf("33"), { events: 1, notes: ["unknown"] });
+  });
+
+  test("C4b a booking resolved committed still warns about the cells a delete dropped", async () => {
+    // The update commits at the source; its booking is held up while a delete of the record
+    // (applied after it, so with a higher seq) books; the booking then books without the note
+    // (tombstoned), and its COMMIT goes through but the reply is lost: resolved committed, it
+    // reports what it dropped, without another attempt.
     const held = new EventTarget();
     const started = once(held, "started");
     appProxy?.addRule({
       action: { kind: "delay", ms: 1500 },
-      match: ATTEMPT,
+      match: BOOKING,
       onFire: () => {
         held.dispatchEvent(new Event("started"));
       },
@@ -395,12 +518,12 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     });
     const outcome = await update;
     assert.equal(outcome.error, null, String(outcome.error));
-    assert.equal(attempts.attempts, 1, "the retry found the first attempt's events");
+    assert.equal(attempts.attempts, 0, "resolved committed: no retry");
     assert.deepEqual(outcome.value, {
       record: { cells: {}, id: "29", values: {} },
       warning: {
         attributeIds: [noteId],
-        code: "NOT_RECORDED",
+        code: "VALUES_NOT_KEPT",
         message: `Saved to Fixture ${fixture.schema}, but some field values weren't kept: the record was deleted at the same time.`,
         recordIds: ["29"],
       },
@@ -415,11 +538,13 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
         tx.insert(recordEvent).values({
           actor: fixture.owner.workspace.actor,
           changes: [],
+          clears: false,
           kind: "comment",
           objectId,
           organizationId: fixture.owner.organizationId,
           recordId,
-          seq: NEXT_SEQ,
+          seq: sql`nextval('public.record_write_seq')`,
+          writeId: randomUUID(),
         });
       await step();
       await sleep(pauseMs);
@@ -456,11 +581,13 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
         await tx.insert(recordEvent).values({
           actor: fixture.owner.workspace.actor,
           changes: [],
+          clears: false,
           kind: "comment",
           objectId,
           organizationId: fixture.owner.organizationId,
           recordId,
-          seq: NEXT_SEQ,
+          seq: sql`nextval('public.record_write_seq')`,
+          writeId: randomUUID(),
         });
         await tx.execute(sql.raw(`SELECT '${marker}'`));
         lose(seen);
@@ -522,10 +649,12 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     const slow = `bk_slow_${randomBytes(4).toString("hex")}`;
     const direct = postgres(appUrl ?? "", { max: 1, onnotice: () => null });
     await direct.unsafe(
-      `CREATE FUNCTION public.${slow}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$;
-       CREATE TRIGGER ${slow} BEFORE INSERT ON record_event FOR EACH ROW
+      `CREATE FUNCTION public.${slow}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$`,
+    );
+    await alterSharedTable(
+      `CREATE TRIGGER ${slow} BEFORE INSERT ON record_event FOR EACH ROW
          WHEN (NEW.organization_id = '${fixture.owner.organizationId}' AND NEW.record_id = '23')
-         EXECUTE FUNCTION public.${slow}();`,
+         EXECUTE FUNCTION public.${slow}()`,
     );
     try {
       await warmPool();
@@ -547,9 +676,8 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       assert.deepEqual(await bookkeepingOf("23"), { events: 1, notes: ["victim"] });
       assert.deepEqual(await bookkeepingOf("stale-victim-lost"), { events: 0, notes: [] });
     } finally {
-      await direct.unsafe(
-        `DROP TRIGGER IF EXISTS ${slow} ON record_event; DROP FUNCTION IF EXISTS public.${slow}();`,
-      );
+      await alterSharedTable(`DROP TRIGGER IF EXISTS ${slow} ON record_event`);
+      await direct.unsafe(`DROP FUNCTION IF EXISTS public.${slow}()`);
       await direct.end({ timeout: 1 });
     }
   });
@@ -585,7 +713,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
   });
 
   test("C8 our database down for the whole budget after the source COMMIT: ids and a warning, never an error", async () => {
-    downFromNextAttempt(null);
+    downFromNextBooking(null);
     const outcome = await timed(write("24", "unrecorded"));
     try {
       assert.equal(outcome.error, null, String(outcome.error));
@@ -594,8 +722,8 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
         record: { cells: {}, id: "24", values: {} },
         warning: {
           attributeIds: [noteId],
-          code: "NOT_RECORDED",
-          message: `Saved to Fixture ${fixture.schema}, but its activity and field values weren't recorded.`,
+          code: "RECORDING_DELAYED",
+          message: `Saved to Fixture ${fixture.schema}. Its activity and field values are still being recorded: they appear once this workspace is next used, a minute from now at the earliest. The record returned here doesn't show them yet.`,
           recordIds: ["24"],
         },
       });
@@ -608,11 +736,14 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       appProxy?.clearRules();
     }
     assert.deepEqual(await bookkeepingOf("24"), { events: 0, notes: [] });
+    const intents = await intentsOf();
+    assert.equal(intents.length, 1, "its intent is kept for the sweep");
+    await dropIntents();
   });
 
-  test("C14 a write whose seq can't be taken in its source transaction rolls back: nothing is written anywhere", async () => {
-    /** The `nextval` a write with a source part runs in its source transaction (autocommit). */
-    const SEQ = /nextval\('public\.record_write_seq'\)/u;
+  test("C14 a write whose intent (its seq) can't be recorded in its source transaction rolls back: nothing is written anywhere", async () => {
+    /** The intent a write with a source part records in its source transaction, taking its seq. */
+    const SEQ = INTENT_INSERT;
     const people = await getObject(fixture.owner.workspace, "people");
     const idId = people.attributes.find((row) => row.columnName === "id")?.id ?? "";
     const unchanged = await bookkeepingOf("30");
@@ -648,6 +779,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     assert.equal(await nameOf("1000"), null, "nothing was inserted");
     assert.deepEqual(await bookkeepingOf("30"), unchanged);
     assert.deepEqual(await bookkeepingOf("1000"), { events: 0, notes: [] });
+    assert.deepEqual(await intentsOf(), [], "no intent landed");
     // A managed source (our own database) rolls back too.
     const managedPeople = await getObject(managed.workspace, "people");
     const managedName = managedPeople.attributes.find((row) => row.slug === "name")?.id;
@@ -674,10 +806,92 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     assert.deepEqual(await bookkeepingOf(record.id, managedObjectId), { events: 1, notes: [] });
   });
 
-  test("C8b our database black-holed from the first attempt on: the write still resolves, ids and a warning", async () => {
+  test("C14b an intent whose COMMIT's reply is lost is resolved within its deadline: committed, the write goes on; unknown, it rolls back at once", async () => {
+    const { sweepIntents } = await import("./bookkeeping-recovery");
+    const { intentsDueNow } = await import("../testing/record-state");
+    // Our database reachable: the intent's outcome is learned at once, and the write goes on.
+    loseIntentReply();
+    const saved = await timed(write("35", "resolved"));
+    assert.equal(saved.error, null, String(saved.error));
+    assert.equal(await nameOf("35"), "resolved");
+    assert.deepEqual(await bookkeepingOf("35"), { events: 1, notes: ["resolved"] });
+    assert.deepEqual(await intentsOf(), []);
+    // Our database refusing new connections: the outcome can't be learned by the deadline, so
+    // the source write rolls back, failing as our failure (not the source's: its pool is kept),
+    // and the source's locks are released with it.
+    loseIntentReply(() => {
+      appProxy?.addRule({ action: { kind: "kill" }, match: /database\0/u });
+      setTimeout(() => {
+        appProxy?.clearRules();
+      }, 4000);
+    });
+    const rolledBack = await timed(write("36", "never"));
+    const code = rolledBack.error && "code" in rolledBack.error ? rolledBack.error.code : null;
+    assert.ok(
+      code === "SERVICE_UNAVAILABLE" || code === "GATEWAY_TIMEOUT",
+      String(rolledBack.error),
+    );
+    assert.ok(rolledBack.ms < SEQ_DEADLINE_MS + 1500, `failed after ${rolledBack.ms} ms`);
+    assert.equal(await nameOf("36"), "Person 36", "the source rolled back");
+    await sleep(4500);
+    // The intent that landed is dropped by the next sweep: its source transaction aborted.
+    const landed = await intentsOf();
+    assert.equal(landed.length, 1);
+    await intentsDueNow(objectId);
+    await sweepIntents(fixture.owner.organizationId);
+    assert.deepEqual(await intentsOf(), []);
+    assert.deepEqual(await bookkeepingOf("36"), { events: 0, notes: [] });
+  });
+
+  test("C15 a transaction of ours that isn't an attempt, orphaned behind a proxy, is ended by its idle timeout: the object's bookings land meanwhile", async () => {
+    const other = await createConnectedFixture(
+      (S) => `CREATE TABLE ${S}.people (id int PRIMARY KEY, name text NOT NULL);
+              INSERT INTO ${S}.people VALUES (1, 'One');`,
+      ["people"],
+    );
+    const direct = postgres(appUrl ?? "", { max: 1, onnotice: () => null });
+    const ORPHAN = `FROM pg_stat_activity WHERE state LIKE 'idle in transaction%' AND query ILIKE '%delete from "object"%'`;
+    const orphan = async () => {
+      const rows = await direct.unsafe(`SELECT pid ${ORPHAN}`);
+      return rows.length > 0;
+    };
+    try {
+      const { object } = await getObject(other.owner.workspace, "people");
+      const note = await aiAttribute(other.owner.workspace, object.id);
+      // The host dies as it sends the object's DELETE: the statement's second half (its values)
+      // never arrives, and the proxy keeps the server's side open, after the row lock was taken.
+      appProxy?.addRule({
+        action: { kind: "killClient" },
+        inTransaction: /delete from "object"/u,
+        match: new RegExp(object.id, "u"),
+        once: true,
+      });
+      await assert.rejects(deleteObject(other.owner.workspace, object.id));
+      await sleep(300);
+      assert.ok(await orphan(), "the orphan is idle in transaction, holding the object's row");
+      // A booking of the object's records waits for the row, and lands once the orphan's idle
+      // timeout ended it.
+      const cells = await timed(
+        setRecordCells(other.owner.workspace, {
+          cells: [{ attributeId: note, recordId: "1", status: "done", value: "kept" }],
+          object: "people",
+        }),
+      );
+      assert.equal(cells.error, null, String(cells.error));
+      assert.ok(cells.ms < BOOKKEEPING_BUDGET_MS, `booked after ${cells.ms} ms`);
+      assert.equal(await orphan(), false);
+    } finally {
+      await direct.unsafe(`SELECT pg_terminate_backend(pid) ${ORPHAN}`);
+      await direct.end({ timeout: 1 });
+      appProxy?.releaseStuck();
+      await other.remove();
+    }
+  });
+
+  test("C8b our database black-holed from the first booking on: the write still resolves, ids and a warning", async () => {
     appProxy?.addRule({
       action: { kind: "observe" },
-      match: ATTEMPT,
+      match: BOOKING,
       onFire: () => {
         appProxy.addRule({ action: { kind: "blackhole" }, match: /[\s\S]/u });
       },
@@ -697,19 +911,20 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       record: { cells: {}, id: "28", values: {} },
       warning: {
         attributeIds: [noteId],
-        code: "NOT_RECORDED",
-        message: `Saved to Fixture ${fixture.schema}, but its activity and field values weren't recorded.`,
+        code: "RECORDING_DELAYED",
+        message: `Saved to Fixture ${fixture.schema}. Its activity and field values are still being recorded: they appear once this workspace is next used, a minute from now at the earliest. The record returned here doesn't show them yet.`,
         recordIds: ["28"],
       },
     });
     assert.equal(await nameOf("28"), "black-holed", "the source change stands");
+    await dropIntents();
   });
 
   test("C9 our database refusing connections for 3 s after the source COMMIT, other requests failing too: the write books", async () => {
     await warmPool();
     // The pool's connections fail again and again meanwhile: with postgres.js's own backoff, each
     // would then wait up to 20 s to reconnect.
-    const outage = downFromNextAttempt(3000);
+    const outage = downFromNextBooking(3000);
     const outcome = await timed(write("25", "booked late"));
     await outage.done;
     assert.equal(outcome.error, null, String(outcome.error));
@@ -734,8 +949,8 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
         const ids = inserted.map((row) => String(row.id));
         // Large stored cells (56 MB): the attempt's read of them outgrows the socket buffers.
         await direct.unsafe(
-          `INSERT INTO record_value (organization_id, object_id, attribute_id, record_id, value, status, write_seq)
-           SELECT $1, $2::uuid, $3::uuid, id, to_jsonb(repeat('x', 800000)), 'done', 0
+          `INSERT INTO record_value (organization_id, object_id, attribute_id, record_id, value, status, value_seq, status_seq)
+           SELECT $1, $2::uuid, $3::uuid, id, to_jsonb(repeat('x', 800000)), 'done', 1, 1
            FROM jsonb_array_elements_text($4::text::jsonb) AS id`,
           [tenant.organizationId, people.object.id, note, JSON.stringify(ids)],
         );
@@ -842,11 +1057,13 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     }
   });
 
-  test("C12 with a REPEATABLE READ default, an attempt still sees an orphan that committed while it waited", async () => {
+  test("C12 a late COMMIT whose reply is lost is ended before it lands, then the retry books once (REPEATABLE READ default)", async () => {
     const [row] = await db.execute(sql`SHOW default_transaction_isolation`);
     assert.equal(row?.default_transaction_isolation, "repeatable read");
     const attempts = countAttempts();
-    // The first attempt's COMMIT reaches the server a second late; we lose its reply at once.
+    // The first attempt's COMMIT reaches the server a second late; we lose its reply at once. The
+    // resolution ends its session first (so it never commits late) and reads it aborted; the
+    // retry, in read committed whatever the default, books.
     appProxy?.addRule({
       action: { kind: "delay", ms: 1000 },
       inTransaction: EVENT_INSERT,
@@ -859,11 +1076,136 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     const outcome = await timed(write("26", "orphaned"));
     assert.equal(outcome.error, null, String(outcome.error));
     assert.equal(outcome.value?.warning, undefined);
-    assert.equal(attempts.attempts, 2, "the second attempt found the first one's events");
+    assert.equal(attempts.attempts, 2, "resolved aborted, then retried");
     assert.deepEqual(await bookkeepingOf("26"), { events: 1, notes: ["orphaned"] });
   });
 
   // Managed-source writes share our database, so they break with it too.
+  test("A4 an attempt opens, after the statement every transaction of ours opens with, with a parameterless statement arming its timeouts", async () => {
+    const opened: string[][] = [];
+    appProxy?.addRule({
+      action: { kind: "observe" },
+      match: ATTEMPT,
+      onFire: (connection) => {
+        // What the connection sent since its last transaction ended, statements outside one
+        // included: the transaction starts at its BEGIN.
+        const text = connection.transaction;
+        const statementAt = (start: number) => text.slice(start, text.indexOf("\0", start));
+        const attempt = text.lastIndexOf("SELECT ", text.search(ATTEMPT));
+        const begun = text.toLowerCase().lastIndexOf("begin", attempt);
+        opened.push([statementAt(text.indexOf("SELECT ", begun)), statementAt(attempt)]);
+      },
+    });
+    await write("45", "armed");
+    assert.ok(opened.length >= 2, "the intent's attempt and the booking's");
+    for (const [transaction, attempt = ""] of opened) {
+      assert.equal(transaction, TRANSACTION_SETTINGS, "the transaction's first statement");
+      assert.doesNotMatch(attempt, /\$\d/u, "no parameters");
+      for (const setting of ["statement_timeout", "idle_in_transaction_session_timeout"]) {
+        assert.ok(attempt.includes(`set_config('${setting}'`), `${setting} in ${attempt}`);
+      }
+    }
+  });
+
+  test("I2 the largest plan books through a slow path to our database; a larger one is refused before it is written", async () => {
+    const wide = await getObject(fixture.owner.workspace, "wide");
+    const columns = ["a", "b", "c"].map(
+      (column) => wide.attributes.find((row) => row.columnName === column)?.id ?? "",
+    );
+    const overlay: string[] = [];
+    for (let index = 0; index < 20; index += 1) {
+      const { attribute } = await createAttribute(fixture.owner.workspace, {
+        config: {},
+        label: `Field ${index}`,
+        objectId: wide.object.id,
+        type: "text",
+      });
+      overlay.push(attribute.id);
+    }
+    /** Every record's 3 columns and 20 overlay fields, each value `size` characters. */
+    const updates = (size: number, tag: string) =>
+      Array.from({ length: 500 }, (_, index) => ({
+        recordId: String(index + 1),
+        values: Object.fromEntries(
+          [...columns, ...overlay].map((attributeId) => [
+            attributeId,
+            `${tag} ${index} `.padEnd(size, "x"),
+          ]),
+        ),
+      }));
+    // Every message to our database 20 ms late.
+    appProxy?.addRule({ action: { kind: "delay", ms: 20 }, match: /[\s\S]/u });
+    const largest = await timed(
+      updateRecords(fixture.owner.workspace, { object: "wide", updates: updates(100, "big") }),
+    );
+    appProxy?.clearRules();
+    assert.equal(largest.error, null, String(largest.error));
+    assert.equal(largest.value?.warning, undefined);
+    const [booked] = await db.execute(
+      sql`SELECT count(*)::int AS n FROM record_event WHERE object_id = ${wide.object.id}`,
+    );
+    assert.equal(booked?.n, 500);
+    // Values long enough to make the plan larger than an intent may be.
+    const tooLarge = await timed(
+      updateRecords(fixture.owner.workspace, {
+        object: "wide",
+        updates: updates(Math.ceil(INTENT_MAX_BYTES / 500 / 23), "huge"),
+      }),
+    );
+    unsaved(tooLarge, "BAD_REQUEST");
+    const [row] = await fixture.customer.unsafe(`SELECT a FROM ${fixture.S}.wide WHERE id = 1`);
+    assert.match(String(row?.a), /^big 0 x+$/u, "the source row is unchanged");
+  });
+
+  test("G4b a prove holding the key while its seq is slow: a delete waits for it, then books first; the prove's write lists nothing", async () => {
+    const recordId = "40";
+    await write(recordId, "before");
+    const hold = await createSwitch(true);
+    try {
+      await withAppTrigger(
+        "record_value",
+        fixture.owner.organizationId,
+        `IF NEW.value = '"late"'::jsonb AND ${hold.on} THEN ${REFUSE} END IF;`,
+        async () => {
+          // The prove's seq reaches our database late: the prove holds the object's key shared
+          // meanwhile.
+          appProxy?.addRule({
+            action: { kind: "delay", ms: 800 },
+            match: /nextval\('public\.record_write_seq'\)::text/u,
+            once: true,
+          });
+          const update = timed(
+            updateRecord(fixture.owner.workspace, {
+              object: "people",
+              recordId,
+              values: { [noteId]: "late" },
+            }),
+          );
+          await sleep(300);
+          const deleted = await timed(
+            deleteRecords(fixture.owner.workspace, { object: "people", recordIds: [recordId] }),
+          );
+          assert.deepEqual(deleted.value, { deleted: 1 }, String(deleted.error));
+          assert.ok(deleted.ms >= 300, `the delete waited for the prove (${deleted.ms} ms)`);
+          await hold.set(false);
+          unsaved(await update, "NOT_FOUND");
+        },
+      );
+    } finally {
+      await hold.drop();
+    }
+    const events = await db
+      .select({ kind: recordEvent.kind })
+      .from(recordEvent)
+      .where(and(eq(recordEvent.objectId, objectId), eq(recordEvent.recordId, recordId)))
+      .orderBy(recordEvent.seq);
+    assert.deepEqual(
+      events.map((event) => event.kind),
+      ["updated", "deleted"],
+    );
+    assert.deepEqual(await bookkeepingOf(recordId), { events: 2, notes: [] });
+  });
+
   test("a managed write whose attempt loses its connection books on a retry", async () => {
     const people = await getObject(managed.workspace, "people");
     const name = people.attributes.find((row) => row.slug === "name")?.id ?? "";

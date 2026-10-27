@@ -37,7 +37,7 @@ import {
 } from "./cursor";
 import { valueFromText, valueToParam } from "./normalize";
 import type { ParamList, SqlQuery } from "./sql";
-import { createParamList, quoteIdent } from "./sql";
+import { createParamList, quoteIdent, quoteLiteral } from "./sql";
 
 /** Largest page `list` returns. */
 export const MAX_LIST_LIMIT = 200;
@@ -269,19 +269,21 @@ export const compileGetMany = (
 };
 
 /**
- * Rows by record id, locked for this transaction (`FOR NO KEY UPDATE`, the lock an UPDATE of
- * non-key columns takes): what an update reads first, so the values it reports as "before" are
- * the ones it replaces. Ordered by the key: the lock is taken above the sort, row by row in key
- * order, so two writes locking overlapping rows always meet in the same order and can't deadlock.
+ * Rows by record id, locked for this transaction: `FOR NO KEY UPDATE` (the lock an UPDATE of
+ * non-key columns takes) for what an update reads first, so the values it reports as "before" are
+ * the ones it replaces; `FOR UPDATE` for what a delete removes. Ordered by the key: the lock is
+ * taken above the sort, row by row in key order, so two writes locking overlapping rows always
+ * meet in the same order and can't deadlock.
  */
 export const compileLockRows = (
   object: ObjectBinding,
   recordIds: readonly string[],
   select: readonly string[],
+  strength: "FOR NO KEY UPDATE" | "FOR UPDATE",
 ): PlannedQuery => {
   const compiled = compileGetMany(object, recordIds, select);
   const key = (keyColumnsOf(object) ?? []).map(keyComparableOf);
-  return { ...compiled, text: `${compiled.text}${orderClause([], key)} FOR NO KEY UPDATE` };
+  return { ...compiled, text: `${compiled.text}${orderClause([], key)} ${strength}` };
 };
 
 /** The alias `compileMatchIds` returns each requested id under. */
@@ -342,6 +344,34 @@ const returningAll = (object: ObjectBinding) =>
     object.columns.map((column) => column.column),
   );
 
+/**
+ * The record id insert values name, when they give every key column a value (an explicit id):
+ * each part as the value's text, encoded as a record id. Null when the key is left to defaults.
+ */
+export const explicitIdOf = (
+  object: ObjectBinding,
+  values: Readonly<Record<string, JsonValue>>,
+) => {
+  const texts: string[] = [];
+  for (const column of keyColumnsOf(object) ?? []) {
+    const value = values[column.column];
+    const text = value === undefined ? null : valueToParam(column, value);
+    if (text === null) {
+      return null;
+    }
+    texts.push(text);
+  }
+  return texts.length === 0 ? null : encodeRecordId(texts);
+};
+
+/**
+ * Whether an INSERT into the object's relation always makes a new row (a base or partitioned
+ * table without rules: no view trigger or rule can turn it into an update), as a parameterless
+ * expression for a transaction's first statement.
+ */
+export const insertsNewRowSql = (object: ObjectBinding) =>
+  `coalesce((SELECT (c.relkind IN ('r', 'p') AND NOT c.relhasrules) FROM pg_catalog.pg_class c WHERE c.oid = to_regclass(${quoteLiteral(tableOf(object))})), false)::text`;
+
 /** `INSERT` of the given columns only (defaults and identities apply), returning the row. */
 export const compileInsert = (
   object: ObjectBinding,
@@ -382,26 +412,21 @@ export const compileUpdate = (
 };
 
 /**
- * A delete of the rows with these ids. `lockedRemove` and `remove` return the key of each row
- * they removed, so the adapter learns exactly what went (and can refuse a delete that matched
- * more rows than it was asked to). `lockedRemove` locks its rows in key order first, as an
- * update's read does (`compileLockRows`), so the two never deadlock; a relation that can't lock
- * rows (0A000, 42809) is deleted from with `remove`, which locks rows in the order it meets them.
- * A view whose `ON DELETE … DO INSTEAD` rule has no `RETURNING` (a soft-delete view, say) refuses
- * both (0A000); for it, `check` selects the keys first and `plainRemove` deletes without
- * `RETURNING`, in one transaction.
+ * A delete of the rows with these ids. `lockRows` locks them first (`FOR UPDATE`, in key order,
+ * as an update's read locks its rows: the two never deadlock) and returns their keys, and
+ * `plainRemove` then deletes them; a relation that can't lock rows (0A000, 42809) is deleted from
+ * with `remove`, which locks rows in the order it meets them and returns the key of each row it
+ * removed, so the adapter learns exactly what went (and can refuse a delete that matched more rows
+ * than it was asked to). A view whose `ON DELETE … DO INSTEAD` rule has no `RETURNING` (a
+ * soft-delete view, say) refuses that (0A000); for it, `check` selects the keys first and
+ * `plainRemove` deletes without `RETURNING`, in one transaction.
  */
 export interface CompiledDelete {
   /** Selects the keys of the rows the delete would remove (the fallback's first statement). */
   check: PlannedQuery;
-  /**
-   * The delete, its rows locked first in key order (a subquery `FOR UPDATE` above a sort: every
-   * row is locked before any is deleted), returning the removed rows' keys. One statement, one
-   * snapshot: a row another delete removed while this waited is skipped, and one created again
-   * under its id since is invisible to it, never deleted in its place.
-   */
-  lockedRemove: PlannedQuery;
-  /** The delete without `RETURNING` (the fallback's second statement). */
+  /** Selects the rows' keys, each row locked `FOR UPDATE`, in key order. */
+  lockRows: PlannedQuery;
+  /** The delete without `RETURNING`. */
   plainRemove: SqlQuery;
   /** The delete, returning the removed rows' keys. */
   remove: PlannedQuery;
@@ -418,20 +443,11 @@ export const compileDelete = (
     text: `DELETE FROM ${tableOf(object)} WHERE ${membership}`,
   };
   const { list, plan } = selectPlan(object, []);
-  const remove = { ...plainRemove, plan, text: `${plainRemove.text} RETURNING ${list}` };
-  const key = (keyColumnsOf(object) ?? []).map(keyComparableOf);
-  const keyList = key.map((part) => part.expression).join(", ");
   return {
     check: compileGetMany(object, recordIds, []),
-    lockedRemove:
-      key.length === 0
-        ? remove
-        : {
-            ...remove,
-            text: `DELETE FROM ${tableOf(object)} WHERE ${membership} AND (${keyList}) IN (SELECT ${keyList} FROM ${tableOf(object)} WHERE ${membership}${orderClause([], key)} FOR UPDATE) RETURNING ${list}`,
-          },
+    lockRows: compileLockRows(object, recordIds, [], "FOR UPDATE"),
     plainRemove,
-    remove,
+    remove: { ...plainRemove, plan, text: `${plainRemove.text} RETURNING ${list}` },
   };
 };
 

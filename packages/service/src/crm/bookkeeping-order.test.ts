@@ -35,12 +35,14 @@ import { createRecord, updateRecord } from "./records";
  * database, and a customer's (TEST_DATASOURCE_URL, behind a proxy that can delay a statement).
  *
  * Bursts: 24 updates sent at once, of a column only, of a column and a field we store (overlay),
- * or of the overlay field only, on a managed and on a connected source. Every write must get
- * exactly one event; in `seq` order each field's before → after chain must be unbroken from the
- * value before the burst; the record must end with the last event's values; and column changes
- * must be listed in the order the source applied them, which a trigger on the source table logs
- * as each UPDATE runs (under the row lock). And one race made on purpose: a write sent first
- * whose row lock is taken second.
+ * or of the overlay field only, on a managed and on a connected source. A write with a column
+ * change must get exactly one event; an overlay-only write gets one unless a write with a higher
+ * `seq` (taken when each proved the record) set the field first, leaving it nothing to apply. In
+ * `seq` order each field's before → after chain must be unbroken from the value before the burst;
+ * the record must end with the last event's values; and column changes must be listed in the
+ * order the source applied them, which a trigger on the source table logs as each UPDATE runs
+ * (under the row lock). And one race made on purpose: a write sent first whose row lock is taken
+ * second.
  */
 const BURST = 24;
 
@@ -178,7 +180,18 @@ const burst = async (target: Target, mode: Mode) => {
   }
   const events = await updatesOf(target, recordId);
   const timeline = await timelineOf(target, recordId);
-  assert.equal(events.length, BURST, `one event per write:\n${timeline.join("\n")}`);
+  if (mode === "overlay") {
+    // A write superseded before it booked lists nothing; no write is listed twice.
+    assert.ok(events.length > 0 && events.length <= BURST, timeline.join("\n"));
+    const written = events.flatMap((event) => event.changes.map((change) => change.after));
+    assert.equal(
+      new Set(written).size,
+      events.length,
+      `a write listed twice:\n${timeline.join("\n")}`,
+    );
+  } else {
+    assert.equal(events.length, BURST, `one event per write:\n${timeline.join("\n")}`);
+  }
   const stored = await storedValues(target, recordId);
   const lastEvent = events.at(-1);
   for (const attributeId of attributesOf(target, mode)) {

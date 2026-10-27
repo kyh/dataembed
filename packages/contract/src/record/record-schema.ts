@@ -100,25 +100,45 @@ export interface RecordPage {
 }
 
 /**
- * A write that saved its change to the record's data source, but not all of its bookkeeping in
- * dataembed: its activity and field values (overlay attributes). The write succeeded; retrying
- * it would apply it twice (a create would duplicate the record). `attributeIds` are the field
- * values that weren't saved: set them again with an update.
+ * A write that saved its change to the record's data source, with a note on its bookkeeping in
+ * dataembed (its activity and the values of fields stored in dataembed). The write succeeded:
+ * retrying it would apply it twice (a create would duplicate the record).
  */
 export interface WriteWarning {
-  /** Overlay attributes whose values weren't saved; empty for a delete. */
+  /** Fields stored in dataembed that the note is about; empty for a delete. */
   attributeIds: string[];
   /**
-   * `NOT_RECORDED`: bookkeeping failed ("Saved to <source>, but its activity and field values
-   * weren't recorded."), some field values were dropped because the record was deleted at the
-   * same time, or a delete wasn't recorded in the activity (its field values may come back if
-   * the id is used again).
+   * - `RECORDING_DELAYED`: the activity and those field values are still being recorded; they
+   *   appear once the workspace is next used, a minute later at the earliest. The record
+   *   returned doesn't show them yet.
+   * - `VALUES_NOT_KEPT`: those field values weren't kept, because the record was deleted at the
+   *   same time.
    */
-  code: "NOT_RECORDED";
+  code: "RECORDING_DELAYED" | "VALUES_NOT_KEPT";
   message: string;
   /** Canonical ids of the records affected. */
   recordIds: string[];
 }
+
+/**
+ * The data of an `OUTCOME_UNKNOWN` error: a create, update or delete whose change may or may not
+ * have reached its database (the connection broke while it was saving, and the database couldn't
+ * be asked). `recordIds` are the records it touched: check them before making the change again.
+ * If it was saved, its activity is recorded once the database answers.
+ */
+export const outcomeUnknownData = z.object({ recordIds: z.array(z.string()) });
+export type OutcomeUnknownData = z.infer<typeof outcomeUnknownData>;
+
+/** The typed errors of record writes with a source part. */
+export const recordWriteErrors = {
+  OUTCOME_UNKNOWN: {
+    data: outcomeUnknownData,
+    message: "Couldn't confirm the change was saved.",
+  },
+};
+
+/** The HTTP status of each record write error (handlers' `errorStatusMap`). */
+export const RECORD_WRITE_ERROR_STATUS = { OUTCOME_UNKNOWN: 502 } as const;
 
 export interface RecordChange {
   after: JsonValue;

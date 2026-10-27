@@ -26,7 +26,7 @@ import { useObjectActions, usePluginCatalog } from "@/components/plugins/use-plu
 import { isReadBack } from "@/components/records/written-records";
 import { isVisibleAttribute, typeIconOf } from "@/lib/attribute-types";
 import { formatAttributeValue } from "@/lib/format-value";
-import { showError, showWriteWarning } from "@/lib/show-error";
+import { isOutcomeUnknown, showWriteError, showWriteWarning } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { ActivityTimeline } from "./activity-timeline";
@@ -146,7 +146,8 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
               : current,
           );
         }
-        showError(error);
+        // An outcome we couldn't confirm: `onSettled` refetches the record as stored.
+        showWriteError(error);
       },
       // Show the edit at once, so the next edit (another field, or the same one) builds on it.
       onMutate: async (variables) => {
@@ -194,7 +195,16 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
   );
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
-      onError: (error) => showError(error),
+      onError: async (failure) => {
+        showWriteError(failure);
+        if (isOutcomeUnknown(failure)) {
+          // It may have been deleted after all: show the record (or its absence) as stored.
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
+            queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
+          ]);
+        }
+      },
       onSuccess: async ({ warning }) => {
         setDeleted(true);
         // Drop this record's reads before leaving, so nothing refetches (and 404s) on the way out.

@@ -119,6 +119,11 @@ export type ConnectionErrorKind =
 
 export type TestConnectionResult =
   | {
+      /**
+       * Functions record writes need that the role can't run (`pg_advisory_xact_lock(integer,
+       * integer)`, …): writes on a read-write source fail until they are granted.
+       */
+      missingWriteFunctions: string[];
       ok: true;
       /** True when the role is a superuser or bypasses RLS — the UI recommends a dedicated role. */
       overprivileged: boolean;

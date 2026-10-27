@@ -1,0 +1,245 @@
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { after, before, describe, test } from "node:test";
+
+import postgres from "postgres";
+
+import { connectedSuiteSkip, customerDatabaseUrl } from "../testing/connected-source";
+import { intentsOf } from "../testing/record-state";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { createAttribute } from "./attributes";
+import { createDataSource, testDataSource } from "./data-sources";
+import { importTables } from "./import";
+import { getObject, updateObject } from "./objects";
+import {
+  createRecord,
+  deleteRecords,
+  getRecord,
+  listRecords,
+  setRecordCells,
+  updateRecord,
+} from "./records";
+
+/**
+ * What record writes need of a customer's database, in a scratch database of the customer
+ * cluster written by a role of its own (not a superuser, so revoked privileges apply to it): the
+ * functions record writes call (A2), and foreign tables, which are read-only for writes (A8).
+ */
+const hex = randomBytes(4).toString("hex");
+const SCRATCH = `de_scratch_${hex}`;
+const ROLE = `de_writer_${hex}`;
+const PASSWORD = "writer-pass";
+const REQUIRED = ["pg_advisory_xact_lock(bigint)", "txid_status(bigint)"];
+
+const url = new URL(customerDatabaseUrl());
+const scratchUrl = new URL(url);
+scratchUrl.pathname = `/${SCRATCH}`;
+
+/** Matches a FORBIDDEN error whose message names `fn`. */
+const refusedNaming = (fn: string) => (error: Error) =>
+  "code" in error && error.code === "FORBIDDEN" && error.message.includes(`run ${fn},`);
+
+/** One workspace's object over a scratch table, and an overlay attribute of it. */
+interface Target {
+  dataSourceId: string;
+  nameId: string;
+  noteId: string;
+  objectId: string;
+  workspace: TestWorkspace["workspace"];
+}
+
+/** `object` of `owner`'s workspace (on `dataSourceId`), with a new overlay attribute. */
+const targetOf = async (
+  owner: TestWorkspace,
+  dataSourceId: string,
+  object: string,
+): Promise<Target> => {
+  const loaded = await getObject(owner.workspace, object);
+  const { attribute } = await createAttribute(owner.workspace, {
+    config: {},
+    label: "Note",
+    objectId: loaded.object.id,
+    type: "text",
+  });
+  return {
+    dataSourceId,
+    nameId: loaded.attributes.find((row) => row.columnName === "name")?.id ?? "",
+    noteId: attribute.id,
+    objectId: loaded.object.id,
+    workspace: owner.workspace,
+  };
+};
+
+describe("what record writes need of a source", { skip: connectedSuiteSkip }, () => {
+  const admin = postgres(url.toString(), { max: 1, onnotice: () => null });
+  const scratch = postgres(scratchUrl.toString(), { max: 1, onnotice: () => null });
+  const workspaces: TestWorkspace[] = [];
+  let writer: Target;
+  let reader: Target;
+
+  /** Connects the scratch schema to a new workspace (`accessMode`) and imports its people. */
+  const connect = async (accessMode: "read_only" | "read_write") => {
+    const owner = await createTestWorkspace();
+    workspaces.push(owner);
+    const { dataSource } = await createDataSource(owner.workspace, {
+      accessMode,
+      database: SCRATCH,
+      host: url.hostname,
+      name: `Scratch ${accessMode}`,
+      password: PASSWORD,
+      port: Number(url.port || "5432"),
+      schemas: ["app"],
+      sslMode: "disable",
+      username: ROLE,
+    });
+    await importTables(owner.workspace, {
+      id: dataSource.id,
+      tables: [{ schema: "app", table: "people" }],
+    });
+    return await targetOf(owner, dataSource.id, "people");
+  };
+
+  const peopleNames = async () => {
+    const rows = await scratch.unsafe("SELECT name FROM app.people ORDER BY id");
+    return rows.map((row) => String(row.name));
+  };
+
+  /** Every kind of record write on the read-write source fails, naming `fn`, before any work. */
+  const refusedEverywhere = async (fn: string) => {
+    const ws = writer.workspace;
+    await assert.rejects(
+      createRecord(ws, { object: "people", values: { [writer.nameId]: "Cara" } }),
+      refusedNaming(fn),
+    );
+    await assert.rejects(
+      updateRecord(ws, { object: "people", recordId: "1", values: { [writer.nameId]: "Annie" } }),
+      refusedNaming(fn),
+    );
+    await assert.rejects(
+      updateRecord(ws, { object: "people", recordId: "1", values: { [writer.noteId]: "note" } }),
+      refusedNaming(fn),
+    );
+    await assert.rejects(
+      setRecordCells(ws, {
+        cells: [{ attributeId: writer.noteId, recordId: "2", status: "done", value: "note" }],
+        object: "people",
+      }),
+      refusedNaming(fn),
+    );
+    await assert.rejects(
+      deleteRecords(ws, { object: "people", recordIds: ["2"] }),
+      refusedNaming(fn),
+    );
+    assert.deepEqual(await peopleNames(), ["Ann", "Bob"], "nothing written");
+    assert.deepEqual(await intentsOf(writer.objectId), []);
+  };
+
+  /** A2 for `fn`: revoked, every write is refused naming it; granted again, writes work. */
+  const refusedWhileRevoked = async (fn: string) => {
+    await scratch.unsafe(`REVOKE EXECUTE ON FUNCTION pg_catalog.${fn} FROM PUBLIC`);
+    try {
+      await refusedEverywhere(fn);
+      // Reads work, a read-only source over the same database still takes overlay values, and
+      // the connection test names the function.
+      const page = await listRecords(writer.workspace, { object: "people" });
+      assert.equal(page.rows.length, 2);
+      await setRecordCells(reader.workspace, {
+        cells: [{ attributeId: reader.noteId, recordId: "1", status: "done", value: fn }],
+        object: "people",
+      });
+      const tested = await testDataSource(writer.workspace, { id: writer.dataSourceId });
+      assert.ok(tested.ok);
+      assert.deepEqual(tested.missingWriteFunctions, [fn]);
+    } finally {
+      await scratch.unsafe(`GRANT EXECUTE ON FUNCTION pg_catalog.${fn} TO PUBLIC`);
+    }
+    const { record } = await createRecord(writer.workspace, {
+      object: "people",
+      values: { [writer.nameId]: "Cara", [writer.noteId]: "after" },
+    });
+    assert.deepEqual(
+      await deleteRecords(writer.workspace, { object: "people", recordIds: [record.id] }),
+      { deleted: 1 },
+    );
+  };
+
+  before(async () => {
+    await admin.unsafe(`CREATE ROLE ${ROLE} LOGIN PASSWORD '${PASSWORD}'`);
+    await admin.unsafe(`CREATE DATABASE ${SCRATCH}`);
+    await scratch.unsafe(`
+      CREATE SCHEMA app AUTHORIZATION ${ROLE};
+      CREATE TABLE app.people (
+        id int GENERATED BY DEFAULT AS IDENTITY (START WITH 100) PRIMARY KEY,
+        name text NOT NULL
+      );
+      INSERT INTO app.people (id, name) VALUES (1, 'Ann'), (2, 'Bob');
+      ALTER TABLE app.people OWNER TO ${ROLE};
+    `);
+    writer = await connect("read_write");
+    reader = await connect("read_only");
+  });
+
+  after(async () => {
+    try {
+      for (const owner of workspaces) {
+        await owner.remove();
+      }
+      await scratch.end();
+      await admin.unsafe(`DROP DATABASE IF EXISTS ${SCRATCH} WITH (FORCE)`);
+      await admin.unsafe(`DROP ROLE IF EXISTS ${ROLE}`);
+    } finally {
+      await admin.end();
+      await closeTestPools();
+    }
+  });
+
+  for (const fn of REQUIRED) {
+    test(`A2 a source that doesn't let the role run ${fn} refuses every record write, naming it`, () =>
+      refusedWhileRevoked(fn));
+  }
+
+  test("A8 a foreign table imports read-only: no creates, updates or deletes, but overlay values", async () => {
+    await scratch.unsafe(`
+      CREATE EXTENSION postgres_fdw;
+      CREATE SERVER loopback FOREIGN DATA WRAPPER postgres_fdw
+        OPTIONS (host '${url.hostname}', port '${url.port || "5432"}', dbname '${SCRATCH}');
+      CREATE USER MAPPING FOR ${ROLE} SERVER loopback OPTIONS (user '${ROLE}', password '${PASSWORD}');
+      CREATE FOREIGN TABLE app.remote_people (id int, name text)
+        SERVER loopback OPTIONS (schema_name 'app', table_name 'people');
+      ALTER FOREIGN TABLE app.remote_people OWNER TO ${ROLE};
+    `);
+    const [owner] = workspaces;
+    assert.ok(owner);
+    await importTables(owner.workspace, {
+      id: writer.dataSourceId,
+      tables: [{ schema: "app", table: "remote_people" }],
+    });
+    const remote = await getObject(owner.workspace, "remote_people");
+    assert.deepEqual(
+      [remote.object.canInsert, remote.object.canUpdate, remote.object.canDelete],
+      [false, false, false],
+    );
+    await updateObject(owner.workspace, { id: remote.object.id, primaryKey: ["id"] });
+    const target = await targetOf(owner, writer.dataSourceId, "remote_people");
+    await assert.rejects(
+      createRecord(owner.workspace, { object: "remote_people", values: { [target.nameId]: "X" } }),
+      (error: Error) =>
+        "code" in error &&
+        error.code === "FORBIDDEN" &&
+        /foreign tables are read-only/u.test(error.message),
+    );
+    await setRecordCells(owner.workspace, {
+      cells: [{ attributeId: target.noteId, recordId: "2", status: "done", value: "remote" }],
+      object: "remote_people",
+    });
+    const { record } = await getRecord(owner.workspace, {
+      object: "remote_people",
+      recordId: "2",
+    });
+    assert.equal(record.values[target.noteId], "remote");
+  });
+});

@@ -274,8 +274,17 @@ const ERROR_TITLES: Record<ConnectionErrorKind, string> = {
   unreachable: "Couldn't reach the server",
 };
 
-/** What a connection test found: the server and role on success, a plain reason on failure. */
-export const TestResultPanel = ({ result }: { result: TestConnectionResult }) => {
+/**
+ * What a connection test found: the server and role on success, a plain reason on failure. For a
+ * read-write connection, it also names the functions record writes need that the role can't run.
+ */
+export const TestResultPanel = ({
+  accessMode,
+  result,
+}: {
+  accessMode: AccessMode;
+  result: TestConnectionResult;
+}) => {
   if (!result.ok) {
     return (
       <div className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
@@ -299,6 +308,17 @@ export const TestResultPanel = ({ result }: { result: TestConnectionResult }) =>
           </p>
         </div>
       </div>
+      {accessMode === "read_write" && result.missingWriteFunctions.length > 0 ? (
+        <p className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+          <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            Record writes need functions this user can&apos;t run:{" "}
+            {result.missingWriteFunctions.join(", ")}. Grant them with{" "}
+            <code>GRANT EXECUTE ON FUNCTION … TO {"<user>"}</code>; until then, edits, new records,
+            deletes and fields stored in Dataembed fail. Reads still work.
+          </span>
+        </p>
+      ) : null}
       {result.overprivileged ? (
         <p className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
           <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />

@@ -168,9 +168,9 @@ describe("schema manager (integration)", { skip }, () => {
       ["score", "smallint"],
       ["company_id", "uuid"],
     ]);
-    const company = await adapter.insert(companies, { name: "Acme" });
+    const { row: company } = await adapter.insert(companies, { name: "Acme" });
     assert.ok(company.id);
-    const person = await adapter.insert(people, {
+    const { row: person } = await adapter.insert(people, {
       company_id: company.id,
       name: "Ada",
       score: 5,
@@ -179,9 +179,11 @@ describe("schema manager (integration)", { skip }, () => {
     assert.ok(person.id);
     assert.match(String(person.values.created_at), /^\d{4}-\d{2}-\d{2}T.+Z$/u);
     const before = String(person.values.updated_at);
-    const updated = await adapter.update(people, person.id, { name: "Ada L." });
-    assert.equal(updated.values.name, "Ada L.");
-    assert.ok(String(updated.values.updated_at) > before, "updated_at is bumped by the trigger");
+    const {
+      rows: [updated],
+    } = await adapter.updateMany(people, [{ recordId: person.id, values: { name: "Ada L." } }]);
+    assert.equal(updated?.values.name, "Ada L.");
+    assert.ok(String(updated?.values.updated_at) > before, "updated_at is bumped by the trigger");
 
     const removed = await adapter.delete(companies, [company.id]);
     assert.equal(removed.count, 1);

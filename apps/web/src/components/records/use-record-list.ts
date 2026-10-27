@@ -18,7 +18,7 @@ import type {
   ReferenceLabels,
   WriteWarning,
 } from "@repo/contract/record/record-schema";
-import { showError, showWriteWarning } from "@/lib/show-error";
+import { isOutcomeUnknown, showWriteError, showWriteWarning } from "@/lib/show-error";
 import { client, orpc } from "@/orpc/react";
 
 import { createdRow, withWrittenRecords } from "./written-records";
@@ -132,9 +132,13 @@ export const useRecordList = (params: RecordListParams) => {
     ListData | undefined
   >({
     mutationFn: (updates) => client.records.updateMany({ object: params.object, updates }),
-    onError: (error, _updates, snapshot) => {
+    onError: async (failure, _updates, snapshot) => {
       setList(() => snapshot);
-      showError(error);
+      showWriteError(failure);
+      if (isOutcomeUnknown(failure)) {
+        // It may have been saved: show the rows as the source has them now.
+        await queryClient.invalidateQueries({ queryKey: orpc.records.list.key() });
+      }
     },
     onMutate: async (updates) => {
       await queryClient.cancelQueries({ queryKey });
@@ -149,9 +153,20 @@ export const useRecordList = (params: RecordListParams) => {
     },
   });
 
+  /**
+   * A failed create or delete: its message, and, when it may have been saved after all, the
+   * lists refetched (their rows come from the source).
+   */
+  const writeFailed = async (failure: Error) => {
+    showWriteError(failure);
+    if (isOutcomeUnknown(failure)) {
+      await queryClient.invalidateQueries({ queryKey: orpc.records.list.key() });
+    }
+  };
+
   const create = useMutation(
     orpc.records.create.mutationOptions({
-      onError: (error) => showError(error),
+      onError: writeFailed,
       onSuccess: async ({ record, warning }, { values }) => {
         showWriteWarning(warning);
         // The new row goes on top of what's loaded, where the person is looking.
@@ -169,7 +184,7 @@ export const useRecordList = (params: RecordListParams) => {
 
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
-      onError: (error) => showError(error),
+      onError: writeFailed,
       onSuccess: async ({ deleted, warning }, { recordIds }) => {
         const gone = new Set(recordIds);
         setList((data) =>

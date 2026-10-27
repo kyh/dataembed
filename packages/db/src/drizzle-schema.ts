@@ -47,6 +47,14 @@ export const sslModeEnum = pgEnum("ssl_mode", ["verify-full", "require", "disabl
 export const accessModeEnum = pgEnum("access_mode", ["read_only", "read_write"]);
 export const dataSourceStatusEnum = pgEnum("data_source_status", ["ok", "error"]);
 export const objectOriginEnum = pgEnum("object_origin", ["managed", "introspected"]);
+/** What an object's source relation is (`pg_class.relkind`); foreign tables are read-only. */
+export const relationKindEnum = pgEnum("relation_kind", [
+  "table",
+  "partitioned_table",
+  "view",
+  "materialized_view",
+  "foreign_table",
+]);
 export const attributeStorageEnum = pgEnum("attribute_storage", ["column", "overlay"]);
 export const attributeDriftEnum = pgEnum("attribute_drift", ["ok", "missing"]);
 export const cellStatusEnum = pgEnum("cell_status", [
@@ -141,6 +149,7 @@ export const crmObject = pgTable.withRLS(
     position: integer("position").default(0).notNull(),
     /** Key columns in order. Null ⇒ read-only, no record pages, no overlay. */
     primaryKey: text("primary_key").array(),
+    relationKind: relationKindEnum("relation_kind").notNull(),
     slug: text("slug").notNull(),
     sourceSchema: text("source_schema").notNull(),
     sourceTable: text("source_table").notNull(),
@@ -204,11 +213,11 @@ export const attribute = pgTable.withRLS(
 );
 
 /**
- * Orders record writes and comments (see `crm/bookkeeping.ts`): a write with a source part takes
- * one `nextval` in its source transaction, under its row locks; a write without one (and a
- * comment) when it books, and that write one more (its floor) before its lookup of the source.
- * Its overlay values and timeline events carry it. CACHE 1 is required:
- * values must rise in real time across sessions, which a per-session cache breaks. Never raise it.
+ * Orders record writes and comments (see `crm/bookkeeping.ts`): every write takes one `nextval` at
+ * the point that proves its records (in its source transaction right before COMMIT, or in the
+ * read-only transaction that looks its records up), and its overlay values and timeline events
+ * carry it. CACHE 1 is required: values must rise in real time across sessions, which a
+ * per-session cache breaks. Never raise it.
  */
 export const recordWriteSeq = pgSequence("record_write_seq", { cache: 1 });
 
@@ -219,26 +228,23 @@ export const recordValue = pgTable.withRLS(
     attributeId: uuid("attribute_id").notNull(),
     createdAt: createdAt(),
     error: text("error"),
-    /**
-     * A `seq` taken before the write that set `value` proved its record exists: that write's own
-     * `seq` for a write with a source part, one taken before its lookup of the source for a write
-     * without. A delete with a higher `seq` may have removed that record after the lookup, so it
-     * removes this cell, whatever `write_seq` it books at. 0 where `write_seq` is.
-     */
-    floorSeq: bigint("floor_seq", { mode: "number" }).default(0).notNull(),
     objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
     provenance: jsonb("provenance").$type<Provenance>(),
     recordId: text("record_id").notNull(),
-    status: cellStatusEnum("status").default("done").notNull(),
+    status: cellStatusEnum("status").notNull(),
+    /**
+     * The `seq` (`record_write_seq`) of the write that set `status` and `error`: they are only
+     * written over a lower one. Never below `value_seq` (a write of a value sets its status too).
+     */
+    statusSeq: bigint("status_seq", { mode: "number" }).notNull(),
     updatedAt: updatedAt(),
     value: jsonb("value").$type<JsonValue>(),
     /**
-     * The `seq` (`record_write_seq`) of the write that set `value`: a cell is only ever
-     * overwritten by a write with a higher one. 0 for rows a status-only write created, which any
-     * write's value replaces (see `crm/bookkeeping.ts`).
+     * The `seq` of the write that set `value` and `provenance` (which describes it): they are
+     * only written over a lower one. 0 while no write set a value (a status-only write's row).
      */
-    writeSeq: bigint("write_seq", { mode: "number" }).default(0).notNull(),
+    valueSeq: bigint("value_seq", { mode: "number" }).notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.attributeId, table.recordId] }),
@@ -268,14 +274,13 @@ export const recordEvent = pgTable.withRLS(
   {
     actor: jsonb("actor").$type<Actor>().notNull(),
     changes: jsonb("changes").$type<RecordEventChange[]>().default([]).notNull(),
-    createdAt: createdAt(),
     /**
-     * A write's floor (see `record_value.floor_seq`): its `seq` for a write with a source part, a
-     * lower one for a write without. A delete with a `seq` between the two (it removed the record
-     * after the write looked it up, and books after the write) removes this event with the
-     * write's cells. Null for comments and for events booked before it existed.
+     * The event ends the record's earlier incarnation: a delete's, or a create's that provably
+     * made a new row. Its write cleared the cells below its `seq`, and a write with a lower `seq`
+     * that books after it keeps no cells on the record (it proved an earlier record of the id).
      */
-    floorSeq: bigint("floor_seq", { mode: "number" }),
+    clears: boolean("clears").notNull(),
+    createdAt: createdAt(),
     id: uuid("id").defaultRandom().primaryKey(),
     kind: recordEventKindEnum("kind").notNull(),
     message: text("message"),
@@ -283,17 +288,16 @@ export const recordEvent = pgTable.withRLS(
     organizationId: organizationId(),
     recordId: text("record_id").notNull(),
     /**
-     * Timeline order: the `seq` (`record_write_seq`) of the write, or of the comment (negative
-     * for events from before it existed, see the upgrade note in AGENTS.md). Always set
+     * Timeline order: the `seq` (`record_write_seq`) of the write or comment. Always set
      * explicitly: no column default, since drizzle-kit reads a `nextval` default as a serial
      * column and a second push then fails trying to drop a sequence that doesn't exist.
      */
     seq: bigint("seq", { mode: "number" }).notNull(),
     /**
-     * Identifies the write across its booking attempts (null for comments): one event per write
-     * and record, so a retry finds what an attempt it lost track of booked.
+     * Identifies the write (a comment is one) across its booking attempts: one event per write and
+     * record, so a retry, or the recovery sweep, finds what an attempt it lost track of booked.
      */
-    writeId: uuid("write_id"),
+    writeId: uuid("write_id").notNull(),
   },
   (table) => [
     index("record_event_record_seq_idx").on(
@@ -303,13 +307,63 @@ export const recordEvent = pgTable.withRLS(
       table.seq,
     ),
     index("record_event_org_seq_idx").on(table.organizationId, table.seq),
-    uniqueIndex("record_event_write_idx")
-      .on(table.writeId, table.recordId)
-      .where(sql`${table.writeId} is not null`),
+    uniqueIndex("record_event_write_idx").on(table.writeId, table.recordId),
     foreignKey({
       columns: [table.organizationId, table.objectId],
       foreignColumns: [crmObject.organizationId, crmObject.id],
       name: "record_event_object_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * A record write whose source change is about to commit, or committed, and whose bookkeeping
+ * hasn't been booked yet (see `crm/bookkeeping.ts`). The source write inserts it, in a short
+ * transaction of ours, right before its COMMIT; booking the write deletes it. One left behind
+ * (the process died, booking ran out of time, the source COMMIT's outcome was unknown) is booked
+ * or dropped by the recovery sweep (`crm/bookkeeping-recovery.ts`) once its lease has run out,
+ * from the source transaction's outcome (`txid_status(source_xid)`).
+ */
+export const recordWriteIntent = pgTable.withRLS(
+  "record_write_intent",
+  {
+    /** Sweeps that tried it (not claims of it): it is dropped, with an error log, at 30. */
+    attempts: integer("attempts").default(0).notNull(),
+    /**
+     * The write ends its records' earlier incarnation (a delete, or a create that provably made a
+     * new row), as its events will (`record_event.clears`): a later write booking before it lists
+     * its changes from what the record holds once this one clears.
+     */
+    clears: boolean("clears").notNull(),
+    createdAt: createdAt(),
+    lastError: text("last_error"),
+    /** When a sweep may claim it: its lease (inserted, claimed) or its backoff (a failed try). */
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull(),
+    objectId: uuid("object_id").notNull(),
+    organizationId: organizationId(),
+    /** The write's bookkeeping plan without its `seq` (zod-validated when read). */
+    plan: jsonb("plan").notNull(),
+    /** The write's `seq` (`record_write_seq`), taken by the INSERT itself. */
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    /** When the `seq` was taken: its events' `created_at`. */
+    seqAt: timestamp("seq_at", { withTimezone: true }).notNull(),
+    /**
+     * The server the source transaction ran on: `sys:<system_identifier>`, or the endpoint
+     * (`target:<host>:<port>/<database>`, `target:managed`) when the role can't read it. A status
+     * read from another server is never used.
+     */
+    sourceIdentity: text("source_identity").notNull(),
+    /** `txid_current()` of the source transaction (epoch-qualified, as text). */
+    sourceXid: bigint("source_xid", { mode: "string" }).notNull(),
+    /** The write's id: its events carry it (`record_event.write_id`). */
+    writeId: uuid("write_id").primaryKey(),
+  },
+  (table) => [
+    index("record_write_intent_due_idx").on(table.organizationId, table.nextAttemptAt),
+    foreignKey({
+      columns: [table.organizationId, table.objectId],
+      foreignColumns: [crmObject.organizationId, crmObject.id],
+      name: "record_write_intent_object_fk",
     }).onDelete("cascade"),
   ],
 );
@@ -468,11 +522,11 @@ export const apiKey = pgTable.withRLS(
     createdAt: createdAt(),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     /**
-     * The creator's `member.id` when the key was made (null for keys made before this column).
-     * No foreign key on purpose: once that membership row is gone the creator left, and a
-     * re-invitation creates a new one, so the key stays dead.
+     * The creator's `member.id` when the key was made. No foreign key on purpose: once that
+     * membership row is gone the creator left, and a re-invitation creates a new one, so the key
+     * stays dead.
      */
-    creatorMemberId: text("creator_member_id"),
+    creatorMemberId: text("creator_member_id").notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     /** sha256 of the full token, hex. The token itself is never stored. */
     hash: text("hash").notNull(),

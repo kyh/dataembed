@@ -27,7 +27,23 @@ When your schema changes, **Sync** on the source's page adds new columns as fiel
 
 Connection poolers work, including in transaction mode (for example Supabase's pooler on port `6543`, or a Neon host with `-pooler` in its name): Dataembed uses no prepared statements, and every setting it changes is local to one transaction. Enter the pooler's host and port in the form. Dataembed keeps a small connection pool of its own per data source (at most 10 connections).
 
-Every read and write is one short transaction with its own timeouts. A write also takes its place in the record's activity inside that transaction, right before it commits, with one short query to Dataembed's own database while its rows are locked; if Dataembed's database doesn't answer within 2 seconds, the write rolls back and nothing changes. When Dataembed gives up on one (it took too long) or loses its connection mid-way, it ends that transaction on the server with `pg_terminate_backend`, matched by the session's process id and the transaction's start time, so it never ends anything else; its role may end its own sessions without extra privileges. Otherwise a session left waiting for the rest of a statement would keep the rows it locked until the connection timed out.
+Every read and write is one short transaction whose first statement sets its own timeouts (`set_config(…, true)`, local to the transaction): at most 5 seconds of waiting for a lock, and 5 seconds idle in the transaction. A write also takes its place in the record's activity inside that transaction, right before it commits, with one short query to Dataembed's own database; if Dataembed's database doesn't answer within 2 seconds (or can't confirm that query within them), the write rolls back and nothing changes. When Dataembed gives up on a transaction (it took too long) or loses its connection mid-way, it ends that transaction on the server with `pg_terminate_backend`, matched by the session's process id and the transaction's start time, so it never ends anything else; its role may end its own sessions without extra privileges. When the connection breaks while a COMMIT is on its way, Dataembed asks the server what became of it (`txid_status`) on a new connection before it answers: the change is reported saved or not as it was, and only when the server can't be reached for several seconds does the write fail with "Couldn't confirm the change", naming the records to check. It is then recorded once the server answers again.
+
+### What record writes need
+
+On a _Read and write_ source, record writes call four functions every Postgres role may run by default: `pg_advisory_xact_lock(bigint)`, `pg_advisory_xact_lock_shared(bigint)`, `txid_current()` and `txid_status(bigint)`. If your database revoked them, grant them back to Dataembed's role:
+
+```sql
+GRANT EXECUTE ON FUNCTION pg_advisory_xact_lock(bigint),
+  pg_advisory_xact_lock_shared(bigint), txid_current(), txid_status(bigint)
+  TO dataembed_reader;
+```
+
+The connection test lists any of them the role can't run, and until it can, every record write on the source is refused with a message naming the function. Reads, and Dataembed-only fields on a read-only source, need none of them.
+
+**The lock Dataembed takes.** Each record write holds a lock per table for its own transaction, so writes the table's row locks can't order (a create and a delete of the same id, two creates of one id, a view that can't lock rows) apply one after the other. In `pg_locks` it shows as `locktype = 'advisory'` with `objsubid = 1`: a 64-bit key (`classid` and `objid` are its two halves) derived from the table's name. Creates of a new record and Dataembed-only field writes take it shared; a create that names its record's id takes it exclusively, so a second create of that id waits and is refused as a duplicate even when the table doesn't enforce the key; a delete locks its rows first and then takes it exclusively, so it pauses creates and field writes on its table only for its own few round trips, never while it waits for a row your application holds; updates of rows that can be locked take none. On a view that can't lock its rows, updates and deletes take it exclusively from their first statement and run one at a time. Your application's own one-argument advisory locks share this key space; with 64-bit keys a collision is practically impossible, and would only add a wait bounded by the lock timeout.
+
+**Foreign tables are read-only.** A foreign table (postgres_fdw and the like) imports without creates, edits or deletes: its server commits the remote change before the local transaction ends, so a change whose connection broke couldn't be confirmed. Dataembed-only fields on it work.
 
 ### SSL modes
 
@@ -72,6 +88,6 @@ It does not store the rows themselves.
 ## Limits
 
 - **Public hosts only.** The database must be reachable from the internet. Hosts that resolve to private or reserved addresses (`10.x`, `192.168.x`, `127.0.0.1`, link-local, …) are refused, and private networking (VPC peering, tunnels) isn't supported yet. Self-hosted development deployments can lift the check for data sources with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`; pages that plugins fetch from the web stay limited to public hosts either way.
-- **Postgres only**, and only the schemas you list.
+- **Postgres only**, and only the schemas you list. Foreign tables are read-only.
 - **Connection attempts** (test, connect, reconnect) are limited to 20 per workspace per minute on each server instance: a brake on bursts rather than an exact quota.
 - Sorting by Dataembed-only fields isn't supported yet.

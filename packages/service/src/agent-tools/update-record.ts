@@ -17,7 +17,7 @@ const updateRecordInput = z.object({
 
 export const updateRecord = defineAgentTool({
   description:
-    "Changes some values of one record (keyed by attribute slug; the others are kept) and returns the updated record (only its id without the records:read scope). Read-only, system and key attributes can't be changed. A result with a warning was saved, but its activity or some field values weren't: don't retry; re-apply the warning's attributeIds with update_record. A result with only an id and a note was saved too, but couldn't be read back: don't repeat it; read it with get_record.",
+    "Changes some values of one record (keyed by attribute slug; the others are kept) and returns the updated record (only its id without the records:read scope). Read-only, system and key attributes can't be changed. A result with a warning was saved: don't redo it. RECORDING_DELAYED means its activity and field values are still being recorded (the returned fields don't include them yet); VALUES_NOT_KEPT means the warning's attributeIds weren't kept because the record was deleted at the same time. An OUTCOME_UNKNOWN error means the connection broke while saving: get_record the ids it names before writing again. A result with only an id and a note was saved too, but couldn't be read back: don't repeat it; read it with get_record.",
   effects: { destructive: true, idempotent: true, openWorld: false, writes: true },
   execute: async (workspace, input) => {
     const index = await openObjectIndex(workspace, input.object);

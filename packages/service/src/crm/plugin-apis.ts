@@ -33,8 +33,9 @@ const orNull = async <T>(work: () => Promise<T>): Promise<T | null> => {
 
 export interface RecordsApiOptions {
   /**
-   * Called when a write saved its change but not all of its bookkeeping (its activity, some
-   * field values): the SDK's results stay records, so the plugin runtime logs it to the run.
+   * Called when a write saved its change with a note on its bookkeeping (its activity and some
+   * field values still being recorded, or values a delete at the same time dropped): the SDK's
+   * results stay records, so the plugin runtime logs it to the run.
    */
   onWarning?: (warning: WriteWarning) => void;
 }

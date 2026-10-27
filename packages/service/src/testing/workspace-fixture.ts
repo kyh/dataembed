@@ -14,6 +14,8 @@ import { quoteIdent } from "../datasource/postgres/sql";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 
 export interface TestWorkspace {
+  /** The owner's membership (`member.id`): what an API key they make records. */
+  memberId: string;
   organizationId: string;
   /** Deletes the workspace (cascading to every CRM row) and drops its managed schema. */
   remove: () => Promise<void>;
@@ -33,10 +35,12 @@ export const createTestWorkspace = async (name = "Test User"): Promise<TestWorks
     name: `${name}'s workspace`,
     slug: `test-${organizationId}`,
   });
+  const memberId = randomUUID();
   await db
     .insert(member)
-    .values({ createdAt: now, id: randomUUID(), organizationId, role: "owner", userId });
+    .values({ createdAt: now, id: memberId, organizationId, role: "owner", userId });
   return {
+    memberId,
     organizationId,
     remove: async () => {
       // The managed pool ignores server notices ("drop cascades to …").
@@ -54,6 +58,15 @@ export const createTestWorkspace = async (name = "Test User"): Promise<TestWorks
       userId,
     }),
   };
+};
+
+/** A person's membership of a workspace (`member.id`), as an API key they make records it. */
+export const membershipOf = async (organizationId: string, userId: string) => {
+  const row = await db.query.member.findFirst({ where: { organizationId, userId } });
+  if (!row) {
+    throw new Error(`${userId} is no member of ${organizationId}.`);
+  }
+  return row.id;
 };
 
 /** Closes every pool the suite may have opened, so the test process can exit. */

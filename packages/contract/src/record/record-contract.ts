@@ -14,6 +14,7 @@ import type {
 import {
   commentInput,
   createRecordInput,
+  recordWriteErrors,
   deleteRecordsInput,
   listRecordsInput,
   recordEventsInput,
@@ -30,6 +31,7 @@ export const recordContract = {
     .output(type<{ event: RecordEvent }>()),
 
   create: protectedBase
+    .errors(recordWriteErrors)
     .meta(
       openapi({
         description:
@@ -41,6 +43,7 @@ export const recordContract = {
     .output(type<{ record: RecordRow; warning?: WriteWarning }>()),
 
   delete: protectedBase
+    .errors(recordWriteErrors)
     .meta(openapi({ summary: "Delete records" }))
     .input(deleteRecordsInput)
     .output(type<{ deleted: number; warning?: WriteWarning }>()),
@@ -92,6 +95,7 @@ export const recordContract = {
     .output(type<{ results: RecordSearchResult[] }>()),
 
   update: protectedBase
+    .errors(recordWriteErrors)
     .meta(
       openapi({
         description:
@@ -103,6 +107,7 @@ export const recordContract = {
     .output(type<{ record: RecordRow; warning?: WriteWarning }>()),
 
   updateMany: protectedBase
+    .errors(recordWriteErrors)
     .meta(
       openapi({
         description:

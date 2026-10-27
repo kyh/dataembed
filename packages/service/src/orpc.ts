@@ -7,6 +7,7 @@ import type { ApiKeyAuthResult } from "./api-keys/api-key-auth";
 import { authenticateApiKey, bearerApiKey } from "./api-keys/api-key-auth";
 import type { Session } from "./auth/auth";
 import { auth } from "./auth/auth";
+import { scheduleSweep } from "./crm/bookkeeping-recovery";
 import { isUniqueViolation } from "./crm/errors";
 import { resolveWorkspace } from "./workspace/resolve-workspace";
 import type { WorkspaceAccess } from "./workspace/workspace-context";
@@ -119,7 +120,9 @@ export const requireSession = base.middleware(({ context, next }) => {
  * `os.records.use(requireWorkspace("records:read")).list` — so it runs before
  * input validation: anonymous callers get UNAUTHORIZED and under-scoped keys
  * FORBIDDEN without learning anything about the input. A browser request names the workspace
- * its page shows (`WORKSPACE_HEADER`); a session now in another one gets CONFLICT.
+ * its page shows (`WORKSPACE_HEADER`); a session now in another one gets CONFLICT. Every request
+ * of a workspace also sweeps its record write intents after the response (`scheduleSweep`,
+ * throttled), so bookkeeping a write couldn't finish lands while the workspace is in use.
  */
 export const requireWorkspace = (access: WorkspaceAccess) =>
   base.middleware(async ({ context, next }) => {
@@ -131,5 +134,6 @@ export const requireWorkspace = (access: WorkspaceAccess) =>
       },
       access,
     );
+    scheduleSweep(workspace.organizationId);
     return next({ context: { workspace } });
   });

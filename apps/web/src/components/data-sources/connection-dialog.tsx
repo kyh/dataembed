@@ -155,7 +155,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
           passwordSet={source?.hasPassword ?? false}
         />
       </div>
-      {result ? <TestResultPanel result={result} /> : null}
+      {result ? <TestResultPanel accessMode={draft.accessMode} result={result} /> : null}
       {problem ? <FieldError>{problem}</FieldError> : null}
       <DialogFooter>
         <Button

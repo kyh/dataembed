@@ -34,7 +34,7 @@ import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { appRouter } from "../root-router";
 import { getManagedPool } from "../datasource/pool-cache";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace, membershipOf } from "../testing/workspace-fixture";
 import { resolveWorkspace } from "./resolve-workspace";
 import type { WorkspaceContext } from "./workspace-context";
 import { createWorkspaceContext } from "./workspace-context";
@@ -84,6 +84,7 @@ const insertKey = async (organizationId: string, createdBy: string) => {
   const generated = generateApiKey();
   await db.insert(apiKey).values({
     createdBy,
+    creatorMemberId: await membershipOf(organizationId, createdBy),
     hash: generated.hash,
     name: "Bob's script",
     organizationId,
@@ -222,7 +223,7 @@ describe("workspace membership", { skip }, () => {
       userId: bob.userId,
     });
     assert.deepEqual(await authenticateApiKey(orphaned), {
-      message: "This API key's creator is no longer a member of the workspace.",
+      message: "This API key's creator left the workspace. Create a new key.",
       ok: false,
     });
     assert.equal(await copilotPrincipalIsMember(bobPrincipal), false);

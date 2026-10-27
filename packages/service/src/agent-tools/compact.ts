@@ -157,9 +157,10 @@ export const compactWritten = (
 };
 
 /**
- * A write's warning for a model (`{ warning }`, or nothing without one): the write was saved, but
- * its activity or the field values `attributeIds` name weren't, so retrying it would apply it
- * twice; the fields can be set again with update_record (it takes attribute ids too).
+ * A write's warning for a model (`{ warning }`, or nothing without one): the write was saved, so
+ * retrying it would apply it twice. `RECORDING_DELAYED`: its activity and the field values
+ * `attributeIds` name are still being recorded (the result doesn't show them yet).
+ * `VALUES_NOT_KEPT`: those field values weren't kept (the record was deleted at the same time).
  */
 export const compactWarning = (warning: WriteWarning | undefined): { warning?: JsonObject } =>
   warning

@@ -52,6 +52,51 @@ export const provenanceSchema = z.object({
 });
 export type Provenance = z.infer<typeof provenanceSchema>;
 
+/** What every cell write sets: the cell's status, and its error. */
+interface CellWriteStatus {
+  attributeId: string;
+  error?: string | null;
+  recordId: string;
+  status: CellStatus;
+}
+
+/**
+ * One overlay cell write (`setCells`). With a `value`, it sets the value and its provenance
+ * (what describes the value; `null` stores none, left out it names the writer) along with the
+ * status. Without one, it sets only the status (marking a cell `queued`, `running` or `failed`
+ * keeps its value), and names no provenance: provenance describes a value.
+ */
+export type CellWrite = CellWriteStatus &
+  (
+    | { provenance?: Provenance | null; value: JsonValue }
+    | { provenance?: never; value?: undefined }
+  );
+
+const cellWriteStatusFields = {
+  attributeId: z.string(),
+  error: z.string().nullable().optional(),
+  recordId: z.string(),
+  status: cellStatusSchema,
+};
+
+/**
+ * A cell write as a caller sends it (see `CellWrite`): a status-only write naming a provenance,
+ * `null` included, doesn't parse. A key set to `undefined` (as `CellWrite` lets a write in code
+ * spell a left-out value or provenance) counts as left out.
+ */
+export const cellWriteSchema = z.union([
+  z.object({
+    ...cellWriteStatusFields,
+    provenance: provenanceSchema.nullable().optional(),
+    value: jsonValueSchema,
+  }),
+  z.strictObject({
+    ...cellWriteStatusFields,
+    provenance: z.undefined().optional(),
+    value: z.undefined().optional(),
+  }),
+]);
+
 export interface CellMeta {
   error: string | null;
   provenance: Provenance | null;

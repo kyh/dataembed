@@ -19,6 +19,7 @@ import { timeoutError } from "../datasource/errors";
 import { evictExternalPool, MANAGED_POOL_SIZE } from "../datasource/pool-cache";
 import type { Admit } from "../datasource/postgres/adapter";
 import { createExternalAdapter, createManagedAdapter } from "../datasource/postgres/adapter";
+import { scheduleBackground } from "../runs/background";
 import type { DataSourceRow } from "./dto";
 import { badRequest, toClientError } from "./errors";
 import { createSemaphore } from "./semaphore";
@@ -94,14 +95,18 @@ export const canOpenSecret = (row: DataSourceRow) => {
 const poolCacheKey = (row: DataSourceRow) => `${row.id}:${row.secretVersion}`;
 
 /**
- * Closes the pool a stored source's current settings opened (if any), without reading its
- * password: call it after the settings or password changed, or the source was deleted. The
- * managed source's pool is process-wide and stays open.
+ * Forgets the pool a stored source's current settings opened (if any), without reading its
+ * password: call it after the settings or password changed, or the source was deleted. The old
+ * pool drains after the response (its transactions run to their own end, see
+ * `evictExternalPool`), so the caller never waits for a slow statement of it. The managed
+ * source's pool is process-wide and stays open.
  */
-export const closeDataSourcePool = async (row: DataSourceRow) => {
-  if (row.kind !== "managed") {
-    await evictExternalPool(poolCacheKey(row));
+export const closeDataSourcePool = (row: DataSourceRow) => {
+  if (row.kind === "managed") {
+    return;
   }
+  const draining = evictExternalPool(poolCacheKey(row));
+  scheduleBackground(() => draining, `drain the pool of data source ${row.id}`);
 };
 
 /** The adapter for a stored data source. Cheap to create per call. */

@@ -2,13 +2,19 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { after, afterEach, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { and, asc, eq, sql } from "@repo/db";
+import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject, recordEvent, recordValue } from "@repo/db/drizzle-schema";
+import {
+  attribute,
+  crmObject,
+  recordEvent,
+  recordValue,
+  recordWriteIntent,
+} from "@repo/db/drizzle-schema";
 import { organization } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 import { z } from "zod";
@@ -27,13 +33,16 @@ import { REFUSE, REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger"
 import type { PgProxy } from "../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import type { TestWorkspace } from "../testing/workspace-fixture";
+import { cellsOf, createSwitch, dropIntents, eventsOf, kindsOf } from "../testing/record-state";
+import { timed, until } from "../testing/timing";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { createAttribute } from "./attributes";
 import { ensureWorkspace } from "./bootstrap";
-import { BOOKKEEPING_BUDGET_MS, isRetryable, NEXT_SEQ, runBookkeeping } from "./bookkeeping";
-import { updatedPlan } from "./bookkeeping-plan";
+import { BOOKKEEPING_BUDGET_MS, isRetryable, runBookkeeping } from "./bookkeeping";
+import { createdPlan, deletedPlan, enrichedPlan, updatedPlan } from "./bookkeeping-plan";
+import { sweepIntents } from "./bookkeeping-recovery";
 import { createObject, deleteObject, getObject, updateObject } from "./objects";
 import {
   commentOnRecord,
@@ -88,60 +97,15 @@ const createCounter = async () => {
   };
 };
 
-/** A switch a trigger reads (`switch.on`, in SQL), flipped from the test. */
-const createSwitch = async (on: boolean) => {
-  const name = `public.${quoteIdent(`bk_switch_${hex()}`)}`;
-  await app().unsafe(
-    `CREATE TABLE ${name} (on_ boolean NOT NULL); INSERT INTO ${name} VALUES (${on})`,
-  );
-  return {
-    drop: () => app().unsafe(`DROP TABLE IF EXISTS ${name}`),
-    on: `(SELECT on_ FROM ${name})`,
-    set: (value: boolean) => app().unsafe(`UPDATE ${name} SET on_ = ${value}`),
-  };
-};
+/** The details bookkeeping logs with a failure: the write's id and `seq`. */
+const loggedDetails = z.object({ seq: z.number(), writeId: z.uuid() });
 
-interface Timed<T> {
-  error: Error | null;
-  ms: number;
-  value: T | null;
-}
-
-/** How long `work` took, and how it ended (never rejects). */
-const timed = async <T>(work: Promise<T>): Promise<Timed<T>> => {
-  const started = Date.now();
-  try {
-    const value = await work;
-    return { error: null, ms: Date.now() - started, value };
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error : new Error(String(error)),
-      ms: Date.now() - started,
-      value: null,
-    };
-  }
-};
-
-/** Waits until `check` holds (polling), or fails with `what`. */
-const until = async (check: () => Promise<boolean>, what: string) => {
-  for (let wait = 0; wait < 250; wait += 1) {
-    if (await check()) {
-      return;
-    }
-    await sleep(20);
-  }
-  assert.fail(`never: ${what}`);
-};
-
-/** The details bookkeeping logs with a failure: the write's id and `seq` (null without a source part). */
-const loggedDetails = z.object({ seq: z.number().nullable(), writeId: z.uuid() });
-
-/** What `console.error` was called with while `work` ran. */
-const capturingErrors = async <T>(work: () => Promise<T>) => {
+/** What `console.warn` was called with while `work` ran. */
+const capturingWarnings = async <T>(work: () => Promise<T>) => {
   const logged: string[] = [];
   const details: z.infer<typeof loggedDetails>[] = [];
-  const original = console.error;
-  console.error = (...args: unknown[]) => {
+  const original = console.warn;
+  console.warn = (...args: unknown[]) => {
     logged.push(String(args[0]));
     const parsed = loggedDetails.safeParse(args[1]);
     if (parsed.success) {
@@ -151,47 +115,14 @@ const capturingErrors = async <T>(work: () => Promise<T>) => {
   try {
     return { details, logged, value: await work() };
   } finally {
-    console.error = original;
+    console.warn = original;
   }
 };
-
-/** A record's events, in timeline order. */
-const eventsOf = (objectId: string, recordId: string) =>
-  db
-    .select({
-      changes: recordEvent.changes,
-      createdAt: recordEvent.createdAt,
-      kind: recordEvent.kind,
-      seq: recordEvent.seq,
-      writeId: recordEvent.writeId,
-    })
-    .from(recordEvent)
-    .where(and(eq(recordEvent.objectId, objectId), eq(recordEvent.recordId, recordId)))
-    .orderBy(asc(recordEvent.seq));
-
-/** A record's overlay cells. */
-const cellsOf = (objectId: string, recordId: string) =>
-  db
-    .select({
-      attributeId: recordValue.attributeId,
-      status: recordValue.status,
-      value: recordValue.value,
-      writeSeq: recordValue.writeSeq,
-    })
-    .from(recordValue)
-    .where(and(eq(recordValue.objectId, objectId), eq(recordValue.recordId, recordId)))
-    .orderBy(asc(recordValue.attributeId));
 
 /** A record's overlay cell values, by attribute. */
 const valuesOf = async (objectId: string, recordId: string) => {
   const cells = await cellsOf(objectId, recordId);
   return cells.map((cell) => cell.value);
-};
-
-/** A record's event kinds, in timeline order. */
-const kindsOf = async (objectId: string, recordId: string) => {
-  const events = await eventsOf(objectId, recordId);
-  return events.map((event) => event.kind);
 };
 
 /** One object a test writes to: its workspace, attributes and source table. */
@@ -229,25 +160,28 @@ const newRecord = async (target: Target, name: string, note?: string) => {
   return record.id;
 };
 
-const warningOf = (message: string, recordIds: string[], attributeIds: string[]) => ({
-  attributeIds,
-  code: "NOT_RECORDED",
-  message,
-  recordIds,
-});
+const warningOf = (
+  code: "RECORDING_DELAYED" | "VALUES_NOT_KEPT",
+  message: string,
+  recordIds: string[],
+  attributeIds: string[],
+) => ({ attributeIds, code, message, recordIds });
 
-const savedWithout = (target: Target, recordIds: string[], attributeIds: string[]) =>
+/** The note of a write whose bookkeeping is left to the recovery sweep. */
+const recordedLater = (target: Target, recordIds: string[], attributeIds: string[]) =>
   warningOf(
+    "RECORDING_DELAYED",
     attributeIds.length > 0
-      ? `Saved to ${target.sourceName}, but its activity and field values weren't recorded.`
-      : `Saved to ${target.sourceName}, but its activity wasn't recorded.`,
+      ? `Saved to ${target.sourceName}. Its activity and field values are still being recorded: they appear once this workspace is next used, a minute from now at the earliest. The record returned here doesn't show them yet.`
+      : `Saved to ${target.sourceName}. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest.`,
     recordIds,
     attributeIds,
   );
 
-const deletedWithout = (target: Target, recordIds: string[]) =>
+const deletedRecordedLater = (target: Target, recordIds: string[]) =>
   warningOf(
-    `Deleted from ${target.sourceName}, but the deletion wasn't recorded in its activity. Its field values may come back if the id is used again.`,
+    "RECORDING_DELAYED",
+    `Deleted from ${target.sourceName}. The deletion appears in its activity once this workspace is next used, a minute from now at the earliest.`,
     recordIds,
     [],
   );
@@ -345,6 +279,23 @@ const raised = async (sqlstate: string) => {
   } catch (error) {
     return error instanceof Error ? error : null;
   }
+};
+
+/** A `seq` taken now, as a write takes it at its proof. */
+const seqNow = async () => {
+  const [taken] = await db.execute(
+    sql`SELECT nextval('public.record_write_seq')::int AS seq, now()::text AS at`,
+  );
+  return z.object({ at: z.string(), seq: z.number() }).parse(taken);
+};
+
+/** Books `plan` (a write of managed people) at `seq`, as a write taking it then would. */
+const bookAt = async (seq: { at: string; seq: number }, plan: ReturnType<typeof updatedPlan>) => {
+  const outcome = await runBookkeeping(
+    { ...plan, seq },
+    { budgetMs: BOOKKEEPING_BUDGET_MS, label: "test" },
+  );
+  assert.equal(outcome.ok, true);
 };
 
 describe("which failed attempts are retried", { skip: connectedSuiteSkip }, () => {
@@ -625,7 +576,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       details,
       logged,
       value: outcomes,
-    } = await capturingErrors(() => Promise.all(setups.map(run)));
+    } = await capturingWarnings(() => Promise.all(setups.map(run)));
     for (const [index, setup] of setups.entries()) {
       const { r1, r2, r3, r4, r5, target } = setup;
       const [created, updated, updatedMany, deleted, overlayOnly] = outcomes[index] ?? [];
@@ -637,10 +588,13 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         );
       }
       const createdId = created.value?.record.id ?? "";
-      assert.deepEqual(created.value?.warning, savedWithout(target, [createdId], [target.noteId]));
-      assert.deepEqual(updated.value?.warning, savedWithout(target, [r1], [target.noteId]));
-      assert.deepEqual(updatedMany.value?.warning, savedWithout(target, [r2, r3], [target.noteId]));
-      assert.deepEqual(deleted.value, { deleted: 1, warning: deletedWithout(target, [r4]) });
+      assert.deepEqual(created.value?.warning, recordedLater(target, [createdId], [target.noteId]));
+      assert.deepEqual(updated.value?.warning, recordedLater(target, [r1], [target.noteId]));
+      assert.deepEqual(
+        updatedMany.value?.warning,
+        recordedLater(target, [r2, r3], [target.noteId]),
+      );
+      assert.deepEqual(deleted.value, { deleted: 1, warning: deletedRecordedLater(target, [r4]) });
       // B18: nothing was written anywhere, so the overlay-only update fails.
       assert.ok(
         overlayOnly.error && hasCode("SERVICE_UNAVAILABLE")(overlayOnly.error),
@@ -665,18 +619,23 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         );
       }
     }
-    // One error log per write, each with its id, and the seq a write with a source part took.
+    // One log per write, each with its id and seq; the eight with a source part keep their intent.
     assert.equal(
-      logged.filter((line) => line.includes("saved to the source, bookkeeping failed")).length,
+      logged.filter((line) => line.includes("its bookkeeping is left to the recovery sweep"))
+        .length,
       8,
     );
-    assert.equal(
-      logged.filter((line) => line.includes("bookkeeping failed, nothing was saved")).length,
-      2,
-    );
+    assert.equal(logged.filter((line) => line.endsWith(": bookkeeping failed")).length, 2);
     assert.equal(new Set(details.map((detail) => detail.writeId)).size, 10);
-    const seqs = details.flatMap((detail) => (detail.seq === null ? [] : [detail.seq]));
-    assert.equal(new Set(seqs).size, 8, "the eight writes with a source part took one each");
+    assert.equal(new Set(details.map((detail) => detail.seq)).size, 10, "a seq each");
+    for (const { target } of setups) {
+      const intents = await db
+        .select()
+        .from(recordWriteIntent)
+        .where(eq(recordWriteIntent.objectId, target.objectId));
+      assert.equal(intents.length, 4, `${target.kind}: the source writes' intents stay`);
+      await dropIntents(target.objectId);
+    }
 
     // An error no retry fixes warns at the first failure, never as an error.
     for (const target of targets) {
@@ -696,7 +655,8 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       );
       assert.equal(outcome.error, null);
       assert.ok(outcome.ms < 2000, `warned after ${outcome.ms} ms`);
-      assert.deepEqual(outcome.value?.warning, savedWithout(target, [recordId], []));
+      assert.deepEqual(outcome.value?.warning, recordedLater(target, [recordId], []));
+      await dropIntents(target.objectId);
     }
   });
 
@@ -765,8 +725,9 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       );
       assert.deepEqual(
         outcome.write.value?.warning,
-        savedWithout(target, [recordIds[index] ?? ""], [target.noteId]),
+        recordedLater(target, [recordIds[index] ?? ""], [target.noteId]),
       );
+      await dropIntents(target.objectId);
     }
   });
 
@@ -789,9 +750,10 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       assert.deepEqual(await valuesOf(target.objectId, released.recordId), ["after"]);
       assert.deepEqual(
         held.outcome.value?.warning,
-        savedWithout(target, [held.recordId], [target.noteId]),
+        recordedLater(target, [held.recordId], [target.noteId]),
       );
       assert.deepEqual(await valuesOf(target.objectId, held.recordId), ["before"]);
+      await dropIntents(target.objectId);
     }
   });
 
@@ -934,17 +896,15 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     ]);
   });
 
-  test("B12 a later write booking first, while the earlier one's first attempt fails, keeps its note", async () => {
+  test("B12 a later write booking first, while the earlier one's booking fails, keeps its note", async () => {
     await connected.source(`UPDATE ${connected.table} SET name = 'Orig' WHERE id = 202`);
-    const counter = await createCounter();
+    const blockA = await createSwitch(true);
     try {
       await withAppTrigger(
         "record_event",
         connected.organizationId,
-        // A's first attempt (its event says name → A) holds its locks a while, then fails.
-        `IF NEW.changes::text LIKE '%"after": "A"%' THEN
-           IF ${counter.first} THEN PERFORM pg_sleep(0.8); ${REFUSE} END IF;
-         END IF;`,
+        // A's bookings (its event says name → A) are refused until B booked.
+        `IF NEW.changes::text LIKE '%"after": "A"%' AND ${blockA.on} THEN ${REFUSE} END IF;`,
         async () => {
           // A's COMMIT is slow enough for B to queue behind A's row lock.
           proxy.addRule({
@@ -955,17 +915,17 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
           });
           const a = timed(both("202", "A"));
           await sleep(200);
-          const b = timed(both("202", "B"));
-          const [first, second] = await Promise.all([a, b]);
-          assert.equal(first.error, null);
-          assert.equal(first.value?.warning, undefined);
+          const second = await timed(both("202", "B"));
           assert.equal(second.error, null);
           assert.equal(second.value?.warning, undefined);
+          await blockA.set(false);
+          const first = await a;
+          assert.equal(first.error, null);
+          assert.equal(first.value?.warning, undefined);
         },
       );
-      assert.ok((await counter.count()) >= 1, "A's first attempt failed");
     } finally {
-      await counter.drop();
+      await blockA.drop();
     }
     assert.equal(await nameIn(connected, "202"), "B");
     assert.deepEqual(await valuesOf(connected.objectId, "202"), ["B"]);
@@ -1014,11 +974,12 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         connected.organizationId,
         `IF NEW.kind = 'updated' AND NEW.record_id = '${recordId}' AND ${blockWrite.on} THEN ${REFUSE} END IF;`,
         async () => {
-          // The delete is sent first, but its DELETE reaches the source a second late: the source
-          // applies the write first, so the write's seq is the lower one.
+          // The delete is sent first, but its row lock (it locks its rows before it deletes them)
+          // reaches the source a second late: the source applies the write first, so the
+          // write's seq is the lower one.
           proxy.addRule({
             action: { kind: "delay", ms: 1000 },
-            match: /DELETE FROM/u,
+            match: /FOR UPDATE/u,
             once: true,
           });
           const removed = timed(
@@ -1041,6 +1002,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
             assert.deepEqual(
               written.value?.warning,
               warningOf(
+                "VALUES_NOT_KEPT",
                 `Saved to ${connected.sourceName}, but some field values weren't kept: the record was deleted at the same time.`,
                 [recordId],
                 [connected.noteId],
@@ -1080,7 +1042,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       `IF NEW.kind = 'deleted' THEN ${REFUSE_FOR_GOOD} END IF;`,
       () => deleteRecords(connected.workspace, { object: "people", recordIds: ["204"] }),
     );
-    assert.deepEqual(outcome, { deleted: 1, warning: deletedWithout(connected, ["204"]) });
+    assert.deepEqual(outcome, { deleted: 1, warning: deletedRecordedLater(connected, ["204"]) });
     assert.deepEqual(
       await valuesOf(connected.objectId, "204"),
       ["stale"],
@@ -1099,6 +1061,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     assert.equal(reborn.record.id, "204");
     assert.equal(reborn.record.values[connected.noteId], null);
     assert.deepEqual(await cellsOf(connected.objectId, "204"), []);
+    await dropIntents(connected.objectId);
   });
 
   /** Waits until the source row `recordId` is gone (or there, with `present`). */
@@ -1112,11 +1075,11 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     assert.fail(`row ${recordId} never ${present ? "appeared" : "went"}`);
   };
 
-  test("B15 a create racing a delete of its id: its INSERT waits for the DELETE, so it keeps its values", async () => {
+  test("B15/G5 a create racing a delete of its id: they serialize on the object's key, in seq order", async () => {
     const id = (await idAttribute()) ?? "";
-    // Sent after the delete, before its COMMIT: the create's INSERT waits for the delete's, so
-    // the source applies it after the delete and its seq is the higher one. It books after the
-    // delete, then before it.
+    // Sent after the delete, before its COMMIT: the create waits for the delete on the object's
+    // key, so the source applies it after the delete and its seq is the higher one (a create of
+    // a new row: it clears what the deleted record left). It books after the delete, then before.
     /** Races an explicit-id create with a delete of `recordId`, the create booking first or second. */
     const race = async (recordId: string, createBooksFirst: boolean) => {
       await both(recordId, "old");
@@ -1175,48 +1138,31 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     await race("205", false);
     await race("206", true);
 
-    // An explicit-id create sent before the delete, whose INSERT reaches the source after the
-    // DELETE and waits for it: applied after the delete, it keeps its values, booking second.
+    // G5/G6: an explicit-id create that takes the object's key before a delete of its id (its
+    // INSERT reaches the source late): the id names a live record, so the create is CONFLICT and
+    // changes nothing (no upsert, no second row), and the delete, which waited for it, goes on.
     await both("207", "old");
-    const blockCreates = await createSwitch(true);
-    try {
-      await withAppTrigger(
-        "record_event",
-        connected.organizationId,
-        `IF NEW.kind = 'created' AND NEW.record_id = '207' AND ${blockCreates.on} THEN ${REFUSE} END IF;`,
-        async () => {
-          proxy.addRule({ action: { kind: "delay", ms: 1000 }, match: /INSERT INTO/u, once: true });
-          proxy.addRule({
-            action: { kind: "delay", ms: 1500 },
-            inTransaction: /DELETE FROM/u,
-            match: COMMIT,
-            once: true,
-          });
-          const created = timed(
-            createRecord(connected.workspace, {
-              object: "people",
-              values: { [connected.nameId]: "Racer", [connected.noteId]: "racer", [id]: 207 },
-            }),
-          );
-          await sleep(300);
-          const removed = await deleteRecords(connected.workspace, {
-            object: "people",
-            recordIds: ["207"],
-          });
-          assert.deepEqual(removed, { deleted: 1 });
-          await blockCreates.set(false);
-          const outcome = await created;
-          assert.equal(outcome.error, null);
-          assert.equal(outcome.value?.warning, undefined);
-        },
-      );
-    } finally {
-      await blockCreates.drop();
-    }
-    assert.equal(await nameIn(connected, "207"), "Racer", "the record lives on");
-    assert.deepEqual(await valuesOf(connected.objectId, "207"), ["racer"], "with its note");
+    proxy.addRule({ action: { kind: "delay", ms: 1000 }, match: /INSERT INTO/u, once: true });
+    const created = timed(
+      createRecord(connected.workspace, {
+        object: "people",
+        values: { [connected.nameId]: "Racer", [connected.noteId]: "racer", [id]: 207 },
+      }),
+    );
+    await sleep(300);
+    const removed = await deleteRecords(connected.workspace, {
+      object: "people",
+      recordIds: ["207"],
+    });
+    assert.deepEqual(removed, { deleted: 1 });
+    const outcome = await created;
+    assert.ok(outcome.error && hasCode("CONFLICT")(outcome.error), String(outcome.error));
+    assert.equal(outcome.error.message, "A people with id 207 already exists.");
+    assert.equal(await nameIn(connected, "207"), null, "the delete went through");
+    assert.deepEqual(await cellsOf(connected.objectId, "207"), []);
     const kinds = await kindsOf(connected.objectId, "207");
-    assert.deepEqual(kinds.slice(-2), ["deleted", "created"]);
+    assert.equal(kinds.at(-1), "deleted");
+    assert.equal(kinds.includes("created"), false);
   });
 
   test("B16 a delete booking after a re-create and an update of its id leaves them be", async () => {
@@ -1257,7 +1203,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     assert.deepEqual(kinds.slice(-3), ["deleted", "created", "updated"]);
   });
 
-  test("B17 cell writes against a user's write: the one booked last wins; a lower seq never overwrites a higher", async () => {
+  test("B17 cell writes against a user's write: seq order wins, whichever books last", async () => {
     const recordId = await newRecord(managed, "Enriched");
     const note = managed.noteId;
     const aiDone = (value: string) =>
@@ -1276,14 +1222,15 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     await user("User");
     assert.deepEqual(await noteOf(), ["done", "User"]);
 
-    // Writes without a source part take their seq when they book: the AI's write, sent first but
-    // booked last, lands over the user's, and its enrichment shows what it replaced.
+    // Writes without a source part take their seq when they prove their record: the AI's write,
+    // proved first but booked last, has the lower seq, so it doesn't land over the user's, and
+    // books no enrichment (the cell never held its value).
     const blockEnrichment = await createSwitch(true);
     try {
       await withAppTrigger(
-        "record_event",
+        "record_value",
         managed.organizationId,
-        `IF NEW.kind = 'enriched' AND ${blockEnrichment.on} THEN ${REFUSE} END IF;`,
+        `IF NEW.value = '"AI again"'::jsonb AND ${blockEnrichment.on} THEN ${REFUSE} END IF;`,
         async () => {
           const ai = timed(aiDone("AI again"));
           await sleep(300);
@@ -1296,7 +1243,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     } finally {
       await blockEnrichment.drop();
     }
-    assert.deepEqual(await noteOf(), ["done", "AI again"]);
+    assert.deepEqual(await noteOf(), ["done", "User again"]);
     const events = await eventsOf(managed.objectId, recordId);
     assert.deepEqual(
       events.map((event) => [event.kind, event.changes.map((change) => change.after)]),
@@ -1305,58 +1252,60 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         ["enriched", ["AI"]],
         ["updated", ["User"]],
         ["updated", ["User again"]],
-        ["enriched", ["AI again"]],
       ],
     );
-    assert.equal(events.at(-1)?.changes[0]?.before, "User again");
 
     // A write with a source part took its seq in its source transaction. Booked after a write
     // with a higher seq set the note, it leaves the note be, and lists only its column change.
-    const [taken] = await db.execute(sql`SELECT ${NEXT_SEQ}::int AS seq, now()::text AS at`);
-    const sourceSeq = z.object({ at: z.string(), seq: z.number() }).parse(taken);
+    const [taken] = await db.execute(
+      sql`SELECT nextval('public.record_write_seq')::int AS seq, now()::text AS at`,
+    );
+    const seq = z.object({ at: z.string(), seq: z.number() }).parse(taken);
     await user("User, last");
     const late = await runBookkeeping(
-      updatedPlan(
-        {
-          actor: managed.workspace.actor,
-          floorSeq: sourceSeq.seq,
-          objectId: managed.objectId,
-          organizationId: managed.organizationId,
-          sourceSeq,
-          writeId: randomUUID(),
-        },
-        [
+      {
+        ...updatedPlan(
           {
-            cells: [
-              {
-                attributeId: note,
-                error: null,
-                provenance: { actor: managed.workspace.actor },
-                recordId,
-                status: "done",
-                value: "Source, earlier",
-              },
-            ],
-            columns: [{ attributeId: managed.nameId, column: "name" }],
-            recordId,
+            actor: managed.workspace.actor,
+            key: ["id"],
+            objectId: managed.objectId,
+            organizationId: managed.organizationId,
+            writeId: randomUUID(),
           },
-        ],
-        {
-          before: new Map([[recordId, { id: recordId, values: { name: "Enriched" } }]]),
-          rows: [{ id: recordId, values: { name: "Renamed" } }],
-        },
-      ),
-      { label: "test", sourceWritten: true, startedAt: Date.now() },
+          [
+            {
+              cells: [
+                {
+                  attributeId: note,
+                  error: null,
+                  provenance: { actor: managed.workspace.actor },
+                  recordId,
+                  status: "done",
+                  value: "Source, earlier",
+                },
+              ],
+              columns: [{ attributeId: managed.nameId, column: "name" }],
+              recordId,
+            },
+          ],
+          {
+            before: new Map([[recordId, { id: recordId, values: { name: "Enriched" } }]]),
+            rows: [{ id: recordId, values: { name: "Renamed" } }],
+          },
+        ),
+        seq,
+      },
+      { budgetMs: BOOKKEEPING_BUDGET_MS, label: "test" },
     );
     assert.equal(late.ok, true);
     assert.deepEqual(await noteOf(), ["done", "User, last"]);
     const afterLate = await eventsOf(managed.objectId, recordId);
-    const lateEvent = afterLate.find((event) => event.seq === sourceSeq.seq);
+    const lateEvent = afterLate.find((event) => event.seq === seq.seq);
     assert.deepEqual(lateEvent?.changes, [
       { after: "Renamed", attributeId: managed.nameId, before: "Enriched" },
     ]);
 
-    // A status-only write gets one attempt: refused once, it fails, and isn't retried.
+    // G8c: a status-only write whose first attempt fails is retried (it keeps its seq) and lands.
     const counter = await createCounter();
     try {
       const outcome = await withAppTrigger(
@@ -1371,15 +1320,12 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
             }),
           ),
       );
-      assert.ok(
-        outcome.error && hasCode("SERVICE_UNAVAILABLE")(outcome.error),
-        String(outcome.error),
-      );
-      assert.equal(await counter.count(), 1, "one attempt");
+      assert.equal(outcome.error, null, String(outcome.error));
+      assert.equal(await counter.count(), 2, "refused, then booked");
     } finally {
       await counter.drop();
     }
-    assert.deepEqual(await noteOf(), ["done", "User, last"]);
+    assert.deepEqual(await noteOf(), ["queued", "User, last"]);
   });
 
   test("B19 an attribute deleted while a write books: the rest books, no FK error", async () => {
@@ -1592,7 +1538,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         }),
     );
     assert.deepEqual(result.record, { cells: {}, id: result.record.id, values: {} });
-    assert.deepEqual(result.warning, savedWithout(managed, [result.record.id], [managed.noteId]));
+    assert.deepEqual(result.warning, recordedLater(managed, [result.record.id], [managed.noteId]));
     assert.doesNotMatch(JSON.stringify(result.warning), /secret/iu);
   });
 
@@ -1879,7 +1825,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     assert.equal(backward.value?.warning, undefined);
   });
 
-  test("B29 two deletes of one record book one deleted event; a create landing between them keeps its cells", async () => {
+  test("B29 two deletes of one record book one deleted event; a create landing between them keeps its cells, and the delete isn't announced", async () => {
     const id = (await idAttribute()) ?? "";
     await both("210", "old");
     const announced: string[][] = [];
@@ -1938,7 +1884,9 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     } finally {
       stop();
     }
-    assert.deepEqual(announced, [["210"]]);
+    // The first delete booked after the create of its id, so it isn't announced: listeners never
+    // hear that a live record was deleted.
+    assert.deepEqual(announced, []);
     assert.equal(await nameIn(connected, "210"), "Between");
     assert.deepEqual(await valuesOf(connected.objectId, "210"), ["between"]);
     const kinds = await kindsOf(connected.objectId, "210");
@@ -2048,68 +1996,42 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
   });
 
   test("B32 an attempt abandoned during its last statement never commits: a timed-out write leaves nothing", async () => {
-    const [first, second] = [
-      await newRecord(connected, "Abandoned 1"),
-      await newRecord(connected, "Abandoned 2"),
-    ];
-    const cellsOfNotes = async () => {
-      const cells = await db
-        .select({ recordId: recordValue.recordId, status: recordValue.status })
-        .from(recordValue)
-        .where(
-          and(
-            eq(recordValue.objectId, connected.objectId),
-            eq(recordValue.attributeId, connected.noteId),
-          ),
-        )
-        .orderBy(asc(recordValue.recordId));
-      return cells.filter((cell) => cell.recordId === first || cell.recordId === second);
-    };
-    await setRecordCells(connected.workspace, {
-      cells: [first, second].map((recordId) => ({
-        attributeId: connected.noteId,
-        recordId,
-        status: "running" as const,
-      })),
-      object: connected.slug,
-    });
-    const running = await cellsOfNotes();
-    // Each "failed" row takes 2.9 s to write (under the statement timeout). The two cells differ
-    // in whether provenance is kept, so they go in two upserts: the attempt's 5 s deadline fires
-    // during the second, its last statement before COMMIT. A status-only write gets one attempt.
+    const recordId = await newRecord(connected, "Abandoned");
+    const cellsBefore = await cellsOf(connected.objectId, recordId);
+    const events = await eventsOf(connected.objectId, recordId);
+    // Each attempt spends 2.9 s on its cell (under the 3 s statement timeout), then 2.9 s on its
+    // enrichment event, its last statement before COMMIT: its 5 s deadline fires during that one.
+    // Every attempt does, so the write fails at its budget, and none of them committed.
     const outcome = await withAppTrigger(
       "record_value",
       connected.organizationId,
-      "IF NEW.status = 'failed' THEN PERFORM pg_sleep(2.9); END IF;",
-      async () => {
-        const write = await timed(
-          setRecordCells(connected.workspace, {
-            cells: [
-              {
-                attributeId: connected.noteId,
-                error: "gave up",
-                recordId: first,
-                status: "failed",
-              },
-              {
-                attributeId: connected.noteId,
-                error: "gave up",
-                provenance: null,
-                recordId: second,
-                status: "failed",
-              },
-            ],
-            object: connected.slug,
-          }),
-        );
-        // Long enough for the second upsert to finish, were the attempt still going.
-        await sleep(2000);
-        return write;
-      },
+      `IF NEW.value = '"late"'::jsonb THEN PERFORM pg_sleep(2.9); END IF;`,
+      () =>
+        withAppTrigger(
+          "record_event",
+          connected.organizationId,
+          `IF NEW.kind = 'enriched' THEN PERFORM pg_sleep(2.9); END IF;`,
+          async () => {
+            const write = await timed(
+              setRecordCells(connected.workspace, {
+                cells: [{ attributeId: connected.noteId, recordId, status: "done", value: "late" }],
+                object: connected.slug,
+              }),
+            );
+            // Long enough for the last statement to finish, were the attempt still going.
+            await sleep(3000);
+            return write;
+          },
+        ),
     );
     assert.ok(outcome.error && hasCode("GATEWAY_TIMEOUT")(outcome.error), String(outcome.error));
-    assert.ok(outcome.ms < 6000, `failed after ${outcome.ms} ms`);
-    assert.deepEqual(await cellsOfNotes(), running, "what the caller was told failed didn't land");
+    assert.ok(outcome.ms < BOOKKEEPING_BUDGET_MS + 6000, `failed after ${outcome.ms} ms`);
+    assert.deepEqual(
+      await cellsOf(connected.objectId, recordId),
+      cellsBefore,
+      "what the caller was told failed didn't land",
+    );
+    assert.deepEqual(await eventsOf(connected.objectId, recordId), events);
   });
 
   test("B33 a write setting more than 10,000 overlay cells is refused before anything is written", async () => {
@@ -2210,9 +2132,9 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
 
   /**
    * Writes without a source part (an AI fill, `setCells`, and a user's update of a stored field)
-   * racing a delete of their records: each takes its floor and looks its record up, then our
-   * database refuses its value until the delete committed in the source, so it books after.
-   * The delete books before the writes, or (refused meanwhile) after them.
+   * racing a delete of their records: each proves its record and takes its seq, then our database
+   * refuses its value until the delete committed in the source, so it books after. The delete
+   * books before the writes, or (refused meanwhile) after them.
    */
   const raceOverlayWithDelete = async (target: Target, deleteBooksFirst: boolean) => {
     const filled = await newRecord(target, "Filled", "before");
@@ -2307,9 +2229,10 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
           target.kind,
         );
       }
-      // The delete books after them: both booked their values (their records were there when
-      // they looked), and the delete then removes them with their events, since the writes
-      // began before it: again nothing follows "deleted".
+      // The delete books after them: both booked their values (they proved their records, and
+      // took their seq, before the delete, which waited for them), and the delete then clears
+      // them: their events stay where their seq puts them, before "deleted", and nothing
+      // follows it.
       const second = await raceOverlayWithDelete(target, false);
       assert.deepEqual(second.outcomes.removed.value, { deleted: 2 }, target.kind);
       assert.equal(
@@ -2322,11 +2245,14 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         null,
         `${target.kind}: ${second.outcomes.type.error}`,
       );
-      for (const recordId of [second.filled, second.typed]) {
+      for (const [recordId, kind] of [
+        [second.filled, "enriched"],
+        [second.typed, "updated"],
+      ] as const) {
         assert.deepEqual(await cellsOf(target.objectId, recordId), [], target.kind);
         assert.deepEqual(
           await kindsOf(target.objectId, recordId),
-          ["created", "deleted"],
+          ["created", kind, "deleted"],
           target.kind,
         );
       }
@@ -2335,44 +2261,51 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
 
   test("B36 a comment is dated when it takes its seq: times follow seq even when its insert waits", async () => {
     const recordId = await newRecord(managed, "Commented");
-    // Inserts into record_event wait while it is locked. The comment's insert waits first, then a
-    // write takes its seq (in its source transaction) and its booking waits too. The comment, its
-    // seq taken before the write's, must be dated before it: not when its insert started (which
-    // would date it before a write listed above it, had its seq been taken after).
-    const holder = postgres(process.env.TEST_POSTGRES_URL ?? "", { max: 2, onnotice: () => null });
-    /** Sessions waiting to insert into record_event. */
+    // The workspace's inserts into record_event wait while a session holds an advisory key (a
+    // trigger takes it shared; other suites' inserts never wait). The comment proves its record
+    // and takes its seq, then its booking waits; a write then takes its seq (in its source
+    // transaction) and its booking waits too. The comment, its seq taken before the write's, is
+    // dated before it: not when its insert finally ran.
+    const key = randomInt(1, 2 ** 31);
+    const holder = postgres(process.env.TEST_POSTGRES_URL ?? "", { max: 1, onnotice: () => null });
+    /** Sessions waiting for the key: the workspace's inserts into record_event. */
     const waiting = async () => {
       const [row] = await holder.unsafe(
-        `SELECT count(*)::int AS n FROM pg_stat_activity
-         WHERE wait_event_type = 'Lock' AND query ILIKE 'insert into "record_event"%'`,
+        `SELECT count(*)::int AS n FROM pg_locks
+         WHERE locktype = 'advisory' AND NOT granted AND classid = 0 AND objid = ${key}
+           AND objsubid = 1`,
       );
       return Number(row?.n ?? 0);
     };
     try {
-      const reserved = await holder.reserve();
-      try {
-        await reserved.unsafe("BEGIN");
-        await reserved.unsafe("LOCK TABLE public.record_event IN SHARE MODE");
-        const commenting = timed(
-          commentOnRecord(managed.workspace, { message: "hello", object: "people", recordId }),
-        );
-        await until(async () => (await waiting()) === 1, "the comment waits to insert");
-        const writing = timed(
-          updateRecord(managed.workspace, {
-            object: "people",
-            recordId,
-            values: { [managed.nameId]: "Renamed" },
-          }),
-        );
-        await until(async () => (await waiting()) === 2, "the write waits to book");
-        await reserved.unsafe("COMMIT");
-        const commented = await commenting;
-        const written = await writing;
-        assert.equal(commented.error, null, String(commented.error));
-        assert.equal(written.value?.warning, undefined);
-      } finally {
-        reserved.release();
-      }
+      await holder.unsafe(`SELECT pg_advisory_lock(${key})`);
+      const [commented, written] = await withAppTrigger(
+        "record_event",
+        managed.organizationId,
+        `PERFORM pg_advisory_xact_lock_shared(${key}::bigint);`,
+        async () => {
+          const commenting = timed(
+            commentOnRecord(managed.workspace, { message: "hello", object: "people", recordId }),
+          );
+          await until(async () => (await waiting()) >= 1, "the comment waits to insert");
+          const writing = timed(
+            updateRecord(managed.workspace, {
+              object: "people",
+              recordId,
+              values: { [managed.nameId]: "Renamed" },
+            }),
+          );
+          await until(
+            async () => (await nameIn(managed, recordId)) === "Renamed",
+            "the write took its seq and committed in the source",
+          );
+          await sleep(300);
+          await holder.unsafe(`SELECT pg_advisory_unlock(${key})`);
+          return await Promise.all([commenting, writing]);
+        },
+      );
+      assert.equal(commented.error, null, String(commented.error));
+      assert.equal(written.value?.warning, undefined);
     } finally {
       await holder.end();
     }
@@ -2389,5 +2322,281 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       ["created", "comment", "updated"],
       "the comment took its seq first",
     );
+  });
+
+  /** The plan base of a write by the managed workspace's actor. */
+  const managedBase = () => ({
+    actor: managed.workspace.actor,
+    key: ["id"],
+    objectId: managed.objectId,
+    organizationId: managed.organizationId,
+    writeId: randomUUID(),
+  });
+
+  /** A cell write of managed `recordId`'s note. */
+  const noteWrite = (recordId: string, status: "done" | "queued", value?: string) =>
+    value === undefined
+      ? { attributeId: managed.noteId, error: null, recordId, status }
+      : {
+          attributeId: managed.noteId,
+          error: null,
+          provenance: { actor: managed.workspace.actor },
+          recordId,
+          status,
+          value,
+        };
+
+  /** Managed `recordId`'s note as [status, value]. */
+  const noteOf = async (recordId: string) => {
+    const [cell] = await cellsOf(managed.objectId, recordId);
+    return cell ? [cell.status, cell.value] : null;
+  };
+
+  test("G8a/G8d a value booked at a lower seq after a status mark sets the value, not the status; a release keeps the mark's seq", async () => {
+    const recordId = await newRecord(managed, "Marked", "start");
+    const earlier = await seqNow();
+    await setRecordCells(managed.workspace, {
+      cells: [{ attributeId: managed.noteId, recordId, status: "running" }],
+      object: managed.slug,
+    });
+    // G8a: the value write, ordered before the mark, books after it.
+    await bookAt(earlier, enrichedPlan(managedBase(), [noteWrite(recordId, "done", "late value")]));
+    assert.deepEqual(await noteOf(recordId), ["running", "late value"]);
+    // G8d: a release changes the status but keeps the mark's seq: a write ordered before the
+    // mark still doesn't change it, one ordered after does.
+    const beforeMark = await seqNow();
+    await setRecordCells(managed.workspace, {
+      cells: [{ attributeId: managed.noteId, recordId, status: "running" }],
+      object: managed.slug,
+    });
+    await setRecordCells(managed.workspace, {
+      cells: [{ attributeId: managed.noteId, error: "Cancelled.", recordId, status: "failed" }],
+      object: managed.slug,
+      onlyIfStatus: ["running"],
+    });
+    await bookAt(beforeMark, enrichedPlan(managedBase(), [noteWrite(recordId, "queued")]));
+    assert.deepEqual(await noteOf(recordId), ["failed", "late value"]);
+    await setRecordCells(managed.workspace, {
+      cells: [{ attributeId: managed.noteId, recordId, status: "queued" }],
+      object: managed.slug,
+    });
+    assert.deepEqual(await noteOf(recordId), ["queued", "late value"]);
+  });
+
+  test("G8b a delete or a fresh create booked at a lower seq keeps a later status mark", async () => {
+    for (const kind of ["deleted", "created"] as const) {
+      const recordId = await newRecord(managed, `Cleared ${kind}`, "old value");
+      const earlier = await seqNow();
+      await setRecordCells(managed.workspace, {
+        cells: [{ attributeId: managed.noteId, recordId, status: "queued" }],
+        object: managed.slug,
+      });
+      await bookAt(
+        earlier,
+        kind === "deleted"
+          ? deletedPlan(managedBase(), [recordId])
+          : createdPlan(managedBase(), recordId, [], [], true),
+      );
+      // The value is cleared (set before the clearing write); the later mark stands.
+      assert.deepEqual(await noteOf(recordId), ["queued", null], kind);
+    }
+  });
+
+  test("G8e a release meeting a booking that holds its keys past the lock timeout is retried and lands", async () => {
+    const recordId = await newRecord(managed, "Released");
+    await setRecordCells(managed.workspace, {
+      cells: [{ attributeId: managed.noteId, recordId, status: "running" }],
+      object: managed.slug,
+    });
+    const outcome = await withAppTrigger(
+      "record_value",
+      managed.organizationId,
+      `IF NEW.value = '"slow"'::jsonb THEN PERFORM pg_sleep(0.8); END IF;`,
+      async () => {
+        const slow = timed(
+          setRecordCells(managed.workspace, {
+            cells: [{ attributeId: managed.noteId, recordId, status: "running", value: "slow" }],
+            object: managed.slug,
+          }),
+        );
+        await sleep(200);
+        const release = await timed(
+          setRecordCells(managed.workspace, {
+            cells: [
+              { attributeId: managed.noteId, error: "Timed out.", recordId, status: "failed" },
+            ],
+            object: managed.slug,
+            onlyIfStatus: ["running"],
+          }),
+        );
+        return { release, slow: await slow };
+      },
+    );
+    assert.equal(outcome.slow.error, null, String(outcome.slow.error));
+    assert.equal(outcome.release.error, null, String(outcome.release.error));
+    assert.ok(outcome.release.ms >= 400, `the release waited (${outcome.release.ms} ms)`);
+    assert.deepEqual(await noteOf(recordId), ["failed", "slow"]);
+  });
+
+  test("I1 the object's row locked in our database: creates fail fast with nothing written; another workspace books", async () => {
+    const holder = postgres(process.env.TEST_POSTGRES_URL ?? "", { max: 1, onnotice: () => null });
+    try {
+      const outcomes = await holder.begin(async (tx) => {
+        await tx.unsafe("SELECT 1 FROM public.object WHERE id = $1 FOR UPDATE", [
+          connected.objectId,
+        ]);
+        const creates = Array.from({ length: 12 }, (_, index) =>
+          timed(
+            createRecord(connected.workspace, {
+              object: connected.slug,
+              values: { [connected.nameId]: `Blocked ${index}` },
+            }),
+          ),
+        );
+        const other = await timed(newRecord(managed, "Elsewhere", "booked"));
+        return { creates: await Promise.all(creates), other };
+      });
+      for (const outcome of outcomes.creates) {
+        assert.ok(
+          outcome.error && hasCode("GATEWAY_TIMEOUT")(outcome.error),
+          `${String(outcome.error)} (${String(outcome.error?.cause)})`,
+        );
+        assert.ok(outcome.ms < 2500, `failed after ${outcome.ms} ms`);
+      }
+      assert.equal(outcomes.other.error, null, String(outcomes.other.error));
+      assert.ok(outcomes.other.ms < 1500, `the other workspace booked in ${outcomes.other.ms} ms`);
+      const [blocked] = await connected.source(
+        `SELECT count(*)::int AS n FROM ${connected.table} WHERE name LIKE 'Blocked %'`,
+      );
+      assert.equal(blocked?.n, 0, "nothing reached the source");
+      const [busy] = await holder.unsafe(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'`,
+      );
+      assert.equal(busy?.n, 0, "no connection of ours waits");
+    } finally {
+      await holder.end();
+    }
+  });
+
+  test("G7 three workspaces' contention: a fourth books at once; no booking waits on a lock past its timeout", async () => {
+    const busy = await Promise.all(
+      [1, 2, 3].map(async (index) => {
+        const busyOwner = await createTestWorkspace(`Busy ${index}`);
+        await ensureWorkspace(busyOwner.organizationId);
+        const people = await getObject(busyOwner.workspace, "people");
+        const target: Target = {
+          ...managed,
+          nameId: people.attributes.find((row) => row.slug === "name")?.id ?? "",
+          noteId: await noteAttribute(busyOwner.workspace, people.object.id),
+          objectId: people.object.id,
+          organizationId: busyOwner.organizationId,
+          table: `${quoteIdent(managedSchemaName(busyOwner.organizationId))}.people`,
+          workspace: busyOwner.workspace,
+        };
+        const hot = await newRecord(target, "Hot");
+        const bulk = await Promise.all(
+          Array.from({ length: 40 }, (_, row) => newRecord(target, `Bulk ${row}`)),
+        );
+        return { bulk, busyOwner, hot, target };
+      }),
+    );
+    const quiet = await newRecord(managed, "Quiet", "before");
+    const sampler = postgres(process.env.TEST_POSTGRES_URL ?? "", { max: 1, onnotice: () => null });
+    const longest = { ms: 0 };
+    const sampling = { on: true };
+    const sample = async () => {
+      while (sampling.on) {
+        const [row] = await sampler.unsafe(
+          `SELECT coalesce(max(extract(epoch FROM now() - state_change) * 1000), 0)::int AS ms
+           FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'
+             AND query ~* '(record_value|record_event|FOR KEY SHARE|pg_advisory_xact_lock)'`,
+        );
+        longest.ms = Math.max(longest.ms, Number(row?.ms ?? 0));
+        await sleep(25);
+      }
+    };
+    try {
+      const sampled = sample();
+      const load = busy.flatMap(({ bulk, hot, target }) => [
+        ...Array.from({ length: 8 }, (_, index) =>
+          timed(
+            updateRecord(target.workspace, {
+              object: target.slug,
+              recordId: hot,
+              values: { [target.noteId]: `hot ${index}` },
+            }),
+          ),
+        ),
+        timed(
+          updateRecords(target.workspace, {
+            object: target.slug,
+            updates: bulk.map((recordId, index) => ({
+              recordId,
+              values: { [target.nameId]: `Bulk ${index}!`, [target.noteId]: `bulk ${index}` },
+            })),
+          }),
+        ),
+      ]);
+      await sleep(200);
+      const overlay = await timed(
+        updateRecord(managed.workspace, {
+          object: managed.slug,
+          recordId: quiet,
+          values: { [managed.noteId]: "after" },
+        }),
+      );
+      const update = await timed(
+        updateRecord(managed.workspace, {
+          object: managed.slug,
+          recordId: quiet,
+          values: { [managed.nameId]: "Quiet!" },
+        }),
+      );
+      for (const outcome of [overlay, update]) {
+        assert.equal(outcome.error, null, String(outcome.error));
+        assert.equal(outcome.value?.warning, undefined);
+        assert.ok(outcome.ms < 1500, `booked in ${outcome.ms} ms`);
+      }
+      const settled = await Promise.all(load);
+      sampling.on = false;
+      await sampled;
+      // A bookkeeping wait is bounded by the lock timeout (250 ms), give or take a sample.
+      assert.ok(longest.ms < 400, `a booking waited ${longest.ms} ms for a lock`);
+      // Overlay-only writes fail only with nothing saved; committed writes past the budget are
+      // recorded later: the next sweep books them.
+      for (const outcome of settled) {
+        const warning =
+          outcome.value && "warning" in outcome.value ? outcome.value.warning : undefined;
+        assert.ok(
+          outcome.error === null
+            ? warning === undefined || warning.code === "RECORDING_DELAYED"
+            : hasCode("GATEWAY_TIMEOUT")(outcome.error) ||
+                hasCode("SERVICE_UNAVAILABLE")(outcome.error),
+          String(outcome.error ?? warning?.code),
+        );
+      }
+      for (const { target } of busy) {
+        await db
+          .update(recordWriteIntent)
+          .set({ nextAttemptAt: new Date() })
+          .where(eq(recordWriteIntent.objectId, target.objectId));
+        await sweepIntents(target.organizationId);
+        assert.deepEqual(
+          await db
+            .select()
+            .from(recordWriteIntent)
+            .where(eq(recordWriteIntent.objectId, target.objectId)),
+          [],
+        );
+      }
+    } finally {
+      sampling.on = false;
+      await sampler.end();
+      for (const { busyOwner } of busy) {
+        await busyOwner.remove();
+      }
+    }
   });
 });

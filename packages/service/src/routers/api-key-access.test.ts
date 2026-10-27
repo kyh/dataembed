@@ -74,6 +74,7 @@ describe("API keys and sessions through the router", { skip }, () => {
       .insert(apiKey)
       .values({
         createdBy: fixture.userId,
+        creatorMemberId: fixture.memberId,
         hash: generated.hash,
         name: "Claude Code",
         organizationId: fixture.organizationId,

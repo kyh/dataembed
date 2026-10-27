@@ -123,8 +123,8 @@ export const seedSampleData = async (objects: SeedObjects) => {
         columns[row.columnName] = value;
       }
     }
-    const inserted = await adapter.insert(bindingOf(target.object, target.attributes), columns);
-    return inserted.id;
+    const { row } = await adapter.insert(bindingOf(target.object, target.attributes), columns);
+    return row.id;
   };
 
   const companyIds: (string | null)[] = [];

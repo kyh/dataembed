@@ -127,6 +127,21 @@ const insertColumnAttributes = (
     }),
   );
 
+/**
+ * Which record writes an imported relation takes: what the role may do, except on a foreign
+ * table, which is read-only for record writes (postgres_fdw commits the remote side before the
+ * local COMMIT, so a write whose COMMIT reply was lost can't be resolved from the database we
+ * connect to). Its overlay values (AI and added fields) work as on any read-only relation.
+ */
+const writeFlagsOf = (table: IntrospectedTableDetail) => {
+  const writable = table.kind !== "foreign_table";
+  return {
+    canDelete: writable && table.privileges.delete,
+    canInsert: writable && table.privileges.insert,
+    canUpdate: writable && table.privileges.update,
+  };
+};
+
 const importTable = async (
   tx: DbTransaction,
   source: DataSourceRow,
@@ -140,9 +155,7 @@ const importTable = async (
     .insert(crmObject)
     .values({
       approxRows: table.approxRows,
-      canDelete: table.privileges.delete,
-      canInsert: table.privileges.insert,
-      canUpdate: table.privileges.update,
+      ...writeFlagsOf(table),
       dataSourceId: source.id,
       description: table.comment,
       icon: table.kind === "table" || table.kind === "partitioned_table" ? "table" : "eye",
@@ -152,6 +165,7 @@ const importTable = async (
       origin: "introspected",
       position: taken.position,
       primaryKey: table.primaryKey,
+      relationKind: table.kind,
       slug,
       sourceSchema: table.schema,
       sourceTable: table.name,
@@ -437,9 +451,8 @@ const syncObject = async (
     .update(crmObject)
     .set({
       approxRows: table.approxRows,
-      canDelete: table.privileges.delete,
-      canInsert: table.privileges.insert,
-      canUpdate: table.privileges.update,
+      ...writeFlagsOf(table),
+      relationKind: table.kind,
     })
     .where(eq(crmObject.id, object.id));
   return { added: added.length, missing };

@@ -395,19 +395,21 @@ export const prepareWorkspaceTeardown = async (organizationId: string) => {
 };
 
 /**
- * After a workspace was deleted: drops its managed schema and closes its connected sources'
- * pools. Failures are logged; the workspace is gone either way.
+ * After a workspace was deleted: drops its managed schema and forgets its connected sources'
+ * pools (they drain after the response). Failures are logged; the workspace is gone either way.
  */
 export const tearDownWorkspace = async (organizationId: string) => {
   const sources = pendingTeardowns.get(organizationId) ?? [];
   pendingTeardowns.delete(organizationId);
   for (const source of sources) {
-    try {
-      await (source.kind === "managed" && source.managedSchema
-        ? schemaManager.dropSchema(source.managedSchema)
-        : closeDataSourcePool(source));
-    } catch (error) {
-      console.error(`[auth] tearing down data source ${source.id} of a deleted workspace`, error);
+    if (source.kind === "managed" && source.managedSchema) {
+      try {
+        await schemaManager.dropSchema(source.managedSchema);
+      } catch (error) {
+        console.error(`[auth] dropping the managed schema of a deleted workspace`, error);
+      }
+    } else {
+      closeDataSourcePool(source);
     }
   }
 };

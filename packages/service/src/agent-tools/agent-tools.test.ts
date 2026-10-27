@@ -5,6 +5,10 @@ import { after, before, describe, test } from "node:test";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import { ORPCError } from "@orpc/server";
+import { eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { recordWriteIntent } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
@@ -18,12 +22,13 @@ import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { compactWritten, NOT_READ_BACK_NOTE } from "./compact";
+import { compactWarning, compactWritten, NOT_READ_BACK_NOTE } from "./compact";
 import { COPILOT_AUTHENTICATOR, copilotWorkspace } from "./copilot-auth";
 import { openObjectIndex } from "./object-index";
 import { agentToolsFor, AGENT_TOOLS, findAgentTool } from "./registry";
 import { agentActions } from "./describe-workspace";
 import { actionRequiresApproval } from "./run-action";
+import { agentToolErrorMessage } from "./tool-errors";
 
 /**
  * The agent tools end to end on a fresh workspace (managed People/Companies/Deals with sample
@@ -610,45 +615,87 @@ describe("agent tools", { skip }, () => {
     );
   });
 
-  test("a write saved without its bookkeeping says so, and not to retry it", async () => {
+  test("a write whose recording is delayed says so, and not to redo it", async () => {
     for (const name of ["create_record", "update_record", "delete_records"]) {
-      assert.match(findAgentTool(name)?.description ?? "", /don't retry/u, name);
+      const description = findAgentTool(name)?.description ?? "";
+      assert.match(description, /RECORDING_DELAYED/u, name);
+      assert.match(description, /don't (?:redo|retry|create)/u, name);
+      assert.match(description, /OUTCOME_UNKNOWN error .* get_record the ids it names/u, name);
     }
     const warningSchema = z.object({
       attributeIds: z.array(z.string()),
-      code: z.literal("NOT_RECORDED"),
+      code: z.literal("RECORDING_DELAYED"),
       message: z.string(),
     });
-    const outcomes = await withAppTrigger(
-      "record_event",
-      fixture.organizationId,
-      REFUSE_FOR_GOOD,
-      async () => {
-        const created = await call(copilot, "create_record", {
-          object: "deals",
-          values: { name: "Unrecorded" },
-        });
-        const { id } = z.object({ created: z.object({ id: z.string() }) }).parse(created).created;
-        const updated = await call(copilot, "update_record", {
-          object: "deals",
-          recordId: id,
-          values: { name: "Still unrecorded" },
-        });
-        const deleted = await call(copilot, "delete_records", { object: "deals", recordIds: [id] });
-        return [created, updated, deleted];
-      },
+    try {
+      // Our database refuses the workspace's events: each write is saved to its table, and its
+      // activity is left to the recovery sweep.
+      const outcomes = await withAppTrigger(
+        "record_event",
+        fixture.organizationId,
+        REFUSE_FOR_GOOD,
+        async () => {
+          const created = await call(copilot, "create_record", {
+            object: "deals",
+            values: { name: "Delayed" },
+          });
+          const { id } = z.object({ created: z.object({ id: z.string() }) }).parse(created).created;
+          const updated = await call(copilot, "update_record", {
+            object: "deals",
+            recordId: id,
+            values: { name: "Still delayed" },
+          });
+          const deleted = await call(copilot, "delete_records", {
+            object: "deals",
+            recordIds: [id],
+          });
+          return [created, updated, deleted];
+        },
+      );
+      const [created, updated, deleted] = outcomes.map((outcome) =>
+        warningSchema.parse(outcome.warning),
+      );
+      assert.equal(
+        created?.message,
+        "Saved to Workspace database. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest.",
+      );
+      assert.deepEqual(created?.attributeIds, []);
+      assert.match(updated?.message ?? "", /^Saved to Workspace database\./u);
+      assert.equal(
+        deleted?.message,
+        "Deleted from Workspace database. The deletion appears in its activity once this workspace is next used, a minute from now at the earliest.",
+      );
+      assert.equal(outcomes[2]?.deleted, 1);
+    } finally {
+      await db
+        .delete(recordWriteIntent)
+        .where(eq(recordWriteIntent.organizationId, fixture.organizationId));
+    }
+  });
+
+  test("a warning reaches the model with its code, message and fields", () => {
+    for (const code of ["RECORDING_DELAYED", "VALUES_NOT_KEPT"] as const) {
+      assert.deepEqual(
+        compactWarning({ attributeIds: ["a1"], code, message: "Saved.", recordIds: ["r1"] }),
+        { warning: { attributeIds: ["a1"], code, message: "Saved." } },
+      );
+    }
+  });
+
+  test("a write whose outcome is unknown is a tool error naming the records to check", () => {
+    const message =
+      "Couldn't confirm the change reached Acme: the connection broke while it was saving.";
+    assert.equal(
+      agentToolErrorMessage(
+        "update_record",
+        new ORPCError("OUTCOME_UNKNOWN", { data: { recordIds: ["7", "8"] }, message }),
+      ),
+      `${message} (OUTCOME_UNKNOWN; recordIds: ["7","8"])`,
     );
-    const [created, updated, deleted] = outcomes.map((outcome) =>
-      warningSchema.parse(outcome.warning),
+    assert.equal(
+      agentToolErrorMessage("update_record", new ORPCError("NOT_FOUND", { message: "Gone." })),
+      "Gone.",
     );
-    assert.match(
-      created?.message ?? "",
-      /^Saved to Workspace database, but its activity wasn't recorded\.$/u,
-    );
-    assert.deepEqual(created?.attributeIds, []);
-    assert.match(updated?.message ?? "", /^Saved to Workspace database/u);
-    assert.match(deleted?.message ?? "", /^Deleted from Workspace database/u);
-    assert.equal(outcomes[2]?.deleted, 1);
   });
 
   test("a write saved but not read back is an id with a note, never an empty record", async () => {

@@ -2,6 +2,8 @@
  * Resolving names against an `ObjectBinding`. Every identifier the compiler emits goes through
  * here: it must name a column of the binding, and that column's cast must be allowlisted.
  */
+import { createHash } from "node:crypto";
+
 import type { ColumnBinding, ObjectBinding } from "../adapter";
 import { validationError } from "../errors";
 import { qualifiedName, quoteIdent } from "./sql";
@@ -15,6 +17,14 @@ export interface Comparable {
 }
 
 export const tableOf = (object: ObjectBinding) => qualifiedName(object.schema, object.table);
+
+/**
+ * The object's advisory key on its source (`pg_advisory_xact_lock(bigint)`): the first 8 bytes,
+ * signed, of the sha256 of its quoted table name, so every writer of one table meets on one key,
+ * whichever workspace it writes for, and different tables practically never share one.
+ */
+export const objectKeyOf = (object: ObjectBinding) =>
+  createHash("sha256").update(tableOf(object)).digest().readBigInt64BE(0);
 
 /** The binding's column named `name`; throws for names not in the binding or bad casts. */
 export const columnOf = (object: ObjectBinding, name: string) => {

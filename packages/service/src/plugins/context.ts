@@ -14,6 +14,7 @@
  */
 import type { Run } from "@repo/contract/plugin/plugin-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { WriteWarning } from "@repo/contract/record/record-schema";
 import { db } from "@repo/db/drizzle-client";
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
@@ -30,6 +31,12 @@ import { effectiveSettings } from "./plugin-settings";
 import type { LoadedPlugin } from "./registry";
 
 export type RunLogLevel = "info" | "warn" | "error";
+
+/** One line of a run's log. */
+export interface RunLogEntry {
+  level: RunLogLevel;
+  message: string;
+}
 
 /** What `ctx.runs.start` asks of the run engine. */
 export interface StartJobRequest {
@@ -88,6 +95,22 @@ const consoleLog = (pluginId: string, level: RunLogLevel, message: string) => {
   }
 };
 
+/**
+ * The run-log line for a write's warning: delayed bookkeeping lands by itself (`info`); field
+ * values a concurrent delete dropped don't (`warn`).
+ */
+export const warningLogEntry = (warning: WriteWarning): RunLogEntry => {
+  const delayed = warning.code === "RECORDING_DELAYED";
+  const attributes =
+    warning.attributeIds.length > 0
+      ? ` ${delayed ? "Attributes still being recorded" : "Attributes not kept"}: ${warning.attributeIds.join(", ")}.`
+      : "";
+  return {
+    level: delayed ? "info" : "warn",
+    message: `${warning.message} Records: ${warning.recordIds.join(", ")}.${attributes}`,
+  };
+};
+
 /** Builds a plugin's context for one call. Loads the workspace name and the plugin's settings. */
 export const createPluginContext = async (
   options: PluginContextOptions,
@@ -142,9 +165,8 @@ export const createPluginContext = async (
     pluginId: manifest.id,
     records: createRecordsApi(writer, {
       onWarning: (warning) => {
-        log("warn")(
-          `${warning.message} Records: ${warning.recordIds.join(", ")}.${warning.attributeIds.length > 0 ? ` Attributes not saved: ${warning.attributeIds.join(", ")}.` : ""}`,
-        );
+        const entry = warningLogEntry(warning);
+        log(entry.level)(entry.message);
       },
     }),
     runs: {

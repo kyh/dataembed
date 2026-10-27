@@ -92,6 +92,7 @@ const keyOf = async (organizationId: string, createdBy: string) => {
     .insert(apiKey)
     .values({
       createdBy,
+      creatorMemberId: await memberIdOf(organizationId, createdBy),
       hash: generated.hash,
       name: "Script",
       organizationId,

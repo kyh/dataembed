@@ -8,15 +8,17 @@ import { after, before, describe, test } from "node:test";
 import { createRouterClient } from "@orpc/server";
 import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource, recordEvent, recordValue } from "@repo/db/drizzle-schema";
+import { dataSource, recordEvent, recordValue, recordWriteIntent } from "@repo/db/drizzle-schema";
 
 import { getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { appRouter } from "../root-router";
+import { alterSharedTable } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { connectedSuiteSkip, createConnectedFixture } from "../testing/connected-source";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
+import { sweepIntents } from "./bookkeeping-recovery";
 import { getObject } from "./objects";
 import { createRecord, getRecords, setRecordCells, updateRecord, updateRecords } from "./records";
 
@@ -24,9 +26,9 @@ import { createRecord, getRecords, setRecordCells, updateRecord, updateRecords }
  * Writes to a connected Postgres that touch both the customer's row and our database: a unique
  * violation keeps its precise message through the API, a value our database can't store is
  * refused before anything is written (and plugin-reported text is cleaned), a failure saving
- * activity leaves the source change standing (with a warning, never an error), ids that name one
- * record in two spellings resolve to it, and cell status is still recorded while the source is
- * down.
+ * activity leaves the source change standing (with a note, never an error) and a sweep records it
+ * later, ids that name one record in two spellings resolve to it, and cell writes need the source
+ * (a run's release doesn't).
  */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (
@@ -66,6 +68,9 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
     );
     return String(row?.name);
   };
+
+  const intentsOf = () =>
+    db.select().from(recordWriteIntent).where(eq(recordWriteIntent.objectId, objectId));
 
   const eventCount = async () => {
     const rows = await db
@@ -207,6 +212,7 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
           },
           recordId: "2",
           status: "failed",
+          value: "Noted",
         },
       ],
       object: "people",
@@ -223,19 +229,24 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
     ]);
   });
 
-  test("a failure saving activity leaves the source change standing, with a warning", async () => {
+  test("a failure saving activity leaves the source change standing, and the next sweep records it", async () => {
     // Our database refuses this object's events with an error no retry fixes: the source has
-    // committed by then, so the write succeeds with a warning and nothing of ours is half-saved.
+    // committed by then, so the write succeeds with a note, keeps its intent, and nothing of ours
+    // is half-saved. Once our database takes events again, a sweep books it.
     const name = quoteIdent(`refuse_events_${randomBytes(4).toString("hex")}`);
     const app = getManagedPool();
     await app.unsafe(
       `CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$
        BEGIN RAISE EXCEPTION 'refused for the test'; END $$`,
     );
-    await app.unsafe(
+    await alterSharedTable(
       `CREATE TRIGGER ${name} BEFORE INSERT ON record_event FOR EACH ROW
        WHEN (NEW.object_id = '${objectId}'::uuid) EXECUTE FUNCTION public.${name}()`,
     );
+    const dropTrigger = async () => {
+      await alterSharedTable(`DROP TRIGGER IF EXISTS ${name} ON record_event`);
+      await app.unsafe(`DROP FUNCTION IF EXISTS public.${name}()`);
+    };
     try {
       const events = await eventCount();
       const { records, warning } = await updateRecords(fixture.owner.workspace, {
@@ -254,12 +265,12 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
           ["2", "Bobby"],
         ],
       );
-      assert.equal(warning?.code, "NOT_RECORDED");
+      assert.equal(warning?.code, "RECORDING_DELAYED");
       assert.deepEqual(warning?.recordIds, ["1", "2"]);
       assert.deepEqual(warning?.attributeIds, [noteId]);
       assert.match(
         warning?.message ?? "",
-        /^Saved to Fixture crm_it_\w+, but its activity and field values weren't recorded\.$/u,
+        /^Saved to Fixture crm_it_\w+\. Its activity and field values are still being recorded: they appear once this workspace is next used, a minute from now at the earliest\. The record returned here doesn't show them yet\.$/u,
       );
       assert.equal(await nameOf(1), "Annie");
       assert.equal(await nameOf(2), "Bobby");
@@ -277,15 +288,35 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
         object: "people",
         values: { [nameId]: "Cara" },
       });
-      assert.equal(created.warning?.code, "NOT_RECORDED");
+      assert.equal(created.warning?.code, "RECORDING_DELAYED");
       assert.deepEqual(created.warning?.recordIds, [created.record.id]);
       assert.deepEqual(created.warning?.attributeIds, []);
-      assert.match(created.warning?.message ?? "", /but its activity wasn't recorded\.$/u);
+      assert.match(
+        created.warning?.message ?? "",
+        /\. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest\.$/u,
+      );
       assert.equal(await rowCount(), 3, "the insert stands");
       assert.equal(await eventCount(), events);
+      const intents = await intentsOf();
+      assert.equal(intents.length, 2, "both writes keep their intent");
+
+      await dropTrigger();
+      await db
+        .update(recordWriteIntent)
+        .set({ nextAttemptAt: sql`now()` })
+        .where(eq(recordWriteIntent.objectId, objectId));
+      const swept = await sweepIntents(fixture.owner.organizationId);
+      assert.equal(swept.booked, 2);
+      assert.deepEqual(await intentsOf(), []);
+      assert.equal(await eventCount(), events + 3, "two updated events and a created one");
+      const [note] = await db
+        .select()
+        .from(recordValue)
+        .where(and(eq(recordValue.attributeId, noteId), eq(recordValue.recordId, "1")));
+      assert.equal(note?.value, "first");
     } finally {
-      await app.unsafe(`DROP TRIGGER IF EXISTS ${name} ON record_event`);
-      await app.unsafe(`DROP FUNCTION IF EXISTS public.${name}()`);
+      await dropTrigger();
+      await db.delete(recordWriteIntent).where(eq(recordWriteIntent.objectId, objectId));
       await fixture.customer.unsafe(
         `UPDATE ${fixture.S}.people SET name = CASE id WHEN 1 THEN 'Ann' ELSE 'Bob' END, email = CASE id WHEN 1 THEN 'ann@x.io' ELSE 'bob@x.io' END WHERE id IN (1, 2);
          DELETE FROM ${fixture.S}.people WHERE id NOT IN (1, 2);`,
@@ -327,7 +358,7 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
     assert.equal(await nameOf(2), "Bob");
   });
 
-  test("cell status is recorded while the source is down; values still need it", async () => {
+  test("cell writes need the source; a run's release doesn't, and finds a mark under any id of its record", async () => {
     // Point the source at a closed port (a new settings version opens a new pool).
     const unreachable = async (port: number) => {
       await db
@@ -336,26 +367,66 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
         .where(eq(dataSource.id, fixture.dataSourceId));
     };
     const source = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+    await fixture.customer.unsafe(`INSERT INTO ${fixture.S}.people VALUES (3, 'Cy', 'cy@x.io')`);
+    // Status-only writes, one spelling its left-out value and provenance as `undefined` (as
+    // `CellWrite` lets code do), one naming its record by a non-canonical id ("03" is 3).
+    await setRecordCells(fixture.owner.workspace, {
+      cells: [
+        {
+          attributeId: noteId,
+          error: null,
+          provenance: undefined,
+          recordId: "2",
+          status: "running",
+          value: undefined,
+        },
+        { attributeId: noteId, recordId: "03", status: "running" },
+      ],
+      object: "people",
+    });
+    // A run releases what it marked by the ids it marked them with: stored under 3.
+    await setRecordCells(fixture.owner.workspace, {
+      cells: [{ attributeId: noteId, recordId: "03", status: "idle" }],
+      object: "people",
+      onlyIfStatus: ["queued", "running"],
+    });
     await unreachable(1);
     try {
-      await setRecordCells(fixture.owner.workspace, {
-        cells: [
-          { attributeId: noteId, error: "The model timed out.", recordId: "2", status: "failed" },
-        ],
-        object: "people",
-      });
-      const [cell] = await db
-        .select()
-        .from(recordValue)
-        .where(and(eq(recordValue.attributeId, noteId), eq(recordValue.recordId, "2")));
-      assert.equal(cell?.status, "failed");
-      assert.equal(cell?.error, "The model timed out.");
+      // A status-only write proves its record like any cell write: nothing is saved.
+      await assert.rejects(
+        setRecordCells(fixture.owner.workspace, {
+          cells: [{ attributeId: noteId, recordId: "1", status: "queued" }],
+          object: "people",
+        }),
+        hasCode("BAD_GATEWAY"),
+      );
       await assert.rejects(
         setRecordCells(fixture.owner.workspace, {
           cells: [{ attributeId: noteId, recordId: "2", status: "done", value: "hello" }],
           object: "people",
         }),
         hasCode("BAD_GATEWAY"),
+      );
+      // A release of cells a run marked needs only our database.
+      await setRecordCells(fixture.owner.workspace, {
+        cells: [
+          { attributeId: noteId, error: "The model timed out.", recordId: "2", status: "failed" },
+        ],
+        object: "people",
+        onlyIfStatus: ["queued", "running"],
+      });
+      const cells = await db
+        .select()
+        .from(recordValue)
+        .where(and(eq(recordValue.attributeId, noteId), eq(recordValue.objectId, objectId)));
+      assert.deepEqual(
+        cells.map((cell) => [cell.recordId, cell.status, cell.error]).toSorted(),
+        [
+          ["1", "done", null],
+          ["2", "failed", "The model timed out."],
+          ["3", "idle", null],
+        ],
+        "record 1's note is as before, record 2's released",
       );
     } finally {
       await unreachable(source?.port ?? 5432);

@@ -7,12 +7,19 @@
 import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
 
 export type DataSourceErrorCode =
+  /** A create named the id of a record that already exists. */
+  | "conflict"
   /** Could not connect, or the connection broke (`connectionKind` says why). */
   | "connection"
   /** A unique, foreign-key, not-null or check constraint rejected a write. */
   | "constraint"
   /** The record to update does not exist (or matched more than one row and was rolled back). */
   | "not_found"
+  /**
+   * A write's COMMIT was sent, but its connection broke and the server couldn't be asked how it
+   * ended (`postgres/outcome.ts`): it may have been saved.
+   */
+  | "outcome_unknown"
   /** The database role lacks a privilege for this operation. */
   | "permission"
   /** Any other database failure. */
@@ -63,6 +70,8 @@ export const validationError = (message: string, column: string | null = null, c
 
 export const notFoundError = (message = "Record not found.") =>
   new DataSourceError("not_found", message);
+
+export const conflictError = (message: string) => new DataSourceError("conflict", message);
 
 export const timeoutError = (cause?: Error) =>
   new DataSourceError("timeout", "The database took too long to respond.", { cause });

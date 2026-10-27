@@ -31,7 +31,8 @@ This file is the map. `AGENTS.md` is the runnable guide; `CLAUDE.md` the Claude 
 ```
 apps/web/                 Next.js 16 app (cacheComponents) + the eve copilot under agent/
 packages/contract/        oRPC contract: zod inputs, type-only outputs, CRM value/filter/view schemas
-packages/db/              Drizzle schema (auth + app metadata tables) and the app client
+packages/db/              Drizzle schema (auth + app metadata tables) and the app client (every
+                          transaction opens arming its idle timeout and keepalives)
 packages/service/         implements the contract: routers, auth, data sources, record service,
                           plugin runtime, run engine, AI model factory, API keys, MCP server
 packages/plugin-sdk/      plugin authoring types + define helpers (server and app subpaths)
@@ -85,90 +86,188 @@ Values are normalized by the adapter: numbers → `number` (or string when not a
 
 A write's bookkeeping (its overlay values and the activity event) lands in our database, the
 change in the source, never in one transaction (`crm/bookkeeping.ts`). Every write is ordered by
-one `seq` (`record_write_seq`, CACHE 1, so it rises in real time across sessions); its source write
-commits in the source's own transaction; then its bookkeeping is booked in ours.
+one `seq` (`record_write_seq`, CACHE 1, so it rises in real time across sessions), taken where the
+write proved its records; its source write commits in the source's own transaction; then its
+bookkeeping is booked in ours.
 
 - **Where the `seq` is taken.** A write with a source part (create, update, delete) takes it in
-  its source transaction, once its rows are locked and written (and deferred constraints
-  checked: a deferred key makes an INSERT wait for a DELETE of its key there) and right before
-  COMMIT: one short autocommit `nextval` on our database, as the adapter write's `beforeCommit`.
-  Writes of one record wait for each other's row lock, so `seq` order is the order the source
-  applied them. If our database can't give one (2 s), the source write rolls back: nothing is
-  written anywhere. A write without a source part (overlay-only updates, `setCells`) takes it
-  when it books, inside its booking transaction once its records are locked: it lands on top of
-  everything booked before it, and its event's before → after is what was stored. Every write
-  also has a **floor**, a `seq` taken before it proved its records exist: its own `seq` for a
-  write with a source part (its row locks prove it), one taken right before its lookup of the
-  source for a write without. A comment takes its `seq` and time as a write does, right before
-  it is inserted (`record_event.seq` has no column default: drizzle-kit reads a `nextval` default
-  as a serial column, and the next push then fails halfway; CI checks that a second push of a
-  fresh database changes nothing, `pnpm -F db push:check`).
-- **Order.** A cell (`record_value.write_seq`) is only overwritten by a write with a higher `seq`,
-  and the timeline is ordered by `record_event.seq`. Writes of one record may book in another
-  order than their `seq`; one booking after a higher one leaves the cells that one set alone and
-  out of its event (they never showed its value), so a cell always ends with the highest `seq`'s
-  value and each field's before → after chain in `seq` order is unbroken. A record a delete with
-  a `seq` above a write's floor removed gets none of the write's cells (a tombstone: a write with
-  a source part warns, `setCells` drops them, an overlay-only update fails NOT_FOUND with nothing
-  saved). A delete removes what writes that began before it (floor below its `seq`) left on its
-  records, whatever order they book in: their cells, and the events of those that booked above
-  its `seq` (overlay-only writes that looked the record up before it went), so nothing is kept or
-  listed after "deleted". A create clears what an earlier record of its id left behind.
+  its source transaction, once its rows are written and deferred constraints checked (a deferred
+  key makes an INSERT wait for a DELETE of its key there), right before COMMIT: its
+  `beforeCommit` records the write's **intent** (`record_write_intent`: the plan, the source
+  transaction's id and the source server's identity), whose INSERT takes the `seq`, in a short
+  attempt on our database (2 s, resolving a COMMIT whose reply was lost included; no booking
+  slot, since waiting for one would hold the source's locks). The INSERT locks the object's row
+  (`FOR KEY SHARE`) and inserts only while the object still has the key the write's record ids
+  are in. If our database can't record it, the source write rolls back: nothing is written
+  anywhere. A write without a source part (an overlay-only update, `setCells`, a comment) proves
+  its records in one READ ONLY transaction on the source (the lookup is the proof) and takes its
+  `seq` there, before that transaction ends: one autocommit `nextval` (2 s). A comment's event is
+  dated by its `seq`, as a write's are (`record_event.seq` has no column default: drizzle-kit
+  reads a `nextval` default as a serial column, and the next push then fails halfway).
+- **One advisory key per object orders what row locks can't** (`datasource/postgres/adapter.ts`).
+  A write's source transaction takes `pg_advisory_xact_lock[_shared](bigint)` on the object's key
+  (the first 8 bytes of the sha256 of the quoted table name, so different tables, every
+  workspace's managed tables in our database included, practically never share one): a create
+  of a generated id and a prove shared, in their first statement; a create naming its id
+  exclusive, in its first statement, so two creates of one id run one after the other and the
+  second finds the first's row (CONFLICT); a delete exclusive, once it has locked its rows
+  (`FOR UPDATE`, in key order), so a delete waiting for a row's lock holds nothing that creates
+  and proves wait for; an update none when it locks its rows (they order it against deletes). A
+  relation that can't lock rows (a view with DISTINCT, say) is ordered by the key alone: its
+  deletes and updates take it exclusively in their first statement and hold it while they meet
+  rows, their waits bounded by the lock timeout. So a create and a delete of one id, a prove and
+  a delete of its record, two creates of one id, and two updates of a relation that can't lock
+  rows apply in `seq` order, whether or not the source enforces the key as unique. Only
+  `read_write` sources take it (on a `read_only` one the CRM can't delete). A create whose values
+  name an id that already names a row is CONFLICT before its INSERT: no upsert of a live record
+  through a view's trigger, no duplicate on a key the source doesn't enforce. An edit or a delete
+  of an id that names more than one row (rows another writer added) changes nothing and fails:
+  "this object's key isn't unique".
+- **Order.** A cell has two parts, each overwritten only by a write with a higher `seq` than the
+  one that set it: its value (`value`, `provenance`, `value_seq`) and its status (`status`,
+  `error`, `status_seq`). The timeline is ordered by `record_event.seq`. Writes may book in
+  another order than their `seq`: one booking after a higher one leaves what that one set alone
+  and out of its event (it never showed its value), so each part ends with the highest `seq`'s
+  and each field's before → after chain in `seq` order is unbroken. A delete, and a create whose
+  INSERT provably made a new row (a base table without rules, or an explicit id no row had that
+  came back unchanged), **clear** (`record_event.clears`, and `record_write_intent.clears` while
+  they are pending): they remove what writes ordered before them left on the record, and a write
+  with a lower `seq` booking after them is tombstoned, its cells dropped (a write with a source
+  part warns `VALUES_NOT_KEPT`, `setCells` drops them, an overlay-only update fails NOT_FOUND
+  with nothing saved). A write booking before a clearing write ordered before it lists its
+  changes from what that one will leave (it ended the record those cells belonged to), not from
+  the cells it will clear. Every booking takes the advisory keys of the records it books events
+  for, so two bookings of one record, one of them clearing, never interleave. A run's release
+  (`setCells` with `onlyIfStatus`) changes status and error but keeps `status_seq`: it completes
+  the mark it releases, so writes ordered after that mark still override it and writes ordered
+  before it don't.
 - **After the source COMMIT, the write stands.** Bookkeeping is retried for 15 s (one attempt at
   a time per write, each idempotent: events carry the write's id, `record_event.write_id`, unique
   per record; a retry that finds the write booked still reports the cells a concurrent delete
-  dropped). If it never lands, the write still succeeds, with a typed `warning` (`NOT_RECORDED`:
-  the record ids and the field values that weren't saved; a delete's says its values may come
-  back if the id is reused), and an error is logged with the write's id and `seq`. The web shows
-  it as a toast that stays, agent tools and MCP return it in their result, plugins log it to the
-  run. An error would invite a retry that creates the record twice. Writes with no source part
-  (overlay-only updates, `setCells`) fail instead (SERVICE_UNAVAILABLE or GATEWAY_TIMEOUT):
-  nothing was saved.
+  dropped). If it doesn't land in time the write still succeeds, with a typed `warning`
+  `RECORDING_DELAYED` (its record ids, and the Dataembed fields the returned record doesn't show
+  yet): its intent stays, and the recovery sweep books it once the workspace is next used.
+  `VALUES_NOT_KEPT` names the field values a delete or a re-create of the record at the same time
+  ended. The web shows the first as a passing note and the second as a toast that stays; agent
+  tools and MCP return them in their result; plugins log them to the run (info, warn). An error
+  would invite a retry that creates the record twice. Writes with no source part fail instead
+  (SERVICE_UNAVAILABLE or GATEWAY_TIMEOUT): nothing was saved.
+- **Whoever books a write announces it** (`record.created`, `record.deleted`, `record.updated`
+  with the changes booked; cell writes and comments announce nothing, so enrichment can't
+  trigger itself): the request, or the sweep that books it later, after the booking committed.
+  Like every workspace event, at most once: a process that dies after the COMMIT, or a booking
+  whose COMMIT's outcome our database couldn't confirm, announces nothing. A booking announces
+  no record that a clearing write with a higher `seq` already ended, so a write booked late never
+  tells listeners about a record that is gone (a create of a record deleted since, a delete of an
+  id used again). Announcements follow booking order, which can differ from `seq` order (an
+  update booked before the create it follows); each is true of the record when it is made.
+- **A COMMIT whose reply never came is resolved** (`datasource/postgres/outcome.ts`): from a
+  dedicated connection (never the request's pool, which the failure may have ended), the
+  transaction's backend is ended (`pg_terminate_backend`, matched by pid and transaction start),
+  then its `txid_status` is polled, within 7 s in all, read in one statement with the server's
+  identity (its `system_identifier`, else the endpoint) and whether it is in recovery, so a status
+  from another server or a lagging replica is never used. A transaction not ended yet (one at or
+  above the snapshot's xmax included: `txid_status` would refuse it) reads `in progress` and is
+  polled again. Committed: the write succeeds. Aborted: it fails with its error. Unknown (the
+  source unreachable for the whole budget): `OUTCOME_UNKNOWN` (HTTP 502) with the record ids the
+  write touched (a create's from its INSERT), to check before writing again; if it committed, the
+  sweep books it once the source answers. A booking attempt's COMMIT on our database is resolved
+  the same way (still unknown: an overlay-only write fails, saying that saving again is safe; a
+  write with a source part warns `RECORDING_DELAYED`); an intent's only within its 2 s, since its
+  source write holds its locks meanwhile (still unknown: the source write rolls back, and an
+  intent that landed is dropped by the sweep, its source transaction aborted).
+- **The recovery sweep** (`crm/bookkeeping-recovery.ts`) books, or drops, intents their request
+  didn't book: after the response of every request of the workspace (every oRPC procedure, so
+  the app's pages and `/api/v1`, and every record read or write, so MCP, the copilot and plugin
+  runs too; `after()`, at most every 30 s per workspace and process; no cron), it claims up to 10
+  due intents (`FOR UPDATE SKIP LOCKED`, leased for a minute, so concurrent sweeps never take the
+  same one), reads their source transactions' outcomes on one dedicated connection per source,
+  and books a committed write at its own `seq` and time, as its original actor, announcing it. An
+  aborted one is dropped. One still open, unreachable or failing backs off from 30 s to an hour,
+  and is dropped with an error log after 30 tries (about 23 hours of backoff); one whose outcome
+  can't be known (the source answers from another server, or no longer remembers the transaction)
+  or whose plan doesn't parse is dropped with an error log, never booked on a guess. A workspace
+  nobody uses keeps its intents until it is used again. `AGENTS.md` shows how to list them.
+- **An object's key can't change under its records' data.** Changing it is refused while
+  overlay values, events or intents are stored under the current key: checked first, and again
+  in the transaction that changes it, which locks the object's row (`FOR UPDATE`). Intents and
+  bookings lock that row too (`FOR KEY SHARE`) and check the key their write's record ids are in
+  (`PlanBase.key`), so a write either landed before the check (and is seen by it) or finds the
+  key changed and saves nothing (CONFLICT).
 - **The result is read back, within 5 s.** A write returns its records as stored, or only their
   ids (empty `values`) when it can't: the key lacks `records:read`, or the read failed or ran
   out of time (as when our database stopped answering). So a committed write always answers,
-  within about 25 s at worst (the budget, its last attempt and the read-back). The web never puts an ids-only record on screen (it would blank every
-  field): it keeps what it shows and refetches.
-- **Nothing of ours is open while a source runs**, so a slow or hostile source can't hold our
-  connections or locks. A source failure (COMMIT included) books nothing.
-- **Bounded.** Bookkeeping transactions run in read committed with short lock, statement and
-  idle limits, `tcp_user_timeout` and keepalives (a peer that is gone ends them in seconds), and a
-  5 s client deadline per attempt, past which the attempt sends nothing more, its COMMIT
-  included. An attempt abandoned at its deadline, or whose connection was lost, is also ended on
-  the server from another connection (`pg_terminate_backend`, matched by pid and transaction
-  start): postgres.js sends a statement with parameters in two halves, and a backend left waiting
-  for the second (its client gone, a proxy holding its side open) runs none of its timeouts and
-  would hold its locks for good. Source transactions (`datasource/postgres/transaction.ts`) are
-  ended the same way. At most 6 attempts are open per process (the app pool has 10), 2 per
-  workspace, handed out round-robin; they lock the organization, object and attribute rows
-  first, then advisory keys of their own workspace, so one workspace's contention only takes its
-  own share. Several workspaces together can still fill every slot, which delays others past the
-  budget (their writes warn). One write sets at most 10,000 overlay cells (more is refused before
-  anything is written): a plan that size books in about 2 s, and a larger one would outlast every
-  attempt while holding its object's key. The app pool keeps postgres.js's default pipelining:
-  a connection whose path went dead mid-query (no timeout of ours ends it for minutes) can hold
-  the queries queued behind it until TCP gives up. Lowering `max_pipeline` would bound that, but
-  postgres.js then fails to reserve connections for transactions under load and loses writes.
-- **Every writer of cells takes the record keys first.** A run releasing its cells
-  (`setCells` with `onlyIfStatus`) runs as one attempt (same limits, slot and clean-up) that
-  takes the same advisory keys in the same order, so it waits for a write of those cells instead
-  of deadlocking with it on the rows. It isn't retried: it fails like an overlay-only write.
-- **Remaining gaps.** A source COMMIT whose outcome is unknown is reported as failed (a retried
-  create may duplicate the row); a process that exits between the source COMMIT and its
-  bookkeeping drops the bookkeeping without a log (and when its host dies behind a proxy that
-  keeps the server's side open, its open transaction lasts until that proxy gives up); a view or
-  foreign table that can't lock rows orders writes only as far as its UPDATE locks what it
-  writes; a key the source doesn't enforce as unique doesn't order a create after a delete of its
-  id; a delete whose `seq` was taken just before an overlay-only write's floor but committed
-  after its lookup (a round trip) leaves that write's cells under the deleted id
-  (`bookkeeping.ts` lists them all).
+  within about 39 s at worst: its COMMIT's resolution (7 s), the 15 s budget (whose last attempt
+  may run its 5 s deadline and a 7 s resolution) and the read-back. The oRPC, `/api/v1` and
+  `/api/mcp` routes declare `maxDuration = 90`, room for the write and the sweep after it. The
+  web never puts an ids-only record on screen (it would blank every field): it keeps what it
+  shows and refetches.
+- **Nothing of ours is open while a source runs** but the intent (one INSERT, 2 s at most), so a
+  slow or hostile source can't hold our connections or locks. A source failure (COMMIT included)
+  books nothing.
+- **Bounded.** Every transaction of ours and every source transaction opens with a parameterless
+  statement that arms its limits (postgres.js sends a statement with parameters in two halves,
+  and the limits must hold before any that is). `db.transaction` itself does so for every
+  transaction of ours, better-auth's included (`packages/db/src/drizzle-client.ts`,
+  `session-limits.ts`): a 10 s idle limit (its longest wait is a managed table's DDL on another
+  connection), `tcp_user_timeout` and keepalives (a peer that is gone ends it in seconds), so an
+  orphan whose client died behind a proxy that keeps the server's side open (deleting an object,
+  say, with the object's row locked) blocks the object's writes for at most those 10 s, not
+  until TCP gives up. Bookkeeping attempts then arm read committed with 250 ms lock waits, statement and 2 s idle
+  limits; source transactions arm a lock timeout of at most 5 s, a 5 s idle limit and the same
+  keepalives. Each has a client deadline (5 s per booking attempt), past which nothing more is
+  sent, the COMMIT included. One abandoned or cut off is ended on the server from a dedicated
+  connection. At most 6 attempts are open per process (the app pool has 10), 2 per workspace,
+  handed out round-robin; they lock the organization, object and attribute rows first, then
+  advisory keys of their own workspace, so one workspace's contention only takes its own share,
+  and a waiting workspace is served within one rotation of short holds. One write sets at most
+  10,000 overlay cells and records an intent of at most 4 MiB (more is refused before anything is
+  written). The app pool keeps postgres.js's default pipelining: a connection whose path went
+  dead mid-query can hold the queries queued behind it until TCP gives up. Lowering
+  `max_pipeline` would bound that, but postgres.js then fails to reserve connections for
+  transactions under load and loses writes.
+- **Every writer of cells takes the record keys first.** A run releasing its cells (`setCells`
+  with `onlyIfStatus`) takes the same advisory keys in the same order, so it waits for a write of
+  those cells instead of deadlocking with it on the rows, and is retried within the budget like a
+  booking. It names cells by the ids the run marked them with, which it looks up on the source
+  when it answers ("03" is record 3) and uses as given when it doesn't, so a run whose source
+  failed still releases what it marked.
+- **What a customer database must allow.** Writes on a `read_write` source need EXECUTE on
+  `pg_advisory_xact_lock(bigint)`, `pg_advisory_xact_lock_shared(bigint)`, `txid_current()` and
+  `txid_status(bigint)` (granted to PUBLIC by default). A source that refuses one fails every
+  write before any work (FORBIDDEN, naming it and the grant), and its connection test lists it;
+  reads, and overlay values on `read_only` sources, need none of them. Foreign tables are
+  read-only for writes (postgres_fdw commits the remote side before the local COMMIT, so its
+  outcome can't be resolved from the source); their overlay values work.
+- **Outside our control, detected and handled.** A source refusing those functions (above). A
+  status the source can't give (older than its commit-log horizon, another server answering): the
+  intent is dropped with an error log. A lossy failover of a customer database (an async replica
+  promoted, a restore under the same identity) loses commits, ours included, and may reuse their
+  transaction ids, so a later resolution can read another transaction's status. A relation whose
+  INSERT can't be proven to make a row (a view or a table with rules, with a generated id or a
+  key it rewrites) books a create that doesn't clear, announced as created even if the relation
+  turned it into an update. Rows another writer puts under one id of a key the source doesn't
+  enforce make that record's edits and deletes fail ("key isn't unique") until one is removed. A
+  relation that can't lock rows orders its writes by the object's key alone (above). What a
+  customer's trigger commits elsewhere (dblink, a foreign table behind a view) is that trigger's:
+  we resolve and order the source's own transaction. An autocommit statement of ours abandoned
+  between its halves behind a proxy that keeps the server's side open holds its relation lock
+  until the server notices: DDL on that table waits (a push fails after its 5 s `lock_timeout`),
+  record writes don't.
 - **A pnpm patch to postgres.js** (`patches/postgres@3.4.9.patch`) makes a query on a closed
   connection, such as the ROLLBACK after a lost connection, reject instead of crashing the
-  process, keeps a transaction whose connection was lost from sending anything more (its
-  COMMIT or ROLLBACK included) on that connection once the pool has reconnected it for someone
-  else, and fails a query handed to a connection between its socket's error and close (a retry
-  from a catch handler) instead of leaving it waiting forever. Drop it after an upgrade that fixes
-  this upstream.
+  process; keeps a transaction whose connection was lost from sending anything more (its COMMIT
+  or ROLLBACK included) on that connection once the pool has reconnected it for someone else;
+  fails a query handed to a connection between its socket's error and close (a retry from a
+  catch handler) instead of leaving it waiting forever; forgets an error the server sent just
+  before it closed a connection (the FATAL of `pg_terminate_backend`, as when a session is ended),
+  which would otherwise fail the first query of the reconnected connection; and, inside a
+  transaction, ends the first
+  half of a statement with parameters with Sync instead of Flush, so a backend whose client
+  vanished between the halves waits idle in transaction, where its idle timeout ends it
+  (autocommit keeps Flush: a pooler in transaction mode may hand an ended implicit transaction to
+  another client). CI installs with `--frozen-lockfile`, which fails when the patch no longer
+  applies. Drop it after an upgrade that fixes this upstream.
 
 ### Attribute types
 
@@ -263,13 +362,17 @@ packages/service/src/datasource/
   postgres/binding.ts      every identifier checked against the ObjectBinding
   postgres/compile*.ts     filters, sorts, search, keyset cursors → parameterized SQL
   postgres/normalize.ts    text ↔ JSON values per column kind
-  postgres/adapter.ts      test, introspect, list, count, getMany, insert, update, delete — each in
-                           a transaction with SET LOCAL timeouts (READ ONLY for read_only sources)
-                           and a client-side deadline; one abandoned or cut off is ended on the
-                           server; updates and deletes lock their rows in key order first (so
-                           they never deadlock on them), writes check deferred constraints
-                           before COMMIT, and one the server ends to break a deadlock runs once
-                           more
+  postgres/transaction.ts  one transaction per operation: a parameterless first statement setting
+                           its timeouts (READ ONLY for read_only sources and proves), taking the
+                           object's advisory key and, for a write, its transaction id; a
+                           client-side deadline; one abandoned or cut off is ended on the server
+  postgres/outcome.ts      a lost COMMIT's outcome: the session ended, then txid_status polled
+                           on a dedicated connection (`resolveCommit`)
+  postgres/adapter.ts      test, introspect, list, count, getMany, matchIds, proveRecords, insert,
+                           updateMany, delete: updates and deletes lock their rows in key order
+                           first (so they never deadlock on them), writes check deferred
+                           constraints before COMMIT, and one the server ends to break a
+                           deadlock runs once more
   managed/schema-manager.ts  DDL for managed sources: CREATE SCHEMA ws_<id>, CREATE TABLE per
                            object, ALTER TABLE ADD/DROP COLUMN per attribute, advisory-locked
 ```
@@ -348,6 +451,9 @@ over MCP or `/api/v1`), and so does any run it starts. Event handlers are differ
 plugin authorizes its automations, so a handler — and every run it starts — acts with all of the
 workspace's scopes, whatever key or agent caused the event (a record created by a records-only
 key still gets its AI attributes filled). A plugin never hears events its own writes caused.
+Record events come from the booking that recorded the write (see Records: at most once, never
+about a record that is gone); a run releasing its cells names them by the ids it marked them
+with, looked up on the source when it answers.
 
 Plugin app entries render inside the app; Tailwind finds their classes through the `@source`
 line for `plugins/*/src` in `apps/web/src/app/styles/globals.css` (the datagrid's come with
@@ -441,10 +547,7 @@ only owners delete the workspace; everyone works with records, views and the cop
   (`workspace.invitation`, which masks the invited address).
 - **A person has one membership per workspace** (a unique index on `member`): accepting an
   invitation to a workspace they already belong to is refused, and accepting one cancels the
-  workspace's other pending invitations to that address. A database from before that index,
-  production included, needs its duplicate memberships removed (their API keys moved to the
-  membership that stays) before `pnpm db:push` or `pnpm db:push-remote` (see `AGENTS.md`,
-  "Upgrading a database").
+  workspace's other pending invitations to that address.
 - **Workspace names** are one line (`collapseDisplayText`): each run of whitespace, control
   characters or zero-width spaces becomes one space; invisible format characters are removed (the
   soft hyphen, direction marks, embeddings, overrides and isolates); the zero-width joiner and
@@ -455,8 +558,7 @@ only owners delete the workspace; everyone works with records, views and the cop
   marks, whitespace or blank characters such as the Hangul fillers). Creating or renaming a
   workspace with a name that breaks either rule after that is refused (`storableWorkspaceName`).
   The name a personal workspace is given is cut to fit ("My workspace" when the person's name has
-  nothing visible), and a name stored before the rule is shown as the rule would store it, cut to
-  fit, or as the workspace's slug when nothing visible is left (`shownWorkspaceName`).
+  nothing visible). Names are shown as stored.
 - **The session's workspace** is its active organization while the person belongs to it, else
   their oldest membership; someone left without any workspace (removed from every one, or their
   last one deleted) gets a new personal one (`ensurePersonalWorkspace`, once per person under

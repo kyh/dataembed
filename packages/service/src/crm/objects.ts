@@ -16,6 +16,7 @@ import {
   dataSource,
   recordEvent,
   recordValue,
+  recordWriteIntent,
 } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
@@ -25,8 +26,9 @@ import { mapAttributeType, pgTypeInfo } from "../datasource/postgres/type-map";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin, assertScope } from "../workspace/workspace-context";
 import { adapterForDataSource } from "./adapters";
+import { scheduleSweep } from "./bookkeeping-recovery";
 import { ensureWorkspace, findManagedSource, loadWorkspaceObject } from "./bootstrap";
-import type { DbExecutor } from "./db-executor";
+import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, notFound, toClientError } from "./errors";
@@ -151,8 +153,8 @@ const sameKey = (a: readonly string[] | null, b: readonly string[]) =>
   a !== null && a.length === b.length && a.every((column, index) => column === b[index]);
 
 /** Whether overlay values or timeline events are stored under the object's record ids. */
-const hasRecordData = async (organizationId: string, objectId: string) => {
-  const [value] = await db
+const hasRecordData = async (executor: DbExecutor, organizationId: string, objectId: string) => {
+  const [value] = await executor
     .select({ recordId: recordValue.recordId })
     .from(recordValue)
     .where(and(eq(recordValue.organizationId, organizationId), eq(recordValue.objectId, objectId)))
@@ -160,12 +162,46 @@ const hasRecordData = async (organizationId: string, objectId: string) => {
   if (value) {
     return true;
   }
-  const [event] = await db
+  const [event] = await executor
     .select({ recordId: recordEvent.recordId })
     .from(recordEvent)
     .where(and(eq(recordEvent.organizationId, organizationId), eq(recordEvent.objectId, objectId)))
     .limit(1);
   return event !== undefined;
+};
+
+/** Whether writes of the object are still waiting to be booked (`record_write_intent`). */
+const hasPendingWrites = async (executor: DbExecutor, organizationId: string, objectId: string) => {
+  const [intent] = await executor
+    .select({ writeId: recordWriteIntent.writeId })
+    .from(recordWriteIntent)
+    .where(
+      and(
+        eq(recordWriteIntent.organizationId, organizationId),
+        eq(recordWriteIntent.objectId, objectId),
+      ),
+    )
+    .limit(1);
+  return intent !== undefined;
+};
+
+/**
+ * Refuses to change the key of an object that has a key and record data under it (overlay
+ * values, events, or writes still being recorded), which would attach to other records.
+ */
+const assertKeyChangeable = async (executor: DbExecutor, object: ObjectRow) => {
+  if (object.primaryKey === null) {
+    return;
+  }
+  if (await hasRecordData(executor, object.organizationId, object.id)) {
+    throw conflict(
+      "Field values and activity are stored under the current key; changing it would attach them to other records.",
+    );
+  }
+  if (await hasPendingWrites(executor, object.organizationId, object.id)) {
+    scheduleSweep(object.organizationId);
+    throw conflict("Writes of this object are still being recorded; try again in a minute.");
+  }
 };
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -221,8 +257,9 @@ const verifyKey = async (
 /**
  * The key an update designates, after its checks: only introspected objects take one; it must be
  * unique and non-null in the live table; and an object that already has a key keeps it once
- * overlay values or events are stored under its record ids (they would attach to other records).
- * Null when the update leaves the key as it is.
+ * overlay values or events are stored under its record ids (they would attach to other records),
+ * checked here and again where the key changes (`updateObject`). Null when the update leaves the
+ * key as it is.
  */
 const designatedKey = async (
   workspace: WorkspaceContext,
@@ -238,13 +275,23 @@ const designatedKey = async (
     throw badRequest("Only imported tables and views can have their key changed.");
   }
   const key = keyAttributes(attributes, primaryKey);
-  if (object.primaryKey !== null && (await hasRecordData(object.organizationId, object.id))) {
-    throw conflict(
-      "Field values and activity are stored under the current key; changing it would attach them to other records.",
-    );
-  }
+  await assertKeyChangeable(db, object);
   await verifyKey(schema.dataSource, object, attributes, key);
   return key;
+};
+
+/**
+ * Locks the object's row against record writes for the rest of `tx` and checks again that its
+ * key may change: every intent's INSERT and every booking locks the row (`FOR KEY SHARE`) and
+ * checks the key its write proved its records under, so each one either landed before this check
+ * (and is seen by it) or waits for this transaction and then finds the key changed (its write
+ * fails, nothing saved). Writes made while the key scan ran are caught here.
+ */
+const lockForKeyChange = async (tx: DbTransaction, object: ObjectRow) => {
+  await tx.execute(
+    sql`SELECT 1 FROM public.object WHERE organization_id = ${object.organizationId} AND id = ${object.id}::uuid FOR UPDATE`,
+  );
+  await assertKeyChangeable(tx, object);
 };
 
 export const updateObject = async (workspace: WorkspaceContext, input: UpdateObjectInput) => {
@@ -261,6 +308,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
 
   const updated = await db.transaction(async (tx) => {
     if (key) {
+      await lockForKeyChange(tx, object);
       const keyIds = key.map((row) => row.id);
       await tx
         .update(attribute)

@@ -621,14 +621,14 @@ describe("other statements", () => {
       "returns the removed rows' keys",
     );
     assert.equal(
-      deleted.lockedRemove.text,
-      `DELETE FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) AND ("id") IN (SELECT "id" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) ORDER BY "id" ASC FOR UPDATE) RETURNING "id"::text AS "v0", ("id")::text AS "k0"`,
+      deleted.lockRows.text,
+      `SELECT "id"::text AS "v0", ("id")::text AS "k0" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) ORDER BY "id" ASC FOR UPDATE`,
       "locks its rows in key order before deleting any",
     );
-    assert.deepEqual(deleted.lockedRemove.params, ['{"1","2"}']);
+    assert.deepEqual(deleted.lockRows.params, ['{"1","2"}']);
     assert.match(
-      compileDelete(notes, ['["1","2024-01-01"]']).lockedRemove.text,
-      /AND \("deal_id", "day"\) IN \(SELECT "deal_id", "day" FROM "crm"\."notes" WHERE .* ORDER BY "deal_id" ASC, "day" ASC FOR UPDATE\) RETURNING /u,
+      compileDelete(notes, ['["1","2024-01-01"]']).lockRows.text,
+      / ORDER BY "deal_id" ASC, "day" ASC FOR UPDATE$/u,
     );
     assert.equal(
       deleted.plainRemove.text,
@@ -654,14 +654,14 @@ describe("other statements", () => {
   });
 
   test("an update's before-read locks the rows it reads, in key order", () => {
-    const locked = compileLockRows(deals, ["1", "2"], ["title"]);
+    const locked = compileLockRows(deals, ["1", "2"], ["title"], "FOR NO KEY UPDATE");
     assert.equal(
       locked.text,
       `SELECT "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[]) ORDER BY "id" ASC FOR NO KEY UPDATE`,
     );
     assert.deepEqual(locked.params, ['{"1","2"}']);
     assert.match(
-      compileLockRows(notes, ['["1","2024-01-01"]'], []).text,
+      compileLockRows(notes, ['["1","2024-01-01"]'], [], "FOR NO KEY UPDATE").text,
       / ORDER BY "deal_id" ASC, "day" ASC FOR NO KEY UPDATE$/u,
     );
   });

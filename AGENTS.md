@@ -38,116 +38,27 @@ runs `pnpm i` on clone — it does **not** provision a database, so a sandbox wi
 run `pnpm verify` and `pnpm build` but not any authed or data flow. If `turbo` fails with
 `Exec format error` in a small container, run tasks with `npx turbo run <task> --concurrency=1`.
 
-## Upgrading a database
+## Database
 
-`pnpm db:push` applies the schema as it is now. On a database from before a unique index was
-added, remove the rows that would break it first, or the push fails. Production is the database
-most likely to predate an index: run the same clean-up there before `pnpm db:push-remote` (a
-person's step; an agent never pushes to production).
+`pnpm db:push` applies the schema as it is now (drizzle-kit compares indexes by name: an index
+whose columns change gets a new name). CI pushes a fresh database, then `pnpm -F db push:check`
+must report that a second push changes nothing.
 
-- **`member_org_user_uidx`** (one membership per person and workspace): delete duplicate
-  memberships, keeping each person's highest role in the workspace (a role can be a
-  comma-separated list, which counts as its highest), then their oldest membership. API keys
-  move to the membership that stays before the others are deleted, because a key whose
-  membership row is gone is revoked for good on its next use, and an older key with no recorded
-  membership is revoked when the one that stays is newer than the key (`standingOf` in
-  `packages/service/src/api-keys/api-key-auth.ts`). The script is one transaction (run it with
-  `psql -f`): if any statement fails, nothing changes.
+**Record writes still being recorded.** A write whose change reached the source but whose
+activity and Dataembed field values aren't booked yet has a row in `record_write_intent` (see
+`packages/service/src/crm/bookkeeping-recovery.ts`): the sweep after the workspace's next request
+(any page, `/api/v1`, MCP or copilot call, once the intent's one-minute lease ran out) books it,
+retrying with backoff, and drops it with an error log
+(`[records] dropped a record write's bookkeeping`) when its outcome can't be known or after 30
+tries (about 23 hours). A workspace's pending ones, with when each is due, how often a sweep tried
+it and why it didn't land:
 
-  ```sql
-  BEGIN;
-  CREATE TEMP TABLE member_ranked ON COMMIT DROP AS
-    SELECT id, organization_id, user_id, created_at, row_number() OVER (
-      PARTITION BY organization_id, user_id
-      ORDER BY
-        CASE
-          WHEN 'owner' = ANY (string_to_array(replace(role, ' ', ''), ',')) THEN 0
-          WHEN 'admin' = ANY (string_to_array(replace(role, ' ', ''), ',')) THEN 1
-          ELSE 2
-        END,
-        created_at,
-        id
-    ) AS n
-    FROM member;
-  -- A database from before api_key.creator_member_id gets it now (as db:push would add it).
-  ALTER TABLE api_key ADD COLUMN IF NOT EXISTS creator_member_id text;
-  -- Keys made under a membership that goes point at the one that stays.
-  UPDATE api_key k SET creator_member_id = keep.id
-    FROM member_ranked gone
-    JOIN member_ranked keep ON keep.organization_id = gone.organization_id
-      AND keep.user_id = gone.user_id AND keep.n = 1
-    WHERE gone.n > 1 AND k.creator_member_id = gone.id;
-  -- Older keys (no creator_member_id) of a person with duplicates are pinned to the one that
-  -- stays when one of their memberships is at least as old as the key.
-  UPDATE api_key k SET creator_member_id = keep.id
-    FROM member_ranked keep
-    WHERE k.creator_member_id IS NULL AND keep.n = 1
-      AND keep.organization_id = k.organization_id AND keep.user_id = k.created_by
-      AND EXISTS (SELECT 1 FROM member_ranked r
-        WHERE r.organization_id = k.organization_id AND r.user_id = k.created_by AND r.n > 1)
-      AND EXISTS (SELECT 1 FROM member_ranked r
-        WHERE r.organization_id = k.organization_id AND r.user_id = k.created_by
-          -- member.created_at holds UTC without a time zone
-          AND (r.created_at AT TIME ZONE 'UTC') <= k.created_at);
-  DELETE FROM member WHERE id IN (SELECT id FROM member_ranked WHERE n > 1);
-  COMMIT;
-  ```
-
-- **`record_write_seq`, `record_event.seq` / `write_id` / `floor_seq`, `record_value.write_seq` /
-  `floor_seq`** (record writes are ordered by a sequence, see
-  `packages/service/src/crm/bookkeeping.ts`): run steps 1 and 2 before the push, step 3 once no
-  instance runs the old code. Step 1 (about 50 ms; it gives up after 5 s waiting behind a long
-  transaction on `record_event`: run it again) creates the sequence, adds `seq` without a default
-  (`record_event` isn't rewritten) and a trigger that numbers events inserted without a `seq`, so
-  instances still running the old code keep writing through the upgrade and the deploy. Step 2
-  numbers the existing events in the order the timeline showed them (`created_at`, then `id`;
-  their order on disk is not that) below every new one, with negative numbers: nothing is
-  `setval`, so no `seq` is ever handed out twice. It takes row locks only (about 20 s per million
-  events, while reads and new events go on). Both are safe to run again. The push then adds `NOT
-  NULL`, the other columns (`write_id` and `floor_seq` null on existing events) and the indexes,
-  holding up event inserts for a second or two per million events (reads less); it asks whether
-  the three new `record_event` indexes replace the old ones: they are new. Existing overlay cells
-  get `write_seq` and `floor_seq` 0: any new write replaces them, any delete removes them. A
-  database role other than the sequence's owner needs
-  `GRANT USAGE ON SEQUENCE public.record_write_seq TO <role>`.
-
-  ```sql
-  -- 1. One short transaction.
-  BEGIN;
-  SET LOCAL lock_timeout = '5s';
-  CREATE SEQUENCE IF NOT EXISTS public.record_write_seq CACHE 1;
-  ALTER TABLE public.record_event ADD COLUMN IF NOT EXISTS seq bigint;
-  CREATE OR REPLACE FUNCTION public.record_event_fill_seq() RETURNS trigger LANGUAGE plpgsql AS $$
-  BEGIN
-    NEW.seq := coalesce(NEW.seq, nextval('public.record_write_seq'));
-    RETURN NEW;
-  END $$;
-  DROP TRIGGER IF EXISTS record_event_fill_seq ON public.record_event;
-  CREATE TRIGGER record_event_fill_seq BEFORE INSERT ON public.record_event
-    FOR EACH ROW EXECUTE FUNCTION public.record_event_fill_seq();
-  COMMIT;
-
-  -- 2. The existing events: -n … -1, oldest first.
-  UPDATE public.record_event e SET seq = -numbered.n
-    FROM (
-      SELECT id, row_number() OVER (ORDER BY created_at DESC, id DESC) AS n
-      FROM public.record_event WHERE seq IS NULL
-    ) AS numbered
-    WHERE e.id = numbered.id;
-
-  -- 3. Once every instance runs the new code (it always sets seq).
-  DROP TRIGGER IF EXISTS record_event_fill_seq ON public.record_event;
-  DROP FUNCTION IF EXISTS public.record_event_fill_seq();
-  ```
-
-  With drizzle-kit's prompts answered up front: `pnpm db:push --force --hints '[{"type":"create","kind":"index","entity":["public","record_event","record_event_record_seq_idx"]},{"type":"create","kind":"index","entity":["public","record_event","record_event_org_seq_idx"]},{"type":"create","kind":"index","entity":["public","record_event","record_event_write_idx"]}]'`.
-  A development database pushed while `record_event.seq` had a `nextval` default fails its next
-  push halfway (drizzle-kit reads that default as a serial column and drops a sequence that
-  doesn't exist): run `ALTER TABLE public.record_event ALTER COLUMN seq DROP DEFAULT` first, and
-  answer the push's prompts for `write_id` (create) and the old `write_seq` (drop). Afterwards
-  `pnpm -F db push:check` must report that a second push changes nothing (CI runs it right after
-  its own push). drizzle-kit compares indexes by name, not by columns: an index whose columns
-  change gets a new name, or existing databases keep the old one.
+```sql
+SELECT write_id, object_id, seq, seq_at, next_attempt_at, attempts, last_error
+FROM record_write_intent
+WHERE organization_id = '<workspace id>'
+ORDER BY next_attempt_at;
+```
 
 ## Login
 
@@ -226,7 +137,8 @@ Static gate:
 pnpm verify           # typecheck · lint · format · test
 ```
 
-- **CI runs the same gate.** `.github/workflows/ci.yml` runs typecheck, lint, format, schema push,
+- **CI runs the same gate.** `.github/workflows/ci.yml` installs with `--frozen-lockfile` (it
+  fails when a pnpm patch no longer applies), then runs typecheck, lint, format, schema push,
   test and build on every PR; `pnpm verify` locally is the same minus the build.
 - **Tests are `node:test` + tsx** in `packages/service`, `packages/datagrid`, `plugins/*` and
   `apps/web`. Database suites run when `TEST_POSTGRES_URL` points at a Postgres with the schema

@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { after, before, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
-import { run } from "@repo/db/drizzle-schema";
+import { recordWriteIntent, run } from "@repo/db/drizzle-schema";
 import { member, user } from "@repo/db/drizzle-schema-auth";
 import { eq } from "@repo/db";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
@@ -282,7 +282,7 @@ describe("run engine", { skip }, () => {
     assert.ok(rows.every((row) => row.organizationId === fixture.organizationId));
   });
 
-  test("a record a job creates without its bookkeeping is logged to the run as a warning", async () => {
+  test("a record a job creates while its activity is delayed is noted in the run's log", async () => {
     const settled = await withAppTrigger(
       "record_event",
       fixture.organizationId,
@@ -292,13 +292,19 @@ describe("run engine", { skip }, () => {
         return await waitForSettledRun(started.id);
       },
     );
+    await db
+      .delete(recordWriteIntent)
+      .where(eq(recordWriteIntent.organizationId, fixture.organizationId));
     assert.equal(settled.status, "completed");
     const { events } = await getRun(fixture.workspace, settled.id, options);
-    const warnings = events.filter((event) => event.level === "warn");
-    assert.equal(warnings.length, 1);
+    const notes = events.filter((event) => event.message.startsWith("Saved to"));
+    assert.deepEqual(
+      notes.map((event) => event.level),
+      ["info"],
+    );
     assert.match(
-      warnings[0]?.message ?? "",
-      /^Saved to Workspace database, but its activity wasn't recorded\. Records: [\da-f-]{36}\.$/u,
+      notes[0]?.message ?? "",
+      /^Saved to Workspace database\. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest\. Records: [\da-f-]{36}\.$/u,
     );
   });
 

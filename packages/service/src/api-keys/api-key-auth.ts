@@ -80,29 +80,19 @@ const touchLastUsed = async (id: string, now: Date) => {
     .where(and(eq(apiKey.id, id), or(isNull(apiKey.lastUsedAt), lt(apiKey.lastUsedAt, threshold))));
 };
 
-/**
- * A key with its creator's membership and ban. The membership is the one the key was made under
- * (`creator_member_id`) when the key records it; for older keys, the creator's current one.
- */
+/** A key with its creator's membership (the one it was made under) and ban. */
 const loadKey = async (where: SQL) => {
   const [found] = await db
     .select({
       creatorBanExpires: user.banExpires,
       creatorBanned: user.banned,
-      creatorJoinedAt: member.createdAt,
       creatorRole: member.role,
       key: apiKey,
     })
     .from(apiKey)
     .leftJoin(
       member,
-      and(
-        eq(member.organizationId, apiKey.organizationId),
-        or(
-          eq(member.id, apiKey.creatorMemberId),
-          and(isNull(apiKey.creatorMemberId), eq(member.userId, apiKey.createdBy)),
-        ),
-      ),
+      and(eq(member.organizationId, apiKey.organizationId), eq(member.id, apiKey.creatorMemberId)),
     )
     .leftJoin(user, eq(user.id, apiKey.createdBy))
     .where(where)
@@ -126,11 +116,10 @@ const revokeForGood = async (keyId: string) => {
 
 /**
  * Whether a stored key may act now: not revoked or expired, its creator still a member through
- * the membership the key was made under, and not banned. A key records that membership's id: once
- * the row is gone the creator left, and the key is revoked on sight — rejoining creates a new
- * membership, so it doesn't revive keys made before leaving. Keys from before that column fall
- * back to comparing when the creator joined with when the key was made. A ban only pauses the key
- * (it can be lifted).
+ * the membership the key was made under (`creator_member_id`), and not banned. Once that
+ * membership row is gone the creator left, and the key is revoked on sight — rejoining creates a
+ * new membership, so it doesn't revive keys made before leaving. A ban only pauses the key (it
+ * can be lifted).
  */
 const standingOf = async (found: LoadedKey, now: Date): Promise<KeyStanding> => {
   const { key } = found;
@@ -140,19 +129,9 @@ const standingOf = async (found: LoadedKey, now: Date): Promise<KeyStanding> => 
   if (key.expiresAt && key.expiresAt <= now) {
     return refuse("This API key has expired.");
   }
-  if (key.creatorMemberId !== null && found.creatorRole === null) {
+  if (found.creatorRole === null) {
     await revokeForGood(key.id);
     return refuse("This API key's creator left the workspace. Create a new key.");
-  }
-  if (found.creatorRole === null || found.creatorJoinedAt === null) {
-    return refuse("This API key's creator is no longer a member of the workspace.");
-  }
-  // Legacy keys only: the two timestamps come from different clocks (app and database).
-  if (key.creatorMemberId === null && found.creatorJoinedAt > key.createdAt) {
-    await revokeForGood(key.id);
-    return refuse(
-      "This API key was created before its creator left the workspace. Create a new key.",
-    );
   }
   if (isBanActive({ banExpires: found.creatorBanExpires, banned: found.creatorBanned }, now)) {
     return refuse("This API key's creator is suspended.");

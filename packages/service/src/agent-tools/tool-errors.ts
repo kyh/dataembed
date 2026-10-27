@@ -1,3 +1,4 @@
+import { outcomeUnknownData } from "@repo/contract/record/record-schema";
 import { ORPCError } from "@orpc/server";
 
 /**
@@ -7,7 +8,12 @@ import { ORPCError } from "@orpc/server";
  */
 export const agentToolErrorMessage = (toolName: string, cause: unknown) => {
   if (cause instanceof ORPCError) {
-    return cause.message;
+    // A write whose outcome couldn't be confirmed: every record it touched, to check first.
+    const outcomeUnknown =
+      cause.code === "OUTCOME_UNKNOWN" ? outcomeUnknownData.safeParse(cause.data) : null;
+    return outcomeUnknown?.success
+      ? `${cause.message} (OUTCOME_UNKNOWN; recordIds: ${JSON.stringify(outcomeUnknown.data.recordIds)})`
+      : cause.message;
   }
   console.error(`[agent-tools] ${toolName} failed`, cause);
   return `${toolName} failed unexpectedly. Try again, or tell the person it isn't working.`;

@@ -1,57 +1,105 @@
 /**
- * Every data-source operation runs in one transaction that pins its own session settings
- * (`SET LOCAL` via `set_config(…, true)`, which PgBouncer's transaction mode allows, unlike
- * startup parameters): statement, lock and idle timeouts, plus the formatting settings the text
- * normalizer relies on (UTC, ISO dates, full float precision). Read-only sources run in a
- * `READ ONLY` transaction, so the server itself refuses writes.
+ * Every data-source operation runs in one transaction, `BEGIN … ISOLATION LEVEL READ COMMITTED`
+ * (pinned: a write that locks, then reads, needs a fresh snapshot per statement, which a role's
+ * REPEATABLE READ default would deny it). Read-only sources, and proves of any source, run
+ * `READ ONLY`, so the server itself refuses writes.
+ *
+ * Its first statement carries no parameters (its values are validated integers and escaped
+ * literals): postgres.js sends a statement with parameters in two halves (its text, then its
+ * values once the server described it), and the settings must be armed before any statement
+ * that is. It pins the session settings (`SET LOCAL` via `set_config(…, true)`, which PgBouncer's
+ * transaction mode allows, unlike startup parameters): statement, lock and idle timeouts,
+ * `tcp_user_timeout` and keepalives (an orphan whose client is gone ends within seconds), and the
+ * formatting settings the text normalizer relies on (UTC, ISO dates, full float precision). It
+ * also reports its backend and start (to end it from elsewhere), and, as the operation asks:
+ * - the object's advisory key (`ObjectKey`), after the settings, so its wait is bounded by the
+ *   lock timeout;
+ * - for a write, its transaction id and the server's identity, so a COMMIT whose reply never
+ *   comes can be resolved (`outcome.ts`);
+ * - for a write or a prove, which of the functions record writes need (`WRITE_FUNCTIONS`) the
+ *   role may not run.
+ * A server that refuses one of them fails the operation before any work, naming it
+ * (`refusedFunctionError`).
  *
  * A client-side deadline backs up `statement_timeout` for servers that ignore it: when it fires,
- * in-flight queries are cancelled and the operation fails with a timeout immediately.
- *
- * A transaction the client gave up on (the deadline fired) or whose connection was lost is also
- * ended on the server, from another connection of the pool (`endSession`). Its backend may live
- * on, holding the rows it locked, where none of its timeouts runs: postgres.js sends a statement
- * with parameters in two halves (its text, then its values once the server described it), and a
- * backend left waiting for the second half (its client gone, a proxy holding its side open) is
- * neither idle nor running a statement.
+ * in-flight queries are cancelled and the operation fails with a timeout immediately. A
+ * transaction the client gave up on (the deadline fired) or whose connection was lost is ended on
+ * the server from a dedicated connection (`endSessionOn`). A COMMIT that failed without a
+ * definite answer (the connection broke, or the deadline fired, while it was on its way) is
+ * resolved there (`resolveCommit`): committed, the write's value is returned; aborted, its error
+ * is thrown; unknown, an `outcome_unknown` error. A `READ ONLY` transaction stands once its work
+ * returned, however its COMMIT ends: it wrote nothing.
  */
-import { setTimeout as delay } from "node:timers/promises";
-
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
-import type postgres from "postgres";
+import { KEEPALIVES, TCP_USER_TIMEOUT_MS } from "@repo/db/session-limits";
+import postgres from "postgres";
 
-import { queryError, timeoutError, validationError } from "../errors";
-import type { DataSourceSql } from "../pool-cache";
+import { DataSourceError, queryError, timeoutError, validationError } from "../errors";
+import type { DataSourceSql, SideTarget } from "../pool-cache";
+import { endpointOf } from "../pool-cache";
 import type { TextRow } from "./compile";
 import { isConnectionFailure } from "./connect";
+import { withDeadline } from "./deadline";
 import { toDataSourceError } from "./driver-error";
+import {
+  DEADLINE_GRACE_MS,
+  MAX_LOCK_TIMEOUT_MS,
+  MAX_STATEMENT_TIMEOUT_MS,
+  MIN_STATEMENT_TIMEOUT_MS,
+  SOURCE_IDLE_TIMEOUT_MS,
+} from "./limits";
+import type { ServerSession, TransactionId } from "./outcome";
+import {
+  endSessionOn,
+  identityOf,
+  isAmbiguousCommitFailure,
+  isTransactionXid,
+  resolveCommit,
+  sessionOf,
+  SYSTEM_IDENTIFIER_SQL,
+  utcMicros,
+} from "./outcome";
 import type { SqlQuery } from "./sql";
 
-/** Extra time the client allows beyond `statement_timeout` (connect, queueing, round trips). */
-export const DEADLINE_GRACE_MS = 10_000;
-/** Longest wait for a row or table lock. */
-export const MAX_LOCK_TIMEOUT_MS = 5000;
-export const MIN_STATEMENT_TIMEOUT_MS = 100;
-export const MAX_STATEMENT_TIMEOUT_MS = 10 * 60_000;
-
-/** How long ending a lost or abandoned transaction on the server may take. */
-export const END_SESSION_DEADLINE_MS = 2000;
-
-/** An in-flight query, as far as the deadline is concerned. */
-interface Cancellable {
-  cancel: () => void;
-}
-
-/** Shared between the transaction callback and the caller. */
-interface Outcome<T> {
-  /** Set when the deadline fired: statements not yet sent must not run (the caller gave up). */
-  abandoned: boolean;
-  result?: { value: T };
-}
+/** The functions record writes need on a read-write source (see `refusedFunctionError`). */
+export const WRITE_FUNCTIONS = [
+  "pg_advisory_xact_lock(bigint)",
+  "pg_advisory_xact_lock_shared(bigint)",
+  "txid_current()",
+  "txid_status(bigint)",
+] as const;
 
 export interface TransactionOptions {
   accessMode: AccessMode;
   statementTimeoutMs: number;
+}
+
+/** Where transactions run: a pool, and how to reach its server on a dedicated connection. */
+export interface TransactionTarget {
+  side: SideTarget;
+  sql: DataSourceSql;
+  /** The role it connects as, for messages. */
+  user: string;
+}
+
+/**
+ * An object's advisory key, transaction-scoped: `pg_advisory_xact_lock[_shared](bigint)`, a
+ * 64-bit key (`objectKeyOf`), so keys of different tables in one database (every workspace's
+ * managed tables share ours) practically never meet; one that did would only add a wait,
+ * bounded by the lock timeout.
+ */
+export interface ObjectKey {
+  key: bigint;
+  mode: "exclusive" | "shared";
+}
+
+/** What a transaction's first statement does besides its settings (see the module comment). */
+export interface Opening {
+  /** Parameterless expressions the operation reads in the first statement: alias → SQL. */
+  columns?: Readonly<Record<string, string>>;
+  objectKey?: ObjectKey | null;
+  /** A write: reads its transaction id and the server's identity, and resolves its COMMIT. */
+  write?: boolean;
 }
 
 /** What a unit of work can do inside the transaction. */
@@ -60,6 +108,33 @@ export interface TransactionScope {
   execute: (query: SqlQuery) => Promise<number>;
   /** Runs a statement whose selected values are all text (or NULL). */
   query: (query: SqlQuery) => Promise<TextRow[]>;
+}
+
+/** What the first statement reported: the opening's columns, and a write's transaction. */
+export interface Opened {
+  row: TextRow;
+  /** Null unless the opening is a write. */
+  transaction: TransactionId | null;
+}
+
+/** An in-flight query, as far as the deadline is concerned. */
+interface Cancellable {
+  cancel: () => void;
+}
+
+/** Shared between the transaction callback and the caller. */
+interface TransactionState<T> {
+  /** Set when the deadline fired: statements not yet sent must not run (the caller gave up). */
+  abandoned: boolean;
+  /** Set once the work returned: the COMMIT is on its way. */
+  committing: boolean;
+  /** Whether the first statement ran (its errors are a refused function's). */
+  opened: boolean;
+  /** A `READ ONLY` transaction: it stands once its work returned. */
+  readOnly: boolean;
+  result?: { value: T };
+  session: ServerSession | null;
+  transaction: TransactionId | null;
 }
 
 const isSqlText = (value: unknown): value is string | null =>
@@ -76,65 +151,6 @@ const toTextRow = (row: postgres.Row): TextRow => {
   return values;
 };
 
-const sessionSettings = (options: TransactionOptions): SqlQuery => ({
-  params: [
-    String(options.statementTimeoutMs),
-    String(Math.min(options.statementTimeoutMs, MAX_LOCK_TIMEOUT_MS)),
-    String(options.statementTimeoutMs + DEADLINE_GRACE_MS),
-  ],
-  text: `SELECT set_config('statement_timeout', $1, true)::text AS "a",
-  set_config('lock_timeout', $2, true)::text AS "b",
-  set_config('idle_in_transaction_session_timeout', $3, true)::text AS "c",
-  set_config('TimeZone', 'UTC', true)::text AS "d",
-  set_config('DateStyle', 'ISO, YMD', true)::text AS "e",
-  set_config('extra_float_digits', '3', true)::text AS "f",
-  pg_backend_pid()::text AS "pid",
-  to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "started"`,
-});
-
-/** The server session a transaction runs in: its backend, and when the transaction began. */
-interface Session {
-  pid: string;
-  startedAt: string;
-}
-
-/**
- * Settles with `work`, or rejects with a timeout after `ms` (calling `onTimeout` first so the
- * caller can cancel what is still running).
- */
-export const withDeadline = async <T>(work: Promise<T>, ms: number, onTimeout: () => void) => {
-  const controller = new AbortController();
-  const deadline = async () => {
-    await delay(ms, undefined, { signal: controller.signal });
-    onTimeout();
-    throw timeoutError();
-  };
-  try {
-    return await Promise.race([work, deadline()]);
-  } finally {
-    controller.abort();
-  }
-};
-
-/**
- * Ends a transaction on the server (see the module comment), matched by its backend and start,
- * so nothing else is ended (not that backend's next transaction, behind a pooler). Best effort:
- * never rejects.
- */
-const endSession = async (sql: DataSourceSql, session: Session) => {
-  const ending = sql.unsafe(
-    `SELECT pg_terminate_backend(pid)::text AS "ended" FROM pg_catalog.pg_stat_activity WHERE pid = $1::int AND xact_start = $2::timestamptz`,
-    [session.pid, session.startedAt],
-  );
-  try {
-    await withDeadline(ending, END_SESSION_DEADLINE_MS, () => {
-      ending.cancel();
-    });
-  } catch (error) {
-    console.warn("[data source] couldn't end an abandoned transaction on the server", error);
-  }
-};
-
 const assertTimeout = (statementTimeoutMs: number) => {
   if (
     !Number.isInteger(statementTimeoutMs) ||
@@ -147,26 +163,173 @@ const assertTimeout = (statementTimeoutMs: number) => {
   }
 };
 
+const ALIAS = /^[a-z][a-z_]*$/u;
+
+const setting = (name: string, value: string | number) =>
+  `set_config('${name}', '${String(value)}', true)::text`;
+
+const lockCall = ({ key, mode }: ObjectKey) => {
+  if (key < -(2n ** 63n) || key >= 2n ** 63n) {
+    throw validationError("An object key must be a 64-bit integer.");
+  }
+  const lock = mode === "shared" ? "pg_advisory_xact_lock_shared" : "pg_advisory_xact_lock";
+  return `${lock}((${key})::bigint)::text`;
+};
+
 /**
- * Runs `work` in a transaction on `sql` with the session settings above. Any failure (including
- * a validation error thrown by `work`) rolls the transaction back and surfaces as a
- * `DataSourceError`.
+ * Takes an object's key later in a transaction (a delete, once its rows are locked): a statement
+ * without parameters, its wait bounded by the lock timeout the first statement set.
+ */
+export const takeObjectKey = (key: ObjectKey): SqlQuery => ({
+  params: [],
+  text: `SELECT ${lockCall(key)} AS "object_key"`,
+});
+
+/**
+ * The `WRITE_FUNCTIONS` the role may not run (or that don't exist), comma-separated: a record
+ * write or prove refuses to start on a source missing one, even one it wouldn't call itself, so
+ * every write of a source works or none does.
+ */
+const MISSING_WRITE_FUNCTIONS_SQL = `array_to_string(ARRAY(SELECT fn FROM unnest(ARRAY[${WRITE_FUNCTIONS.map((fn) => `'${fn}'`).join(", ")}]) AS fn WHERE NOT coalesce(has_function_privilege(to_regprocedure('pg_catalog.' || fn), 'EXECUTE'), false)), ', ')`;
+
+/** The first statement (see the module comment): no parameters. */
+const openingStatement = (options: TransactionOptions, opening: Opening): SqlQuery => {
+  const { count, idleS, intervalS } = KEEPALIVES;
+  const columns: [string, string][] = [
+    ["s_statement", setting("statement_timeout", options.statementTimeoutMs)],
+    ["s_lock", setting("lock_timeout", Math.min(options.statementTimeoutMs, MAX_LOCK_TIMEOUT_MS))],
+    ["s_idle", setting("idle_in_transaction_session_timeout", SOURCE_IDLE_TIMEOUT_MS)],
+    ["s_tcp", setting("tcp_user_timeout", TCP_USER_TIMEOUT_MS)],
+    ["s_keepalive_idle", setting("tcp_keepalives_idle", idleS)],
+    ["s_keepalive_interval", setting("tcp_keepalives_interval", intervalS)],
+    ["s_keepalive_count", setting("tcp_keepalives_count", count)],
+    ["s_zone", setting("TimeZone", "UTC")],
+    ["s_dates", setting("DateStyle", "ISO, YMD")],
+    ["s_floats", setting("extra_float_digits", 3)],
+    ["pid", "pg_backend_pid()::text"],
+    ["started", utcMicros("now()")],
+  ];
+  if (opening.objectKey) {
+    columns.push(["object_key", lockCall(opening.objectKey)]);
+  }
+  if (opening.write) {
+    columns.push(["xid", "txid_current()::text"], ["system", SYSTEM_IDENTIFIER_SQL]);
+  }
+  if (opening.write || opening.objectKey) {
+    columns.push(["missing_functions", MISSING_WRITE_FUNCTIONS_SQL]);
+  }
+  for (const [alias, expression] of Object.entries(opening.columns ?? {})) {
+    if (!ALIAS.test(alias) || columns.some(([taken]) => taken === alias)) {
+      throw validationError(`"${alias}" can't name a column of the first statement.`);
+    }
+    columns.push([alias, expression]);
+  }
+  return {
+    params: [],
+    text: `SELECT ${columns.map(([alias, expression]) => `${expression} AS "${alias}"`).join(",\n  ")}`,
+  };
+};
+
+/** SQLSTATEs a refused or missing function raises. */
+const REFUSED_FUNCTION_CODES: ReadonlySet<string> = new Set(["42501", "42883"]);
+
+/**
+ * A source that won't run functions record writes need (see `WRITE_FUNCTIONS`; `fn` names one, or
+ * several comma-separated): FORBIDDEN, with the grant that fixes it.
+ */
+export const refusedFunctionError = (fn: string, user: string, cause?: Error) =>
+  new DataSourceError(
+    "permission",
+    `This database doesn't let the role ${user} run ${fn}, which record writes need: GRANT EXECUTE ON FUNCTION ${fn} TO ${user};`,
+    { cause },
+  );
+
+/** The required function a first statement's refusal names (the first, when it names none). */
+const refusedFunctionOf = (error: postgres.PostgresError) =>
+  WRITE_FUNCTIONS.find((fn) =>
+    new RegExp(`\\b${fn.slice(0, fn.indexOf("("))}\\b`, "u").test(error.message),
+  ) ?? WRITE_FUNCTIONS.join(", ");
+
+/** A write whose COMMIT's outcome couldn't be learned (`outcome.ts`). */
+export const outcomeUnknownError = (cause: unknown) =>
+  new DataSourceError(
+    "outcome_unknown",
+    "The connection broke while the change was being saved, and whether it was saved couldn't be confirmed.",
+    { cause: cause instanceof Error ? cause : undefined },
+  );
+
+/**
+ * What a transaction that failed to finish becomes (see the module comment): the value of a work
+ * whose COMMIT stood or resolved committed, else the error to throw. The session is ended on the
+ * server when the client gave up on it or lost its connection.
+ */
+const afterFailure = async <T>(
+  target: TransactionTarget,
+  opening: Opening,
+  state: TransactionState<T>,
+  cause: unknown,
+) => {
+  const lost = state.abandoned || (cause instanceof Error && isConnectionFailure(cause));
+  if (state.committing && state.result) {
+    // The work returned: its COMMIT failed, or never answered.
+    if (!opening.write) {
+      if (lost && state.session) {
+        await endSessionOn(target.side, state.session);
+      }
+      if (state.readOnly) {
+        return state.result.value;
+      }
+    } else if (state.transaction && isAmbiguousCommitFailure(cause)) {
+      const outcome = await resolveCommit(target.side, state.session, state.transaction);
+      if (outcome === "committed") {
+        return state.result.value;
+      }
+      throw outcome === "aborted" ? toDataSourceError(cause) : outcomeUnknownError(cause);
+    }
+  } else if (lost && state.session) {
+    await endSessionOn(target.side, state.session);
+  }
+  if (
+    !state.opened &&
+    (opening.write || opening.objectKey) &&
+    cause instanceof postgres.PostgresError &&
+    REFUSED_FUNCTION_CODES.has(cause.code)
+  ) {
+    throw refusedFunctionError(refusedFunctionOf(cause), target.user, cause);
+  }
+  throw toDataSourceError(cause);
+};
+
+/**
+ * Runs `work` in a transaction on `target` (see the module comment): `opening` says what its
+ * first statement also does, and `work` gets what it read. Any failure (including a validation
+ * error thrown by `work`) rolls the transaction back and surfaces as a `DataSourceError`, unless
+ * `work` threw something else on purpose (rethrown by the caller's own bookkeeping).
  */
 export const runTransaction = async <T>(
-  sql: DataSourceSql,
+  target: TransactionTarget,
   options: TransactionOptions,
-  work: (scope: TransactionScope) => Promise<T>,
+  opening: Opening,
+  work: (scope: TransactionScope, opened: Opened) => Promise<T>,
 ) => {
   assertTimeout(options.statementTimeoutMs);
+  const first = openingStatement(options, opening);
+  const readOnly = options.accessMode === "read_only";
   const inflight = new Set<Cancellable>();
-  const outcome: Outcome<T> = { abandoned: false };
-  let session: Session | null = null;
+  const state: TransactionState<T> = {
+    abandoned: false,
+    committing: false,
+    opened: false,
+    readOnly,
+    session: null,
+    transaction: null,
+  };
 
-  const transaction = sql.begin(
-    options.accessMode === "read_only" ? "read only" : "read write",
+  const transaction = target.sql.begin(
+    `${readOnly ? "read only" : "read write"} isolation level read committed`,
     async (tx) => {
       const send = async (query: SqlQuery) => {
-        if (outcome.abandoned) {
+        if (state.abandoned) {
           throw timeoutError();
         }
         const pending = tx.unsafe(query.text, query.params);
@@ -187,35 +350,44 @@ export const runTransaction = async <T>(
           return rows.map(toTextRow);
         },
       };
-      const [settings] = await scope.query(sessionSettings(options));
-      if (settings?.pid && settings.started) {
-        session = { pid: settings.pid, startedAt: settings.started };
+      const [row = {}] = await scope.query(first);
+      state.opened = true;
+      state.session = sessionOf(row);
+      if (row.missing_functions) {
+        throw refusedFunctionError(row.missing_functions, target.user);
       }
-      const value = await work(scope);
+      if (opening.write) {
+        if (!isTransactionXid(row.xid)) {
+          throw queryError("The database didn't report the write's transaction id.");
+        }
+        state.transaction = {
+          identity: identityOf(row.system, endpointOf(target.side)),
+          xid: row.xid,
+        };
+      }
+      const value = await work(scope, { row, transaction: state.transaction });
       // The deadline fired while `work` ran (in code of its own, past any statement): the caller
       // was told this failed, so it must not commit.
-      if (outcome.abandoned) {
+      if (state.abandoned) {
         throw timeoutError();
       }
-      outcome.result = { value };
+      state.result = { value };
+      state.committing = true;
     },
   );
 
   try {
     await withDeadline(transaction, options.statementTimeoutMs + DEADLINE_GRACE_MS, () => {
-      outcome.abandoned = true;
+      state.abandoned = true;
       for (const pending of inflight) {
         pending.cancel();
       }
     });
   } catch (error) {
-    if (session && (outcome.abandoned || (error instanceof Error && isConnectionFailure(error)))) {
-      await endSession(sql, session);
-    }
-    throw toDataSourceError(error);
+    return await afterFailure(target, opening, state, error);
   }
-  if (!outcome.result) {
+  if (!state.result) {
     throw queryError();
   }
-  return outcome.result.value;
+  return state.result.value;
 };

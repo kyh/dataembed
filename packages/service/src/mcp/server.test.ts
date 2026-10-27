@@ -9,6 +9,9 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { recordWriteIntent } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
@@ -184,35 +187,41 @@ describe("MCP server", { skip }, () => {
     );
   });
 
-  test("a write saved without its bookkeeping is a result with a warning, not a tool error", async () => {
+  test("a write whose recording is delayed is a result with a warning, not a tool error", async () => {
     const client = await clientWith("Loader", ["records:read", "records:write"]);
-    const result = await withAppTrigger(
-      "record_event",
-      fixture.organizationId,
-      REFUSE_FOR_GOOD,
-      async () =>
-        CallToolResultSchema.parse(
-          await client.callTool({
-            arguments: { object: "people", values: { name: "Lou Unrecorded" } },
-            name: "create_record",
+    try {
+      const result = await withAppTrigger(
+        "record_event",
+        fixture.organizationId,
+        REFUSE_FOR_GOOD,
+        async () =>
+          CallToolResultSchema.parse(
+            await client.callTool({
+              arguments: { object: "people", values: { name: "Lou Delayed" } },
+              name: "create_record",
+            }),
+          ),
+      );
+      assert.notEqual(result.isError, true);
+      const output = z
+        .object({
+          created: z.object({ id: z.string() }),
+          warning: z.object({
+            attributeIds: z.array(z.string()),
+            code: z.literal("RECORDING_DELAYED"),
+            message: z.string(),
           }),
-        ),
-    );
-    assert.notEqual(result.isError, true);
-    const output = z
-      .object({
-        created: z.object({ id: z.string() }),
-        warning: z.object({
-          attributeIds: z.array(z.string()),
-          code: z.literal("NOT_RECORDED"),
-          message: z.string(),
-        }),
-      })
-      .parse(JSON.parse(textOf(result)));
-    assert.equal(
-      output.warning.message,
-      "Saved to Workspace database, but its activity wasn't recorded.",
-    );
+        })
+        .parse(JSON.parse(textOf(result)));
+      assert.equal(
+        output.warning.message,
+        "Saved to Workspace database. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest.",
+      );
+    } finally {
+      await db
+        .delete(recordWriteIntent)
+        .where(eq(recordWriteIntent.organizationId, fixture.organizationId));
+    }
   });
 
   test("reports invalid input and service refusals as tool errors", async () => {

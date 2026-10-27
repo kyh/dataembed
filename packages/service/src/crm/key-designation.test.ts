@@ -4,6 +4,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 
@@ -11,16 +12,22 @@ import type { ObjectBinding } from "../datasource/adapter";
 import { DataSourceError } from "../datasource/errors";
 import { createExternalAdapter } from "../datasource/postgres/adapter";
 import { bindColumn } from "../datasource/postgres/type-map";
+import { REFUSE, withAppTrigger } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
 import {
   connectedSuiteSkip,
   createConnectedFixture,
   customerConnection,
+  customerDatabaseUrl,
 } from "../testing/connected-source";
+import type { PgProxy } from "../testing/pg-proxy";
+import { startPgProxy, targetOf } from "../testing/pg-proxy";
+import { cellsOf, createSwitch, eventsOf } from "../testing/record-state";
+import { timed } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
 import { getObject, updateObject } from "./objects";
-import { listRecords, updateRecord } from "./records";
+import { createRecord, listRecords, updateRecord } from "./records";
 
 /**
  * Designating a key for an imported keyless table or view: the columns must be unique and never
@@ -48,6 +55,10 @@ INSERT INTO ${S}.dupes VALUES ('x', 'one'), ('x', 'two'), ('y', 'three');
 const hasCode = (code: string, message?: RegExp) => (error: Error) =>
   "code" in error && error.code === code && (!message || message.test(error.message));
 
+after(async () => {
+  await closeTestPools();
+});
+
 describe("designating a key", { skip: connectedSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let tickets: ObjectWithSchema;
@@ -61,7 +72,6 @@ describe("designating a key", { skip: connectedSuiteSkip }, () => {
 
   after(async () => {
     await fixture.remove();
-    await closeTestPools();
   });
 
   test("refuses a column with duplicate values", async () => {
@@ -179,3 +189,110 @@ describe("designating a key", { skip: connectedSuiteSkip }, () => {
     }
   });
 });
+
+describe(
+  "changing a key while the object's first writes land",
+  { skip: connectedSuiteSkip },
+  () => {
+    let proxy: PgProxy;
+    let fixture: ConnectedFixture;
+
+    before(async () => {
+      proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
+      fixture = await createConnectedFixture(
+        (S) => `CREATE TABLE ${S}.leads (id int PRIMARY KEY, email text NOT NULL UNIQUE);
+              INSERT INTO ${S}.leads VALUES (1, 'a@x.io');
+              CREATE TABLE ${S}.prospects (id int PRIMARY KEY, email text NOT NULL UNIQUE);
+              INSERT INTO ${S}.prospects VALUES (1, 'a@x.io');`,
+        ["leads", "prospects"],
+        { via: { host: "127.0.0.1", port: proxy.port } },
+      );
+    });
+
+    after(async () => {
+      try {
+        await fixture.remove();
+      } finally {
+        await proxy.close();
+      }
+    });
+
+    /** The object `slug`, its id and email attributes, and a new overlay attribute. */
+    const objectWithNote = async (slug: string) => {
+      const loaded = await getObject(fixture.owner.workspace, slug);
+      const { attribute } = await createAttribute(fixture.owner.workspace, {
+        config: {},
+        label: "Note",
+        objectId: loaded.object.id,
+        type: "text",
+      });
+      const column = (name: string) =>
+        loaded.attributes.find((row) => row.columnName === name)?.id ?? "";
+      return {
+        email: column("email"),
+        id: column("id"),
+        note: attribute.id,
+        object: loaded.object,
+      };
+    };
+
+    test("a write that lands while the new key is checked keeps the old key", async () => {
+      const leads = await objectWithNote("leads");
+      // The key scan is slow; the object's first write lands meanwhile.
+      proxy.addRule({ action: { kind: "delay", ms: 1500 }, match: /AS "duplicates"/u, once: true });
+      const changing = timed(
+        updateObject(fixture.owner.workspace, { id: leads.object.id, primaryKey: ["email"] }),
+      );
+      await sleep(300);
+      await createRecord(fixture.owner.workspace, {
+        object: "leads",
+        values: { [leads.email]: "b@x.io", [leads.id]: 2, [leads.note]: "kept" },
+      });
+      const changed = await changing;
+      assert.ok(changed.error && hasCode("CONFLICT")(changed.error), String(changed.error));
+      const { object } = await getObject(fixture.owner.workspace, "leads");
+      assert.deepEqual(object.primaryKey, ["id"]);
+      const cells = await cellsOf(leads.object.id, "2");
+      assert.deepEqual(
+        cells.map((cell) => cell.value),
+        ["kept"],
+      );
+    });
+
+    test("a write proved under the old key books nothing once the key changed", async () => {
+      const prospects = await objectWithNote("prospects");
+      const hold = await createSwitch(true);
+      try {
+        await withAppTrigger(
+          "record_value",
+          fixture.owner.organizationId,
+          `IF ${hold.on} THEN ${REFUSE} END IF;`,
+          async () => {
+            // Proved under the old key (id 1), its booking held and retried.
+            const editing = timed(
+              updateRecord(fixture.owner.workspace, {
+                object: "prospects",
+                recordId: "1",
+                values: { [prospects.note]: "under the old key" },
+              }),
+            );
+            await sleep(300);
+            const changed = await updateObject(fixture.owner.workspace, {
+              id: prospects.object.id,
+              primaryKey: ["email"],
+            });
+            assert.deepEqual(changed.object.primaryKey, ["email"]);
+            await hold.set(false);
+            const edit = await editing;
+            assert.ok(edit.error && hasCode("CONFLICT")(edit.error), String(edit.error));
+          },
+        );
+      } finally {
+        await hold.drop();
+      }
+      assert.deepEqual(await cellsOf(prospects.object.id, "1"), []);
+      assert.deepEqual(await eventsOf(prospects.object.id, "1"), []);
+      assert.deepEqual(await cellsOf(prospects.object.id, "a@x.io"), []);
+    });
+  },
+);

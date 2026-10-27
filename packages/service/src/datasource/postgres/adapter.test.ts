@@ -11,10 +11,12 @@ import { after, before, describe, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { SortDirection } from "@repo/contract/crm/filter-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import postgres from "postgres";
 
 import type {
   AdapterCondition,
+  DataSourceAdapter,
   ExternalConnection,
   IntrospectedTableDetail,
   ListQuery,
@@ -54,6 +56,20 @@ const isDeadlock = (error: Error): boolean =>
 
 const adapterFor = (overrides: Partial<ExternalConnection> = {}) =>
   createExternalAdapter(connection(overrides), { allowPrivateHosts: true });
+
+/** One row updated through `updateMany`: the row after. */
+const updateOne = async (
+  target: DataSourceAdapter,
+  object: ObjectBinding,
+  recordId: string,
+  values: Record<string, JsonValue>,
+) => {
+  const {
+    rows: [row],
+  } = await target.updateMany(object, [{ recordId, values }]);
+  assert.ok(row, "the updated row");
+  return row;
+};
 
 const condition = (
   column: string,
@@ -338,12 +354,11 @@ describe("postgres adapter (integration)", { skip }, () => {
         page.rows.map((row) => row.values.handle),
         ["ACME"],
       );
-      const renamed = await adapter.update(
+      const renamed = await updateOne(
+        adapter,
         bindingOf("companies"),
         "00000000-0000-4000-8000-000000000002",
-        {
-          handle: "globex-corp",
-        },
+        { handle: "globex-corp" },
       );
       assert.equal(renamed.values.handle, "globex-corp");
     });
@@ -773,7 +788,7 @@ describe("postgres adapter (integration)", { skip }, () => {
 
   describe("writes", () => {
     test("insert returns the normalized row, with defaults and generated columns", async () => {
-      const row = await adapter.insert(bindingOf("deals"), {
+      const { fresh, row } = await adapter.insert(bindingOf("deals"), {
         amount: "12345678901234567.25",
         closed_at: "2024-05-01T09:30:00+02:00",
         due: "2024-05-01",
@@ -784,6 +799,7 @@ describe("postgres adapter (integration)", { skip }, () => {
         title: "Inserted",
       });
       assert.ok(row.id);
+      assert.equal(fresh, true, "a base table's INSERT makes a new row");
       assert.equal(row.values.title, "Inserted");
       assert.equal(row.values.stage, "lead");
       assert.equal(row.values.amount, "12345678901234567.25");
@@ -801,22 +817,25 @@ describe("postgres adapter (integration)", { skip }, () => {
       assert.equal(stored?.amount, "12345678901234567.25");
     });
 
-    test("update changes exactly one row and returns it", async () => {
+    test("an update changes exactly one row and returns it", async () => {
       const deals = bindingOf("deals");
-      const row = await adapter.update(deals, "5", { amount: 10, title: "Renamed", won: null });
+      const row = await updateOne(adapter, deals, "5", { amount: 10, title: "Renamed", won: null });
       assert.equal(row.id, "5");
       assert.equal(row.values.title, "Renamed");
       assert.equal(row.values.amount, 10);
       assert.equal(row.values.total, 20);
       assert.equal(row.values.won, null);
-      await assert.rejects(adapter.update(deals, "100000", { title: "x" }), hasCode("not_found"));
-      const unchanged = await adapter.update(deals, "5", {});
+      await assert.rejects(
+        updateOne(adapter, deals, "100000", { title: "x" }),
+        hasCode("not_found"),
+      );
+      const unchanged = await updateOne(adapter, deals, "5", {});
       assert.equal(unchanged.values.title, "Renamed");
     });
 
     test("composite keys address rows", async () => {
       const notes = bindingOf("deal_notes");
-      const updated = await adapter.update(notes, '["2","3"]', { body: "edited" });
+      const updated = await updateOne(adapter, notes, '["2","3"]', { body: "edited" });
       assert.equal(updated.id, '["2","3"]');
       const rows = await adapter.getMany(notes, ['["2","3"]', '["1","1"]', '["99","1"]'], ["body"]);
       assert.deepEqual(rows.map((row) => row.id).toSorted(), ['["1","1"]', '["2","3"]']);
@@ -856,12 +875,14 @@ describe("postgres adapter (integration)", { skip }, () => {
         adapter.insert(deals, { code: "x".repeat(11), title: "x" }),
         hasCode("validation"),
       );
-      await assert.rejects(adapter.insert(deals, { id: 1, title: "x" }), hasCode("constraint"));
+      // An explicit id that names an existing row is refused before the INSERT: no upsert, no
+      // duplicate where the key isn't enforced.
+      await assert.rejects(adapter.insert(deals, { id: 1, title: "x" }), hasCode("conflict"));
     });
 
     test("delete removes by id", async () => {
       const deals = bindingOf("deals");
-      const created = await adapter.insert(deals, { title: "to delete" });
+      const { row: created } = await adapter.insert(deals, { title: "to delete" });
       assert.ok(created.id);
       assert.deepEqual(await adapter.delete(deals, [`0${created.id}`, "999999"]), {
         count: 1,
@@ -1196,7 +1217,8 @@ describe("postgres adapter (integration)", { skip }, () => {
         hasCode("validation"),
       );
       const kept = await adapter.insert(keyed, { id: "é".repeat(1024), name: "just fits" });
-      assert.equal(kept.id, "é".repeat(1024));
+      assert.equal(kept.row.id, "é".repeat(1024));
+      assert.equal(kept.fresh, true, "an id no row had came back unchanged");
       const rows = await admin.unsafe(`SELECT name FROM ${S}.keyed_base ORDER BY name`);
       assert.deepEqual(
         rows.map((row) => row.name),
@@ -1206,8 +1228,10 @@ describe("postgres adapter (integration)", { skip }, () => {
 
     test("an insert under a deferred key takes its place after a delete of that key in flight", async () => {
       // The unique check of a DEFERRABLE INITIALLY DEFERRED key runs at COMMIT, so the INSERT
-      // doesn't wait for the DELETE: the write checks its deferred constraints before its
-      // beforeCommit, which then runs only once the delete committed.
+      // alone wouldn't wait for the DELETE: the object's key does (the delete holds it
+      // exclusively once its rows are locked; the insert, naming an id, asks for it exclusively
+      // in its first statement), and the deferred check before beforeCommit backs it up. Its
+      // beforeCommit runs once the delete committed.
       await admin.unsafe(
         `CREATE TABLE ${S}.deferred (id int PRIMARY KEY DEFERRABLE INITIALLY DEFERRED, name text NOT NULL);
          INSERT INTO ${S}.deferred VALUES (5, 'old');`,
@@ -1234,15 +1258,12 @@ describe("postgres adapter (integration)", { skip }, () => {
           },
         },
       );
-      // Either the insert waits for the delete (its deferred check), or its hook runs first.
-      await Promise.race([
-        lockWait("SET CONSTRAINTS ALL IMMEDIATE"),
-        once(insertHook.signal, "abort"),
-      ]);
+      // The insert waits for the delete (on the object's key), or its hook runs first.
+      await Promise.race([lockWait("%pg_advisory_xact_lock((%"), once(insertHook.signal, "abort")]);
       held.open();
       assert.deepEqual(await deleting, { count: 1, recordIds: ["5"] });
       const inserted = await inserting;
-      assert.equal(inserted.id, "5");
+      assert.equal(inserted.row.id, "5");
       assert.deepEqual(order, ["delete", "insert"], "in the order the database applied them");
       const rows = await admin.unsafe(`SELECT name FROM ${S}.deferred`);
       assert.deepEqual(
@@ -1312,7 +1333,7 @@ describe("postgres adapter (integration)", { skip }, () => {
         );
         await lockWait(`%${schema}%queued%FOR NO KEY UPDATE%`);
         const deleting = adapter.delete(queued, ids);
-        await lockWait(`DELETE FROM%${schema}%queued%`);
+        await lockWait(`%${schema}%queued%ORDER BY%FOR UPDATE`);
         const released = Date.now();
         await holder.unsafe("COMMIT");
         const [updated, deleted] = await Promise.all([updating, deleting]);
@@ -1342,12 +1363,15 @@ describe("postgres adapter (integration)", { skip }, () => {
       });
       assert.equal(page.rows.length, 1);
       await assert.rejects(readOnly.insert(deals, { title: "x" }), hasCode("read_only"));
-      await assert.rejects(readOnly.update(deals, "1", { title: "x" }), hasCode("read_only"));
+      await assert.rejects(updateOne(readOnly, deals, "1", { title: "x" }), hasCode("read_only"));
       await assert.rejects(readOnly.delete(deals, ["1"]), hasCode("read_only"));
       const sql = await getExternalPool(connection(), { allowPrivateHosts: true });
       await assert.rejects(
-        runTransaction(sql, { accessMode: "read_only", statementTimeoutMs: 5000 }, (scope) =>
-          scope.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
+        runTransaction(
+          { side: { kind: "app" }, sql, user: "test" },
+          { accessMode: "read_only", statementTimeoutMs: 5000 },
+          {},
+          (scope) => scope.execute({ params: [], text: `DELETE FROM ${S}.deals WHERE id = 1` }),
         ),
         hasCode("read_only"),
       );

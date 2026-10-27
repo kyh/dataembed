@@ -287,6 +287,7 @@ const writeManagedObjectRows = async (
       origin: "managed",
       position: await nextObjectPosition(executor, source.organizationId),
       primaryKey: ["id"],
+      relationKind: "table",
       slug: table.slug,
       sourceSchema: table.schema,
       sourceTable: table.slug,

@@ -3,6 +3,7 @@ import { OpenAPIGenerator } from "@orpc/openapi";
 import { ZodToJsonSchemaConverter } from "@orpc/zod";
 
 import { siteConfig } from "@/lib/site-config";
+import { ERROR_STATUS_MAP } from "@/orpc/http";
 
 export const OPENAPI_PREFIX = "/api/v1";
 
@@ -82,6 +83,7 @@ const generate = () =>
       // point at themselves rather than at the hosted app.
       servers: [{ url: OPENAPI_PREFIX }],
     },
+    errorStatusMap: ERROR_STATUS_MAP,
     // The generator builds 3.2 and downgrades; 3.1.2 is what this document has always declared.
     version: "3.1.2",
   });

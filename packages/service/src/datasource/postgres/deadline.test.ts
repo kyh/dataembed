@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { DataSourceError } from "../errors";
-import { withDeadline } from "./transaction";
+import { withDeadline } from "./deadline";
 
 describe("withDeadline", () => {
   test("settles with the work when it finishes in time", async () => {

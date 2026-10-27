@@ -30,6 +30,7 @@ describe("record writes through the router, by scope", { skip }, () => {
     const generated = generateApiKey();
     await db.insert(apiKey).values({
       createdBy: fixture.userId,
+      creatorMemberId: fixture.memberId,
       hash: generated.hash,
       name: "Importer",
       organizationId: fixture.organizationId,

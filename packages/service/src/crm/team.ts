@@ -2,11 +2,9 @@
  * Team and workspace reads for the team page and the workspace switcher: the caller's
  * workspaces, the active workspace's members (with what the viewer may do to each, mirroring
  * better-auth's own checks), its pending invitations, and an invitation as its link shows it.
- * Changes go through better-auth's organization endpoints, which enforce the same rules.
- *
- * Names are shown as `displayName` keeps them (one line, no invisible characters, capped), also
- * those stored before names were normalized on write; one stored with nothing visible in it shows
- * the workspace's slug, or the person's email local part.
+ * Changes go through better-auth's organization endpoints, which enforce the same rules. Names are
+ * shown as stored: they are normalized when written (one line, no invisible characters, capped,
+ * never blank: see `auth.ts` and `organization-hooks.ts`).
  */
 import type {
   InvitationDetails,
@@ -18,13 +16,6 @@ import type {
   WorkspaceMember,
   WorkspaceMembers,
 } from "@repo/contract/workspace/workspace-schema";
-import {
-  displayName,
-  emailLocalPart,
-  hasVisibleText,
-  PERSON_NAME_MAX_LENGTH,
-  WORKSPACE_NAME_MAX_LENGTH,
-} from "@repo/contract/workspace/display-name";
 import { INVITATION_STATUSES, memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
 import { and, asc, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -49,30 +40,11 @@ export const strongestRole = (role: string | null | undefined): MemberRole => {
   return strongest;
 };
 
-/** The role an invitation grants (an owner invitation from before they were refused reads as admin). */
+/** The role an invitation grants (owner invitations are refused when created). */
 const invitedRole = (role: string | null): InvitedRole =>
-  strongestRole(role) === "member" ? "member" : "admin";
+  strongestRole(role) === "admin" ? "admin" : "member";
 
 const isAdmin = (role: MemberRole) => role === "owner" || role === "admin";
-
-/**
- * A person's name as shown (see the module comment); with nothing visible in it, their email's
- * local part, or "Unnamed" when their address isn't to be shown (`email` null).
- */
-export const shownPersonName = (name: string, email: string | null) => {
-  const shown = displayName(name, PERSON_NAME_MAX_LENGTH);
-  if (hasVisibleText(shown)) {
-    return shown;
-  }
-  const local = email === null ? "" : displayName(emailLocalPart(email), PERSON_NAME_MAX_LENGTH);
-  return hasVisibleText(local) ? local : "Unnamed";
-};
-
-/** A workspace's name as shown (see the module comment); with nothing visible in it, its slug. */
-export const shownWorkspaceName = (name: string, slug: string) => {
-  const shown = displayName(name, WORKSPACE_NAME_MAX_LENGTH);
-  return hasVisibleText(shown) ? shown : displayName(slug, WORKSPACE_NAME_MAX_LENGTH);
-};
 
 const ASSIGNABLE_ROLES: Record<MemberRole, MemberRole[]> = {
   admin: ["admin", "member"],
@@ -104,7 +76,7 @@ export const listWorkspaces = async (workspace: WorkspaceContext): Promise<Works
     workspaces: rows.map((row) => ({
       current: row.id === workspace.organizationId,
       id: row.id,
-      name: shownWorkspaceName(row.name, row.slug),
+      name: row.name,
       role: strongestRole(row.role),
       slug: row.slug,
     })),
@@ -151,7 +123,7 @@ export const listMembers = async (workspace: WorkspaceContext): Promise<Workspac
       id: row.id,
       isYou,
       joinedAt: row.joinedAt.toISOString(),
-      name: shownPersonName(row.name, row.email),
+      name: row.name,
       role,
       userId: row.userId,
     };
@@ -198,7 +170,7 @@ export const listPendingInvitations = async (
       expired: row.expiresAt.getTime() <= now,
       expiresAt: row.expiresAt.toISOString(),
       id: row.id,
-      inviterName: shownPersonName(row.inviterName, row.inviterEmail),
+      inviterName: row.inviterName,
       role: invitedRole(row.role),
     })),
   };
@@ -253,7 +225,6 @@ export const getInvitation = async (
       role: invitation.role,
       status: invitation.status,
       workspaceName: organization.name,
-      workspaceSlug: organization.slug,
     })
     .from(invitation)
     .innerJoin(organization, eq(organization.id, invitation.organizationId))
@@ -275,10 +246,10 @@ export const getInvitation = async (
     id: row.id,
     invitedEmailHint: maskEmail(row.email),
     inviterEmail,
-    inviterName: shownPersonName(row.inviterName, inviterEmail),
+    inviterName: row.inviterName,
     role: invitedRole(row.role),
     status,
     workspaceId: alreadyMember ? row.organizationId : null,
-    workspaceName: shownWorkspaceName(row.workspaceName, row.workspaceSlug),
+    workspaceName: row.workspaceName,
   };
 };

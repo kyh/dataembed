@@ -12,9 +12,9 @@ import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type {
   Actor,
   CellStatus,
+  CellWrite,
   JsonObject,
   JsonValue,
-  Provenance,
   RecordRow,
 } from "@repo/contract/crm/value-schema";
 import type { CreateAttributeInput, CrmObject } from "@repo/contract/object/object-schema";
@@ -39,15 +39,11 @@ export interface ListRecordsOptions {
   sorts?: SortItem[];
 }
 
-export interface CellWrite {
-  attributeId: string;
-  error?: string | null;
-  provenance?: Provenance | null;
-  recordId: string;
-  status: CellStatus;
-  /** Omit to keep the current value (e.g. when only marking a cell `running`). */
-  value?: JsonValue;
-}
+/**
+ * One cell write (see `setCells`): with a `value`, its provenance too (`null` stores none); without
+ * one (marking a cell `queued`, `running` or `failed`), only its status, and no provenance.
+ */
+export type { CellWrite } from "@repo/contract/crm/value-schema";
 
 export interface SetCellsOptions {
   /** At most 10,000 per call (more is refused, nothing written). */
@@ -59,6 +55,9 @@ export interface SetCellsOptions {
    * value (idle), is left as it is and never created. For status-only writes: every cell must omit
    * `value`, or the call is refused. E.g. releasing a run's cells without overwriting another
    * run's results: `{ onlyIfStatus: ["queued", "running"], cells: [{ …, status: "failed" }] }`.
+   * It works while the data source is down: name cells by the record ids you marked them with
+   * (any id of a record finds it while the source answers; while it doesn't, ids are matched as
+   * given, as reads return them).
    */
   onlyIfStatus?: readonly CellStatus[];
 }
@@ -304,7 +303,13 @@ export interface PluginServerApi {
     register: <TInput extends z.ZodObject>(definition: ActionDefinition<TInput>) => void;
   };
   events: {
-    /** Fire-and-forget announcements after the write commits; errors are logged, not raised. */
+    /**
+     * Fire-and-forget announcements once a write's activity is recorded (usually right after
+     * it; when recording it was delayed, once the workspace is next used), at most once each;
+     * errors are logged, not raised. Writes may be announced in another order than they were made,
+     * but a record a later write deleted or created again isn't announced: read the record for
+     * its current state.
+     */
     on: <TEvent extends PluginEventName>(
       event: TEvent,
       handler: (args: { ctx: PluginContext; event: PluginEventMap[TEvent] }) => Promise<void>,

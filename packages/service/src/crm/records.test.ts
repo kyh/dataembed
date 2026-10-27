@@ -44,6 +44,9 @@ const attributeId = (schema: ObjectWithSchema, slug: string) => {
 
 const hasCode = (code: string) => (error: Error) => "code" in error && error.code === code;
 
+/** A cell write as the type checker takes it. */
+const asCellWrite = (cell: CellWrite) => cell;
+
 describe("record service on the managed source", { skip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectWithSchema;
@@ -340,10 +343,31 @@ describe("record service on the managed source", { skip }, () => {
           provenance: { model: "test/model" },
           recordId: running,
           status: "running",
+          value: "Draft",
         },
       ],
       object: "companies",
     });
+    // Provenance describes a value: a status-only cell write can't carry it, in types…
+    const statusOnly = { attributeId: attribute.id, recordId: queued, status: "queued" } as const;
+    assert.equal(asCellWrite(statusOnly).status, "queued");
+    // @ts-expect-error -- a status-only write has no value, so it can't name a provenance
+    assert.ok(asCellWrite({ ...statusOnly, provenance: null }));
+    // …and at runtime, for a JSON caller.
+    const statusWithProvenance = JSON.stringify({
+      attributeId: attribute.id,
+      provenance: null,
+      recordId: queued,
+      status: "running",
+    });
+    await assert.rejects(
+      setRecordCells(fixture.workspace, {
+        cells: [JSON.parse(statusWithProvenance)],
+        object: "companies",
+      }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) && /can't name a provenance/u.test(error.message),
+    );
     const eventCount = async () => {
       const rows = await db
         .select({ id: recordEvent.id })
@@ -355,18 +379,22 @@ describe("record service on the managed source", { skip }, () => {
 
     const release = (value?: JsonValue) =>
       setRecordCells(fixture.workspace, {
-        cells: [queued, done, running, absent].map((recordId) => {
-          const cell: CellWrite = {
-            attributeId: attribute.id,
-            error: "The run was cancelled.",
-            recordId,
-            status: "failed",
-          };
-          if (value !== undefined) {
-            cell.value = value;
-          }
-          return cell;
-        }),
+        cells: [queued, done, running, absent].map((recordId): CellWrite =>
+          value === undefined
+            ? {
+                attributeId: attribute.id,
+                error: "The run was cancelled.",
+                recordId,
+                status: "failed",
+              }
+            : {
+                attributeId: attribute.id,
+                error: "The run was cancelled.",
+                recordId,
+                status: "failed",
+                value,
+              },
+        ),
         object: "companies",
         onlyIfStatus: ["queued", "running"],
       });
