@@ -1,23 +1,26 @@
 /**
  * The recovery sweep: books, or drops, the record writes whose intent (`record_write_intent`, see
- * `bookkeeping.ts`) outlived its request, from what became of their source transaction:
+ * `bookkeeping.ts`) outlived its request, from what became of their source transaction, and
+ * delivers again the announcements a process didn't finish delivering (`announcements.ts`):
  *
  * - the source committed it → it is booked at its own `seq` and time, with its original actor,
- *   and announced (`announceBooked`);
- * - the source rolled it back → its intent is dropped (a write that failed after its intent);
+ *   and announced once the sweep has settled its intents;
+ * - the source rolled it back → its intent is dropped, logged (a write that failed after its
+ *   intent);
  * - the outcome is still open (`in progress`, or read from a server in recovery), the source
  *   can't be reached, or booking failed → it is tried again later, backing off from 30 s to an
- *   hour; after `MAX_INTENT_TRIES` tries (about 23 hours of backoff) it is dropped with an error
- *   log;
- * - the outcome can't be known (older than the source's commit-log horizon, or the source now
- *   answers from another server than the write ran on: re-pointed, restored, or a promoted
- *   replica) → it is dropped with an error log, never booked on a guess. So is a plan that no
- *   longer parses.
+ *   hour, for as long as it takes: a write the source may have committed is never given up on
+ *   because of how often it was tried (`attempts` only sizes the backoff);
+ * - the outcome can't be known (`trustedStatus`: older than the source's commit-log horizon,
+ *   an id the source never assigned, or the source now answers from another server or timeline
+ *   than the write ran on: re-pointed, restored, or failed over to a replica) → it is dropped with
+ *   an error log naming the write, never booked on a guess. So is a plan that no longer parses.
  *
  * A sweep claims at most `SWEEP_LIMIT` due intents of one workspace (`FOR UPDATE SKIP LOCKED`,
  * leasing them for `INTENT_LEASE_MS`, so concurrent sweeps never take the same one and one that
  * dies leaves its lease to run out), reads their outcomes on one dedicated connection per source,
  * and releases what it didn't reach by its deadline. Every statement of ours runs in an attempt.
+ * A data source's settings page shows how many of its writes wait (`DataSource.pendingWrites`).
  *
  * It runs after the response of every request of the workspace (`scheduleSweep`, at most every
  * `SWEEP_INTERVAL_MS` per workspace and process): the app's pages and `/api/v1` (every oRPC
@@ -27,30 +30,30 @@
  */
 import { and, asc, eq, lte, sql } from "@repo/db";
 import { recordWriteIntent } from "@repo/db/drizzle-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
 import { ORPCError } from "@orpc/server";
 
 import type { CommitAnswer } from "../datasource/postgres/outcome";
-import { utcMicros } from "../datasource/postgres/outcome";
+import { trustedStatus, utcMicros } from "../datasource/postgres/outcome";
 import { scheduleBackground } from "../runs/background";
-import { createWorkspaceContext } from "../workspace/workspace-context";
 import { adapterForDataSource } from "./adapters";
-import { announceBooked, INTENT_LEASE_MS, inSweepAttempt, runBookkeeping } from "./bookkeeping";
+import { deliverBooked, sweepAnnouncements } from "./announcements";
+import { INTENT_LEASE_MS, inWorkspaceAttempt, runBookkeeping } from "./bookkeeping";
 import type { BookkeepingPlan } from "./bookkeeping-plan";
 import { intentPlanSchema, planValueAttributeIds } from "./bookkeeping-plan";
 import { loadWorkspaceObject } from "./bootstrap";
-import type { DataSourceRow, ObjectRow } from "./dto";
+import type { DataSourceRow, ObjectRow, RecordEventRow } from "./dto";
 import { toCrmObject } from "./dto";
+import { causeOf } from "./write-failures";
 
 /** Due intents one sweep claims. */
-export const SWEEP_LIMIT = 10;
+const SWEEP_LIMIT = 10;
 /** How long one sweep runs; intents it didn't reach by then are released. */
-export const SWEEP_DEADLINE_MS = 20_000;
+const SWEEP_DEADLINE_MS = 20_000;
 /** How long one intent's booking is retried within a sweep. */
 const SWEEP_BOOKING_BUDGET_MS = 10_000;
 /** Least time between two sweeps of one workspace, per process. */
-export const SWEEP_INTERVAL_MS = 30_000;
-/** Tries after which an intent is dropped with an error log (about 23 hours of backoff). */
-export const MAX_INTENT_TRIES = 30;
+const SWEEP_INTERVAL_MS = 30_000;
 const BACKOFF_BASE_MS = 30_000;
 const BACKOFF_MAX_MS = 60 * 60_000;
 
@@ -70,8 +73,9 @@ interface ClaimedIntent {
   writeId: string;
 }
 
-/** What a sweep did. */
-export interface SweepCounts {
+/** What a sweep did: with intents, and announcements it delivered again. */
+interface SweepCounts {
+  announced: number;
   backedOff: number;
   booked: number;
   claimed: number;
@@ -80,7 +84,7 @@ export interface SweepCounts {
 }
 
 const claim = (organizationId: string, limit: number) =>
-  inSweepAttempt(organizationId, async (tx, step) => {
+  inWorkspaceAttempt(organizationId, async (tx, step) => {
     step();
     const due = tx
       .select({ writeId: recordWriteIntent.writeId })
@@ -116,7 +120,7 @@ const claim = (organizationId: string, limit: number) =>
 
 /** Runs one statement of the sweep on an intent, as an attempt. */
 const onIntent = (organizationId: string, writeId: string, change: "delete" | "release") =>
-  inSweepAttempt(organizationId, async (tx, step) => {
+  inWorkspaceAttempt(organizationId, async (tx, step) => {
     step();
     const intent = eq(recordWriteIntent.writeId, writeId);
     await (change === "delete"
@@ -142,25 +146,40 @@ const describe = (intent: ClaimedIntent) => {
 
 /** One sweep's work on a workspace's claimed intents. */
 const createSweep = (organizationId: string, deadline: number) => {
-  const counts: SweepCounts = { backedOff: 0, booked: 0, claimed: 0, dropped: 0, released: 0 };
+  const counts: SweepCounts = {
+    announced: 0,
+    backedOff: 0,
+    booked: 0,
+    claimed: 0,
+    dropped: 0,
+    released: 0,
+  };
 
-  /** Drops an intent; `why` is logged as an error (an outcome that can't be known, a bug). */
-  const drop = async (intent: ClaimedIntent, why: string | null) => {
+  /**
+   * Drops an intent, logged: as information when its source transaction rolled back (the write
+   * failed after its intent: nothing to record), as an error when its outcome can't be known or
+   * its plan doesn't parse (`why`).
+   */
+  const drop = async (intent: ClaimedIntent, why: { error: string } | "rolled back") => {
     await onIntent(organizationId, intent.writeId, "delete");
     counts.dropped += 1;
-    if (why !== null) {
-      console.error(`[records] dropped a record write's bookkeeping: ${why}`, describe(intent));
+    if (why === "rolled back") {
+      console.info(
+        "[records] dropped a record write's intent: its source transaction rolled back",
+        describe(intent),
+      );
+    } else {
+      console.error(
+        `[records] dropped a record write's bookkeeping: ${why.error}`,
+        describe(intent),
+      );
     }
   };
 
-  /** One more try that didn't settle it: backoff, or dropped after `MAX_INTENT_TRIES`. */
+  /** One more try that didn't settle it: tried again after a backoff, however many tries. */
   const backOff = async (intent: ClaimedIntent, cause: string) => {
     const tries = intent.attempts + 1;
-    if (tries >= MAX_INTENT_TRIES) {
-      await drop(intent, `still unsettled after ${tries} tries (${cause})`);
-      return;
-    }
-    await inSweepAttempt(organizationId, async (tx, step) => {
+    await inWorkspaceAttempt(organizationId, async (tx, step) => {
       step();
       await tx
         .update(recordWriteIntent)
@@ -179,7 +198,20 @@ const createSweep = (organizationId: string, deadline: number) => {
     counts.released += 1;
   };
 
-  /** Books a committed write's plan, at its own seq and time, and announces it. */
+  /**
+   * What the sweep booked, to announce once its intents are settled (`announce`): a slow listener
+   * then holds neither a source's connection nor the intents not reached yet.
+   */
+  const booked: { events: RecordEventRow[]; object: CrmObject }[] = [];
+
+  /** Announces what the sweep booked (see `booked`). Never rejects. */
+  const announce = async () => {
+    for (const { events, object } of booked.splice(0)) {
+      await deliverBooked(events, object);
+    }
+  };
+
+  /** Books a committed write's plan, at its own seq and time; it is announced later. */
   const book = async (
     intent: ClaimedIntent,
     plan: BookkeepingPlan,
@@ -188,17 +220,13 @@ const createSweep = (organizationId: string, deadline: number) => {
     const label = `${target.object.labelPlural} (${target.object.id})`;
     const outcome = await runBookkeeping(plan, { budgetMs: SWEEP_BOOKING_BUDGET_MS, label });
     if (!outcome.ok) {
-      await backOff(intent, `booking failed: ${String(outcome.cause)}`);
+      await backOff(intent, `booking failed: ${causeOf(outcome.cause)}`);
       return;
     }
     counts.booked += 1;
-    announceBooked(plan, outcome, {
+    booked.push({
+      events: outcome.events,
       object: toCrmObject(target.object, target.source),
-      workspace: createWorkspaceContext({
-        actor: plan.actor,
-        organizationId,
-        userId: plan.actor.type === "user" ? plan.actor.id : null,
-      }),
     });
   };
 
@@ -210,39 +238,35 @@ const createSweep = (organizationId: string, deadline: number) => {
   ) => {
     const parsed = intentPlanSchema.safeParse(intent.plan);
     if (!parsed.success) {
-      await drop(intent, `its plan doesn't parse (${parsed.error.message})`);
+      await drop(intent, { error: `its plan doesn't parse (${parsed.error.message})` });
       return;
     }
-    if (answer.identity !== intent.sourceIdentity) {
-      await drop(
-        intent,
-        `the source now answers from another server (${answer.identity}, the write ran on ${intent.sourceIdentity})`,
-      );
-      return;
-    }
-    switch (answer.status) {
+    const trusted = trustedStatus(answer, intent.sourceIdentity);
+    switch (trusted.status) {
+      case "unknowable": {
+        await drop(intent, {
+          error: `whether its source transaction committed can't be known: ${trusted.why}`,
+        });
+        return;
+      }
       case "committed": {
         await book(intent, { ...parsed.data, seq: { at: intent.seqAt, seq: intent.seq } }, target);
         return;
       }
       case "aborted": {
-        await drop(intent, null);
-        return;
-      }
-      case "unknown": {
-        await drop(intent, "the source can't tell whether its transaction committed");
+        await drop(intent, "rolled back");
         return;
       }
       case "in progress":
       case "retry": {
         await backOff(
           intent,
-          `the source transaction is ${answer.status === "retry" ? "read from a server in recovery" : "still in progress"}`,
+          `the source transaction is ${trusted.status === "retry" ? "read from a server in recovery" : "still in progress"}`,
         );
         return;
       }
       default: {
-        const unknownStatus: never = answer.status;
+        const unknownStatus: never = trusted;
         return unknownStatus;
       }
     }
@@ -271,7 +295,7 @@ const createSweep = (organizationId: string, deadline: number) => {
             answer = await check(next.intent.sourceXid);
           } catch (error) {
             // The source can't be reached: no other connect for its intents in this sweep.
-            await backOffRest(`the source couldn't be reached: ${String(error)}`);
+            await backOffRest(`the source couldn't be reached: ${causeOf(error)}`);
             return;
           }
           pending.shift();
@@ -282,7 +306,7 @@ const createSweep = (organizationId: string, deadline: number) => {
       await backOffRest(
         error instanceof ORPCError
           ? error.message
-          : `the source couldn't be opened: ${String(error)}`,
+          : `the source couldn't be opened: ${causeOf(error)}`,
       );
     }
     for (const { intent } of pending) {
@@ -307,13 +331,13 @@ const createSweep = (organizationId: string, deadline: number) => {
           // The object is being deleted: its cascade takes the intent with it.
           continue;
         }
-        await backOff(intent, `its object couldn't be loaded: ${String(error)}`);
+        await backOff(intent, `its object couldn't be loaded: ${causeOf(error)}`);
       }
     }
     return [...groups.values()];
   };
 
-  return { bySource, counts, release, sweepSource };
+  return { announce, bySource, counts, release, sweepSource };
 };
 
 /**
@@ -329,9 +353,6 @@ export const sweepIntents = async (
   try {
     const claimed = await claim(organizationId, limit);
     sweep.counts.claimed = claimed.length;
-    if (claimed.length === 0) {
-      return sweep.counts;
-    }
     for (const group of await sweep.bySource(claimed)) {
       if (Date.now() >= deadline) {
         for (const { intent } of group.intents) {
@@ -341,10 +362,14 @@ export const sweepIntents = async (
       }
       await sweep.sweepSource(group.source, group.intents);
     }
-    const { backedOff, booked, dropped, released } = sweep.counts;
-    console.info(
-      `[records] swept record write intents of ${organizationId}: claimed ${claimed.length}, booked ${booked}, dropped ${dropped}, backed off ${backedOff}, released ${released}`,
-    );
+    await sweep.announce();
+    sweep.counts.announced = await sweepAnnouncements(organizationId);
+    const { announced, backedOff, booked, dropped, released } = sweep.counts;
+    if (claimed.length > 0 || announced > 0) {
+      console.info(
+        `[records] swept record write intents of ${organizationId}: claimed ${claimed.length}, booked ${booked}, dropped ${dropped}, backed off ${backedOff}, released ${released}; announced ${announced} again`,
+      );
+    }
   } catch (error) {
     console.warn(`[records] couldn't sweep the record write intents of ${organizationId}`, error);
   }

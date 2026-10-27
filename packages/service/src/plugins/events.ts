@@ -1,15 +1,18 @@
 /**
  * The in-process bus core announces workspace events on (`record.created`, `record.updated`,
  * `record.deleted`, `attribute.created`) after the write has committed. The record and metadata
- * services emit; the plugin runtime subscribes and fans each event out to the enabled plugins'
- * `api.events.on` handlers. Keeping the bus here means the services never import the runtime.
+ * services emit (record events from `crm/announcements.ts`, at least once); the plugin runtime
+ * subscribes and fans each event out to the enabled plugins' `api.events.on` handlers. Keeping the
+ * bus here means the services never import the runtime.
  *
  * Events are announcements: listeners can't veto or change the write, and a listener that throws
- * is logged and ignored. Listeners should return quickly — schedule slow work (model calls,
- * runs) instead of awaiting it, since the emitter does not wait for them.
+ * is logged and ignored. `emitWorkspaceEvent` settles once every listener has, handlers included,
+ * so an emitter knows when an event was delivered; emitters run it after the response
+ * (`scheduleBackground`), never in the request.
  */
 import type { PluginEventMap, PluginEventName } from "@repo/plugin-sdk/server";
 
+import { scheduleBackground } from "../runs/background";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 
 /** One event: its name, payload and the workspace (with actor) it happened in. */
@@ -58,11 +61,16 @@ const startRuntimeListener = async () => {
 };
 
 /**
- * Announces an event to every listener. The returned promise settles when all listeners have
- * (it never rejects); writers fire and forget it with `void`.
+ * Announces an event to every listener. The returned promise settles when all listeners have,
+ * plugin handlers included (it never rejects).
  */
 export const emitWorkspaceEvent = async (event: WorkspaceEvent) => {
   runtimeListener ??= startRuntimeListener();
   await runtimeListener;
   await Promise.all([...listeners].map((listener) => deliver(listener, event)));
+};
+
+/** Announces an event after the current response (`scheduleBackground`), at most once. */
+export const announceAfterResponse = (event: WorkspaceEvent) => {
+  scheduleBackground(() => emitWorkspaceEvent(event), `announce ${event.name}`);
 };

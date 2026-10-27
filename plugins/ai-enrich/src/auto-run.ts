@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { PluginContext, PluginEventMap } from "@repo/plugin-sdk/server";
 
 import { aiConfigOf } from "./config";
-import { cellsOf, queuedWrites } from "./fill/fill-cells";
 import type { FillJobInput } from "./fill/job";
 import { FILL_JOB_ID } from "./fill/job";
 
@@ -38,6 +37,12 @@ export const takeAutoRunSlot = async (
 /**
  * `record.created`: fills the object's auto-run AI attributes for the new record in one run.
  * Quietly does nothing when AI isn't configured; logs when the flood cap drops a record.
+ *
+ * Idempotent on the event (record events are delivered at least once): the run is started with
+ * the event's id as its key, so a redelivered event returns the run its first delivery started
+ * and starts nothing. That start is all it does to the record: the run marks each cell `running`
+ * as it fills it (no `queued` marks first, which a late redelivery would put back over the run's
+ * results). A redelivery may take one more slot of the flood cap.
  */
 export const autoRunOnCreate = async ({
   ctx,
@@ -61,10 +66,6 @@ export const autoRunOnCreate = async ({
     return;
   }
 
-  await ctx.records.setCells({
-    cells: queuedWrites(cellsOf([event.recordId], attributeIds)),
-    object: event.object.id,
-  });
   const input: FillJobInput = {
     attributeIds,
     object: event.object.id,
@@ -74,6 +75,7 @@ export const autoRunOnCreate = async ({
   await ctx.runs.start({
     input,
     jobId: FILL_JOB_ID,
+    key: event.eventId,
     objectId: event.object.id,
     title: `Fill AI attributes for a new ${event.object.labelSingular.toLowerCase()}`,
   });

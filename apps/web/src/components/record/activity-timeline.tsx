@@ -49,6 +49,11 @@ const changeValue = (
   return text === "" ? <span className="italic">empty</span> : text;
 };
 
+/**
+ * One changed field: before → after; for a value a later edit replaced before it was recorded
+ * (`superseded`: the record never showed it), the value and that note; for a value the field
+ * already held (`before` equal to `after`), the value and "set again".
+ */
 const ChangeLine = ({
   attribute,
   change,
@@ -57,9 +62,25 @@ const ChangeLine = ({
   change: RecordChange;
 }) => {
   const hydrated = useHydrated();
+  const label = <span className="font-medium">{attribute?.label ?? "A removed field"}</span>;
+  const noted = (note: string) => (
+    <li className="flex flex-wrap items-center gap-1.5 text-xs">
+      {label}
+      <span className="max-w-60 truncate text-muted-foreground">
+        {changeValue(attribute, change.after, hydrated)}
+      </span>
+      <span className="text-muted-foreground italic">{note}</span>
+    </li>
+  );
+  if (change.superseded === true) {
+    return noted("replaced by a later edit");
+  }
+  if (JSON.stringify(change.before) === JSON.stringify(change.after)) {
+    return noted("set again");
+  }
   return (
     <li className="flex flex-wrap items-center gap-1.5 text-xs">
-      <span className="font-medium">{attribute?.label ?? "A removed field"}</span>
+      {label}
       <span className="max-w-60 truncate text-muted-foreground line-through decoration-muted-foreground/50">
         {changeValue(attribute, change.before, hydrated)}
       </span>

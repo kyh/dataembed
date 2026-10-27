@@ -52,20 +52,20 @@ capabilities through the `PluginContext` the runtime hands them.
 
 All tables are `pgTable.withRLS`, keyed by `organization_id → organization.id on delete cascade`.
 
-| Table                 | Purpose                                                                                                                                                                                                                                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data_source`         | A Postgres the workspace's objects live in. `kind: managed \| postgres`. Connection fields + `secret` (AES-256-GCM envelope of the password; never projected to clients), `ssl_mode`, `access_mode: read_only \| read_write`, `schemas[]`, `managed_schema`, status.                                                                        |
-| `object`              | A table exposed as a CRM object (People, Companies, Deals, or anything introspected). `source_schema/source_table`, `primary_key[]` (null ⇒ read-only, no record pages, no overlay), labels, icon, `label_attribute_id`, `can_insert/update/delete`, `approx_rows`, `origin: managed \| introspected`.                                      |
-| `attribute`           | A field on an object. `type` (core type id or `<pluginId>/<type>`), `storage: column \| overlay`, `column_name`/`pg_type`/`is_array` for column storage, flags (`is_nullable`, `is_primary_key`, `is_read_only`, `is_system`, `is_hidden`), `config` jsonb (per-type: select options, currency code, relation target, AI prompt…), `drift`. |
-| `record_value`        | The overlay: `(attribute_id, record_id)` → `value` jsonb + `status` (`idle/queued/running/done/failed`) + `error` + `provenance` (actor, sources, evidence, model). AI and plugin attribute values live here for every source kind.                                                                                                         |
-| `record_event`        | Activity timeline + audit log per record: `created/updated/deleted/enriched/comment`, actor (`user/agent/plugin/api_key`), `changes[]`.                                                                                                                                                                                                     |
-| `view`                | Saved table view per object: `config` jsonb (`ViewConfig`: columns, filter, sorts, row height).                                                                                                                                                                                                                                             |
-| `plugin_installation` | Per-workspace plugin state: `enabled`, `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API).                                                                                                                                                                                                      |
-| `plugin_kv`           | Small per-workspace plugin storage `(organization_id, plugin_id, key) → jsonb`.                                                                                                                                                                                                                                                             |
-| `run` / `run_event`   | Long-running plugin work (enrich a column, find records): status, progress, cursor `state`, lease + heartbeat, result; events are the run log.                                                                                                                                                                                              |
-| `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key.                                                                                                                                                                                                                                             |
-| `api_key`             | Workspace API keys for agents and scripts: sha256 `hash`, display `prefix`, `scopes[]`, `created_by`, `last_used_at`, `revoked_at`. A key acts for its creator with their current role (admin-only operations need an admin creator); removal or leaving revokes it for good, a ban pauses it, and its runs fail once it loses access.      |
-| `agent_thread`        | Copilot chat threads: owner user, title, `eve_session_id`.                                                                                                                                                                                                                                                                                  |
+| Table                 | Purpose                                                                                                                                                                                                                                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data_source`         | A Postgres the workspace's objects live in. `kind: managed \| postgres`. Connection fields + `secret` (AES-256-GCM envelope of the password; never projected to clients), `ssl_mode`, `access_mode: read_only \| read_write`, `schemas[]`, `managed_schema`, status.                                                                          |
+| `object`              | A table exposed as a CRM object (People, Companies, Deals, or anything introspected). `source_schema/source_table`, `primary_key[]` (null ⇒ read-only, no record pages, no overlay), labels (the plural one, its name, unique in the workspace: `name_key`), icon, `label_attribute_id`, `can_insert/update/delete`, `approx_rows`, `origin`. |
+| `attribute`           | A field on an object. `label` (unique in its object: `label_key`), `type` (core type id or `<pluginId>/<type>`), `storage: column \| overlay`, `column_name`/`pg_type`/`is_array` for column storage, flags (`is_nullable`, `is_primary_key`, `is_read_only`, `is_system`, `is_hidden`), `config` jsonb (per-type settings), `drift`.         |
+| `record_value`        | The overlay: `(attribute_id, record_id)` → `value` jsonb + `status` (`idle/queued/running/done/failed`) + `error` + `provenance` (actor, sources, evidence, model). AI and plugin attribute values live here for every source kind.                                                                                                           |
+| `record_event`        | Activity timeline + audit log per record: `created/updated/deleted/enriched/comment`, actor (`user/agent/plugin/api_key`), `changes[]` (a value a later edit replaced first is `superseded`), `announce_at` (plugins still to be told, at least once).                                                                                        |
+| `view`                | Saved table view per object: `config` jsonb (`ViewConfig`: columns, filter, sorts, row height).                                                                                                                                                                                                                                               |
+| `plugin_installation` | Per-workspace plugin state: `enabled`, `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API).                                                                                                                                                                                                        |
+| `plugin_kv`           | Small per-workspace plugin storage `(organization_id, plugin_id, key) → jsonb`.                                                                                                                                                                                                                                                               |
+| `run` / `run_event`   | Long-running plugin work (enrich a column, find records): status, progress, cursor `state`, lease + heartbeat, result, an optional idempotency `key` (one run per plugin and key); events are the run log.                                                                                                                                    |
+| `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key.                                                                                                                                                                                                                                               |
+| `api_key`             | Workspace API keys for agents and scripts: sha256 `hash`, display `prefix`, `scopes[]`, `created_by`, `last_used_at`, `revoked_at`. A key acts for its creator with their current role (admin-only operations need an admin creator); removal or leaving revokes it for good, a ban pauses it, and its runs fail once it loses access.        |
+| `agent_thread`        | Copilot chat threads: owner user, title, `eve_session_id`.                                                                                                                                                                                                                                                                                    |
 
 ### Records
 
@@ -126,9 +126,17 @@ bookkeeping is booked in ours.
 - **Order.** A cell has two parts, each overwritten only by a write with a higher `seq` than the
   one that set it: its value (`value`, `provenance`, `value_seq`) and its status (`status`,
   `error`, `status_seq`). The timeline is ordered by `record_event.seq`. Writes may book in
-  another order than their `seq`: one booking after a higher one leaves what that one set alone
-  and out of its event (it never showed its value), so each part ends with the highest `seq`'s
-  and each field's before → after chain in `seq` order is unbroken. A delete, and a create whose
+  another order than their `seq`: one booking after a higher one leaves what that one set alone,
+  and its event lists that value as `superseded` (the record never showed it: the web shows it as
+  "replaced by a later edit", agent tools under `superseded`), with no before. A change of a
+  field we store is listed whenever the write set it, from the value stored when it books, even
+  when that is the value it set ("set again"): booking out of `seq` order, a write can't tell a
+  value it repeats from one it restores after a lower write that books later (A → B → A, B
+  superseded). Column changes are what the source replaced under the write's row lock, so one
+  that replaced a value with itself is left out. So every write that set a stored value or
+  changed a column has exactly one event per record, each part ends with the highest `seq`'s,
+  and each field's before → after chain over the changes that weren't superseded is unbroken in
+  `seq` order (the highest `seq`'s change is never superseded). A delete, and a create whose
   INSERT provably made a new row (a base table without rules, or an explicit id no row had that
   came back unchanged), **clear** (`record_event.clears`, and `record_write_intent.clears` while
   they are pending): they remove what writes ordered before them left on the record, and a write
@@ -152,42 +160,63 @@ bookkeeping is booked in ours.
   tools and MCP return them in their result; plugins log them to the run (info, warn). An error
   would invite a retry that creates the record twice. Writes with no source part fail instead
   (SERVICE_UNAVAILABLE or GATEWAY_TIMEOUT): nothing was saved.
-- **Whoever books a write announces it** (`record.created`, `record.deleted`, `record.updated`
-  with the changes booked; cell writes and comments announce nothing, so enrichment can't
-  trigger itself): the request, or the sweep that books it later, after the booking committed.
-  Like every workspace event, at most once: a process that dies after the COMMIT, or a booking
-  whose COMMIT's outcome our database couldn't confirm, announces nothing. A booking announces
-  no record that a clearing write with a higher `seq` already ended, so a write booked late never
-  tells listeners about a record that is gone (a create of a record deleted since, a delete of an
-  id used again). Announcements follow booking order, which can differ from `seq` order (an
-  update booked before the create it follows); each is true of the record when it is made.
+- **Record announcements are at least once** (`crm/announcements.ts`): `record.created`,
+  `record.deleted` and `record.updated` (with the fields it changed on the record: superseded
+  values, and values set to what the field held, left out), one per record, each carrying its
+  activity event's id (`eventId`); cell writes, comments and updates that changed nothing the
+  record shows announce nothing, so enrichment can't trigger itself.
+  The booking marks the events to announce (`record_event.announce_at`, a two-minute lease) in
+  its own transaction; whoever booked the write (the request, or the sweep once it has settled
+  its intents) delivers them after the COMMIT, in `seq` order, each once every listener of the
+  one before settled, clearing each event's mark once it was delivered (and renewing the lease of
+  the events still to come once it is half gone, so none is delivered again while its delivery
+  runs). A process that stops in between, or a booking whose COMMIT's outcome our database
+  couldn't confirm, leaves them marked, and the workspace's next sweep after the lease delivers
+  them again. A
+  plugin may so hear an event twice (same `eventId`; first-party handlers do their work once per
+  id, ai-enrich through `runs.start({ key })`), never zero times while the workspace is used. A
+  booking announces no record that a clearing write with a higher `seq` already ended, so a write
+  booked late never tells listeners about a record that is gone (a create of a record deleted
+  since, a delete of an id used again). Announcements follow booking order, which can differ from
+  `seq` order (an update booked before the create it follows); each is true of the record when it
+  is booked.
 - **A COMMIT whose reply never came is resolved** (`datasource/postgres/outcome.ts`): from a
   dedicated connection (never the request's pool, which the failure may have ended), the
   transaction's backend is ended (`pg_terminate_backend`, matched by pid and transaction start),
-  then its `txid_status` is polled, within 7 s in all, read in one statement with the server's
-  identity (its `system_identifier`, else the endpoint) and whether it is in recovery, so a status
-  from another server or a lagging replica is never used. A transaction not ended yet (one at or
-  above the snapshot's xmax included: `txid_status` would refuse it) reads `in progress` and is
-  polled again. Committed: the write succeeds. Aborted: it fails with its error. Unknown (the
-  source unreachable for the whole budget): `OUTCOME_UNKNOWN` (HTTP 502) with the record ids the
-  write touched (a create's from its INSERT), to check before writing again; if it committed, the
-  sweep books it once the source answers. A booking attempt's COMMIT on our database is resolved
-  the same way (still unknown: an overlay-only write fails, saying that saving again is safe; a
+  then its `txid_status` is polled, within 7 s in all, read in one statement with whether the
+  server is in recovery and its **identity**: its system identifier (`pg_control_system()`, else
+  the endpoint) and the timeline it writes WAL on (`pg_walfile_name(pg_current_wal_insert_lsn())`;
+  not `pg_control_checkpoint()`, whose timeline stays the old one for minutes after a promotion),
+  recorded with every write (`sys:<id>/tl:<n>`). A status is never used from another server, from
+  another timeline (a promoted replica, a point-in-time restore: commits after the fork are gone
+  there, their ids reused), from a server that never assigned the id (`txid_status` refuses it:
+  restored to before it), or from a replica that may lag. A transaction not ended yet reads `in
+  progress` and is polled again. Committed: the write succeeds. Aborted: it fails with its error.
+  Unknown (the source unreachable for the whole budget, or its answer untrustworthy as above):
+  `OUTCOME_UNKNOWN` (HTTP 502) with the record ids the write touched (a create's from its INSERT),
+  to check before writing again; if it committed, the sweep books it once the source answers,
+  and an untrustworthy one is dropped by the sweep with an error log. Every write's transaction
+  commits durably (`synchronous_commit` raised from `off` to `local`), so no crash takes back a
+  COMMIT the write was told of and reuses its id. A booking attempt's COMMIT on our database is
+  resolved the same way (still unknown: an overlay-only write fails, saying that saving again is safe; a
   write with a source part warns `RECORDING_DELAYED`); an intent's only within its 2 s, since its
   source write holds its locks meanwhile (still unknown: the source write rolls back, and an
   intent that landed is dropped by the sweep, its source transaction aborted).
 - **The recovery sweep** (`crm/bookkeeping-recovery.ts`) books, or drops, intents their request
-  didn't book: after the response of every request of the workspace (every oRPC procedure, so
-  the app's pages and `/api/v1`, and every record read or write, so MCP, the copilot and plugin
-  runs too; `after()`, at most every 30 s per workspace and process; no cron), it claims up to 10
-  due intents (`FOR UPDATE SKIP LOCKED`, leased for a minute, so concurrent sweeps never take the
-  same one), reads their source transactions' outcomes on one dedicated connection per source,
-  and books a committed write at its own `seq` and time, as its original actor, announcing it. An
-  aborted one is dropped. One still open, unreachable or failing backs off from 30 s to an hour,
-  and is dropped with an error log after 30 tries (about 23 hours of backoff); one whose outcome
-  can't be known (the source answers from another server, or no longer remembers the transaction)
-  or whose plan doesn't parse is dropped with an error log, never booked on a guess. A workspace
-  nobody uses keeps its intents until it is used again. `AGENTS.md` shows how to list them.
+  didn't book, and delivers again the announcements a process didn't finish: after the response
+  of every request of the workspace (every oRPC procedure, so the app's pages and `/api/v1`, and
+  every record read or write, so MCP, the copilot and plugin runs too; `after()`, at most every
+  30 s per workspace and process; no cron), it claims up to 10 due intents (`FOR UPDATE SKIP
+  LOCKED`, leased for a minute, so concurrent sweeps never take the same one), reads their source
+  transactions' outcomes on one dedicated connection per source, and books a committed write at
+  its own `seq` and time, as its original actor, announcing it. An aborted one is dropped, logged.
+  One still open, unreachable or failing is tried again, backing off from 30 s to an hour, for as
+  long as it takes: a write the source may have committed is never dropped for how often it was
+  tried. One whose outcome can't be known (another server or timeline answers, the source never
+  assigned or no longer remembers the transaction) or whose plan doesn't parse is dropped with an
+  error log naming the write, never booked on a guess. A data source's settings page shows how
+  many of its writes wait (`DataSource.pendingWrites`). A workspace nobody uses keeps its intents
+  and marks until it is used again. `AGENTS.md` shows how to list them.
 - **An object's key can't change under its records' data.** Changing it is refused while
   overlay values, events or intents are stored under the current key: checked first, and again
   in the transaction that changes it, which locks the object's row (`FOR UPDATE`). Intents and
@@ -236,15 +265,25 @@ bookkeeping is booked in ours.
   `pg_advisory_xact_lock(bigint)`, `pg_advisory_xact_lock_shared(bigint)`, `txid_current()` and
   `txid_status(bigint)` (granted to PUBLIC by default). A source that refuses one fails every
   write before any work (FORBIDDEN, naming it and the grant), and its connection test lists it;
-  reads, and overlay values on `read_only` sources, need none of them. Foreign tables are
+  reads, and overlay values on `read_only` sources, need none of them. Telling a failover apart
+  reads `pg_control_system()`, `pg_walfile_name(pg_lsn)` and `pg_current_wal_insert_lsn()`
+  (PUBLIC on PostgreSQL 12–17). PostgreSQL checks EXECUTE before a statement runs, whatever
+  branch calls the function, so which of them the role can run is probed once per pool (each in
+  a statement of its own) and only those are read: a role that may not run one, or a server
+  without it, leaves the identity at what it can read (the endpoint for the system identifier,
+  nothing for the timeline), and writes work. One revoked after the probe fails that statement
+  before it did anything; it is probed again and run once more. Foreign tables are
   read-only for writes (postgres_fdw commits the remote side before the local COMMIT, so its
   outcome can't be resolved from the source); their overlay values work.
 - **Outside our control, detected and handled.** A source refusing those functions (above). A
-  status the source can't give (older than its commit-log horizon, another server answering): the
-  intent is dropped with an error log. A lossy failover of a customer database (an async replica
-  promoted, a restore under the same identity) loses commits, ours included, and may reuse their
-  transaction ids, so a later resolution can read another transaction's status. A relation whose
-  INSERT can't be proven to make a row (a view or a table with rules, with a generated id or a
+  status the source can't give (older than its commit-log horizon, another server or timeline
+  answering, an id it never assigned): the intent is dropped with an error log naming the write.
+  A failover or restore that loses commits starts another timeline (a promoted replica, a
+  point-in-time restore) or is restored to before the write (an id it never assigned): both are
+  detected as above. What isn't: a crash-consistent copy of the whole disk restored under the
+  same system identifier and timeline, once the server has assigned the write's id to another
+  transaction (until then `txid_status` refuses the id), and a role that can't read the identity
+  functions (above). A relation whose INSERT can't be proven to make a row (a view or a table with rules, with a generated id or a
   key it rewrites) books a create that doesn't clear, announced as created even if the relation
   turned it into an update. Rows another writer puts under one id of a key the source doesn't
   enforce make that record's edits and deletes fail ("key isn't unique") until one is removed. A
@@ -348,8 +387,8 @@ counts are `reltuples` estimates without a filter and capped (`10,000+`) with on
 
 ```
 packages/service/src/crypto/
-  secret-box.ts            AES-256-GCM envelopes (key ring: DATA_ENCRYPTION_KEY, and the
-                           HKDF(BETTER_AUTH_SECRET) fallback so old envelopes still open)
+  secret-box.ts            AES-256-GCM envelopes under one key: DATA_ENCRYPTION_KEY when set,
+                           else HKDF(BETTER_AUTH_SECRET)
   derive-secret.ts         HKDF helpers for derived keys (agent tokens, run engine)
 packages/service/src/datasource/
   adapter.ts               DataSourceAdapter interface + ObjectBinding
@@ -389,9 +428,10 @@ packages/service/src/datasource/
   → objects + attributes are created from the snapshot. Read-only by default. New attributes on
   these objects are overlay-only; DDL never runs against a customer database.
 - **Encryption key.** Passwords, plugin secrets and BYO model keys are AES-256-GCM envelopes with
-  the row identity as additional data. Set `DATA_ENCRYPTION_KEY` in production: without it the key
-  is derived from `BETTER_AUTH_SECRET`, so rotating the auth secret would make every stored secret
-  undecryptable (they'd have to be re-entered).
+  the row identity as additional data, under one key: `DATA_ENCRYPTION_KEY` when set, else one
+  derived from `BETTER_AUTH_SECRET`. Set `DATA_ENCRYPTION_KEY` in production, from the start:
+  envelopes sealed with any other key (the derived one, before it was set; an older one) don't
+  open, and their secrets have to be entered again (a data source asks for its password).
 
 ## Plugins
 
@@ -423,7 +463,7 @@ export default definePluginServer(manifest, (api) => {
                       step: async ({ ctx, input, run, state }) => ({ state, progress, done }),
                       onAbandon?: async ({ ctx, input, state, outcome, error, lastStepFailed }) =>
                         { /* release what the run holds */ } });
-  api.events.on("record.created", async ({ ctx, event }) => { ... });
+  api.events.on("record.created", async ({ ctx, event }) => { ... });  // at least once: event.eventId
   api.instructions.contribute(async ({ ctx }) => "...");
   api.methods.register({ id, input, output, handler: async ({ ctx, input }) => ... });
   api.status.check(async ({ ctx }) => ({ ready, message }));
@@ -443,7 +483,8 @@ service; `setCells({ object, cells, onlyIfStatus? })` writes plugin cells, and w
 `onlyIfStatus` only those whose stored status still matches, atomically), `objects`,
 `ai.model()` / `ai.modelId()` (the workspace's model, BYO key or gateway; null when AI isn't
 configured), `web.fetchPage(url)` (SSRF-guarded page fetch → text), `kv`,
-`runs.start({ jobId, input, title })`, `log`, `signal`.
+`runs.start({ jobId, input, title, key? })` (`key`: a run this plugin already started with it is
+returned, nothing new starts), `log`, `signal`.
 
 **Authority.** A plugin's writes are recorded as the plugin (`actor.type: "plugin"`). An action
 or method keeps the scopes of the caller who invoked it (a person, the copilot, or an API key
@@ -451,9 +492,12 @@ over MCP or `/api/v1`), and so does any run it starts. Event handlers are differ
 plugin authorizes its automations, so a handler — and every run it starts — acts with all of the
 workspace's scopes, whatever key or agent caused the event (a record created by a records-only
 key still gets its AI attributes filled). A plugin never hears events its own writes caused.
-Record events come from the booking that recorded the write (see Records: at most once, never
-about a record that is gone); a run releasing its cells names them by the ids it marked them
-with, looked up on the source when it answers.
+Record events come from the booking that recorded the write (see Records: at least once, one per
+record, with the activity event's id as `eventId`, never about a record that is gone), so a
+handler does its work once per `eventId` (ai-enrich's auto-run starts its run with that key);
+`attribute.created` is announced once, right after the field is created (at most once). A run
+releasing its cells names them by the ids it marked them with, looked up on the source when it
+answers.
 
 Plugin app entries render inside the app; Tailwind finds their classes through the `@source`
 line for `plugins/*/src` in `apps/web/src/app/styles/globals.css` (the datagrid's come with

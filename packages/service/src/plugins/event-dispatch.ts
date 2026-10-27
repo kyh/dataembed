@@ -1,7 +1,8 @@
 /**
- * Fans workspace events (`plugins/events.ts`) out to plugins' `api.events.on` handlers. Each
- * event is handled after the response (`scheduleBackground`), by the handlers of plugins enabled
- * in the event's workspace, each with its own context. Enabling a plugin authorizes its
+ * Fans workspace events (`plugins/events.ts`) out to plugins' `api.events.on` handlers: the
+ * handlers of plugins enabled in the event's workspace, each with its own context, concurrently;
+ * the delivery settles once every handler did (each has `HANDLER_TIMEOUT_MS`), which is when an
+ * at-least-once record event counts as delivered (`crm/announcements.ts`). Enabling a plugin authorizes its
  * automations: a handler (and any run it starts) acts with every scope of the workspace, whatever
  * the scopes of the API key or agent whose write caused the event. A plugin doesn't hear events
  * its own writes caused, so a handler can't loop. Handler failures are logged and never reach
@@ -11,7 +12,6 @@ import type { PluginEventMap, PluginEventName } from "@repo/plugin-sdk/server";
 
 import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
-import { scheduleBackground } from "../runs/background";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { withDeadline } from "./deadline";
 import type { WorkspaceEvent } from "./events";
@@ -21,7 +21,7 @@ import { pluginFailureMessage } from "./plugin-errors";
 import type { PluginEventHandlers, PluginRegistry } from "./registry";
 import { getPluginRegistry } from "./registry";
 
-/** Time budget of one handler call. */
+/** Time budget of one handler call (an announcement's lease outlasts it: `crm/bookkeeping.ts`). */
 const HANDLER_TIMEOUT_MS = 30_000;
 
 type HandlerEntry<TName extends PluginEventName> = PluginEventHandlers[TName][number];
@@ -122,12 +122,7 @@ let stopDefault: (() => void) | null = null;
 export const startPluginEventDispatch = (options: EngineOptions = {}) => {
   const subscribe = () => {
     const registry = options.registry ?? getPluginRegistry();
-    return onWorkspaceEvent((event) => {
-      scheduleBackground(
-        () => dispatchWorkspaceEvent(registry, event, options),
-        `plugin handlers for ${event.name}`,
-      );
-    });
+    return onWorkspaceEvent((event) => dispatchWorkspaceEvent(registry, event, options));
   };
   if (options.registry) {
     return subscribe();

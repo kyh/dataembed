@@ -176,7 +176,7 @@ export interface InsertedRow {
  * A transaction's state as one read on a dedicated connection found it, and the server it read
  * it from (see `postgres/outcome.ts`).
  */
-export type CommitCheck = (xid: string) => Promise<CommitAnswer>;
+type CommitCheck = (xid: string) => Promise<CommitAnswer>;
 
 export interface IntrospectedColumnDetail extends IntrospectedColumn {
   cast: string;
@@ -303,7 +303,7 @@ export const MANAGED_DDL_TYPES = [
 export type ManagedDdlType = (typeof MANAGED_DDL_TYPES)[number];
 
 /** Whether a DDL call created its table or column, or found it already there (and left it). */
-export interface DdlOutcome {
+interface DdlOutcome {
   created: boolean;
 }
 

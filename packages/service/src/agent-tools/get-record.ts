@@ -14,6 +14,7 @@ const RELATED_PER_ATTRIBUTE = 5;
 
 const activityOf = async (workspace: WorkspaceContext, index: ObjectIndex, recordId: string) => {
   const slugsById = new Map(index.attributes.map((attribute) => [attribute.id, attribute.slug]));
+  const slugOf = (attributeId: string) => slugsById.get(attributeId) ?? attributeId;
   const { events } = await listRecordEvents(workspace, {
     limit: ACTIVITY_LIMIT,
     object: index.object.id,
@@ -28,10 +29,19 @@ const activityOf = async (workspace: WorkspaceContext, index: ObjectIndex, recor
     if (event.message) {
       entry.message = event.message;
     }
-    if (event.changes.length > 0) {
-      entry.changed = event.changes.map(
-        (change) => slugsById.get(change.attributeId) ?? change.attributeId,
-      );
+    const changed = event.changes.flatMap((change) =>
+      change.superseded === true ? [] : [slugOf(change.attributeId)],
+    );
+    const superseded = event.changes.flatMap((change) =>
+      change.superseded === true ? [slugOf(change.attributeId)] : [],
+    );
+    if (changed.length > 0) {
+      entry.changed = changed;
+    }
+    if (superseded.length > 0) {
+      // Values this write set that a later edit replaced before it was recorded: the record never
+      // showed them.
+      entry.superseded = superseded;
     }
     return entry;
   });
@@ -64,7 +74,7 @@ const getRecordInput = z.object({
     .max(2)
     .default([])
     .describe(
-      '"activity": the latest changes and comments; "related": records on other objects that reference this one',
+      '"activity": the latest changes and comments (`superseded`: fields a write set that a later edit replaced before it was recorded); "related": records on other objects that reference this one',
     ),
   object: objectReference,
   recordId: recordIdInput,

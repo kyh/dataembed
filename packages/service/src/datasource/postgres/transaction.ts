@@ -14,8 +14,10 @@
  * also reports its backend and start (to end it from elsewhere), and, as the operation asks:
  * - the object's advisory key (`ObjectKey`), after the settings, so its wait is bounded by the
  *   lock timeout;
- * - for a write, its transaction id and the server's identity, so a COMMIT whose reply never
- *   comes can be resolved (`outcome.ts`);
+ * - for a write, its transaction id and the server's identity (the parts the role reads,
+ *   `withIdentity`), so a COMMIT whose reply never comes can be resolved (`outcome.ts`), and a
+ *   durable COMMIT (`DURABLE_COMMIT_SQL`: never acknowledged before it is flushed, so no crash
+ *   takes back a COMMIT the write was told of);
  * - for a write or a prove, which of the functions record writes need (`WRITE_FUNCTIONS`) the
  *   role may not run.
  * A server that refuses one of them fails the operation before any work, naming it
@@ -48,16 +50,18 @@ import {
   MIN_STATEMENT_TIMEOUT_MS,
   SOURCE_IDLE_TIMEOUT_MS,
 } from "./limits";
-import type { ServerSession, TransactionId } from "./outcome";
+import type { ReadableIdentity, ServerSession, TransactionId } from "./outcome";
 import {
+  DURABLE_COMMIT_SQL,
   endSessionOn,
   identityOf,
   isAmbiguousCommitFailure,
   isTransactionXid,
+  identityColumns,
   resolveCommit,
   sessionOf,
-  SYSTEM_IDENTIFIER_SQL,
   utcMicros,
+  withIdentity,
 } from "./outcome";
 import type { SqlQuery } from "./sql";
 
@@ -192,8 +196,15 @@ export const takeObjectKey = (key: ObjectKey): SqlQuery => ({
  */
 const MISSING_WRITE_FUNCTIONS_SQL = `array_to_string(ARRAY(SELECT fn FROM unnest(ARRAY[${WRITE_FUNCTIONS.map((fn) => `'${fn}'`).join(", ")}]) AS fn WHERE NOT coalesce(has_function_privilege(to_regprocedure('pg_catalog.' || fn), 'EXECUTE'), false)), ', ')`;
 
-/** The first statement (see the module comment): no parameters. */
-const openingStatement = (options: TransactionOptions, opening: Opening): SqlQuery => {
+/**
+ * The first statement (see the module comment): no parameters. A write's reads the identity parts
+ * the role can (`readable`).
+ */
+const openingStatement = (
+  options: TransactionOptions,
+  opening: Opening,
+  readable: ReadableIdentity | null,
+): SqlQuery => {
   const { count, idleS, intervalS } = KEEPALIVES;
   const columns: [string, string][] = [
     ["s_statement", setting("statement_timeout", options.statementTimeoutMs)],
@@ -212,8 +223,12 @@ const openingStatement = (options: TransactionOptions, opening: Opening): SqlQue
   if (opening.objectKey) {
     columns.push(["object_key", lockCall(opening.objectKey)]);
   }
-  if (opening.write) {
-    columns.push(["xid", "txid_current()::text"], ["system", SYSTEM_IDENTIFIER_SQL]);
+  if (opening.write && readable) {
+    columns.push(
+      ["s_durable", DURABLE_COMMIT_SQL],
+      ["xid", "txid_current()::text"],
+      ...identityColumns(readable),
+    );
   }
   if (opening.write || opening.objectKey) {
     columns.push(["missing_functions", MISSING_WRITE_FUNCTIONS_SQL]);
@@ -237,7 +252,7 @@ const REFUSED_FUNCTION_CODES: ReadonlySet<string> = new Set(["42501", "42883"]);
  * A source that won't run functions record writes need (see `WRITE_FUNCTIONS`; `fn` names one, or
  * several comma-separated): FORBIDDEN, with the grant that fixes it.
  */
-export const refusedFunctionError = (fn: string, user: string, cause?: Error) =>
+const refusedFunctionError = (fn: string, user: string, cause?: Error) =>
   new DataSourceError(
     "permission",
     `This database doesn't let the role ${user} run ${fn}, which record writes need: GRANT EXECUTE ON FUNCTION ${fn} TO ${user};`,
@@ -250,12 +265,12 @@ const refusedFunctionOf = (error: postgres.PostgresError) =>
     new RegExp(`\\b${fn.slice(0, fn.indexOf("("))}\\b`, "u").test(error.message),
   ) ?? WRITE_FUNCTIONS.join(", ");
 
-/** A write whose COMMIT's outcome couldn't be learned (`outcome.ts`). */
-export const outcomeUnknownError = (cause: unknown) =>
+/** A write whose COMMIT's outcome couldn't be learned (`outcome.ts`), and why (for logs). */
+const outcomeUnknownError = (cause: unknown, why: string) =>
   new DataSourceError(
     "outcome_unknown",
     "The connection broke while the change was being saved, and whether it was saved couldn't be confirmed.",
-    { cause: cause instanceof Error ? cause : undefined },
+    { cause: new Error(`The COMMIT's outcome is unknown: ${why}.`, { cause }) },
   );
 
 /**
@@ -281,10 +296,12 @@ const afterFailure = async <T>(
       }
     } else if (state.transaction && isAmbiguousCommitFailure(cause)) {
       const outcome = await resolveCommit(target.side, state.session, state.transaction);
-      if (outcome === "committed") {
+      if (outcome.status === "committed") {
         return state.result.value;
       }
-      throw outcome === "aborted" ? toDataSourceError(cause) : outcomeUnknownError(cause);
+      throw outcome.status === "aborted"
+        ? toDataSourceError(cause)
+        : outcomeUnknownError(cause, outcome.why);
     }
   } else if (lost && state.session) {
     await endSessionOn(target.side, state.session);
@@ -300,20 +317,15 @@ const afterFailure = async <T>(
   throw toDataSourceError(cause);
 };
 
-/**
- * Runs `work` in a transaction on `target` (see the module comment): `opening` says what its
- * first statement also does, and `work` gets what it read. Any failure (including a validation
- * error thrown by `work`) rolls the transaction back and surfaces as a `DataSourceError`, unless
- * `work` threw something else on purpose (rethrown by the caller's own bookkeeping).
- */
-export const runTransaction = async <T>(
+/** `runTransaction`, once, a write's opening reading the identity parts in `readable`. */
+const transact = async <T>(
   target: TransactionTarget,
   options: TransactionOptions,
   opening: Opening,
   work: (scope: TransactionScope, opened: Opened) => Promise<T>,
+  readable: ReadableIdentity | null,
 ) => {
-  assertTimeout(options.statementTimeoutMs);
-  const first = openingStatement(options, opening);
+  const first = openingStatement(options, opening, readable);
   const readOnly = options.accessMode === "read_only";
   const inflight = new Set<Cancellable>();
   const state: TransactionState<T> = {
@@ -360,10 +372,7 @@ export const runTransaction = async <T>(
         if (!isTransactionXid(row.xid)) {
           throw queryError("The database didn't report the write's transaction id.");
         }
-        state.transaction = {
-          identity: identityOf(row.system, endpointOf(target.side)),
-          xid: row.xid,
-        };
+        state.transaction = { identity: identityOf(row, endpointOf(target.side)), xid: row.xid };
       }
       const value = await work(scope, { row, transaction: state.transaction });
       // The deadline fired while `work` ran (in code of its own, past any statement): the caller
@@ -390,4 +399,30 @@ export const runTransaction = async <T>(
     throw queryError();
   }
   return state.result.value;
+};
+
+/**
+ * Runs `work` in a transaction on `target` (see the module comment): `opening` says what its
+ * first statement also does, and `work` gets what it read. Any failure (including a validation
+ * error thrown by `work`) rolls the transaction back and surfaces as a `DataSourceError`, unless
+ * `work` threw something else on purpose (rethrown by the caller's own bookkeeping).
+ */
+export const runTransaction = async <T>(
+  target: TransactionTarget,
+  options: TransactionOptions,
+  opening: Opening,
+  work: (scope: TransactionScope, opened: Opened) => Promise<T>,
+) => {
+  assertTimeout(options.statementTimeoutMs);
+  if (!opening.write) {
+    return await transact(target, options, opening, work, null);
+  }
+  try {
+    return await withIdentity(target.sql, (readable) =>
+      transact(target, options, opening, work, readable),
+    );
+  } catch (error) {
+    // A transaction fails with a `DataSourceError` already; the identity probe with the driver's.
+    throw toDataSourceError(error);
+  }
 };

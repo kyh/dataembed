@@ -260,6 +260,46 @@ describe("run engine", { skip }, () => {
     await closeTestPools();
   });
 
+  test("a start with a key the plugin already started returns that run and starts nothing, concurrent starts included", async () => {
+    const keyed = (key: string) =>
+      startRun(
+        {
+          input: { to: 1 },
+          jobId: "count",
+          key,
+          pluginId: "jobs-kit",
+          title: "Keyed",
+          workspace: fixture.workspace,
+        },
+        options,
+      );
+    const [first, ...again] = await Promise.all([
+      keyed("event-a"),
+      keyed("event-a"),
+      keyed("event-a"),
+    ]);
+    assert.ok(first);
+    for (const same of again) {
+      assert.equal(same.id, first.id);
+    }
+    const rows = await db.query.run.findMany({
+      where: { key: "event-a", organizationId: fixture.organizationId },
+    });
+    assert.equal(rows.length, 1, "one run for the key");
+    const settled = await waitForSettledRun(first.id);
+    assert.equal(settled.status, "completed");
+    assert.equal(stepsTaken.get(first.id), 1, "driven once");
+    // Started again after it finished: still that run, nothing new.
+    const late = await keyed("event-a");
+    assert.equal(late.id, first.id);
+    assert.equal(late.status, "completed");
+    // Another key, or none, starts a run of its own.
+    const other = await keyed("event-b");
+    assert.notEqual(other.id, first.id);
+    await waitForSettledRun(other.id);
+    await assert.rejects(keyed(""), /1–200 characters/u);
+  });
+
   test("drives a multi-step job to completion, persisting progress and its log", async () => {
     const started = await start({ to: 3 });
     assert.equal(started.status, "queued");

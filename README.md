@@ -43,8 +43,8 @@ Plugins**, and set up models, API keys and MCP at **Settings → AI & agents**. 
 ## Deployment
 
 Deploys to Vercel as a single project — the eve copilot ships as a private service alongside the
-Next.js app. Set `DATA_ENCRYPTION_KEY` (32 random bytes, base64) so stored credentials survive an
-auth-secret rotation, and `RESEND_API_KEY` so password-reset email can be sent. Self-hosting works
+Next.js app. Set `DATA_ENCRYPTION_KEY` (32 random bytes, base64) from the first deploy, so stored
+credentials survive an auth-secret rotation, and `RESEND_API_KEY` so password-reset email can be sent. Self-hosting works
 too: set `BETTER_AUTH_URL` to the origin you serve the app from, or sign-up fails with
 `INVALID_ORIGIN`, and behind a proxy set `AUTH_CLIENT_IP_HEADER` or `AUTH_TRUSTED_PROXIES` so the
 sign-in rate limits see real client addresses.

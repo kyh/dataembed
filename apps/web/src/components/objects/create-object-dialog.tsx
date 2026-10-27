@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -13,10 +13,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@repo/ui/components/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@repo/ui/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
@@ -52,6 +59,12 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
   const [singular, setSingular] = useState<string | null>(null);
   const [icon, setIcon] = useState("box");
   const singularValue = singular ?? singularOf(plural);
+  // Object names can't repeat in a workspace (whatever their case): said before the server does.
+  const objects = useQuery({ ...orpc.objects.list.queryOptions(), enabled: open });
+  const taken =
+    plural.trim() === ""
+      ? undefined
+      : objects.data?.objects.find((object) => nameKey(object.labelPlural) === nameKey(plural));
 
   const reset = () => {
     setPlural("");
@@ -78,7 +91,8 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
     }),
   );
 
-  const canSubmit = plural.trim() !== "" && singularValue.trim() !== "" && !create.isPending;
+  const canSubmit =
+    plural.trim() !== "" && singularValue.trim() !== "" && !taken && !create.isPending;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -99,7 +113,7 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
             </DialogDescription>
           </DialogHeader>
           <FieldGroup className="gap-4">
-            <Field>
+            <Field data-invalid={taken !== undefined}>
               <FieldLabel htmlFor={pluralId}>Name (plural)</FieldLabel>
               <div className="flex gap-2">
                 <IconPicker value={icon} onChange={setIcon} disabled={create.isPending} />
@@ -113,6 +127,11 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
                   onChange={(event) => setPlural(event.target.value)}
                 />
               </div>
+              {taken ? (
+                <FieldError>
+                  This workspace already has an object called “{taken.labelPlural}”.
+                </FieldError>
+              ) : null}
             </Field>
             <Field>
               <FieldLabel htmlFor={singularId}>One record is a…</FieldLabel>

@@ -6,6 +6,7 @@ import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { after, afterEach, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { ORPCError } from "@orpc/server";
 import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
@@ -197,6 +198,14 @@ const noteAttribute = async (workspace: WorkspaceContext, objectId: string, labe
   assert.equal(created.attribute.storage, "overlay");
   return created.attribute.id;
 };
+
+/** Sets record `recordId`'s note to `value` (an update of a field we store only). */
+const setNote = (target: Target, recordId: string, value: string) =>
+  updateRecord(target.workspace, {
+    object: target.slug,
+    recordId,
+    values: { [target.noteId]: value },
+  });
 
 /** Updates a record while another session holds its note's row lock for `holdMs`. */
 const behindALock = async (target: Target, holdMs: number) => {
@@ -572,11 +581,18 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
           ),
         ]),
       );
+    const failures: string[] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => {
+      failures.push(String(args[0]));
+    };
     const {
       details,
       logged,
       value: outcomes,
-    } = await capturingWarnings(() => Promise.all(setups.map(run)));
+    } = await capturingWarnings(() => Promise.all(setups.map(run))).finally(() => {
+      console.error = originalError;
+    });
     for (const [index, setup] of setups.entries()) {
       const { r1, r2, r3, r4, r5, target } = setup;
       const [created, updated, updatedMany, deleted, overlayOnly] = outcomes[index] ?? [];
@@ -619,15 +635,22 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         );
       }
     }
-    // One log per write, each with its id and seq; the eight with a source part keep their intent.
+    // One log per write: a warning, with its id and seq, for each of the eight with a source part
+    // (they keep their intent), and the failure of each overlay-only one (`write-failures.ts`).
     assert.equal(
       logged.filter((line) => line.includes("its bookkeeping is left to the recovery sweep"))
         .length,
       8,
     );
-    assert.equal(logged.filter((line) => line.endsWith(": bookkeeping failed")).length, 2);
-    assert.equal(new Set(details.map((detail) => detail.writeId)).size, 10);
-    assert.equal(new Set(details.map((detail) => detail.seq)).size, 10, "a seq each");
+    assert.equal(logged.length, 8, logged.join("\n"));
+    assert.equal(new Set(details.map((detail) => detail.writeId)).size, 8);
+    assert.equal(new Set(details.map((detail) => detail.seq)).size, 8, "a seq each");
+    assert.deepEqual(
+      failures.filter((line) => line.startsWith("[records] update of")).toSorted(),
+      targets
+        .map((target) => `[records] update of "People (${target.objectId})" failed (503)`)
+        .toSorted(),
+    );
     for (const { target } of setups) {
       const intents = await db
         .select()
@@ -861,14 +884,17 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       values: { [connected.nameId]: value, [connected.noteId]: value },
     });
 
-  /** A record's events as `name:before->after, note:…`, in timeline order. */
+  /**
+   * A record's events as `name:before->after, note:…`, in timeline order (a superseded value as
+   * `note:superseded->after`).
+   */
   const timelineOf = async (target: Target, recordId: string) => {
     const events = await eventsOf(target.objectId, recordId);
     return events.map((event) =>
       `${event.kind} ${event.changes
         .map(
           (change) =>
-            `${change.attributeId === target.nameId ? "name" : "note"}:${String(change.before)}->${String(change.after)}`,
+            `${change.attributeId === target.nameId ? "name" : "note"}:${change.superseded === true ? "superseded" : String(change.before)}->${String(change.after)}`,
         )
         .join(", ")}`.trim(),
     );
@@ -929,12 +955,209 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     }
     assert.equal(await nameIn(connected, "202"), "B");
     assert.deepEqual(await valuesOf(connected.objectId, "202"), ["B"]);
-    // A's event comes first (the source applied it first: its seq is lower), without the note
-    // B's write replaced before anyone saw it.
+    // A's event comes first (the source applied it first: its seq is lower); its note, which
+    // B's write replaced before anyone saw it, is listed as superseded, out of the note's chain.
     assert.deepEqual(await timelineOf(connected, "202"), [
-      "updated name:Orig->A",
+      "updated name:Orig->A, note:superseded->A",
       "updated name:A->B, note:null->B",
     ]);
+  });
+
+  test("B37 an overlay-only update booked after a later one keeps its event, its value superseded; it isn't announced", async () => {
+    const recordId = await newRecord(managed, "Superseded", "start");
+    const heard: string[] = [];
+    const stop = onWorkspaceEvent((event) => {
+      if (event.name === "record.updated" && event.payload.recordId === recordId) {
+        heard.push(`${event.payload.eventId} ${event.payload.attributeIds.join(",")}`);
+      }
+    });
+    const blockA = await createSwitch(true);
+    try {
+      await withAppTrigger(
+        "record_event",
+        managed.organizationId,
+        // A's bookings are refused (and retried) until B booked.
+        `IF NEW.changes::text LIKE '%"after": "A"%' AND ${blockA.on} THEN ${REFUSE} END IF;`,
+        async () => {
+          // A proves the record (its seq) first; B after it, and books first.
+          const a = timed(setNote(managed, recordId, "A"));
+          await sleep(300);
+          const b = await timed(setNote(managed, recordId, "B"));
+          assert.equal(b.error, null, String(b.error));
+          await blockA.set(false);
+          const first = await a;
+          assert.equal(first.error, null, String(first.error));
+          assert.equal(first.value?.warning, undefined);
+        },
+      );
+    } finally {
+      await blockA.drop();
+    }
+    const timelineOfRecord = async () => {
+      const events = await eventsOf(managed.objectId, recordId);
+      return events.map(
+        (event) =>
+          `${event.kind} ${event.changes
+            .map((change) =>
+              change.superseded === true
+                ? `superseded ${String(change.after)}`
+                : `${String(change.before)}->${String(change.after)}`,
+            )
+            .join(", ")}`,
+      );
+    };
+    // Every write has its event, in seq order: A's value never showed, so it is superseded and
+    // out of the note's chain (start → B); the note holds B, the highest seq's.
+    assert.deepEqual(await timelineOfRecord(), [
+      "created null->Superseded, null->start",
+      "updated superseded A",
+      "updated start->B",
+    ]);
+    assert.deepEqual(await valuesOf(managed.objectId, recordId), ["B"]);
+    // Only B's update changed what the record shows: only it is announced, as its event.
+    const [last] = await db
+      .select({ id: recordEvent.id })
+      .from(recordEvent)
+      .where(eq(recordEvent.recordId, recordId))
+      .orderBy(sql`${recordEvent.seq} desc`)
+      .limit(1);
+    try {
+      await until(() => Promise.resolve(heard.length > 0), "B's update is announced");
+      await sleep(200);
+    } finally {
+      stop();
+    }
+    assert.deepEqual(heard, [`${last?.id ?? ""} ${managed.noteId}`]);
+  });
+
+  test("B37b A → B → A, B booked last: every update has its event, the last setting the value it found; none of B's or the last is announced", async () => {
+    const recordId = await newRecord(managed, "Toggle", "start");
+    const heard: string[] = [];
+    const stop = onWorkspaceEvent((event) => {
+      if (event.name === "record.updated" && event.payload.recordId === recordId) {
+        heard.push(event.payload.attributeIds.join(","));
+      }
+    });
+    await setNote(managed, recordId, "A");
+    const blockB = await createSwitch(true);
+    try {
+      await withAppTrigger(
+        "record_event",
+        managed.organizationId,
+        // B's bookings are refused (and retried) until A, set again after it, booked.
+        `IF NEW.changes::text LIKE '%"after": "B"%' AND ${blockB.on} THEN ${REFUSE} END IF;`,
+        async () => {
+          const b = timed(setNote(managed, recordId, "B"));
+          await sleep(300);
+          const again = await timed(setNote(managed, recordId, "A"));
+          assert.equal(again.error, null, String(again.error));
+          await blockB.set(false);
+          const first = await b;
+          assert.equal(first.error, null, String(first.error));
+        },
+      );
+    } finally {
+      await blockB.drop();
+    }
+    const events = await eventsOf(managed.objectId, recordId);
+    assert.deepEqual(
+      events.map(
+        (event) =>
+          `${event.kind} ${event.changes
+            .map((change) =>
+              change.superseded === true
+                ? `superseded ${String(change.after)}`
+                : `${String(change.before)}->${String(change.after)}`,
+            )
+            .join(", ")}`,
+      ),
+      [
+        "created null->Toggle, null->start",
+        "updated start->A",
+        "updated superseded B",
+        // In seq order the note went A → B → A: this write changed it, though it booked over A.
+        "updated A->A",
+      ],
+    );
+    assert.deepEqual(await valuesOf(managed.objectId, recordId), ["A"]);
+    try {
+      await until(() => Promise.resolve(heard.length > 0), "the first A is announced");
+      await sleep(300);
+    } finally {
+      stop();
+    }
+    // The record showed start → A once: only that is announced.
+    assert.deepEqual(heard, [managed.noteId]);
+  });
+
+  test("B38 a write that fails on our side is logged once: its write id, kind, object and cause, no values; a refused one isn't", async () => {
+    const recordId = await newRecord(managed, "Logged", "start");
+    const logged: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => {
+      logged.push(args);
+    };
+    const outcome = { failure: new Error("not failed") };
+    try {
+      await withAppTrigger("record_event", managed.organizationId, REFUSE_FOR_GOOD, async () => {
+        const written = await timed(
+          updateRecord(managed.workspace, {
+            object: managed.slug,
+            recordId,
+            values: { [managed.noteId]: "a value nobody may log" },
+          }),
+        );
+        outcome.failure = written.error ?? outcome.failure;
+      });
+      await updateRecord(managed.workspace, {
+        object: managed.slug,
+        recordId: "999999999",
+        values: { [managed.noteId]: "missing" },
+      }).catch(() => null);
+    } finally {
+      console.error = original;
+    }
+    assert.ok(hasCode("SERVICE_UNAVAILABLE")(outcome.failure), String(outcome.failure));
+    const lines = logged.filter(([first]) => String(first).startsWith("[records] update of"));
+    assert.equal(lines.length, 1, JSON.stringify(logged));
+    const [line] = lines;
+    assert.ok(line);
+    assert.equal(line[0], `[records] update of "People (${managed.objectId})" failed (503)`);
+    const details = z
+      .object({ cause: z.string(), kind: z.string(), object: z.string(), writeId: z.uuid() })
+      .parse(line[1]);
+    assert.equal(details.kind, "update");
+    assert.equal(details.object, `People (${managed.objectId})`);
+    assert.equal(
+      details.cause,
+      "SERVICE_UNAVAILABLE (503) ← DrizzleQueryError ← PostgresError 22P05",
+    );
+    assert.doesNotMatch(JSON.stringify(logged), /a value nobody may log/u);
+  });
+
+  test("B38b a write failing with an error nothing mapped is logged once, the caller's text escaped, and answers INTERNAL_SERVER_ERROR", async () => {
+    const logged: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => {
+      logged.push(args);
+    };
+    // Text our database refuses to compare (a NUL): a failure no code maps, with a newline that
+    // would start a log line of its own.
+    const object = "people\n[records] forged\u0000";
+    const created = await timed(createRecord(managed.workspace, { object, values: {} })).finally(
+      () => {
+        console.error = original;
+      },
+    );
+    const failure = created.error;
+    // An ORPCError: the routes' interceptor (`reportUnexpectedError`) doesn't log it again with
+    // the query and its values.
+    assert.ok(failure instanceof ORPCError, String(failure));
+    assert.equal(failure.code, "INTERNAL_SERVER_ERROR");
+    assert.equal(logged.length, 1, JSON.stringify(logged));
+    const [line] = logged;
+    assert.equal(line?.[0], `[records] create of ${JSON.stringify(object)} failed (500)`);
+    assert.doesNotMatch(String(line?.[0]), /\n/u);
   });
 
   test("B13 an update with a slow COMMIT, then a delete: no cell survives, a reused id inherits nothing", async () => {
@@ -1223,8 +1446,8 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     assert.deepEqual(await noteOf(), ["done", "User"]);
 
     // Writes without a source part take their seq when they prove their record: the AI's write,
-    // proved first but booked last, has the lower seq, so it doesn't land over the user's, and
-    // books no enrichment (the cell never held its value).
+    // proved first but booked last, has the lower seq, so it doesn't land over the user's; its
+    // enrichment is listed, before the user's edit, as superseded (the cell never held its value).
     const blockEnrichment = await createSwitch(true);
     try {
       await withAppTrigger(
@@ -1251,12 +1474,14 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         ["created", ["Enriched"]],
         ["enriched", ["AI"]],
         ["updated", ["User"]],
+        ["enriched", ["AI again"]],
         ["updated", ["User again"]],
       ],
     );
+    assert.equal(events[3]?.changes[0]?.superseded, true);
 
     // A write with a source part took its seq in its source transaction. Booked after a write
-    // with a higher seq set the note, it leaves the note be, and lists only its column change.
+    // with a higher seq set the note, it leaves the note be, and lists its note as superseded.
     const [taken] = await db.execute(
       sql`SELECT nextval('public.record_write_seq')::int AS seq, now()::text AS at`,
     );
@@ -1303,6 +1528,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     const lateEvent = afterLate.find((event) => event.seq === seq.seq);
     assert.deepEqual(lateEvent?.changes, [
       { after: "Renamed", attributeId: managed.nameId, before: "Enriched" },
+      { after: "Source, earlier", attributeId: note, superseded: true },
     ]);
 
     // G8c: a status-only write whose first attempt fails is retried (it keeps its seq) and lands.
@@ -1828,13 +2054,13 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
   test("B29 two deletes of one record book one deleted event; a create landing between them keeps its cells, and the delete isn't announced", async () => {
     const id = (await idAttribute()) ?? "";
     await both("210", "old");
-    const announced: string[][] = [];
+    const announced: string[] = [];
     const stop = onWorkspaceEvent((event) => {
       if (
         event.name === "record.deleted" &&
         event.workspace.organizationId === connected.organizationId
       ) {
-        announced.push(event.payload.recordIds);
+        announced.push(event.payload.recordId);
       }
     });
     try {

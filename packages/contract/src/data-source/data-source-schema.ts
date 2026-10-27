@@ -99,6 +99,13 @@ export interface DataSource {
   lastError: string | null;
   name: string;
   objectCount: number;
+  /**
+   * Writes of its objects whose change reached the database (or may have) and whose activity and
+   * field values are still being recorded: they are recorded the next time the workspace is used
+   * and the database answers. One that stays above zero means the database can't be reached, or
+   * can't tell whether those writes committed yet.
+   */
+  pendingWrites: number;
   port: number | null;
   schemas: string[];
   sslMode: SslMode | null;

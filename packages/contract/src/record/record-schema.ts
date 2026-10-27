@@ -140,11 +140,16 @@ export const recordWriteErrors = {
 /** The HTTP status of each record write error (handlers' `errorStatusMap`). */
 export const RECORD_WRITE_ERROR_STATUS = { OUTCOME_UNKNOWN: 502 } as const;
 
-export interface RecordChange {
-  after: JsonValue;
-  attributeId: string;
-  before: JsonValue;
-}
+/**
+ * A field an event's write changed, before → after. A `superseded` change is a value the record
+ * never showed: a later edit of the field was recorded first (writes are ordered by when they
+ * reached the record, and may be recorded in another order), so the field went from the earlier
+ * value straight to that edit's. It has no before, and the field's before → after chain runs over
+ * the other changes; the field holds the latest write's value either way.
+ */
+export type RecordChange =
+  | { after: JsonValue; attributeId: string; before: JsonValue; superseded?: undefined }
+  | { after: JsonValue; attributeId: string; superseded: true };
 
 export const recordEventKindSchema = z.enum([
   "created",

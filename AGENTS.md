@@ -48,10 +48,15 @@ must report that a second push changes nothing.
 activity and Dataembed field values aren't booked yet has a row in `record_write_intent` (see
 `packages/service/src/crm/bookkeeping-recovery.ts`): the sweep after the workspace's next request
 (any page, `/api/v1`, MCP or copilot call, once the intent's one-minute lease ran out) books it,
-retrying with backoff, and drops it with an error log
-(`[records] dropped a record write's bookkeeping`) when its outcome can't be known or after 30
-tries (about 23 hours). A workspace's pending ones, with when each is due, how often a sweep tried
-it and why it didn't land:
+retrying with a backoff of 30 s doubling to an hour for as long as the source transaction may have
+committed (never dropped for how often it was tried). It drops an intent only when the source
+rolled the transaction back (`[records] dropped a record write's intent: its source transaction
+rolled back`, info) or when whether it committed can't be known: the source now answers from
+another server or timeline (a failover to a replica, a restore), the transaction id is past the
+commit-log horizon or was never assigned, or the plan doesn't parse (`[records] dropped a record
+write's bookkeeping: <why>`, error, with the write id). A data source's settings page shows how
+many of its writes wait (`pendingWrites`). A workspace's pending ones, with when each is due, how
+often a sweep tried it and why it didn't land:
 
 ```sql
 SELECT write_id, object_id, seq, seq_at, next_attempt_at, attempts, last_error
@@ -59,6 +64,19 @@ FROM record_write_intent
 WHERE organization_id = '<workspace id>'
 ORDER BY next_attempt_at;
 ```
+
+**A record write that failed** (a 5xx: a timeout, a database that couldn't be reached, a COMMIT
+whose outcome couldn't be confirmed, a bug) logs one line, `[records] <kind> of "<object>" failed
+(<status>)` (the object JSON-quoted: until it was found, it is the caller's text), with its
+`writeId` (the id its intent and `record_event.write_id` carry) and its cause chain: error codes
+and our own messages, never values. A failure no code maps (a bug) answers
+INTERNAL_SERVER_ERROR, so the route doesn't log it again. A refused one (a 4xx) is the caller's to
+see and isn't logged.
+
+**Plugins hear record events at least once.** A booking marks its events to announce
+(`record_event.announce_at`, a two-minute lease) in its transaction and delivers them after its
+COMMIT; the sweep delivers again any whose lease ran out (`announced <n> again` in its log line).
+Handlers dedupe on `event.eventId` (ai-enrich passes it as its run's `key`).
 
 ## Login
 
@@ -114,8 +132,10 @@ must also go in `turbo.json`'s `globalEnv`, or turbo's cache hash ignores it.
 
 - **No AI key** (neither `AI_GATEWAY_API_KEY` nor a workspace BYO key): AI attributes, web search
   planning and the copilot report "AI is not configured" instead of failing silently.
-- **`DATA_ENCRYPTION_KEY` unset**: the key is derived from `BETTER_AUTH_SECRET`; rotating the auth
-  secret then makes stored data-source passwords, plugin secrets and BYO model keys unreadable.
+- **`DATA_ENCRYPTION_KEY` unset**: the one key is derived from `BETTER_AUTH_SECRET`; rotating the
+  auth secret, or setting `DATA_ENCRYPTION_KEY` later, then makes stored data-source passwords,
+  plugin secrets and BYO model keys unreadable (each has to be entered again). Set it from the
+  start in production.
 - **Connecting `127.0.0.1` as a data source** needs `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`. It
   never opens page fetches (web search, AI fields reading a website) to private hosts.
 - **Serving from another origin** (a tunnel, `next start` behind a proxy, a custom domain) needs

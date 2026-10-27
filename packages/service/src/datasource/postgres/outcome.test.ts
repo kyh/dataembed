@@ -7,13 +7,15 @@ import { z } from "zod";
 
 import { until } from "../../testing/timing";
 import { withSideConnection } from "../pool-cache";
-import { commitStatus, identityOf, resolveCommit, SYSTEM_IDENTIFIER_SQL } from "./outcome";
+import { commitStatus, identityOf, identitySql, resolveCommit, trustedStatus } from "./outcome";
 
 /**
- * Reading a transaction's outcome (`outcome.ts`) while it hasn't ended: an open transaction
- * reads `in progress` whether or not it holds the server's newest xid (one at or above the
- * snapshot's xmax, which `txid_status` alone would refuse), and a resolution keeps polling until
- * it ends. Runs against our database (`POSTGRES_URL`), the server `resolveCommit` reaches.
+ * Reading a transaction's outcome (`outcome.ts`): an open transaction reads `in progress`,
+ * whether or not it holds the server's newest xid (one at or above the snapshot's xmax), and a
+ * resolution keeps polling until it ends; an xid the server never assigned (its history doesn't
+ * hold it: a restore, a failover) reads `unassigned` and can't be known, nor can an answer from
+ * another timeline of the same server. The identity names the server and its timeline. Runs
+ * against our database (`POSTGRES_URL`), the server `resolveCommit` reaches.
  */
 const url = process.env.TEST_POSTGRES_URL ?? "";
 const skip = url ? false : "TEST_POSTGRES_URL is unset";
@@ -29,8 +31,11 @@ describe("reading a transaction that hasn't ended", { skip }, () => {
 
   before(async () => {
     sql = postgres(url, { max: 2, onnotice: () => null });
-    const [row] = await sql.unsafe(`SELECT ${SYSTEM_IDENTIFIER_SQL} AS "system"`);
-    identity = identityOf(z.object({ system: z.string().nullable() }).parse(row).system, ENDPOINT);
+    const [row] = await sql.unsafe(`SELECT ${identitySql({ system: true, timeline: true })}`);
+    identity = identityOf(
+      z.object({ system: z.string().nullable(), timeline: z.string().nullable() }).parse(row),
+      ENDPOINT,
+    );
   });
 
   after(async () => {
@@ -49,21 +54,77 @@ describe("reading a transaction that hasn't ended", { skip }, () => {
     return { committing, xid: opened.xid };
   };
 
-  test("an open transaction, and an xid at or above the snapshot's xmax, read in progress", async () => {
+  test("the identity names the server's system identifier and the timeline it writes WAL on", async () => {
+    const [server] = await sql.unsafe(
+      `SELECT system_identifier::text AS "system", substr(pg_walfile_name(pg_current_wal_insert_lsn()), 1, 8) AS "wal" FROM pg_control_system()`,
+    );
+    const read = z.object({ system: z.string(), wal: z.string() }).parse(server);
+    assert.equal(identity, `sys:${read.system}/tl:${Number.parseInt(read.wal, 16)}`);
+    // What a role that can't read them falls back to: the endpoint, then nothing.
+    assert.equal(identityOf({ system: null, timeline: "0000000A" }, ENDPOINT), `${ENDPOINT}/tl:10`);
+    assert.equal(identityOf({ system: "7", timeline: null }, ENDPOINT), "sys:7");
+    assert.equal(identityOf(undefined, ENDPOINT), ENDPOINT);
+  });
+
+  test("an open transaction reads in progress, whether or not it holds the newest xid", async () => {
     const open = await openFor(300);
-    // Nothing that ended can be newer than an xid this far ahead: it is at or above xmax.
-    const ahead = String(BigInt(open.xid) + 1_000_000n);
     assert.deepEqual(await statusOf(open.xid), { identity, status: "in progress" });
-    assert.deepEqual(await statusOf(ahead), { identity, status: "in progress" });
     await open.committing;
     const ended = await statusOf(open.xid);
     assert.equal(ended.status, "committed");
+  });
+
+  test("an xid the server never assigned, or an answer from another timeline, can't be known: resolved at once", async () => {
+    const open = await openFor(0);
+    await open.committing;
+    // Its history doesn't hold an xid this far ahead: the server was restored to before it, or
+    // failed over to a server that never saw it. Waiting would only let another transaction take
+    // the id.
+    const ahead = String(BigInt(open.xid) + 1_000_000n);
+    const answer = await statusOf(ahead);
+    assert.deepEqual(answer, { identity: null, status: "unassigned" });
+    assert.equal(trustedStatus(answer, identity).status, "unknowable");
+    const started = Date.now();
+    const resolved = await resolveCommit({ kind: "app" }, null, { identity, xid: ahead });
+    assert.equal(resolved.status, "unknown");
+    assert.ok(Date.now() - started < 2000, "not polled for the budget");
+    // The same server on another timeline (a promoted replica, a point-in-time restore): a status
+    // read there is never used, committed or not.
+    const otherTimeline = identity.replace(/\/tl:\d+$/u, "/tl:999");
+    assert.notEqual(otherTimeline, identity);
+    const committed = await resolveCommit({ kind: "app" }, null, {
+      identity: otherTimeline,
+      xid: open.xid,
+    });
+    assert.deepEqual(committed.status, "unknown");
+    assert.match(
+      committed.status === "unknown" ? committed.why : "",
+      /another server or timeline/u,
+    );
+    const trusted = await resolveCommit({ kind: "app" }, null, { identity, xid: open.xid });
+    assert.deepEqual(trusted, { status: "committed" });
+  });
+
+  test("an answer from a server in recovery is waited for when it is the transaction's server or a replica of it", () => {
+    // A server in recovery reads no timeline: only its server part is compared, and its answer is
+    // never used (`retry`), only waited out.
+    const server = identity.replace(/\/tl:\d+$/u, "");
+    assert.deepEqual(trustedStatus({ identity: server, status: "retry" }, identity), {
+      status: "retry",
+    });
+    const other = trustedStatus({ identity: "sys:1", status: "retry" }, identity);
+    assert.equal(other.status, "unknowable");
+    // Out of recovery, the whole identity must match.
+    assert.equal(
+      trustedStatus({ identity: server, status: "committed" }, identity).status,
+      "unknowable",
+    );
   });
 
   test("a resolution keeps polling an open transaction until its COMMIT lands", async () => {
     const open = await openFor(1000);
     const outcome = await resolveCommit({ kind: "app" }, null, { identity, xid: open.xid });
     await open.committing;
-    assert.equal(outcome, "committed");
+    assert.deepEqual(outcome, { status: "committed" });
   });
 });

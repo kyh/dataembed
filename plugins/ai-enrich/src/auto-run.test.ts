@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { CellWrite, PluginContext, PluginEventMap } from "@repo/plugin-sdk/server";
+
+import { autoRunOnCreate } from "./auto-run";
+import { makeContext } from "./testing/context";
+import { makeAiAttribute, makeObject, makeQueuedRun } from "./testing/fixtures";
+
+/**
+ * Record events reach handlers at least once (`api.events.on`): the auto-run handler does its
+ * work once per event, however often it hears it. Its one effect on the record is a run started
+ * with the event's id as its key, which the run engine starts once (`runs.start({ key })`, tested
+ * against Postgres with the engine); it writes no cell itself, so a late redelivery can't put a
+ * `queued` mark back over the run's results.
+ */
+describe("autoRunOnCreate", () => {
+  const summary = makeAiAttribute("summary", { autoRun: true, prompt: "Sum up" });
+  const object = makeObject();
+
+  const harness = () => {
+    const starts: { key: string | undefined; recordIds: JsonValue }[] = [];
+    const cellWrites: CellWrite[] = [];
+    const kvStore = new Map<string, JsonValue>();
+    const ctx: PluginContext = makeContext({
+      ai: {
+        model: () => Promise.resolve("anthropic/claude-sonnet-4.5"),
+        modelId: () => Promise.resolve("anthropic/claude-sonnet-4.5"),
+      },
+      kv: {
+        delete: (key) => {
+          kvStore.delete(key);
+          return Promise.resolve();
+        },
+        get: (key) => Promise.resolve(kvStore.get(key) ?? null),
+        set: (key, value) => {
+          kvStore.set(key, value);
+          return Promise.resolve();
+        },
+      },
+      objects: {
+        createAttribute: () => Promise.reject(new Error("unused")),
+        get: () => Promise.resolve({ attributes: [summary], object, views: [] }),
+        list: () => Promise.reject(new Error("unused")),
+      },
+      records: {
+        ...makeContext().records,
+        setCells: ({ cells }) => {
+          cellWrites.push(...cells);
+          return Promise.resolve();
+        },
+      },
+      runs: {
+        start: ({ input, key }) => {
+          starts.push({ key, recordIds: input.recordIds ?? null });
+          return Promise.resolve(makeQueuedRun(`run-${starts.length}`));
+        },
+      },
+    });
+    return { cellWrites, ctx, starts };
+  };
+
+  it("starts the record's run keyed by the event, and writes no cell itself", async () => {
+    const { cellWrites, ctx, starts } = harness();
+    const event: PluginEventMap["record.created"] = { eventId: "event-1", object, recordId: "7" };
+    await autoRunOnCreate({ ctx, event });
+    await autoRunOnCreate({ ctx, event });
+    assert.deepEqual(starts, [
+      { key: "event-1", recordIds: ["7"] },
+      { key: "event-1", recordIds: ["7"] },
+    ]);
+    assert.deepEqual(cellWrites, []);
+  });
+});

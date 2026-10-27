@@ -17,6 +17,23 @@ export const StatusPill = ({ source }: { source: DataSource }) => (
   </span>
 );
 
+/**
+ * How many writes of the source's objects are still being recorded (their activity and the
+ * values dataembed stores), when any are: they are recorded once the workspace is next used and
+ * the database answers.
+ */
+export const PendingWritesPill = ({ source }: { source: DataSource }) =>
+  source.pendingWrites > 0 ? (
+    <span
+      className={cn(PILL, "border-amber-500/40 text-amber-700 dark:text-amber-300")}
+      title="Saved to the database, still being recorded in dataembed (activity and dataembed's own field values). They are recorded the next time this workspace is used and the database answers; a count that doesn't go down means it can't be reached."
+    >
+      {source.pendingWrites === 1
+        ? "1 write being recorded"
+        : `${source.pendingWrites} writes being recorded`}
+    </span>
+  ) : null;
+
 export const KindPill = ({ source }: { source: DataSource }) => (
   <span className={cn(PILL, "text-muted-foreground")}>
     {source.kind === "managed" ? "Built-in" : "Postgres"}

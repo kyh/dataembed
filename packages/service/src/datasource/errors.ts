@@ -33,7 +33,7 @@ export type DataSourceErrorCode =
   /** A value, filter, cursor or record id is not acceptable (`column` names the culprit). */
   | "validation";
 
-export interface DataSourceErrorDetails {
+interface DataSourceErrorDetails {
   cause?: Error;
   column?: string | null;
   connectionKind?: ConnectionErrorKind | null;
@@ -58,9 +58,6 @@ export class DataSourceError extends Error {
     this.constraint = details.constraint ?? null;
   }
 }
-
-export const isDataSourceError = (error: Error, code?: DataSourceErrorCode) =>
-  error instanceof DataSourceError && (code === undefined || error.code === code);
 
 export const connectionError = (kind: ConnectionErrorKind, message: string, cause?: Error) =>
   new DataSourceError("connection", message, { cause, connectionKind: kind });

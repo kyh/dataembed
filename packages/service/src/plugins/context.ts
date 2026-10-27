@@ -44,6 +44,8 @@ export interface StartJobRequest {
   actionId: string;
   input: JsonObject;
   jobId: string;
+  /** Idempotency key: the run this plugin already started with it is returned instead. */
+  key: string | null;
   objectId: string | null;
   pluginId: string;
   title: string;
@@ -170,11 +172,12 @@ export const createPluginContext = async (
       },
     }),
     runs: {
-      start: ({ input, jobId, objectId, title }) =>
+      start: ({ input, jobId, key, objectId, title }) =>
         options.startJob({
           actionId: options.origin,
           input,
           jobId,
+          key: key ?? null,
           objectId: objectId ?? null,
           pluginId: manifest.id,
           title,

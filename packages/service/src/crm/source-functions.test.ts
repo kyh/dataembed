@@ -5,12 +5,14 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
 import { connectedSuiteSkip, customerDatabaseUrl } from "../testing/connected-source";
 import { intentsOf } from "../testing/record-state";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { adapterForDataSource } from "./adapters";
 import { createAttribute } from "./attributes";
 import { createDataSource, testDataSource } from "./data-sources";
 import { importTables } from "./import";
@@ -34,10 +36,16 @@ const SCRATCH = `de_scratch_${hex}`;
 const ROLE = `de_writer_${hex}`;
 const PASSWORD = "writer-pass";
 const REQUIRED = ["pg_advisory_xact_lock(bigint)", "txid_status(bigint)"];
+/** What telling a failover apart reads (the server's identity, `outcome.ts`): not required. */
+const IDENTITY = ["pg_control_system()", "pg_walfile_name(pg_lsn)", "pg_current_wal_insert_lsn()"];
 
 const url = new URL(customerDatabaseUrl());
 const scratchUrl = new URL(url);
 scratchUrl.pathname = `/${SCRATCH}`;
+/** The scratch database as the writer's role. */
+const writerUrl = new URL(scratchUrl);
+writerUrl.username = ROLE;
+writerUrl.password = PASSWORD;
 
 /** Matches a FORBIDDEN error whose message names `fn`. */
 const refusedNaming = (fn: string) => (error: Error) =>
@@ -167,6 +175,67 @@ describe("what record writes need of a source", { skip: connectedSuiteSkip }, ()
     );
   };
 
+  /**
+   * A2b for `fn` (an identity function): revoked once the source's pool probed it, every kind of
+   * write still works, its identity without what `fn` reads.
+   */
+  const writesWithout = async (fn: string) => {
+    const ws = writer.workspace;
+    // The source's pool probes what its role reads with its first write: before the revoke.
+    await updateRecord(ws, {
+      object: "people",
+      recordId: "1",
+      values: { [writer.nameId]: "Ann" },
+    });
+    const asWriter = postgres(writerUrl.toString(), { max: 1, onnotice: () => null });
+    await scratch.unsafe(`REVOKE EXECUTE ON FUNCTION pg_catalog.${fn} FROM PUBLIC`);
+    try {
+      // The pool's first write meets the refusal, probes again and writes; so does every kind.
+      const { record } = await createRecord(ws, {
+        object: "people",
+        values: { [writer.nameId]: "Dee", [writer.noteId]: "first" },
+      });
+      await updateRecord(ws, {
+        object: "people",
+        recordId: record.id,
+        values: { [writer.nameId]: "Dee B", [writer.noteId]: "second" },
+      });
+      await updateRecord(ws, {
+        object: "people",
+        recordId: record.id,
+        values: { [writer.noteId]: "third" },
+      });
+      const read = await getRecord(ws, { object: "people", recordId: record.id });
+      assert.deepEqual(
+        [read.record.values[writer.nameId], read.record.values[writer.noteId]],
+        ["Dee B", "third"],
+      );
+      assert.deepEqual(await deleteRecords(ws, { object: "people", recordIds: [record.id] }), {
+        deleted: 1,
+      });
+      assert.deepEqual(await intentsOf(writer.objectId), [], "every write booked");
+      const tested = await testDataSource(ws, { id: writer.dataSourceId });
+      assert.ok(tested.ok);
+      assert.deepEqual(tested.missingWriteFunctions, [], "not a function writes need");
+      // A status read (as a resolution reads it) names the server as the role can: the
+      // endpoint for the system identifier, or no timeline.
+      const [row] = await asWriter.unsafe(`SELECT txid_current()::text AS "xid"`);
+      const source = await db.query.dataSource.findFirst({ where: { id: writer.dataSourceId } });
+      assert.ok(source);
+      const answer = await adapterForDataSource(source).checkCommits((check) =>
+        check(String(row?.xid)),
+      );
+      assert.equal(answer.status, "committed");
+      assert.match(
+        answer.identity ?? "",
+        fn === "pg_control_system()" ? /^target:[^/]+\/de_scratch_\w+\/tl:\d+$/u : /^sys:\d+$/u,
+      );
+    } finally {
+      await scratch.unsafe(`GRANT EXECUTE ON FUNCTION pg_catalog.${fn} TO PUBLIC`);
+      await asWriter.end();
+    }
+  };
+
   before(async () => {
     await admin.unsafe(`CREATE ROLE ${ROLE} LOGIN PASSWORD '${PASSWORD}'`);
     await admin.unsafe(`CREATE DATABASE ${SCRATCH}`);
@@ -200,6 +269,11 @@ describe("what record writes need of a source", { skip: connectedSuiteSkip }, ()
   for (const fn of REQUIRED) {
     test(`A2 a source that doesn't let the role run ${fn} refuses every record write, naming it`, () =>
       refusedWhileRevoked(fn));
+  }
+
+  for (const fn of IDENTITY) {
+    test(`A2b a role that may not run ${fn} still writes, its identity without what that reads`, () =>
+      writesWithout(fn));
   }
 
   test("A8 a foreign table imports read-only: no creates, updates or deletes, but overlay values", async () => {

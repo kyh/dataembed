@@ -12,9 +12,9 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createRouterClient } from "@orpc/server";
-import { eq } from "@repo/db";
+import { and, eq, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { recordWriteIntent } from "@repo/db/drizzle-schema";
+import { recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
 
 import { createApiKey } from "../api-keys/api-keys";
 import { createORPCContext } from "../orpc";
@@ -40,15 +40,17 @@ import {
 import { timed, until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { intentPlanSchema } from "./bookkeeping-plan";
-import { intentBackoffMs, MAX_INTENT_TRIES, sweepIntents } from "./bookkeeping-recovery";
+import { intentBackoffMs, sweepIntents } from "./bookkeeping-recovery";
+import { getDataSource } from "./data-sources";
 import { deleteObject, getObject, updateObject } from "./objects";
-import { createRecord, deleteRecords, listRecords } from "./records";
+import { createRecord, deleteRecords, listRecords, updateRecords } from "./records";
 
 /**
  * The recovery sweep (`bookkeeping-recovery.ts`) against real Postgres: a write whose COMMIT's
  * outcome stayed unknown while the source was unreachable (G1c), a process killed between the
- * source COMMIT and the booking (G2a), and what a sweep does with each intent it claims (S1–S8).
- * The customer database is reached through a proxy that can refuse new connections.
+ * source COMMIT and the booking (G2a), or while announcing a booked write (A1), and what a sweep
+ * does with each intent it claims (S1–S8). The customer database is reached through a proxy that
+ * can refuse new connections.
  */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (
@@ -152,6 +154,29 @@ await Promise.all(
     createRecord(workspace, { object: "people", values: { [input.nameId]: name } }),
   ),
 );
+`;
+
+/**
+ * What the child process of A1 runs: creates `name`, and stops hearing about it mid-delivery: its
+ * listener reports the event's id and never settles.
+ */
+const announcingChildScript = (input: { nameId: string; organizationId: string }) => `
+await import(${JSON.stringify(serviceUrl("testing/test-env.ts"))});
+const { createWorkspaceContext } = await import(${JSON.stringify(serviceUrl("workspace/workspace-context.ts"))});
+const { onWorkspaceEvent } = await import(${JSON.stringify(serviceUrl("plugins/events.ts"))});
+const { createRecord } = await import(${JSON.stringify(serviceUrl("crm/records.ts"))});
+const input = ${JSON.stringify(input)};
+onWorkspaceEvent((event) => {
+  if (event.name === "record.created") {
+    process.stdout.write("delivering " + event.payload.eventId + "\\n");
+    return new Promise(() => undefined);
+  }
+});
+await createRecord(
+  createWorkspaceContext({ actor: { id: "u1", name: "Ann", type: "user" }, organizationId: input.organizationId }),
+  { object: "people", values: { [input.nameId]: "Announced late" } },
+);
+setInterval(() => undefined, 1000);
 `;
 
 after(async () => {
@@ -328,7 +353,28 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
     }
   });
 
-  test("S2 an unreachable source: one connect per sweep, backoff to an hour, released at the deadline, dropped after the last try", async () => {
+  test("S11 a slow listener holds up neither the sweep's other intents nor its source's connection: what the sweep booked is announced once its intents are settled", async () => {
+    const ids = await unbooked(["Slow", "Listener"]);
+    await intentsDueNow(objectId);
+    const heard: string[] = [];
+    const stop = onWorkspaceEvent(async (event) => {
+      if (event.name === "record.created" && ids.includes(event.payload.recordId)) {
+        heard.push(event.payload.recordId);
+        await sleep(1500);
+      }
+    });
+    try {
+      // One listener outlasts the sweep's deadline: announcing a booked write before the next
+      // intent would leave that one unbooked.
+      const swept = await sweepIntents(organizationId(), { deadlineMs: 1000 });
+      assert.deepEqual([swept.claimed, swept.booked, swept.released], [2, 2, 0]);
+      assert.deepEqual(heard.toSorted(), ids.toSorted());
+    } finally {
+      stop();
+    }
+  });
+
+  test("S2 an unreachable source: one connect per sweep, backoff to an hour, released at the deadline, never dropped for its tries", async () => {
     await unbooked(["Five", "Six"]);
     await intentsDueNow(objectId);
     const first = await sourceUnreachable(async (refused) => {
@@ -357,26 +403,33 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
       released.map((intent) => intent.attempts),
       [1, 1],
     );
-    // The last try fails too: dropped, with an error log.
+    // However long the source stays unreachable (a hundred tries: days of backoff), a write it
+    // may have committed is tried again, an hour apart, and counted as waiting on its source.
     const [last, other] = released;
     assert.ok(last && other);
-    await setIntent(last.writeId, { attempts: MAX_INTENT_TRIES - 1 });
+    await intentsDueNow(objectId);
+    await setIntent(last.writeId, { attempts: 100 });
     await setIntent(other.writeId, { nextAttemptAt: new Date(Date.now() + 60_000) });
-    await intentsDueNow(objectId).then(() =>
-      setIntent(other.writeId, { nextAttemptAt: new Date(Date.now() + 60_000) }),
-    );
     const { logged, value } = await capturing("error", () =>
       sourceUnreachable(() => sweepIntents(organizationId())),
     );
-    assert.equal(value.dropped, 1);
-    assert.match(logged.join("\n"), /still unsettled after 30 tries/u);
-    assert.equal(await intentOf(last.writeId), undefined);
+    assert.deepEqual([value.dropped, value.backedOff], [0, 1]);
+    assert.deepEqual(logged, []);
+    const kept = await intentOf(last.writeId);
+    assert.ok(kept, "never dropped for its tries");
+    assert.equal(kept.attempts, 101);
+    const waitS = (kept.nextAttemptAt.getTime() - Date.now()) / 1000;
+    assert.ok(waitS > 3590 && waitS <= 3600, `${waitS} s: the backoff is capped at an hour`);
+    const { dataSource } = await getDataSource(write(), fixture.dataSourceId);
+    assert.equal(dataSource.pendingWrites, 2, "shown on the data source's page");
   });
 
-  test("S3-S5 an aborted write is dropped quietly; another server's answer and a plan that doesn't parse are dropped with an error log", async () => {
-    await unbooked(["Aborted", "Elsewhere", "Unreadable"]);
-    const [aborted, elsewhere, unreadable] = await intentsOf(objectId);
-    assert.ok(aborted && elsewhere && unreadable);
+  test("S3-S5 an aborted write is dropped, logged; another server's or timeline's answer, an xid the source never assigned and a plan that doesn't parse are dropped with an error log", async () => {
+    await unbooked(["Aborted", "Elsewhere", "Unreadable", "Restored", "Promoted"]);
+    const [aborted, elsewhere, unreadable, restored, promoted] = await intentsOf(objectId);
+    assert.ok(aborted && elsewhere && unreadable && restored && promoted);
+    // The source's identity: its system identifier and timeline.
+    assert.match(aborted.sourceIdentity, /^sys:\d+\/tl:\d+$/u);
     // A transaction id the source rolled back.
     const rolledBack = await fixture.customer
       .begin(async (tx) => {
@@ -385,15 +438,113 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
       })
       .catch((error: Error) => error.message);
     await setIntent(aborted.writeId, { sourceXid: rolledBack });
-    await setIntent(elsewhere.writeId, { sourceIdentity: "sys:1" });
+    await setIntent(elsewhere.writeId, { sourceIdentity: "sys:1/tl:1" });
     await setIntent(unreadable.writeId, { plan: { kind: "something else" } });
+    // Restored to before the write: the source never assigned its transaction id.
+    await setIntent(restored.writeId, {
+      sourceXid: String(BigInt(restored.sourceXid) + 1_000_000n),
+    });
+    // Failed over to a replica: the same server, on another timeline.
+    await setIntent(promoted.writeId, {
+      sourceIdentity: promoted.sourceIdentity.replace(/\/tl:\d+$/u, "/tl:999"),
+    });
     await intentsDueNow(objectId);
-    const { logged, value } = await capturing("error", () => sweepIntents(organizationId()));
-    assert.deepEqual([value.dropped, value.booked], [3, 0]);
+    const info = await capturing("info", () =>
+      capturing("error", () => sweepIntents(organizationId())),
+    );
+    const { logged, value } = info.value;
+    assert.deepEqual([value.dropped, value.booked], [5, 0]);
     assert.deepEqual(await intentsOf(objectId), []);
-    assert.equal(logged.length, 2, logged.join("\n"));
-    assert.match(logged.join("\n"), /the source now answers from another server/u);
+    assert.equal(logged.length, 4, logged.join("\n"));
+    assert.match(logged.join("\n"), /another server or timeline .*ran on sys:1\/tl:1\)/u);
+    assert.match(logged.join("\n"), /another server or timeline .*ran on sys:\d+\/tl:999\)/u);
+    assert.match(logged.join("\n"), /never assigned its transaction id/u);
     assert.match(logged.join("\n"), /its plan doesn't parse/u);
+    assert.ok(
+      info.logged.some((line) => /its source transaction rolled back/u.test(line)),
+      info.logged.join("\n"),
+    );
+  });
+
+  test("A1b a delivery clears each event's mark once its listeners settled and renews the rest's lease: a sweep delivers none of them again", async () => {
+    const created = await Promise.all(
+      ["P", "Q", "R"].map((name, index) => create(60 + index, name)),
+    );
+    const ids = created.map(({ record }) => record.id);
+    /** Event ids in the order they were delivered. */
+    const heard: string[] = [];
+    const stop = onWorkspaceEvent(async (event) => {
+      if (event.name === "record.updated" && ids.includes(event.payload.recordId)) {
+        heard.push(event.payload.eventId);
+        // A slow listener: each event's delivery takes this long.
+        await sleep(800);
+      }
+    });
+    /** The update's events' marks, by event id. */
+    const marks = async () => {
+      const rows = await db
+        .select({ announceAt: recordEvent.announceAt, id: recordEvent.id })
+        .from(recordEvent)
+        .where(
+          and(
+            eq(recordEvent.objectId, objectId),
+            inArray(recordEvent.recordId, ids),
+            eq(recordEvent.kind, "updated"),
+          ),
+        );
+      return new Map(rows.map((row) => [row.id, row.announceAt]));
+    };
+    /** Waits until the `index`th event delivered had its mark cleared; returns the marks then. */
+    const clearedAt = async (index: number) => {
+      await until(
+        async () => {
+          const id = heard[index];
+          const marked = await marks();
+          return id !== undefined && marked.get(id) === null;
+        },
+        `the mark of event ${index + 1} is cleared once its listener settled`,
+      );
+      return await marks();
+    };
+    try {
+      await updateRecords(write(), {
+        object: "people",
+        updates: ids.map((recordId) => ({ recordId, values: { [nameId]: `${recordId}!` } })),
+      });
+      const afterFirst = await clearedAt(0);
+      const rest = [...afterFirst].filter(([id]) => id !== heard[0]);
+      assert.equal(rest.length, 2);
+      assert.ok(
+        rest.every(([, announceAt]) => announceAt !== null),
+        "the events still to come are marked",
+      );
+      // Their lease is nearly gone (a delivery that ran long): the next event settled renews it.
+      await db
+        .update(recordEvent)
+        .set({ announceAt: sql`now() + interval '10 seconds'` })
+        .where(
+          inArray(
+            recordEvent.id,
+            rest.map(([id]) => id),
+          ),
+        );
+      const afterSecond = await clearedAt(1);
+      const last = [...afterSecond].find(([id]) => id !== heard[0] && id !== heard[1]);
+      const lastLease = last?.[1];
+      assert.ok(
+        lastLease && lastLease.getTime() > Date.now() + 60_000,
+        "the last event's lease was renewed",
+      );
+      await until(async () => {
+        const marked = await marks();
+        return [...marked.values()].every((announceAt) => announceAt === null);
+      }, "every event delivered");
+      const swept = await sweepIntents(organizationId());
+      assert.equal(swept.announced, 0);
+      assert.deepEqual(heard.toSorted(), [...afterSecond.keys()].toSorted(), "each heard once");
+    } finally {
+      stop();
+    }
   });
 
   test("S9 a write the sweep books late isn't announced for a record a later write deleted or created again", async () => {
@@ -405,7 +556,7 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
       if (event.name === "record.created") {
         announced.push(`created ${event.payload.recordId}`);
       } else if (event.name === "record.deleted") {
-        announced.push(`deleted ${event.payload.recordIds.join(",")}`);
+        announced.push(`deleted ${event.payload.recordId}`);
       }
     });
     try {
@@ -558,6 +709,81 @@ describe(
       } finally {
         stop();
         await hold.drop();
+        await fixture.remove();
+      }
+    });
+
+    test("A1 an announcement a process stopped delivering is delivered again by a sweep once its lease ran out: once, with its event id", async () => {
+      const fixture = await createConnectedFixture(FIXTURE, ["people"]);
+      const heard: { eventId: string; recordId: string }[] = [];
+      const stop = onWorkspaceEvent((event) => {
+        if (
+          event.name === "record.created" &&
+          event.workspace.organizationId === fixture.owner.organizationId
+        ) {
+          heard.push({ eventId: event.payload.eventId, recordId: event.payload.recordId });
+        }
+      });
+      try {
+        const people = await getObject(fixture.owner.workspace, "people");
+        const nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
+        const child = spawn(
+          process.execPath,
+          [
+            "--import",
+            "tsx",
+            "--input-type=module",
+            "--eval",
+            announcingChildScript({ nameId, organizationId: fixture.owner.organizationId }),
+          ],
+          { env: process.env, stdio: ["ignore", "pipe", "ignore"] },
+        );
+        const delivering = { eventId: "" };
+        child.stdout.on("data", (chunk: Buffer) => {
+          const match = /delivering (?<eventId>\S+)/u.exec(chunk.toString());
+          delivering.eventId ||= match?.groups?.eventId ?? "";
+        });
+        try {
+          await until(
+            () => Promise.resolve(delivering.eventId !== ""),
+            "the child is delivering the create's announcement",
+            20_000,
+          );
+        } finally {
+          child.kill("SIGKILL");
+          await once(child, "exit");
+        }
+        const markedOf = async () => {
+          const [row] = await db
+            .select({ announceAt: recordEvent.announceAt, recordId: recordEvent.recordId })
+            .from(recordEvent)
+            .where(eq(recordEvent.id, delivering.eventId));
+          assert.ok(row, "the event is booked");
+          return row;
+        };
+        const marked = await markedOf();
+        assert.ok(marked.announceAt, "still marked: its delivery never finished");
+        /** How many announcements a sweep of the workspace delivered again. */
+        const sweepAnnounced = async () => {
+          const swept = await sweepIntents(fixture.owner.organizationId);
+          return swept.announced;
+        };
+        // Within its lease nothing delivers it again.
+        assert.equal(await sweepAnnounced(), 0);
+        assert.deepEqual(heard, []);
+        // Once it ran out, the next sweep delivers it, and clears the mark.
+        await db
+          .update(recordEvent)
+          .set({ announceAt: new Date(Date.now() - 1000) })
+          .where(eq(recordEvent.id, delivering.eventId));
+        assert.equal(await sweepAnnounced(), 1);
+        assert.deepEqual(heard, [{ eventId: delivering.eventId, recordId: marked.recordId }]);
+        const delivered = await markedOf();
+        assert.equal(delivered.announceAt, null);
+        assert.equal(await sweepAnnounced(), 0);
+        assert.equal(heard.length, 1, "delivered once");
+      } finally {
+        stop();
         await fixture.remove();
       }
     });

@@ -35,6 +35,7 @@ import { isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginFieldTypeInfo } from "@repo/contract/plugin/plugin-schema";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { AppIcon } from "@/components/app/app-icon";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { SchemaFields } from "@/components/forms/json-schema-form";
@@ -331,14 +332,25 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
   }
 
   const pluginInfo = catalog.fieldTypeInfo(type);
-  const error = draftError(type, draft);
+  // Field names can't repeat in an object (whatever their case): said before the server does.
+  const taken =
+    draft.label.trim() === ""
+      ? undefined
+      : attributes.find(
+          (other) => other.id !== attribute?.id && nameKey(other.label) === nameKey(draft.label),
+        );
+  const takenError = taken
+    ? `${object.labelPlural} already has a field called “${taken.label}”.`
+    : null;
+  const error = takenError ?? draftError(type, draft);
   const change = (patch: Partial<FieldDraft>) => {
     // A server error was about the draft as it was.
     save.reset();
     setDraft((previous) => ({ ...previous, ...patch }));
   };
   // The draft's own problem once a save was attempted, else what the server said.
-  const footerError = (attempted ? error : null) ?? save.error?.message ?? null;
+  const footerError =
+    (attempted && error !== takenError ? error : null) ?? save.error?.message ?? null;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -395,7 +407,7 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
       </SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         <FieldGroup className="gap-5">
-          <Field data-invalid={attempted && draft.label.trim() === ""}>
+          <Field data-invalid={takenError !== null || (attempted && draft.label.trim() === "")}>
             <FieldLabel htmlFor={labelId}>Name</FieldLabel>
             <Input
               id={labelId}
@@ -405,6 +417,7 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
               disabled={save.isPending}
               onChange={(event) => change({ label: event.target.value })}
             />
+            {takenError ? <FieldError>{takenError}</FieldError> : null}
           </Field>
           <Field>
             <FieldLabel htmlFor={descriptionId}>Description</FieldLabel>

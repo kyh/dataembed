@@ -14,11 +14,17 @@ import {
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@repo/ui/components/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 import {
   Select,
@@ -33,6 +39,7 @@ import { cn } from "cn";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { AppIcon } from "@/components/app/app-icon";
 import { ErrorState } from "@/components/app/error-state";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
@@ -73,6 +80,7 @@ const candidateLabel = (attribute: Attribute) =>
 
 const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
   const id = useId();
+  const objects = useQuery(orpc.objects.list.queryOptions());
   const queryClient = useQueryClient();
   const router = useRouter();
   const [plural, setPlural] = useState(object.labelPlural);
@@ -100,6 +108,10 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
       (!attribute.isHidden || attribute.id === object.labelAttributeId),
   );
   const chosenLabel = labelCandidates.find((attribute) => attribute.id === labelAttributeId);
+  // Object names can't repeat in a workspace (whatever their case): said before the server does.
+  const taken = objects.data?.objects.find(
+    (other) => other.id !== object.id && nameKey(other.labelPlural) === nameKey(plural),
+  );
   const dirty =
     plural !== object.labelPlural ||
     singular !== object.labelSingular ||
@@ -123,7 +135,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
     <form className="flex flex-col gap-4 rounded-lg border p-4" onSubmit={handleSubmit}>
       <FieldGroup className="gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field>
+          <Field data-invalid={taken !== undefined}>
             <FieldLabel htmlFor={`${id}-plural`}>Name (plural)</FieldLabel>
             <div className="flex gap-2">
               <IconPicker value={icon} onChange={setIcon} />
@@ -134,6 +146,11 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
                 onChange={(event) => setPlural(event.target.value)}
               />
             </div>
+            {taken ? (
+              <FieldError>
+                This workspace already has an object called “{taken.labelPlural}”.
+              </FieldError>
+            ) : null}
           </Field>
           <Field>
             <FieldLabel htmlFor={`${id}-singular`}>One record is a…</FieldLabel>
@@ -177,7 +194,12 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
         </Field>
       </FieldGroup>
       <div className="flex justify-end">
-        <Button type="submit" size="sm" disabled={!dirty} loading={update.isPending}>
+        <Button
+          type="submit"
+          size="sm"
+          disabled={!dirty || taken !== undefined}
+          loading={update.isPending}
+        >
           Save changes
         </Button>
       </div>

@@ -13,7 +13,13 @@ import { formatCount } from "@/lib/format";
 import { orpc } from "@/orpc/react";
 
 import { ConnectionDialog } from "./connection-dialog";
-import { AccessPill, connectionSummary, KindPill, StatusPill } from "./data-source-badges";
+import {
+  AccessPill,
+  connectionSummary,
+  KindPill,
+  PendingWritesPill,
+  StatusPill,
+} from "./data-source-badges";
 
 /** The source's address under its name, when the viewer may see it (admins only). */
 const ConnectionSummary = ({ source }: { source: DataSource }) => {
@@ -63,6 +69,7 @@ export const DataSourceList = () => {
                     <KindPill source={source} />
                     <StatusPill source={source} />
                     {source.kind === "postgres" ? <AccessPill source={source} /> : null}
+                    <PendingWritesPill source={source} />
                   </span>
                   <ConnectionSummary source={source} />
                 </span>

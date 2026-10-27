@@ -10,6 +10,7 @@ An **object** is a kind of record — People, Companies, Deals, or anything you 
 - **Create an object** with the **+** next to _Objects_ in the sidebar, or in **Settings → Objects**. On the managed database this creates a real table with a _Name_ field (the object's label), a hidden `id` key, and read-only _Created_ and _Updated_ timestamps that Dataembed fills in.
 - **Import an object** from a connected database: each table you import becomes one. See [Data sources](./data-sources.mdx).
 - In **Settings → Objects** you can rename an object, change its icon, choose the field that names its records (the _label_, used on record pages, in links and in pickers), reorder fields and delete the object.
+- **Names are unique.** No two objects of a workspace share a name, and no two fields of an object share one, whatever their case, width or invisible characters (_Notes_ and _NOTES_ are one name): creating or renaming to a taken name is refused, saying which. Importing a table whose name is taken names the object after its schema (_People (crm)_), and a column whose name is taken after the column (_Notes (NOTES)_).
 - **Who can change what.** Members can add and edit fields and create views; only owners and admins delete fields or objects or change an object's record key.
 
 ## Field types
@@ -48,7 +49,7 @@ Both kinds read and write the same way in the grid, on record pages and over the
 
 ## Records
 
-A record's **id** is its primary key as text: the value itself for a single-column key (`42`, a UUID), or a JSON array of the values for a composite key. Every change made through Dataembed is logged in the record's **activity**, with who made it — a person, the copilot, a plugin or an API key — and which values changed. Changes are listed in the order they were applied, each with the value it replaced: edits of a table column in the order your database applied them, even when several people (or agents) edit the same record at once, and edits of fields Dataembed stores in the order they were saved. You can comment on a record from its page.
+A record's **id** is its primary key as text: the value itself for a single-column key (`42`, a UUID), or a JSON array of the values for a composite key. Every change made through Dataembed is logged in the record's **activity**, with who made it — a person, the copilot, a plugin or an API key — and which values changed. Changes are listed in the order they were applied, each with the value it replaced: edits of a table column in the order your database applied them, even when several people (or agents) edit the same record at once, and edits of fields Dataembed stores in the order they were saved. Every saved change has its entry: one whose value a later edit replaced before the change was recorded shows that value as _replaced by a later edit_ (the record never showed it), and a field Dataembed stores that was set to the value it already showed is listed as _set again_. You can comment on a record from its page.
 
 ## Views, filters and sorts
 

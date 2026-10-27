@@ -770,7 +770,11 @@ describe("record writes on a customer's database", { skip: connectedSuiteSkip },
       events.map((event) =>
         event.changes
           .filter((change) => change.attributeId === nameId)
-          .map((change) => `${String(change.before)} -> ${String(change.after)}`),
+          .map((change) =>
+            change.superseded === true
+              ? `superseded ${String(change.after)}`
+              : `${String(change.before)} -> ${String(change.after)}`,
+          ),
       ),
       [["blue -> first"], ["first -> second"]],
     );

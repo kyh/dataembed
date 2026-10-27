@@ -81,6 +81,25 @@ const CELL_READ = /from "record_value" where/u;
 /** A COMMIT (as a word: "read committed" and values like "committed" don't count). */
 const COMMIT = /\bcommit\b/iu;
 
+/**
+ * Removes a test workspace (or fixture), again while its delete meets a delivery clearing its
+ * events' announcement marks: this file's sessions default to REPEATABLE READ, where the delete's
+ * cascade fails on a row changed since its snapshot (40001) instead of waiting for it.
+ */
+const removeWorkspace = async (owner: { remove: () => Promise<void> }, tries = 5) => {
+  try {
+    await owner.remove();
+  } catch (error) {
+    const failure = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+    const serialization = failure instanceof postgres.PostgresError && failure.code === "40001";
+    if (!serialization || tries <= 1) {
+      throw error;
+    }
+    await sleep(200);
+    await removeWorkspace(owner, tries - 1);
+  }
+};
+
 /** Collects uncaught exceptions while `work` runs. */
 const catchingUncaught = async (work: () => Promise<void>) => {
   const uncaught: Error[] = [];
@@ -245,8 +264,8 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     appProxy?.clearRules();
     appProxy?.releaseStuck();
     try {
-      await managed.remove();
-      await fixture.remove();
+      await removeWorkspace(managed);
+      await removeWorkspace(fixture);
     } finally {
       await closeTestPools();
       await appProxy?.close();
@@ -474,14 +493,14 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       "Couldn't confirm the change was saved. Saving it again is safe.",
     );
     await reopened;
-    // It was saved: saving it again re-applies it harmlessly.
+    // It was saved: saving it again re-applies it harmlessly (the activity lists it set again).
     assert.deepEqual(await bookkeepingOf("33"), { events: 1, notes: ["unknown"] });
     await updateRecord(fixture.owner.workspace, {
       object: "people",
       recordId: "33",
       values: { [noteId]: "unknown" },
     });
-    assert.deepEqual(await bookkeepingOf("33"), { events: 1, notes: ["unknown"] });
+    assert.deepEqual(await bookkeepingOf("33"), { events: 2, notes: ["unknown"] });
   });
 
   test("C4b a booking resolved committed still warns about the cells a delete dropped", async () => {
@@ -884,7 +903,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       await direct.unsafe(`SELECT pg_terminate_backend(pid) ${ORPHAN}`);
       await direct.end({ timeout: 1 });
       appProxy?.releaseStuck();
-      await other.remove();
+      await removeWorkspace(other);
     }
   });
 
@@ -1015,7 +1034,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       }
     } finally {
       appProxy?.releaseStuck();
-      await tenant.remove();
+      await removeWorkspace(tenant);
     }
   });
 
@@ -1053,7 +1072,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       });
     } finally {
       appProxy?.releaseStuck();
-      await tenant.remove();
+      await removeWorkspace(tenant);
     }
   });
 

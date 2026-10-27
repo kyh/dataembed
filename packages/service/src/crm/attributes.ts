@@ -12,8 +12,9 @@ import type {
 import { and, eq, inArray, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
+import { nameKey } from "@repo/contract/workspace/display-name";
 
-import { emitWorkspaceEvent } from "../plugins/events";
+import { announceAfterResponse } from "../plugins/events";
 import { isPluginEnabled } from "../plugins/installations";
 import { getPlugin, resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -31,7 +32,8 @@ import {
   isSlugTaken,
 } from "./managed-objects";
 import { loadObjectSchema, requireObjectRow } from "./metadata";
-import { insertAttributeRow } from "./metadata-store";
+import { attributeLabelKeysOf, insertAttributeRow } from "./metadata-store";
+import { fieldLabelTaken, NAME_INDEXES, storableLabel, violatesIndex } from "./names";
 import type { SlugAttempt } from "./slugs";
 import { createWithSlug } from "./slugs";
 
@@ -71,21 +73,21 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
   if (!asColumn && object.primaryKey === null) {
     throw badRequest("Set a key for this object first: its records need ids to hold values.");
   }
+  const label = storableLabel(input.label, "A field's name");
+  // Checked before any DDL; the unique index decides a race with another create.
+  const takenLabels = await attributeLabelKeysOf(db, workspace.organizationId, object.id);
+  if (takenLabels.has(nameKey(label))) {
+    throw fieldLabelTaken(object.labelPlural, label);
+  }
   /** One attempt; `taken` when a concurrent create claimed the slug first. */
   const attempt = async (skipSlugs: ReadonlySet<string>): Promise<SlugAttempt<AttributeRow>> => {
-    const { position, slug } = await attributeSlotFor(
-      db,
-      object,
-      input.label,
-      input.slug,
-      skipSlugs,
-    );
+    const { position, slug } = await attributeSlotFor(db, object, label, input.slug, skipSlugs);
     try {
       const row = asColumn
         ? await addManagedColumnAttribute(db, {
             config: input.config,
             description: input.description ?? null,
-            label: input.label,
+            label,
             object,
             position,
             slug,
@@ -95,7 +97,7 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
         : await insertAttributeRow(db, {
             config: parseAttributeConfig(definition, input.config),
             description: input.description ?? null,
-            label: input.label,
+            label,
             objectId: object.id,
             organizationId: workspace.organizationId,
             position,
@@ -105,6 +107,9 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
           });
       return { result: row, taken: null };
     } catch (error) {
+      if (violatesIndex(error, NAME_INDEXES.field)) {
+        throw fieldLabelTaken(object.labelPlural, label);
+      }
       if (isSlugTaken(error)) {
         return { result: null, taken: slug };
       }
@@ -114,10 +119,10 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
   // A derived slug that loses a race ("Score" thrice at once) moves on to the next free one.
   const outcome = await createWithSlug(input.slug !== undefined, attempt);
   if (!outcome.result) {
-    throw attributeSlugConflict(object, outcome.taken ?? input.slug ?? input.label);
+    throw attributeSlugConflict(object, outcome.taken ?? input.slug ?? label);
   }
   const created = toAttribute(outcome.result);
-  void emitWorkspaceEvent({
+  announceAfterResponse({
     name: "attribute.created",
     payload: { attribute: created, object: toCrmObject(object, source) },
     workspace,
@@ -169,16 +174,26 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
   assertScope(workspace, "schema:write");
   const row = await requireAttributeRow(workspace.organizationId, input.id);
   const object = await requireObjectRow(db, workspace.organizationId, row.objectId);
-  const [updated] = await db
-    .update(attribute)
-    .set({
-      config: input.config ? nextConfig(row, object, input.config) : row.config,
-      description: input.description === undefined ? row.description : input.description,
-      isHidden: input.isHidden ?? row.isHidden,
-      label: input.label ?? row.label,
-    })
-    .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)))
-    .returning();
+  const label =
+    input.label === undefined ? row.label : storableLabel(input.label, "A field's name");
+  let updated: AttributeRow | undefined;
+  try {
+    [updated] = await db
+      .update(attribute)
+      .set({
+        config: input.config ? nextConfig(row, object, input.config) : row.config,
+        description: input.description === undefined ? row.description : input.description,
+        isHidden: input.isHidden ?? row.isHidden,
+        label,
+        labelKey: nameKey(label),
+      })
+      .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)))
+      .returning();
+  } catch (error) {
+    throw violatesIndex(error, NAME_INDEXES.field)
+      ? fieldLabelTaken(object.labelPlural, label)
+      : error;
+  }
   if (!updated) {
     throw notFound("No such attribute in this workspace.");
   }

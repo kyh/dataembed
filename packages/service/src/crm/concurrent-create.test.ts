@@ -15,8 +15,9 @@ import { listRecords } from "./records";
 
 /**
  * Concurrent creates on the managed source: three requests deriving the same slug at once all
- * succeed with distinct slugs, no request's rollback drops the table or column another request's
- * metadata uses, and no table or column is left without metadata.
+ * succeed with distinct slugs, three requests for one name make one (names are unique), no
+ * request's rollback drops the table or column another request's metadata uses, and no table or
+ * column is left without metadata.
  */
 const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
 const ROUNDS = 4;
@@ -52,25 +53,49 @@ const assertAllCreated = <T>(outcomes: PromiseSettledResult<T>[]) =>
     return outcome.status === "fulfilled" ? outcome.value : null;
   });
 
-/** The same "Score" attribute requested three times at once. */
-const createScoresAtOnce = (workspace: WorkspaceContext, objectId: string) =>
+/** Three labels, distinct as names, that all derive the slug of `base`: "Score", "Score!", … */
+const labelsOfOneSlug = (base: string, round: number) =>
+  [0, 1, 2].map((index) => `${base}${"!".repeat(round * 3 + index)}`);
+
+/** Three "Score" attributes, named apart but of one slug, requested at once. */
+const createScoresAtOnce = (workspace: WorkspaceContext, objectId: string, labels: string[]) =>
   Promise.allSettled(
-    [0, 1, 2].map(() =>
-      createAttribute(workspace, { config: {}, label: "Score", objectId, type: "number" }),
+    labels.map((label) =>
+      createAttribute(workspace, { config: {}, label, objectId, type: "number" }),
     ),
   );
 
-/** The same "Projects" object requested three times at once. */
-const createProjectsAtOnce = (workspace: WorkspaceContext) =>
+/** Three "Projects" objects, named apart but of one slug, requested at once. */
+const createProjectsAtOnce = (workspace: WorkspaceContext, labels: string[]) =>
   Promise.allSettled(
-    [0, 1, 2].map(() =>
-      createObject(workspace, {
-        icon: "folder",
-        labelPlural: "Projects",
-        labelSingular: "Project",
-      }),
+    labels.map((labelPlural) =>
+      createObject(workspace, { icon: "folder", labelPlural, labelSingular: "Project" }),
     ),
   );
+
+/** Every table in the managed schema belongs to an object. */
+const assertNoTableWithoutObject = async (workspace: WorkspaceContext) => {
+  const { objects } = await listObjects(workspace);
+  const [managed] = objects;
+  assert.ok(managed);
+  const tables = await physicalTables(managed.sourceSchema);
+  assert.deepEqual(
+    [...tables].filter((table) => !objects.some((object) => object.sourceTable === table)),
+    [],
+    "no table without its object",
+  );
+};
+
+/** Columns described by metadata but missing, and columns no metadata describes. */
+const columnDrift = async (workspace: WorkspaceContext, object: string) => {
+  const { attributes, object: row } = await getObject(workspace, object);
+  const columns = await physicalColumns(row.sourceSchema, row.sourceTable);
+  const described = new Set(attributes.flatMap((attribute) => attribute.columnName ?? []));
+  return {
+    missing: [...described].filter((column) => !columns.has(column)),
+    orphaned: [...columns].filter((column) => !described.has(column)),
+  };
+};
 
 describe("concurrent creates on the managed source", { skip }, () => {
   let fixture: TestWorkspace;
@@ -85,36 +110,60 @@ describe("concurrent creates on the managed source", { skip }, () => {
     await closeTestPools();
   });
 
-  test("three attributes with one label get their own columns", async () => {
+  test("three attributes of one slug get their own columns", async () => {
     const companies = await getObject(fixture.workspace, "companies");
     for (let round = 0; round < ROUNDS; round += 1) {
-      assertAllCreated(await createScoresAtOnce(fixture.workspace, companies.object.id));
+      assertAllCreated(
+        await createScoresAtOnce(
+          fixture.workspace,
+          companies.object.id,
+          labelsOfOneSlug("Score", round),
+        ),
+      );
     }
     const updated = await getObject(fixture.workspace, "companies");
-    const scores = updated.attributes.filter((row) => row.label === "Score");
+    const scores = updated.attributes.filter((row) => row.label.startsWith("Score"));
     assert.equal(scores.length, ROUNDS * 3);
     assert.equal(new Set(scores.map((row) => row.slug)).size, scores.length);
     assert.ok(scores.some((row) => row.slug === "score"));
     assert.ok(scores.some((row) => row.slug === "score_3"));
-    const columns = await physicalColumns(updated.object.sourceSchema, updated.object.sourceTable);
-    const described = new Set(updated.attributes.flatMap((row) => row.columnName ?? []));
-    assert.deepEqual(
-      [...described].filter((column) => !columns.has(column)),
-      [],
-      "missing",
-    );
-    assert.deepEqual(
-      [...columns].filter((column) => !described.has(column)),
-      [],
-      "orphaned",
-    );
+    assert.deepEqual(await columnDrift(fixture.workspace, "companies"), {
+      missing: [],
+      orphaned: [],
+    });
     const page = await listRecords(fixture.workspace, { object: "companies" });
     assert.ok(page.rows.length > 0);
   });
 
-  test("three objects with one name get their own tables", async () => {
+  test("three attributes of one label make one column; the others are a CONFLICT and leave none", async () => {
+    const companies = await getObject(fixture.workspace, "companies");
     for (let round = 0; round < ROUNDS; round += 1) {
-      const created = assertAllCreated(await createProjectsAtOnce(fixture.workspace));
+      const label = `Rank ${round}`;
+      const outcomes = await createScoresAtOnce(fixture.workspace, companies.object.id, [
+        label,
+        label.toUpperCase(),
+        ` ${label} `,
+      ]);
+      assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 1);
+      for (const outcome of outcomes) {
+        if (outcome.status === "rejected") {
+          assert.ok(isConflict(outcome.reason), String(outcome.reason));
+        }
+      }
+    }
+    const updated = await getObject(fixture.workspace, "companies");
+    assert.equal(updated.attributes.filter((row) => /^rank \d$/iu.test(row.label)).length, ROUNDS);
+    assert.deepEqual(await columnDrift(fixture.workspace, "companies"), {
+      missing: [],
+      orphaned: [],
+    });
+  });
+
+  test("three objects of one slug get their own tables", async () => {
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const created = assertAllCreated(
+        await createProjectsAtOnce(fixture.workspace, labelsOfOneSlug("Projects", round)),
+      );
       assert.equal(new Set(created.map((made) => made?.object.slug)).size, 3);
       for (const made of created) {
         assert.ok(made);
@@ -124,15 +173,30 @@ describe("concurrent creates on the managed source", { skip }, () => {
         assert.ok(columns.has("name"));
       }
     }
+    await assertNoTableWithoutObject(fixture.workspace);
+  });
+
+  test("three objects of one name make one table; the others are a CONFLICT and leave none", async () => {
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const name = `Tasks ${round}`;
+      const outcomes = await createProjectsAtOnce(fixture.workspace, [
+        name,
+        name.toLowerCase(),
+        `${name}\t`,
+      ]);
+      assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 1);
+      for (const outcome of outcomes) {
+        if (outcome.status === "rejected") {
+          assert.ok(isConflict(outcome.reason), String(outcome.reason));
+        }
+      }
+    }
     const { objects } = await listObjects(fixture.workspace);
-    const [managed] = objects;
-    assert.ok(managed);
-    const tables = await physicalTables(managed.sourceSchema);
-    assert.deepEqual(
-      [...tables].filter((table) => !objects.some((object) => object.sourceTable === table)),
-      [],
-      "no table without its object",
+    assert.equal(
+      objects.filter((object) => /^tasks \d$/iu.test(object.labelPlural)).length,
+      ROUNDS,
     );
+    await assertNoTableWithoutObject(fixture.workspace);
   });
 
   test("an explicit slug that is taken is a CONFLICT naming the object", async () => {

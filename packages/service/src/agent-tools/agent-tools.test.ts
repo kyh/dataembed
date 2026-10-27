@@ -1,12 +1,13 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import { ORPCError } from "@orpc/server";
-import { eq } from "@repo/db";
+import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordWriteIntent } from "@repo/db/drizzle-schema";
 import { z } from "zod";
@@ -14,7 +15,10 @@ import { z } from "zod";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 
+import { createAttribute } from "../crm/attributes";
 import { ensureWorkspace } from "../crm/bootstrap";
+import { runBookkeeping } from "../crm/bookkeeping";
+import { updatedPlan } from "../crm/bookkeeping-plan";
 import { createPluginRegistry, getPluginRegistry } from "../plugins/registry";
 import { hasCode } from "../plugins/testing";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
@@ -420,6 +424,86 @@ describe("agent tools", { skip }, () => {
     await assert.rejects(
       call(copilot, "get_record", { object: "people", recordId: created.created.id }),
       hasCode("NOT_FOUND"),
+    );
+  });
+
+  test("get_record's activity names a value a later edit superseded apart from what changed", async () => {
+    const index = await openObjectIndex(copilot, "people");
+    const { attribute: summary } = await createAttribute(copilot, {
+      config: { plugin: { prompt: "Sum up" } },
+      label: "Summary",
+      objectId: index.object.id,
+      type: "ai-enrich/ai",
+    });
+    const created = z
+      .object({ created: compactRecordSchema })
+      .parse(
+        await call(copilot, "create_record", { object: "people", values: { name: "Kim Park" } }),
+      );
+    const recordId = created.created.id;
+    // A write that proved the record (its seq) before a later edit, and is recorded after it.
+    const [taken] = await db.execute(
+      sql`SELECT nextval('public.record_write_seq')::int AS seq, now()::text AS at`,
+    );
+    const seq = z.object({ at: z.string(), seq: z.number() }).parse(taken);
+    await call(copilot, "update_record", {
+      object: "people",
+      recordId,
+      values: { [summary.slug]: "Later" },
+    });
+    const late = await runBookkeeping(
+      {
+        ...updatedPlan(
+          {
+            actor: copilot.actor,
+            key: ["id"],
+            objectId: index.object.id,
+            organizationId: fixture.organizationId,
+            writeId: randomUUID(),
+          },
+          [
+            {
+              cells: [
+                {
+                  attributeId: summary.id,
+                  error: null,
+                  provenance: { actor: copilot.actor },
+                  recordId,
+                  status: "done",
+                  value: "Earlier",
+                },
+              ],
+              columns: [],
+              recordId,
+            },
+          ],
+          null,
+        ),
+        seq,
+      },
+      { budgetMs: 5000, label: "test" },
+    );
+    assert.equal(late.ok, true);
+    const read = z
+      .object({
+        activity: z.array(
+          z.object({
+            changed: z.array(z.string()).optional(),
+            kind: z.string(),
+            superseded: z.array(z.string()).optional(),
+          }),
+        ),
+      })
+      .parse(
+        await call(copilot, "get_record", { include: ["activity"], object: "people", recordId }),
+      );
+    assert.deepEqual(
+      read.activity.map((event) => [event.kind, event.changed ?? null, event.superseded ?? null]),
+      [
+        ["updated", [summary.slug], null],
+        ["updated", null, [summary.slug]],
+        ["created", ["name"], null],
+      ],
     );
   });
 

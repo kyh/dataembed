@@ -67,13 +67,13 @@ describe("secret box", () => {
     assert.equal(derived.open(derived.seal("pw", aad), aad), "pw");
   });
 
-  test("seals with the explicit key but still opens envelopes sealed with the derived one", () => {
+  test("with DATA_ENCRYPTION_KEY set, it is the only key: the derived one opens nothing", () => {
     const derived = createSecretBox({ authSecret, dataEncryptionKey: undefined });
     const both = createSecretBox({ authSecret, dataEncryptionKey: explicitKey });
-    const legacy = derived.seal("legacy", aad);
-    assert.equal(both.open(legacy, aad), "legacy");
+    const sealedBefore = derived.seal("before the key was set", aad);
+    assert.throws(() => both.open(sealedBefore, aad), /no longer configured/u);
     const fresh = both.seal("fresh", aad);
-    assert.equal(box.open(fresh, aad), "fresh");
+    assert.equal(box.open(fresh, aad), "fresh", "the auth secret plays no part");
     assert.throws(() => derived.open(fresh, aad), /no longer configured/u);
   });
 

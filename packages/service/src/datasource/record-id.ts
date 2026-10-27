@@ -28,7 +28,7 @@ export const assertWritableRecordId = (id: string) => {
   }
 };
 
-export type RecordKeyValue = string | number | boolean | null;
+type RecordKeyValue = string | number | boolean | null;
 
 const keyPartText = (value: RecordKeyValue) => {
   if (value === null) {

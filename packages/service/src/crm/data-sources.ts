@@ -16,7 +16,7 @@ import type {
 } from "@repo/contract/data-source/data-source-schema";
 import { and, count, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, dataSource } from "@repo/db/drizzle-schema";
+import { crmObject, dataSource, recordWriteIntent } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
 import { sealSecret } from "../crypto/secret-box";
@@ -37,13 +37,37 @@ import { toDataSource } from "./dto";
 import { badRequest, conflict, withClientErrors } from "./errors";
 import { requireDataSourceRow } from "./metadata";
 
-const objectCounts = async (organizationId: string) => {
-  const rows = await db
-    .select({ dataSourceId: crmObject.dataSourceId, total: count() })
-    .from(crmObject)
-    .where(eq(crmObject.organizationId, organizationId))
-    .groupBy(crmObject.dataSourceId);
-  return new Map(rows.map((row) => [row.dataSourceId, row.total]));
+/**
+ * Per data source of the workspace: its objects, and its writes still being recorded (their
+ * `record_write_intent` rows, see `bookkeeping-recovery.ts`: few, each booked or dropped by the
+ * workspace's next sweep that can reach its database).
+ */
+const countsOf = async (organizationId: string) => {
+  const [objects, pending] = await Promise.all([
+    db
+      .select({ dataSourceId: crmObject.dataSourceId, total: count() })
+      .from(crmObject)
+      .where(eq(crmObject.organizationId, organizationId))
+      .groupBy(crmObject.dataSourceId),
+    db
+      .select({ dataSourceId: crmObject.dataSourceId, total: count() })
+      .from(recordWriteIntent)
+      .innerJoin(
+        crmObject,
+        and(
+          eq(crmObject.organizationId, recordWriteIntent.organizationId),
+          eq(crmObject.id, recordWriteIntent.objectId),
+        ),
+      )
+      .where(eq(recordWriteIntent.organizationId, organizationId))
+      .groupBy(crmObject.dataSourceId),
+  ]);
+  const objectCounts = new Map(objects.map((row) => [row.dataSourceId, row.total]));
+  const pendingCounts = new Map(pending.map((row) => [row.dataSourceId, row.total]));
+  return (dataSourceId: string) => ({
+    objects: objectCounts.get(dataSourceId) ?? 0,
+    pendingWrites: pendingCounts.get(dataSourceId) ?? 0,
+  });
 };
 
 /** Whether the caller may see where data sources connect (owners and admins). */
@@ -52,8 +76,8 @@ const seesConnection = (workspace: WorkspaceContext) => ({
 });
 
 const dto = async (row: DataSourceRow, workspace: WorkspaceContext): Promise<DataSource> => {
-  const counts = await objectCounts(row.organizationId);
-  return toDataSource(row, counts.get(row.id) ?? 0, seesConnection(workspace));
+  const counts = await countsOf(row.organizationId);
+  return toDataSource(row, counts(row.id), seesConnection(workspace));
 };
 
 /** The workspace's data sources; connection fields only for owners and admins. */
@@ -64,12 +88,10 @@ export const listDataSources = async (workspace: WorkspaceContext) => {
       orderBy: { createdAt: "asc" },
       where: { organizationId: workspace.organizationId },
     }),
-    objectCounts(workspace.organizationId),
+    countsOf(workspace.organizationId),
   ]);
   return {
-    dataSources: rows.map((row) =>
-      toDataSource(row, counts.get(row.id) ?? 0, seesConnection(workspace)),
-    ),
+    dataSources: rows.map((row) => toDataSource(row, counts(row.id), seesConnection(workspace))),
   };
 };
 
@@ -165,7 +187,7 @@ export const createDataSource = async (
   if (!row) {
     throw new Error("Inserting the data source returned no row.");
   }
-  return { dataSource: toDataSource(row, 0, { connection: true }) };
+  return { dataSource: toDataSource(row, { objects: 0, pendingWrites: 0 }, { connection: true }) };
 };
 
 /** Connection settings after an update (password: the new one, else the stored one). */

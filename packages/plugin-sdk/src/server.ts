@@ -122,6 +122,12 @@ export interface PluginContext {
     start: (options: {
       input: JsonObject;
       jobId: string;
+      /**
+       * Makes the start idempotent: when this plugin already started a run with this key in the
+       * workspace, that run is returned and nothing new starts. An event handler passes its
+       * event's `eventId`, so a redelivered event starts nothing twice. At most 200 characters.
+       */
+      key?: string;
       objectId?: string;
       title: string;
     }) => Promise<Run>;
@@ -274,11 +280,26 @@ export interface JobDefinition<
   }) => Promise<JobStepResult<z.output<TState>>>;
 }
 
+/**
+ * What a record event carries besides its record: `eventId` identifies the write's activity on
+ * that record (its timeline event), the same on every delivery of it, so a handler can do its
+ * work once however often it hears it (e.g. `ctx.runs.start({ key: eventId })`).
+ */
+interface RecordEventBase {
+  eventId: string;
+  object: CrmObject;
+  recordId: string;
+}
+
 export interface PluginEventMap {
   "attribute.created": { attribute: Attribute; object: CrmObject };
-  "record.created": { object: CrmObject; recordId: string };
-  "record.deleted": { object: CrmObject; recordIds: string[] };
-  "record.updated": { attributeIds: string[]; object: CrmObject; recordId: string };
+  "record.created": RecordEventBase;
+  "record.deleted": RecordEventBase;
+  /**
+   * `attributeIds`: the fields the write changed on the record (excluded: a value a later edit
+   * replaced first, and a field set to the value it already had).
+   */
+  "record.updated": RecordEventBase & { attributeIds: string[] };
 }
 
 export type PluginEventName = keyof PluginEventMap;
@@ -304,11 +325,16 @@ export interface PluginServerApi {
   };
   events: {
     /**
-     * Fire-and-forget announcements once a write's activity is recorded (usually right after
-     * it; when recording it was delayed, once the workspace is next used), at most once each;
-     * errors are logged, not raised. Writes may be announced in another order than they were made,
-     * but a record a later write deleted or created again isn't announced: read the record for
-     * its current state.
+     * Announcements once a write's activity is recorded (usually right after it; when recording
+     * it was delayed, once the workspace is next used); errors are logged, not raised. Record
+     * events (`record.*`) are delivered **at least once**, one per record: a process that stops
+     * before every handler settled delivers it again later, so a handler may hear one twice (the
+     * same `eventId`) and must do its work once (`ctx.runs.start({ key: event.eventId })`).
+     * `attribute.created` is announced right after the field is created, at most once (a process
+     * that stops at that moment doesn't deliver it). Writes may be announced in another order
+     * than they were made; a write recorded after a later delete or re-create of its record isn't
+     * announced, and one delivered again may arrive after its record changed since: read the
+     * record for its current state.
      */
     on: <TEvent extends PluginEventName>(
       event: TEvent,

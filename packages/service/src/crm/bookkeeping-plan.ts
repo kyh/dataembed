@@ -9,8 +9,10 @@
  * - **Order.** Every write has a `seq` (`record_write_seq`), taken where it proved its records.
  *   A cell has two parts, each written only over a lower `seq`: its value (value and provenance,
  *   `value_seq`) and its status (status and error, `status_seq`). A write of a value sets both;
- *   a status-only write sets the status part. A part a higher `seq` set is left as it is and out
- *   of this write's event (the cell never held this write's value).
+ *   a status-only write sets the status part. A part a higher `seq` set is left as it is: the
+ *   cell never held this write's value, so its event lists the value as `superseded` (replaced by
+ *   a later edit), with no before, and the field's before → after chain runs over the changes
+ *   that weren't superseded.
  * - **Tombstones.** A record with a clearing event above the write's `seq` (a delete, or a create
  *   that made a new row, after this write proved an earlier record of the id) gets none of its
  *   cells; they are reported as dropped. Its `created` or `updated` event still lands with the
@@ -19,10 +21,17 @@
  *   incarnation: at its `seq` x they remove the cells whose status part is below x and the value
  *   part of the others below x, and their events are clearing ones (`record_event.clears`).
  * - **Events.** One per record and write, at the write's `seq`: `created`, `deleted` and `comment`
- *   always, `updated` when a change remains, `enriched` for cells this write brought to `done`
- *   (newly, or with a new value). A change's before is the cell as the record held it right
- *   before this write in `seq` order: what is stored, as a clearing write with a lower `seq` that
- *   hasn't booked yet (its intent is pending) will leave it.
+ *   always, `updated` when it changed a column or set a field's value, `enriched` for the cells it
+ *   set as `done`. A column change is what the source replaced, read under the write's row lock,
+ *   so one that replaced a value with itself changed nothing and is left out. A field's change is
+ *   listed whenever the write set it, superseded or from the value stored when it books (as a
+ *   clearing write with a lower `seq` whose intent is pending will leave it), even when that is
+ *   the value it set: writes book in any order, so a stored value equal to this write's may
+ *   come from one it follows in `seq` order while one in between (it books later, superseded)
+ *   set another. Every write that set a value so has its event, and the chain stays unbroken.
+ *   An event is announced to plugins (`announce`) when it is a `created` or `deleted` one, or an
+ *   `updated` one with a change the record shows (`isShownChange`), of a record no later
+ *   clearing write ended.
  */
 import type { Actor, CellStatus, JsonValue } from "@repo/contract/crm/value-schema";
 import { actorSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
@@ -34,9 +43,6 @@ import type { OverlayWrite } from "./overlay";
 import { overlayWriteSchema } from "./overlay";
 import { toStorableJson } from "./storable-text";
 
-/** The kind of event a write books, one per record. */
-export type PlanKind = "comment" | "created" | "deleted" | "enriched" | "updated";
-
 /** A `seq` taken from `record_write_seq`, and when (ISO-8601 UTC, microseconds). */
 export interface WriteSeq {
   at: string;
@@ -44,7 +50,7 @@ export interface WriteSeq {
 }
 
 /** One record's share of a write. */
-export interface PlanRecord {
+interface PlanRecord {
   /** What the source changed, before → after (cleaned to what our database can store). */
   columnChanges: RecordChange[];
   /** Overlay cells to write, at most one per attribute. */
@@ -68,7 +74,7 @@ export interface PlanBase {
 }
 
 /** What a plan books, by kind. */
-export type PlanContent =
+type PlanContent =
   /** `fresh`: the INSERT provably made a new row, so the create clears (see the module comment). */
   | { fresh: boolean; kind: "created" }
   /**
@@ -128,6 +134,14 @@ export const clearsRecords = (plan: WritePlan) =>
   plan.kind === "deleted" || (plan.kind === "created" && plan.fresh);
 
 const sameValue = (a: JsonValue, b: JsonValue) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Whether a change shows on the record: it wasn't superseded, and its value isn't the one the
+ * record held already (a write may set a field to its own value: see the module comment). What
+ * plugins hear about (`record.updated`).
+ */
+export const isShownChange = (change: RecordChange) =>
+  change.superseded !== true && !sameValue(change.before, change.after);
 
 const cellKey = (recordId: string, attributeId: string) => `${recordId}\u0000${attributeId}`;
 
@@ -346,10 +360,16 @@ export interface BookkeepingState {
   tombstoned: ReadonlySet<string>;
 }
 
-/** A record's changes as booked (for its event and `record.updated`). */
-export interface ChangedRecord {
+/** A record's changes as booked. */
+interface ChangedRecord {
   changes: RecordChange[];
   recordId: string;
+}
+
+/** A record's event as booking resolves it. */
+interface ResolvedEvent extends ChangedRecord {
+  /** Whether plugins are told about it (see the module comment). */
+  announce: boolean;
 }
 
 /** A cell a write didn't keep because a concurrent delete ended its record. */
@@ -359,21 +379,24 @@ export interface DroppedCell {
 }
 
 /** The rows booking a plan writes. */
-export interface ResolvedPlan {
+interface ResolvedPlan {
   /** Records whose earlier incarnation's cells are removed: a delete's, a fresh create's. */
   cleared: string[];
   /** Cells to write, sorted by attribute, then record. */
   cells: OverlayWrite[];
-  /** Records whose event lists changes, and the changes. */
-  changed: ChangedRecord[];
   dropped: DroppedCell[];
   /** The events, one per record listed, all at the write's `seq`. */
-  events: ChangedRecord[];
+  events: ResolvedEvent[];
 }
 
-/** Which parts of a cell a write at `seq` sets over what is stored. */
+/**
+ * Which parts of a cell a write at `seq` sets over what is stored, and whether a write with a
+ * higher `seq` set its value part first (`superseded`; one stored at this very `seq` is this
+ * write's own, an attempt that committed unseen: neither applied nor superseded).
+ */
 const appliedParts = (seq: number, cell: OverlayWrite, stored: StoredCell | undefined) => ({
   status: (stored?.statusSeq ?? 0) < seq,
+  superseded: cell.value !== undefined && (stored?.valueSeq ?? 0) > seq,
   value: cell.value !== undefined && (stored?.valueSeq ?? 0) < seq,
 });
 
@@ -394,64 +417,113 @@ const afterClear = (
     }),
   );
 
+/** A value a write with a higher `seq` replaced before it was recorded (see the module comment). */
+const supersededChange = (cell: OverlayWrite & { value: JsonValue }): RecordChange => ({
+  after: cell.value,
+  attributeId: cell.attributeId,
+  superseded: true,
+});
+
 /**
- * The changes a record's event lists: live column changes, then the cell parts written, each from
- * the cell as `before` holds it (`stored`, as a pending clear will leave it).
+ * The changes a record's event lists: live column changes, then its live cells in order, each
+ * written part from the cell as `before` holds it (`stored`, as a pending clear will leave it),
+ * and each value a higher `seq` already replaced as superseded.
  */
 const changesOf = (
   plan: BookkeepingPlan,
   columnChanges: readonly RecordChange[],
-  written: readonly OverlayWrite[],
-  cells: {
+  cells: readonly OverlayWrite[],
+  state: {
     before: ReadonlyMap<string, StoredCell> | undefined;
     stored: ReadonlyMap<string, StoredCell> | undefined;
   },
 ): RecordChange[] => {
-  const { stored } = cells;
-  const beforeOf = (attributeId: string) => cells.before?.get(attributeId)?.value ?? null;
-  const valueWritten = (cell: OverlayWrite) =>
-    appliedParts(plan.seq.seq, cell, stored?.get(cell.attributeId)).value;
+  const beforeOf = (attributeId: string) => state.before?.get(attributeId)?.value ?? null;
+  const partsOf = (cell: OverlayWrite) =>
+    appliedParts(plan.seq.seq, cell, state.stored?.get(cell.attributeId));
   switch (plan.kind) {
     case "created": {
       return [
         ...columnChanges,
-        ...written.flatMap((cell) =>
-          cell.value !== undefined && valueWritten(cell)
-            ? [{ after: cell.value, attributeId: cell.attributeId, before: null }]
-            : [],
-        ),
+        ...cells.flatMap((cell): RecordChange[] => {
+          const parts = partsOf(cell);
+          if (cell.value === undefined || !(parts.value || parts.superseded)) {
+            return [];
+          }
+          return parts.superseded
+            ? [supersededChange({ ...cell, value: cell.value })]
+            : [{ after: cell.value, attributeId: cell.attributeId, before: null }];
+        }),
       ];
     }
     case "updated": {
+      // Every value this write set, equal to its before or not (see the module comment).
       return [
         ...columnChanges,
-        ...written.flatMap((cell) => {
-          const before = beforeOf(cell.attributeId);
-          return cell.value !== undefined && valueWritten(cell) && !sameValue(before, cell.value)
-            ? [{ after: cell.value, attributeId: cell.attributeId, before }]
-            : [];
+        ...cells.flatMap((cell): RecordChange[] => {
+          const parts = partsOf(cell);
+          if (cell.value === undefined || !(parts.value || parts.superseded)) {
+            return [];
+          }
+          if (parts.superseded) {
+            return [supersededChange({ ...cell, value: cell.value })];
+          }
+          return [
+            {
+              after: cell.value,
+              attributeId: cell.attributeId,
+              before: beforeOf(cell.attributeId),
+            },
+          ];
         }),
       ];
     }
     case "enriched": {
-      // A cell this write brought to `done`: newly (its status part), or with a new value (its
-      // value part). Its before is as stored.
-      return written.flatMap((cell) => {
+      // Every cell this write set as `done` (its value part, else its status part), and every
+      // value a higher seq replaced. Its before is as stored.
+      return cells.flatMap((cell): RecordChange[] => {
         if (cell.status !== "done") {
           return [];
         }
+        const parts = partsOf(cell);
+        if (cell.value !== undefined && parts.superseded) {
+          return [supersededChange({ ...cell, value: cell.value })];
+        }
+        if (!(parts.value || parts.status)) {
+          return [];
+        }
         const before = beforeOf(cell.attributeId);
-        const parts = appliedParts(plan.seq.seq, cell, stored?.get(cell.attributeId));
         const after = cell.value !== undefined && parts.value ? cell.value : before;
-        const newlyDone = parts.status && cells.before?.get(cell.attributeId)?.status !== "done";
-        return newlyDone || !sameValue(before, after)
-          ? [{ after, attributeId: cell.attributeId, before }]
-          : [];
+        return [{ after, attributeId: cell.attributeId, before }];
       });
     }
     case "comment":
     case "deleted": {
       return [];
+    }
+    default: {
+      const unknownPlan: never = plan;
+      return unknownPlan;
+    }
+  }
+};
+
+/** Whether plugins are told about a record's event (see the module comment). */
+const announces = (plan: BookkeepingPlan, changes: readonly RecordChange[], ended: boolean) => {
+  if (ended) {
+    return false;
+  }
+  switch (plan.kind) {
+    case "created":
+    case "deleted": {
+      return true;
+    }
+    case "updated": {
+      return changes.some(isShownChange);
+    }
+    case "comment":
+    case "enriched": {
+      return false;
     }
     default: {
       const unknownPlan: never = plan;
@@ -475,15 +547,15 @@ const byAttributeThenRecord = (a: OverlayWrite, b: OverlayWrite) => {
  * its attribute is gone, its record is tombstoned (it is then reported as dropped), or writes
  * with a higher `seq` already set both its parts. Events list the column changes of live
  * attributes and the cell parts written, each from the value the record held before this write
- * (stored, as a pending clear will leave it).
+ * (stored, as a pending clear will leave it), and the values a higher `seq` superseded.
  */
 export const resolvePlan = (plan: BookkeepingPlan, state: BookkeepingState): ResolvedPlan => {
   const { seq } = plan.seq;
   const clears = clearsRecords(plan);
-  const resolved: ResolvedPlan = { cells: [], changed: [], cleared: [], dropped: [], events: [] };
+  const resolved: ResolvedPlan = { cells: [], cleared: [], dropped: [], events: [] };
   for (const record of plan.records) {
-    const tombstoned =
-      plan.kind !== "deleted" && plan.kind !== "comment" && state.tombstoned.has(record.recordId);
+    const ended = state.tombstoned.has(record.recordId);
+    const tombstoned = plan.kind !== "deleted" && plan.kind !== "comment" && ended;
     if (clears) {
       resolved.cleared.push(record.recordId);
     }
@@ -491,23 +563,23 @@ export const resolvePlan = (plan: BookkeepingPlan, state: BookkeepingState): Res
       ? afterClear(seq, state.stored.get(record.recordId))
       : state.stored.get(record.recordId);
     const pendingClear = state.pendingClears.get(record.recordId);
-    const written: OverlayWrite[] = [];
-    for (const cell of record.cells) {
-      if (!state.liveAttributeIds.has(cell.attributeId)) {
-        continue;
-      }
-      const parts = appliedParts(seq, cell, stored?.get(cell.attributeId));
-      if (tombstoned) {
-        resolved.dropped.push({ attributeId: cell.attributeId, recordId: record.recordId });
-      } else if (parts.status || parts.value) {
-        written.push(cell);
-      }
+    const live = record.cells.filter((cell) => state.liveAttributeIds.has(cell.attributeId));
+    if (tombstoned) {
+      resolved.dropped.push(
+        ...live.map((cell) => ({ attributeId: cell.attributeId, recordId: record.recordId })),
+      );
+    } else {
+      resolved.cells.push(
+        ...live.filter((cell) => {
+          const parts = appliedParts(seq, cell, stored?.get(cell.attributeId));
+          return parts.status || parts.value;
+        }),
+      );
     }
-    resolved.cells.push(...written);
     const changes = changesOf(
       plan,
       record.columnChanges.filter((change) => state.liveAttributeIds.has(change.attributeId)),
-      written,
+      tombstoned ? [] : live,
       { before: pendingClear === undefined ? stored : afterClear(pendingClear, stored), stored },
     );
     if (
@@ -516,10 +588,11 @@ export const resolvePlan = (plan: BookkeepingPlan, state: BookkeepingState): Res
       plan.kind === "comment" ||
       changes.length > 0
     ) {
-      resolved.events.push({ changes, recordId: record.recordId });
-    }
-    if (changes.length > 0) {
-      resolved.changed.push({ changes, recordId: record.recordId });
+      resolved.events.push({
+        announce: announces(plan, changes, ended),
+        changes,
+        recordId: record.recordId,
+      });
     }
   }
   resolved.cells.sort(byAttributeThenRecord);

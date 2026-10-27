@@ -96,12 +96,12 @@ import type {
 import { runTransaction, takeObjectKey, WRITE_FUNCTIONS } from "./transaction";
 
 /** Statement timeout for the managed source (our own database). */
-export const MANAGED_STATEMENT_TIMEOUT_MS = 15_000;
+const MANAGED_STATEMENT_TIMEOUT_MS = 15_000;
 
 /** Runs one transaction of the adapter's when it may (e.g. once a share of the pool is free). */
 export type Admit = <T>(transaction: () => Promise<T>) => Promise<T>;
 
-export interface PostgresAdapterOptions {
+interface PostgresAdapterOptions {
   accessMode: AccessMode;
   /** Gates each transaction (the managed source's per-workspace share); none: runs at once. */
   admit?: Admit;
@@ -111,7 +111,7 @@ export interface PostgresAdapterOptions {
 }
 
 /** Where the adapter's transactions run, and how its server is reached on the side. */
-export interface AdapterTarget {
+interface AdapterTarget {
   side: SideTarget;
   sql: TransactionTarget["sql"];
   user: string;
@@ -225,7 +225,7 @@ const matchIn = async (
 };
 
 /** Builds an adapter over a pool the caller owns (`close` ends it). */
-export const createPostgresAdapter = (
+const createPostgresAdapter = (
   target: AdapterTarget,
   options: PostgresAdapterOptions,
 ): DataSourceAdapter => {

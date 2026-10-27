@@ -19,6 +19,7 @@ import {
   recordWriteIntent,
 } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
+import { nameKey } from "@repo/contract/workspace/display-name";
 
 import type { KeyCheck, ObjectBinding } from "../datasource/adapter";
 import { DataSourceError } from "../datasource/errors";
@@ -33,6 +34,8 @@ import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, notFound, toClientError } from "./errors";
 import { createManagedObject, dropManagedObject, ManagedNameTakenError } from "./managed-objects";
+import { objectNameKeysOf } from "./metadata-store";
+import { NAME_INDEXES, objectNameTaken, storableLabel, violatesIndex } from "./names";
 import type { ColumnAttributeRow } from "./metadata";
 import { bindingOf, isColumnAttribute, loadObjectSchema, requireObjectRow } from "./metadata";
 import type { SlugAttempt } from "./slugs";
@@ -95,6 +98,13 @@ export const createObject = async (
   if (!source) {
     throw notFound("This workspace has no managed data source.");
   }
+  const labelPlural = storableLabel(input.labelPlural, "An object's name");
+  const labelSingular = storableLabel(input.labelSingular, "An object's singular name");
+  // Checked before any DDL; the unique index decides a race with another create.
+  const takenNames = await objectNameKeysOf(db, workspace.organizationId);
+  if (takenNames.has(nameKey(labelPlural))) {
+    throw objectNameTaken(labelPlural);
+  }
   /** One attempt; `taken` when a concurrent create claimed the slug first. */
   const attempt = async (
     skipSlugs: ReadonlySet<string>,
@@ -106,8 +116,8 @@ export const createObject = async (
           createdBy: workspace.userId,
           description: input.description ?? null,
           icon: input.icon,
-          labelPlural: input.labelPlural,
-          labelSingular: input.labelSingular,
+          labelPlural,
+          labelSingular,
           skipSlugs,
           slug: input.slug,
           source,
@@ -305,8 +315,16 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
     throw badRequest("The label must be one of this object's attributes.");
   }
   const key = await designatedKey(workspace, schema, input.primaryKey);
+  const labelPlural =
+    input.labelPlural === undefined
+      ? object.labelPlural
+      : storableLabel(input.labelPlural, "An object's name");
+  const labelSingular =
+    input.labelSingular === undefined
+      ? object.labelSingular
+      : storableLabel(input.labelSingular, "An object's singular name");
 
-  const updated = await db.transaction(async (tx) => {
+  const renamed = async (tx: DbTransaction) => {
     if (key) {
       await lockForKeyChange(tx, object);
       const keyIds = key.map((row) => row.id);
@@ -327,8 +345,9 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
         icon: input.icon ?? object.icon,
         labelAttributeId:
           input.labelAttributeId === undefined ? object.labelAttributeId : input.labelAttributeId,
-        labelPlural: input.labelPlural ?? object.labelPlural,
-        labelSingular: input.labelSingular ?? object.labelSingular,
+        labelPlural,
+        labelSingular,
+        nameKey: nameKey(labelPlural),
         primaryKey: key ? key.map((keyRow) => keyRow.columnName) : object.primaryKey,
       })
       .where(
@@ -336,7 +355,13 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
       )
       .returning();
     return row;
-  });
+  };
+  let updated: ObjectRow | undefined;
+  try {
+    updated = await db.transaction(renamed);
+  } catch (error) {
+    throw violatesIndex(error, NAME_INDEXES.object) ? objectNameTaken(labelPlural) : error;
+  }
   if (!updated) {
     throw notFound("No such object in this workspace.");
   }

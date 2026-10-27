@@ -38,16 +38,21 @@
  *    below this one's `seq` whose intent is still pending will clear what it ended: this write's
  *    changes are listed from what that leaves. Events carry the write's id
  *    (`record_event.write_id`, unique per record), which every attempt checks first, so a retry
- *    after an attempt whose COMMIT landed unseen books nothing twice. The booking that inserts a
- *    write's events announces it (`announceBooked`): the request's, or the sweep's that books it
- *    later, leaving out records a later clearing event ended. One write sets at most
- *    `MAX_CELLS_PER_WRITE` cells, so every plan books well within an attempt's deadline.
+ *    after an attempt whose COMMIT landed unseen books nothing twice. The booking marks the
+ *    events plugins hear (`record_event.announce_at`, leaving out records a later clearing event
+ *    ended) in its own transaction, and its caller delivers them after the COMMIT
+ *    (`announcements.ts`: at least once, the recovery sweep delivering what a process that
+ *    stopped didn't). One write sets at most `MAX_CELLS_PER_WRITE` cells, so every plan books well
+ *    within an attempt's deadline.
  *
  * Writes of one record may book in another order than their `seq` (each books when its request,
  * or the sweep, gets to it). Order holds anyway: a write booking after one with a higher `seq`
- * leaves the parts that one set as they are and out of its event (the record never showed its
- * value), so every cell ends with the parts of the highest `seq`, and each field's before → after
- * chain in `seq` order is unbroken; column changes are what the source replaced and wrote.
+ * leaves the parts that one set as they are, and its event lists its value as superseded (the
+ * record never showed it), so every cell ends with the parts of the highest `seq`, every write
+ * that set a value or changed a column has its event (a value is listed even when it equals what
+ * the write found stored: `bookkeeping-plan.ts`), and each field's before → after chain over the changes
+ * that weren't superseded is unbroken in `seq` order; column changes are what the source replaced
+ * and wrote.
  *
  * An attempt (`inAttempt`) runs in read committed (the role's default may be stricter) with short
  * timeouts and takes its locks in one fixed order: the organization, object and attribute rows
@@ -84,14 +89,15 @@
  * between the halves is idle in transaction, where its idle timeout ends it.
  *
  * Nothing in this module is left open. What lies outside our control (a customer database that
- * refuses the functions writes need, loses commits in a failover, lets another writer duplicate a
- * key it doesn't enforce, or can't lock a relation's rows; an INSERT a view or rule may turn into
- * an update) is detected and handled where it arises, and listed in ARCHITECTURE.md.
+ * refuses the functions writes need, loses commits in a failover or restore (told apart by its
+ * system identifier and timeline, `outcome.ts`: such a write's outcome is unknowable, never
+ * guessed), lets another writer duplicate a key it doesn't enforce, or can't lock a relation's
+ * rows; an INSERT a view or rule may turn into an update) is detected and handled where it
+ * arises, and listed in ARCHITECTURE.md.
  */
 import { setTimeout as delay } from "node:timers/promises";
 
 import { ORPCError } from "@orpc/server";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
@@ -100,28 +106,27 @@ import { z } from "zod";
 
 import type { WriteContext } from "../datasource/adapter";
 import type { SideTarget } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/pool-cache";
 import { isConnectionFailure } from "../datasource/postgres/connect";
-import type { ServerSession, TransactionId } from "../datasource/postgres/outcome";
+import type {
+  ReadableIdentity,
+  ServerSession,
+  TransactionId,
+} from "../datasource/postgres/outcome";
 import {
+  DURABLE_COMMIT_SQL,
   endSessionOn,
   identityOf,
   isAmbiguousCommitFailure,
   isTransactionXid,
   RESOLVE_BUDGET_MS,
+  identitySql,
   resolveCommit,
   sessionOf,
-  SYSTEM_IDENTIFIER_SQL,
   utcMicros,
+  withIdentity,
 } from "../datasource/postgres/outcome";
-import { emitWorkspaceEvent } from "../plugins/events";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import type {
-  BookkeepingPlan,
-  ChangedRecord,
-  DroppedCell,
-  WritePlan,
-  WriteSeq,
-} from "./bookkeeping-plan";
+import type { BookkeepingPlan, DroppedCell, WritePlan, WriteSeq } from "./bookkeeping-plan";
 import {
   clearsRecords,
   hasSourcePart,
@@ -142,15 +147,16 @@ import {
   writeOverlayRows,
 } from "./overlay";
 import { createSemaphore } from "./semaphore";
+import { causeOf } from "./write-failures";
 
 /** Longest wait for a row, advisory or table lock in a bookkeeping transaction. */
-export const BOOKKEEPING_LOCK_TIMEOUT_MS = 250;
+const BOOKKEEPING_LOCK_TIMEOUT_MS = 250;
 /** Longest single statement in a bookkeeping transaction. */
-export const BOOKKEEPING_STATEMENT_TIMEOUT_MS = 3000;
+const BOOKKEEPING_STATEMENT_TIMEOUT_MS = 3000;
 /** How long a bookkeeping transaction may sit idle (its client gone quiet) before it is ended. */
-export const BOOKKEEPING_IDLE_TIMEOUT_MS = 2000;
+const BOOKKEEPING_IDLE_TIMEOUT_MS = 2000;
 /** How long the client waits for one attempt before abandoning it and trying again. */
-export const ATTEMPT_DEADLINE_MS = 5000;
+const ATTEMPT_DEADLINE_MS = 5000;
 /**
  * How long a write waits for its `seq` while it holds the source's locks: its intent
  * (`recordIntent`) in a source transaction, its `takeSeq` in a prove.
@@ -159,7 +165,7 @@ export const SEQ_DEADLINE_MS = 2000;
 /** How long a write's bookkeeping is retried in its request. No attempt starts after it. */
 export const BOOKKEEPING_BUDGET_MS = 15_000;
 /** Pauses before each retry; the last repeats. */
-export const RETRY_PAUSES_MS: readonly number[] = [100, 400, 1200, 2000];
+const RETRY_PAUSES_MS: readonly number[] = [100, 400, 1200, 2000];
 /**
  * The most overlay cells one write may set (values or statuses). Booking that many takes about
  * 2 s, well within `ATTEMPT_DEADLINE_MS`; a plan much larger would outlast every attempt (and
@@ -177,10 +183,18 @@ export const INTENT_MAX_BYTES = 4 * 1024 * 1024;
  * past the request's own booking window, so a sweep only books what the request couldn't.
  */
 export const INTENT_LEASE_MS = 60_000;
+/**
+ * How long an announcement is left to the booking's caller to deliver (from the booking), and to
+ * a sweep (from its claim), before a sweep delivers it again: four times a plugin handler's time
+ * budget (`plugins/event-dispatch.ts`). A delivery clears each event's mark once it was
+ * delivered and renews the lease of the events still to come when it is half gone
+ * (`announcements.ts`), so one in progress is never repeated.
+ */
+export const ANNOUNCE_LEASE_MS = 120_000;
 /** Bookkeeping transactions open at once in this process (the app pool has 10 connections). */
-export const BOOKKEEPING_MAX_OPEN = 6;
+const BOOKKEEPING_MAX_OPEN = 6;
 /** Of those, how many one workspace may hold. */
-export const BOOKKEEPING_MAX_OPEN_PER_WORKSPACE = 2;
+const BOOKKEEPING_MAX_OPEN_PER_WORKSPACE = 2;
 
 const slots = createSemaphore(BOOKKEEPING_MAX_OPEN, {
   perKeyMax: BOOKKEEPING_MAX_OPEN_PER_WORKSPACE,
@@ -193,7 +207,7 @@ const slots = createSemaphore(BOOKKEEPING_MAX_OPEN, {
  * resolution budget, see `resolveCommit`), or the object's key changed since the write proved its
  * records (`rekeyed`: its record ids name other records now).
  */
-export class BookkeepingError extends Error {
+class BookkeepingError extends Error {
   override name = "BookkeepingError";
   readonly reason: "commit_unknown" | "rekeyed" | "timeout";
 
@@ -262,7 +276,7 @@ export const isRetryable = (cause: unknown) =>
     }));
 
 /** Whether a failure is one of our timeouts (client deadlines, lock or statement timeouts). */
-export const isOurTimeout = (cause: unknown) =>
+const isOurTimeout = (cause: unknown) =>
   causesOf(cause).some(
     (error) =>
       (error instanceof BookkeepingError && error.reason === "timeout") ||
@@ -270,7 +284,7 @@ export const isOurTimeout = (cause: unknown) =>
   );
 
 /** Why bookkeeping that didn't land failed. */
-export type BookkeepingFailure =
+type BookkeepingFailure =
   /** The object's key changed since the write proved its records. */
   | "rekeyed"
   /** Our time limits ran out: a lock or statement timeout, an attempt or the budget. */
@@ -386,11 +400,13 @@ export const takeSeq = async () => {
   }
 };
 
-/** What booking a write did: the records that changed, and cells a concurrent delete dropped. */
+/** What booking a write did: its events, and cells a concurrent delete dropped. */
 export interface Booked {
-  changed: ChangedRecord[];
   dropped: DroppedCell[];
-  /** The write's events as stored (inserted now, or found booked). */
+  /**
+   * The write's events as stored (inserted now, or found booked); those with `announceAt` are
+   * still to be announced (`announcements.ts`).
+   */
   events: RecordEventRow[];
   /** Whether this booking inserted the write's events (not one that found it booked). */
   inserted: boolean;
@@ -403,7 +419,6 @@ export interface Booked {
 }
 
 const NOTHING_BOOKED: Booked = {
-  changed: [],
   dropped: [],
   events: [],
   inserted: false,
@@ -558,24 +573,28 @@ interface AttemptState<T> {
 /**
  * An attempt's own first statement, after the one every transaction of ours opens with (its idle
  * timeout and keepalives, see `@repo/db/drizzle-client`): its tighter limits (no parameters, see
- * the module comment), and its backend, start, transaction id and our database's identity.
+ * the module comment), a durable COMMIT (`DURABLE_COMMIT_SQL`), and its backend, start,
+ * transaction id and our database's identity (the parts our role reads, `readable`).
  */
-const ATTEMPT_SETTINGS = sql.raw(
-  [
-    `SELECT set_config('lock_timeout', '${BOOKKEEPING_LOCK_TIMEOUT_MS}', true)`,
-    `set_config('statement_timeout', '${BOOKKEEPING_STATEMENT_TIMEOUT_MS}', true)`,
-    `set_config('idle_in_transaction_session_timeout', '${BOOKKEEPING_IDLE_TIMEOUT_MS}', true)`,
-    `pg_backend_pid()::text AS "pid"`,
-    `${utcMicros("now()")} AS "started"`,
-    `txid_current()::text AS "xid"`,
-    `${SYSTEM_IDENTIFIER_SQL} AS "system"`,
-  ].join(", "),
-);
+const attemptSettings = (readable: ReadableIdentity) =>
+  sql.raw(
+    [
+      `SELECT set_config('lock_timeout', '${BOOKKEEPING_LOCK_TIMEOUT_MS}', true)`,
+      `set_config('statement_timeout', '${BOOKKEEPING_STATEMENT_TIMEOUT_MS}', true)`,
+      `set_config('idle_in_transaction_session_timeout', '${BOOKKEEPING_IDLE_TIMEOUT_MS}', true)`,
+      DURABLE_COMMIT_SQL,
+      `pg_backend_pid()::text AS "pid"`,
+      `${utcMicros("now()")} AS "started"`,
+      `txid_current()::text AS "xid"`,
+      identitySql(readable),
+    ].join(", "),
+  );
 
 const settingsRowSchema = z.object({
   pid: z.string(),
   started: z.string(),
   system: z.string().nullable(),
+  timeline: z.string().nullable(),
   xid: z.string(),
 });
 
@@ -586,30 +605,34 @@ type AttemptWork<T> = (tx: DbTransaction, step: () => void) => Promise<T>;
  * Runs `work` in one transaction of ours, an attempt (see the module comment): read committed,
  * its settings, and its session and transaction told to `state` by its first statement. `signal`
  * aborts once the client stopped waiting: no statement is sent after that, its COMMIT included,
- * so the attempt rolls back (unless its COMMIT is already on its way: `state.committing`).
+ * so the attempt rolls back (unless its COMMIT is already on its way: `state.committing`). Our
+ * database's identity is read as our role can (`withIdentity`, probed on the managed pool, which
+ * reaches the same server as the same role).
  */
 const inAttempt = <T>(signal: AbortSignal, state: AttemptState<T>, work: AttemptWork<T>) => {
   const step = () => {
     signal.throwIfAborted();
   };
-  return db.transaction(
-    async (tx): Promise<T> => {
-      step();
-      const [settings] = await tx.execute(ATTEMPT_SETTINGS);
-      const opened = settingsRowSchema.parse(settings);
-      state.session = sessionOf(opened);
-      state.transaction = isTransactionXid(opened.xid)
-        ? { identity: identityOf(opened.system, "target:managed"), xid: opened.xid }
-        : null;
-      const value = await work(tx, step);
-      // The last check: past it, the driver sends COMMIT before any timer can run, so an attempt
-      // the client stopped waiting for never commits after the caller was told it failed.
-      step();
-      state.result = { value };
-      state.committing = true;
-      return value;
-    },
-    { isolationLevel: "read committed" },
+  return withIdentity(getManagedPool(), (readable) =>
+    db.transaction(
+      async (tx): Promise<T> => {
+        step();
+        const [settings] = await tx.execute(attemptSettings(readable));
+        const opened = settingsRowSchema.parse(settings);
+        state.session = sessionOf(opened);
+        state.transaction = isTransactionXid(opened.xid)
+          ? { identity: identityOf(opened, "target:managed"), xid: opened.xid }
+          : null;
+        const value = await work(tx, step);
+        // The last check: past it, the driver sends COMMIT before any timer can run, so an attempt
+        // the client stopped waiting for never commits after the caller was told it failed.
+        step();
+        state.result = { value };
+        state.committing = true;
+        return value;
+      },
+      { isolationLevel: "read committed" },
+    ),
   );
 };
 
@@ -660,18 +683,16 @@ const settleCommitting = async <T>(
     return;
   }
   const resolved = await resolveCommit(APP, state.session, state.transaction, budgetMs);
-  if (resolved === "committed") {
+  if (resolved.status === "committed") {
     outcome.resolve(state.result.value);
-  } else if (resolved === "aborted") {
+  } else if (resolved.status === "aborted") {
     outcome.reject(cause);
   } else {
     outcome.reject(
       new BookkeepingError(
         "commit_unknown",
-        "Our database couldn't confirm a bookkeeping COMMIT.",
-        {
-          cause,
-        },
+        `Our database couldn't confirm a bookkeeping COMMIT: ${resolved.why}.`,
+        { cause },
       ),
     );
   }
@@ -788,7 +809,7 @@ const attemptInSlot = <T>(organizationId: string, slotWaitMs: number, work: Atte
   return outcome.promise;
 };
 
-export type AttemptsOutcome<T> =
+type AttemptsOutcome<T> =
   | { ok: true; value: T }
   | { cause: unknown; failure: BookkeepingFailure; ok: false };
 
@@ -901,14 +922,7 @@ const bookPlan =
             tombstoned: await tombstonedRecords(tx, plan, step),
           })
         : NOTHING_BOOKED;
-      return {
-        ...NOTHING_BOOKED,
-        changed: booked.flatMap((row) =>
-          row.changes.length > 0 ? [{ changes: row.changes, recordId: row.recordId }] : [],
-        ),
-        dropped,
-        events: booked,
-      };
+      return { ...NOTHING_BOOKED, dropped, events: booked };
     }
     const tombstoned = await tombstonedRecords(tx, plan, step);
     if (plan.kind === "updated" && !plan.sourcePart && tombstoned.size > 0) {
@@ -942,6 +956,9 @@ const bookPlan =
           .values(
             resolved.events.slice(start, start + EVENT_CHUNK).map((event) => ({
               actor: plan.actor,
+              announceAt: event.announce
+                ? sql`now() + make_interval(secs => ${ANNOUNCE_LEASE_MS / 1000})`
+                : null,
               changes: event.changes,
               clears: clearsRecords(plan),
               createdAt: sql`${at}::timestamptz`,
@@ -961,31 +978,25 @@ const bookPlan =
       step();
       await tx.delete(recordWriteIntent).where(eq(recordWriteIntent.writeId, writeId));
     }
-    return {
-      changed: resolved.changed,
-      dropped: resolved.dropped,
-      events,
-      inserted: true,
-      tombstoned: [...tombstoned],
-    };
+    return { dropped: resolved.dropped, events, inserted: true, tombstoned: [...tombstoned] };
   };
 
-export interface BookkeepingOptions {
+interface BookkeepingOptions {
   /** How long it may take, from now: no attempt starts after it. */
   budgetMs: number;
   /** Names the object in logs, e.g. `People (<object id>)`. */
   label: string;
 }
 
-export type BookkeepingOutcome =
+type BookkeepingOutcome =
   | (Booked & { ok: true })
   | { cause: unknown; failure: BookkeepingFailure; ok: false };
 
 /**
  * Books `plan` (see the module comment): attempts, with pauses, until one commits, an error
- * that isn't worth retrying, or the budget is spent. Never rejects. A failure is logged with the
- * write's id, its `seq`, records and overlay attributes (a source write's intent is kept, and
- * the recovery sweep books it).
+ * that isn't worth retrying, or the budget is spent. Never rejects. A source write's failure is
+ * logged with the write's id, its `seq`, records and overlay attributes (its intent is kept, and
+ * the recovery sweep books it); a write without a source part fails, and its caller logs that.
  */
 export const runBookkeeping = async (
   plan: BookkeepingPlan,
@@ -998,60 +1009,19 @@ export const runBookkeeping = async (
   if (outcome.ok) {
     return { ...outcome.value, ok: true };
   }
-  console.warn(
-    `[records] ${options.label}: ${hasSourcePart(plan) ? "saved to the source; its bookkeeping is left to the recovery sweep" : "bookkeeping failed"}`,
-    {
-      attributeIds: planValueAttributeIds(plan),
-      cause: outcome.cause,
-      recordIds: plan.records.map((record) => record.recordId),
-      seq: plan.seq.seq,
-      writeId: plan.writeId,
-    },
-  );
+  if (hasSourcePart(plan)) {
+    console.warn(
+      `[records] ${options.label}: saved to the source; its bookkeeping is left to the recovery sweep`,
+      {
+        attributeIds: planValueAttributeIds(plan),
+        cause: causeOf(outcome.cause),
+        recordIds: plan.records.map((record) => record.recordId),
+        seq: plan.seq.seq,
+        writeId: plan.writeId,
+      },
+    );
+  }
   return outcome;
-};
-
-/**
- * Announces a write its booking inserted (see the module comment): `record.created`,
- * `record.deleted`, or `record.updated` per record with the changes booked. Cell writes and
- * comments announce nothing, so enrichment can't trigger itself. At most once per write, like
- * every workspace event: only the booking that inserted its events announces. A record a later
- * clearing event ended (`tombstoned`: deleted, or created again, after this write) isn't
- * announced: a write booked late never tells listeners about an incarnation that is gone, such as
- * a record deleted after its id was used again.
- */
-export const announceBooked = (
-  plan: WritePlan,
-  booked: Booked,
-  target: { object: CrmObject; workspace: WorkspaceContext },
-) => {
-  if (!booked.inserted) {
-    return;
-  }
-  const { object, workspace } = target;
-  const ended = new Set(booked.tombstoned);
-  const live = plan.records.map((record) => record.recordId).filter((id) => !ended.has(id));
-  if (plan.kind === "created") {
-    for (const recordId of live) {
-      void emitWorkspaceEvent({ name: "record.created", payload: { object, recordId }, workspace });
-    }
-  } else if (plan.kind === "deleted" && live.length > 0) {
-    void emitWorkspaceEvent({
-      name: "record.deleted",
-      payload: { object, recordIds: live },
-      workspace,
-    });
-  } else if (plan.kind === "updated") {
-    for (const { changes, recordId } of booked.changed) {
-      if (!ended.has(recordId)) {
-        void emitWorkspaceEvent({
-          name: "record.updated",
-          payload: { attributeIds: changes.map((change) => change.attributeId), object, recordId },
-          workspace,
-        });
-      }
-    }
-  }
 };
 
 /**
@@ -1081,6 +1051,9 @@ export const updateCellStatusIf = async (
   }
 };
 
-/** Runs `work` (statements of the recovery sweep) as one attempt in the workspace's slot. */
-export const inSweepAttempt = <T>(organizationId: string, work: AttemptWork<T>) =>
+/**
+ * Runs `work` as one attempt in the workspace's slot (the recovery sweep's statements, an
+ * announcement's), waiting for the slot at most `BOOKKEEPING_BUDGET_MS`.
+ */
+export const inWorkspaceAttempt = <T>(organizationId: string, work: AttemptWork<T>) =>
   attemptInSlot(organizationId, BOOKKEEPING_BUDGET_MS, work);

@@ -144,6 +144,11 @@ export const crmObject = pgTable.withRLS(
     }),
     labelPlural: text("label_plural").notNull(),
     labelSingular: text("label_singular").notNull(),
+    /**
+     * The plural label (the object's name) as names compare (`nameKey`: case and invisible
+     * characters aside): one per workspace, so no two objects look alike in the sidebar.
+     */
+    nameKey: text("name_key").notNull(),
     organizationId: organizationId(),
     origin: objectOriginEnum("origin").notNull(),
     position: integer("position").default(0).notNull(),
@@ -157,6 +162,7 @@ export const crmObject = pgTable.withRLS(
   },
   (table) => [
     uniqueIndex("object_org_slug_idx").on(table.organizationId, table.slug),
+    uniqueIndex("object_org_name_idx").on(table.organizationId, table.nameKey),
     uniqueIndex("object_org_id_idx").on(table.organizationId, table.id),
     foreignKey({
       columns: [table.organizationId, table.dataSourceId],
@@ -188,6 +194,8 @@ export const attribute = pgTable.withRLS(
     /** Managed bookkeeping columns (id, created_at, updated_at): not deletable. */
     isSystem: boolean("is_system").default(false).notNull(),
     label: text("label").notNull(),
+    /** The label as names compare (`nameKey`): one per object, so no two fields look alike. */
+    labelKey: text("label_key").notNull(),
     objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
     pgType: text("pg_type"),
@@ -200,6 +208,7 @@ export const attribute = pgTable.withRLS(
   },
   (table) => [
     uniqueIndex("attribute_object_slug_idx").on(table.objectId, table.slug),
+    uniqueIndex("attribute_object_label_idx").on(table.objectId, table.labelKey),
     uniqueIndex("attribute_object_column_idx")
       .on(table.objectId, table.columnName)
       .where(sql`${table.columnName} is not null`),
@@ -263,16 +272,28 @@ export const recordValue = pgTable.withRLS(
   ],
 );
 
-export interface RecordEventChange {
-  after: JsonValue;
-  attributeId: string;
-  before: JsonValue;
-}
+/**
+ * A field an event's write changed: its value before → after. `superseded`: the write's value
+ * never showed, since a write ordered after it (a higher `seq`) had set the field when it was
+ * recorded; there is no before then (the record went from the earlier value straight to the
+ * later write's), and the field's before → after chain runs over the other changes.
+ */
+export type RecordEventChange =
+  | { after: JsonValue; attributeId: string; before: JsonValue; superseded?: undefined }
+  | { after: JsonValue; attributeId: string; superseded: true };
 
 export const recordEvent = pgTable.withRLS(
   "record_event",
   {
     actor: jsonb("actor").$type<Actor>().notNull(),
+    /**
+     * When the event is due to be announced to plugins (`record.created`, `record.updated`,
+     * `record.deleted`), until every listener has settled: set by the booking that inserted it
+     * (a lease for its own delivery after the COMMIT), cleared once delivered. Past it, the
+     * recovery sweep delivers it again (`crm/announcements.ts`): announcements are at least once.
+     * Null for an event nobody is told about.
+     */
+    announceAt: timestamp("announce_at", { withTimezone: true }),
     changes: jsonb("changes").$type<RecordEventChange[]>().default([]).notNull(),
     /**
      * The event ends the record's earlier incarnation: a delete's, or a create's that provably
@@ -308,6 +329,9 @@ export const recordEvent = pgTable.withRLS(
     ),
     index("record_event_org_seq_idx").on(table.organizationId, table.seq),
     uniqueIndex("record_event_write_idx").on(table.writeId, table.recordId),
+    index("record_event_announce_idx")
+      .on(table.organizationId, table.announceAt)
+      .where(sql`${table.announceAt} is not null`),
     foreignKey({
       columns: [table.organizationId, table.objectId],
       foreignColumns: [crmObject.organizationId, crmObject.id],
@@ -327,7 +351,10 @@ export const recordEvent = pgTable.withRLS(
 export const recordWriteIntent = pgTable.withRLS(
   "record_write_intent",
   {
-    /** Sweeps that tried it (not claims of it): it is dropped, with an error log, at 30. */
+    /**
+     * Sweeps that tried it and couldn't settle it (not claims of it): how far its backoff has
+     * grown. Never a reason to drop it: only an outcome learned (aborted) or unknowable is.
+     */
     attempts: integer("attempts").default(0).notNull(),
     /**
      * The write ends its records' earlier incarnation (a delete, or a create that provably made a
@@ -348,9 +375,11 @@ export const recordWriteIntent = pgTable.withRLS(
     /** When the `seq` was taken: its events' `created_at`. */
     seqAt: timestamp("seq_at", { withTimezone: true }).notNull(),
     /**
-     * The server the source transaction ran on: `sys:<system_identifier>`, or the endpoint
-     * (`target:<host>:<port>/<database>`, `target:managed`) when the role can't read it. A status
-     * read from another server is never used.
+     * The server the source transaction ran on and the history it was on: `sys:<system
+     * identifier>` (else, when the role can't read it, the endpoint: `target:<host>:<port>/
+     * <database>`, `target:managed`), then `/tl:<timeline>` when the role can read it (see
+     * `datasource/postgres/outcome.ts`). A status read from another server, or after a failover
+     * or a restore started another timeline, is never used.
      */
     sourceIdentity: text("source_identity").notNull(),
     /** `txid_current()` of the source transaction (epoch-qualified, as text). */
@@ -444,6 +473,11 @@ export const run = pgTable.withRLS(
     id: uuid("id").defaultRandom().primaryKey(),
     input: jsonb("input").$type<JsonObject>().default({}).notNull(),
     jobId: text("job_id").notNull(),
+    /**
+     * The starter's idempotency key (`ctx.runs.start({ key })`): one run per plugin and key in a
+     * workspace, so a redelivered event starts nothing twice.
+     */
+    key: text("key"),
     /** Identifies the engine invocation holding the lease; every write it makes checks it. */
     leaseToken: uuid("lease_token"),
     /** The engine holding the run owns it until this instant. */
@@ -473,6 +507,9 @@ export const run = pgTable.withRLS(
     index("run_org_created_idx").on(table.organizationId, table.createdAt),
     index("run_object_idx").on(table.objectId),
     uniqueIndex("run_org_id_idx").on(table.organizationId, table.id),
+    uniqueIndex("run_plugin_key_idx")
+      .on(table.organizationId, table.pluginId, table.key)
+      .where(sql`${table.key} is not null`),
     foreignKey({
       columns: [table.organizationId, table.objectId],
       foreignColumns: [crmObject.organizationId, crmObject.id],

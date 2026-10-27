@@ -46,8 +46,8 @@ import { resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertScope, hasScope } from "../workspace/workspace-context";
 import { adapterForDataSource } from "./adapters";
+import { announceBooked } from "./announcements";
 import {
-  announceBooked,
   BOOKKEEPING_BUDGET_MS,
   MAX_CELLS_PER_WRITE,
   notSaved,
@@ -95,6 +95,8 @@ import type { OverlayWrite } from "./overlay";
 import { loadOverlayRows, overlayCondition, toCellMeta } from "./overlay";
 import { toStorableProvenance, toStorableText } from "./storable-text";
 import { requireObjectView } from "./views";
+import type { WriteLogEntry } from "./write-failures";
+import { logWriteFailure } from "./write-failures";
 
 /** Total counts stop at this many records (`exact: false` beyond). */
 const RECORD_COUNT_CAP = 10_000;
@@ -703,14 +705,44 @@ const overlayWritesOf = (
     value,
   }));
 
-/** What every plan of a write shares: its actor, object (and its key) and a new write id. */
-const planBase = (scope: RecordScope): PlanBase => ({
+/** What every plan of a write shares: its actor, object (and its key) and the write's id. */
+const planBase = (scope: RecordScope, write: WriteLogEntry): PlanBase => ({
   actor: scope.workspace.actor,
   key: [...keyOf(scope)],
   objectId: scope.object.id,
   organizationId: scope.workspace.organizationId,
-  writeId: randomUUID(),
+  writeId: write.id,
 });
+
+/**
+ * Runs a record write as `write` (a new write id, its kind and object), logging its failure once
+ * (`logWriteFailure`: a 5xx, with the write's id, kind, object and cause, no values). A failure
+ * that isn't an `ORPCError` (a bug, a database error nothing mapped) is rethrown as an
+ * INTERNAL_SERVER_ERROR wrapping it: logged here, so the routes don't log it again (with its
+ * message, which may quote a query and its values).
+ */
+const loggedWrite = async <T>(
+  kind: WriteLogEntry["kind"],
+  object: string,
+  work: (write: WriteLogEntry) => Promise<T>,
+) => {
+  const write: WriteLogEntry = { id: randomUUID(), kind, object };
+  try {
+    return await work(write);
+  } catch (error) {
+    logWriteFailure(write, error);
+    throw error instanceof ORPCError
+      ? error
+      : new ORPCError("INTERNAL_SERVER_ERROR", { cause: error });
+  }
+};
+
+/** Opens a write's object (`openScope`), naming it in the write's log line from then on. */
+const openWrite = async (workspace: WorkspaceContext, write: WriteLogEntry) => {
+  const scope = await openScope(workspace, write.object);
+  write.object = labelOf(scope);
+  return scope;
+};
 
 const overlayAttributeIds = (writes: readonly ValueWrites[]) => [
   ...new Set(writes.flatMap((write) => write.overlay.map(({ target }) => target.id))),
@@ -812,7 +844,7 @@ const bookCommitted = async (
       recordIds,
     };
   }
-  announceBooked(plan, outcome, { object: scope.dto, workspace: scope.workspace });
+  announceBooked(outcome.events, scope.dto);
   if (outcome.dropped.length === 0) {
     return null;
   }
@@ -864,59 +896,60 @@ const proveRecords = async (scope: RecordScope, recordIds: readonly string[]) =>
  * with the new record's id. The record is returned (only its id without `records:read`, or when
  * it can't be read back in time: see `writtenRecords`).
  */
-export const createRecord = async (
+export const createRecord = (
   workspace: WorkspaceContext,
   input: { object: string; values: Readonly<Record<string, JsonValue>> },
-) => {
-  assertScope(workspace, "records:write");
-  const scope = await openScope(workspace, input.object);
-  keyOf(scope);
-  assertCan(scope, scope.dto.canInsert, "created");
-  const writes = splitValues(scope, input.values, "create");
-  assertCellCount(writes.overlay.length);
-  const base = planBase(scope);
-  const holder: IntentHolder = {};
-  const { row } = await writeSource(
-    scope,
-    // The new record's id, from its INSERT … RETURNING (its intent names it).
-    () => holder.intent?.plan.records.map((record) => record.recordId) ?? [],
-    async () => {
-      try {
-        return await scope.adapter.insert(scope.binding, writes.columns, {
-          beforeCommit: recordingIntent(holder, ({ fresh, row: written }: InsertedRow) => {
-            if (written.id === null) {
-              // Unreachable: the adapter rolls back an insert into a keyed object that returns no id.
-              throw new Error("The inserted record has no id.");
-            }
-            return createdPlan(
-              base,
-              written.id,
-              writes.columnTargets.map((target) => ({
-                after: written.values[target.columnName] ?? null,
-                attributeId: target.id,
-              })),
-              overlayWritesOf(scope, written.id, writes),
-              fresh,
+) =>
+  loggedWrite("create", input.object, async (write) => {
+    assertScope(workspace, "records:write");
+    const scope = await openWrite(workspace, write);
+    keyOf(scope);
+    assertCan(scope, scope.dto.canInsert, "created");
+    const writes = splitValues(scope, input.values, "create");
+    assertCellCount(writes.overlay.length);
+    const base = planBase(scope, write);
+    const holder: IntentHolder = {};
+    const { row } = await writeSource(
+      scope,
+      // The new record's id, from its INSERT … RETURNING (its intent names it).
+      () => holder.intent?.plan.records.map((record) => record.recordId) ?? [],
+      async () => {
+        try {
+          return await scope.adapter.insert(scope.binding, writes.columns, {
+            beforeCommit: recordingIntent(holder, ({ fresh, row: written }: InsertedRow) => {
+              if (written.id === null) {
+                // Unreachable: the adapter rolls back an insert into a keyed object that returns no id.
+                throw new Error("The inserted record has no id.");
+              }
+              return createdPlan(
+                base,
+                written.id,
+                writes.columnTargets.map((target) => ({
+                  after: written.values[target.columnName] ?? null,
+                  attributeId: target.id,
+                })),
+                overlayWritesOf(scope, written.id, writes),
+                fresh,
+              );
+            }),
+          });
+        } catch (error) {
+          if (error instanceof DataSourceError && error.code === "conflict") {
+            throw conflict(
+              `${error.message.replace("A record", `A ${scope.object.labelSingular.toLowerCase()}`)}`,
             );
-          }),
-        });
-      } catch (error) {
-        if (error instanceof DataSourceError && error.code === "conflict") {
-          throw conflict(
-            `${error.message.replace("A record", `A ${scope.object.labelSingular.toLowerCase()}`)}`,
-          );
+          }
+          throw error;
         }
-        throw error;
-      }
-    },
-  );
-  const { intent } = holder;
-  if (!intent || row.id === null) {
-    throw new Error("The create committed without recording its intent.");
-  }
-  const warning = await bookCommitted(scope, intent, overlayAttributeIds([writes]));
-  return { record: await writtenRecord(scope, row.id), ...withWarning(warning) };
-};
+      },
+    );
+    const { intent } = holder;
+    if (!intent || row.id === null) {
+      throw new Error("The create committed without recording its intent.");
+    }
+    const warning = await bookCommitted(scope, intent, overlayAttributeIds([writes]));
+    return { record: await writtenRecord(scope, row.id), ...withWarning(warning) };
+  });
 
 /**
  * Canonical ids for records of an object, in the order given and without duplicates; NOT_FOUND
@@ -986,6 +1019,7 @@ const canonicalUpdates = (
  */
 const updateOverlayOnly = async (
   scope: RecordScope,
+  write: WriteLogEntry,
   planned: readonly { recordId: string; writes: ValueWrites }[],
 ) => {
   const acceptedAt = Date.now();
@@ -1000,7 +1034,7 @@ const updateOverlayOnly = async (
   }
   const plan: BookkeepingPlan = {
     ...updatedPlan(
-      planBase(scope),
+      planBase(scope, write),
       canonical.map((update) => toPlannedUpdate(scope, update)),
       null,
     ),
@@ -1017,7 +1051,7 @@ const updateOverlayOnly = async (
   if (!outcome.inserted && gone !== undefined) {
     throw missingRecord(scope, gone);
   }
-  announceBooked(plan, outcome, { object: scope.dto, workspace: scope.workspace });
+  announceBooked(outcome.events, scope.dto);
   return recordIds;
 };
 
@@ -1036,6 +1070,7 @@ const updateOverlayOnly = async (
  */
 const updateAll = async (
   scope: RecordScope,
+  write: WriteLogEntry,
   updates: readonly { recordId: string; values: Readonly<Record<string, JsonValue>> }[],
 ) => {
   const planned = updates.map((update) => {
@@ -1044,7 +1079,7 @@ const updateAll = async (
   });
   assertCellCount(planned.reduce((count, update) => count + update.writes.overlay.length, 0));
   if (!planned.some((update) => hasColumnWrites(update.writes))) {
-    return { recordIds: await updateOverlayOnly(scope, planned), warning: null };
+    return { recordIds: await updateOverlayOnly(scope, write, planned), warning: null };
   }
   assertCan(scope, scope.dto.canUpdate, "edited");
   const canonical = canonicalUpdates(
@@ -1057,7 +1092,7 @@ const updateAll = async (
     ),
   );
   const recordIds = canonical.map((update) => update.recordId);
-  const base = planBase(scope);
+  const base = planBase(scope, write);
   const holder: IntentHolder = {};
   await writeSource(
     scope,
@@ -1093,18 +1128,19 @@ const updateAll = async (
  * without `records:read` or when it can't be read back in time, see `writtenRecords`), with
  * `warning` about its bookkeeping, if any (see `updateAll`).
  */
-export const updateRecord = async (
+export const updateRecord = (
   workspace: WorkspaceContext,
   input: { object: string; recordId: string; values: Readonly<Record<string, JsonValue>> },
-) => {
-  assertScope(workspace, "records:write");
-  const scope = await openScope(workspace, input.object);
-  const {
-    recordIds: [recordId = input.recordId],
-    warning,
-  } = await updateAll(scope, [input]);
-  return { record: await writtenRecord(scope, recordId), ...withWarning(warning) };
-};
+) =>
+  loggedWrite("update", input.object, async (write) => {
+    assertScope(workspace, "records:write");
+    const scope = await openWrite(workspace, write);
+    const {
+      recordIds: [recordId = input.recordId],
+      warning,
+    } = await updateAll(scope, write, [input]);
+    return { record: await writtenRecord(scope, recordId), ...withWarning(warning) };
+  });
 
 /**
  * Several updates of one object (grid paste, bulk edit). Every value is validated and every
@@ -1114,18 +1150,19 @@ export const updateRecord = async (
  * without `records:read` or when they can't be read back in time, see `writtenRecords`), with
  * `warning` about the bookkeeping, if any.
  */
-export const updateRecords = async (
+export const updateRecords = (
   workspace: WorkspaceContext,
   input: {
     object: string;
     updates: readonly { recordId: string; values: Readonly<Record<string, JsonValue>> }[];
   },
-) => {
-  assertScope(workspace, "records:write");
-  const scope = await openScope(workspace, input.object);
-  const { recordIds, warning } = await updateAll(scope, input.updates);
-  return { records: await writtenRecords(scope, recordIds), ...withWarning(warning) };
-};
+) =>
+  loggedWrite("update", input.object, async (write) => {
+    assertScope(workspace, "records:write");
+    const scope = await openWrite(workspace, write);
+    const { recordIds, warning } = await updateAll(scope, write, input.updates);
+    return { records: await writtenRecords(scope, recordIds), ...withWarning(warning) };
+  });
 
 /**
  * Deletes records by id. The ids are checked against the source first; the source's delete
@@ -1138,42 +1175,43 @@ export const updateRecords = async (
  * removed nothing books nothing. From the COMMIT on it never fails (see `createRecord`); a COMMIT
  * whose outcome couldn't be learned is OUTCOME_UNKNOWN with the ids it was asked to remove.
  */
-export const deleteRecords = async (
+export const deleteRecords = (
   workspace: WorkspaceContext,
   input: { object: string; recordIds: readonly string[] },
-) => {
-  assertScope(workspace, "records:write");
-  const scope = await openScope(workspace, input.object);
-  const key = keyOf(scope);
-  assertCan(scope, scope.dto.canDelete, "deleted");
-  for (const recordId of input.recordIds) {
-    checkRecordId(scope, recordId);
-  }
-  const existing = await run(scope, () =>
-    scope.adapter.getMany(scope.binding, [...new Set(input.recordIds)], key),
-  );
-  const recordIds = existing.flatMap((row) => (row.id ? [row.id] : []));
-  if (recordIds.length === 0) {
-    return { deleted: 0 };
-  }
-  const base = planBase(scope);
-  const holder: IntentHolder = {};
-  const removed = await writeSource(
-    scope,
-    () => recordIds,
-    () =>
-      scope.adapter.delete(scope.binding, recordIds, {
-        beforeCommit: recordingIntent(holder, (rows: DeletedRows) =>
-          rows.count > 0 ? deletedPlan(base, rows.recordIds) : null,
-        ),
-      }),
-  );
-  if (removed.count === 0 || !holder.intent) {
-    return { deleted: 0 };
-  }
-  const warning = await bookCommitted(scope, holder.intent, []);
-  return { deleted: removed.count, ...withWarning(warning) };
-};
+) =>
+  loggedWrite("delete", input.object, async (write) => {
+    assertScope(workspace, "records:write");
+    const scope = await openWrite(workspace, write);
+    const key = keyOf(scope);
+    assertCan(scope, scope.dto.canDelete, "deleted");
+    for (const recordId of input.recordIds) {
+      checkRecordId(scope, recordId);
+    }
+    const existing = await run(scope, () =>
+      scope.adapter.getMany(scope.binding, [...new Set(input.recordIds)], key),
+    );
+    const recordIds = existing.flatMap((row) => (row.id ? [row.id] : []));
+    if (recordIds.length === 0) {
+      return { deleted: 0 };
+    }
+    const base = planBase(scope, write);
+    const holder: IntentHolder = {};
+    const removed = await writeSource(
+      scope,
+      () => recordIds,
+      () =>
+        scope.adapter.delete(scope.binding, recordIds, {
+          beforeCommit: recordingIntent(holder, (rows: DeletedRows) =>
+            rows.count > 0 ? deletedPlan(base, rows.recordIds) : null,
+          ),
+        }),
+    );
+    if (removed.count === 0 || !holder.intent) {
+      return { deleted: 0 };
+    }
+    const warning = await bookCommitted(scope, holder.intent, []);
+    return { deleted: removed.count, ...withWarning(warning) };
+  });
 
 /**
  * The provenance a cell write of a value stores: as given (attributed to the writer when it names
@@ -1280,52 +1318,53 @@ const releasesUnderCanonicalIds = async (scope: RecordScope, writes: readonly Ov
  * result, and a cell with no stored value is not created. Its status `seq` is left as it is (a
  * release completes the mark it releases). No events.
  */
-export const setRecordCells = async (
+export const setRecordCells = (
   workspace: WorkspaceContext,
   input: { cells: readonly CellWrite[]; object: string; onlyIfStatus?: readonly CellStatus[] },
-) => {
-  assertScope(workspace, "records:write");
-  const { onlyIfStatus } = input;
-  if (onlyIfStatus && input.cells.some((cell) => cell.value !== undefined)) {
-    throw badRequest(
-      "onlyIfStatus only changes a cell's status: leave out every cell's value, or drop onlyIfStatus.",
+) =>
+  loggedWrite("set cells", input.object, async (write) => {
+    assertScope(workspace, "records:write");
+    const { onlyIfStatus } = input;
+    if (onlyIfStatus && input.cells.some((cell) => cell.value !== undefined)) {
+      throw badRequest(
+        "onlyIfStatus only changes a cell's status: leave out every cell's value, or drop onlyIfStatus.",
+      );
+    }
+    const scope = await openWrite(workspace, write);
+    const requested = input.cells.map((cell) => toOverlayWrite(scope, cell, workspace));
+    if (requested.length === 0) {
+      return;
+    }
+    assertCellCount(requested.length);
+    if (onlyIfStatus) {
+      await updateCellStatusIf(
+        workspace.organizationId,
+        scope.object.id,
+        mergeCellWrites(await releasesUnderCanonicalIds(scope, requested)),
+        onlyIfStatus,
+      );
+      return;
+    }
+    const acceptedAt = Date.now();
+    const proved = await proveRecords(
+      scope,
+      requested.map((cell) => cell.recordId),
     );
-  }
-  const scope = await openScope(workspace, input.object);
-  const requested = input.cells.map((cell) => toOverlayWrite(scope, cell, workspace));
-  if (requested.length === 0) {
-    return;
-  }
-  assertCellCount(requested.length);
-  if (onlyIfStatus) {
-    await updateCellStatusIf(
-      workspace.organizationId,
-      scope.object.id,
-      mergeCellWrites(await releasesUnderCanonicalIds(scope, requested)),
-      onlyIfStatus,
+    const writes = requested.flatMap((cell) => {
+      const row = proved.rows.get(cell.recordId);
+      return row ? [{ ...cell, recordId: row.id }] : [];
+    });
+    if (!proved.seq || writes.length === 0) {
+      return;
+    }
+    const outcome = await runBookkeeping(
+      { ...enrichedPlan(planBase(scope, write), writes), seq: proved.seq },
+      { budgetMs: BOOKKEEPING_BUDGET_MS - (Date.now() - acceptedAt), label: labelOf(scope) },
     );
-    return;
-  }
-  const acceptedAt = Date.now();
-  const proved = await proveRecords(
-    scope,
-    requested.map((write) => write.recordId),
-  );
-  const writes = requested.flatMap((write) => {
-    const row = proved.rows.get(write.recordId);
-    return row ? [{ ...write, recordId: row.id }] : [];
+    if (!outcome.ok) {
+      throw notSaved(outcome.cause, outcome.failure);
+    }
   });
-  if (!proved.seq || writes.length === 0) {
-    return;
-  }
-  const outcome = await runBookkeeping(
-    { ...enrichedPlan(planBase(scope), writes), seq: proved.seq },
-    { budgetMs: BOOKKEEPING_BUDGET_MS - (Date.now() - acceptedAt), label: labelOf(scope) },
-  );
-  if (!outcome.ok) {
-    throw notSaved(outcome.cause, outcome.failure);
-  }
-};
 
 // ─── search, related, timeline ──────────────────────────────────────────────
 
@@ -1519,35 +1558,36 @@ export const listRecordEvents = async (
  * within the budget; when that fails nothing was saved, unless its outcome couldn't be learned
  * (SERVICE_UNAVAILABLE: check the timeline before posting it again).
  */
-export const commentOnRecord = async (
+export const commentOnRecord = (
   workspace: WorkspaceContext,
   input: { message: string; object: string; recordId: string },
-) => {
-  assertScope(workspace, "records:write");
-  const scope = await openScope(workspace, input.object);
-  checkRecordId(scope, input.recordId);
-  const acceptedAt = Date.now();
-  const proved = await proveRecords(scope, [input.recordId]);
-  const row = proved.rows.get(input.recordId);
-  if (!row || !proved.seq) {
-    throw missingRecord(scope, input.recordId);
-  }
-  const outcome = await runBookkeeping(
-    { ...commentPlan(planBase(scope), row.id, input.message), seq: proved.seq },
-    { budgetMs: BOOKKEEPING_BUDGET_MS - (Date.now() - acceptedAt), label: labelOf(scope) },
-  );
-  if (!outcome.ok) {
-    throw outcome.failure === "unknown"
-      ? new ORPCError("SERVICE_UNAVAILABLE", {
-          cause: outcome.cause,
-          message:
-            "Couldn't confirm the comment was saved: check the timeline before posting it again.",
-        })
-      : notSaved(outcome.cause, outcome.failure);
-  }
-  const [event] = outcome.events;
-  if (!event) {
-    throw missingRecord(scope, input.recordId);
-  }
-  return { event: toRecordEvent(event) };
-};
+) =>
+  loggedWrite("comment", input.object, async (write) => {
+    assertScope(workspace, "records:write");
+    const scope = await openWrite(workspace, write);
+    checkRecordId(scope, input.recordId);
+    const acceptedAt = Date.now();
+    const proved = await proveRecords(scope, [input.recordId]);
+    const row = proved.rows.get(input.recordId);
+    if (!row || !proved.seq) {
+      throw missingRecord(scope, input.recordId);
+    }
+    const outcome = await runBookkeeping(
+      { ...commentPlan(planBase(scope, write), row.id, input.message), seq: proved.seq },
+      { budgetMs: BOOKKEEPING_BUDGET_MS - (Date.now() - acceptedAt), label: labelOf(scope) },
+    );
+    if (!outcome.ok) {
+      throw outcome.failure === "unknown"
+        ? new ORPCError("SERVICE_UNAVAILABLE", {
+            cause: outcome.cause,
+            message:
+              "Couldn't confirm the comment was saved: check the timeline before posting it again.",
+          })
+        : notSaved(outcome.cause, outcome.failure);
+    }
+    const [event] = outcome.events;
+    if (!event) {
+      throw missingRecord(scope, input.recordId);
+    }
+    return { event: toRecordEvent(event) };
+  });

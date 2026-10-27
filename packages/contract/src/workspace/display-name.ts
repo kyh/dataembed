@@ -81,6 +81,19 @@ const UNSEEN = /[\p{Default_Ignorable_Code_Point}\u115F\u1160\u2800\u3164\uFFA0]
 export const withoutUnseen = (text: string) => text.replace(UNSEEN, "");
 
 /**
+ * What makes two names one name, for names people must tell apart (an object's, a field's): the
+ * name on one line without the characters nobody sees (`collapseDisplayText`, `withoutUnseen`),
+ * in compatibility form (NFKC: a full-width "Ｎｏｔｅｓ" is "Notes") and case-folded ("NOTES",
+ * "Notes" and "notes" are one name, "STRASSE" and "Straße" too).
+ */
+export const nameKey = (name: string) =>
+  withoutUnseen(collapseDisplayText(name))
+    .normalize("NFKC")
+    .toUpperCase()
+    .toLowerCase()
+    .normalize("NFKC");
+
+/**
  * The part of an email address before its last "@": a person's name to show when theirs has no
  * visible text.
  */

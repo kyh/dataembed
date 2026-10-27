@@ -17,7 +17,7 @@ import { validationError } from "../errors";
 import type { Comparable } from "./binding";
 import type { ParamList } from "./sql";
 
-export const MAX_CURSOR_LENGTH = 8192;
+const MAX_CURSOR_LENGTH = 8192;
 /** Deepest offset an offset cursor may reach (keyless objects only). */
 export const MAX_CURSOR_OFFSET = 100_000;
 

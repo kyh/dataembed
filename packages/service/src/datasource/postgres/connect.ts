@@ -18,7 +18,7 @@ import { isBlockedAddress } from "./ip-address";
 const FORBIDDEN_HOST_CHARACTERS = /[\s/,@?#%\\\p{Cc}]/u;
 const MAX_HOST_LENGTH = 253;
 
-export const CONNECTION_ERROR_MESSAGES: Record<ConnectionErrorKind, string> = {
+const CONNECTION_ERROR_MESSAGES: Record<ConnectionErrorKind, string> = {
   auth: "Authentication failed. Check the user name and password.",
   blocked_host:
     "This host resolves to a private or reserved network address, which data sources may not use.",
@@ -41,9 +41,9 @@ export interface ResolvedHost {
 }
 
 /** Resolves a host name to IP literals (all of them, in resolver order). */
-export type HostLookup = (hostname: string) => Promise<string[]>;
+type HostLookup = (hostname: string) => Promise<string[]>;
 
-export interface ResolveHostOptions {
+interface ResolveHostOptions {
   /** `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`: skip the blocklist (local development only). */
   allowPrivate: boolean;
   lookup?: HostLookup;
@@ -54,7 +54,7 @@ export interface ResolveHostOptions {
  * `servername` (a DNS name: SNI + certificate check) or `host` (an IP literal: certificate check
  * against its IP SANs) names the identity to verify.
  */
-export type TlsOptions =
+type TlsOptions =
   | false
   | { host: string; rejectUnauthorized: boolean }
   | { rejectUnauthorized: boolean; servername: string };
@@ -64,7 +64,7 @@ const systemLookup: HostLookup = async (hostname) => {
   return results.map((result) => result.address);
 };
 
-export const isProduction = () => process.env.NODE_ENV === "production";
+const isProduction = () => process.env.NODE_ENV === "production";
 
 const blockedHost = (message = CONNECTION_ERROR_MESSAGES.blocked_host) =>
   connectionError("blocked_host", message);

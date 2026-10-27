@@ -18,6 +18,7 @@ import {
   enrichedPlan,
   hasSourcePart,
   intentPlanSchema,
+  isShownChange,
   MAX_RECORD_LOCKS,
   mergeCellWrites,
   planLocks,
@@ -114,7 +115,8 @@ describe("bookkeeping plans", () => {
       state({
         stored: stored({
           "1": {
-            // A later write set the value: this write's value doesn't land, nor is it listed.
+            // A later write set the value: this write's value doesn't land, and is listed as
+            // superseded.
             [NOTE]: storedCell("later", 101),
             // A later status-only mark (running, at 120) over a value from before (99): the
             // value lands, the mark stays.
@@ -128,10 +130,17 @@ describe("bookkeeping plans", () => {
       [SCORE],
     );
     assert.deepEqual(resolved.events, [
-      { changes: [{ after: 5, attributeId: SCORE, before: 1 }], recordId: "1" },
+      {
+        announce: true,
+        changes: [
+          { after: "mine", attributeId: NOTE, superseded: true },
+          { after: 5, attributeId: SCORE, before: 1 },
+        ],
+        recordId: "1",
+      },
     ]);
     // Parts this very write set (a retry after an attempt that committed) are not set again,
-    // and list no change.
+    // and list no change: neither applied nor superseded.
     const again = resolvePlan(
       plan,
       state({
@@ -186,7 +195,8 @@ describe("bookkeeping plans", () => {
             // A value below 500 under a mark above it: the value is cleared, the mark kept, the
             // create's value lands (listed from null), its status doesn't.
             [NOTE]: storedCell("old", 400, 600, "running"),
-            // Both above 500: a later write's, kept as is; the create lists nothing for it.
+            // Both above 500: a later write's, kept as is; the create lists its value as
+            // superseded.
             [SCORE]: storedCell(1, 600),
           },
         }),
@@ -199,9 +209,11 @@ describe("bookkeeping plans", () => {
     );
     assert.deepEqual(resolved.events, [
       {
+        announce: true,
         changes: [
           { after: "new", attributeId: NAME, before: null },
           { after: "new", attributeId: NOTE, before: null },
+          { after: 9, attributeId: SCORE, superseded: true },
         ],
         recordId: "1",
       },
@@ -214,7 +226,7 @@ describe("bookkeeping plans", () => {
     assert.deepEqual(kept.events[0]?.changes, [{ after: "new", attributeId: NOTE, before: null }]);
   });
 
-  test("P3 updated and enriched events list only the parts this write applied", () => {
+  test("P3 updated and enriched events list the parts this write applied, and the values a later write superseded", () => {
     const enriched = at(
       enrichedPlan(base("w-600"), [
         valueCell("1", NOTE, "same"),
@@ -240,16 +252,34 @@ describe("bookkeeping plans", () => {
       }),
     );
     assert.deepEqual(resolved.events, [
-      // NOTE was done with that value already; SCORE finished (running → done).
-      { changes: [{ after: 3, attributeId: SCORE, before: 3 }], recordId: "1" },
+      // Both set as done: NOTE to the value it held, SCORE finishing (running → done).
       {
+        announce: false,
+        changes: [
+          { after: "same", attributeId: NOTE, before: "same" },
+          { after: 3, attributeId: SCORE, before: 3 },
+        ],
+        recordId: "1",
+      },
+      {
+        announce: false,
         changes: [
           { after: "new", attributeId: NOTE, before: null },
           { after: 9, attributeId: SCORE, before: 9 },
         ],
         recordId: "2",
       },
-      { changes: [{ after: "under a mark", attributeId: NOTE, before: "old" }], recordId: "4" },
+      // A user's value at 601 replaced this enrichment's before it was recorded.
+      {
+        announce: false,
+        changes: [{ after: "superseded", attributeId: NOTE, superseded: true }],
+        recordId: "3",
+      },
+      {
+        announce: false,
+        changes: [{ after: "under a mark", attributeId: NOTE, before: "old" }],
+        recordId: "4",
+      },
     ]);
     const updated = resolvePlan(
       at(
@@ -262,7 +292,79 @@ describe("bookkeeping plans", () => {
       ),
       state({ stored: stored({ "1": { [NOTE]: storedCell("booked", 1000) } }) }),
     );
-    assert.deepEqual(updated.events, [], "a value a later write set isn't listed");
+    assert.deepEqual(
+      updated.events,
+      [
+        {
+          announce: false,
+          changes: [{ after: "mine", attributeId: NOTE, superseded: true }],
+          recordId: "1",
+        },
+      ],
+      "a value a later write set is listed as superseded: the update has its event, unannounced",
+    );
+    assert.deepEqual(updated.cells, [], "and doesn't land");
+  });
+
+  test("P3 a write setting the value a field holds is listed, unannounced: booked before a lower seq, it may still have changed it", () => {
+    // NOTE holds "a" (seq 10). W1 (seq 20) sets "b" and books late; W2 (seq 30) sets "a" and books
+    // first: in seq order the field went a → b → a, so W2 changed it, though what it finds stored
+    // is its own value.
+    const update = (writeId: string, seq: number, value: string) =>
+      at(
+        updatedPlan(
+          base(writeId),
+          [{ cells: [valueCell("1", NOTE, value)], columns: [], recordId: "1" }],
+          null,
+        ),
+        seq,
+      );
+    const second = resolvePlan(
+      update("w-30", 30, "a"),
+      state({ stored: stored({ "1": { [NOTE]: storedCell("a", 10) } }) }),
+    );
+    assert.deepEqual(second.events, [
+      { announce: false, changes: [{ after: "a", attributeId: NOTE, before: "a" }], recordId: "1" },
+    ]);
+    assert.deepEqual(
+      second.cells.map((cell) => cell.value),
+      ["a"],
+    );
+    const first = resolvePlan(
+      update("w-20", 20, "b"),
+      state({ stored: stored({ "1": { [NOTE]: storedCell("a", 30) } }) }),
+    );
+    assert.deepEqual(first.events, [
+      {
+        announce: false,
+        changes: [{ after: "b", attributeId: NOTE, superseded: true }],
+        recordId: "1",
+      },
+    ]);
+    // A change the record shows is announced beside one it doesn't.
+    const mixed = resolvePlan(
+      at(
+        updatedPlan(
+          base("w-40"),
+          [
+            {
+              cells: [valueCell("1", NOTE, "a"), valueCell("1", SCORE, 2)],
+              columns: [],
+              recordId: "1",
+            },
+          ],
+          null,
+        ),
+        40,
+      ),
+      state({
+        stored: stored({ "1": { [NOTE]: storedCell("a", 30), [SCORE]: storedCell(1, 30) } }),
+      }),
+    );
+    assert.equal(mixed.events[0]?.announce, true);
+    assert.equal(isShownChange({ after: "a", attributeId: NOTE, before: "a" }), false);
+    assert.equal(isShownChange({ after: 2, attributeId: SCORE, before: 1 }), true);
+    assert.equal(isShownChange({ after: 2, attributeId: SCORE, superseded: true }), false);
   });
 
   test("P5 a change is listed from what a clearing write ordered before it will leave, not from the record it ended", () => {
@@ -297,6 +399,7 @@ describe("bookkeeping plans", () => {
     );
     assert.deepEqual(update.events, [
       {
+        announce: true,
         changes: [
           { after: "new", attributeId: NOTE, before: null },
           { after: "mine", attributeId: NAME, before: "set after the clear" },
@@ -310,7 +413,11 @@ describe("bookkeeping plans", () => {
       pending,
     );
     assert.deepEqual(enriched.events, [
-      { changes: [{ after: null, attributeId: SCORE, before: null }], recordId: "1" },
+      {
+        announce: false,
+        changes: [{ after: null, attributeId: SCORE, before: null }],
+        recordId: "1",
+      },
     ]);
     // What lands is decided by the stored seqs alone: the pending clear removes only what is
     // below 500, not this write's parts.
@@ -353,8 +460,13 @@ describe("bookkeeping plans", () => {
     const resolved = resolvePlan(update, state({ tombstoned: new Set(["1"]) }));
     assert.deepEqual(resolved.cells, []);
     assert.deepEqual(resolved.dropped, [{ attributeId: NOTE, recordId: "1" }]);
+    // Its event lands, unannounced: the record it changed is gone.
     assert.deepEqual(resolved.events, [
-      { changes: [{ after: "New", attributeId: NAME, before: "Old" }], recordId: "1" },
+      {
+        announce: false,
+        changes: [{ after: "New", attributeId: NAME, before: "Old" }],
+        recordId: "1",
+      },
     ]);
     const create = at(
       createdPlan(
@@ -370,22 +482,31 @@ describe("bookkeeping plans", () => {
     assert.deepEqual(created.cells, []);
     assert.deepEqual(created.dropped, [{ attributeId: NOTE, recordId: "2" }]);
     assert.deepEqual(created.events, [
-      { changes: [{ after: "Cy", attributeId: NAME, before: null }], recordId: "2" },
+      {
+        announce: false,
+        changes: [{ after: "Cy", attributeId: NAME, before: null }],
+        recordId: "2",
+      },
     ]);
     const deleted = resolvePlan(
       at(deletedPlan(base("w-302"), ["1", "2", "1"]), 302),
       state({ tombstoned: new Set(["1"]) }),
     );
+    // Record 1 was created again after this delete: only record 2's deletion is announced.
     assert.deepEqual(deleted.events, [
-      { changes: [], recordId: "1" },
-      { changes: [], recordId: "2" },
+      { announce: false, changes: [], recordId: "1" },
+      { announce: true, changes: [], recordId: "2" },
     ]);
     assert.deepEqual(deleted.cleared, ["1", "2"], "a delete is never tombstoned");
     const comment = resolvePlan(
       at(commentPlan(base("w-303"), "1", "Hi"), 303),
       state({ tombstoned: new Set(["1"]) }),
     );
-    assert.deepEqual(comment.events, [{ changes: [], recordId: "1" }], "a comment always lands");
+    assert.deepEqual(
+      comment.events,
+      [{ announce: false, changes: [], recordId: "1" }],
+      "a comment always lands, never announced",
+    );
   });
 
   test("repeated updates of a record merge into first before and last after", () => {
@@ -512,7 +633,7 @@ describe("bookkeeping plans", () => {
     );
     assert.deepEqual(resolved.dropped, []);
     assert.deepEqual(resolved.events, [
-      { changes: [{ after: 2, attributeId: SCORE, before: null }], recordId: "1" },
+      { announce: true, changes: [{ after: 2, attributeId: SCORE, before: null }], recordId: "1" },
     ]);
   });
 

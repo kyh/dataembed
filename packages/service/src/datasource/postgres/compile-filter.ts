@@ -42,9 +42,9 @@ import { escapeLike, LIKE_ESCAPE, quoteIdent } from "./sql";
 /** Most record ids a `records` condition (overlay pushdown) or a by-id call may carry. */
 export const MAX_RECORD_IDS = 5000;
 /** Most values in one `inArray`/`notInArray` list. */
-export const MAX_LIST_VALUES = 1000;
+const MAX_LIST_VALUES = 1000;
 /** Longest search text. */
-export const MAX_SEARCH_LENGTH = 1000;
+const MAX_SEARCH_LENGTH = 1000;
 
 const TIME_ZONE_PATTERN = /^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/u;
 const RELATIVE_PATTERN = /^(?<amount>[+-]?\d{1,4})\s+(?<unit>day|week|month)s?$/u;
@@ -74,7 +74,7 @@ const isComparison = (operator: FilterOperator): operator is ComparisonOperator 
   operator === "gt" ||
   operator === "gte";
 
-export interface FilterContext {
+interface FilterContext {
   object: ObjectBinding;
   params: ParamList;
   /** The query's time zone, bound once on first use. */
@@ -553,7 +553,7 @@ const arrayCondition = (
  * column kind) and compared natively, so the primary-key index applies.
  */
 /** One key column's share of a list of record ids: how it compares, and each id's text for it. */
-export interface KeyPart {
+interface KeyPart {
   comparable: Comparable;
   /** The column's text of each id, in the order the ids were given. */
   texts: string[];

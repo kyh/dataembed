@@ -20,8 +20,8 @@ import type { SqlQuery } from "./sql";
 import { arrayLiteral } from "./sql";
 import { enumPgType, isWritableType, mapAttributeType, pgTypeInfo } from "./type-map";
 
-export const MAX_RELATIONS = 2000;
-export const MAX_COLUMNS = 500;
+const MAX_RELATIONS = 2000;
+const MAX_COLUMNS = 500;
 const MAX_SCHEMAS = 20;
 const MAX_DOMAIN_DEPTH = 10;
 const SYSTEM_SCHEMAS: ReadonlySet<string> = new Set([

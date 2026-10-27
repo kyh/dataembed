@@ -42,7 +42,7 @@ export const MANAGED_COLUMN_TYPES: Readonly<
 };
 
 /** Columns every managed table has; attributes may not add or drop them. */
-export const MANAGED_SYSTEM_COLUMNS = ["id", "created_at", "updated_at"] as const;
+const MANAGED_SYSTEM_COLUMNS = ["id", "created_at", "updated_at"] as const;
 
 /** Runtime re-check of the closed union: callers' types are not a security boundary. */
 const isManagedDdlType = (ddlType: string): ddlType is ManagedDdlType =>

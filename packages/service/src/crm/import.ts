@@ -19,10 +19,17 @@ import { introspectDetail, tableKey } from "./data-sources";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toCrmObject } from "./dto";
-import { badRequest } from "./errors";
+import { badRequest, conflict, isUniqueViolation } from "./errors";
 import { loadAttributeRows, requireDataSourceRow } from "./metadata";
 import type { NewAttributeRow } from "./metadata-store";
-import { insertAttributeRows, nextObjectPosition, objectSlugsOf } from "./metadata-store";
+import {
+  insertAttributeRows,
+  insertObjectRow,
+  nextObjectPosition,
+  objectNameKeysOf,
+  objectSlugsOf,
+} from "./metadata-store";
+import { freeName, withSuffix } from "./names";
 import { humanize, singularize, toSlug, uniqueSlug } from "./slugs";
 import { insertDefaultView } from "./views";
 
@@ -76,10 +83,10 @@ const configOf = (column: IntrospectedColumnDetail, type: AttributeType): Attrib
 const columnAttributeRow = (
   object: ObjectRow,
   column: IntrospectedColumnDetail,
-  position: number,
-  slug: string,
+  place: { label: string; position: number; slug: string },
 ): NewAttributeRow => {
   const type = plainTypeOf(column);
+  const { label, position, slug } = place;
   return {
     columnName: column.name,
     config: configOf(column, type),
@@ -88,7 +95,7 @@ const columnAttributeRow = (
     isNullable: column.isNullable,
     isPrimaryKey: column.isPrimaryKey,
     isReadOnly: !column.isUpdatable,
-    label: humanize(column.name),
+    label,
     objectId: object.id,
     organizationId: object.organizationId,
     pgType: column.pgType,
@@ -110,20 +117,26 @@ const labelAttributeOf = (attributes: readonly AttributeRow[]) => {
   return attributes.find((row) => row.type === "text" && !row.isPrimaryKey && !row.isArray) ?? null;
 };
 
-/** Inserts attribute rows for columns (positions continue after `startPosition`). */
+/**
+ * Inserts attribute rows for columns (positions continue after `startPosition`), each with a slug
+ * and a label no field of the object has (`taken`): a column whose label another field has
+ * ("Notes" for `notes`, beside a field "Notes" added in dataembed or a column `NOTES`) is labelled
+ * with its column name too, "Notes (notes)".
+ */
 const insertColumnAttributes = (
   tx: DbTransaction,
   object: ObjectRow,
   columns: readonly IntrospectedColumnDetail[],
-  taken: Set<string>,
+  taken: { labels: Set<string>; slugs: Set<string> },
   startPosition: number,
 ) =>
   insertAttributeRows(
     tx,
     columns.map((column, index) => {
-      const slug = uniqueSlug(toSlug(column.name, "field"), taken);
-      taken.add(slug);
-      return columnAttributeRow(object, column, startPosition + index, slug);
+      const slug = uniqueSlug(toSlug(column.name, "field"), taken.slugs);
+      taken.slugs.add(slug);
+      const { name: label } = freeName(humanize(column.name), taken.labels, [column.name]);
+      return columnAttributeRow(object, column, { label, position: startPosition + index, slug });
     }),
   );
 
@@ -142,40 +155,46 @@ const writeFlagsOf = (table: IntrospectedTableDetail) => {
   };
 };
 
+/**
+ * Imports one table as an object named after it ("Customers" for `customers`), or, when another
+ * object of the workspace is called that, after it and its schema ("Customers (shop)"), else its
+ * source too ("Customers (CRM)"), numbered past that.
+ */
 const importTable = async (
   tx: DbTransaction,
   source: DataSourceRow,
   table: IntrospectedTableDetail,
-  taken: { position: number; slugs: Set<string> },
+  taken: { names: Set<string>; position: number; slugs: Set<string> },
 ) => {
-  const labelPlural = humanize(table.name);
+  const base = humanize(table.name);
+  const { name: labelPlural, suffix } = freeName(base, taken.names, [table.schema, source.name]);
   const slug = uniqueSlug(toSlug(table.name, "object"), taken.slugs);
   taken.slugs.add(slug);
-  const [object] = await tx
-    .insert(crmObject)
-    .values({
-      approxRows: table.approxRows,
-      ...writeFlagsOf(table),
-      dataSourceId: source.id,
-      description: table.comment,
-      icon: table.kind === "table" || table.kind === "partitioned_table" ? "table" : "eye",
-      labelPlural,
-      labelSingular: singularize(labelPlural),
-      organizationId: source.organizationId,
-      origin: "introspected",
-      position: taken.position,
-      primaryKey: table.primaryKey,
-      relationKind: table.kind,
-      slug,
-      sourceSchema: table.schema,
-      sourceTable: table.name,
-    })
-    .returning();
-  if (!object) {
-    throw new Error("Inserting the imported object returned no row.");
-  }
+  const object = await insertObjectRow(tx, {
+    approxRows: table.approxRows,
+    ...writeFlagsOf(table),
+    dataSourceId: source.id,
+    description: table.comment,
+    icon: table.kind === "table" || table.kind === "partitioned_table" ? "table" : "eye",
+    labelPlural,
+    labelSingular: withSuffix(singularize(base), suffix),
+    organizationId: source.organizationId,
+    origin: "introspected",
+    position: taken.position,
+    primaryKey: table.primaryKey,
+    relationKind: table.kind,
+    slug,
+    sourceSchema: table.schema,
+    sourceTable: table.name,
+  });
   taken.position += 1;
-  const attributes = await insertColumnAttributes(tx, object, table.columns, new Set(), 0);
+  const attributes = await insertColumnAttributes(
+    tx,
+    object,
+    table.columns,
+    { labels: new Set(), slugs: new Set() },
+    0,
+  );
   const label = labelAttributeOf(attributes);
   if (label) {
     await tx
@@ -302,6 +321,34 @@ const unlinkReferences = async (
   }
 };
 
+/** Tries an import or sync gets in all when concurrent writers keep taking what it picked. */
+const RACE_TRIES = 3;
+
+/**
+ * Runs an import's or a sync's `work` in a transaction of ours. It reads every name, slug and
+ * table taken before it picks free ones, so a unique violation means a concurrent writer (a
+ * create or rename of an object or field, another import) took one while it ran, and committed:
+ * it is run again, reading them afresh, up to `RACE_TRIES` tries; then CONFLICT.
+ */
+const inNamingTransaction = async <T>(
+  work: (tx: DbTransaction) => Promise<T>,
+  triesLeft = RACE_TRIES,
+): Promise<T> => {
+  try {
+    return await db.transaction(work);
+  } catch (error) {
+    if (!isUniqueViolation(error)) {
+      throw error;
+    }
+    if (triesLeft <= 1) {
+      throw conflict(
+        "Objects or fields of this workspace kept changing while this ran: nothing was changed. Try again.",
+      );
+    }
+    return await inNamingTransaction(work, triesLeft - 1);
+  }
+};
+
 const requireConnectedSource = async (workspace: WorkspaceContext, id: string) => {
   const source = await requireDataSourceRow(db, workspace.organizationId, id);
   if (source.kind !== "postgres") {
@@ -327,12 +374,13 @@ export const importTables = async (workspace: WorkspaceContext, input: ImportTab
     return table;
   });
 
-  const objects = await db.transaction(async (tx) => {
+  const objects = await inNamingTransaction(async (tx) => {
     const existing = await importedObjectsOf(tx, workspace.organizationId, source.id);
     const byTable = new Map(
       existing.map((object) => [tableKey(object.sourceSchema, object.sourceTable), object]),
     );
     const taken = {
+      names: await objectNameKeysOf(tx, workspace.organizationId),
       position: await nextObjectPosition(tx, workspace.organizationId),
       slugs: await objectSlugsOf(tx, workspace.organizationId),
     };
@@ -444,7 +492,10 @@ const syncObject = async (
     tx,
     object,
     added,
-    new Set(attributes.map((row) => row.slug)),
+    {
+      labels: new Set(attributes.map((row) => row.labelKey)),
+      slugs: new Set(attributes.map((row) => row.slug)),
+    },
     Math.max(-1, ...attributes.map((row) => row.position)) + 1,
   );
   await tx
@@ -469,7 +520,7 @@ export const syncDataSource = async (workspace: WorkspaceContext, id: string) =>
   const source = await requireConnectedSource(workspace, id);
   const snapshot = await introspectDetail(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
-  return await db.transaction(async (tx) => {
+  return await inNamingTransaction(async (tx) => {
     const objects = await importedObjectsOf(tx, workspace.organizationId, source.id);
     let added = 0;
     let missing = 0;

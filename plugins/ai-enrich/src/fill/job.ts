@@ -34,8 +34,9 @@ export const fillJobInput = z.object({
   /** Column scans only: skip cells that already hold a value. */
   onlyEmpty: z.boolean(),
   /**
-   * Explicit cells: these records × `attributeIds`, already marked `queued` by the caller and
-   * always recomputed. Null scans every record of the object page by page.
+   * Explicit cells: these records × `attributeIds`, always recomputed, each marked `running` as
+   * it is filled (a caller may mark them `queued` first, for feedback before the run starts; an
+   * event handler doesn't, see `auto-run.ts`). Null scans every record of the object page by page.
    */
   recordIds: z.array(z.string().min(1)).max(500).nullable(),
 });
@@ -50,7 +51,10 @@ const fillState = z.object({
   filled: z.number().int(),
   /** Next index into `recordIds` to load (explicit cells). */
   offset: z.number().int(),
-  /** Loaded cells waiting to be computed, already marked `queued`. */
+  /**
+   * Loaded cells waiting to be computed: marked `queued` on a column scan; explicit cells only
+   * when the caller marked them (an event handler doesn't).
+   */
   pending: z.array(cellRefSchema),
   /** Cells handled so far: computed, failed or skipped. */
   processed: z.number().int(),
@@ -76,7 +80,11 @@ const isEmptyValue = (value: JsonValue | undefined): boolean =>
   value === "" ||
   (Array.isArray(value) && value.length === 0);
 
-/** Cells still marked `queued` for this run: the queue, plus explicit cells not loaded yet. */
+/**
+ * Cells this run may still hold as `queued`: the queue, plus explicit cells not loaded yet. A
+ * release moves only those still queued or running, so an explicit cell nobody marked is left
+ * as it is.
+ */
 const queuedCells = (input: FillJobInput, state: FillState, attributeIds: string[]): CellRef[] => [
   ...state.pending,
   ...(input.recordIds ? cellsOf(input.recordIds.slice(state.offset), attributeIds) : []),

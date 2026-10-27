@@ -47,9 +47,9 @@ type RawDateTimeTypes = typeof rawDateTimeTypes;
 /** A pool (or transaction-capable client) as the data-source layer uses it. */
 export type DataSourceSql = postgres.Sql<{ rawDateTime: string }>;
 
-export const MAX_EXTERNAL_POOLS = 50;
+const MAX_EXTERNAL_POOLS = 50;
 /** Hard ceiling on one external pool's size, whatever the data source asks for. */
-export const MAX_POOL_CONNECTIONS = 10;
+const MAX_POOL_CONNECTIONS = 10;
 /** Connections of the managed pool (see `crm/adapters.ts` for each workspace's share). */
 export const MANAGED_POOL_SIZE = 4;
 const CONNECT_TIMEOUT_S = 8;

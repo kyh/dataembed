@@ -125,7 +125,7 @@ const overlayColumnOf = (type: string, variant: FilterVariant): OverlayColumn =>
 
 const matchRowsSchema = z.array(z.object({ record_id: z.string() }));
 
-export interface OverlayFilterTarget {
+interface OverlayFilterTarget {
   attributeId: string;
   filterVariant: FilterVariant;
   label: string;

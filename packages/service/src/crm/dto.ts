@@ -88,7 +88,7 @@ export const toView = (row: ViewRow, config: View["config"]) => {
  */
 export const toDataSource = (
   row: DataSourceRow,
-  objectCount: number,
+  counts: { objects: number; pendingWrites: number },
   { connection }: { connection: boolean },
 ) => {
   const projected: DataSource = {
@@ -103,7 +103,8 @@ export const toDataSource = (
     kind: row.kind,
     lastError: row.lastError,
     name: row.name,
-    objectCount,
+    objectCount: counts.objects,
+    pendingWrites: counts.pendingWrites,
     port: connection ? row.port : null,
     schemas: row.schemas,
     sslMode: connection ? row.sslMode : null,

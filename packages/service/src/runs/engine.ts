@@ -68,6 +68,7 @@ const RETRY_DELAY_MS = 1000;
 /** `run.isCancelled()` reads the database at most this often per run handle. */
 const CANCEL_CHECK_INTERVAL_MS = 1000;
 const MAX_TITLE_CHARS = 200;
+const MAX_KEY_CHARS = 200;
 const MAX_ERROR_CHARS = 1000;
 /**
  * A queued run, or one between invocations (lease released for a hand-off), counts as abandoned
@@ -92,6 +93,11 @@ export interface StartRunInput {
   actionId?: string;
   input: JsonObject;
   jobId: string;
+  /**
+   * Idempotency key: when the plugin already started a run with it in the workspace, that run is
+   * returned and nothing starts (`run.key`, unique per plugin and workspace).
+   */
+  key?: string | null;
   objectId?: string | null;
   pluginId: string;
   title: string;
@@ -126,9 +132,22 @@ const requireObjectId = async (organizationId: string, objectId: string) => {
   }
 };
 
+/** The run a plugin already started in a workspace with an idempotency key, if any. */
+const runWithKey = async (organizationId: string, pluginId: string, key: string) => {
+  const [row] = await db
+    .select()
+    .from(run)
+    .where(
+      and(eq(run.organizationId, organizationId), eq(run.pluginId, pluginId), eq(run.key, key)),
+    );
+  return row ?? null;
+};
+
 /**
  * Queues a run of a plugin job and starts driving it in the background. The input is validated
- * against the job's schema now, so a bad request fails the caller instead of the run.
+ * against the job's schema now, so a bad request fails the caller instead of the run. With a
+ * `key` the plugin already started a run with in the workspace, that run is returned instead and
+ * nothing starts: the INSERT skips on the key's unique index, so concurrent starts make one run.
  */
 export const startRun = async (request: StartRunInput, options: EngineOptions = {}) => {
   const { workspace } = request;
@@ -146,12 +165,17 @@ export const startRun = async (request: StartRunInput, options: EngineOptions = 
   if (objectId) {
     await requireObjectId(workspace.organizationId, objectId);
   }
+  const key = request.key ?? null;
+  if (key !== null && (key.length === 0 || key.length > MAX_KEY_CHARS)) {
+    throw badRequest(`A run's key must be 1–${MAX_KEY_CHARS} characters.`);
+  }
   const [row] = await db
     .insert(run)
     .values({
       actionId: request.actionId ?? request.jobId,
       input: request.input,
       jobId: request.jobId,
+      key,
       objectId,
       organizationId: workspace.organizationId,
       pluginId: request.pluginId,
@@ -159,9 +183,18 @@ export const startRun = async (request: StartRunInput, options: EngineOptions = 
       startedBy: workspace.actor,
       title: oneLine(request.title, MAX_TITLE_CHARS) || found.plugin.manifest.name,
     })
+    .onConflictDoNothing({
+      target: [run.organizationId, run.pluginId, run.key],
+      where: sql`${run.key} is not null`,
+    })
     .returning();
   if (!row) {
-    throw new Error("The run could not be created.");
+    const started =
+      key === null ? null : await runWithKey(workspace.organizationId, request.pluginId, key);
+    if (!started) {
+      throw new Error("The run could not be created.");
+    }
+    return toRun(started);
   }
   // oxlint-disable-next-line no-use-before-define -- mutually recursive: a run's step can start a run
   scheduleBackground(() => driveRun(row.id, options), `run ${row.id}`);

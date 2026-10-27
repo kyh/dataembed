@@ -21,7 +21,13 @@ import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { ConnectionDialog } from "./connection-dialog";
-import { AccessPill, connectionAddress, KindPill, StatusPill } from "./data-source-badges";
+import {
+  AccessPill,
+  connectionAddress,
+  KindPill,
+  PendingWritesPill,
+  StatusPill,
+} from "./data-source-badges";
 import { TablePicker } from "./table-picker";
 
 const SSL_LABELS = { disable: "Off", require: "Encrypt only", "verify-full": "Verify" } as const;
@@ -212,6 +218,7 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
           <KindPill source={dataSource} />
           <StatusPill source={dataSource} />
           {managed ? null : <AccessPill source={dataSource} />}
+          <PendingWritesPill source={dataSource} />
         </span>
       }
       description={

@@ -35,14 +35,14 @@ import { createRecord, updateRecord } from "./records";
  * database, and a customer's (TEST_DATASOURCE_URL, behind a proxy that can delay a statement).
  *
  * Bursts: 24 updates sent at once, of a column only, of a column and a field we store (overlay),
- * or of the overlay field only, on a managed and on a connected source. A write with a column
- * change must get exactly one event; an overlay-only write gets one unless a write with a higher
- * `seq` (taken when each proved the record) set the field first, leaving it nothing to apply. In
- * `seq` order each field's before → after chain must be unbroken from the value before the burst;
- * the record must end with the last event's values; and column changes must be listed in the
- * order the source applied them, which a trigger on the source table logs as each UPDATE runs
- * (under the row lock). And one race made on purpose: a write sent first whose row lock is taken
- * second.
+ * or of the overlay field only, on a managed and on a connected source. Every write gets exactly
+ * one event, an overlay value a write with a higher `seq` (taken when each proved the record) set
+ * first listed as superseded. In `seq` order each field's before → after chain over the changes
+ * that weren't superseded must be unbroken from the value before the burst; the last change of
+ * each field (the highest `seq`'s) is never superseded, and the record must end with its value;
+ * and column changes must be listed in the order the source applied them, which a trigger on the
+ * source table logs as each UPDATE runs (under the row lock). And one race made on purpose: a
+ * write sent first whose row lock is taken second.
  */
 const BURST = 24;
 
@@ -150,14 +150,17 @@ const newRecord = async (target: Target) => {
   return record.id;
 };
 
-/** A record's updates as `name: before -> after, note: …`, in timeline order. */
+/**
+ * A record's updates as `name: before -> after, note: …`, in timeline order (a superseded value
+ * as `note: superseded -> after`).
+ */
 const timelineOf = async (target: Target, recordId: string) => {
   const events = await updatesOf(target, recordId);
   return events.map((event) =>
     event.changes
       .map(
         (change) =>
-          `${change.attributeId === target.nameId ? "name" : "note"}: ${String(change.before)} -> ${String(change.after)}`,
+          `${change.attributeId === target.nameId ? "name" : "note"}: ${change.superseded === true ? "superseded" : String(change.before)} -> ${String(change.after)}`,
       )
       .join(", "),
   );
@@ -180,33 +183,32 @@ const burst = async (target: Target, mode: Mode) => {
   }
   const events = await updatesOf(target, recordId);
   const timeline = await timelineOf(target, recordId);
-  if (mode === "overlay") {
-    // A write superseded before it booked lists nothing; no write is listed twice.
-    assert.ok(events.length > 0 && events.length <= BURST, timeline.join("\n"));
-    const written = events.flatMap((event) => event.changes.map((change) => change.after));
-    assert.equal(
-      new Set(written).size,
-      events.length,
-      `a write listed twice:\n${timeline.join("\n")}`,
+  assert.equal(events.length, BURST, `one event per write:\n${timeline.join("\n")}`);
+  for (const attributeId of attributesOf(target, mode)) {
+    const written = events.flatMap((event) =>
+      event.changes.flatMap((change) => (change.attributeId === attributeId ? [change.after] : [])),
     );
-  } else {
-    assert.equal(events.length, BURST, `one event per write:\n${timeline.join("\n")}`);
+    assert.equal(written.length, BURST, `a write's value missing:\n${timeline.join("\n")}`);
+    assert.equal(new Set(written).size, BURST, `a write listed twice:\n${timeline.join("\n")}`);
   }
   const stored = await storedValues(target, recordId);
-  const lastEvent = events.at(-1);
   for (const attributeId of attributesOf(target, mode)) {
     const changes = events.flatMap((event) =>
       event.changes.filter((change) => change.attributeId === attributeId),
     );
-    // In seq order, each change starts from the value the one before it left.
+    // In seq order, each change that wasn't superseded starts from the value the one before it
+    // left.
     let current: JsonValue = "start";
     for (const change of changes) {
-      assert.deepEqual(change.before, current, `a broken chain:\n${timeline.join("\n")}`);
-      current = change.after;
+      if (change.superseded !== true) {
+        assert.deepEqual(change.before, current, `a broken chain:\n${timeline.join("\n")}`);
+        current = change.after;
+      }
     }
+    const last = changes.at(-1);
+    assert.ok(last && last.superseded !== true, "the highest seq's change is never superseded");
     assert.deepEqual(stored[attributeId], current, "the record ends with the last change");
-    const last = lastEvent?.changes.find((change) => change.attributeId === attributeId);
-    assert.deepEqual(last?.after, stored[attributeId], "the last event has the record's value");
+    assert.deepEqual(last.after, stored[attributeId], "the last event has the record's value");
   }
   if (mode !== "overlay") {
     const names = events.map(

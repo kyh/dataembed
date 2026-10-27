@@ -22,10 +22,12 @@ import {
   attributeSlugsOf,
   insertAttributeRow,
   insertAttributeRows,
+  insertObjectRow,
   nextAttributePosition,
   nextObjectPosition,
   objectSlugsOf,
 } from "./metadata-store";
+import { fieldLabelTaken, NAME_INDEXES, objectNameTaken, violatesIndex } from "./names";
 import { POSTGRES_SYSTEM_COLUMNS, toSlug, uniqueSlug } from "./slugs";
 import { insertDefaultView } from "./views";
 
@@ -186,6 +188,9 @@ export const addManagedColumnAttribute = async (
     if (created) {
       await undoDdl(() => schemaManager.dropColumn({ column: column.columnName, schema, table }));
     }
+    if (violatesIndex(error, NAME_INDEXES.field)) {
+      throw fieldLabelTaken(options.object.labelPlural, options.label);
+    }
     throw isUniqueViolation(error) ? new ManagedNameTakenError(options.slug) : error;
   }
 };
@@ -272,30 +277,24 @@ const writeManagedObjectRows = async (
   table: { schema: string; slug: string },
 ) => {
   const { source } = options;
-  const [object] = await executor
-    .insert(crmObject)
-    .values({
-      canDelete: true,
-      canInsert: true,
-      canUpdate: true,
-      dataSourceId: source.id,
-      description: options.description,
-      icon: options.icon,
-      labelPlural: options.labelPlural,
-      labelSingular: options.labelSingular,
-      organizationId: source.organizationId,
-      origin: "managed",
-      position: await nextObjectPosition(executor, source.organizationId),
-      primaryKey: ["id"],
-      relationKind: "table",
-      slug: table.slug,
-      sourceSchema: table.schema,
-      sourceTable: table.slug,
-    })
-    .returning();
-  if (!object) {
-    throw new Error("Inserting the object returned no row.");
-  }
+  const object = await insertObjectRow(executor, {
+    canDelete: true,
+    canInsert: true,
+    canUpdate: true,
+    dataSourceId: source.id,
+    description: options.description,
+    icon: options.icon,
+    labelPlural: options.labelPlural,
+    labelSingular: options.labelSingular,
+    organizationId: source.organizationId,
+    origin: "managed",
+    position: await nextObjectPosition(executor, source.organizationId),
+    primaryKey: ["id"],
+    relationKind: "table",
+    slug: table.slug,
+    sourceSchema: table.schema,
+    sourceTable: table.slug,
+  });
 
   const attributes = await insertAttributeRows(executor, [keyAttribute(object)]);
   const takenAttributeSlugs = new Set(["id", "created_at", "updated_at"]);
@@ -366,6 +365,9 @@ export const createManagedObject = async (
   } catch (error) {
     if (created) {
       await undoDdl(() => schemaManager.dropTable({ schema, table: slug }));
+    }
+    if (violatesIndex(error, NAME_INDEXES.object)) {
+      throw objectNameTaken(options.labelPlural);
     }
     // A brand-new object's own rows can't collide with each other: the slug was claimed.
     throw isUniqueViolation(error) ? new ManagedNameTakenError(slug) : error;

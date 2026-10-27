@@ -40,11 +40,11 @@ import type { ParamList, SqlQuery } from "./sql";
 import { createParamList, quoteIdent, quoteLiteral } from "./sql";
 
 /** Largest page `list` returns. */
-export const MAX_LIST_LIMIT = 200;
+const MAX_LIST_LIMIT = 200;
 /** Largest cap `count` accepts. */
-export const MAX_COUNT_CAP = 1_000_000;
+const MAX_COUNT_CAP = 1_000_000;
 /** Most sort terms (before the key tiebreaker). */
-export const MAX_SORTS = 5;
+const MAX_SORTS = 5;
 
 /** A result row as text: every selected expression is `::text` (or NULL). */
 export type TextRow = Readonly<Record<string, string | null>>;
@@ -56,11 +56,11 @@ export interface RowPlan {
   values: { alias: string; column: ColumnBinding }[];
 }
 
-export interface PlannedQuery extends SqlQuery {
+interface PlannedQuery extends SqlQuery {
   plan: RowPlan;
 }
 
-export interface CompiledList extends PlannedQuery {
+interface CompiledList extends PlannedQuery {
   /** Page size requested (the statement fetches one extra row to detect a next page). */
   limit: number;
   position: CursorPosition | null;
@@ -421,7 +421,7 @@ export const compileUpdate = (
  * soft-delete view, say) refuses that (0A000); for it, `check` selects the keys first and
  * `plainRemove` deletes without `RETURNING`, in one transaction.
  */
-export interface CompiledDelete {
+interface CompiledDelete {
   /** Selects the keys of the rows the delete would remove (the fallback's first statement). */
   check: PlannedQuery;
   /** Selects the rows' keys, each row locked `FOR UPDATE`, in key order. */
