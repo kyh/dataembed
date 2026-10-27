@@ -130,6 +130,63 @@ export const buildProsePageGraph = (page: ProsePage) =>
     ],
   }) satisfies JsonLdNode;
 
+export interface DocPageInput {
+  title: string;
+  description?: string;
+  /** Route path, e.g. `/docs/api`. */
+  url: string;
+  /** Path of the page's own social card. */
+  image: string;
+  lastModified?: Date;
+}
+
+const DOCS_ROOT = "/docs";
+
+/** Home › Docs › page; the docs index is the Docs crumb itself. */
+export const buildDocBreadcrumbs = (page: DocPageInput) => {
+  const crumbs = [
+    { name: siteConfig.name, path: "/" },
+    { name: "Docs", path: DOCS_ROOT },
+  ];
+  if (page.url !== DOCS_ROOT) {
+    crumbs.push({ name: page.title, path: page.url });
+  }
+  return {
+    "@id": `${absoluteUrl(page.url, siteConfig.url)}#breadcrumb`,
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs.map((crumb, index) => ({
+      "@type": "ListItem",
+      item: absoluteUrl(crumb.path, siteConfig.url),
+      name: crumb.name,
+      position: index + 1,
+    })),
+  } satisfies JsonLdNode;
+};
+
+export const buildTechArticle = (page: DocPageInput) =>
+  ({
+    "@id": `${absoluteUrl(page.url, siteConfig.url)}#article`,
+    "@type": "TechArticle",
+    author: { "@id": ORGANIZATION_ID },
+    breadcrumb: { "@id": `${absoluteUrl(page.url, siteConfig.url)}#breadcrumb` },
+    dateModified: page.lastModified?.toISOString(),
+    description: page.description,
+    headline: page.title,
+    image: absoluteUrl(page.image, siteConfig.url),
+    inLanguage: "en-US",
+    isPartOf: { "@id": WEBSITE_ID },
+    mainEntityOfPage: absoluteUrl(page.url, siteConfig.url),
+    name: page.title,
+    publisher: { "@id": ORGANIZATION_ID },
+    url: absoluteUrl(page.url, siteConfig.url),
+  }) satisfies JsonLdNode;
+
+/** A docs page: a TechArticle with its breadcrumb trail. */
+export const buildDocPageGraph = (page: DocPageInput) =>
+  ({
+    "@context": "https://schema.org",
+    "@graph": [buildOrganization(), buildTechArticle(page), buildDocBreadcrumbs(page)],
+  }) satisfies JsonLdNode;
 /**
  * The output lands in a `<script>` body, so any `<` that could start a
  * `</script>` is escaped; `<` parses back to `<`.

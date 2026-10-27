@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import type { ReactNode } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -13,8 +14,12 @@ import { PageContextProvider } from "@/components/app/page-context";
 import { StaleTabNotice } from "@/components/app/stale-tab-notice";
 import { UserMenu } from "@/components/app/user-menu";
 import { getSession } from "@/lib/auth-server";
+import { noIndex } from "@/lib/page-metadata";
 import { HydrateClient, orpc, prefetchSettled } from "@/orpc/server";
 import { TabWorkspaceScope } from "@/orpc/tab-workspace";
+
+/** Per-viewer pages: never in a search index. */
+export const metadata: Metadata = { robots: noIndex };
 
 interface LayoutProps {
   children: React.ReactNode;

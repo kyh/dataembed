@@ -4,6 +4,8 @@ import { defineConfig, defineDocs, frontmatterSchema, metaSchema } from "fumadoc
 // see https://fumadocs.vercel.app/docs/mdx/collections#define-docs
 export const docs = defineDocs({
   docs: {
+    // Each page's last git commit, for the sitemap and the TechArticle's dateModified.
+    lastModified: true,
     // Embeds each page's Markdown at build time for the text/markdown representation.
     postprocess: { includeProcessedMarkdown: true },
     schema: frontmatterSchema,

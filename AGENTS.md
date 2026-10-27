@@ -255,6 +255,15 @@ Runtime — drive the real UI. Playwright and Chromium are available in most age
 
 Don't stop at typecheck — open the flow and look at it.
 
+### Social cards
+
+`src/lib/page-metadata.ts` builds the marketing and docs pages' title, canonical, Open Graph and Twitter tags
+(a page's `openGraph` replaces the root's whole object, site card included, so the builder
+restates it). Docs pages get their own card from `app/og/docs/[...slug]/route.tsx`, plus
+TechArticle + BreadcrumbList JSON-LD and a sitemap `lastModified` from git (on Vercel that
+needs `VERCEL_DEEP_CLONE=true`, or every page reads as the shallow clone's commit). Auth and
+invite pages and the signed-in app (`(app)`) are `noindex`.
+
 ## Platform matrix
 
 | Surface                               | Dev command                | Agent-verifiable at runtime?                           |
