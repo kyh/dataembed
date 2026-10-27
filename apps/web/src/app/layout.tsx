@@ -52,7 +52,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
   openGraph: {
     description: siteConfig.description,
-    locale: "en-US",
+    locale: "en_US",
     siteName: siteConfig.name,
     title: siteConfig.name,
     type: "website",

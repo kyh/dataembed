@@ -2,7 +2,11 @@ import { notFound } from "next/navigation";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/page";
 
-import { source } from "@/lib/source";
+import { JsonLd } from "@/app/(marketing)/_components/json-ld";
+import { buildDocPageGraph } from "@/lib/agent/structured-data";
+import { pageMetadata } from "@/lib/page-metadata";
+import { siteConfig } from "@/lib/site-config";
+import { getPageImage, source } from "@/lib/source";
 import { getMDXComponents } from "@/mdx-components";
 
 // Docs are MDX, fully static. Under Cache Components an unknown slug would
@@ -21,6 +25,15 @@ const Page = async (props: { params: Promise<{ slug?: string[] }> }) => {
 
   return (
     <DocsPage toc={page.data.toc} full={page.data.full}>
+      <JsonLd
+        node={buildDocPageGraph({
+          description: page.data.description,
+          image: getPageImage(page).url,
+          lastModified: page.data.lastModified,
+          title: page.data.title,
+          url: page.url,
+        })}
+      />
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription>{page.data.description}</DocsDescription>
       <DocsBody>
@@ -44,11 +57,16 @@ export const generateMetadata = async (props: { params: Promise<{ slug?: string[
     notFound();
   }
 
-  return {
-    alternates: { canonical: page.url },
-    description: page.data.description,
-    title: page.data.title,
-  };
+  const { title } = page.data;
+  const description = page.data.description ?? siteConfig.description;
+  return pageMetadata({
+    card: { alt: `${title} — ${siteConfig.name} docs`, url: getPageImage(page).url },
+    description,
+    modifiedTime: page.data.lastModified?.toISOString(),
+    path: page.url,
+    title,
+    type: "article",
+  });
 };
 
 export default Page;

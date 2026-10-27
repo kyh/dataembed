@@ -8,7 +8,7 @@ import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { VerdictCellValue } from "@repo/datagrid/lib/data-grid-types";
 import { getCellKey } from "@repo/datagrid/lib/data-grid";
 
-import type { WebsetSession } from "./webset-types";
+import type { WebsetCriterion, WebsetEnrichment, WebsetResult } from "./webset-types";
 
 /** URL/enrichment text cells, verdict chips, or null for not-yet-extracted values. */
 type WebsetCellValue = string | VerdictCellValue | null;
@@ -20,8 +20,22 @@ type WebsetRow = Record<string, WebsetCellValue> & {
 const enrichmentVariant = (format: string): "short-text" | "url" =>
   format === "url" ? "url" : "short-text";
 
+type ResultFields = Pick<WebsetResult, "id" | "matchVerdict" | "status" | "url">;
+
+/**
+ * The slice of a webset the table reads. A full `WebsetSession` satisfies it.
+ */
+export interface WebsetTableSession {
+  criteria: Pick<WebsetCriterion, "description" | "id" | "label">[];
+  enrichments: Pick<WebsetEnrichment, "format" | "id" | "label">[];
+  results: (ResultFields & {
+    enrichmentValues: Pick<WebsetResult["enrichmentValues"][number], "enrichmentId" | "value">[];
+    evaluations: Pick<WebsetResult["evaluations"][number], "criterionId" | "evidence" | "status">[];
+  })[];
+}
+
 interface WebsetTableProps {
-  session: WebsetSession;
+  session: WebsetTableSession;
   height?: number;
 }
 

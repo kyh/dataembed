@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { Logo } from "@repo/ui/components/logo";
@@ -5,8 +6,12 @@ import { Logo } from "@repo/ui/components/logo";
 import { getSession } from "@/lib/auth-server";
 
 import { ClaimAnonSessions } from "@/auth/claim-anon-sessions";
+import { noIndex } from "@/lib/page-metadata";
 
 import { UserMenu } from "./_components/user-menu";
+
+/** Per-viewer pages: never in a search index. */
+export const metadata: Metadata = { robots: noIndex };
 
 interface LayoutProps {
   children: React.ReactNode;
