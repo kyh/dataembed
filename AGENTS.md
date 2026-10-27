@@ -192,9 +192,11 @@ Don't stop at typecheck — open the flow and look at it.
 `src/lib/page-metadata.ts` builds the marketing and docs pages' title, canonical, Open Graph and Twitter tags
 (a page's `openGraph` replaces the root's whole object, site card included, so the builder
 restates it). Docs pages get their own card from `app/og/docs/[...slug]/route.tsx`, plus
-TechArticle + BreadcrumbList JSON-LD and a sitemap `lastModified` from git (on Vercel that
-needs `VERCEL_DEEP_CLONE=true`, or every page reads as the shallow clone's commit). Auth and
-invite pages and the signed-in app (`(app)`) are `noindex`.
+TechArticle + BreadcrumbList JSON-LD. Each doc's `lastModified` is hand-set in its frontmatter
+(`lastModified: 2026-10-27`) and feeds the sitemap's lastmod, `og:modifiedTime` and the
+TechArticle's `dateModified`; the schema in `source.config.ts` requires it, so a page without
+one fails the build. Bump it when you change the page. Auth and invite pages and the
+signed-in app (`(app)`) are `noindex`.
 
 ## Platform matrix
 

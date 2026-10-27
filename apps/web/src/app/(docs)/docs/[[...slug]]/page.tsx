@@ -67,7 +67,7 @@ export const generateMetadata = async (props: { params: Promise<{ slug?: string[
   return pageMetadata({
     card: { alt: `${title} — ${siteConfig.name} docs`, url: getPageImage(page).url },
     description,
-    modifiedTime: page.data.lastModified?.toISOString(),
+    modifiedTime: page.data.lastModified.toISOString(),
     path: page.url,
     title,
     type: "article",

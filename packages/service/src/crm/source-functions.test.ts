@@ -281,7 +281,10 @@ describe("what record writes need of a source", { skip: connectedSuiteSkip }, ()
       CREATE EXTENSION postgres_fdw;
       CREATE SERVER loopback FOREIGN DATA WRAPPER postgres_fdw
         OPTIONS (host '${url.hostname}', port '${url.port || "5432"}', dbname '${SCRATCH}');
-      CREATE USER MAPPING FOR ${ROLE} SERVER loopback OPTIONS (user '${ROLE}', password '${PASSWORD}');
+      -- password_required off: a server that trusts loopback connections (CI's container) never
+      -- asks for the password, and postgres_fdw then refuses a non-superuser's mapping.
+      CREATE USER MAPPING FOR ${ROLE} SERVER loopback
+        OPTIONS (user '${ROLE}', password '${PASSWORD}', password_required 'false');
       CREATE FOREIGN TABLE app.remote_people (id int, name text)
         SERVER loopback OPTIONS (schema_name 'app', table_name 'people');
       ALTER FOREIGN TABLE app.remote_people OWNER TO ${ROLE};
