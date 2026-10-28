@@ -133,13 +133,18 @@ const reads = async (sql: DataSourceSql, expression: string, timeoutMs: number) 
 
 const probes = new WeakMap<DataSourceSql, Promise<ReadableIdentity>>();
 
-/** Probes which identity parts `sql`'s role reads; a probe that failed is forgotten. */
+/**
+ * Probes which identity parts `sql`'s role reads, one after the other, within `timeoutMs`: a
+ * connection that can't be made fails the first read, and leaves no second one queued for the
+ * pool to connect again for, a backoff later (a second connect to a server that just refused
+ * one). A dedicated connection runs them one after the other anyway. A probe that failed is
+ * forgotten.
+ */
 const probeIdentity = async (sql: DataSourceSql, timeoutMs: number): Promise<ReadableIdentity> => {
+  const deadline = Date.now() + timeoutMs;
   try {
-    const [system, timeline] = await Promise.all([
-      reads(sql, IDENTITY_PARTS.system, timeoutMs),
-      reads(sql, IDENTITY_PARTS.timeline, timeoutMs),
-    ]);
+    const system = await reads(sql, IDENTITY_PARTS.system, timeoutMs);
+    const timeline = await reads(sql, IDENTITY_PARTS.timeline, Math.max(1, deadline - Date.now()));
     return { system, timeline };
   } catch (error) {
     probes.delete(sql);
@@ -149,7 +154,7 @@ const probeIdentity = async (sql: DataSourceSql, timeoutMs: number): Promise<Rea
 
 /**
  * Which identity parts `sql`'s role reads on its server (see the module comment), probed once
- * per pool (or dedicated connection), each part within `timeoutMs`, and remembered; a probe that
+ * per pool (or dedicated connection), within `timeoutMs`, and remembered; a probe that
  * failed is forgotten, so the next call probes again.
  */
 const readableIdentity = (sql: DataSourceSql, timeoutMs: number) => {
