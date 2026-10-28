@@ -15,9 +15,9 @@
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.82",
     "@ai-sdk/openai": "4.0.96",
-    "@better-auth/cimd": "1.7.10",
+    "@better-auth/cimd": "1.7.12",
     "@better-auth/drizzle-adapter": "catalog:",
-    "@better-auth/oauth-provider": "1.7.10",
+    "@better-auth/oauth-provider": "1.7.12",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@orpc/server": "catalog:",
     "@repo/contract": "workspace:^",

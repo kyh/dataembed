@@ -69,11 +69,11 @@ const INNER_DOT = /(?<=\S)\.(?=\S)/gu;
  */
 export const inertName = (text: string, max: number) =>
   displayName(text, max)
-    .replace(DEFAULT_IGNORABLE, "")
-    .replace(OTHER_FULL_STOPS, ".")
-    .replace(QUOTATION_MARKS, "")
+    .replaceAll(DEFAULT_IGNORABLE, "")
+    .replaceAll(OTHER_FULL_STOPS, ".")
+    .replaceAll(QUOTATION_MARKS, "")
     .replaceAll("://", "[://]")
-    .replace(INNER_DOT, "[.]");
+    .replaceAll(INNER_DOT, "[.]");
 
 /** Who invited, as the email names them: their address only once they verified it. */
 const inviterOf = (invite: WorkspaceInvitation) => {

@@ -389,9 +389,9 @@ describe("bookkeeping plans", () => {
       pendingClears: new Map([["1", 500]]),
       stored: stored({
         "1": {
+          [NAME]: storedCell("set after the clear", 550),
           [NOTE]: storedCell("old record", 10),
           [SCORE]: storedCell(null, 0, 20, "done"),
-          [NAME]: storedCell("set after the clear", 550),
         },
       }),
     });

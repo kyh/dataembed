@@ -85,8 +85,8 @@ describe("a tab showing another workspace", { skip: dbSuiteSkip }, () => {
       tabOrganizationId: string,
     ) => {
       const headers = new Headers({
-        "content-type": "application/json",
         [WORKSPACE_HEADER]: tabOrganizationId,
+        "content-type": "application/json",
       });
       const { response } = await handler.handle(
         new Request(`http://localhost/api/orpc/${procedure}`, {

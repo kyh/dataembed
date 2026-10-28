@@ -32,7 +32,7 @@ const LINE_BREAKING = /[\s\p{Cc}\u200B]+/gu;
  * spaces is one space.
  */
 export const collapseDisplayText = (text: string) =>
-  text.replace(INVISIBLE, "").replace(LINE_BREAKING, " ").normalize("NFC").trim();
+  text.replaceAll(INVISIBLE, "").replaceAll(LINE_BREAKING, " ").normalize("NFC").trim();
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -68,7 +68,8 @@ const INVISIBLE_ON_ITS_OWN =
  * Whether `text` has at least one character a reader sees ("Acme\u200D" does; "\u200D",
  * "\uFE0F" or a run of tag characters doesn't).
  */
-export const hasVisibleText = (text: string) => text.replace(INVISIBLE_ON_ITS_OWN, "").length > 0;
+export const hasVisibleText = (text: string) =>
+  text.replaceAll(INVISIBLE_ON_ITS_OWN, "").length > 0;
 
 /**
  * Characters nobody sees or types wherever they sit: default-ignorable ones (joiners, variation
@@ -81,7 +82,7 @@ const UNSEEN = /[\p{Default_Ignorable_Code_Point}\u115F\u1160\u2800\u3164\uFFA0]
  * A name as a reader sees it: on one line (`collapseDisplayText`), without the characters nobody
  * sees or types (what a reader can type back from the page).
  */
-const asSeen = (text: string) => collapseDisplayText(text).replace(UNSEEN, "");
+const asSeen = (text: string) => collapseDisplayText(text).replaceAll(UNSEEN, "");
 
 /**
  * Whether `typed` confirms deleting the workspace named `name`: the same text as shown, on one
