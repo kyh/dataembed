@@ -15,6 +15,7 @@ import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { CellStatus, CellWrite, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { cellWriteSchema } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 import type {
   ListRecordsInput,
   RecordPage,
@@ -88,9 +89,15 @@ import {
 } from "./errors";
 import type { FieldTypeDefinition } from "./field-types";
 import { parseFieldValue } from "./field-types";
-import { isOperatorAllowed } from "./filter-operators";
+import { assertConditionAllowed } from "./filter-operators";
 import type { ColumnAttributeRow } from "./metadata";
-import { bindingOf, isColumnAttribute } from "./metadata";
+import {
+  bindingOf,
+  isColumnAttribute,
+  resolveAttribute,
+  resolveAttributes,
+  resolveKeyedAttributes,
+} from "./metadata";
 import type { OverlayWrite } from "./overlay";
 import { loadOverlayRows, overlayCondition, toCellMeta } from "./overlay";
 import { toStorableProvenance, toStorableText } from "./storable-text";
@@ -179,21 +186,27 @@ const fieldTypeOf = (row: AttributeRow): FieldTypeDefinition => {
   return definition;
 };
 
-const requireAttribute = (scope: RecordScope, attributeId: string) => {
-  const row = scope.byId.get(attributeId);
-  if (!row) {
-    throw badRequest(`${scope.object.labelPlural} has no attribute ${attributeId}.`);
-  }
-  return row;
-};
+/** The attribute a reference (id, slug or label) names; BAD_REQUEST listing slugs otherwise. */
+const requireAttribute = (scope: RecordScope, ref: string) =>
+  resolveAttribute(scope.object.labelPlural, scope.attributes, ref);
 
 /** Live attributes: overlay ones, and column ones whose column still exists. */
 const isLive = (row: AttributeRow) => row.storage === "overlay" || isColumnAttribute(row);
 
-const requestedAttributes = (scope: RecordScope, attributeIds: readonly string[] | undefined) =>
-  attributeIds
-    ? attributeIds.map((id) => requireAttribute(scope, id)).filter(isLive)
-    : scope.attributes.filter(isLive);
+/**
+ * The attributes a read returns: those named (each once), plus the object's label attribute,
+ * which always comes back; every live attribute when none are named.
+ */
+const requestedAttributes = (scope: RecordScope, refs: readonly string[] | undefined) => {
+  if (!refs) {
+    return scope.attributes.filter(isLive);
+  }
+  const named = resolveAttributes(scope.object.labelPlural, scope.attributes, refs);
+  const label = scope.object.labelAttributeId
+    ? scope.byId.get(scope.object.labelAttributeId)
+    : undefined;
+  return (label && !named.includes(label) ? [...named, label] : named).filter(isLive);
+};
 
 const columnAttributes = (rows: readonly AttributeRow[]) => rows.filter(isColumnAttribute);
 
@@ -377,9 +390,7 @@ const adapterFilterOf = async (
   for (const condition of filter.conditions) {
     const target = requireAttribute(scope, condition.attributeId);
     const { filterVariant } = fieldTypeOf(target);
-    if (!isOperatorAllowed(target.type, filterVariant, condition.operator)) {
-      throw badRequest(`${target.label} can't be filtered with "${condition.operator}".`);
-    }
+    assertConditionAllowed(target, filterVariant, condition);
     if (isColumnAttribute(target)) {
       conditions.push({
         column: target.columnName,
@@ -539,8 +550,11 @@ const missingRecord = (scope: RecordScope, recordId: string) =>
  * Records by id, in the order asked (missing ones are left out). Any id the database matches
  * finds its record, which comes back under its canonical id ("01" → "1").
  */
-const fetchRecords = async (scope: RecordScope, recordIds: readonly string[]) => {
-  const requested = scope.attributes.filter(isLive);
+const fetchRecords = async (
+  scope: RecordScope,
+  recordIds: readonly string[],
+  requested: readonly AttributeRow[] = scope.attributes.filter(isLive),
+) => {
   const rows = await lookUpRows(scope, recordIds, selectColumns(scope, requested));
   const unique = new Map([...rows.values()].map((row) => [row.id, row]));
   const records = await toRecordRows(scope, [...unique.values()], requested);
@@ -554,8 +568,12 @@ const fetchRecords = async (scope: RecordScope, recordIds: readonly string[]) =>
   };
 };
 
-const fetchRecord = async (scope: RecordScope, recordId: string) => {
-  const { records, requested } = await fetchRecords(scope, [recordId]);
+const fetchRecord = async (
+  scope: RecordScope,
+  recordId: string,
+  attributes?: readonly AttributeRow[],
+) => {
+  const { records, requested } = await fetchRecords(scope, [recordId], attributes);
   const [record] = records;
   if (!record) {
     throw notFound(`No ${scope.object.labelSingular.toLowerCase()} with id ${recordId}.`);
@@ -602,13 +620,18 @@ const writtenRecord = async (scope: RecordScope, recordId: string) => {
   return record;
 };
 
+/** One record: its values (only `attributeIds`' and the label, when given). */
 export const getRecord = async (
   workspace: WorkspaceContext,
-  input: { object: string; recordId: string },
+  input: { attributeIds?: readonly string[]; object: string; recordId: string },
 ) => {
   assertScope(workspace, "records:read");
   const scope = await openScope(workspace, input.object);
-  const { record, requested } = await fetchRecord(scope, input.recordId);
+  const { record, requested } = await fetchRecord(
+    scope,
+    input.recordId,
+    requestedAttributes(scope, input.attributeIds),
+  );
   return { record, referenceLabels: await referenceLabelsOf(scope, [record], requested) };
 };
 
@@ -631,15 +654,18 @@ interface ValueWrites {
   overlay: { target: AttributeRow; value: JsonValue }[];
 }
 
-/** Splits and validates written values into column and overlay writes. */
+/**
+ * Splits and validates written values (keyed by attribute id, slug or label; one attribute named
+ * twice is BAD_REQUEST) into column and overlay writes.
+ */
 const splitValues = (
   scope: RecordScope,
   values: Readonly<Record<string, JsonValue>>,
   mode: "create" | "update",
 ): ValueWrites => {
   const writes: ValueWrites = { columnTargets: [], columns: {}, overlay: [] };
-  for (const [attributeId, raw] of Object.entries(values)) {
-    const target = requireAttribute(scope, attributeId);
+  const named = resolveKeyedAttributes(scope.object.labelPlural, scope.attributes, values);
+  for (const { attribute: target, value: raw } of named) {
     if (target.isSystem || target.isReadOnly) {
       throw badRequest(`${target.label} is read-only.`);
     }
@@ -853,57 +879,77 @@ const proveRecords = async (scope: RecordScope, recordIds: readonly string[]) =>
 };
 
 /**
- * Creates a record. Once validated, the source row is inserted (an explicit id that names an
- * existing record is CONFLICT, nothing inserted), and the write records its intent, which takes
- * its `seq`, right before its COMMIT (a write our database can't record rolls back: nothing is
- * written anywhere). Its overlay values and `created` event are then booked (see
- * `bookkeeping.ts`); a create whose INSERT provably made a new row also clears what an earlier
- * record of its id left behind. From the COMMIT on the call never fails: bookkeeping that doesn't
- * land in time, or cells a delete at the same time removed, come back as `warning`, since a retry
- * would create the record twice. A COMMIT whose outcome couldn't be learned is OUTCOME_UNKNOWN
- * with the new record's id. The record is returned (only its id without `records:read`, or when
- * it can't be read back in time: see `writtenRecords`).
+ * Creates records of one object (1–`MAX_CREATE_RECORDS`), all or none. Once every value is
+ * validated, the source rows are inserted in one transaction (an explicit id that names an
+ * existing record, or that two of them name, is CONFLICT, nothing inserted), and the write
+ * records its intent, which takes its `seq`, right before its COMMIT (a write our database can't
+ * record rolls back: nothing is written anywhere). Their overlay values and `created` events are
+ * then booked (see `bookkeeping.ts`); a create whose INSERTs provably made new rows also clears
+ * what earlier records of their ids left behind. From the COMMIT on the call never fails:
+ * bookkeeping that doesn't land in time, or cells a delete at the same time removed, come back as
+ * `warning`, since a retry would create the records twice. A COMMIT whose outcome couldn't be
+ * learned is OUTCOME_UNKNOWN with the new records' ids. The records are returned in order (only
+ * their ids without `records:read`, or when they can't be read back in time: see
+ * `writtenRecords`).
  */
-export const createRecord = async (
+export const createRecords = async (
   workspace: WorkspaceContext,
-  input: { object: string; values: Readonly<Record<string, JsonValue>> },
+  input: { object: string; records: readonly { values: Readonly<Record<string, JsonValue>> }[] },
 ) => {
   assertScope(workspace, "records:write");
+  if (input.records.length === 0 || input.records.length > MAX_CREATE_RECORDS) {
+    throw badRequest(`Create between 1 and ${MAX_CREATE_RECORDS} records at once.`);
+  }
   const scope = await openScope(workspace, input.object);
   keyOf(scope);
   assertCan(scope, scope.dto.canInsert, "created");
-  const writes = splitValues(scope, input.values, "create");
-  assertCellCount(writes.overlay.length);
+  const writes = input.records.map((record) => splitValues(scope, record.values, "create"));
+  assertCellCount(writes.reduce((count, write) => count + write.overlay.length, 0));
   const base = planBase(scope);
   const holder: IntentHolder = {};
-  const { row } = await writeSource(
+  const inserted = await writeSource(
     scope,
-    // The new record's id, from its INSERT … RETURNING (its intent names it).
+    // The new records' ids, from their INSERT … RETURNING (the intent names them).
     () => holder.intent?.plan.records.map((record) => record.recordId) ?? [],
     async () => {
       try {
-        return await scope.adapter.insert(scope.binding, writes.columns, {
-          beforeCommit: recordingIntent(holder, ({ fresh, row: written }: InsertedRow) => {
-            if (written.id === null) {
-              // Unreachable: the adapter rolls back an insert into a keyed object that returns no id.
-              throw new Error("The inserted record has no id.");
-            }
-            return createdPlan(
-              base,
-              written.id,
-              writes.columnTargets.map((target) => ({
-                after: written.values[target.columnName] ?? null,
-                attributeId: target.id,
-              })),
-              overlayWritesOf(scope, written.id, writes),
-              fresh,
-            );
-          }),
-        });
+        return await scope.adapter.insert(
+          scope.binding,
+          writes.map((write) => write.columns),
+          {
+            beforeCommit: recordingIntent(holder, (rows: InsertedRow[]) =>
+              createdPlan(
+                base,
+                rows.map(({ row: written }, index) => {
+                  const write = writes[index];
+                  if (written.id === null || !write) {
+                    // Unreachable: the adapter rolls back an insert into a keyed object that
+                    // returns no id, and returns one row per row given.
+                    throw new Error("An inserted record has no id.");
+                  }
+                  return {
+                    cells: overlayWritesOf(scope, written.id, write),
+                    columns: write.columnTargets.map((target) => ({
+                      after: written.values[target.columnName] ?? null,
+                      attributeId: target.id,
+                    })),
+                    recordId: written.id,
+                  };
+                }),
+                rows.every((row) => row.fresh),
+              ),
+            ),
+          },
+        );
       } catch (error) {
         if (error instanceof DataSourceError && error.code === "conflict") {
           throw conflict(
-            `${error.message.replace("A record", `A ${scope.object.labelSingular.toLowerCase()}`)}`,
+            error.message
+              .replace("A record", `A ${scope.object.labelSingular.toLowerCase()}`)
+              .replace(
+                "Two of the records",
+                `Two of the ${scope.object.labelPlural.toLowerCase()}`,
+              ),
           );
         }
         throw error;
@@ -911,11 +957,12 @@ export const createRecord = async (
     },
   );
   const { intent } = holder;
-  if (!intent || row.id === null) {
+  const recordIds = inserted.flatMap(({ row }) => (row.id === null ? [] : [row.id]));
+  if (!intent || recordIds.length !== inserted.length) {
     throw new Error("The create committed without recording its intent.");
   }
-  const warning = await bookCommitted(scope, intent, overlayAttributeIds([writes]));
-  return { record: await writtenRecord(scope, row.id), ...withWarning(warning) };
+  const warning = await bookCommitted(scope, intent, overlayAttributeIds(writes));
+  return { records: await writtenRecords(scope, recordIds), ...withWarning(warning) };
 };
 
 /**

@@ -26,22 +26,20 @@ import { useRemoveMember } from "./use-team-mutations";
 const RemoveButton = ({
   headingRef,
   member,
-  organizationId,
   workspaceName,
 }: {
   headingRef: HeadingRef;
   member: WorkspaceMember;
-  organizationId: string;
   workspaceName: string;
 }) => {
-  const remove = useRemoveMember(organizationId, headingRef);
+  const remove = useRemoveMember(headingRef);
   const confirmRemove = () =>
     alertDialog.open(`Remove ${member.name} from ${workspaceName}?`, {
       action: {
         label: "Remove",
         onClick: async () => {
           try {
-            await remove.mutateAsync(member);
+            await remove.mutateAsync({ email: member.email });
             toast.success(`${member.name} removed`);
           } catch (error) {
             showError(error instanceof Error ? error : "Couldn't remove them.");
@@ -50,7 +48,7 @@ const RemoveButton = ({
       },
       cancel: { label: "Cancel" },
       description:
-        "They lose access at once, and API keys they made stop working. Records they changed keep their changes. You can invite them again later.",
+        "They lose access at once, and API keys they made and apps they connected stop working. Records they changed keep their changes. You can invite them again later.",
       // Their row goes once removed, and so does this button if the viewer may no longer remove.
       finalFocus: headingRef,
     });
@@ -72,7 +70,6 @@ const MemberRow = ({
   headingRef,
   manages,
   member,
-  organizationId,
   team,
   workspaceName,
 }: {
@@ -80,7 +77,6 @@ const MemberRow = ({
   /** The viewer is an owner or admin: roles show as pickers, and rows get actions. */
   manages: boolean;
   member: WorkspaceMember;
-  organizationId: string;
   team: WorkspaceMembers;
   workspaceName: string;
 }) => (
@@ -99,7 +95,6 @@ const MemberRow = ({
           assignableRoles={team.assignableRoles}
           headingRef={headingRef}
           member={member}
-          organizationId={organizationId}
         />
       ) : (
         ROLE_LABELS[member.role]
@@ -111,12 +106,7 @@ const MemberRow = ({
     {manages ? (
       <td className="py-3 text-right align-middle">
         {member.canRemove ? (
-          <RemoveButton
-            headingRef={headingRef}
-            member={member}
-            organizationId={organizationId}
-            workspaceName={workspaceName}
-          />
+          <RemoveButton headingRef={headingRef} member={member} workspaceName={workspaceName} />
         ) : null}
       </td>
     ) : null}
@@ -125,12 +115,10 @@ const MemberRow = ({
 
 const MembersTable = ({
   headingRef,
-  organizationId,
   team,
   workspaceName,
 }: {
   headingRef: HeadingRef;
-  organizationId: string;
   team: WorkspaceMembers;
   workspaceName: string;
 }) => {
@@ -166,7 +154,6 @@ const MembersTable = ({
               headingRef={headingRef}
               manages={manages}
               member={member}
-              organizationId={organizationId}
               team={team}
               workspaceName={workspaceName}
             />
@@ -182,8 +169,8 @@ const MembersTable = ({
  * people, and invite (with the pending invitations); anyone but the last owner can leave.
  */
 export const MembersView = ({ origin }: { origin: string }) => {
-  const { workspace } = useSuspenseQuery(orpc.workspace.get.queryOptions()).data;
-  const team = useSuspenseQuery(orpc.workspace.members.queryOptions()).data;
+  const { workspace } = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} })).data;
+  const team = useSuspenseQuery(orpc.workspace.members.queryOptions({ input: {} })).data;
   const [inviting, setInviting] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useFocusHeadingWhenControlsGo(headingRef, team.canInvite);
@@ -202,22 +189,13 @@ export const MembersView = ({ origin }: { origin: string }) => {
         ) : null
       }
     >
-      <MembersTable
-        headingRef={headingRef}
-        organizationId={workspace.id}
-        team={team}
-        workspaceName={workspace.name}
-      />
+      <MembersTable headingRef={headingRef} team={team} workspaceName={workspace.name} />
       {team.canInvite ? (
-        <PendingInvitations organizationId={workspace.id} origin={origin} />
+        <PendingInvitations origin={origin} />
       ) : (
         <AdminOnlyNote>Only owners and admins can invite people or change roles.</AdminOnlyNote>
       )}
-      <LeaveWorkspace
-        canLeave={team.canLeave}
-        organizationId={workspace.id}
-        workspaceName={workspace.name}
-      />
+      <LeaveWorkspace canLeave={team.canLeave} workspaceName={workspace.name} />
       {/*
         Mounted whatever the viewer's role: a refused invitation (they're no longer an admin)
         stays on screen with its reason until they close it, and focus then goes to the heading,
@@ -227,7 +205,6 @@ export const MembersView = ({ origin }: { origin: string }) => {
         finalFocus={headingRef}
         open={inviting}
         onOpenChange={setInviting}
-        organizationId={workspace.id}
         origin={origin}
         workspaceName={workspace.name}
       />

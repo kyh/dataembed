@@ -4,9 +4,9 @@
  *
  * `getPluginRegistry()` runs each plugin's `setup(api)` once and keeps what it registered. Field
  * types go straight into the field-type registry through `registerFieldType`, the function core
- * types use. Actions, jobs and methods are stored with their generics erased behind closures
- * that parse JSON input with the plugin's own schemas, so the runtime can dispatch them from
- * plain JSON. Duplicate plugin, action, job, method or field-type ids throw at load. Loading a
+ * types use. Actions and jobs are stored with their generics erased behind closures that parse
+ * JSON input with the plugin's own schemas, so the runtime can dispatch them from plain JSON.
+ * Duplicate plugin, action, job or field-type ids throw at load. Loading a
  * plugin again (a re-evaluated module in development) replaces the field types it registered.
  */
 import aiEnrich from "@repo/plugin-ai-enrich/server";
@@ -58,8 +58,6 @@ export interface RegisteredAction {
   /** The action's input schema, for forms and JSON Schema. */
   input: z.ZodObject;
   pluginId: string;
-  /** Changes nothing; agents may call it without asking. */
-  readOnly: boolean;
   /** Capabilities its target object must have; empty for none (see `ActionDefinition`). */
   requires: readonly ObjectCapability[];
   target: ActionTargetKind;
@@ -93,13 +91,6 @@ export interface RegisteredJob {
   }) => Promise<JobStepResult<JsonValue>>;
 }
 
-export interface RegisteredMethod {
-  /** Parses input, runs the handler, validates the output with the method's schema. */
-  call: (args: { ctx: PluginContext; input: JsonValue }) => Promise<JsonValue>;
-  id: string;
-  pluginId: string;
-}
-
 export interface LoadedPlugin {
   actions: ReadonlyMap<string, RegisteredAction>;
   /** Full ids (`<pluginId>/<type>`) of the field types it registered. */
@@ -107,7 +98,6 @@ export interface LoadedPlugin {
   instructions: ((args: { ctx: PluginContext }) => Promise<string | null>)[];
   jobs: ReadonlyMap<string, RegisteredJob>;
   manifest: PluginManifest;
-  methods: ReadonlyMap<string, RegisteredMethod>;
   statusChecks: ((args: { ctx: PluginContext }) => Promise<PluginReadiness>)[];
 }
 
@@ -150,14 +140,12 @@ const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEve
   unregisterPluginFieldTypes(pluginId);
   const actions = new Map<string, RegisteredAction>();
   const jobs = new Map<string, RegisteredJob>();
-  const methods = new Map<string, RegisteredMethod>();
   const loaded: LoadedPlugin = {
     actions,
     fieldTypes: [],
     instructions: [],
     jobs,
     manifest,
-    methods,
     statusChecks: [],
   };
 
@@ -182,7 +170,6 @@ const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEve
             id: action.id,
             input: action.input,
             pluginId,
-            readOnly: action.readOnly ?? false,
             requires: action.requires ?? [],
             target: action.target,
             title: action.title,
@@ -262,27 +249,6 @@ const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEve
       },
     },
     manifest,
-    methods: {
-      register: (method) => {
-        const outputSchema: z.ZodType<JsonValue> = method.output;
-        putUnique(
-          methods,
-          method.id,
-          {
-            call: async ({ ctx, input }) =>
-              outputSchema.parse(
-                await method.handler({
-                  ctx,
-                  input: parseOrBadRequest(method.input, input, `input for "${method.id}"`),
-                }),
-              ),
-            id: method.id,
-            pluginId,
-          },
-          `method ${pluginId}/${method.id}`,
-        );
-      },
-    },
     status: {
       check: (check) => {
         loaded.statusChecks.push(check);
@@ -296,7 +262,7 @@ const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEve
 
 /**
  * Runs each definition's setup and collects its registrations. Throws on duplicate plugin ids
- * (and, via the registrations, on duplicate action, job, method or field-type ids).
+ * (and, via the registrations, on duplicate action, job or field-type ids).
  */
 export const createPluginRegistry = (
   definitions: readonly PluginServerDefinition[],

@@ -50,14 +50,9 @@ const { createAttribute } = await import("./attributes");
 const { ensureWorkspace } = await import("./bootstrap");
 const { BOOKKEEPING_BUDGET_MS, SEQ_DEADLINE_MS } = await import("./bookkeeping");
 const { deleteObject, getObject } = await import("./objects");
-const {
-  createRecord,
-  deleteRecords,
-  READ_BACK_DEADLINE_MS,
-  setRecordCells,
-  updateRecord,
-  updateRecords,
-} = await import("./records");
+const { deleteRecords, READ_BACK_DEADLINE_MS, setRecordCells, updateRecord, updateRecords } =
+  await import("./records");
+const { createRecord } = await import("../testing/records");
 const { managedSchemaName } = await import("../datasource/managed/schema-manager");
 const { alterSharedTable, REFUSE, withAppTrigger } = await import("../testing/app-trigger");
 const { createSwitch } = await import("../testing/record-state");
@@ -142,7 +137,7 @@ const aiAttribute = async (workspace: WorkspaceContext, object: string) => {
   const { attribute } = await createAttribute(workspace, {
     config: { plugin: { prompt: "Note?" } },
     label: "Note",
-    objectId: object,
+    object,
     type: "ai-enrich/ai",
   });
   return attribute.id;
@@ -1117,7 +1112,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       const { attribute } = await createAttribute(fixture.owner.workspace, {
         config: {},
         label: `Field ${index}`,
-        objectId: wide.object.id,
+        object: wide.object.id,
         type: "text",
       });
       overlay.push(attribute.id);

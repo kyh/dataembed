@@ -32,7 +32,7 @@ const aPerson = async () => {
   return id;
 };
 
-/** Makes a workspace owned by `userId`, as better-auth's createOrganization would. */
+/** Makes a workspace owned by `userId`, as `createWorkspace` would. */
 const makeWorkspace = async (userId: string) => {
   const id = randomUUID();
   organizationIds.push(id);

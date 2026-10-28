@@ -7,7 +7,7 @@ export const manifest = definePluginManifest({
   category: "agents",
   defaultEnabled: true,
   description:
-    "Give the built-in copilot standing instructions for this workspace: tone, conventions, what your objects mean.",
+    "Give the copilot and connected agents standing notes about this workspace: tone, conventions, what your objects mean.",
   icon: "message-square-text",
   id: "copilot-instructions",
   name: "Copilot instructions",
@@ -15,7 +15,7 @@ export const manifest = definePluginManifest({
   settings: {
     instructions: {
       default: "",
-      description: `Appended to the copilot's instructions in every conversation. Up to ${MAX_INSTRUCTIONS_LENGTH} characters.`,
+      description: `Given to the copilot in every conversation and to agents connected over MCP, as notes about the workspace. Up to ${MAX_INSTRUCTIONS_LENGTH} characters.`,
       label: "Workspace instructions",
       placeholder: "Deals are in USD. Call companies by their legal name. Never delete records.",
       type: "text",

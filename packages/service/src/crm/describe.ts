@@ -1,0 +1,289 @@
+/**
+ * `workspace.describe`: the workspace as an agent starts from it. Objects with their attributes
+ * by slug (hidden and missing ones flagged), views, the data sources, the plugin actions the
+ * caller may run, and the filter help (operators per variant, references by record id, what
+ * relative dates match) every filter-taking tool relies on, so that help is served once here
+ * instead of in each tool's schema. The overview shortens long parts and says so; one object
+ * described is told in full.
+ */
+import type { Attribute, SelectOption } from "@repo/contract/crm/attribute-schema";
+import {
+  OPERATORS_BY_VARIANT,
+  REFERENCE_OPERATORS,
+  RELATIVE_DATE_HELP,
+} from "@repo/contract/crm/filter-schema";
+import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import type {
+  DescribedAction,
+  DescribedAttribute,
+  DescribedDataSource,
+  DescribedObject,
+  DescribeWorkspaceInput,
+  ShortenedPart,
+  WorkspaceDescription,
+} from "@repo/contract/workspace/describe-schema";
+
+import { listPluginActionsByTarget } from "../plugins/runtime";
+import type { RuntimeOptions } from "../plugins/runtime";
+import { resolveFieldType } from "../plugins/registry";
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import { hasScope } from "../workspace/workspace-context";
+import { listDataSources } from "./data-sources";
+import { getObject, listObjects } from "./objects";
+
+/** A workspace overview stays readable: at most this many objects... */
+const MAX_OBJECTS = 50;
+/** ...with this many attributes each (one object asked for by name shows all of them)... */
+const MAX_ATTRIBUTES = 60;
+const MAX_ATTRIBUTES_ONE_OBJECT = 300;
+/** ...this many select options per attribute... */
+const MAX_OPTIONS = 30;
+/** ...and attribute descriptions and plugin configs cut to this many characters. */
+const TEXT_LIMIT = 300;
+
+/**
+ * How much of an attribute is told: everything (one object described, `objects.get`), or the
+ * workspace overview's short form, which says what it shortened (`truncated`).
+ */
+export type AttributeDetail = "full" | "overview";
+
+const cut = (text: string) =>
+  text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT - 1)}…` : text;
+
+const optionText = (option: SelectOption) =>
+  option.label === option.value ? option.value : `${option.value} (${option.label})`;
+
+/** The flags that hold for an attribute, left out when they don't. */
+const flagsOf = (attribute: Attribute): Partial<DescribedAttribute> => {
+  const flags: Partial<DescribedAttribute> = {};
+  if (attribute.drift === "missing") {
+    flags.missing = true;
+  }
+  if (attribute.isHidden) {
+    flags.hidden = true;
+  }
+  if (attribute.isReadOnly || attribute.isSystem) {
+    flags.readOnly = true;
+  }
+  if (!attribute.isNullable && !attribute.isSystem) {
+    flags.required = true;
+  }
+  if (attribute.isArray) {
+    flags.multiple = true;
+  }
+  if (attribute.storage === "overlay") {
+    flags.sortable = false;
+  }
+  return flags;
+};
+
+/**
+ * The parts of an attribute that can be long (its description, options and plugin config),
+ * whole or, for the overview, shortened with what was shortened named in `truncated`.
+ */
+const longPartsOf = (
+  attribute: Attribute,
+  detail: AttributeDetail,
+): Partial<DescribedAttribute> => {
+  const parts: Partial<DescribedAttribute> = {};
+  const shortened: ShortenedPart[] = [];
+  const short = detail === "overview";
+  const { description } = attribute;
+  if (description) {
+    parts.description = short ? cut(description) : description;
+    if (parts.description !== description) {
+      shortened.push("description");
+    }
+  }
+  const { options, plugin } = attribute.config;
+  if (options && options.length > 0) {
+    const told = short ? options.slice(0, MAX_OPTIONS) : options;
+    parts.options = told.map(optionText);
+    if (told.length < options.length) {
+      shortened.push("options");
+    }
+  }
+  if (plugin) {
+    const text = JSON.stringify(plugin);
+    const cutShort = short && text.length > TEXT_LIMIT;
+    parts.config = cutShort ? cut(text) : plugin;
+    if (cutShort) {
+      shortened.push("config");
+    }
+  }
+  if (shortened.length > 0) {
+    parts.truncated = shortened;
+  }
+  return parts;
+};
+
+/**
+ * One attribute as agents name and use it (shared with `objects.get`'s agent presentation).
+ * `slugsById` names the object a reference points at.
+ */
+export const describeAttribute = (
+  attribute: Attribute,
+  slugsById: ReadonlyMap<string, string>,
+  detail: AttributeDetail,
+): DescribedAttribute => {
+  const variant = resolveFieldType(attribute.type)?.filterVariant ?? "none";
+  const described: DescribedAttribute = {
+    filter: attribute.type === "record_reference" ? "reference" : variant,
+    label: attribute.label,
+    slug: attribute.slug,
+    type: attribute.type,
+    ...flagsOf(attribute),
+    ...longPartsOf(attribute, detail),
+  };
+  const { currency, reference } = attribute.config;
+  if (reference) {
+    described.references = slugsById.get(reference.targetObjectId) ?? reference.targetObjectId;
+  }
+  if (currency) {
+    described.currency = currency;
+  }
+  return described;
+};
+
+const describeObject = (
+  schema: ObjectWithSchema,
+  context: {
+    dataSourceNames: ReadonlyMap<string, string>;
+    detail: AttributeDetail;
+    slugsById: ReadonlyMap<string, string>;
+  },
+): DescribedObject => {
+  const maxAttributes = context.detail === "full" ? MAX_ATTRIBUTES_ONE_OBJECT : MAX_ATTRIBUTES;
+  const { attributes, object, views } = schema;
+  const label = attributes.find((attribute) => attribute.id === object.labelAttributeId);
+  const described: DescribedObject = {
+    attributes: attributes
+      .slice(0, maxAttributes)
+      .map((attribute) => describeAttribute(attribute, context.slugsById, context.detail)),
+    canCreate: object.canInsert,
+    canDelete: object.canDelete,
+    canUpdate: object.canUpdate,
+    dataSource: context.dataSourceNames.get(object.dataSourceId) ?? object.dataSourceId,
+    labelAttribute: label?.slug ?? null,
+    name: object.labelPlural,
+    singular: object.labelSingular,
+    slug: object.slug,
+    views: views.map((view) => ({ id: view.id, name: view.name })),
+  };
+  if (object.description) {
+    described.description = object.description;
+  }
+  if (object.approxRows !== null) {
+    described.approxRecords = object.approxRows;
+  }
+  if (object.primaryKey === null) {
+    described.note = "No primary key: records can be listed but not opened or changed.";
+  }
+  if (attributes.length > maxAttributes) {
+    described.moreAttributes = `${attributes.length - maxAttributes} more; describe the workspace with object "${object.slug}" for all of them.`;
+  }
+  return described;
+};
+
+/** Actions listed per target, merged: one entry per action with the objects it is offered on. */
+const describeActions = (
+  actions: readonly { action: PluginActionInfo; object: string | null }[],
+): DescribedAction[] => {
+  const byKey = new Map<string, { action: PluginActionInfo; objects: string[] }>();
+  for (const { action, object } of actions) {
+    const key = `${action.pluginId}/${action.id}`;
+    const entry = byKey.get(key) ?? { action, objects: [] };
+    if (object) {
+      entry.objects.push(object);
+    }
+    byKey.set(key, entry);
+  }
+  return [...byKey.values()].map(({ action, objects }) => {
+    const described: DescribedAction = {
+      actionId: action.id,
+      description: action.description,
+      input: action.input,
+      pluginId: action.pluginId,
+      target: action.target,
+      title: action.title,
+    };
+    if (objects.length > 0) {
+      described.objects = objects;
+    }
+    if (action.attributeTypes.length > 0) {
+      described.attributeTypes = action.attributeTypes;
+    }
+    return described;
+  });
+};
+
+/**
+ * The actions the caller may run on the workspace and on each of these objects, or null for a
+ * caller that runs no plugins. One runtime call, so each plugin's readiness is checked once
+ * however many objects there are.
+ */
+const runnableActions = async (
+  workspace: WorkspaceContext,
+  objectSlugs: readonly string[],
+  options: RuntimeOptions,
+) => {
+  if (!hasScope(workspace, "plugins:run")) {
+    return null;
+  }
+  const targets = [null, ...objectSlugs];
+  const lists = await listPluginActionsByTarget(workspace, { targets }, options);
+  return describeActions(
+    lists.flatMap((actions, index) =>
+      actions.map((action) => ({ action, object: targets[index] ?? null })),
+    ),
+  );
+};
+
+/** The workspace (or one object of it) as an agent starts from it. */
+export const describeWorkspace = async (
+  workspace: WorkspaceContext,
+  input: DescribeWorkspaceInput,
+  options: RuntimeOptions = {},
+): Promise<WorkspaceDescription> => {
+  const [{ objects }, { dataSources }] = await Promise.all([
+    listObjects(workspace),
+    listDataSources(workspace),
+  ]);
+  const refs = input.object ? [input.object] : objects.slice(0, MAX_OBJECTS).map((one) => one.id);
+  const schemas = await Promise.all(refs.map((ref) => getObject(workspace, ref)));
+  const slugsById = new Map(objects.map((object) => [object.id, object.slug]));
+  const dataSourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
+  const described: WorkspaceDescription = {
+    dataSources: dataSources.map((source): DescribedDataSource => ({
+      accessMode: source.accessMode,
+      kind: source.kind,
+      name: source.name,
+      objects: objects
+        .filter((object) => object.dataSourceId === source.id)
+        .map((object) => object.slug),
+      status: source.status,
+    })),
+    dateFilters: RELATIVE_DATE_HELP,
+    filterOperators: { ...OPERATORS_BY_VARIANT, reference: REFERENCE_OPERATORS },
+    objects: schemas.map((schema) =>
+      describeObject(schema, {
+        dataSourceNames,
+        detail: input.object ? "full" : "overview",
+        slugsById,
+      }),
+    ),
+  };
+  const actions = await runnableActions(
+    workspace,
+    schemas.map((schema) => schema.object.slug),
+    options,
+  );
+  if (actions) {
+    described.actions = actions;
+  }
+  if (!input.object && objects.length > MAX_OBJECTS) {
+    described.moreObjects = `${objects.length - MAX_OBJECTS} more objects not shown; describe one by its slug (objects_list names them all).`;
+  }
+  return described;
+};

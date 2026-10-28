@@ -27,12 +27,12 @@ interface PageProps {
 const Gated = async ({ params }: PageProps) => {
   const { slug } = await params;
   await requireUser(`/objects/${slug}`);
-  prefetch(orpc.objects.list.queryOptions());
+  prefetch(orpc.objects.list.queryOptions({ input: {} }));
   // workspace.get settles first: the admin-only column menu items render from it
   // (useIsWorkspaceAdmin).
   const [schema] = await Promise.all([
     fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } })),
-    prefetchSettled(orpc.workspace.get.queryOptions()),
+    prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
   ]);
   if (schema.missing !== undefined) {
     return (

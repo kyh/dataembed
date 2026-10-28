@@ -3,6 +3,8 @@
  * Reading a run also recovers it: an unfinished run nobody is driving (its lease expired, or it
  * was never picked up) is re-kicked, so work resumes after a crash as soon as someone looks.
  */
+import { setTimeout as sleep } from "node:timers/promises";
+
 import type { Run, RunEvent, RunStatus } from "@repo/contract/plugin/plugin-schema";
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -21,6 +23,9 @@ import { appendRunEvent } from "./run-log";
 
 /** The log returned with a run: its latest entries, oldest first. */
 const MAX_EVENTS = 200;
+/** How often a wait for a run (`getRun` with `waitSeconds`) reads it again. */
+const WAIT_POLL_MS = 500;
+const SETTLED: ReadonlySet<RunStatus> = new Set(["completed", "failed", "cancelled"]);
 
 const cursorSchema = z.tuple([z.string().min(1), z.uuid()]);
 
@@ -88,21 +93,44 @@ const requireRunRow = async (organizationId: string, id: string) => {
   return row;
 };
 
-/** A run with its latest log entries. */
+/**
+ * A run once it settled (completed, failed or cancelled) or `waitSeconds` passed, whichever is
+ * first; the run as it is now without a wait.
+ */
+const settledRunRow = async (organizationId: string, id: string, waitSeconds: number) => {
+  const deadline = Date.now() + waitSeconds * 1000;
+  let row = await requireRunRow(organizationId, id);
+  let remaining = deadline - Date.now();
+  while (!SETTLED.has(row.status) && remaining > 0) {
+    await sleep(Math.min(WAIT_POLL_MS, remaining));
+    row = await requireRunRow(organizationId, id);
+    remaining = deadline - Date.now();
+  }
+  return row;
+};
+
+/**
+ * A run with its latest log entries. With `waitSeconds`, it answers once the run settles or the
+ * time is up (a stale run is recovered first, so the wait can see it move).
+ */
 export const getRun = async (
   workspace: WorkspaceContext,
   id: string,
-  options: EngineOptions = {},
+  options: EngineOptions & { waitSeconds?: number } = {},
 ): Promise<{ events: RunEvent[]; run: Run }> => {
   assertScope(workspace, "plugins:run");
-  const row = await requireRunRow(workspace.organizationId, id);
+  const { waitSeconds, ...engine } = options;
+  if (waitSeconds) {
+    recoverStaleRuns([await requireRunRow(workspace.organizationId, id)], engine);
+  }
+  const row = await settledRunRow(workspace.organizationId, id, waitSeconds ?? 0);
   const events = await db
     .select()
     .from(runEvent)
     .where(and(eq(runEvent.organizationId, workspace.organizationId), eq(runEvent.runId, id)))
     .orderBy(desc(runEvent.createdAt), desc(runEvent.id))
     .limit(MAX_EVENTS);
-  recoverStaleRuns([row], options);
+  recoverStaleRuns([row], engine);
   return { events: events.toReversed().map(toRunEvent), run: toRun(row) };
 };
 

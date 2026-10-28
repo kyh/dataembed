@@ -1,7 +1,8 @@
 import { z } from "zod";
 
+import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
-import { jsonObjectSchema, jsonValueSchema } from "../crm/value-schema";
+import { jsonObjectSchema } from "../crm/value-schema";
 
 /** A plugin id: kebab-case, also the namespace for its field types, actions and storage. */
 export const pluginIdSchema = z
@@ -13,17 +14,21 @@ export const pluginIdSchema = z
 export const actionTargetKindSchema = z.enum(["workspace", "object", "records", "attribute"]);
 export type ActionTargetKind = z.infer<typeof actionTargetKindSchema>;
 
-export const actionTargetSchema = z.object({
-  attributeId: z.uuid().optional(),
-  /** Object id or slug. */
-  object: z.string().min(1).max(100).optional(),
-  recordIds: z.array(z.string().min(1).max(1000)).max(500).optional(),
-});
+export const actionTargetSchema = z
+  .object({
+    /** For attribute actions: an attribute of `object` (id, slug or label). */
+    attributeId: attributeRefSchema.optional(),
+    object: objectRefSchema.optional(),
+    recordIds: z.array(z.string().min(1).max(1000)).max(500).optional(),
+  })
+  .describe(
+    "What the action runs on: an object for object actions, plus record ids for records actions, plus an attribute for attribute actions; nothing for workspace actions",
+  );
 export type ActionTarget = z.infer<typeof actionTargetSchema>;
 
 export const runActionInput = z.object({
   actionId: z.string().min(1).max(80),
-  input: jsonObjectSchema.default({}),
+  input: jsonObjectSchema.default({}).describe("The action's input, matching its JSON Schema"),
   pluginId: pluginIdSchema,
   target: actionTargetSchema.default({}),
 });
@@ -33,26 +38,28 @@ export const pluginRefInput = z.object({ pluginId: pluginIdSchema });
 
 export const setPluginEnabledInput = z.object({ enabled: z.boolean(), pluginId: pluginIdSchema });
 
+/** Settings, validated against the plugin's manifest; `null` resets one, omitted ones are kept. */
 export const updatePluginSettingsInput = z.object({
   pluginId: pluginIdSchema,
-  /** Secret values are write-only. `null` clears a stored secret; omitted keys are kept. */
-  secrets: z.record(z.string(), z.string().max(4000).nullable()).optional(),
-  /** Non-secret settings, validated against the plugin's manifest. */
-  settings: jsonObjectSchema.optional(),
+  settings: jsonObjectSchema.describe("Setting key → value; null resets a setting to its default"),
 });
 export type UpdatePluginSettingsInput = z.infer<typeof updatePluginSettingsInput>;
 
-export const listActionsInput = z.object({
-  /** Object id or slug; omit for workspace actions only. */
-  object: z.string().min(1).max(100).optional(),
-});
-
-export const callPluginInput = z.object({
-  input: jsonValueSchema.default(null),
-  method: z.string().min(1).max(80),
+/** Secret values are write-only: a value sets one, `null` or blank clears it, omitted keys are kept. */
+export const setPluginSecretsInput = z.object({
   pluginId: pluginIdSchema,
+  secrets: z
+    .record(z.string(), z.string().max(4000).nullable())
+    .meta({ writeOnly: true })
+    .describe("Secret key → value (write-only); null clears a stored secret"),
 });
-export type CallPluginInput = z.infer<typeof callPluginInput>;
+export type SetPluginSecretsInput = z.infer<typeof setPluginSecretsInput>;
+
+export const listActionsInput = z.object({
+  object: objectRefSchema
+    .optional()
+    .describe("The actions for this object's records and attributes; omit for workspace actions"),
+});
 
 /** Readiness, independent of `enabled`: a disabled plugin can still report what it needs. */
 export const pluginStatusSchema = z.enum(["ready", "needs_configuration"]);
@@ -100,8 +107,6 @@ export interface PluginActionInfo {
   /** JSON Schema of the action's input. */
   input: JsonObject;
   pluginId: string;
-  /** Changes nothing (e.g. a web search): agents may call it without asking. */
-  readOnly: boolean;
   /**
    * Capabilities the target object must have (empty when it needs none): the action is hidden
    * on, and refused for, objects without them.
@@ -176,10 +181,25 @@ export type ActionResult =
 
 export const listRunsInput = z.object({
   /** Opaque cursor from a previous page's `nextCursor` (newest first). */
-  cursor: z.string().max(500).optional(),
+  cursor: z.string().max(500).optional().describe("nextCursor from the previous page"),
   limit: z.number().int().min(1).max(100).default(20),
-  object: z.string().min(1).max(100).optional(),
+  object: objectRefSchema.optional().describe("Only runs on this object"),
   status: runStatusSchema.optional(),
 });
 
-export const runIdInput = z.object({ id: z.uuid() });
+export const runIdInput = z.object({ runId: z.uuid() });
+
+/** The longest `runs.get` waits for a run to settle. */
+export const MAX_RUN_WAIT_SECONDS = 20;
+
+export const getRunInput = runIdInput.extend({
+  waitSeconds: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_RUN_WAIT_SECONDS)
+    .optional()
+    .describe(
+      `Wait up to this many seconds (at most ${MAX_RUN_WAIT_SECONDS}) for the run to finish before answering`,
+    ),
+});

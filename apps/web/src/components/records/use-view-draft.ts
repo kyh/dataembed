@@ -30,12 +30,13 @@ export const useViewDraft = (view: View | null) => {
   // added before a field is picked, then dropped) saves nothing.
   const savesRef = useRef<((draft: ViewConfig) => Promise<void>) | null>(null);
   const viewId = view?.id ?? null;
+  const objectId = view?.objectId ?? null;
 
   // Queues what's pending without waiting for it: the unmount flush can't wait either.
   const persist = useCallback(() => {
     const pending = pendingRef.current;
     pendingRef.current = null;
-    if (!pending || !viewId) {
+    if (!pending || !viewId || !objectId) {
       return;
     }
     if (savesRef.current === null) {
@@ -44,13 +45,13 @@ export const useViewDraft = (view: View | null) => {
         saved: savedRef.current,
         send: async (savable) => {
           // The raw client, not a mutation hook: this also runs while the grid unmounts.
-          await client.views.update({ config: savable, id: viewId });
+          await client.views.update({ config: savable, object: objectId, view: viewId });
           void queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() });
         },
       });
     }
     void savesRef.current(pending);
-  }, [queryClient, viewId]);
+  }, [objectId, queryClient, viewId]);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

@@ -14,7 +14,11 @@ import { orpc } from "@/orpc/react";
  * the UI: when they fail (not configured, not built yet) everything plugin-driven just hides.
  */
 export const usePluginCatalog = () => {
-  const list = useQuery({ ...orpc.plugins.list.queryOptions(), retry: false, staleTime: 60_000 });
+  const list = useQuery({
+    ...orpc.plugins.list.queryOptions({ input: {} }),
+    retry: false,
+    staleTime: 60_000,
+  });
   return useMemo(() => {
     const plugins = list.data?.plugins ?? [];
     const allFieldTypes = plugins.flatMap((plugin) => plugin.fieldTypes);

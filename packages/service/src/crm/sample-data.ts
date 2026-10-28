@@ -115,30 +115,36 @@ const isoDay = (offsetDays: number) =>
 /** Inserts the sample rows; returns nothing (ids are only needed to link references). */
 export const seedSampleData = async (objects: SeedObjects) => {
   const adapter = createManagedAdapter();
-  const insert = async (target: SeedObject, values: SampleValues) => {
-    const columns: SampleValues = {};
-    for (const row of target.attributes) {
-      const value = values[row.slug];
-      if (row.columnName && value !== undefined) {
-        columns[row.columnName] = value;
+  /** One insert per object, its rows in order; their ids, in the same order. */
+  const insert = async (target: SeedObject, rows: readonly SampleValues[]) => {
+    const columnRows = rows.map((values) => {
+      const columns: SampleValues = {};
+      for (const row of target.attributes) {
+        const value = values[row.slug];
+        if (row.columnName && value !== undefined) {
+          columns[row.columnName] = value;
+        }
       }
-    }
-    const { row } = await adapter.insert(bindingOf(target.object, target.attributes), columns);
-    return row.id;
+      return columns;
+    });
+    const inserted = await adapter.insert(bindingOf(target.object, target.attributes), columnRows);
+    return inserted.map(({ row }) => row.id);
   };
 
-  const companyIds: (string | null)[] = [];
-  for (const company of COMPANIES) {
-    companyIds.push(await insert(objects.companies, company));
-  }
-  for (const { companyIndex, ...person } of PEOPLE) {
-    await insert(objects.people, { ...person, company: companyIds[companyIndex] ?? null });
-  }
-  for (const { closeInDays, companyIndex, ...deal } of DEALS) {
-    await insert(objects.deals, {
+  const companyIds = await insert(objects.companies, COMPANIES);
+  await insert(
+    objects.people,
+    PEOPLE.map(({ companyIndex, ...person }) => ({
+      ...person,
+      company: companyIds[companyIndex] ?? null,
+    })),
+  );
+  await insert(
+    objects.deals,
+    DEALS.map(({ closeInDays, companyIndex, ...deal }) => ({
       ...deal,
       close_date: isoDay(closeInDays),
       company: companyIds[companyIndex] ?? null,
-    });
-  }
+    })),
+  );
 };

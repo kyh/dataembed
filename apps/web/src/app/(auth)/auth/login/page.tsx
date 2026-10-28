@@ -3,15 +3,15 @@ import { Suspense } from "react";
 import Link from "next/link";
 
 import { AuthForm } from "@/app/(auth)/_components/auth-form";
-import type { SearchParamValue } from "@/app/(auth)/_components/next-path";
-import { authPageHref, safeNextPath } from "@/app/(auth)/_components/next-path";
+import type { PageSearchParams } from "@/app/(auth)/_components/next-path";
+import { authPageHref, oauthQueryOf, safeNextPath } from "@/app/(auth)/_components/next-path";
 
 export const metadata: Metadata = {
   title: "Login",
 };
 
 interface PageProps {
-  searchParams: Promise<{ next?: SearchParamValue }>;
+  searchParams: Promise<PageSearchParams>;
 }
 
 // `?next=` is read on the server rather than with useSearchParams in the form,
@@ -25,11 +25,15 @@ const Form = async ({ searchParams }: PageProps) => {
 };
 
 // Keeps `?next=` when switching forms, so someone who opens an invite link signed out and then
-// registers (or signs in) still lands back on it. The plain link is the prerendered fallback.
+// registers (or signs in) still lands back on it; likewise an app's OAuth sign-in. The plain link
+// is the prerendered fallback.
 const RegisterLink = async ({ searchParams }: PageProps) => {
-  const { next } = await searchParams;
+  const params = await searchParams;
   return (
-    <Link href={authPageHref("/auth/register", next)} className="underline">
+    <Link
+      href={authPageHref("/auth/register", params.next, oauthQueryOf(params))}
+      className="underline"
+    >
       Register
     </Link>
   );

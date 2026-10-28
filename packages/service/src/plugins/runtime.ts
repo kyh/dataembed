@@ -3,22 +3,23 @@
  * run plugins in a workspace.
  *
  * - Browsing (`listPlugins`, `getPluginInfo`, `listPluginActions`) needs any principal.
- * - Running (`runPluginAction`, `callPluginMethod`) needs `plugins:run`; the plugin must be
- *   enabled and ready, the input valid for the action's schema, and plugin code then acts with
- *   the caller's scopes (see `context.ts`).
- * - Configuring (`setPluginEnabled`, `updatePluginSettings`) is for people signed in.
+ * - Running (`runPluginAction`) needs `plugins:run`; the plugin must be enabled and ready, the
+ *   input valid for the action's schema, the action offered to the caller (agents only run the
+ *   actions their plugin offers to agents), and plugin code then acts with the caller's scopes
+ *   (see `context.ts`).
+ * - Configuring (`setPluginEnabled`, `updatePluginSettings`, `setPluginSecrets`) is for owners and
+ *   admins (the procedures' access).
  *
  * Every function takes an optional registry (tests run their own plugins); the default is the
  * app's first-party plugins.
  */
-import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type {
   ActionResult,
-  CallPluginInput,
   PluginActionInfo,
   PluginInfo,
   RunActionInput,
+  SetPluginSecretsInput,
   UpdatePluginSettingsInput,
 } from "@repo/contract/plugin/plugin-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -26,12 +27,12 @@ import { ORPCError } from "@orpc/server";
 import type { z } from "zod";
 
 import { toCrmObject } from "../crm/dto";
-import { notFound } from "../crm/errors";
+import { forbidden, notFound } from "../crm/errors";
 import { loadObjectSchema } from "../crm/metadata";
 import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertAdmin, assertPerson, assertScope } from "../workspace/workspace-context";
+import { assertScope } from "../workspace/workspace-context";
 import { missingCapability, resolveActionTarget } from "./action-target";
 import { withDeadline } from "./deadline";
 import type { InstallationState } from "./installation-store";
@@ -50,9 +51,14 @@ import { pluginReadiness } from "./readiness";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
 import { getPluginRegistry } from "./registry";
 
-/** Time budgets of plugin code called from a request. */
-const ACTION_TIMEOUT_MS = 60_000;
-const METHOD_TIMEOUT_MS = 30_000;
+/**
+ * Time budgets of plugin code called from a request. A quick action gets 40 s, inside the 60 s an
+ * MCP client waits for a call by default, so it fails here before a client gives up and retries
+ * it; longer work belongs in a run.
+ */
+const ACTION_TIMEOUT_MS = 40_000;
+const ACTION_TIMEOUT_MESSAGE =
+  "It took longer than 40 seconds and was stopped. It may have partly run: check what it changed before running it again.";
 const STATUS_TIMEOUT_MS = 10_000;
 const INSTRUCTIONS_TIMEOUT_MS = 5000;
 /** Each plugin's contribution to the copilot's instructions is cut to this length. */
@@ -144,12 +150,20 @@ interface OfferedOn {
 }
 
 /**
- * Which of a plugin's actions apply where: on an object (of an attribute type it has, and with
- * every capability the action requires), or workspace-wide (`null`).
+ * Whether the caller may run an action: a person signed in runs any; every other principal (the
+ * copilot, an API key) only those the plugin offers to agents (`agent`).
  */
-const offeredActions = (plugin: LoadedPlugin, on: OfferedOn | null, forAgents: boolean) =>
+const offeredTo = (workspace: WorkspaceContext, action: RegisteredAction) =>
+  workspace.actor.type === "user" || action.agent;
+
+/**
+ * Which of a plugin's actions apply where for the caller (`offeredTo`): on an object (of an
+ * attribute type it has, and with every capability the action requires), or workspace-wide
+ * (`null`).
+ */
+const offeredActions = (workspace: WorkspaceContext, plugin: LoadedPlugin, on: OfferedOn | null) =>
   [...plugin.actions.values()].filter((action) => {
-    if (forAgents && !action.agent) {
+    if (!offeredTo(workspace, action)) {
       return false;
     }
     if (!on) {
@@ -167,13 +181,13 @@ const offeredActions = (plugin: LoadedPlugin, on: OfferedOn | null, forAgents: b
  * Actions of enabled, ready plugins for several targets at once, in the order given: for an
  * object ref, its object/records/attribute actions (typed ones only when the object has an
  * attribute of their type, and none whose required capabilities it lacks); for `null`, workspace
- * actions. `forAgents` leaves out actions their
- * plugin keeps from the copilot and MCP. Installations and each plugin's readiness (which may
- * call the plugin's status checks) are read once per call, however many targets.
+ * actions. Only the actions the caller may run (`offeredTo`). Installations and each plugin's
+ * readiness (which may call the plugin's status checks) are read once per call, however many
+ * targets.
  */
 export const listPluginActionsByTarget = async (
   workspace: WorkspaceContext,
-  input: { forAgents?: boolean; targets: readonly (string | null)[] },
+  input: { targets: readonly (string | null)[] },
   options: RuntimeOptions = {},
 ): Promise<PluginActionInfo[][]> => {
   const plugins = [...registryOf(options).plugins.values()];
@@ -200,7 +214,7 @@ export const listPluginActionsByTarget = async (
       };
       const perPlugin = await Promise.all(
         plugins.map(async (plugin) => {
-          const actions = offeredActions(plugin, on, input.forAgents ?? false);
+          const actions = offeredActions(workspace, plugin, on);
           if (actions.length === 0 || !installations.get(plugin.manifest.id)?.enabled) {
             return [];
           }
@@ -216,12 +230,12 @@ export const listPluginActionsByTarget = async (
 /** Actions of enabled, ready plugins for one object, or workspace-wide without one. */
 export const listPluginActions = async (
   workspace: WorkspaceContext,
-  input: { forAgents?: boolean; object?: string },
+  input: { object?: string },
   options: RuntimeOptions = {},
 ): Promise<PluginActionInfo[]> => {
   const [actions = []] = await listPluginActionsByTarget(
     workspace,
-    { forAgents: input.forAgents, targets: [input.object || null] },
+    { targets: [input.object || null] },
     options,
   );
   return actions;
@@ -283,6 +297,9 @@ export const runPluginAction = async (
   if (!action) {
     throw notFound(`${plugin.manifest.name} has no action "${input.actionId}".`);
   }
+  if (!offeredTo(workspace, action)) {
+    throw forbidden(`"${action.title}" can only be run from the app, not by an agent.`);
+  }
   await requireUsable(workspace, plugin, options, { needsReady: true });
   const parsed = action.input.safeParse(input.input);
   if (!parsed.success) {
@@ -294,37 +311,11 @@ export const runPluginAction = async (
     const outcome = await withDeadline(
       action.execute({ ctx, input: input.input, target }),
       ctx.signal,
+      { message: ACTION_TIMEOUT_MESSAGE },
     );
     return outcome.kind === "run"
       ? { kind: "run", run: outcome.run }
       : { data: outcome.data ?? null, kind: "result", message: outcome.message ?? null };
-  } catch (error) {
-    throw toPluginClientError(error, plugin.manifest.name);
-  }
-};
-
-/** Calls a plugin-defined method (the plugin's own UI); input and output are validated. */
-export const callPluginMethod = async (
-  workspace: WorkspaceContext,
-  input: CallPluginInput,
-  options: RuntimeOptions = {},
-): Promise<{ output: JsonValue }> => {
-  assertScope(workspace, "plugins:run");
-  const plugin = requirePlugin(registryOf(options), input.pluginId);
-  const method = plugin.methods.get(input.method);
-  if (!method) {
-    throw notFound(`${plugin.manifest.name} has no method "${input.method}".`);
-  }
-  await requireUsable(workspace, plugin, options, { needsReady: false });
-  const ctx = await requestContext(
-    workspace,
-    plugin,
-    `method:${method.id}`,
-    METHOD_TIMEOUT_MS,
-    options,
-  );
-  try {
-    return { output: await withDeadline(method.call({ ctx, input: input.input }), ctx.signal) };
   } catch (error) {
     throw toPluginClientError(error, plugin.manifest.name);
   }
@@ -338,8 +329,6 @@ export const setPluginEnabled = async (
   input: { enabled: boolean; pluginId: string },
   options: RuntimeOptions = {},
 ): Promise<PluginInfo> => {
-  assertPerson(workspace);
-  assertAdmin(workspace, "manage plugins");
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   await db.transaction(async (tx) => {
     const state = await lockInstallation(tx, workspace.organizationId, plugin.manifest);
@@ -351,37 +340,47 @@ export const setPluginEnabled = async (
   return getPluginInfo(workspace, input.pluginId, options);
 };
 
-/**
- * Updates settings (validated against the manifest; `null` resets one) and write-only secrets
- * (a value sets, `null` or blank clears, omitted keeps). Secrets are sealed per workspace+plugin.
- */
+/** Updates settings (validated against the manifest; `null` resets one, omitted ones are kept). */
 export const updatePluginSettings = async (
   workspace: WorkspaceContext,
   input: UpdatePluginSettingsInput,
   options: RuntimeOptions = {},
 ): Promise<PluginInfo> => {
-  assertPerson(workspace);
-  assertAdmin(workspace, "manage plugins");
   const { organizationId } = workspace;
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const { manifest } = plugin;
   await db.transaction(async (tx) => {
     const state = await lockInstallation(tx, organizationId, manifest);
-    const settings = input.settings
-      ? applySettingsUpdate(manifest, state.settings, input.settings)
-      : state.settings;
-    const secrets = input.secrets
-      ? sealPluginSecrets(
-          applySecretsUpdate(
-            manifest,
-            openPluginSecrets(state.secrets, organizationId, manifest.id),
-            input.secrets,
-          ),
-          organizationId,
-          manifest.id,
-        )
-      : state.secrets;
-    await saveInstallation(tx, organizationId, manifest.id, { ...state, secrets, settings });
+    const settings = applySettingsUpdate(manifest, state.settings, input.settings);
+    await saveInstallation(tx, organizationId, manifest.id, { ...state, settings });
+  });
+  return getPluginInfo(workspace, input.pluginId, options);
+};
+
+/**
+ * Sets write-only secrets (a value sets one, `null` or blank clears it, omitted ones are kept),
+ * sealed per workspace and plugin.
+ */
+export const setPluginSecrets = async (
+  workspace: WorkspaceContext,
+  input: SetPluginSecretsInput,
+  options: RuntimeOptions = {},
+): Promise<PluginInfo> => {
+  const { organizationId } = workspace;
+  const plugin = requirePlugin(registryOf(options), input.pluginId);
+  const { manifest } = plugin;
+  await db.transaction(async (tx) => {
+    const state = await lockInstallation(tx, organizationId, manifest);
+    const secrets = sealPluginSecrets(
+      applySecretsUpdate(
+        manifest,
+        openPluginSecrets(state.secrets, organizationId, manifest.id),
+        input.secrets,
+      ),
+      organizationId,
+      manifest.id,
+    );
+    await saveInstallation(tx, organizationId, manifest.id, { ...state, secrets });
   });
   return getPluginInfo(workspace, input.pluginId, options);
 };

@@ -178,7 +178,7 @@ interface ConnectionFieldsProps {
   disabled: boolean;
   draft: ConnectionDraft;
   onChange: (patch: Partial<ConnectionDraft>) => void;
-  /** Editing a stored source: the password may stay blank to keep it. */
+  /** Editing a stored source: the password may stay blank to keep it, on the same endpoint. */
   passwordSet: boolean;
 }
 
@@ -225,7 +225,10 @@ export const ConnectionFields = ({
         "password",
         "Password",
         passwordSet ? (
-          <FieldDescription>Leave blank to keep the saved password.</FieldDescription>
+          <FieldDescription>
+            Leave blank to keep the saved password. A new host, port, database, user or SSL mode
+            needs it again.
+          </FieldDescription>
         ) : null,
         { placeholder: passwordSet ? "••••••••" : "", type: "password" },
       )}

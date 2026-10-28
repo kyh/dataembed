@@ -2,14 +2,18 @@
  * Attribute metadata. On managed objects a core-typed attribute is a real column (DDL); on
  * connected databases every new attribute is overlay-stored in our database, and deleting a
  * connected column's attribute only removes the metadata — DDL never runs against a customer
- * database. Plugin types are always overlay-stored and need their plugin enabled.
+ * database. Plugin types are always overlay-stored and need their plugin enabled. Attributes are
+ * named by id, slug or label, on an object named by id or slug.
  */
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import { attributeConfigSchema } from "@repo/contract/crm/attribute-schema";
 import type {
+  AttributeRefInput,
   CreateAttributeInput,
+  ReorderAttributesInput,
   UpdateAttributeInput,
 } from "@repo/contract/object/object-schema";
-import { and, eq, inArray, ne, sql } from "@repo/db";
+import { and, eq, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
@@ -17,7 +21,8 @@ import { emitWorkspaceEvent } from "../plugins/events";
 import { isPluginEnabled } from "../plugins/installations";
 import { getPlugin, resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertAdmin, assertScope } from "../workspace/workspace-context";
+import { assertScope } from "../workspace/workspace-context";
+import { mergeConfigPatch } from "./config-patch";
 import type { AttributeRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, notFound } from "./errors";
@@ -30,7 +35,12 @@ import {
   dropManagedColumn,
   isSlugTaken,
 } from "./managed-objects";
-import { loadObjectSchema, requireObjectRow } from "./metadata";
+import {
+  loadObjectSchema,
+  requireObjectRow,
+  resolveAttribute,
+  resolveAttributes,
+} from "./metadata";
 import { insertAttributeRow } from "./metadata-store";
 import type { SlugAttempt } from "./slugs";
 import { createWithSlug } from "./slugs";
@@ -58,8 +68,12 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
   const { dataSource: source, object } = await loadObjectSchema(
     db,
     workspace.organizationId,
-    input.objectId,
+    input.object,
   );
+  const { reference, ...config } = input.config;
+  const target = reference
+    ? await requireObjectRow(db, workspace.organizationId, reference.targetObject)
+    : null;
   const definition = requireFieldType(input.type);
   await assertPluginEnabled(workspace.organizationId, definition);
   const asColumn = isManagedObject(object) && definition.managedColumn !== null;
@@ -83,17 +97,18 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
     try {
       const row = asColumn
         ? await addManagedColumnAttribute(db, {
-            config: input.config,
+            config,
             description: input.description ?? null,
             label: input.label,
             object,
             position,
+            referenceTo: target?.id,
             slug,
             source,
             type: definition,
           })
         : await insertAttributeRow(db, {
-            config: parseAttributeConfig(definition, input.config),
+            config: parseAttributeConfig(definition, config),
             description: input.description ?? null,
             label: input.label,
             objectId: object.id,
@@ -125,12 +140,10 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
   return { attribute: created };
 };
 
-const requireAttributeRow = async (organizationId: string, id: string) => {
-  const row = await db.query.attribute.findFirst({ where: { id, organizationId } });
-  if (!row) {
-    throw notFound("No such attribute in this workspace.");
-  }
-  return row;
+/** An attribute of an object, both named as an input names them; NOT_FOUND / BAD_REQUEST. */
+const requireAttributeOf = async (organizationId: string, input: AttributeRefInput) => {
+  const { attributes, object } = await loadObjectSchema(db, organizationId, input.object);
+  return { object, row: resolveAttribute(object.labelPlural, attributes, input.attribute) };
 };
 
 const optionValues = (config: AttributeConfig) =>
@@ -140,20 +153,25 @@ const optionValues = (config: AttributeConfig) =>
     .join("\u0000");
 
 /**
- * The config an update stores. A reference keeps its target; a connected column's options from
- * the database (enum labels or CHECK values) can be relabelled and recoloured but not added or
+ * The config an update stores: the patch merged into the stored config (see `mergeConfigPatch`),
+ * validated as a whole. A reference keeps its target; a connected column's options from the
+ * database (enum labels or CHECK values) can be relabelled and recoloured but not added or
  * removed.
  */
-const nextConfig = (row: AttributeRow, object: ObjectRow, config: AttributeConfig) => {
+const nextConfig = (
+  row: AttributeRow,
+  object: ObjectRow,
+  patch: UpdateAttributeInput["config"],
+) => {
   const definition = requireFieldType(row.type);
-  if (row.type === "record_reference") {
-    const target = config.reference?.targetObjectId;
-    if (target && target !== row.config.reference?.targetObjectId) {
-      throw badRequest("A reference's target can't be changed; create a new attribute instead.");
-    }
-    return parseAttributeConfig(definition, { ...config, reference: row.config.reference });
+  const merged = attributeConfigSchema.safeParse(mergeConfigPatch(row.config, patch));
+  if (!merged.success) {
+    const [issue] = merged.error.issues;
+    const where = issue && issue.path.length > 0 ? `${issue.path.map(String).join(".")}: ` : "";
+    throw badRequest(`Invalid config: ${where}${issue?.message ?? "unexpected value"}`);
   }
-  const parsed = parseAttributeConfig(definition, config);
+  // The patch can't name a reference (its schema has none), so a reference keeps its target.
+  const parsed = parseAttributeConfig(definition, merged.data);
   // Options read from the database (enum labels, CHECK lists); free-form columns have none.
   const fixedOptions =
     row.storage === "column" && !isManagedObject(object) && (row.config.options?.length ?? 0) > 0;
@@ -165,10 +183,10 @@ const nextConfig = (row: AttributeRow, object: ObjectRow, config: AttributeConfi
   return parsed;
 };
 
+/** Renames, describes, hides or reconfigures an attribute (its config by patch). */
 export const updateAttribute = async (workspace: WorkspaceContext, input: UpdateAttributeInput) => {
   assertScope(workspace, "schema:write");
-  const row = await requireAttributeRow(workspace.organizationId, input.id);
-  const object = await requireObjectRow(db, workspace.organizationId, row.objectId);
+  const { object, row } = await requireAttributeOf(workspace.organizationId, input);
   const [updated] = await db
     .update(attribute)
     .set({
@@ -223,17 +241,15 @@ const assertNotReferenced = async (organizationId: string, row: AttributeRow) =>
  * overlay values go with the attribute. Built-in and key attributes can't be deleted, nor a
  * column other objects' references point at.
  */
-export const deleteAttribute = async (workspace: WorkspaceContext, id: string) => {
+export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
   assertScope(workspace, "schema:write");
-  assertAdmin(workspace, "delete fields");
-  const row = await requireAttributeRow(workspace.organizationId, id);
+  const { object, row } = await requireAttributeOf(workspace.organizationId, input);
   if (row.isSystem) {
     throw badRequest("Built-in attributes can't be deleted.");
   }
   if (row.isPrimaryKey) {
     throw badRequest("Key columns can't be deleted.");
   }
-  const object = await requireObjectRow(db, workspace.organizationId, row.objectId);
   if (row.columnName) {
     await assertNotReferenced(workspace.organizationId, row);
   }
@@ -246,21 +262,30 @@ export const deleteAttribute = async (workspace: WorkspaceContext, id: string) =
   return { deleted: true };
 };
 
-/** Sets display order: `ids[i]` gets position `i`. All ids must belong to one object. */
-export const reorderAttributes = async (workspace: WorkspaceContext, ids: readonly string[]) => {
+/**
+ * Sets an object's attribute order: the `i`-th attribute named gets position `i`. Every attribute
+ * of the object must be named, each once (a subset is BAD_REQUEST).
+ */
+export const reorderAttributes = async (
+  workspace: WorkspaceContext,
+  input: ReorderAttributesInput,
+) => {
   assertScope(workspace, "schema:write");
-  const rows = await db
-    .select({ id: attribute.id, objectId: attribute.objectId })
-    .from(attribute)
-    .where(
-      and(eq(attribute.organizationId, workspace.organizationId), inArray(attribute.id, [...ids])),
+  const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, input.object);
+  const ordered = resolveAttributes(object.labelPlural, attributes, input.attributes);
+  if (ordered.length !== attributes.length) {
+    throw badRequest(
+      `Name every attribute of ${object.labelPlural} in its new order: ${attributes.length} of them, not ${ordered.length}.`,
     );
-  if (rows.length !== ids.length || new Set(rows.map((row) => row.objectId)).size !== 1) {
-    throw badRequest("Reorder the attributes of one object of this workspace at a time.");
   }
   await db.transaction(async (tx) => {
-    for (const [position, attributeId] of ids.entries()) {
-      await tx.update(attribute).set({ position }).where(eq(attribute.id, attributeId));
+    for (const [position, row] of ordered.entries()) {
+      await tx
+        .update(attribute)
+        .set({ position })
+        .where(
+          and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)),
+        );
     }
   });
   return { ok: true };

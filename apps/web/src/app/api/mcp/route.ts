@@ -13,5 +13,5 @@ const handleRequest = (request: Request) =>
 
 export { handleRequest as DELETE, handleRequest as GET, handleRequest as POST };
 
-/** run_action may wait up to a minute for a plugin action; leave room around it. */
+/** plugins_run_action may run an action for up to 40 seconds; leave room around it. */
 export const maxDuration = 90;

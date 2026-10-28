@@ -2,39 +2,26 @@
 
 import type { ReactNode } from "react";
 import type { EveDynamicToolPart, EveMessage, EveMessagePart } from "eve/react";
-import {
-  BrainIcon,
-  DatabaseIcon,
-  FileTextIcon,
-  ListIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-  WrenchIcon,
-  ZapIcon,
-} from "lucide-react";
+import { BrainIcon, DatabaseIcon, GlobeIcon, PencilIcon, PlusIcon, WrenchIcon } from "lucide-react";
 import { ApprovalCard } from "@repo/ui/components/ai/approval-card";
 import { Message, MessageContent, MessageFooter } from "@repo/ui/components/ai/message";
 import { Trace, TraceCode, TraceItem } from "@repo/ui/components/ai/trace";
 import type { TraceStatus } from "@repo/ui/components/ai/trace";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
 import { CopilotMarkdown } from "./copilot-markdown";
-import { describeToolCall } from "./tool-display";
+import { describeToolCall, proposedRecords } from "./tool-display";
 import type { ToolIcon } from "./tool-display";
 
 const TOOL_ICONS: Record<ToolIcon, ReactNode> = {
-  database: <DatabaseIcon />,
-  file: <FileTextIcon />,
-  list: <ListIcon />,
-  pencil: <PencilIcon />,
-  plus: <PlusIcon />,
+  add: <PlusIcon />,
+  change: <PencilIcon />,
+  outside: <GlobeIcon />,
+  read: <DatabaseIcon />,
   tool: <WrenchIcon />,
-  trash: <Trash2Icon />,
-  zap: <ZapIcon />,
 };
 
 /** Long tool results are cut in the trace; the model saw them whole. */
@@ -81,8 +68,15 @@ const toolStatus = (part: EveDynamicToolPart): TraceStatus => {
   }
 };
 
-const ToolDetail = ({ part }: { part: EveDynamicToolPart }) => {
-  const input = formatJson(toolInput(part));
+/** A call's input and output; its input with secrets masked (`describeToolCall`). */
+const ToolDetail = ({
+  part,
+  shownInput,
+}: {
+  part: EveDynamicToolPart;
+  shownInput: JsonValue | undefined;
+}) => {
+  const input = formatJson(shownInput);
   const output = formatJson(toolOutput(part));
   return (
     <div className="flex flex-col gap-1.5">
@@ -114,39 +108,57 @@ const ToolRow = ({ part, serverLabel }: ToolRowProps) => {
   const label = labels[status];
   return (
     <TraceItem status={status} icon={TOOL_ICONS[display.icon]} label={label}>
-      <ToolDetail part={part} />
+      <ToolDetail part={part} shownInput={display.input} />
     </TraceItem>
   );
 };
 
-const valuesInput = z.object({ values: z.record(z.string(), jsonValueSchema) });
+/** One record's proposed values as `slug: value` rows. */
+const ValueRows = ({ values }: { values: JsonObject }) => (
+  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+    {Object.entries(values).map(([key, value]) => (
+      <div key={key} className="contents">
+        <dt className="font-mono text-muted-foreground">{key}</dt>
+        <dd className="min-w-0 wrap-break-word">
+          {value === null ? (
+            <span className="text-muted-foreground">(clear)</span>
+          ) : (
+            displayValue(value)
+          )}
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
 
-/** The values a create/update call would write as `slug: value` rows; other input as JSON. */
+/**
+ * The values a record write would save, as `slug: value` rows per record (`proposedRecords`);
+ * other input as JSON. Secrets are already masked (`describeToolCall`).
+ */
 const ProposedValues = ({ input }: { input: JsonValue | undefined }) => {
-  const values = valuesInput.safeParse(input).data?.values;
-  if (!values) {
+  const records = proposedRecords(input);
+  if (!records) {
     const text = formatJson(input);
     return text && text !== "{}" ? <TraceCode>{text}</TraceCode> : null;
   }
-  const entries = Object.entries(values);
-  if (entries.length === 0) {
+  if (records.every((record) => Object.keys(record.values).length === 0)) {
     return null;
   }
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md bg-muted/60 p-2">
-      {entries.map(([key, value]) => (
-        <div key={key} className="contents">
-          <dt className="font-mono text-muted-foreground">{key}</dt>
-          <dd className="min-w-0 wrap-break-word">
-            {value === null ? (
-              <span className="text-muted-foreground">(clear)</span>
-            ) : (
-              displayValue(value)
-            )}
-          </dd>
+    <div className="flex flex-col gap-2">
+      {records.map((record, index) => (
+        <div
+          // The records of one call, in the order the call lists them: none has an id yet.
+          key={index}
+          className="flex flex-col gap-1 rounded-md bg-muted/60 p-2"
+        >
+          {record.heading ? (
+            <p className="text-xs font-medium text-muted-foreground">{record.heading}</p>
+          ) : null}
+          <ValueRows values={record.values} />
         </div>
       ))}
-    </dl>
+    </div>
   );
 };
 
@@ -165,29 +177,27 @@ const ToolApproval = ({
   approvals: ApprovalHandlers;
   part: EveDynamicToolPart & { state: "approval-requested" };
 }) => {
-  const input = toolInput(part);
-  const display = describeToolCall(part.toolName, input);
+  const display = describeToolCall(part.toolName, toolInput(part));
   const request = part.toolMetadata?.eve?.inputRequest;
   const requestId = request?.requestId ?? part.approval.id;
   const options = request?.options ?? [];
   const approveId = options.find((option) => option.id === "approve")?.id ?? "approve";
   const denyId =
     options.find((option) => option.id === "cancel" || option.id === "deny")?.id ?? "cancel";
-  const destructive =
-    part.toolName === "delete_records" || options.some((option) => option.style === "danger");
+  const destructive = display.destructive || options.some((option) => option.style === "danger");
   return (
     <ApprovalCard
       title={display.approval}
       description="The copilot is waiting for your go-ahead."
       icon={TOOL_ICONS[display.icon]}
       tone={destructive ? "destructive" : "default"}
-      approveLabel={destructive ? "Delete" : "Approve"}
+      approveLabel="Approve"
       disabled={approvals.disabled}
       responding={approvals.responding.get(requestId) ?? null}
       onApprove={() => approvals.onRespond(requestId, approveId)}
       onDeny={() => approvals.onRespond(requestId, denyId)}
     >
-      <ProposedValues input={input} />
+      <ProposedValues input={display.input} />
     </ApprovalCard>
   );
 };

@@ -1,80 +1,110 @@
 /**
- * The MCP server for bring-your-own agents (Claude Code, Cursor, Codex, custom ones): the same
- * tools the built-in copilot uses, over stateless Streamable HTTP at `/api/mcp`.
+ * The MCP server for bring-your-own agents (Claude, ChatGPT, Claude Code, Cursor, custom ones):
+ * every agent tool of the contract (`agent-tools/registry.ts`), the same ones the built-in
+ * copilot has, over stateless Streamable HTTP at `/api/mcp`.
  *
- * Every request authenticates with a workspace API key (`Authorization: Bearer de_…`) and gets a
- * fresh server holding only the tools the key's scopes allow; calls run with the key's scopes
- * and are recorded under its name. There are no MCP sessions and no server-to-client stream:
- * POST carries JSON-RPC and is answered with JSON; GET and DELETE are 405.
+ * Each POST authenticates its credential — an app connected over OAuth (`Bearer deo_…`) or a
+ * workspace API key (`Bearer de_…`) — counts against the credential's request limit, and gets a
+ * fresh server listing the tools the credential may call: its person's role now and its scopes.
+ * A request without a valid credential gets 401 with a Bearer challenge naming the protected
+ * resource metadata, which is how an MCP client finds where to sign in. Tool definitions are
+ * built once at module load; a call goes through the app router as the credential
+ * (`callAgentTool`), so it is authorized, validated and recorded under the credential's name
+ * exactly as on `/api/v1`. There are no MCP sessions and no server-to-client stream: POST carries
+ * JSON-RPC and is answered with JSON; GET and DELETE are 405.
  */
-import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult, ListToolsResult } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+// The low-level server: the tools are listed from definitions built once, not registered per
+// request (`McpServer.registerTool` would convert every schema again on each tools/list).
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import { z } from "zod";
 
-import type { AgentTool } from "../agent-tools/agent-tool";
-import { agentToolsFor } from "../agent-tools/registry";
-import { agentToolErrorMessage } from "../agent-tools/tool-errors";
-import { authenticateApiKey, bearerApiKey } from "../api-keys/api-key-auth";
+import type { AgentPrincipal } from "../agent-tools/call";
+import { callAgentTool } from "../agent-tools/call";
+import type { AgentTool, AgentToolCaller } from "../agent-tools/registry";
+import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
+import { authenticateApiKey, bearerToken, isApiKeyToken } from "../api-keys/api-key-auth";
+import {
+  authenticateOAuthToken,
+  isOAuthToken,
+  MCP_RESOURCE_METADATA_URL,
+  OAUTH_SCOPES,
+} from "../oauth/oauth-auth";
+import { countCredentialRequest, RATE_LIMITS } from "../rate-limit";
+import { apiKeyWorkspace, oauthWorkspace } from "../workspace/resolve-workspace";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { createWorkspaceContext } from "../workspace/workspace-context";
+import { mcpInstructions } from "./instructions";
 
 export const MCP_SERVER_NAME = "dataembed";
 const MCP_SERVER_VERSION = "1.0.0";
 const REALM = "dataembed";
 
-/** Sent to clients on initialize: how to work with this server. */
-export const MCP_INSTRUCTIONS = [
-  "dataembed is a CRM whose objects (People, Companies, Deals, and any table of a connected Postgres) hold records.",
-  "Start with describe_workspace: it lists every object with its attributes, select options and references, and the plugin actions available.",
-  "Name objects and attributes by the slugs it lists. Prefer precise query_records filters over paging through everything.",
-  "Writes are recorded under this API key's name in each record's activity. delete_records can't be undone: confirm with the user first.",
-  "Each record has a `path`: append it to the dataembed URL to link the record.",
-].join("\n");
+const textResult = (text: string): CallToolResult => ({ content: [{ text, type: "text" }] });
 
-const callTool = async (
-  workspace: WorkspaceContext,
-  tool: AgentTool,
-  args: JsonObject,
-): Promise<CallToolResult> => {
-  try {
-    const output = await tool.invoke(workspace, args);
-    return { content: [{ text: JSON.stringify(output), type: "text" }] };
-  } catch (error) {
-    return {
-      content: [{ text: agentToolErrorMessage(tool.name, error), type: "text" }],
-      isError: true,
-    };
-  }
-};
+const errorResult = (message: string): CallToolResult => ({
+  content: [{ text: message, type: "text" }],
+  isError: true,
+});
 
-/** An MCP server exposing the agent tools `workspace` may use, acting as it. */
-export const createMcpServer = (workspace: WorkspaceContext) => {
-  const server = new McpServer(
+const listedTool = (tool: AgentTool): ListToolsResult["tools"][number] => ({
+  annotations: tool.annotations,
+  description: tool.modelDescription,
+  inputSchema: tool.inputJsonSchema,
+  name: tool.name,
+  title: tool.summary,
+});
+
+/** The credentials MCP takes: a workspace API key, or an app connected over OAuth. */
+export type McpPrincipal = Extract<AgentPrincipal, { kind: "api_key" | "oauth" }>;
+
+/** Who an MCP request acts as, once its credential is verified. */
+export interface McpCaller {
+  /** The origin the request came in on: record and invitation links point at it. */
+  origin: string;
+  principal: McpPrincipal;
+}
+
+/** The workspace a credential acts in, as the router resolves it. */
+const workspaceOf = (principal: McpPrincipal): WorkspaceContext =>
+  principal.kind === "api_key" ? apiKeyWorkspace(principal.key) : oauthWorkspace(principal.grant);
+
+/** Whom a credential's tool list is for: its person's role now, and its scopes. */
+const toolCallerOf = (principal: McpPrincipal): AgentToolCaller =>
+  principal.kind === "api_key"
+    ? { role: principal.key.creatorRole, scopes: principal.key.scopes }
+    : { role: principal.grant.role, scopes: principal.grant.scopes };
+
+/** The credential's own id: what its request limit counts. */
+const credentialIdOf = (principal: McpPrincipal) =>
+  principal.kind === "api_key" ? principal.key.id : principal.grant.consentId;
+
+/**
+ * A server for one request of `caller`: its tools, and — for an `initialize` — the instructions
+ * generated for it (`instructions`).
+ */
+export const createMcpServer = ({ origin, principal }: McpCaller, instructions?: string) => {
+  const tools = agentToolsFor(toolCallerOf(principal));
+  const server = new Server(
     { name: MCP_SERVER_NAME, title: "dataembed CRM", version: MCP_SERVER_VERSION },
-    { instructions: MCP_INSTRUCTIONS },
+    { capabilities: { tools: { listChanged: false } }, instructions },
   );
-  for (const tool of agentToolsFor(workspace)) {
-    server.registerTool(
-      tool.name,
-      {
-        annotations: {
-          destructiveHint: tool.effects.destructive,
-          idempotentHint: tool.effects.idempotent,
-          openWorldHint: tool.effects.openWorld,
-          readOnlyHint: !tool.effects.writes,
-          title: tool.title,
-        },
-        description: tool.description,
-        inputSchema: tool.inputSchema,
-        title: tool.title,
-      },
-      // The SDK has validated the arguments with the tool's schema; `invoke` re-parses them from
-      // plain JSON (idempotent: defaults and trims apply again with the same result).
-      (args) => callTool(workspace, tool, jsonObjectSchema.parse(args)),
-    );
-  }
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: tools.map(listedTool) }));
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    // A tool this caller isn't listed goes to the router all the same, which says what it lacks.
+    const tool = findAgentTool(params.name);
+    if (!tool) {
+      return errorResult(`There is no tool named ${params.name}.`);
+    }
+    const args = jsonObjectSchema.safeParse(params.arguments ?? {});
+    if (!args.success) {
+      return errorResult(`The arguments of ${params.name} must be a JSON object.`);
+    }
+    const outcome = await callAgentTool(principal, tool, args.data, origin);
+    return outcome.ok ? textResult(JSON.stringify(outcome.value)) : errorResult(outcome.message);
+  });
   return server;
 };
 
@@ -88,42 +118,82 @@ const jsonRpcError = (
     { headers: { "cache-control": "no-store", ...headers }, status },
   );
 
-/** 401 with a Bearer challenge (RFC 6750), so clients know to send an API key. */
+/** An auth-param value as RFC 6750 quotes it: printable ASCII without quotes or backslashes. */
+const quotable = (text: string) => text.replaceAll(/[^\u0020-\u007E]|["\\]/gu, "");
+
+/**
+ * 401 with a Bearer challenge (RFC 6750) naming the protected resource metadata (RFC 9728) and
+ * every scope an app may ask for: an MCP client signs in from there. Consent narrows what it
+ * gets; the admin scopes stay unticked unless the person allows them.
+ */
 const unauthorized = (message: string, invalidToken: boolean) => {
-  const challenge = invalidToken
-    ? `Bearer realm="${REALM}", error="invalid_token", error_description="${message}"`
-    : `Bearer realm="${REALM}"`;
-  return jsonRpcError(401, message, { "www-authenticate": challenge });
+  const challenge = [
+    `realm="${REALM}"`,
+    `resource_metadata="${MCP_RESOURCE_METADATA_URL}"`,
+    `scope="${OAUTH_SCOPES.join(" ")}"`,
+    ...(invalidToken ? ['error="invalid_token"', `error_description="${quotable(message)}"`] : []),
+  ];
+  return jsonRpcError(401, message, { "www-authenticate": `Bearer ${challenge.join(", ")}` });
+};
+
+const NO_CREDENTIAL =
+  "Sign in: add this server's URL to your MCP client and connect it (OAuth), or send a dataembed API key: Authorization: Bearer de_… (Settings → AI & agents).";
+
+type Authenticated = { ok: true; principal: McpPrincipal } | { message: string; ok: false };
+
+/** The credential a bearer token is: an OAuth access token or an API key. */
+const authenticate = async (token: string): Promise<Authenticated> => {
+  if (isOAuthToken(token)) {
+    const result = await authenticateOAuthToken(token);
+    return result.ok ? { ok: true, principal: { grant: result.grant, kind: "oauth" } } : result;
+  }
+  if (isApiKeyToken(token)) {
+    const result = await authenticateApiKey(token);
+    return result.ok ? { ok: true, principal: { key: result.key, kind: "api_key" } } : result;
+  }
+  return { message: "That isn't a dataembed access token or API key.", ok: false };
+};
+
+const initializeMessage = z.object({ method: z.literal("initialize") });
+
+/** Whether a JSON-RPC body (one message or a batch) initializes the connection. */
+const initializes = async (request: Request) => {
+  try {
+    const body: unknown = await request.clone().json();
+    const messages = Array.isArray(body) ? body : [body];
+    return messages.some((message) => initializeMessage.safeParse(message).success);
+  } catch {
+    return false;
+  }
 };
 
 /**
- * Serves one `/api/mcp` request: authenticate the API key, then hand POSTs to a fresh stateless
- * server. Unexpected failures inside a tool become tool errors, not HTTP errors.
+ * Serves one `/api/mcp` request: authenticate the credential (an OAuth access token or an API
+ * key), count it against the credential's limit, then hand POSTs to a fresh stateless server.
+ * Failures inside a tool are tool errors, not HTTP errors.
  */
 export const handleMcpRequest = async (request: Request): Promise<Response> => {
-  const token = bearerApiKey(request.headers);
+  const token = bearerToken(request.headers);
   if (!token) {
-    return unauthorized(
-      "Authenticate with a dataembed API key: Authorization: Bearer de_… (create one in Settings → AI & agents).",
-      false,
-    );
+    return unauthorized(NO_CREDENTIAL, false);
   }
-  const auth = await authenticateApiKey(token);
-  if (!auth.ok) {
-    return unauthorized(auth.message, true);
+  const authenticated = await authenticate(token);
+  if (!authenticated.ok) {
+    return unauthorized(authenticated.message, true);
   }
+  const { principal } = authenticated;
   if (request.method !== "POST") {
     return jsonRpcError(405, "This MCP server is stateless: send JSON-RPC requests with POST.", {
       allow: "POST",
     });
   }
-  const workspace = createWorkspaceContext({
-    actor: { id: auth.key.id, name: auth.key.name, type: "api_key" },
-    organizationId: auth.key.organizationId,
-    role: auth.key.creatorRole,
-    scopes: auth.key.scopes,
-  });
-  const server = createMcpServer(workspace);
+  if (!(await countCredentialRequest(credentialIdOf(principal)))) {
+    return jsonRpcError(429, RATE_LIMITS.credential.message, { "retry-after": "60" });
+  }
+  const instructions = (await initializes(request))
+    ? await mcpInstructions(workspaceOf(principal))
+    : undefined;
+  const server = createMcpServer({ origin: new URL(request.url).origin, principal }, instructions);
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
     sessionIdGenerator: undefined,

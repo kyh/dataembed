@@ -227,8 +227,10 @@ export const ObjectRecords = ({
     object.labelAttributeId ??
     attributes.find((attribute) => canEditAttribute(attribute, object))?.id;
   const addRecord = async () => {
-    const { record } = await createRecord.mutateAsync({ object: object.id, values: {} });
-    return { columnId: focusColumnId, rowId: record.id };
+    const {
+      records: [record],
+    } = await createRecord.mutateAsync({ object: object.id, records: [{ values: {} }] });
+    return record ? { columnId: focusColumnId, rowId: record.id } : null;
   };
 
   const confirmDelete = (recordIds: string[]) =>
@@ -271,9 +273,12 @@ export const ObjectRecords = ({
     onRowSelectionChange: setRowSelection,
     onRowsAdd: canInsert
       ? async (count) => {
-          for (let index = 0; index < Math.min(count, MAX_PASTE_ROWS); index += 1) {
-            await createRecord.mutateAsync({ object: object.id, values: {} });
-          }
+          await createRecord.mutateAsync({
+            object: object.id,
+            records: Array.from({ length: Math.min(count, MAX_PASTE_ROWS) }, () => ({
+              values: {},
+            })),
+          });
         }
       : undefined,
     onRowsDelete: object.canDelete ? confirmDelete : undefined,

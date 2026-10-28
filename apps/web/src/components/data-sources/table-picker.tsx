@@ -171,7 +171,7 @@ export const TablePicker = ({
   const [expanded, setExpanded] = useState<string | null>(null);
   const [created, setCreated] = useState<CrmObject[]>([]);
   const tables = useQuery({
-    ...orpc.dataSources.introspect.queryOptions({ input: { id: dataSourceId } }),
+    ...orpc.dataSources.introspect.queryOptions({ input: { dataSource: dataSourceId } }),
     retry: false,
     staleTime: 60_000,
   });
@@ -219,7 +219,7 @@ export const TablePicker = ({
 
   const submit = () =>
     importTables.mutate({
-      id: dataSourceId,
+      dataSource: dataSourceId,
       tables: (tables.data?.tables ?? [])
         .filter((table) => selected.has(tableKey(table)))
         .map((table) => ({ schema: table.schema, table: table.name })),

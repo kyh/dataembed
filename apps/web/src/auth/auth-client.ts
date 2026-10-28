@@ -1,6 +1,10 @@
-import { adminClient, organizationClient } from "better-auth/client/plugins";
+import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import { createAuthClient } from "better-auth/react";
 
-export const authClient = createAuthClient({
-  plugins: [adminClient(), organizationClient()],
-});
+/**
+ * Signing up, in and out, and the session; and the OAuth steps a person takes when connecting an
+ * app (`oauth2.continue`, `oauth2.consent`), which carry the page's signed authorization query.
+ * Workspaces and their teams change through oRPC (the `workspace.*` procedures), not
+ * better-auth's organization endpoints, which are disabled.
+ */
+export const authClient = createAuthClient({ plugins: [oauthProviderClient()] });

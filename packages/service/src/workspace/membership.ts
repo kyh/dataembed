@@ -23,15 +23,23 @@ export const isBanActive = ({ banExpires, banned }: BanState, now: Date) =>
   banned === true && (banExpires === null || banExpires > now);
 
 /**
- * Whether `userId` may act in `organizationId` now: a member who isn't under an active ban. What
- * runs a person (or their copilot) started, and their copilot itself, check before acting on.
+ * The role `userId` acts with in `organizationId` now, or null when they may not act there: not a
+ * member, or under an active ban. One query, for the callers that act for a person without a
+ * session (their copilot, the runs they started).
  */
-export const personHasStanding = async (organizationId: string, userId: string) => {
+export const standingRole = async (organizationId: string, userId: string) => {
   const [row] = await db
-    .select({ banExpires: user.banExpires, banned: user.banned })
+    .select({ banExpires: user.banExpires, banned: user.banned, role: member.role })
     .from(member)
     .innerJoin(user, eq(user.id, member.userId))
     .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
     .limit(1);
-  return row !== undefined && !isBanActive(row, new Date());
+  return row === undefined || isBanActive(row, new Date()) ? null : row.role;
 };
+
+/**
+ * Whether `userId` may act in `organizationId` now: a member who isn't under an active ban. What
+ * runs a person (or their copilot) started, and their copilot itself, check before acting on.
+ */
+export const personHasStanding = async (organizationId: string, userId: string) =>
+  (await standingRole(organizationId, userId)) !== null;

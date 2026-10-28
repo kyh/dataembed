@@ -7,15 +7,15 @@ import { after, describe, test } from "node:test";
 
 import { eq, inArray, like, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member, organization, rateLimit, user } from "@repo/db/drizzle-schema-auth";
+import { member, oauthClient, organization, rateLimit, user } from "@repo/db/drizzle-schema-auth";
 
 import { parseEnv } from "../env";
 import { auth, trustedOrigins } from "./auth";
 import { clientIpConfig } from "./client-ip";
 
 /**
- * better-auth's rate limits, through its real handler and database counters: session and
- * organization reads a team page makes aren't throttled, credential paths are, and with
+ * better-auth's rate limits, through its real handler and database counters: session reads
+ * aren't throttled, credential paths and OAuth client registration and tokens are, and with
  * `AUTH_TRUSTED_PROXIES` the counter is keyed on the address the proxy saw, not on whatever a
  * client puts in X-Forwarded-For.
  *
@@ -122,15 +122,6 @@ describe("auth rate limits", { skip }, () => {
     await db.$client.end();
   });
 
-  test("a team page's organization reads aren't throttled", async () => {
-    const { cookie } = await signUp();
-    const seen = await statuses(20, "/organization/list", { cookie, forwardedFor: freshIp() });
-    assert.deepEqual(
-      seen,
-      Array.from({ length: 20 }, () => 200),
-    );
-  });
-
   test("session reads aren't counted at all", async () => {
     const { cookie } = await signUp();
     const ip = freshIp();
@@ -161,13 +152,57 @@ describe("auth rate limits", { skip }, () => {
     assert.deepEqual(seen, [...Array.from({ length: 5 }, () => 400), 429]);
   });
 
+  test("an address registers at most 10 OAuth clients an hour, and asks for tokens 60 times a minute", async () => {
+    const ip = freshIp();
+    const register = () =>
+      auth.handler(
+        new Request(`${origin}/api/auth/oauth2/register`, {
+          body: JSON.stringify({
+            client_name: "Rate limited client",
+            redirect_uris: ["http://127.0.0.1:40000/callback"],
+            token_endpoint_auth_method: "none",
+          }),
+          headers: { "content-type": "application/json", "x-forwarded-for": ip },
+          method: "POST",
+        }),
+      );
+    const registered: number[] = [];
+    for (let attempt = 0; attempt < 11; attempt += 1) {
+      const response = await register();
+      registered.push(response.status);
+    }
+    assert.deepEqual(registered.slice(10), [429]);
+    assert.ok(registered.slice(0, 10).every((status) => status < 300));
+    await db.delete(oauthClient).where(eq(oauthClient.name, "Rate limited client"));
+
+    const tokenIp = freshIp();
+    const token = () =>
+      auth.handler(
+        new Request(`${origin}/api/auth/oauth2/token`, {
+          body: new URLSearchParams({ client_id: "nobody", grant_type: "refresh_token" }),
+          headers: {
+            "content-type": "application/x-www-form-urlencoded",
+            "x-forwarded-for": tokenIp,
+          },
+          method: "POST",
+        }),
+      );
+    const exchanged: number[] = [];
+    for (let attempt = 0; attempt < 61; attempt += 1) {
+      const response = await token();
+      exchanged.push(response.status);
+    }
+    assert.ok(exchanged.slice(0, 60).every((status) => status !== 429));
+    assert.equal(exchanged[60], 429);
+  });
+
   test("behind a trusted proxy, the counter is the address the proxy saw", async () => {
     const { cookie, email } = await signUp();
     // The proxy's own hop is skipped: the client is keyed, not the proxy.
     const client = freshIp();
-    await send("/organization/list", { cookie, forwardedFor: `${client}, 10.0.0.5` });
-    assert.equal(await counted(client, "/organization/list"), true);
-    assert.equal(await counted("10.0.0.5", "/organization/list"), false);
+    await send("/list-sessions", { cookie, forwardedFor: `${client}, 10.0.0.5` });
+    assert.equal(await counted(client, "/list-sessions"), true);
+    assert.equal(await counted("10.0.0.5", "/list-sessions"), false);
 
     // A client rotating the X-Forwarded-For it sends still lands in one bucket: the proxy appends
     // the address it saw, and that is what counts.
@@ -185,8 +220,8 @@ describe("auth rate limits", { skip }, () => {
     // With no proxy hop, a single X-Forwarded-For is still taken at its word: it varies with
     // whatever the client sends (why a directly exposed server needs a proxy in front).
     const claimed = freshIp();
-    await send("/organization/list", { cookie, forwardedFor: claimed });
-    assert.equal(await counted(claimed, "/organization/list"), true);
+    await send("/list-sessions", { cookie, forwardedFor: claimed });
+    assert.equal(await counted(claimed, "/list-sessions"), true);
   });
 });
 

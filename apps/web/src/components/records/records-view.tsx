@@ -38,7 +38,7 @@ export const RecordsView = ({ slug }: { slug: string }) => {
   // Both are prefetched by the page; its Suspense fallback is the skeleton, an unknown slug
   // reaches the (app) error boundary.
   const schema = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
 
   const objectsById = useMemo(() => {
     const map = new Map<string, CrmObject>(

@@ -1,0 +1,505 @@
+// Must stay the first import: env.ts reads the environment once, when first loaded.
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, describe, test } from "node:test";
+
+import { accessAt, contract } from "@repo/contract";
+import { excludedOperations, toolNameOf } from "@repo/contract/agent-catalog";
+import type { Access, Scope } from "@repo/contract/access";
+import {
+  DEFAULT_KEY_SCOPES,
+  getAccess,
+  roleReaches,
+  SCOPE_IDS,
+  scopeInfo,
+} from "@repo/contract/access";
+import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import { and, eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { member, user } from "@repo/db/drizzle-schema-auth";
+import {
+  call,
+  createRouterClient,
+  getRouter,
+  ORPCError,
+  os,
+  Procedure,
+  walkProcedureContractsSync,
+} from "@orpc/server";
+
+import { findAgentTool } from "../agent-tools/registry";
+import { createApiKey } from "../api-keys/api-keys";
+import type { Session } from "../auth/auth";
+import { ensureWorkspace } from "../crm/bootstrap";
+import { requireSession, requireWorkspace } from "../orpc";
+import type { ORPCContext, RequestPrincipal } from "../orpc-context";
+import { createORPCContext } from "../orpc-context";
+import { appRouter } from "../root-router";
+import { createRecord } from "../testing/records";
+import { routerClientFor } from "../testing/router-client";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+
+/**
+ * The one middleware against each procedure's declared access: every kind of principal (people
+ * signed in, the copilot, API keys and connected apps, by the role of the person they act for and
+ * the scopes they hold) crossed
+ * with one procedure of every policy class (each scope with its role, any-scope, excluded). A
+ * refused call is FORBIDDEN with the message for that principal, before its input is validated;
+ * an allowed one reaches validation (the inputs here are invalid on purpose, so nothing runs;
+ * where a procedure takes none, the person is put back as it was).
+ */
+const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
+
+type Client = ReturnType<typeof routerClientFor>;
+
+/** One procedure per policy class, called with an input it refuses (or none it needs). */
+const CASES: { call: (client: Client) => Promise<object>; path: [string, string] }[] = [
+  { call: (client) => client.records.get({ object: "", recordId: "" }), path: ["records", "get"] },
+  {
+    call: (client) => client.records.delete({ object: "", recordIds: [] }),
+    path: ["records", "delete"],
+  },
+  { call: (client) => client.objects.get({ object: "" }), path: ["objects", "get"] },
+  {
+    call: (client) => client.objects.create({ labelPlural: "", labelSingular: "" }),
+    path: ["objects", "create"],
+  },
+  {
+    call: (client) => client.objects.delete({ object: "" }),
+    path: ["objects", "delete"],
+  },
+  {
+    call: (client) => client.plugins.runAction({ actionId: "", pluginId: "" }),
+    path: ["plugins", "runAction"],
+  },
+  { call: (client) => client.dataSources.sync({ dataSource: "" }), path: ["dataSources", "sync"] },
+  // Its input is valid: an allowed caller gets the list.
+  { call: (client) => client.workspace.invitations({}), path: ["workspace", "invitations"] },
+  {
+    call: (client) =>
+      client.dataSources.updateConnection({
+        dataSource: "",
+        database: "",
+        host: "",
+        password: "",
+        port: 0,
+        sslMode: "require",
+        username: "",
+      }),
+    path: ["dataSources", "updateConnection"],
+  },
+  { call: (client) => client.plugins.get({ pluginId: "" }), path: ["plugins", "get"] },
+  {
+    call: (client) => client.agent.renameThread({ threadId: "", title: "" }),
+    path: ["agent", "renameThread"],
+  },
+  { call: (client) => client.workspace.invitation({ id: "" }), path: ["workspace", "invitation"] },
+  {
+    call: (client) => client.workspace.delete({ confirmName: "" }),
+    path: ["workspace", "delete"],
+  },
+  // Its input is valid: an allowed caller leaves (the only owner is refused), and rejoins after.
+  { call: (client) => client.workspace.leave({}), path: ["workspace", "leave"] },
+  {
+    call: (client) => client.connectedApps.revoke({ app: "" }),
+    path: ["connectedApps", "revoke"],
+  },
+];
+
+/** What decides a procedure's answer to a principal: its callers, role, scope and workspace. */
+const policyClass = (access: Access) =>
+  [
+    access.callers,
+    access.role,
+    access.scope ?? "any",
+    access.callers === "people" && access.workspace === false ? "no workspace" : "workspace",
+  ].join(" / ");
+
+const declared = (path: readonly string[]) => {
+  const access = accessAt(path);
+  assert.ok(access, `${path.join(".")} declares no access`);
+  return access;
+};
+
+interface Principal {
+  /** What a credential is called in a refusal: an API key, or a connected app's connection. */
+  credential: "connection" | "key" | null;
+  /** For credentials: what they hold. People signed in and the copilot hold every scope. */
+  keyScopes: readonly Scope[] | null;
+  label: string;
+  /** Someone signed in, rather than an agent (a key, the copilot) acting for them. */
+  person: boolean;
+  principal: RequestPrincipal;
+  role: MemberRole;
+}
+
+/** The FORBIDDEN message `principal` gets from a procedure with `access`, or null when allowed. */
+const refusal = (principal: Principal, access: Access): string | null => {
+  if (access.callers === "people" && !principal.person) {
+    return access.reason;
+  }
+  if (!roleReaches(principal.role, access.role)) {
+    return access.role === "owner"
+      ? "Only a workspace owner can do this."
+      : "Only workspace owners and admins can do this. Ask an owner or admin.";
+  }
+  if (
+    access.scope !== null &&
+    principal.keyScopes !== null &&
+    !principal.keyScopes.includes(access.scope)
+  ) {
+    const { grantRole, label } = scopeInfo(access.scope);
+    const ownerOnly = grantRole === "owner";
+    if (principal.credential === "connection") {
+      // A connection's person allows a scope only as far as their role may grant it.
+      const hint = roleReaches(principal.role, grantRole)
+        ? "Reconnect the app and allow it."
+        : `Only ${ownerOnly ? "an owner" : "an owner or admin"} can allow it, on an app they connect themselves, so this connection can't get it.`;
+      return `This connection doesn't have ${label} (${access.scope}). ${hint}`;
+    }
+    const hint = ownerOnly
+      ? "Only an owner can create a key with it."
+      : "An owner or admin can create a key with it.";
+    return `This key doesn't have ${label} (${access.scope}). ${hint}`;
+  }
+  return null;
+};
+
+/** How a call ended: "ok", or its error's code and message. */
+const outcome = async (pending: Promise<object>) => {
+  try {
+    await pending;
+    return { code: "ok", message: "" };
+  } catch (error) {
+    if (error instanceof ORPCError) {
+      return { code: error.code, message: error.message };
+    }
+    throw error;
+  }
+};
+
+/** A better-auth session in `organizationId` (its active organization, a plugin field). */
+const sessionOf = (userId: string, organizationId: string): Session => {
+  const now = new Date();
+  const session = {
+    session: {
+      activeOrganizationId: organizationId,
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + 60_000),
+      id: `session-${userId}`,
+      ipAddress: null,
+      token: `token-${userId}`,
+      updatedAt: now,
+      userAgent: null,
+      userId,
+    },
+    user: {
+      createdAt: now,
+      email: `${userId}@example.com`,
+      emailVerified: true,
+      id: userId,
+      image: null,
+      name: "Test User",
+      updatedAt: now,
+    },
+  };
+  return session;
+};
+
+describe("access middleware", { skip }, () => {
+  let fixture: TestWorkspace;
+  const people: Record<MemberRole, string> = { admin: "", member: "", owner: "" };
+  const extraUsers: string[] = [];
+
+  /** Adds a person to the fixture's workspace with `role`; returns their user id. */
+  const join = async (role: MemberRole) => {
+    const userId = randomUUID();
+    await db.insert(user).values({ email: `${userId}@example.com`, id: userId, name: role });
+    await db.insert(member).values({
+      createdAt: new Date(),
+      id: randomUUID(),
+      organizationId: fixture.organizationId,
+      role,
+      userId,
+    });
+    extraUsers.push(userId);
+    return userId;
+  };
+
+  /** Puts `userId` back in the fixture's workspace with `role` if a case took them out. */
+  const keepMember = async (userId: string, role: MemberRole) => {
+    const membership = await db.query.member.findFirst({
+      where: { organizationId: fixture.organizationId, userId },
+    });
+    if (!membership) {
+      await db.insert(member).values({
+        createdAt: new Date(),
+        id: randomUUID(),
+        organizationId: fixture.organizationId,
+        role,
+        userId,
+      });
+    }
+  };
+
+  const setRole = (userId: string, role: MemberRole) =>
+    db
+      .update(member)
+      .set({ role })
+      .where(and(eq(member.organizationId, fixture.organizationId), eq(member.userId, userId)));
+
+  const keyOf = (role: MemberRole, scopes: readonly Scope[]): Principal => ({
+    credential: "key",
+    keyScopes: scopes,
+    label: `${role}'s key with ${scopes.join(", ") || "no scope"}`,
+    person: false,
+    principal: {
+      key: {
+        creatorId: people[role],
+        creatorRole: role,
+        expiresAt: null,
+        id: randomUUID(),
+        name: "Script",
+        organizationId: fixture.organizationId,
+        scopes: [...scopes],
+      },
+      kind: "api_key",
+    },
+    role,
+  });
+
+  /** An app connected over OAuth for the person with `role`, holding `scopes` now. */
+  const connectionOf = (role: MemberRole, scopes: readonly Scope[]): Principal => ({
+    credential: "connection",
+    keyScopes: scopes,
+    label: `${role}'s connected app with ${scopes.join(", ") || "no scope"}`,
+    person: false,
+    principal: {
+      grant: {
+        consentId: randomUUID(),
+        name: "Claude via Someone",
+        organizationId: fixture.organizationId,
+        role,
+        scopes: [...scopes],
+        userId: people[role],
+      },
+      kind: "oauth",
+    },
+    role,
+  });
+
+  const signedIn = (role: MemberRole): Principal => ({
+    credential: null,
+    keyScopes: null,
+    label: `${role} signed in`,
+    person: true,
+    principal: { kind: "session", session: sessionOf(people[role], fixture.organizationId) },
+    role,
+  });
+
+  const copilotOf = (role: MemberRole): Principal => ({
+    credential: null,
+    keyScopes: null,
+    label: `${role}'s copilot`,
+    person: false,
+    principal: { kind: "copilot", organizationId: fixture.organizationId, userId: people[role] },
+    role,
+  });
+
+  before(async () => {
+    fixture = await createTestWorkspace("Owner");
+    await ensureWorkspace(fixture.organizationId);
+    people.owner = fixture.userId;
+    people.admin = await join("admin");
+    people.member = await join("member");
+  });
+
+  after(async () => {
+    for (const userId of extraUsers) {
+      await db.delete(user).where(eq(user.id, userId));
+    }
+    await fixture.remove();
+    await closeTestPools();
+  });
+
+  test("the cases cover every policy class the contract declares", () => {
+    const classes = new Set<string>();
+    walkProcedureContractsSync(contract, (procedure) => {
+      const access = getAccess(procedure);
+      assert.ok(access);
+      classes.add(policyClass(access));
+    });
+    assert.deepEqual(
+      new Set(CASES.map((testCase) => policyClass(declared(testCase.path)))),
+      classes,
+    );
+  });
+
+  test("each principal is allowed or refused, by callers, then role, then scope", async () => {
+    const roles: MemberRole[] = ["member", "admin", "owner"];
+    const principals = roles.flatMap((role) => [
+      signedIn(role),
+      copilotOf(role),
+      keyOf(role, DEFAULT_KEY_SCOPES),
+      keyOf(role, ["records:read"]),
+      keyOf(
+        role,
+        SCOPE_IDS.filter((scope) => roleReaches(role, scopeInfo(scope).grantRole)),
+      ),
+      keyOf(role, ["settings:manage", "team:manage", "credentials:manage"]),
+      connectionOf(role, ["records:read", "records:write", "schema:read", "plugins:run"]),
+      connectionOf(
+        role,
+        SCOPE_IDS.filter((scope) => roleReaches(role, scopeInfo(scope).grantRole)),
+      ),
+    ]);
+    for (const principal of principals) {
+      const client = routerClientFor(principal.principal);
+      for (const testCase of CASES) {
+        const where = `${principal.label} → ${testCase.path.join(".")}`;
+        const expected = refusal(principal, declared(testCase.path));
+        const result = await outcome(testCase.call(client));
+        await keepMember(people[principal.role], principal.role);
+        if (expected === null) {
+          assert.ok(["ok", "BAD_REQUEST"].includes(result.code), `${where}: ${result.message}`);
+        } else {
+          assert.deepEqual(result, { code: "FORBIDDEN", message: expected }, where);
+        }
+      }
+    }
+  });
+
+  test("role goes before scope: a member's key holding an admin scope hears to ask an admin", async () => {
+    const client = routerClientFor(keyOf("member", ["team:manage"]).principal);
+    await assert.rejects(client.workspace.invitations({}), {
+      code: "FORBIDDEN",
+      message: "Only workspace owners and admins can do this. Ask an owner or admin.",
+    });
+  });
+
+  test("a procedure that declares no access is refused to everyone", async () => {
+    const context: ORPCContext = {
+      db,
+      headers: new Headers(),
+      principal: signedIn("owner").principal,
+    };
+    const base = os.$context<ORPCContext>();
+    for (const undeclared of [
+      base.use(requireWorkspace).handler(() => "reached"),
+      base.use(requireSession).handler(() => "reached"),
+    ]) {
+      await assert.rejects(call(undeclared, undefined, { context }), {
+        code: "INTERNAL_SERVER_ERROR",
+        message: "This operation declares no access, so nobody may call it.",
+      });
+    }
+  });
+
+  test("a key acts with its creator's role now: demoted, it loses admin work; promoted, only what it holds", async () => {
+    const { token } = await createApiKey(
+      {
+        ...fixture.workspace,
+        actor: { id: people.admin, name: "admin", type: "user" },
+        role: "admin",
+        userId: people.admin,
+      },
+      { name: "Admin's agent", scopes: ["records:read", "settings:manage"] },
+    );
+    // A client per request, as each request authenticates its key afresh.
+    const asKey = async () =>
+      createRouterClient(appRouter, {
+        context: await createORPCContext({
+          headers: new Headers({ authorization: `Bearer ${token}` }),
+        }),
+      });
+    const sync = async () => {
+      const client = await asKey();
+      return outcome(client.dataSources.sync({ dataSource: "" }));
+    };
+    const invitations = async () => {
+      const client = await asKey();
+      return outcome(client.workspace.invitations({}));
+    };
+    const reads = async () => {
+      const client = await asKey();
+      return outcome(client.records.list({ object: "companies" }));
+    };
+    const roleRefusal = {
+      code: "FORBIDDEN",
+      message: "Only workspace owners and admins can do this. Ask an owner or admin.",
+    };
+    const asAdmin = await sync();
+    assert.equal(asAdmin.code, "BAD_REQUEST");
+
+    await setRole(people.admin, "member");
+    assert.deepEqual(await sync(), roleRefusal);
+    assert.deepEqual(await invitations(), roleRefusal);
+    const read = await reads();
+    assert.equal(read.code, "ok");
+
+    await setRole(people.admin, "admin");
+    const promoted = await sync();
+    assert.equal(promoted.code, "BAD_REQUEST");
+    assert.deepEqual(await invitations(), {
+      code: "FORBIDDEN",
+      message:
+        "This key doesn't have Admin: manage team (team:manage). An owner or admin can create a key with it.",
+    });
+  });
+
+  test("the copilot acts with its person's role now, and not at all once they're gone", async () => {
+    const copilot = routerClientFor(copilotOf("admin").principal);
+    const asAdmin = await outcome(copilot.dataSources.sync({ dataSource: "" }));
+    assert.equal(asAdmin.code, "BAD_REQUEST");
+    await setRole(people.admin, "member");
+    assert.deepEqual(await outcome(copilot.dataSources.sync({ dataSource: "" })), {
+      code: "FORBIDDEN",
+      message: "Only workspace owners and admins can do this. Ask an owner or admin.",
+    });
+    await setRole(people.admin, "admin");
+    const outsider = routerClientFor({
+      kind: "copilot",
+      organizationId: fixture.organizationId,
+      userId: randomUUID(),
+    });
+    assert.deepEqual(await outcome(outsider.records.list({ object: "companies" })), {
+      code: "FORBIDDEN",
+      message: "You no longer have access to this workspace.",
+    });
+  });
+
+  test("an excluded operation refuses every agent with its reason, before reading input", async () => {
+    const agents = [copilotOf("owner"), keyOf("owner", SCOPE_IDS)];
+    const excluded = excludedOperations();
+    assert.ok(excluded.length > 0);
+    for (const operation of excluded) {
+      const where = operation.path.join(".");
+      assert.equal(findAgentTool(toolNameOf(operation.path)), undefined, where);
+      const procedure = getRouter(appRouter, operation.path);
+      assert.ok(procedure instanceof Procedure, where);
+      for (const agent of agents) {
+        const context: ORPCContext = { db, headers: new Headers(), principal: agent.principal };
+        await assert.rejects(
+          call(procedure, { malformed: true }, { context }),
+          { code: "FORBIDDEN", message: operation.access.reason },
+          `${agent.label} → ${where}`,
+        );
+      }
+    }
+  });
+
+  test("the workspace summary's activity needs records:read", async () => {
+    await createRecord(fixture.workspace, { object: "companies", values: { name: "Busy Co" } });
+    const without = await routerClientFor(keyOf("owner", ["schema:read"]).principal).workspace.get(
+      {},
+    );
+    assert.deepEqual(without.activity, []);
+    const reader = await routerClientFor(keyOf("owner", ["records:read"]).principal).workspace.get(
+      {},
+    );
+    assert.ok(reader.activity.length > 0);
+  });
+});

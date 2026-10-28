@@ -8,12 +8,14 @@
     "build": "pnpm with-env next build --turbopack",
     "clean": "git clean -xdf .cache .next .turbo node_modules",
     "dev": "pnpm with-env next dev --turbopack",
+    "mcp:e2e": "pnpm with-env tsx scripts/mcp-e2e.ts",
     "start": "pnpm with-env next start",
     "test": "POSTGRES_URL=postgresql://placeholder@127.0.0.1:5432/placeholder node --import tsx --test 'src/**/*.test.{ts,tsx}' 'agent/**/*.test.ts'",
     "typecheck": "tsc --noEmit",
     "with-env": "dotenv -e ../../.env --"
   },
   "dependencies": {
+    "@better-auth/oauth-provider": "1.7.10",
     "@orpc/client": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
@@ -50,11 +52,13 @@
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
+    "@modelcontextprotocol/sdk": "1.32.1",
     "@tailwindcss/postcss": "catalog:",
     "@types/mdx": "^2.0.14",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "playwright": "1.63.0",
     "postcss": "^8.5.30",
     "tailwindcss": "catalog:",
     "tsx": "^4.23.15",

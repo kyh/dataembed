@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
+import type { Scope } from "@repo/contract/access";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
 import { createRouterClient } from "@orpc/server";
@@ -9,7 +9,7 @@ import { createRouterClient } from "@orpc/server";
 import { generateApiKey } from "../api-keys/api-key-auth";
 import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
-import { createORPCContext } from "../orpc";
+import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
@@ -26,7 +26,7 @@ describe("record writes through the router, by scope", { skip }, () => {
   let fixture: TestWorkspace;
   let nameId = "";
 
-  const clientWithScopes = async (scopes: ApiKeyScope[]) => {
+  const clientWithScopes = async (scopes: Scope[]) => {
     const generated = generateApiKey();
     await db.insert(apiKey).values({
       createdBy: fixture.userId,
@@ -57,10 +57,13 @@ describe("record writes through the router, by scope", { skip }, () => {
 
   test("a write-only key gets back ids, not values, and still can't read", async () => {
     const client = await clientWithScopes(["records:write"]);
-    const { record: created } = await client.records.create({
+    const {
+      records: [created],
+    } = await client.records.create({
       object: "companies",
-      values: { [nameId]: "Write-only Co" },
+      records: [{ values: { [nameId]: "Write-only Co" } }],
     });
+    assert.ok(created);
     assert.deepEqual(created, { cells: {}, id: created.id, values: {} });
 
     const { record } = await client.records.update({
@@ -98,10 +101,13 @@ describe("record writes through the router, by scope", { skip }, () => {
 
   test("a key that can also read gets the records back", async () => {
     const client = await clientWithScopes(["records:read", "records:write"]);
-    const { record: created } = await client.records.create({
+    const {
+      records: [created],
+    } = await client.records.create({
       object: "companies",
-      values: { [nameId]: "Readable Co" },
+      records: [{ values: { [nameId]: "Readable Co" } }],
     });
+    assert.ok(created);
     assert.equal(created.values[nameId], "Readable Co");
     const { record } = await client.records.update({
       object: "companies",

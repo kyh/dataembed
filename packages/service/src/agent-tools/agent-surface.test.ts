@@ -1,0 +1,342 @@
+import { readFileSync, readdirSync } from "node:fs";
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import { contract } from "@repo/contract";
+import {
+  agentCatalog,
+  callSubject,
+  excludedOperations,
+  inputSchemaOf,
+  maskWriteOnly,
+  SUBJECT_FIELDS,
+  toolNameOf,
+  WRITE_ONLY_MASK,
+} from "@repo/contract/agent-catalog";
+import type { Scope } from "@repo/contract/access";
+import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import { DEFAULT_KEY_SCOPES, getAccess, isAdminScope, SCOPE_IDS } from "@repo/contract/access";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { walkProcedureContractsSync } from "@orpc/server";
+import { z } from "zod";
+
+import { MCP_INSTRUCTIONS } from "../mcp/instructions";
+import { AGENT_TOOLS, agentToolsFor, needsApproval } from "./registry";
+import type { AgentTool } from "./registry";
+
+/**
+ * The parity gate: every procedure of the contract is an agent tool — the same one over MCP and
+ * in the copilot — or excluded with a reason, and the generated surface keeps its rules (names,
+ * descriptions, inputs, secrets, scopes, approvals, size).
+ */
+
+type WalkedProcedure = Parameters<Parameters<typeof walkProcedureContractsSync>[1]>[0];
+
+const procedures: { path: string[]; procedure: WalkedProcedure }[] = [];
+walkProcedureContractsSync(contract, (procedure, path) => {
+  procedures.push({ path, procedure });
+});
+
+const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
+
+/** chars / 3.5 of the tools/list JSON: how the spec measures a tool list's tokens. */
+const tokensOf = (tools: readonly AgentTool[]) =>
+  Math.round(
+    JSON.stringify(
+      tools.map((tool) => ({
+        annotations: tool.annotations,
+        description: tool.modelDescription,
+        inputSchema: tool.inputJsonSchema,
+        name: tool.name,
+        title: tool.summary,
+      })),
+    ).length / 3.5,
+  );
+
+/** A tool's input JSON Schema as the JSON it is. */
+const schemaJson = (tool: AgentTool): JsonValue => jsonValueSchema.parse(tool.inputJsonSchema);
+
+const propertiesOf = (schema: JsonValue | undefined) =>
+  Object.entries(
+    jsonObjectSchema.safeParse(jsonObjectSchema.safeParse(schema).data?.properties).data ?? {},
+  );
+
+/** The field names anywhere in a JSON Schema (properties of objects, nested ones included). */
+const fieldNames = (schema: JsonValue | undefined): string[] =>
+  schema === undefined
+    ? []
+    : [
+        ...propertiesOf(schema).flatMap(([name, inner]) => [name, ...fieldNames(inner)]),
+        ...fieldNames(jsonObjectSchema.safeParse(schema).data?.items),
+      ];
+
+/** The dotted paths of a JSON Schema's `writeOnly` properties. */
+const writeOnlyPaths = (schema: JsonValue | undefined, prefix = ""): string[] =>
+  propertiesOf(schema).flatMap(([name, inner]) =>
+    jsonObjectSchema.safeParse(inner).data?.writeOnly === true
+      ? [`${prefix}${name}`]
+      : writeOnlyPaths(inner, `${prefix}${name}.`),
+  );
+
+/** Every word that reads like one of our tool names (`records_list`, `workspace_describe`). */
+const NAMESPACES = [
+  ...new Set(procedures.map(({ path }) => toolNameOf([path[0] ?? "", "x"]).slice(0, -2))),
+];
+const mentionedTools = (text: string) => {
+  const pattern = new RegExp(`\\b(?:${NAMESPACES.join("|")})_[a-z_]+\\b`, "gu");
+  return [...new Set(text.match(pattern))];
+};
+
+const repoFile = (path: string) => new URL(`../../../../${path}`, import.meta.url);
+
+const toolNamed = (name: string) => {
+  const tool = AGENT_TOOLS.find((candidate) => candidate.name === name);
+  assert.ok(tool, name);
+  return tool;
+};
+
+const asks = (name: string) => toolNamed(name).needsApproval;
+
+/** The `limit` a tool's schema offers: its default and maximum. */
+const limitOf = (name: string) => {
+  const [, limit] =
+    propertiesOf(schemaJson(toolNamed(name))).find(([field]) => field === "limit") ?? [];
+  return z.object({ default: z.number(), maximum: z.number() }).parse(limit);
+};
+
+const toolNames = (role: MemberRole, scopes: readonly Scope[] | "all") =>
+  new Set(agentToolsFor({ role, scopes }).map((tool) => tool.name));
+
+describe("the agent surface", () => {
+  test("every procedure is a tool or an exclusion with a reason, never both", () => {
+    const tools = new Set(agentCatalog().map((tool) => tool.path.join(".")));
+    const excluded = new Set(excludedOperations().map((operation) => operation.path.join(".")));
+    for (const { path, procedure } of procedures) {
+      const where = path.join(".");
+      const access = getAccess(procedure);
+      assert.ok(access, `${where} declares no access`);
+      if (access.callers === "people") {
+        assert.ok(excluded.has(where), `${where} is people-only but not excluded`);
+        assert.ok(access.reason.trim().length > 20, `${where} gives no reason`);
+        assert.equal(tools.has(where), false, where);
+      } else {
+        assert.ok(tools.has(where), `${where} is for agents but has no tool`);
+        assert.equal(excluded.has(where), false, where);
+      }
+    }
+    assert.equal(tools.size + excluded.size, procedures.length);
+  });
+
+  test("MCP and the copilot serve the same tools: one registry, every scope for every role", () => {
+    assert.deepEqual(
+      AGENT_TOOLS.map((tool) => tool.name),
+      agentCatalog().map((tool) => tool.name),
+    );
+    assert.deepEqual(
+      agentToolsFor({ role: "owner", scopes: "all" }).map((tool) => tool.name),
+      AGENT_TOOLS.map((tool) => tool.name),
+    );
+    assert.deepEqual(
+      agentToolsFor({ role: "owner", scopes: SCOPE_IDS }).map((tool) => tool.name),
+      AGENT_TOOLS.map((tool) => tool.name),
+    );
+  });
+
+  test("the excluded set covers what would let an agent widen its own access", () => {
+    const excluded = new Set(excludedOperations().map((operation) => operation.path.join(".")));
+    for (const path of [
+      "agent.token",
+      "workspace.switch",
+      "workspace.create",
+      "workspace.acceptInvitation",
+      "workspace.declineInvitation",
+      "workspace.list",
+      "workspace.invitation",
+      "connectedApps.pickWorkspace",
+    ]) {
+      assert.ok(excluded.has(path), path);
+    }
+    assert.equal(excluded.size, 12);
+    assert.equal(AGENT_TOOLS.length, 63);
+    for (const operation of excludedOperations()) {
+      assert.equal(operation.access.scope, null, operation.path.join("."));
+    }
+  });
+
+  test("names are unique and valid; every tool has an agent description and an access line", () => {
+    const names = AGENT_TOOLS.map((tool) => tool.name);
+    assert.equal(new Set(names).size, names.length);
+    for (const tool of AGENT_TOOLS) {
+      assert.match(tool.name, TOOL_NAME);
+      assert.equal(tool.name, toolNameOf(tool.path));
+      assert.ok(tool.description.trim().length > 40, `${tool.name} has no agent description`);
+      assert.ok(tool.summary.trim().length > 0, tool.name);
+      assert.ok(tool.modelDescription.startsWith(tool.description), tool.name);
+    }
+    assert.equal(toolNameOf(["records", "updateMany"]), "records_update_many");
+    assert.equal(toolNameOf(["dataSources", "importTables"]), "data_sources_import_tables");
+  });
+
+  test("every input is one z.object whose JSON Schema is an object; none names a workspace", () => {
+    for (const { path, procedure } of procedures) {
+      const input = inputSchemaOf(procedure);
+      assert.ok(input instanceof z.ZodObject, path.join("."));
+    }
+    for (const tool of AGENT_TOOLS) {
+      assert.equal(tool.inputJsonSchema.type, "object", tool.name);
+      for (const field of fieldNames(schemaJson(tool))) {
+        assert.ok(
+          !/^(?:organization|workspace)(?:Id)?$/iu.test(field),
+          `${tool.name} takes ${field}: the workspace comes from the credential`,
+        );
+      }
+    }
+  });
+
+  test("secrets: the catalog knows every writeOnly field, only credentials:manage takes one, and subjects never show one", () => {
+    let secrets = 0;
+    for (const tool of AGENT_TOOLS) {
+      const declared = writeOnlyPaths(schemaJson(tool));
+      assert.deepEqual([...tool.writeOnly].toSorted(), declared.toSorted(), tool.name);
+      for (const path of tool.writeOnly) {
+        secrets += 1;
+        assert.equal(tool.access.scope, "credentials:manage", `${tool.name}: ${path}`);
+        assert.equal(
+          SUBJECT_FIELDS.some((field) => field === path),
+          false,
+          `${tool.name}: ${path} is a subject field`,
+        );
+      }
+    }
+    assert.equal(secrets, 5);
+  });
+
+  test("masking hides every secret, in values and in maps of them, and keeps a clear", () => {
+    const secretsTool = AGENT_TOOLS.find((tool) => tool.name === "plugins_set_secrets");
+    const connect = AGENT_TOOLS.find((tool) => tool.name === "data_sources_create");
+    assert.ok(secretsTool && connect);
+    assert.deepEqual(
+      maskWriteOnly(secretsTool, {
+        pluginId: "web-search",
+        secrets: { exa: "sk-1", parallel: null },
+      }),
+      { pluginId: "web-search", secrets: { exa: WRITE_ONLY_MASK, parallel: null } },
+    );
+    const shown = maskWriteOnly(connect, {
+      database: "crm",
+      host: "db.example.com",
+      name: "Prod",
+      password: "hunter2",
+      username: "crm",
+    });
+    assert.doesNotMatch(JSON.stringify(shown), /hunter2/u);
+    assert.doesNotMatch(callSubject(shown), /hunter2|••/u);
+  });
+
+  test("scopes: each is used, admin scopes are never a default, only admins reach them", () => {
+    const used = new Set(
+      AGENT_TOOLS.flatMap((tool) => (tool.access.scope ? [tool.access.scope] : [])),
+    );
+    assert.deepEqual([...used].toSorted(), [...SCOPE_IDS].toSorted());
+    for (const scope of DEFAULT_KEY_SCOPES) {
+      assert.equal(isAdminScope(scope), false, scope);
+    }
+    // Each acts only on the caller's own membership or grants: the scope is the guard.
+    const actsOnOneself = new Set([
+      "workspace_leave",
+      "connected_apps_list",
+      "connected_apps_revoke",
+    ]);
+    for (const tool of AGENT_TOOLS) {
+      const { role, scope } = tool.access;
+      if (scope !== null && isAdminScope(scope) && !actsOnOneself.has(tool.name)) {
+        assert.notEqual(role, "member", tool.name);
+      }
+    }
+  });
+
+  test("the copilot asks before every write and every call that reaches outside, and only then", () => {
+    for (const tool of AGENT_TOOLS) {
+      const expected = tool.access.kind === "write" || tool.access.openWorld === true;
+      assert.equal(tool.needsApproval, expected, tool.name);
+      assert.equal(needsApproval(tool.access), expected, tool.name);
+    }
+    assert.equal(asks("plugins_run_action"), true);
+    assert.equal(asks("data_sources_test_connection"), true);
+    assert.equal(asks("ai_test_settings"), true);
+    assert.equal(asks("workspace_members"), false);
+    assert.equal(asks("records_list"), false);
+  });
+
+  test("MCP annotations state every hint, from the access", () => {
+    for (const tool of AGENT_TOOLS) {
+      const { destructive, idempotent, kind, openWorld } = tool.access;
+      assert.deepEqual(
+        tool.annotations,
+        {
+          destructiveHint: kind === "write" && destructive === true,
+          idempotentHint: kind === "read" || idempotent === true,
+          openWorldHint: openWorld === true,
+          readOnlyHint: kind === "read",
+          title: tool.summary,
+        },
+        tool.name,
+      );
+    }
+  });
+
+  test("agent page sizes are narrower than the API's", () => {
+    assert.deepEqual(limitOf("records_list"), { default: 20, maximum: 50 });
+    // The app's timeline reads 100 at once; so may an agent.
+    assert.deepEqual(limitOf("records_events"), { default: 20, maximum: 100 });
+  });
+
+  test("every tool name the instructions and docs mention exists", () => {
+    const names = new Set(AGENT_TOOLS.map((tool) => tool.name));
+    const docsDir = repoFile("apps/web/content/docs/");
+    const texts = [
+      ["MCP_INSTRUCTIONS", MCP_INSTRUCTIONS],
+      ["instructions.md", readFileSync(repoFile("apps/web/agent/instructions.md"), "utf-8")],
+      ...readdirSync(docsDir)
+        .filter((file) => file.endsWith(".mdx"))
+        .map((file) => [file, readFileSync(new URL(file, docsDir), "utf-8")]),
+      ...AGENT_TOOLS.map((tool) => [tool.name, tool.modelDescription]),
+    ];
+    for (const [where, text] of texts) {
+      for (const mentioned of mentionedTools(text ?? "")) {
+        assert.ok(names.has(mentioned), `${where} mentions ${mentioned}, which isn't a tool`);
+      }
+    }
+    assert.ok(mentionedTools(MCP_INSTRUCTIONS).includes("workspace_describe"));
+  });
+
+  test("tool lists stay within their token budgets", () => {
+    const everything = agentToolsFor({ role: "owner", scopes: "all" });
+    assert.ok(tokensOf(everything) <= 22_000, `every tool: ${tokensOf(everything)} tokens`);
+    const defaults = agentToolsFor({ role: "owner", scopes: DEFAULT_KEY_SCOPES });
+    assert.equal(defaults.length, 21);
+    assert.ok(tokensOf(defaults) <= 7000, `default key: ${tokensOf(defaults)} tokens`);
+  });
+
+  test("a caller gets the tools its role and scopes reach, and the role first", () => {
+    const member = toolNames("member", "all");
+    const admin = toolNames("admin", "all");
+    const owner = toolNames("owner", "all");
+    assert.ok(member.has("records_update") && member.has("workspace_leave"));
+    assert.equal(member.has("workspace_rename"), false);
+    assert.equal(member.has("objects_delete"), false);
+    assert.equal(admin.has("workspace_delete"), false);
+    assert.ok(admin.has("workspace_invite") && admin.has("api_keys_create"));
+    assert.ok(owner.has("workspace_delete"));
+    assert.equal(owner.size, AGENT_TOOLS.length);
+    assert.equal(admin.size, AGENT_TOOLS.length - 1);
+    assert.equal(member.size, 36);
+    assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
+    // A member's key holding admin scopes still lists no admin tool.
+    const memberKey = toolNames("member", ["records:read", "team:manage", "settings:manage"]);
+    assert.ok(memberKey.has("workspace_leave"));
+    assert.equal(memberKey.has("workspace_invite"), false);
+    assert.equal(memberKey.has("workspace_rename"), false);
+  });
+});

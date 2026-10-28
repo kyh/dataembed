@@ -93,17 +93,16 @@ const managedColumnOf = (definition: FieldTypeDefinition, column: string) => {
 
 /**
  * For a managed `record_reference`: the target object (a managed object of the same source) and
- * the normalized config pointing this column at its `id`.
+ * the config pointing this column at its `id`.
  */
 const managedReferenceTarget = async (
   executor: DbExecutor,
   source: DataSourceRow,
-  config: AttributeConfig,
+  targetObjectId: string | undefined,
   column: string,
 ) => {
-  const targetObjectId = config.reference?.targetObjectId;
   if (!targetObjectId) {
-    throw badRequest("A reference needs a target object (config.reference.targetObjectId).");
+    throw badRequest("A reference needs a target object (config.reference.targetObject).");
   }
   const [target] = await executor
     .select()
@@ -125,11 +124,14 @@ export interface ManagedColumnOptions {
    * attempt left). Otherwise an existing column means the slug is taken.
    */
   adoptExisting?: boolean;
-  config: AttributeConfig;
+  /** The type's config; a reference's comes from `referenceTo`. */
+  config: ColumnConfig;
   description: string | null;
   label: string;
   object: ObjectRow;
   position: number;
+  /** For a `record_reference`: the id of the managed object it points at. */
+  referenceTo?: string;
   slug: string;
   source: DataSourceRow;
   type: FieldTypeDefinition;
@@ -147,12 +149,19 @@ export const addManagedColumnAttribute = async (
 ): Promise<AttributeRow> => {
   const schema = managedSchemaOf(options.source);
   const column = managedColumnOf(options.type, options.slug);
-  let config = parseAttributeConfig(options.type, options.config);
+  let config: AttributeConfig;
   let references: { column: string; schema: string; table: string } | null = null;
   if (options.type.type === "record_reference") {
-    const resolved = await managedReferenceTarget(executor, options.source, config, options.slug);
+    const resolved = await managedReferenceTarget(
+      executor,
+      options.source,
+      options.referenceTo,
+      options.slug,
+    );
     ({ config } = resolved);
     references = { column: "id", schema, table: resolved.target.sourceTable };
+  } else {
+    config = parseAttributeConfig(options.type, options.config);
   }
   const table = options.object.sourceTable;
   const { created } = await ddl(() =>
@@ -190,13 +199,18 @@ export const addManagedColumnAttribute = async (
   }
 };
 
+/** A config without a reference: a managed reference names its target (`referenceTo`). */
+export type ColumnConfig = Omit<AttributeConfig, "reference">;
+
 /** A core attribute to create along with a managed object. */
 export interface ManagedAttributeSpec {
-  config?: AttributeConfig;
+  config?: ColumnConfig;
   description?: string;
   label: string;
   /** Becomes the object's label attribute (the record's name). */
   isLabel?: boolean;
+  /** For a `record_reference`: the id of the managed object it points at. */
+  referenceTo?: string;
   slug?: string;
   type: CoreAttributeType;
 }
@@ -310,6 +324,7 @@ const writeManagedObjectRows = async (
       label: spec.label,
       object,
       position: attributes.length,
+      referenceTo: spec.referenceTo,
       slug: attributeSlug,
       source,
       type: fieldTypeOf(spec.type),

@@ -30,15 +30,44 @@ const hostSchema = z
 
 const identifierSchema = z.string().trim().min(1).max(63);
 
-export const connectionInput = z.object({
-  accessMode: accessModeSchema.default("read_only"),
+/** A database password: write-only, never returned or echoed. */
+const passwordSchema = z
+  .string()
+  .max(1000)
+  .meta({ writeOnly: true })
+  .describe("The database user's password (write-only)");
+
+const portSchema = z.number().int().min(1).max(65_535);
+
+const schemasSchema = z
+  .array(identifierSchema)
+  .min(1)
+  .max(20)
+  .describe("Postgres schemas whose tables can be imported");
+
+/** A data source of the workspace: its id or its name (names are unique per workspace). */
+export const dataSourceRefSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .describe("Data source id or name");
+
+/** Where a database is and how to sign in to it. */
+const endpointFields = {
   database: identifierSchema,
   host: hostSchema,
-  password: z.string().max(1000),
-  port: z.number().int().min(1).max(65_535).default(5432),
-  schemas: z.array(identifierSchema).min(1).max(20).default(["public"]),
+  password: passwordSchema,
+  port: portSchema.default(5432),
   sslMode: sslModeSchema.default("verify-full"),
   username: identifierSchema,
+};
+
+/** Connection details to test before saving them. */
+export const connectionInput = z.object({
+  ...endpointFields,
+  accessMode: accessModeSchema.default("read_only"),
+  schemas: schemasSchema.default(["public"]),
 });
 export type ConnectionInput = z.infer<typeof connectionInput>;
 
@@ -47,44 +76,60 @@ export const createDataSourceInput = connectionInput.extend({
 });
 export type CreateDataSourceInput = z.infer<typeof createDataSourceInput>;
 
-/** Omitted fields keep their stored value; `password` is write-only (omit to keep it). */
+/**
+ * What a connected source is called and what of it the workspace may use. Omitted fields keep
+ * their stored value. The connection itself changes with `updateConnection`.
+ */
 export const updateDataSourceInput = z.object({
-  accessMode: accessModeSchema.optional(),
-  database: identifierSchema.optional(),
-  host: hostSchema.optional(),
-  id: z.uuid(),
+  accessMode: accessModeSchema
+    .optional()
+    .describe("read_write lets the CRM create, edit and delete rows in this database"),
+  dataSource: dataSourceRefSchema,
   name: z.string().trim().min(1).max(80).optional(),
-  password: z.string().max(1000).optional(),
-  port: z.number().int().min(1).max(65_535).optional(),
-  schemas: z.array(identifierSchema).min(1).max(20).optional(),
-  sslMode: sslModeSchema.optional(),
-  username: identifierSchema.optional(),
+  schemas: schemasSchema.optional(),
 });
 export type UpdateDataSourceInput = z.infer<typeof updateDataSourceInput>;
 
-export const dataSourceIdInput = z.object({ id: z.uuid() });
-
 /**
- * Test either a stored source (`{ id }` exactly) or unsaved connection details. The id branch is
- * strict so an id sent alongside edited connection fields can't silently test the stored config.
+ * A connected source's new endpoint, with its password (always required: the stored one is never
+ * sent to a host other than the one it was entered for). Tested before it is saved.
  */
-export const testDataSourceInput = z.union([z.strictObject({ id: z.uuid() }), connectionInput]);
-export type TestDataSourceInput = z.infer<typeof testDataSourceInput>;
+export const updateConnectionInput = z.object({
+  dataSource: dataSourceRefSchema,
+  database: identifierSchema,
+  host: hostSchema,
+  password: passwordSchema,
+  port: portSchema,
+  sslMode: sslModeSchema,
+  username: identifierSchema,
+});
+export type UpdateConnectionInput = z.infer<typeof updateConnectionInput>;
 
-export const importTablesInput = z.object({
-  id: z.uuid(),
+export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });
+export type DataSourceRefInput = z.infer<typeof dataSourceRefInput>;
+
+const tableRefSchema = z.object({ schema: identifierSchema, table: identifierSchema });
+
+export const introspectInput = dataSourceRefInput.extend({
   tables: z
-    .array(z.object({ schema: identifierSchema, table: identifierSchema }))
+    .array(tableRefSchema)
     .min(1)
-    .max(200),
+    .max(50)
+    .optional()
+    .describe("Only these tables (default: every table of the source's schemas)"),
+});
+export type IntrospectInput = z.infer<typeof introspectInput>;
+
+export const importTablesInput = dataSourceRefInput.extend({
+  tables: z.array(tableRefSchema).min(1).max(200),
 });
 export type ImportTablesInput = z.infer<typeof importTablesInput>;
 
-/** Client-safe projection: never carries the password or its ciphertext. */
 /**
- * A data source as the workspace sees it. The connection fields (`host`, `port`, `database`,
- * `username`, `sslMode`) are filled for owners and admins only, and null for members (and for
- * the managed source, which has none).
+ * A data source as the workspace sees it; never the password or its ciphertext. The connection
+ * fields (`host`, `port`, `database`, `username`, `sslMode`) are filled only for owners and admins
+ * whose call may manage credentials (`credentials:manage`), and null otherwise (and for the
+ * managed source, which has none).
  */
 export interface DataSource {
   accessMode: AccessMode;

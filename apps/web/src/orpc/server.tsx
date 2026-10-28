@@ -47,7 +47,9 @@ const renderedWorkspaceId = async (): Promise<string | null> => {
     return null;
   }
   try {
-    const { workspace } = await getQueryClient().fetchQuery(orpc.workspace.get.queryOptions());
+    const { workspace } = await getQueryClient().fetchQuery(
+      orpc.workspace.get.queryOptions({ input: {} }),
+    );
     return workspace.id;
   } catch {
     // The page shows the failure; there is no workspace for the tab to compare.

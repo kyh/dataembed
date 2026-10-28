@@ -1,7 +1,12 @@
 import { z } from "zod";
 
 import type { Attribute } from "../crm/attribute-schema";
-import { attributeConfigSchema, attributeTypeSchema } from "../crm/attribute-schema";
+import {
+  attributeConfigInputSchema,
+  attributeConfigPatchSchema,
+  attributeTypeSchema,
+} from "../crm/attribute-schema";
+import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
 import type { View } from "../crm/view-schema";
 
 export const objectOriginSchema = z.enum(["managed", "introspected"]);
@@ -50,15 +55,12 @@ const iconSchema = z
   .max(60)
   .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u, "Icon names are kebab-case");
 
-export const objectRefInput = z.object({
-  /** Object id or slug. */
-  object: z.string().min(1).max(100),
-});
+export const objectRefInput = z.object({ object: objectRefSchema });
 export type ObjectRefInput = z.infer<typeof objectRefInput>;
 
 export const createObjectInput = z.object({
   description: z.string().max(500).optional(),
-  icon: iconSchema.default("box"),
+  icon: iconSchema.default("box").describe("A Lucide icon name in kebab-case"),
   labelPlural: z.string().trim().min(1).max(80),
   labelSingular: z.string().trim().min(1).max(80),
   /** Derived from the plural label when omitted. */
@@ -69,53 +71,69 @@ export type CreateObjectInput = z.infer<typeof createObjectInput>;
 export const updateObjectInput = z.object({
   description: z.string().max(500).nullable().optional(),
   icon: iconSchema.optional(),
-  id: z.uuid(),
-  labelAttributeId: z.uuid().nullable().optional(),
+  labelAttribute: attributeRefSchema
+    .nullable()
+    .optional()
+    .describe("The attribute whose value names a record; null for none"),
   labelPlural: z.string().trim().min(1).max(80).optional(),
   labelSingular: z.string().trim().min(1).max(80).optional(),
+  object: objectRefSchema,
   /**
    * Key columns (column names, in order) for a keyless imported table or view, which makes its
    * records addressable. Accepted for introspected objects only, and only when the columns are
    * unique together and never NULL in the live table (BAD_REQUEST says which check failed). An
    * object that already has a key can't be re-keyed once field values or activity are stored
-   * under its record ids (CONFLICT).
+   * under its record ids (CONFLICT). Owners and admins only.
    */
-  primaryKey: z.array(z.string().min(1)).min(1).max(8).optional(),
+  primaryKey: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(8)
+    .optional()
+    .describe("Key column names, in order, for an imported table or view without a key"),
 });
 export type UpdateObjectInput = z.infer<typeof updateObjectInput>;
 
-export const objectIdInput = z.object({ id: z.uuid() });
-
-export const reorderInput = z.object({
-  ids: z
-    .array(z.uuid())
-    .min(1)
-    .max(500)
-    .refine((ids) => new Set(ids).size === ids.length, "Each id can appear once"),
-});
-
 export const createAttributeInput = z.object({
-  config: attributeConfigSchema.default({}),
+  config: attributeConfigInputSchema.default({}),
   description: z.string().max(500).optional(),
   label: z.string().trim().min(1).max(80),
-  objectId: z.uuid(),
+  object: objectRefSchema,
   /** Derived from the label when omitted. */
   slug: slugSchema.optional(),
   /**
    * Core type or `<pluginId>/<type>`. On managed objects core types become real columns; on
    * connected databases every new attribute is overlay-stored (no DDL against your database).
    */
-  type: attributeTypeSchema,
+  type: attributeTypeSchema.describe(
+    "A core type (text, number, select, record_reference, …) or a plugin type <pluginId>/<type>",
+  ),
 });
 export type CreateAttributeInput = z.infer<typeof createAttributeInput>;
 
-export const updateAttributeInput = z.object({
-  config: attributeConfigSchema.optional(),
+/** An attribute of an object. */
+export const attributeRefInput = z.object({
+  attribute: attributeRefSchema,
+  object: objectRefSchema,
+});
+export type AttributeRefInput = z.infer<typeof attributeRefInput>;
+
+export const updateAttributeInput = attributeRefInput.extend({
+  config: attributeConfigPatchSchema
+    .optional()
+    .describe("Only the parts to change; they are merged into the stored config"),
   description: z.string().max(500).nullable().optional(),
-  id: z.uuid(),
-  isHidden: z.boolean().optional(),
+  isHidden: z.boolean().optional().describe("Hidden fields are left out everywhere in the app"),
   label: z.string().trim().min(1).max(80).optional(),
 });
 export type UpdateAttributeInput = z.infer<typeof updateAttributeInput>;
 
-export const attributeIdInput = z.object({ id: z.uuid() });
+export const reorderAttributesInput = z.object({
+  attributes: z
+    .array(attributeRefSchema)
+    .min(1)
+    .max(500)
+    .describe("Every attribute of the object, in the new order"),
+  object: objectRefSchema,
+});
+export type ReorderAttributesInput = z.infer<typeof reorderAttributesInput>;

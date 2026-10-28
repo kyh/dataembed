@@ -46,7 +46,7 @@ const RenameForm = ({
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [edited, setEdited] = useState<string | null>(null);
-  const rename = useRenameWorkspace(workspace.id, headingRef);
+  const rename = useRenameWorkspace(headingRef);
   const name = edited ?? workspace.name;
   // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
   const normalized = normalizeWorkspaceName(name);
@@ -57,19 +57,22 @@ const RenameForm = ({
     if (problem !== null) {
       return;
     }
-    rename.mutate(normalized, {
-      onError: (error) => showError(error),
-      onSettled: () => {
-        // Save is disabled while saving, which drops its focus; give it back to the field.
-        if (document.activeElement === null || document.activeElement === document.body) {
-          inputRef.current?.focus();
-        }
+    rename.mutate(
+      { name: normalized },
+      {
+        onError: (error) => showError(error),
+        onSettled: () => {
+          // Save is disabled while saving, which drops its focus; give it back to the field.
+          if (document.activeElement === null || document.activeElement === document.body) {
+            inputRef.current?.focus();
+          }
+        },
+        onSuccess: () => {
+          setEdited(null);
+          toast.success("Workspace renamed");
+        },
       },
-      onSuccess: () => {
-        setEdited(null);
-        toast.success("Workspace renamed");
-      },
-    });
+    );
   };
 
   return (
@@ -158,7 +161,7 @@ const DangerZone = ({
  * for owners only, deleting it.
  */
 export const WorkspaceGeneral = () => {
-  const { workspace } = useSuspenseQuery(orpc.workspace.get.queryOptions()).data;
+  const { workspace } = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} })).data;
   const headingRef = useRef<HTMLHeadingElement>(null);
   // A refused rename re-reads the viewer's role; the form may go with focus in it.
   useFocusHeadingWhenControlsGo(headingRef, isAdminRole(workspace.role));

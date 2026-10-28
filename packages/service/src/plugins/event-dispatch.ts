@@ -31,7 +31,7 @@ type HandlerEntry<TName extends PluginEventName> = PluginEventHandlers[TName][nu
  * runs a handler starts name them as `startedBy`) but carries every scope: enabling a plugin
  * authorizes its automations, so a record created by a records-only API key or over MCP still
  * gets its AI attributes filled. Writes are the plugin's own (`pluginWorkspace`). Actions a
- * caller invokes directly (`runPluginAction`, `callPluginMethod`) keep that caller's scopes.
+ * caller invokes directly (`runPluginAction`) keep that caller's scopes.
  */
 const deliver = async <TName extends PluginEventName>(
   registry: PluginRegistry,

@@ -167,14 +167,18 @@ export const useRecordList = (params: RecordListParams) => {
   const create = useMutation(
     orpc.records.create.mutationOptions({
       onError: writeFailed,
-      onSuccess: async ({ record, warning }, { values }) => {
+      onSuccess: async ({ records, warning }, input) => {
         showWriteWarning(warning);
-        // The new row goes on top of what's loaded, where the person is looking.
-        const written = recordValuesInput.safeParse(values);
-        const row = createdRow(record, written.success ? written.data : {});
+        // The new rows go on top of what's loaded, where the person is looking.
+        const added = records.map((record, index) => {
+          const written = recordValuesInput.safeParse(input.records[index]?.values);
+          return createdRow(record, written.success ? written.data : {});
+        });
         setList((data) =>
           mapPages(data, (page, index) =>
-            index === 0 ? withTotal({ ...page, rows: [row, ...page.rows] }, 1) : page,
+            index === 0
+              ? withTotal({ ...page, rows: [...added, ...page.rows] }, added.length)
+              : page,
           ),
         );
         await Promise.all([staleLists(queryClient), invalidateRecordReads(queryClient)]);

@@ -5,10 +5,10 @@
  *
  * - In one process, concurrent requests for the same person share one attempt.
  * - Across processes, an attempt is a short transaction that only TRIES the person's advisory
- *   lock. The holder re-checks for a membership and, finding none, creates the workspace through
- *   better-auth (on connections of its own, committed before the lock is released). Everyone else
- *   ends their transaction at once, so its connection goes back to the pool, then looks for the
- *   membership the holder is creating and retries after a short, jittered pause.
+ *   lock. The holder re-checks for a membership and, finding none, creates the workspace
+ *   (`createWorkspace`, on connections of its own, committed before the lock is released).
+ *   Everyone else ends their transaction at once, so its connection goes back to the pool, then
+ *   looks for the membership the holder is creating and retries after a short, jittered pause.
  *
  * Only the holder keeps a connection while the workspace is created, so the people waiting can't
  * take every connection the holder needs (the pool is small; waiting for the lock itself would

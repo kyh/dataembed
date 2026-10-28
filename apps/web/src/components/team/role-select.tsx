@@ -26,15 +26,13 @@ export const RoleSelect = ({
   assignableRoles,
   headingRef,
   member,
-  organizationId,
 }: {
   assignableRoles: MemberRole[];
   /** The members heading, where focus goes if a refusal takes this picker away. */
   headingRef: HeadingRef;
   member: WorkspaceMember;
-  organizationId: string;
 }) => {
-  const update = useUpdateMemberRole(organizationId, headingRef);
+  const update = useUpdateMemberRole(headingRef);
   const shown = update.isPending ? (update.variables?.role ?? member.role) : member.role;
   const options = MEMBER_ROLES.filter(
     (role) => role === member.role || assignableRoles.includes(role),
@@ -45,7 +43,7 @@ export const RoleSelect = ({
       return;
     }
     update.mutate(
-      { member, role },
+      { email: member.email, role },
       {
         onError: (error) => showError(error),
         onSuccess: () => toast.success(`${member.name} is now ${roleInSentence(role)}`),

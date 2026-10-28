@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { appRouter, createORPCContext } from "@repo/service";
+import { countCredentialRequest, RATE_LIMITS } from "@repo/service/rate-limit";
 import { onError } from "@orpc/server";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 
@@ -13,7 +14,8 @@ import {
 import { OPENAPI_PREFIX } from "@/orpc/openapi-spec";
 
 // The same router and posture as `/api/orpc`, spoken as plain JSON for callers
-// that aren't the web app: no CORS headers, and the origin guard in front.
+// that aren't the web app: no CORS headers, the origin guard in front, and each API key held to
+// its request limit.
 const handler = new OpenAPIHandler(appRouter, {
   clientInterceptors: [onError(reportUnexpectedError)],
   errorStatusMap: ERROR_STATUS_MAP,
@@ -24,10 +26,15 @@ const handleRequest = async (req: NextRequest) => {
     return crossOriginBlocked();
   }
 
-  const { response } = await handler.handle(req, {
-    context: await createORPCContext({ headers: req.headers }),
-    prefix: OPENAPI_PREFIX,
-  });
+  const context = await createORPCContext({ headers: req.headers });
+  if (
+    context.principal.kind === "api_key" &&
+    !(await countCredentialRequest(context.principal.key.id))
+  ) {
+    return jsonError(429, "TOO_MANY_REQUESTS", RATE_LIMITS.credential.message);
+  }
+
+  const { response } = await handler.handle(req, { context, prefix: OPENAPI_PREFIX });
 
   return (
     response ??

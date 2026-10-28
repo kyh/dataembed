@@ -4,63 +4,24 @@ import {
   emailLocalPart,
   hasVisibleText,
   PERSON_NAME_MAX_LENGTH,
-  WORKSPACE_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
 import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { session as sessionSchema, user as userSchema } from "@repo/db/drizzle-schema-auth";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { APIError } from "better-auth/api";
 // The default adapter entry reads `db._.fullSchema`, gone in drizzle 1.0; relations-v2 reads `db._.relations`.
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { nextCookies } from "better-auth/next-js";
 import { admin, oAuthProxy, organization } from "better-auth/plugins";
 
+import { createPersonalWorkspace } from "../crm/team";
 import { env } from "../env";
+import { revokePersonGrants } from "../oauth/connected-apps";
+import { APP_URL } from "./app-url";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
-import { INVITATION_EXPIRES_IN_SECONDS, sendInvitationEmail } from "./invitation-email";
-import {
-  activeOrganizationSchema,
-  assertInvitableRole,
-  assertNotAMember,
-  assertOwnerRemovesOwner,
-  assertReadsOwnWorkspace,
-  assertSeesInvitations,
-  cancelOtherInvitations,
-  cancelPendingInvitationsFor,
-  cancelPendingInvitationsOfUser,
-  cancelReplacedInvitations,
-  crossSiteForbidden,
-  invitationListingTargets,
-  invitationsForbidden,
-  isCrossSiteOrganizationRead,
-  isInvitationListingPath,
-  isWorkspaceReadPath,
-  leftMembershipSchema,
-  organizationQuerySchema,
-  prepareWorkspaceTeardown,
-  removeMemberBodySchema,
-  revokeMemberApiKeys,
-  storableWorkspaceName,
-  tearDownWorkspace,
-  unclearWorkspaceForbidden,
-  workspaceReadTarget,
-} from "./organization-hooks";
-import { ensurePersonalMembership } from "./personal-workspace";
+import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";
 import { sendEmail } from "./send-email";
-import { FALLBACK_ORGANIZATION_SLUG, isSlugCollision, slugify } from "./utils";
-
-const deploymentUrl = () => {
-  if (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  }
-  if (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}`;
-  }
-  return `http://localhost:${process.env.PORT ?? "3000"}`;
-};
-
-const baseUrl = env.BETTER_AUTH_URL ?? deploymentUrl();
 
 // Only proxy OAuth callbacks on Vercel deployments that know their
 // production URL — never fall back to a foreign domain.
@@ -96,7 +57,7 @@ if (clientIp.spoofable && process.env.NODE_ENV === "production") {
 // Origins allowed to drive authenticated requests. Consumed by better-auth's
 // own Origin checks; the RPC route runs the equivalent check itself against its
 // own origin (see `apps/web/src/app/api/orpc/[[...rest]]/route.ts`).
-export const trustedOrigins = [baseUrl];
+export const trustedOrigins = [APP_URL];
 
 const setActiveOrganization = async (session: { userId: string }) => {
   const firstOrg = await db.query.member.findFirst({
@@ -110,6 +71,47 @@ const setActiveOrganization = async (session: { userId: string }) => {
     },
   };
 };
+
+const backfillActiveOrganization = async (userId: string, organizationId: string) => {
+  try {
+    // better-auth defers this hook until the sign-up transaction commits. Email
+    // sign-up creates its session inside that transaction, so
+    // `session.create.before` ran before the organization existed.
+    await db
+      .update(sessionSchema)
+      .set({ activeOrganizationId: organizationId })
+      .where(and(eq(sessionSchema.userId, userId), isNull(sessionSchema.activeOrganizationId)));
+  } catch (error) {
+    // Swallowed so the caller's rollback can't delete a user whose organization
+    // exists: `session.create.before` activates it on the next session.
+    console.error("[auth] active organization backfill failed", error);
+  }
+};
+
+/** Sign-up makes the person their own workspace (`createPersonalWorkspace`), active at once. */
+const createSignUpWorkspace = async (user: User) => {
+  try {
+    const personal = await createPersonalWorkspace(user);
+    await backfillActiveOrganization(user.id, personal.id);
+  } catch (error) {
+    // Keep data consistent: a user with no organization can't use the app.
+    await db.delete(userSchema).where(eq(userSchema.id, user.id));
+    throw error;
+  }
+};
+
+/**
+ * The organization plugin keeps the workspace tables (`organization`, `member`, `invitation`) and
+ * the session's active workspace (`activeOrganizationId`). Its endpoints are all disabled: the
+ * workspace and its team change through the `workspace.*` procedures (`crm/team.ts`), which
+ * people, the copilot and API keys alike call.
+ */
+const workspaces = organization();
+
+/** Every `/organization/*` endpoint: they answer 404. */
+export const DISABLED_ORGANIZATION_PATHS = Object.values(workspaces.endpoints).map(
+  (endpoint) => endpoint.path,
+);
 
 export const auth = betterAuth({
   advanced: {
@@ -126,7 +128,7 @@ export const auth = betterAuth({
     // The client IP rate limits are keyed on (see client-ip.ts).
     ipAddress: clientIp.ipAddress,
   },
-  baseURL: baseUrl,
+  baseURL: APP_URL,
   database: drizzleAdapter(db, {
     provider: "pg",
   }),
@@ -143,8 +145,7 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (user) => {
-          // oxlint-disable-next-line no-use-before-define -- creating the org goes through auth.api, so the helper can only follow this config
-          await createDefaultOrganization(user);
+          await createSignUpWorkspace(user);
         },
         before: (user) => {
           const name = displayName(user.name, PERSON_NAME_MAX_LENGTH);
@@ -174,8 +175,16 @@ export const auth = betterAuth({
       },
     },
   },
+  disabledPaths: [...DISABLED_ORGANIZATION_PATHS, ...DISABLED_OAUTH_PATHS],
   emailAndPassword: {
     enabled: true,
+    // Whoever reset the password shouldn't inherit what the account had connected: its sessions
+    // end, and so do its apps' grants (with the keys made through them). Its other API keys stay:
+    // they are the workspace's credentials, which an admin manages in Settings.
+    onPasswordReset: async ({ user }) => {
+      await revokePersonGrants(user.id);
+    },
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       await sendEmail({
         subject: "Reset your Dataembed password",
@@ -184,148 +193,28 @@ export const auth = betterAuth({
       });
     },
   },
-  hooks: {
-    // Leaving a workspace doesn't run `afterRemoveMember`, so the leaver's keys are revoked and
-    // their pending invitations cancelled here (`authenticateApiKey` also refuses keys made
-    // before their creator's current membership).
-    after: createAuthMiddleware(async (ctx) => {
-      if (ctx.path !== "/organization/leave") {
-        return;
-      }
-      const left = leftMembershipSchema.safeParse(ctx.context.returned);
-      if (left.success) {
-        await revokeMemberApiKeys(left.data.organizationId, left.data.userId);
-        await cancelPendingInvitationsOfUser(left.data.organizationId, left.data.userId);
-      }
-    }),
-    // Guards in front of better-auth's organization endpoints (see `organization-hooks.ts`):
-    // - no GET under `/organization/` is answered to another site;
-    // - reading a workspace one isn't in is refused before better-auth clears the session's
-    //   active workspace;
-    // - only owners and admins see a workspace's invitations (see `INVITATION_LISTING_PATHS`);
-    // - only an owner removes an owner.
-    // Without a session, the endpoint's own check answers. Fails closed: a query we can't read
-    // (a repeated parameter arrives as an array) or a slug that names no workspace is refused,
-    // since we couldn't tell which workspace the endpoint would read.
-    before: createAuthMiddleware(async (ctx) => {
-      if (isCrossSiteOrganizationRead(ctx.path, ctx.request)) {
-        throw crossSiteForbidden();
-      }
-      const reads = isWorkspaceReadPath(ctx.path);
-      const removes = ctx.path === "/organization/remove-member";
-      if (!reads && !removes && !isInvitationListingPath(ctx.path)) {
-        return;
-      }
-      const session = await getSessionFromCtx(ctx);
-      if (!session) {
-        return;
-      }
-      const active = activeOrganizationSchema.safeParse(session.session);
-      const activeOrganizationId = active.success
-        ? (active.data.activeOrganizationId ?? null)
-        : null;
-      if (removes) {
-        const body = removeMemberBodySchema.safeParse(ctx.body);
-        if (body.success) {
-          await assertOwnerRemovesOwner(body.data, activeOrganizationId, session.user.id);
-        }
-        return;
-      }
-      const query = organizationQuerySchema.safeParse(ctx.query);
-      if (!query.success) {
-        throw isInvitationListingPath(ctx.path)
-          ? invitationsForbidden(ctx.path)
-          : unclearWorkspaceForbidden();
-      }
-      if (reads) {
-        await assertReadsOwnWorkspace(
-          await workspaceReadTarget(query.data, activeOrganizationId),
-          session.user.id,
-        );
-      }
-      if (isInvitationListingPath(ctx.path)) {
-        const targets = await invitationListingTargets(ctx.path, query.data, activeOrganizationId);
-        await assertSeesInvitations(ctx.path, targets, session.user.id);
-      }
-    }),
-  },
   plugins: [
     ...(oAuthProxyProductionUrl
-      ? [oAuthProxy({ currentURL: baseUrl, productionURL: oAuthProxyProductionUrl })]
+      ? [oAuthProxy({ currentURL: APP_URL, productionURL: oAuthProxyProductionUrl })]
       : []),
-    organization({
-      invitationExpiresIn: INVITATION_EXPIRES_IN_SECONDS,
-      organizationHooks: {
-        afterAcceptInvitation: async ({ invitation }) => {
-          await cancelOtherInvitations(invitation);
-        },
-        afterCreateInvitation: async ({ invitation }) => {
-          await cancelReplacedInvitations(invitation);
-        },
-        afterDeleteOrganization: async ({ organization: deleted }) => {
-          await tearDownWorkspace(deleted.id);
-        },
-        // A removed member's keys stop working at once (`authenticateApiKey` also checks), and
-        // they rejoin only through a new invitation.
-        afterRemoveMember: async ({ member, user: removed }) => {
-          await revokeMemberApiKeys(member.organizationId, member.userId);
-          await cancelPendingInvitationsFor(member.organizationId, removed.email);
-        },
-        beforeAcceptInvitation: async ({ invitation, user }) => {
-          await assertNotAMember(invitation.organizationId, user.id);
-        },
-        beforeCreateInvitation: ({ invitation }) => {
-          assertInvitableRole(invitation.role);
-          return Promise.resolve();
-        },
-        beforeCreateOrganization: ({ organization: creating }) =>
-          Promise.resolve({
-            data: { ...creating, name: storableWorkspaceName(creating.name ?? "") },
-          }),
-        beforeDeleteOrganization: async ({ organization: deleting }) => {
-          await prepareWorkspaceTeardown(deleting.id);
-        },
-        beforeUpdateOrganization: ({ organization: changes }) =>
-          Promise.resolve(
-            changes.name === undefined
-              ? undefined
-              : { data: { ...changes, name: storableWorkspaceName(changes.name) } },
-          ),
-      },
-      sendInvitationEmail: async ({ email, id, inviter, organization: invitedTo, role }) => {
-        await sendInvitationEmail(
-          {
-            email,
-            id,
-            inviterEmail: inviter.user.email,
-            inviterEmailVerified: inviter.user.emailVerified,
-            inviterName: inviter.user.name,
-            role,
-            workspaceName: invitedTo.name,
-          },
-          baseUrl,
-        );
-      },
-    }),
+    workspaces,
     admin(),
+    ...oauthPlugins,
     nextCookies(),
   ],
   // Counters live in Postgres: the default in-memory store keeps per-instance counters, so on
   // serverless (Vercel) the effective limit multiplies across cold-started instances and resets
   // on every deploy. Each counter is per client IP and path. Every /api/auth path gets a generous
-  // 100 requests/60 s (a team page calls several organization endpoints per view); the paths
-  // that check credentials or send email get explicit, strict limits against credential
-  // stuffing and mail bombing; session reads aren't counted at all (no write per read). Rules
-  // resolve by the first matching key, so no broad wildcard sits next to specific paths.
+  // 100 requests/60 s; the paths that check credentials or send email get explicit, strict limits
+  // against credential stuffing and mail bombing; session reads aren't counted at all (no write
+  // per read). Rules resolve by the first matching key, so no broad wildcard sits next to
+  // specific paths. The workspace procedures that send email or create workspaces are limited per
+  // person on the same counters (`rate-limit.ts`).
   rateLimit: {
     customRules: {
       "/change-email": { max: 3, window: 300 },
       "/change-password": { max: 5, window: 60 },
       "/get-session": false,
-      // Each workspace bootstraps a managed schema.
-      "/organization/create": { max: 10, window: 3600 },
-      // Sends an email.
-      "/organization/invite-member": { max: 20, window: 60 },
       "/request-password-reset": { max: 3, window: 300 },
       "/reset-password": { max: 5, window: 60 },
       "/send-verification-email": { max: 3, window: 300 },
@@ -339,109 +228,21 @@ export const auth = betterAuth({
     storage: "database",
     window: 60,
   },
+  session: {
+    additionalFields: {
+      // The workspace picked for the OAuth authorization in progress (`oauth/workspace-pick.ts`):
+      // only `connectedApps.pickWorkspace` sets it.
+      oauthWorkspaceId: {
+        input: false,
+        references: { field: "id", model: "organization", onDelete: "set null" },
+        required: false,
+        type: "string",
+      },
+    },
+  },
   socialProviders,
   trustedOrigins,
 });
 
 export type Auth = typeof auth;
 export type Session = Auth["$Infer"]["Session"];
-
-/**
- * Appends an incrementing suffix to the base slug until no organization claims
- * it. Availability is checked before the insert, so a concurrent signup can
- * still win the slug between check and insert — callers retry on collision.
- */
-const generateAvailableSlug = async (baseSlug: string, attempt = 0): Promise<string> => {
-  const slug = attempt === 0 ? baseSlug : `${baseSlug}-${attempt}`;
-  const org = await db.query.organization.findFirst({
-    where: { slug },
-  });
-  return org ? generateAvailableSlug(baseSlug, attempt + 1) : slug;
-};
-
-const MAX_SLUG_ATTEMPTS = 3;
-
-/** Who a personal workspace is made for. */
-type WorkspaceOwner = Pick<User, "id" | "name">;
-
-const WORKSPACE_NAME_SUFFIX = "'s workspace";
-
-/**
- * "Ada Lovelace" → "Ada Lovelace's workspace"; a blank name gets "My workspace". On one line and
- * within the workspace name limit (a long name is cut), so the naming hooks never refuse it.
- */
-const workspaceNameFor = (user: WorkspaceOwner) => {
-  const name = displayName(user.name, WORKSPACE_NAME_MAX_LENGTH - WORKSPACE_NAME_SUFFIX.length);
-  return hasVisibleText(name) ? `${name}${WORKSPACE_NAME_SUFFIX}` : "My workspace";
-};
-
-/**
- * Creates the user's first workspace (a better-auth organization), retrying on
- * a slug collision. generateAvailableSlug checks availability then inserts, so
- * two concurrent signups can compute the same slug and one loses the unique
- * constraint — a fresh slug on retry clears it. Bounded so a genuinely stuck
- * slug can't loop forever.
- */
-const createPersonalOrganization = async (user: WorkspaceOwner) => {
-  // A name in a script with no ASCII base ("李明") slugifies to "", which would
-  // create an organization at the unroutable /dashboard/. Signup has no user to
-  // prompt, so fall back to a generic base and let them rename it later.
-  const baseSlug = slugify(user.name) || FALLBACK_ORGANIZATION_SLUG;
-
-  for (let attempt = 1; ; attempt += 1) {
-    const slug = await generateAvailableSlug(baseSlug);
-    try {
-      return await auth.api.createOrganization({
-        body: {
-          metadata: {
-            personal: true,
-          },
-          name: workspaceNameFor(user),
-          slug,
-          userId: user.id,
-        },
-      });
-    } catch (error) {
-      if (attempt < MAX_SLUG_ATTEMPTS && isSlugCollision(error)) {
-        continue;
-      }
-      throw error;
-    }
-  }
-};
-
-const backfillActiveOrganization = async (userId: string, organizationId: string) => {
-  try {
-    // better-auth defers this hook until the sign-up transaction commits. Email
-    // sign-up creates its session inside that transaction, so
-    // `session.create.before` ran before the organization existed.
-    await db
-      .update(sessionSchema)
-      .set({ activeOrganizationId: organizationId })
-      .where(and(eq(sessionSchema.userId, userId), isNull(sessionSchema.activeOrganizationId)));
-  } catch (error) {
-    // Swallowed so the caller's rollback can't delete a user whose organization
-    // exists: `session.create.before` activates it on the next session.
-    console.error("[auth] active organization backfill failed", error);
-  }
-};
-
-const createDefaultOrganization = async (user: User) => {
-  try {
-    const personalOrganization = await createPersonalOrganization(user);
-    await backfillActiveOrganization(user.id, personalOrganization.id);
-  } catch (error) {
-    // Keep data consistent: a user with no organization can't use the app.
-    await db.delete(userSchema).where(eq(userSchema.id, user.id));
-    throw error;
-  }
-};
-
-/**
- * The membership of someone left without any workspace (theirs was deleted, or they were removed
- * from every one): a new personal workspace, created like the one sign-up makes. One per person
- * even under concurrent requests, and nobody waits for it holding an app-pool connection (see
- * `personal-workspace.ts`); someone who has a membership by then just gets their oldest one.
- */
-export const ensurePersonalWorkspace = (person: WorkspaceOwner) =>
-  ensurePersonalMembership(person.id, () => createPersonalOrganization(person));

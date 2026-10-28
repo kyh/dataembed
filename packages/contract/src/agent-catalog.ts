@@ -1,0 +1,325 @@
+/**
+ * The agent tools, derived from the contract: one per procedure agents may call (`callers:
+ * "agents"`), named after its path (`records.updateMany` → `records_update_many`), titled by its
+ * OpenAPI summary and described by its OpenAPI description (the agent description), with the
+ * procedure's declared access and the input fields that carry secrets (`writeOnly`). The
+ * procedures only people may call are the excluded operations, each with its `reason`.
+ *
+ * Client-safe: the MCP server and the copilot build their tools from it, the copilot's approval
+ * cards and labels read it, and so do the docs.
+ */
+import { getRouterContract, ProcedureContract } from "@orpc/contract";
+import type { AnyProcedureContract } from "@orpc/contract";
+import { getOpenAPIMeta } from "@orpc/openapi";
+import { z } from "zod";
+
+import type { AgentAccess, PeopleAccess } from "./access";
+import { getAccess, scopeInfo } from "./access";
+import type { JsonObject, JsonValue } from "./crm/value-schema";
+import { jsonObjectSchema, jsonValueSchema } from "./crm/value-schema";
+import { contract } from "./index";
+
+/** A procedure's place in the contract: `["records", "updateMany"]`. */
+export type ProcedurePath = readonly [namespace: string, procedure: string];
+
+export interface AgentToolInfo {
+  access: AgentAccess;
+  /** What the tool does and when to use it, for a model (the procedure's OpenAPI description). */
+  description: string;
+  /** `records_update_many`: what MCP clients and the copilot call. */
+  name: string;
+  path: ProcedurePath;
+  /** One line: the tool's title and the start of its approval card ("Remove a member"). */
+  summary: string;
+  /** Input fields (dotted paths) that carry a secret: masked wherever a call is shown. */
+  writeOnly: readonly string[];
+}
+
+/** A procedure agents can't call, and why: what `instructions` and the docs tell them. */
+export interface ExcludedOperation {
+  access: PeopleAccess;
+  path: ProcedurePath;
+  summary: string;
+}
+
+const snake = (name: string) => name.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`);
+
+/** The tool name of the procedure at `path`. */
+export const toolNameOf = ([namespace, procedure]: ProcedurePath) =>
+  `${snake(namespace)}_${snake(procedure)}`;
+
+/** The schema inside optional, nullable and default wrappers. */
+const unwrapped = (schema: z.ZodType): z.ZodType => {
+  if (
+    schema instanceof z.ZodOptional ||
+    schema instanceof z.ZodNullable ||
+    schema instanceof z.ZodDefault
+  ) {
+    const inner = schema.unwrap();
+    return inner instanceof z.ZodType ? unwrapped(inner) : schema;
+  }
+  return schema;
+};
+
+const isWriteOnly = (schema: z.ZodType): boolean => {
+  if (schema.meta()?.writeOnly === true) {
+    return true;
+  }
+  const inner = unwrapped(schema);
+  return inner !== schema && isWriteOnly(inner);
+};
+
+/** Dotted paths of an object schema's fields marked `.meta({ writeOnly: true })`. */
+const writeOnlyPaths = (schema: z.ZodType, prefix = ""): string[] => {
+  const inner = unwrapped(schema);
+  if (!(inner instanceof z.ZodObject)) {
+    return [];
+  }
+  return Object.entries(inner.shape).flatMap(([key, field]: [string, z.ZodType]) =>
+    isWriteOnly(field) ? [`${prefix}${key}`] : writeOnlyPaths(field, `${prefix}${key}.`),
+  );
+};
+
+/** The one input schema of a procedure (every procedure declares exactly one `z.object`). */
+export const inputSchemaOf = (procedure: AnyProcedureContract): z.ZodObject => {
+  const [schema, ...more] = procedure["~orpc"].inputSchemas ?? [];
+  if (!(schema instanceof z.ZodObject) || more.length > 0) {
+    throw new Error("Every procedure takes exactly one z.object input.");
+  }
+  return schema;
+};
+
+interface WalkedProcedure {
+  path: ProcedurePath;
+  procedure: AnyProcedureContract;
+}
+
+const procedures = (): WalkedProcedure[] =>
+  Object.entries(contract).flatMap(([namespace, router]) =>
+    Object.entries(router).flatMap(([name, procedure]) =>
+      procedure instanceof ProcedureContract
+        ? [{ path: [namespace, name] as const, procedure }]
+        : [],
+    ),
+  );
+
+interface Catalog {
+  excluded: readonly ExcludedOperation[];
+  tools: readonly AgentToolInfo[];
+}
+
+const buildCatalog = (): Catalog => {
+  const tools: AgentToolInfo[] = [];
+  const excluded: ExcludedOperation[] = [];
+  for (const { path, procedure } of procedures()) {
+    const access = getAccess(procedure);
+    if (!access) {
+      throw new Error(`${path.join(".")} declares no access.`);
+    }
+    const meta = getOpenAPIMeta(procedure);
+    const summary = meta?.summary ?? path.join(".");
+    if (access.callers === "people") {
+      excluded.push({ access, path, summary });
+    } else {
+      tools.push({
+        access,
+        description: meta?.description ?? "",
+        name: toolNameOf(path),
+        path,
+        summary,
+        writeOnly: writeOnlyPaths(inputSchemaOf(procedure)),
+      });
+    }
+  }
+  return { excluded, tools };
+};
+
+let built: Catalog | null = null;
+
+/** Built on first use, once per process (or page). */
+const catalog = () => {
+  built ??= buildCatalog();
+  return built;
+};
+
+/** Every agent tool, in contract order. */
+export const agentCatalog = (): readonly AgentToolInfo[] => catalog().tools;
+
+/** The procedures only people may call, each with its `reason`. */
+export const excludedOperations = (): readonly ExcludedOperation[] => catalog().excluded;
+
+/** The agent tool named `name`, if there is one. */
+export const agentToolNamed = (name: string): AgentToolInfo | undefined =>
+  catalog().tools.find((tool) => tool.name === name);
+
+/** The procedure contract at `path`. */
+export const procedureAt = (path: ProcedurePath): AnyProcedureContract => {
+  const procedure = getRouterContract(contract, path);
+  if (!(procedure instanceof ProcedureContract)) {
+    throw new TypeError(`No procedure at ${path.join(".")}.`);
+  }
+  return procedure;
+};
+
+const ROLE_NOTE = {
+  admin: "Owners and admins only.",
+  member: "",
+  owner: "Owners only.",
+} as const;
+
+/**
+ * The line every tool description ends with: the scope a credential needs (admin permissions
+ * named as such) and who may call it.
+ */
+const accessNote = ({ role, scope }: AgentAccess) => {
+  const needs =
+    scope === null
+      ? ""
+      : `Scope: ${scope}${scopeInfo(scope).grantRole === "member" ? "" : " (admin permission)"}.`;
+  return [needs, ROLE_NOTE[role]].filter(Boolean).join(" ");
+};
+
+/** What an agent reads as the tool's description: the agent description and the access line. */
+export const toolDescription = (tool: AgentToolInfo) =>
+  [tool.description, accessNote(tool.access)].filter(Boolean).join("\n\n");
+
+// ─── how a call reads ───────────────────────────────────────────────────────
+
+/**
+ * The input fields that name what a call acts on, in the order they are told: the human names
+ * agent inputs take (an object's slug, a member's email, a data source's name). None of them is
+ * ever a secret (`writeOnly`), which the catalog's tests check. A plugin action's `target` is read
+ * the same way.
+ */
+export const SUBJECT_FIELDS = [
+  "pluginId",
+  "actionId",
+  "object",
+  "attribute",
+  "attributeId",
+  "view",
+  "label",
+  "labelPlural",
+  "dataSource",
+  "key",
+  "app",
+  "email",
+  "role",
+  "name",
+  "confirmName",
+  "provider",
+  "model",
+  "enabled",
+  "recordId",
+  "runId",
+] as const;
+
+/** Inputs whose list length is the subject ("3 records"). */
+const COUNTED_FIELDS = {
+  recordIds: "record",
+  records: "record",
+  tables: "table",
+  updates: "record",
+};
+
+const MAX_SUBJECT_PART = 80;
+
+const shortened = (text: string) =>
+  text.length > MAX_SUBJECT_PART ? `${text.slice(0, MAX_SUBJECT_PART - 1)}…` : text;
+
+const textSchema = z.string().trim().min(1);
+const flagSchema = z.boolean();
+const listSchema = z.array(jsonValueSchema);
+
+/** One subject field as told: its text, `on`/`off` for `enabled`, or nothing. */
+const subjectPart = (field: (typeof SUBJECT_FIELDS)[number], value: JsonValue | undefined) => {
+  const text = textSchema.safeParse(value);
+  if (text.success) {
+    return shortened(text.data);
+  }
+  const flag = flagSchema.safeParse(value);
+  if (!flag.success) {
+    return null;
+  }
+  if (field === "enabled") {
+    return flag.data ? "on" : "off";
+  }
+  return String(flag.data);
+};
+
+const subjectParts = (fields: Readonly<JsonObject>): string[] => {
+  const parts: string[] = [];
+  for (const field of SUBJECT_FIELDS) {
+    const part = subjectPart(field, fields[field]);
+    if (part !== null) {
+      parts.push(part);
+    }
+  }
+  for (const [field, noun] of Object.entries(COUNTED_FIELDS)) {
+    const count = listSchema.safeParse(fields[field]).data?.length ?? 0;
+    if (count > 0) {
+      parts.push(`${count} ${noun}${count === 1 ? "" : "s"}`);
+    }
+  }
+  return parts;
+};
+
+/**
+ * What a call acts on, in a few words, from its (possibly partial) input: the object, attribute,
+ * member, plugin, data source or name it gives, and how many records. Empty when the input names
+ * nothing. Never a `writeOnly` field.
+ */
+export const callSubject = (input: JsonValue | undefined): string => {
+  const fields = jsonObjectSchema.safeParse(input).data;
+  if (!fields) {
+    return "";
+  }
+  const target = jsonObjectSchema.safeParse(fields.target).data;
+  return [...subjectParts(fields), ...(target ? subjectParts(target) : [])].join(" · ");
+};
+
+/** A call as one line: the tool's summary and its subject ("Remove a member: ada@acme.com"). */
+export const callTitle = (tool: Pick<AgentToolInfo, "summary">, input: JsonValue | undefined) => {
+  const subject = callSubject(input);
+  return subject ? `${tool.summary}: ${subject}` : tool.summary;
+};
+
+/** The mask a `writeOnly` value shows as. */
+export const WRITE_ONLY_MASK = "••••••";
+
+/** A secret as shown: a value masked, a map of them masked value by value, null (a clear) kept. */
+const masked = (value: JsonValue): JsonValue => {
+  if (value === null) {
+    return null;
+  }
+  const map = jsonObjectSchema.safeParse(value).data;
+  return map
+    ? Object.fromEntries(Object.entries(map).map(([key, inner]) => [key, masked(inner)]))
+    : WRITE_ONLY_MASK;
+};
+
+/**
+ * An input as it may be shown (approval cards, traces, labels): every `writeOnly` field of the
+ * tool masked. Other values pass through.
+ */
+export const maskWriteOnly = (
+  tool: Pick<AgentToolInfo, "writeOnly">,
+  input: JsonValue | undefined,
+): JsonValue | undefined => {
+  const mask = (value: JsonValue, path: string): JsonValue => {
+    if (tool.writeOnly.includes(path)) {
+      return masked(value);
+    }
+    const fields = jsonObjectSchema.safeParse(value).data;
+    if (!fields) {
+      return value;
+    }
+    return Object.fromEntries(
+      Object.entries(fields).map(([key, inner]) => [
+        key,
+        mask(inner, path ? `${path}.${key}` : key),
+      ]),
+    );
+  };
+  return input === undefined ? undefined : mask(input, "");
+};

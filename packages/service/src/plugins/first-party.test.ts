@@ -8,7 +8,7 @@ import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { createAttribute } from "../crm/attributes";
 import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
-import { createRecord, getRecord, setRecordCells } from "../crm/records";
+import { getRecord, setRecordCells } from "../crm/records";
 import { startRun } from "../runs/engine";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
@@ -20,6 +20,7 @@ import {
   updatePluginSettings,
 } from "./runtime";
 import { hasCode, waitForSettledRun } from "./testing";
+import { createRecord } from "../testing/records";
 
 /**
  * The first-party plugins through the real runtime in a workspace with no AI and no search keys
@@ -48,7 +49,7 @@ describe("first-party plugins without AI or search keys", { skip }, () => {
     const { attribute } = await createAttribute(fixture.workspace, {
       config: { plugin: { prompt: "What does {{name}} sell?" } },
       label: "Offering",
-      objectId: companies.object.id,
+      object: companies.object.id,
       type: "ai-enrich/ai",
     });
     aiAttributeId = attribute.id;

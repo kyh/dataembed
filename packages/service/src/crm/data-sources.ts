@@ -2,16 +2,20 @@
  * Data sources: the workspace's managed database plus any Postgres it connects. Connecting tests
  * first and stores the password sealed (AES-256-GCM, bound to the row); the password never
  * leaves the server — every response goes through `toDataSource`, which reports only
- * `hasPassword`. Changing connection settings bumps `secret_version`, retiring the old pool.
+ * `hasPassword`. A new endpoint always comes with its password (`updateConnection`): the stored one
+ * is never sent to a host other than the one it was entered for. Changing the connection bumps
+ * `secret_version`, retiring the old pool. Sources are named by id or name.
  */
 import { randomUUID } from "node:crypto";
 
 import type {
+  ConnectionInput,
   CreateDataSourceInput,
   DataSource,
+  IntrospectInput,
   IntrospectedTable,
   TestConnectionResult,
-  TestDataSourceInput,
+  UpdateConnectionInput,
   UpdateDataSourceInput,
 } from "@repo/contract/data-source/data-source-schema";
 import { and, count, eq } from "@repo/db";
@@ -22,20 +26,18 @@ import { ORPCError } from "@orpc/server";
 import { sealSecret } from "../crypto/secret-box";
 import type { IntrospectedTableDetail } from "../datasource/adapter";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertAdmin, assertPerson, isAdminRole } from "../workspace/workspace-context";
+import { hasScope, isWorkspaceAdmin } from "../workspace/workspace-context";
 import {
   adapterForConnection,
   adapterForDataSource,
   canOpenSecret,
   closeDataSourcePool,
   dataSourceSecretAad,
-  storedPassword,
 } from "./adapters";
-import { takeConnectionAttempt } from "./connection-attempts";
 import type { DataSourceRow } from "./dto";
 import { toDataSource } from "./dto";
 import { badRequest, conflict, withClientErrors } from "./errors";
-import { requireDataSourceRow } from "./metadata";
+import { requireDataSourceRef } from "./metadata";
 
 const objectCounts = async (organizationId: string) => {
   const rows = await db
@@ -46,9 +48,13 @@ const objectCounts = async (organizationId: string) => {
   return new Map(rows.map((row) => [row.dataSourceId, row.total]));
 };
 
-/** Whether the caller may see where data sources connect (owners and admins). */
+/**
+ * Whether the caller may see where data sources connect: whoever may replace a connection, an
+ * owner or admin whose call may manage credentials (people signed in and the copilot hold every
+ * scope, so an admin's app is unchanged).
+ */
 const seesConnection = (workspace: WorkspaceContext) => ({
-  connection: isAdminRole(workspace.role),
+  connection: isWorkspaceAdmin(workspace) && hasScope(workspace, "credentials:manage"),
 });
 
 const dto = async (row: DataSourceRow, workspace: WorkspaceContext): Promise<DataSource> => {
@@ -56,9 +62,8 @@ const dto = async (row: DataSourceRow, workspace: WorkspaceContext): Promise<Dat
   return toDataSource(row, counts.get(row.id) ?? 0, seesConnection(workspace));
 };
 
-/** The workspace's data sources; connection fields only for owners and admins. */
+/** The workspace's data sources; connection fields as `seesConnection` allows. */
 export const listDataSources = async (workspace: WorkspaceContext) => {
-  assertPerson(workspace);
   const [rows, counts] = await Promise.all([
     db.query.dataSource.findMany({
       orderBy: { createdAt: "asc" },
@@ -73,27 +78,25 @@ export const listDataSources = async (workspace: WorkspaceContext) => {
   };
 };
 
-/** One data source; connection fields only for owners and admins. */
-export const getDataSource = async (workspace: WorkspaceContext, id: string) => {
-  assertPerson(workspace);
-  const row = await requireDataSourceRow(db, workspace.organizationId, id);
+/** One data source (by id or name); connection fields as `seesConnection` allows. */
+export const getDataSource = async (workspace: WorkspaceContext, ref: string) => {
+  const row = await requireDataSourceRef(db, workspace.organizationId, ref);
   return { dataSource: await dto(row, workspace) };
 };
 
-const requireConnected = async (workspace: WorkspaceContext, id: string) => {
-  const row = await requireDataSourceRow(db, workspace.organizationId, id);
+const requireConnected = async (workspace: WorkspaceContext, ref: string) => {
+  const row = await requireDataSourceRef(db, workspace.organizationId, ref);
   if (row.kind === "managed") {
     throw badRequest("The workspace database is managed by dataembed and can't be changed.");
   }
   return row;
 };
 
-/** Tests unsaved connection details on a throwaway pool (counted against the workspace's cap). */
-const testConnection = async (
-  organizationId: string,
-  connection: Parameters<typeof adapterForConnection>[0],
-) => {
-  takeConnectionAttempt(organizationId);
+/**
+ * Tests connection details on a throwaway pool. The procedures that reach here count it against
+ * the person's connection limit (`RATE_LIMITS.connection`).
+ */
+const testDetails = async (connection: Parameters<typeof adapterForConnection>[0]) => {
   const adapter = adapterForConnection(connection);
   try {
     return await adapter.test();
@@ -133,15 +136,19 @@ const assertNameFree = async (organizationId: string, name: string, exceptId?: s
   }
 };
 
+/** Tests connection details before they are saved; nothing is stored. */
+export const testConnection = (
+  workspace: WorkspaceContext,
+  input: ConnectionInput,
+): Promise<TestConnectionResult> => testDetails(input);
+
 /** Connects a Postgres database: test, then store with the password sealed. */
 export const createDataSource = async (
   workspace: WorkspaceContext,
   input: CreateDataSourceInput,
 ) => {
-  assertPerson(workspace);
-  assertAdmin(workspace, "manage data sources");
   await assertNameFree(workspace.organizationId, input.name);
-  assertConnects(await testConnection(workspace.organizationId, input));
+  assertConnects(await testDetails(input));
   const id = randomUUID();
   const [row] = await db
     .insert(dataSource)
@@ -168,89 +175,82 @@ export const createDataSource = async (
   return { dataSource: toDataSource(row, 0, { connection: true }) };
 };
 
-/** Connection settings after an update (password: the new one, else the stored one). */
-const mergedConnection = (row: DataSourceRow, input: UpdateDataSourceInput, password: string) => ({
-  accessMode: input.accessMode ?? row.accessMode,
-  database: input.database ?? row.database ?? "",
-  host: input.host ?? row.host ?? "",
-  password,
-  port: input.port ?? row.port ?? 5432,
-  schemas: input.schemas ?? row.schemas,
-  sslMode: input.sslMode ?? row.sslMode,
-  username: input.username ?? row.username ?? "",
-});
-
-const CONNECTION_FIELDS = [
-  "accessMode",
-  "database",
-  "host",
-  "password",
-  "port",
-  "sslMode",
-  "username",
-] as const;
-
 /**
- * Updates a connected source. When connection settings change, the new settings are tested
- * first, the secret version is bumped and the old pool closed.
+ * Renames a connected source or changes its schemas or access mode (each call's adapter reads it
+ * from the row). The connection itself changes with `updateConnection`.
  */
 export const updateDataSource = async (
   workspace: WorkspaceContext,
   input: UpdateDataSourceInput,
 ) => {
-  assertPerson(workspace);
-  assertAdmin(workspace, "manage data sources");
-  const row = await requireConnected(workspace, input.id);
+  const row = await requireConnected(workspace, input.dataSource);
   if (input.name && input.name !== row.name) {
     await assertNameFree(workspace.organizationId, input.name, row.id);
-  }
-  const reconnect = CONNECTION_FIELDS.some((field) => input[field] !== undefined);
-  let { secret } = row;
-  if (reconnect) {
-    // A new password is used as given: the stored one is only decrypted when it is kept, so a
-    // password that no longer decrypts (the encryption key changed) can be replaced.
-    const password = input.password ?? storedPassword(row);
-    assertConnects(
-      await testConnection(workspace.organizationId, mergedConnection(row, input, password)),
-    );
-    if (input.password !== undefined) {
-      secret = seal(input.password, workspace.organizationId, row.id);
-    }
   }
   const [updated] = await db
     .update(dataSource)
     .set({
       accessMode: input.accessMode ?? row.accessMode,
-      checkedAt: reconnect ? new Date() : row.checkedAt,
-      database: input.database ?? row.database,
-      host: input.host ?? row.host,
-      lastError: reconnect ? null : row.lastError,
       name: input.name ?? row.name,
-      port: input.port ?? row.port,
       schemas: input.schemas ?? row.schemas,
-      secret,
-      secretVersion: reconnect ? row.secretVersion + 1 : row.secretVersion,
-      sslMode: input.sslMode ?? row.sslMode,
-      status: reconnect ? "ok" : row.status,
-      username: input.username ?? row.username,
     })
     .where(and(eq(dataSource.organizationId, workspace.organizationId), eq(dataSource.id, row.id)))
     .returning();
   if (!updated) {
     throw new Error("Updating the data source returned no row.");
   }
-  if (reconnect) {
-    // The old settings' pool; the next call opens one under the new secret version.
-    closeDataSourcePool(row);
+  return { dataSource: await dto(updated, workspace) };
+};
+
+/**
+ * Points a connected source at a new endpoint or user. The password always comes with it — the
+ * stored one is never sent to another host — and the new connection is tested before anything is
+ * saved; then the password is sealed, the secret version bumped and the old pool closed.
+ */
+export const updateConnection = async (
+  workspace: WorkspaceContext,
+  input: UpdateConnectionInput,
+) => {
+  const row = await requireConnected(workspace, input.dataSource);
+  assertConnects(
+    await testDetails({
+      accessMode: row.accessMode,
+      database: input.database,
+      host: input.host,
+      password: input.password,
+      port: input.port,
+      schemas: row.schemas,
+      sslMode: input.sslMode,
+      username: input.username,
+    }),
+  );
+  const [updated] = await db
+    .update(dataSource)
+    .set({
+      checkedAt: new Date(),
+      database: input.database,
+      host: input.host,
+      lastError: null,
+      port: input.port,
+      secret: seal(input.password, workspace.organizationId, row.id),
+      secretVersion: row.secretVersion + 1,
+      sslMode: input.sslMode,
+      status: "ok",
+      username: input.username,
+    })
+    .where(and(eq(dataSource.organizationId, workspace.organizationId), eq(dataSource.id, row.id)))
+    .returning();
+  if (!updated) {
+    throw new Error("Updating the data source returned no row.");
   }
+  // The old settings' pool; the next call opens one under the new secret version.
+  closeDataSourcePool(row);
   return { dataSource: await dto(updated, workspace) };
 };
 
 /** Disconnects a source: its objects, views and overlay values go; the database is untouched. */
-export const deleteDataSource = async (workspace: WorkspaceContext, id: string) => {
-  assertPerson(workspace);
-  assertAdmin(workspace, "manage data sources");
-  const row = await requireConnected(workspace, id);
+export const deleteDataSource = async (workspace: WorkspaceContext, ref: string) => {
+  const row = await requireConnected(workspace, ref);
   await db
     .delete(dataSource)
     .where(and(eq(dataSource.organizationId, workspace.organizationId), eq(dataSource.id, row.id)));
@@ -281,18 +281,12 @@ const testStored = async (row: DataSourceRow): Promise<TestConnectionResult> => 
   return await adapterForDataSource(row).test();
 };
 
-/** Tests a stored source (recording the outcome on it) or unsaved connection details. */
+/** Tests a stored source's connection (by id or name), recording the outcome on it. */
 export const testDataSource = async (
   workspace: WorkspaceContext,
-  input: TestDataSourceInput,
+  ref: string,
 ): Promise<TestConnectionResult> => {
-  assertPerson(workspace);
-  assertAdmin(workspace, "manage data sources");
-  if (!("id" in input)) {
-    return await testConnection(workspace.organizationId, input);
-  }
-  const row = await requireDataSourceRow(db, workspace.organizationId, input.id);
-  takeConnectionAttempt(workspace.organizationId);
+  const row = await requireDataSourceRef(db, workspace.organizationId, ref);
   const result = await testStored(row);
   await recordCheck(row, result);
   return result;
@@ -336,13 +330,15 @@ const toIntrospectedTable = (
 });
 
 /**
- * The tables a source exposes, each marked with the object it is imported as (if any). Admins
- * only: it lists every table and column of the database, including ones never imported.
+ * The tables a source exposes (only those `input.tables` names, when it names some), each marked
+ * with the object it is imported as (if any). It lists every table and column of the database,
+ * including ones never imported.
  */
-export const introspectDataSource = async (workspace: WorkspaceContext, id: string) => {
-  assertPerson(workspace);
-  assertAdmin(workspace, "manage data sources");
-  const row = await requireDataSourceRow(db, workspace.organizationId, id);
+export const introspectDataSource = async (workspace: WorkspaceContext, input: IntrospectInput) => {
+  const row = await requireDataSourceRef(db, workspace.organizationId, input.dataSource);
+  const wanted = input.tables
+    ? new Set(input.tables.map((table) => tableKey(table.schema, table.table)))
+    : null;
   const [tables, objects] = await Promise.all([
     introspectDetail(row),
     db
@@ -359,8 +355,11 @@ export const introspectDataSource = async (workspace: WorkspaceContext, id: stri
     objects.map((object) => [tableKey(object.schema, object.table), object.id]),
   );
   return {
-    tables: tables.map((table) =>
-      toIntrospectedTable(table, imported.get(tableKey(table.schema, table.name)) ?? null),
-    ),
+    tables: tables.flatMap((table) => {
+      const key = tableKey(table.schema, table.name);
+      return wanted && !wanted.has(key)
+        ? []
+        : [toIntrospectedTable(table, imported.get(key) ?? null)];
+    }),
   };
 };

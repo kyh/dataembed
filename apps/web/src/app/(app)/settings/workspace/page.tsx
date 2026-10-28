@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const Gated = async () => {
   await requireUser("/settings/workspace");
   // Settled before rendering: who may rename or delete renders from it.
-  await prefetchSettled(orpc.workspace.get.queryOptions());
+  await prefetchSettled(orpc.workspace.get.queryOptions({ input: {} }));
   return (
     <HydrateClient>
       <WorkspaceGeneral />

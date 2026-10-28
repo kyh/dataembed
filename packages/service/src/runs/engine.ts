@@ -27,8 +27,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 
-import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
-import { apiKeyScopeSchema } from "@repo/contract/ai/ai-schema";
+import type { Scope } from "@repo/contract/access";
+import { scopeSchema } from "@repo/contract/access";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import type { Run } from "@repo/contract/plugin/plugin-schema";
 import { and, eq, inArray, isNull, lt, or, sql } from "@repo/db";
@@ -40,6 +40,7 @@ import { z } from "zod";
 
 import { apiKeyStillValid } from "../api-keys/api-key-auth";
 import { badRequest, notFound } from "../crm/errors";
+import { oauthGrantStillValid } from "../oauth/oauth-auth";
 import type { PluginContextOptions, StartJobRequest } from "../plugins/context";
 import { createPluginContext } from "../plugins/context";
 import { loadInstallation } from "../plugins/installation-store";
@@ -100,8 +101,7 @@ export interface StartRunInput {
 }
 
 const cancelledResult = z.object({ cancelled: z.literal(true) }).loose();
-const isApiKeyScope = (scope: string): scope is ApiKeyScope =>
-  apiKeyScopeSchema.safeParse(scope).success;
+const isScope = (scope: string): scope is Scope => scopeSchema.safeParse(scope).success;
 
 const registryOf = (options: EngineOptions) => options.registry ?? getPluginRegistry();
 
@@ -233,8 +233,8 @@ export const createRuntimeContext = (
 
 // ─── stepping ───────────────────────────────────────────────────────────────
 
-const runScopes = (row: RunRow): readonly ApiKeyScope[] | "all" =>
-  row.scopes === null ? "all" : row.scopes.filter(isApiKeyScope);
+const runScopes = (row: RunRow): readonly Scope[] | "all" =>
+  row.scopes === null ? "all" : row.scopes.filter(isScope);
 
 /** The run's starter, acting again: plugin writes carry the starter's scopes. */
 const initiatorOf = (row: RunRow) =>
@@ -508,22 +508,38 @@ const handOff = async (invocation: Invocation, row: RunRow) => {
 };
 
 const STARTER_LOST_ACCESS =
-  "The key or person that started this run no longer has access to this workspace.";
+  "The key, app or person that started this run no longer has access to this workspace.";
 
 /**
  * Whether whoever started the run may still act in its workspace: an API key that is still valid
- * (`apiKeyStillValid`), or a person — signed in, or through the copilot — who is still a member
- * and not banned (`personHasStanding`). A run that fails this stays failed, even if a ban is
- * lifted later. Plugins and system work have no standing to lose.
+ * (`apiKeyStillValid`), a connected app whose grant still stands and still holds the run's scopes
+ * (`oauthGrantStillValid`), or a person — signed in, or through the copilot — who is still a
+ * member and not banned (`personHasStanding`). A run that fails this stays failed, even if a ban
+ * is lifted later. Plugins and system work have no standing to lose.
  */
-const starterHasAccess = async ({ organizationId, startedBy }: RunRow) => {
-  if (startedBy.type === "api_key") {
-    return await apiKeyStillValid(startedBy.id, organizationId);
+const starterHasAccess = async (row: RunRow): Promise<boolean> => {
+  const { organizationId, startedBy } = row;
+  switch (startedBy.type) {
+    case "api_key": {
+      return await apiKeyStillValid(startedBy.id, organizationId);
+    }
+    case "oauth": {
+      const scopes = runScopes(row);
+      // An app's run always has the scopes it started with; "all" would be a person's.
+      return scopes !== "all" && (await oauthGrantStillValid(startedBy.id, organizationId, scopes));
+    }
+    case "user":
+    case "agent": {
+      return await personHasStanding(organizationId, startedBy.id);
+    }
+    case "plugin":
+    case "system": {
+      return true;
+    }
+    default: {
+      throw startedBy.type satisfies never;
+    }
   }
-  if (startedBy.type === "user" || startedBy.type === "agent") {
-    return await personHasStanding(organizationId, startedBy.id);
-  }
-  return true;
 };
 
 /**

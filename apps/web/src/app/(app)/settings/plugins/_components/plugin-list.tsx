@@ -86,7 +86,7 @@ const PluginCard = ({ admin, plugin }: { admin: boolean; plugin: PluginInfo }) =
 
 /** Every available plugin with its switch, readiness and a link to its settings. */
 export const PluginList = () => {
-  const { data } = useSuspenseQuery(orpc.plugins.list.queryOptions());
+  const { data } = useSuspenseQuery(orpc.plugins.list.queryOptions({ input: {} }));
   const admin = useIsWorkspaceAdmin();
   return (
     <SettingsSection

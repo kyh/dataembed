@@ -103,7 +103,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
     input: recordInput,
   });
   const record = useQuery(recordOptions);
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
   const [picked, setPicked] = useState<ReferenceLabels>({});
   const cells = useCellRunner(object, recordId);
   useSetPageContext({ objectId: object.id, objectSlug: object.slug, recordId });

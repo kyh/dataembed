@@ -1,30 +1,38 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
-import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
+import { DEFAULT_KEY_SCOPES, SCOPE_IDS } from "@repo/contract/access";
+import type { Scope } from "@repo/contract/access";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { eq } from "@repo/db";
+import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { recordWriteIntent } from "@repo/db/drizzle-schema";
+import { member, rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
+import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
 import { ensureWorkspace } from "../crm/bootstrap";
-import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
+import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../oauth/oauth-auth";
+import { setPluginEnabled, updatePluginSettings } from "../plugins/runtime";
+import { RATE_LIMITS } from "../rate-limit";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { createWorkspaceContext } from "../workspace/workspace-context";
 import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
 
 /**
  * The MCP server through the SDK's own client, over Streamable HTTP served by the route handler
- * in-process (a fetch that calls `handleMcpRequest`): initialize, scope-filtered tools/list,
- * tools/call, and the authentication failures a client sees.
+ * in-process (a fetch that calls `handleMcpRequest`): initialize with the instructions generated
+ * for the key, tools/list filtered by the key's scopes and its creator's role now, tools/call
+ * through the app router, and the failures a client sees.
  */
 const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
 
@@ -49,10 +57,19 @@ const textOf = (result: CallToolResult) => {
   return first.type === "text" ? first.text : "";
 };
 
+const callTool = async (client: Client, name: string, args: JsonObject) =>
+  CallToolResultSchema.parse(await client.callTool({ arguments: args, name }));
+
 const callJson = async (client: Client, name: string, args: JsonObject) => {
-  const result = CallToolResultSchema.parse(await client.callTool({ arguments: args, name }));
+  const result = await callTool(client, name, args);
   assert.ok(!result.isError, textOf(result));
   return z.record(z.string(), z.json()).parse(JSON.parse(textOf(result)));
+};
+
+const callError = async (client: Client, name: string, args: JsonObject) => {
+  const result = await callTool(client, name, args);
+  assert.equal(result.isError, true, `${name} should fail`);
+  return textOf(result);
 };
 
 const JSON_RPC_HEADERS = {
@@ -76,182 +93,204 @@ const bodyless = (method: "DELETE" | "GET", headers: Record<string, string>) =>
 
 describe("MCP server", { skip }, () => {
   let fixture: TestWorkspace;
+  let adminId = "";
   const clients: Client[] = [];
 
-  const keyWith = (name: string, scopes: ApiKeyScope[]) =>
-    createApiKey(fixture.workspace, { name, scopes });
+  const actingAs = (userId: string, role: MemberRole) =>
+    createWorkspaceContext({
+      actor: { id: userId, name: role, type: "user" },
+      organizationId: fixture.organizationId,
+      role,
+      userId,
+    });
 
-  const clientWith = async (name: string, scopes: ApiKeyScope[]) => {
-    const { token } = await keyWith(name, scopes);
+  const keyWith = (name: string, scopes: readonly Scope[], by = fixture.workspace) =>
+    createApiKey(by, { name, scopes: [...scopes] });
+
+  const clientWith = async (name: string, scopes: readonly Scope[], by = fixture.workspace) => {
+    const { token } = await keyWith(name, scopes, by);
     const client = await connect(token);
     clients.push(client);
     return client;
   };
 
+  const setRole = (userId: string, role: MemberRole) =>
+    db
+      .update(member)
+      .set({ role })
+      .where(and(eq(member.organizationId, fixture.organizationId), eq(member.userId, userId)));
+
   before(async () => {
     fixture = await createTestWorkspace("Mira");
     await ensureWorkspace(fixture.organizationId);
+    adminId = randomUUID();
+    await db.insert(user).values({ email: `${adminId}@example.com`, id: adminId, name: "Ari" });
+    await db.insert(member).values({
+      createdAt: new Date(),
+      id: randomUUID(),
+      organizationId: fixture.organizationId,
+      role: "admin",
+      userId: adminId,
+    });
   });
 
   after(async () => {
     await Promise.all(clients.map((client) => client.close()));
+    await db.delete(user).where(eq(user.id, adminId));
     await fixture.remove();
     await closeTestPools();
   });
 
-  test("initializes as dataembed with instructions for agents", async () => {
-    const client = await clientWith("Claude Code", ["records:read"]);
+  test("initializes with instructions for the key: the tools, what agents can't do, its missing scopes, the workspace's notes", async () => {
+    await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot-instructions" });
+    await updatePluginSettings(fixture.workspace, {
+      pluginId: "copilot-instructions",
+      settings: { instructions: "Deals are in EUR." },
+    });
+    const client = await clientWith("Claude Code", DEFAULT_KEY_SCOPES);
     assert.equal(client.getServerVersion()?.name, MCP_SERVER_NAME);
-    assert.match(client.getInstructions() ?? "", /describe_workspace/u);
+    const instructions = client.getInstructions() ?? "";
+    assert.match(instructions, /Start with workspace_describe/u);
+    assert.match(instructions, /isRelativeToToday takes/u);
+    assert.match(
+      instructions,
+      /- Switch workspace: It switches the browser's workspace; a credential's workspace is fixed\./u,
+    );
+    assert.match(instructions, /- Get a thread token: It mints the copilot's stream token/u);
+    assert.match(instructions, /- Admin: manage team \(team:manage\): /u);
+    assert.match(instructions, /- Change schema \(schema:write\): /u);
+    assert.doesNotMatch(instructions, /\(records:read\):/u);
+    // Every tool they name (plugins' notes included) is one the server has.
+    const named = instructions.match(
+      /\b(?:records|objects|attributes|views|data_sources|plugins|runs|workspace|ai|api_keys)_[a-z_]+\b/gu,
+    );
+    assert.ok(named && named.length > 3);
+    for (const name of named) {
+      assert.ok(findAgentTool(name), `the instructions name ${name}, which isn't a tool`);
+    }
+    assert.match(
+      instructions,
+      /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## AI attributes\n\n[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
+    );
   });
 
-  test("lists exactly the tools the key's scopes allow, with annotations", async () => {
-    const everything = await clientWith("Cursor", [
-      "records:read",
-      "records:write",
-      "schema:read",
-      "plugins:run",
-    ]);
-    const { tools } = await everything.listTools();
+  test("lists exactly the tools the key's scopes and its creator's role allow, as the registry builds them", async () => {
+    const defaults = await clientWith("Cursor", DEFAULT_KEY_SCOPES);
+    const { tools } = await defaults.listTools();
+    const expected = agentToolsFor({ role: "owner", scopes: DEFAULT_KEY_SCOPES });
+    assert.equal(tools.length, 21);
     assert.deepEqual(
       tools.map((tool) => tool.name),
-      [
-        "describe_workspace",
-        "query_records",
-        "get_record",
-        "create_record",
-        "update_record",
-        "delete_records",
-        "list_actions",
-        "run_action",
-        "get_run",
-      ],
+      expected.map((tool) => tool.name),
     );
+    for (const [index, tool] of tools.entries()) {
+      const built = expected[index];
+      assert.ok(built);
+      assert.deepEqual(tool.annotations, built.annotations, tool.name);
+      assert.equal(tool.description, built.modelDescription, tool.name);
+      assert.equal(tool.title, built.summary, tool.name);
+      assert.deepEqual(tool.inputSchema, built.inputJsonSchema, tool.name);
+    }
     const byName = new Map(tools.map((tool) => [tool.name, tool]));
-    assert.deepEqual(byName.get("query_records")?.annotations, {
+    assert.deepEqual(byName.get("records_list")?.annotations, {
       destructiveHint: false,
       idempotentHint: true,
       openWorldHint: false,
       readOnlyHint: true,
-      title: "Query records",
+      title: "List records",
     });
-    assert.equal(byName.get("delete_records")?.annotations?.destructiveHint, true);
-    assert.equal(byName.get("create_record")?.annotations?.readOnlyHint, false);
-    assert.equal(byName.get("run_action")?.annotations?.openWorldHint, true);
-    const input = byName.get("query_records")?.inputSchema;
-    assert.deepEqual(input?.required, ["object"]);
-    assert.ok(input?.properties && "filter" in input.properties);
+    assert.equal(byName.get("records_create")?.annotations?.destructiveHint, false);
+    assert.equal(byName.get("records_delete")?.annotations?.destructiveHint, true);
 
-    const reader = await clientWith("Report bot", ["records:read"]);
-    const readable = await reader.listTools();
-    assert.deepEqual(
-      readable.tools.map((tool) => tool.name),
-      ["query_records", "get_record"],
-    );
-    // A tool outside the key's scopes doesn't exist for it.
-    const refused = CallToolResultSchema.parse(
-      await reader.callTool({
-        arguments: { object: "people", values: { name: "X" } },
-        name: "create_record",
-      }),
-    );
-    assert.equal(refused.isError, true);
-    assert.match(textOf(refused), /create_record not found/u);
+    const everything = await clientWith("Owner's agent", SCOPE_IDS);
+    const listed = await everything.listTools();
+    assert.equal(listed.tools.length, agentToolsFor({ role: "owner", scopes: "all" }).length);
   });
 
-  test("queries and creates records, recording the key as the actor", async () => {
+  test("calls go through the router as the key: recorded under its name, refused for what it lacks", async () => {
     const client = await clientWith("Codex", ["records:read", "records:write"]);
-    const people = await callJson(client, "query_records", { object: "people" });
-    assert.equal(z.array(z.json()).parse(people.records).length, 4);
-
-    const created = z.object({ created: z.object({ id: z.string(), label: z.string() }) }).parse(
-      await callJson(client, "create_record", {
-        object: "people",
-        values: { email: "kai@example.com", name: "Kai Moreno" },
-      }),
-    );
-    assert.equal(created.created.label, "Kai Moreno");
-
-    const read = z
-      .object({ activity: z.array(z.object({ actor: z.string(), kind: z.string() })) })
+    const created = z
+      .object({ record: z.object({ id: z.string(), label: z.string(), url: z.string() }) })
       .parse(
-        await callJson(client, "get_record", {
-          include: ["activity"],
+        await callJson(client, "records_create", {
           object: "people",
-          recordId: created.created.id,
+          records: [{ values: { email: "kai@example.com", name: "Kai Moreno" } }],
         }),
       );
+    assert.equal(created.record.label, "Kai Moreno");
+    // Links point at the origin the request came in on.
+    assert.ok(created.record.url.startsWith("http://localhost:3000/objects/people/"));
+    const events = z
+      .object({ events: z.array(z.object({ actor: z.string(), kind: z.string() })) })
+      .parse(
+        await callJson(client, "records_events", { object: "people", recordId: created.record.id }),
+      );
     assert.deepEqual(
-      read.activity.map((event) => [event.kind, event.actor]),
+      events.events.map((event) => [event.kind, event.actor]),
       [["created", "Codex (api_key)"]],
     );
+    // A tool the key isn't listed still reaches the router, which says what it lacks.
+    assert.equal(
+      await callError(client, "objects_create", {
+        labelPlural: "Planets",
+        labelSingular: "Planet",
+      }),
+      "This key doesn't have Change schema (schema:write). An owner or admin can create a key with it.",
+    );
+    assert.equal(await callError(client, "nope", {}), "There is no tool named nope.");
   });
 
-  test("a write whose recording is delayed is a result with a warning, not a tool error", async () => {
-    const client = await clientWith("Loader", ["records:read", "records:write"]);
+  test("invalid input and service refusals are tool errors with the service's words", async () => {
+    const client = await clientWith("Scripts", ["records:read"]);
+    assert.match(
+      await callError(client, "records_list", {
+        filter: { conditions: [{ attributeId: "shoe_size", operator: "eq", value: "9" }] },
+        object: "people",
+      }),
+      /^People has no attribute "shoe_size"/u,
+    );
+    assert.match(
+      await callError(client, "records_list", { limit: 1000, object: "people" }),
+      /^Invalid input for records_list: limit: /u,
+    );
+  });
+
+  test("a key acts with its creator's role now: demoted, its admin tools go; promoted, only what it holds comes back", async () => {
+    const client = await clientWith(
+      "Admin's agent",
+      ["records:read", "settings:manage"],
+      actingAs(adminId, "admin"),
+    );
+    const listed = async () => {
+      const { tools } = await client.listTools();
+      return new Set(tools.map((tool) => tool.name));
+    };
+    const asAdmin = await listed();
+    assert.ok(asAdmin.has("workspace_rename"));
+    await setRole(adminId, "member");
     try {
-      const result = await withAppTrigger(
-        "record_event",
-        fixture.organizationId,
-        REFUSE_FOR_GOOD,
-        async () =>
-          CallToolResultSchema.parse(
-            await client.callTool({
-              arguments: { object: "people", values: { name: "Lou Delayed" } },
-              name: "create_record",
-            }),
-          ),
-      );
-      assert.notEqual(result.isError, true);
-      const output = z
-        .object({
-          created: z.object({ id: z.string() }),
-          warning: z.object({
-            attributeIds: z.array(z.string()),
-            code: z.literal("RECORDING_DELAYED"),
-            message: z.string(),
-          }),
-        })
-        .parse(JSON.parse(textOf(result)));
+      const asMember = await listed();
+      assert.equal(asMember.has("workspace_rename"), false);
+      assert.ok(asMember.has("records_list"));
       assert.equal(
-        output.warning.message,
-        "Saved to Workspace database. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest.",
+        await callError(client, "workspace_rename", { name: "Taken over" }),
+        "Only workspace owners and admins can do this. Ask an owner or admin.",
       );
     } finally {
-      await db
-        .delete(recordWriteIntent)
-        .where(eq(recordWriteIntent.organizationId, fixture.organizationId));
+      await setRole(adminId, "admin");
     }
-  });
-
-  test("reports invalid input and service refusals as tool errors", async () => {
-    const client = await clientWith("Scripts", ["records:read"]);
-    const unknown = CallToolResultSchema.parse(
-      await client.callTool({
-        arguments: {
-          filter: { conditions: [{ attribute: "shoe_size", operator: "eq", value: "9" }] },
-          object: "people",
-        },
-        name: "query_records",
-      }),
-    );
-    assert.equal(unknown.isError, true);
-    assert.match(textOf(unknown), /^People has no attribute "shoe_size"/u);
-
-    const invalid = CallToolResultSchema.parse(
-      await client.callTool({
-        arguments: { limit: 1000, object: "people" },
-        name: "query_records",
-      }),
-    );
-    assert.equal(invalid.isError, true);
-    assert.match(textOf(invalid), /limit/u);
+    const promoted = await listed();
+    assert.ok(promoted.has("workspace_rename"));
+    assert.equal(promoted.has("workspace_invite"), false);
   });
 
   test("refuses missing, unknown and revoked keys with a Bearer challenge", async () => {
     const missing = await ping({});
     assert.equal(missing.status, 401);
-    assert.equal(missing.headers.get("www-authenticate"), 'Bearer realm="dataembed"');
+    assert.equal(
+      missing.headers.get("www-authenticate"),
+      `Bearer realm="dataembed", resource_metadata="${MCP_RESOURCE_METADATA_URL}", scope="${OAUTH_SCOPES.join(" ")}"`,
+    );
 
     const unknown = await ping({ authorization: "Bearer de_not-a-real-key" });
     assert.equal(unknown.status, 401);
@@ -272,6 +311,30 @@ describe("MCP server", { skip }, () => {
       const response = await bodyless(method, { authorization: `Bearer ${token}` });
       assert.equal(response.status, 405, method);
       assert.equal(response.headers.get("allow"), "POST");
+    }
+  });
+
+  test("a key past its request limit gets 429 until the minute is over", async () => {
+    const { apiKey, token } = await keyWith("Busy script", ["records:read"]);
+    const key = `credential:${apiKey.id}|${RATE_LIMITS.credential.id}`;
+    await db.insert(rateLimit).values({
+      count: RATE_LIMITS.credential.max,
+      id: randomUUID(),
+      key,
+      lastRequest: Date.now(),
+    });
+    try {
+      const limited = await ping({ authorization: `Bearer ${token}` });
+      assert.equal(limited.status, 429);
+      assert.equal(limited.headers.get("retry-after"), "60");
+      await db
+        .update(rateLimit)
+        .set({ lastRequest: Date.now() - 61_000 })
+        .where(eq(rateLimit.key, key));
+      const later = await ping({ authorization: `Bearer ${token}` });
+      assert.equal(later.status, 200);
+    } finally {
+      await db.delete(rateLimit).where(eq(rateLimit.key, key));
     }
   });
 });

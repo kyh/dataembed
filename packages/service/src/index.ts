@@ -1,2 +1,2 @@
-export { createORPCContext } from "./orpc";
+export { createORPCContext } from "./orpc-context";
 export { type AppRouter, appRouter } from "./root-router";

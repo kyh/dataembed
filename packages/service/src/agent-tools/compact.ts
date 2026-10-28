@@ -1,7 +1,9 @@
 /**
- * Compact JSON for models: records keyed by attribute slug with long text cut, plus the label
- * and app path of each record. Empty values are left out (describe_workspace lists every
- * attribute), so a row costs tokens only for what it holds.
+ * Compact JSON for models: records keyed by attribute slug, plus the label and the app link of
+ * each record. In lists and write results long text (and long lists) is cut, and every value
+ * cut is named with its full length (`truncated`), so a model never takes a cut value for the
+ * whole one; one record read is told in full. Empty values are left out (`workspace_describe`
+ * lists every attribute), so a row costs tokens only for what it holds.
  */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
@@ -10,10 +12,13 @@ import type { ReferenceLabels, WriteWarning } from "@repo/contract/record/record
 
 import type { ObjectIndex } from "./object-index";
 
-/** Text values are cut to this many characters in lists... */
+/** Text values are cut to this many characters in lists and write results. */
 export const LIST_TEXT_LIMIT = 300;
-/** ...and to this many when one record is read. */
-export const RECORD_TEXT_LIMIT = 2000;
+/**
+ * A read whose JSON is longer than this (about 17k tokens, under the 25k a client like Claude
+ * Code takes by default) is refused with a request to narrow it, rather than cut.
+ */
+export const MAX_READ_RESULT_CHARS = 60_000;
 /** Arrays (multi-selects, tags, result lists) keep at most this many items... */
 const ARRAY_ITEM_LIMIT = 25;
 /** ...objects this many keys... */
@@ -63,15 +68,38 @@ export const compactValue = (value: JsonValue, limit: number, depth = 0): JsonVa
   return value;
 };
 
+/** A value's length as a model reads it: its text's, or its JSON's. */
+const lengthOf = (value: JsonValue) =>
+  isText(value) ? value.length : (JSON.stringify(value)?.length ?? 0);
+
+/**
+ * A value bounded for a list (`compactValue`), with its full length (`lengthOf`) when that cut
+ * it, or null when it came through whole.
+ */
+export const shortenedValue = (value: JsonValue, limit: number) => {
+  const shortened = compactValue(value, limit);
+  const whole = JSON.stringify(shortened) === JSON.stringify(value);
+  return { cutFrom: whole ? null : lengthOf(value), value: shortened };
+};
+
 const isEmpty = (value: JsonValue | undefined) =>
   value === undefined ||
   value === null ||
   value === "" ||
   (Array.isArray(value) && value.length === 0);
 
-/** The record page in the app, or null for rows that can't be opened (keyless tables). */
-export const recordPath = (object: Pick<CrmObject, "primaryKey" | "slug">, recordId: string) =>
-  object.primaryKey === null ? null : `/objects/${object.slug}/${encodeURIComponent(recordId)}`;
+/**
+ * The record's page in the app, as an absolute link on `origin`, or null for rows that can't be
+ * opened (keyless tables).
+ */
+export const recordUrl = (
+  origin: string,
+  object: Pick<CrmObject, "primaryKey" | "slug">,
+  recordId: string,
+) =>
+  object.primaryKey === null
+    ? null
+    : `${origin}/objects/${object.slug}/${encodeURIComponent(recordId)}`;
 
 /** A reference value with the target record's label: `{ id, label }`. */
 const referenceValue = (
@@ -88,13 +116,17 @@ const referenceValue = (
 export interface CompactRecordOptions {
   /** Restrict values to these attributes (default: every visible one). */
   attributes?: readonly Attribute[];
+  /** The origin record links point at. */
+  origin: string;
   referenceLabels: ReferenceLabels;
-  textLimit: number;
+  /** Text longer than this is cut (`shortenedValue`); null tells every value whole. */
+  textLimit: number | null;
 }
 
 /**
- * One record for a model: `{ id, label, path, values, cells? }`. `values` holds non-empty values
- * by slug (references as `{ id, label }`); `cells` reports AI/plugin cells that are queued,
+ * One record for a model: `{ id, label, url, values, truncated?, cells? }`. `values` holds
+ * non-empty values by slug (references as `{ id, label }`); `truncated` names the values cut to
+ * `textLimit`, each with its full length; `cells` reports AI/plugin cells that are queued,
  * running or failed, which have no value yet.
  */
 export const compactRecord = (
@@ -104,14 +136,22 @@ export const compactRecord = (
 ): JsonObject => {
   const visible = options.attributes ?? index.attributes.filter((attribute) => !attribute.isHidden);
   const values: JsonObject = {};
+  const truncated: JsonObject = {};
   const cells: JsonObject = {};
   for (const attribute of visible) {
     const value = record.values[attribute.id];
     if (value !== undefined && !isEmpty(value)) {
-      values[attribute.slug] =
-        attribute.type === "record_reference"
-          ? referenceValue(attribute, value, options.referenceLabels)
-          : compactValue(value, options.textLimit);
+      if (attribute.type === "record_reference") {
+        values[attribute.slug] = referenceValue(attribute, value, options.referenceLabels);
+      } else if (options.textLimit === null) {
+        values[attribute.slug] = value;
+      } else {
+        const shortened = shortenedValue(value, options.textLimit);
+        values[attribute.slug] = shortened.value;
+        if (shortened.cutFrom !== null) {
+          truncated[attribute.slug] = shortened.cutFrom;
+        }
+      }
     }
     const cell = record.cells[attribute.id];
     if (cell && cell.status !== "done" && cell.status !== "idle") {
@@ -123,9 +163,12 @@ export const compactRecord = (
   const compact: JsonObject = {
     id: record.id,
     label: isEmpty(label) || label === undefined ? null : String(label),
-    path: recordPath(index.object, record.id),
+    url: recordUrl(options.origin, index.object, record.id),
     values,
   };
+  if (Object.keys(truncated).length > 0) {
+    compact.truncated = truncated;
+  }
   if (Object.keys(cells).length > 0) {
     compact.cells = cells;
   }
@@ -134,41 +177,47 @@ export const compactRecord = (
 
 /** Said of a record a write saved but couldn't read back, so a model doesn't write it again. */
 export const NOT_READ_BACK_NOTE =
-  "Saved, but it couldn't be read back just now. Don't repeat this write: read the record with get_record.";
+  "Saved, but it couldn't be read back just now. Don't repeat this write: read the record with records_get.";
 
 /**
  * The record a write returned, for a model. A caller without `records:read` gets only its id (the
  * write reads nothing for it). A record without values is one the write saved but couldn't read
- * back (the read failed or took too long: `writtenRecords`): its id and path with a note, never
+ * back (the read failed or took too long: `writtenRecords`): its id and link with a note, never
  * what looks like an empty record a model might create again.
  */
 export const compactWritten = (
   index: ObjectIndex,
   record: RecordRow,
-  { canRead }: { canRead: boolean },
+  { canRead, origin }: { canRead: boolean; origin: string },
 ): JsonObject => {
   if (!canRead) {
     return { id: record.id };
   }
   if (Object.keys(record.values).length === 0) {
-    return { id: record.id, note: NOT_READ_BACK_NOTE, path: recordPath(index.object, record.id) };
+    return {
+      id: record.id,
+      note: NOT_READ_BACK_NOTE,
+      url: recordUrl(origin, index.object, record.id),
+    };
   }
-  return compactRecord(index, record, { referenceLabels: {}, textLimit: LIST_TEXT_LIMIT });
+  return compactRecord(index, record, { origin, referenceLabels: {}, textLimit: LIST_TEXT_LIMIT });
 };
 
 /**
- * A write's warning for a model (`{ warning }`, or nothing without one): the write was saved, so
- * retrying it would apply it twice. `RECORDING_DELAYED`: its activity and the field values
- * `attributeIds` name are still being recorded (the result doesn't show them yet).
+ * A write's warning for a model (`{ warning }`, or nothing without one), its fields named by
+ * slug: the write was saved, so retrying it would apply it twice. `RECORDING_DELAYED`: its
+ * activity and those field values are still being recorded (the result doesn't show them yet).
  * `VALUES_NOT_KEPT`: those field values weren't kept (the record was deleted at the same time).
  */
-export const compactWarning = (warning: WriteWarning | undefined): { warning?: JsonObject } =>
-  warning
-    ? {
-        warning: {
-          attributeIds: warning.attributeIds,
-          code: warning.code,
-          message: warning.message,
-        },
-      }
-    : {};
+export const compactWarning = (index: ObjectIndex, warning: WriteWarning | undefined) => {
+  const compact: JsonObject = {};
+  if (warning) {
+    const slugs = new Map(index.attributes.map((attribute) => [attribute.id, attribute.slug]));
+    compact.warning = {
+      attributes: warning.attributeIds.map((id) => slugs.get(id) ?? id),
+      code: warning.code,
+      message: warning.message,
+    };
+  }
+  return compact;
+};

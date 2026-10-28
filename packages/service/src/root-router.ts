@@ -3,6 +3,7 @@ import { agentRouter } from "./routers/agent-router";
 import { aiRouter } from "./routers/ai-router";
 import { apiKeysRouter } from "./routers/api-keys-router";
 import { attributesRouter } from "./routers/attributes-router";
+import { connectedAppsRouter } from "./routers/connected-apps-router";
 import { dataSourcesRouter } from "./routers/data-sources-router";
 import { objectsRouter } from "./routers/objects-router";
 import { pluginsRouter } from "./routers/plugins-router";
@@ -17,6 +18,7 @@ export const appRouter = os.router({
   ai: aiRouter,
   apiKeys: apiKeysRouter,
   attributes: attributesRouter,
+  connectedApps: connectedAppsRouter,
   dataSources: dataSourcesRouter,
   objects: objectsRouter,
   plugins: pluginsRouter,

@@ -33,13 +33,13 @@ import { importTables } from "./import";
 import { getObject, updateObject } from "./objects";
 import {
   commentOnRecord,
-  createRecord,
   deleteRecords,
   listRecords,
   setRecordCells,
   updateRecord,
   updateRecords,
 } from "./records";
+import { createRecord } from "../testing/records";
 
 /**
  * Record writes against a customer's database (TEST_DATASOURCE_URL) behind a proxy that delays
@@ -244,7 +244,7 @@ describe("record writes on a customer's database", { skip: connectedSuiteSkip },
     for (const slug of TABLES) {
       const { object } = await getObject(source, slug);
       if (DESIGNATED.has(slug)) {
-        await updateObject(source, { id: object.id, primaryKey: ["id"] });
+        await updateObject(source, { object: object.id, primaryKey: ["id"] });
       }
       if (slug === "tags") {
         // Introspection counts a view written through a rule as read-only (it leaves rules and
@@ -259,7 +259,7 @@ describe("record writes on a customer's database", { skip: connectedSuiteSkip },
       const { attribute } = await createAttribute(source, {
         config: {},
         label: "Note",
-        objectId: object.id,
+        object: object.id,
         type: "text",
       });
       objects.set(slug, {
@@ -388,14 +388,14 @@ describe("record writes on a customer's database", { skip: connectedSuiteSkip },
         username: role,
       });
       await importTables(reader.workspace, {
-        id: dataSource.id,
+        dataSource: dataSource.id,
         tables: [{ schema: fixture.schema, table: "people" }],
       });
       const { object } = await getObject(reader.workspace, "people");
       const { attribute } = await createAttribute(reader.workspace, {
         config: {},
         label: "Score",
-        objectId: object.id,
+        object: object.id,
         type: "number",
       });
       let begins = 0;

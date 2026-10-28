@@ -1,15 +1,16 @@
 import { z } from "zod";
 
 /**
- * A person's role in a workspace. better-auth may store a comma-separated list; it reads as its
- * strongest role (owner > admin > member).
+ * A person's role in a workspace. A stored role that lists several reads as its strongest
+ * (owner > admin > member).
  */
 export const MEMBER_ROLES = ["owner", "admin", "member"] as const;
 export const memberRoleSchema = z.enum(MEMBER_ROLES);
 export type MemberRole = z.infer<typeof memberRoleSchema>;
 
 /** The roles an invitation can grant: nobody is invited as an owner. */
-export type InvitedRole = Exclude<MemberRole, "owner">;
+export const invitedRoleSchema = z.enum(["admin", "member"]);
+export type InvitedRole = z.infer<typeof invitedRoleSchema>;
 
 /** A workspace the caller belongs to (`workspace.list`). */
 export interface WorkspaceMembership {
@@ -28,12 +29,13 @@ export interface WorkspaceList {
 
 /** A member as the team page shows them, with what the viewer may do to them. */
 export interface WorkspaceMember {
-  /** The viewer may change this member's role (mirrors better-auth's own checks). */
+  /** The viewer may change this member's role (`workspace.updateMemberRole` allows it). */
   canChangeRole: boolean;
-  /** The viewer may remove this member (mirrors better-auth's own checks). */
+  /** The viewer may remove this member (`workspace.removeMember` allows it). */
   canRemove: boolean;
+  /** How the team procedures name the member. */
   email: string;
-  /** The membership id (what better-auth's member endpoints take). */
+  /** The membership id. */
   id: string;
   isYou: boolean;
   /** ISO timestamp. */
@@ -59,11 +61,16 @@ export interface WorkspaceMembers {
 export interface PendingInvitation {
   /** ISO timestamp. */
   createdAt: string;
+  /** How the team procedures name the invitation. */
   email: string;
   /** Past its expiry: it can't be accepted, but can be sent again. */
   expired: boolean;
   /** ISO timestamp. */
   expiresAt: string;
+  /**
+   * What accepts it: its link is `/invite/<id>`. Only owners and admins holding `team:manage`
+   * read it.
+   */
   id: string;
   inviterName: string;
   role: InvitedRole;
@@ -114,3 +121,64 @@ export interface InvitationDetails {
 
 export const invitationIdInput = z.object({ id: z.string().trim().min(1).max(200) });
 export type InvitationIdInput = z.infer<typeof invitationIdInput>;
+
+/** Longest email address (RFC 5321's path limit). */
+export const EMAIL_MAX_LENGTH = 254;
+
+/** An address, trimmed and lowercased: how members and invitations are named. */
+const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(EMAIL_MAX_LENGTH)
+  .check(z.email())
+  .describe("An email address (compared case-insensitively)");
+
+/** How long a workspace name may be as typed; it is stored one line and shorter. */
+const TYPED_NAME_MAX_LENGTH = 200;
+
+const workspaceNameSchema = z
+  .string()
+  .min(1)
+  .max(TYPED_NAME_MAX_LENGTH)
+  .describe(
+    "The workspace's name: one line of at most 60 characters with something visible in it (whitespace runs become one space)",
+  );
+
+export const createWorkspaceInput = z.object({ name: workspaceNameSchema });
+export type CreateWorkspaceInput = z.infer<typeof createWorkspaceInput>;
+
+export const renameWorkspaceInput = z.object({ name: workspaceNameSchema });
+export type RenameWorkspaceInput = z.infer<typeof renameWorkspaceInput>;
+
+export const switchWorkspaceInput = z.object({
+  id: z.string().trim().min(1).max(200).describe("The id of one of the person's workspaces"),
+});
+export type SwitchWorkspaceInput = z.infer<typeof switchWorkspaceInput>;
+
+export const deleteWorkspaceInput = z.object({
+  confirmName: z
+    .string()
+    .min(1)
+    .max(TYPED_NAME_MAX_LENGTH)
+    .describe(
+      "The workspace's name exactly as workspace_get shows it, to confirm the deletion (nothing is deleted when it doesn't match)",
+    ),
+});
+export type DeleteWorkspaceInput = z.infer<typeof deleteWorkspaceInput>;
+
+export const inviteInput = z.object({
+  email: emailSchema.describe("The address to invite"),
+  role: invitedRoleSchema.describe("The role they join with: admin or member (never owner)"),
+});
+export type InviteInput = z.infer<typeof inviteInput>;
+
+/** A member, or the address of a pending invitation, by email. */
+export const memberEmailInput = z.object({ email: emailSchema });
+export type MemberEmailInput = z.infer<typeof memberEmailInput>;
+
+export const updateMemberRoleInput = z.object({
+  email: emailSchema.describe("The member's address"),
+  role: memberRoleSchema.describe("Their new role; only an owner gives or takes the owner role"),
+});
+export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleInput>;

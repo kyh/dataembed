@@ -23,8 +23,8 @@ This file is the map. `AGENTS.md` is the runnable guide; `CLAUDE.md` the Claude 
 4. **Missing configuration disables, never crashes.** No AI key → AI features say so. No search
    key → the web-search plugin reports `needs-configuration`.
 5. **Workspace = better-auth organization.** Every app table carries `organization_id`, read from
-   the verified principal (the session's active organization, or an API key's workspace), never
-   from client input. See [Workspaces and members](#workspaces-and-members).
+   the verified principal (the session's active organization, an API key's or an OAuth grant's
+   workspace, or the one the copilot's token names), never from client input. See [Workspaces and members](#workspaces-and-members).
 
 ## Packages
 
@@ -52,20 +52,21 @@ capabilities through the `PluginContext` the runtime hands them.
 
 All tables are `pgTable.withRLS`, keyed by `organization_id → organization.id on delete cascade`.
 
-| Table                 | Purpose                                                                                                                                                                                                                                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data_source`         | A Postgres the workspace's objects live in. `kind: managed \| postgres`. Connection fields + `secret` (AES-256-GCM envelope of the password; never projected to clients), `ssl_mode`, `access_mode: read_only \| read_write`, `schemas[]`, `managed_schema`, status.                                                                        |
-| `object`              | A table exposed as a CRM object (People, Companies, Deals, or anything introspected). `source_schema/source_table`, `primary_key[]` (null ⇒ read-only, no record pages, no overlay), labels, icon, `label_attribute_id`, `can_insert/update/delete`, `approx_rows`, `origin: managed \| introspected`.                                      |
-| `attribute`           | A field on an object. `type` (core type id or `<pluginId>/<type>`), `storage: column \| overlay`, `column_name`/`pg_type`/`is_array` for column storage, flags (`is_nullable`, `is_primary_key`, `is_read_only`, `is_system`, `is_hidden`), `config` jsonb (per-type: select options, currency code, relation target, AI prompt…), `drift`. |
-| `record_value`        | The overlay: `(attribute_id, record_id)` → `value` jsonb + `status` (`idle/queued/running/done/failed`) + `error` + `provenance` (actor, sources, evidence, model). AI and plugin attribute values live here for every source kind.                                                                                                         |
-| `record_event`        | Activity timeline + audit log per record: `created/updated/deleted/enriched/comment`, actor (`user/agent/plugin/api_key`), `changes[]`.                                                                                                                                                                                                     |
-| `view`                | Saved table view per object: `config` jsonb (`ViewConfig`: columns, filter, sorts, row height).                                                                                                                                                                                                                                             |
-| `plugin_installation` | Per-workspace plugin state: `enabled`, `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API).                                                                                                                                                                                                      |
-| `plugin_kv`           | Small per-workspace plugin storage `(organization_id, plugin_id, key) → jsonb`.                                                                                                                                                                                                                                                             |
-| `run` / `run_event`   | Long-running plugin work (enrich a column, find records): status, progress, cursor `state`, lease + heartbeat, result; events are the run log.                                                                                                                                                                                              |
-| `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key.                                                                                                                                                                                                                                             |
-| `api_key`             | Workspace API keys for agents and scripts: sha256 `hash`, display `prefix`, `scopes[]`, `created_by`, `last_used_at`, `revoked_at`. A key acts for its creator with their current role (admin-only operations need an admin creator); removal or leaving revokes it for good, a ban pauses it, and its runs fail once it loses access.      |
-| `agent_thread`        | Copilot chat threads: owner user, title, `eve_session_id`.                                                                                                                                                                                                                                                                                  |
+| Table                 | Purpose                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data_source`         | A Postgres the workspace's objects live in. `kind: managed \| postgres`. Connection fields + `secret` (AES-256-GCM envelope of the password; never projected to clients), `ssl_mode`, `access_mode: read_only \| read_write`, `schemas[]`, `managed_schema`, status.                                                                                                                                           |
+| `object`              | A table exposed as a CRM object (People, Companies, Deals, or anything introspected). `source_schema/source_table`, `primary_key[]` (null ⇒ read-only, no record pages, no overlay), labels, icon, `label_attribute_id`, `can_insert/update/delete`, `approx_rows`, `origin: managed \| introspected`.                                                                                                         |
+| `attribute`           | A field on an object. `type` (core type id or `<pluginId>/<type>`), `storage: column \| overlay`, `column_name`/`pg_type`/`is_array` for column storage, flags (`is_nullable`, `is_primary_key`, `is_read_only`, `is_system`, `is_hidden`), `config` jsonb (per-type: select options, currency code, relation target, AI prompt…), `drift`.                                                                    |
+| `record_value`        | The overlay: `(attribute_id, record_id)` → `value` jsonb + `status` (`idle/queued/running/done/failed`) + `error` + `provenance` (actor, sources, evidence, model). AI and plugin attribute values live here for every source kind.                                                                                                                                                                            |
+| `record_event`        | Activity timeline + audit log per record: `created/updated/deleted/enriched/comment`, actor (`user/agent/plugin/api_key`), `changes[]`.                                                                                                                                                                                                                                                                        |
+| `view`                | Saved table view per object: `config` jsonb (`ViewConfig`: columns, filter, sorts, row height).                                                                                                                                                                                                                                                                                                                |
+| `plugin_installation` | Per-workspace plugin state: `enabled`, `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API).                                                                                                                                                                                                                                                                         |
+| `plugin_kv`           | Small per-workspace plugin storage `(organization_id, plugin_id, key) → jsonb`.                                                                                                                                                                                                                                                                                                                                |
+| `run` / `run_event`   | Long-running plugin work (enrich a column, find records): status, progress, cursor `state`, lease + heartbeat, result; events are the run log.                                                                                                                                                                                                                                                                 |
+| `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key.                                                                                                                                                                                                                                                                                                                |
+| `api_key`             | Workspace API keys: sha256 `hash`, display `prefix`, `scopes[]`, `created_by`, `last_used_at`, `revoked_at`; for a key an agent made, `issued_by_key_id` or `issued_by_consent_id` and `issued_by_name`. A key acts for its creator with their current role; removal or leaving revokes it for good, a ban pauses it, its runs fail once it loses access, and revoking it revokes every key issued through it. |
+| `oauth_*`             | OAuth for MCP (oauth-provider's tables): clients, the MCP resource, grants (`oauth_consent`: person, app, scopes, `reference_id` = the workspace, deleted with it), hashed tokens. `session.oauth_workspace_id`: the workspace picked for the authorization in progress.                                                                                                                                       |
+| `agent_thread`        | Copilot chat threads: owner user, title, `eve_session_id`.                                                                                                                                                                                                                                                                                                                                                     |
 
 ### Records
 
@@ -338,8 +339,13 @@ The compiler (`datasource/postgres/compile.ts`) only emits identifiers that exis
 metadata (quoted by our own `quoteIdent`, never postgres.js `sql(name)`), binds every value as a
 `$n::cast` parameter, escapes LIKE wildcards, treats `ne/notInArray` as NULL-inclusive, and does
 date math with half-open ranges in the query's time zone: `records.list` takes an IANA `timeZone`
-(the grid sends the viewer's; default UTC), and the agent tools use UTC. `isRelativeToToday`
+(the grid sends the viewer's; default UTC, as for agents that send none). `isRelativeToToday`
 matches one unit window (`"-7 days"` is that single day; "the last 7 days" is `isBetween`).
+Which operators an attribute takes is its field type's filter variant (`OPERATORS_BY_VARIANT`); a
+reference takes equality with the ids of records it points at (`REFERENCE_OPERATORS`), and a
+select with options only their values (`crm/filter-operators.ts`). Anything else is a BAD_REQUEST
+saying what it takes; a saved view drops what its attribute no longer takes (an option removed,
+a type changed upstream) instead of failing.
 Overlay conditions are evaluated in our database first and pushed down as `pk = ANY($n)` (capped
 at 5,000 keys). Overlay attributes are not sortable in v1. Paging is keyset (`(sort cols…, pk)`, opaque base64url cursor), limit ≤ 200;
 counts are `reltuples` estimates without a filter and capped (`10,000+`) with one.
@@ -387,7 +393,10 @@ packages/service/src/datasource/
   10 s for its share fails as a timeout before it writes anything.
 - **Postgres** (`kind: postgres`): the user's database. Connect → test → introspect → pick tables
   → objects + attributes are created from the snapshot. Read-only by default. New attributes on
-  these objects are overlay-only; DDL never runs against a customer database.
+  these objects are overlay-only; DDL never runs against a customer database. A new endpoint
+  (host, port, database, user, SSL mode) goes through `dataSources.updateConnection` with its
+  password, tested before it is saved, so a stored password never reaches a host it wasn't
+  entered for; `dataSources.update` changes only the name, schemas and access mode.
 - **Encryption key.** Passwords, plugin secrets and BYO model keys are AES-256-GCM envelopes with
   the row identity as additional data. Set `DATA_ENCRYPTION_KEY` in production: without it the key
   is derived from `BETTER_AUTH_SECRET`, so rotating the auth secret would make every stored secret
@@ -415,7 +424,7 @@ export default definePluginServer(manifest, (api) => {
   api.fieldTypes.register({ type: "ai", label: "AI", description, icon, filterVariant: "text",
                             config: aiConfigSchema, cellAction: "run-cells" }); // always overlay
   api.actions.register({ id: "run-column", target: "attribute", title, description, icon,
-                         input: z.object({...}), readOnly?, destructive?, agent?,
+                         input: z.object({...}), destructive?, agent?,
                          requires?: ["insert" | "update" | "delete"],  // object capabilities
                          execute: async ({ ctx, input, target }) =>
                            ({ kind: "run", run: await ctx.runs.start({ jobId, input, title }) }) });
@@ -425,7 +434,6 @@ export default definePluginServer(manifest, (api) => {
                         { /* release what the run holds */ } });
   api.events.on("record.created", async ({ ctx, event }) => { ... });
   api.instructions.contribute(async ({ ctx }) => "...");
-  api.methods.register({ id, input, output, handler: async ({ ctx, input }) => ... });
   api.status.check(async ({ ctx }) => ({ ready, message }));
 });
 
@@ -446,7 +454,7 @@ configured), `web.fetchPage(url)` (SSRF-guarded page fetch → text), `kv`,
 `runs.start({ jobId, input, title })`, `log`, `signal`.
 
 **Authority.** A plugin's writes are recorded as the plugin (`actor.type: "plugin"`). An action
-or method keeps the scopes of the caller who invoked it (a person, the copilot, or an API key
+keeps the scopes of the caller who invoked it (a person, the copilot, or an API key
 over MCP or `/api/v1`), and so does any run it starts. Event handlers are different: enabling a
 plugin authorizes its automations, so a handler — and every run it starts — acts with all of the
 workspace's scopes, whatever key or agent caused the event (a record created by a records-only
@@ -461,11 +469,12 @@ line for `plugins/*/src` in `apps/web/src/app/styles/globals.css` (the datagrid'
 wiring.
 
 Actions are the unit of capability: they appear in the grid (object toolbar, row/bulk menus,
-column menus by `target`), to the copilot and MCP clients through `list_actions`/`run_action`,
-and via `plugins.runAction` on `/api/v1`. Inputs are zod; UIs render a schema-driven form unless
-the app entry supplies one. An action declared `readOnly` changes nothing (e.g. web search), so
-the copilot runs it without asking for approval; every other action waits for the person. An
-action's `requires` names the object capabilities it needs (`insert`, `update`, `delete`): it is
+column menus by `target`), to the copilot and MCP clients through `plugins_list_actions` /
+`plugins_run_action` (agents get only the actions a plugin offers them, `agent`), and via
+`plugins.runAction` on `/api/v1`. Inputs are zod; UIs render a schema-driven form unless the app
+entry supplies one. The copilot asks the person before running any action: each may change
+records or reach outside the workspace (a web search sends its query to a provider). A quick
+action gets 40 s; past that it fails saying it may have partly run. An action's `requires` names the object capabilities it needs (`insert`, `update`, `delete`): it is
 hidden on, and refused for, objects without them. Long work returns a `run` driven by the **run
 engine** (`packages/service/src/runs`): a DB lease + heartbeat, steps executed in `after()` with
 a time budget, re-kicked when a reader sees a stale lease, cooperatively cancellable. A normal
@@ -490,15 +499,34 @@ Registries: `packages/service/src/plugins/registry.ts` (server entries, static i
 
 ## Agents
 
+**Agent tools** — generated from the contract, one per procedure agents may call
+(`@repo/contract/agent-catalog`): `records.updateMany` is the tool `records_update_many`, titled by
+its OpenAPI summary and described by its OpenAPI description (the agent description, required),
+with MCP annotations from its access hints. `packages/service/src/agent-tools/registry.ts` builds
+them once (input schema, JSON Schema, annotations) and filters them per caller: the acted-for
+person's role now and the scopes the caller holds. A call (`agent-tools/call.ts`) validates the
+input, calls the procedure through the app router as the caller (so auth, scopes, roles,
+validation and DTO projections are the router's own), and presents the result for a model
+(`agent-tools/presenters.ts`): record values by slug, absolute links, runs with their log tail,
+invitations with their link, agent page sizes (`records_list` at most 50). Lists, activity and
+write results cut long values and name each one cut with its full length (`truncated`), so a
+model never writes a cut value back; `records_get` reads a record whole (with `attributeIds` for
+a wide one). Everything else passes through whole. A read over 60,000 characters is a tool
+error naming the inputs that ask for less, never cut JSON; a data source with too many tables to
+list is listed by name. The procedures only people may call (the copilot's threads, a
+person's other workspaces and invitations, the copilot's stream token) are no tool, each with the
+`reason` agents are told.
+
 **Built-in copilot** — the eve agent in `apps/web/agent`, a chat over the workspace:
 
-- Nine static tools, shared with MCP (`packages/service/src/agent-tools`): `describe_workspace`,
-  `list_actions`, `query_records`, `get_record`, `create_record`, `update_record`,
-  `delete_records`, `run_action` and `get_run`. They call the record service and plugin runtime
-  in-process with the caller's workspace. Creates, updates and deletes wait for the person's
-  approval in the UI; so does `run_action`, unless the action is declared `readOnly`.
-- Plugin actions reach the copilot through `list_actions` + `run_action` (`describe_workspace`
-  lists them too), so the tool list stays static and cache-friendly.
+- Its tools are the same agent tools (`tools/crm.ts`, an eve dynamic resolver run at the start of
+  every turn, so a promotion or demotion reaches an open thread): every tool the person's role
+  allows now, with every scope. Each call goes through the router as the `copilot` principal,
+  which re-reads the person's standing and role on every call and records the change as the
+  Copilot's. The person approves every write and every open-world call (any plugin action, a
+  connection or model test, an invitation email) before it runs; the approval card is built from
+  the catalog (summary and the call's subject, destructive tools in red, `writeOnly` fields
+  masked).
 - Auth: the browser asks oRPC `agent.token` for a short-lived HMAC token
   `{userId, organizationId, threadId, exp}` and talks to `/eve/v1/*` with it as a bearer. The eve
   channel verifies it, pins every session route to the thread the token names (eve does not
@@ -507,44 +535,109 @@ Registries: `packages/service/src/plugins/registry.ts` (server entries, static i
   follow-up message marks the thread active.
 - Model: `ai_settings` per workspace — the AI Gateway by default, or a BYO Anthropic/OpenAI key,
   resolved per step.
+- Notes the workspace's people write for agents (the Copilot instructions plugin, other plugins'
+  contributions) reach the copilot and MCP clients alike, framed as context, not policy.
 
-**Bring your own agent** — external agents (Claude Code, Cursor, Codex, custom) operate the CRM:
+**Bring your own agent** — external agents (Claude, ChatGPT, Claude Code, Cursor, custom) operate
+the CRM:
 
-- `/api/mcp` — an MCP server (Streamable HTTP, stateless) exposing the same tools as the
-  copilot, authenticated with a workspace API key (`Authorization: Bearer de_…`).
-- `/api/v1` — the OpenAPI surface of the whole contract, same API keys (scopes gate writes).
-- Every write records its actor (`api_key:<name>`) on `record_event`.
+- `/api/mcp` — an MCP server (Streamable HTTP, stateless) serving the same tools, authenticated
+  with an app connected over OAuth (`Bearer deo_…`) or a workspace API key (`Bearer de_…`).
+  Without one it answers 401 with a Bearer challenge naming its protected resource metadata
+  (`/.well-known/oauth-protected-resource/api/mcp`) and every scope. Each POST gets a fresh server
+  listing the tools the credential may call; `initialize` answers with instructions generated for
+  it: what agents can't do and where a person does it, the scopes it lacks and how to get them,
+  and the workspace's notes.
+- **OAuth for MCP** (`@better-auth/oauth-provider` + `@better-auth/cimd`, configured in
+  `packages/service/src/auth/oauth.ts`): clients register themselves (RFC 7591, PKCE; loopback
+  and custom-scheme callbacks are native apps) or identify with a client id metadata document,
+  which verifies their domain. Tokens are opaque and hashed: access tokens last an hour and are
+  for `/api/mcp` only (`/api/v1` refuses them), refresh tokens 30 days, rotating.
+  A grant (`oauth_consent`, `reference_id` = the workspace) is for one workspace, picked per
+  authorization on `/oauth/workspace` (`connectedApps.pickWorkspace` stores it on the session;
+  the browser's active workspace never decides it), and holds the scopes the person ticked on
+  `/oauth/consent`: the standard ones as asked, the admin ones unticked and offered only up to
+  their role there. A guard on `/oauth2/consent` refuses a consent that names no scopes, grants
+  one above the person's role, or is for another workspace than the page showed. A token acts
+  for its grantor with their role now and the token's scopes the grant still holds
+  (`oauth/oauth-auth.ts`); its changes are recorded as "<app> via <person>" ("(unverified)" for
+  an app that registered itself). The provider's own consent and client endpoints are disabled:
+  `connectedApps.list/revoke` (Settings → AI & agents) is the one path, and revoking a grant
+  deletes its tokens and revokes the keys made through it. Narrowing a grant on the consent page
+  revokes the keys made through it that hold a scope it no longer has, and stops its runs that
+  do. Leaving or removal revokes the
+  person's grants there, a password reset all of theirs, and deleting the workspace deletes its
+  grants. Registration is limited to 10 an hour and token requests to 60 a minute per address.
+- `/api/v1` — the OpenAPI surface of the whole contract, with API keys; each operation carries
+  its declared access (`x-dataembed-access`). `/api/orpc` is the web app's (session cookie only)
+  and refuses any bearer.
+- Each credential (API key or connected app) may make 300 requests a minute to `/api/mcp` and
+  `/api/v1` together.
+- Every write records its actor (`api_key:<name>`, `oauth:<app> via <person>`) on
+  `record_event`.
+
+**Access** — declared once per procedure, on the contract: `.meta(access({ callers, kind, role,
+scope, …hints }))` (`packages/contract/src/access.ts`). One middleware enforces it
+(`requireWorkspace`, or `requireSession` for the few procedures that act outside a workspace, in
+`packages/service/src/orpc.ts` → `workspace/procedure-access.ts`), before input validation: the
+procedure's `callers` must admit the principal (`people`: only someone signed in, with the
+`reason` an agent is told), the acted-for person's role **now** must reach `role`, and the
+principal must hold `scope` (people signed in hold every scope). A procedure without `access` is
+refused. The OpenAPI document (cookie-only security, `x-dataembed-access`) and the web's stale-tab
+check (`isWriteProcedure`) read the same meta; `workspace/access-table.json` pins the whole table,
+so a change to who may call what shows up in review.
+
+- **Scopes** (`SCOPES`): `records:read`, `records:write`, `schema:read`, `schema:write`,
+  `plugins:run`, and the admin scopes `settings:manage`, `team:manage`, `credentials:manage`
+  (owners and admins grant them) and `workspace:delete` (owners). New keys get `records:read`,
+  `records:write` and `schema:read`; admin scopes are always opt-in.
+- **No escalation.** A key or a grant gets only scopes its person's role may grant; a key made
+  by an agent gets only scopes the credential it was made with holds, and is revoked with it
+  (a key made with a key also expires no later than it; through every generation, in one
+  statement). Secrets are `writeOnly` inputs that only
+  `credentials:manage` procedures take, and no output returns them.
+- **Inputs agents can write.** Objects by id or slug, attributes by id, slug or a label exactly
+  one attribute has (`crm/metadata.ts` `resolveAttribute`; stored by id); views, API keys and
+  connected apps by name (or id, when names repeat), so an approval card shows what a person
+  recognizes; filter values coerced to text, a select's checked against its option values, a
+  reference's being record ids; config updates merged into what is stored
+  (`crm/config-patch.ts`), batch `records.create` (up to 100, all or nothing), `runs.get` with
+  `waitSeconds`.
+- **Docs and the end-to-end run read the same catalog.** The docs' scope, tool and exclusion
+  tables are rendered from `SCOPES` and `agentCatalog()` (`apps/web/src/lib/docs/catalog-tables.ts`,
+  in the HTML page and in its Markdown), and `apps/web/scripts/mcp-e2e.ts` calls every tool over
+  MCP, OAuth and the copilot against a dev server, failing when one goes uncalled (AGENTS.md).
 
 ## Workspaces and members
 
-`member` and `invitation` are better-auth's organization tables. Roles are `owner`, `admin` and
-`member`: owners and admins manage data sources, plugins, AI settings, API keys and the team;
-only owners delete the workspace; everyone works with records, views and the copilot.
+`organization`, `member` and `invitation` are better-auth's organization tables; its plugin keeps
+them and the session's active workspace, and its endpoints are disabled (404). Roles are `owner`,
+`admin` and `member`: owners and admins manage data sources, plugins, AI settings, API keys and
+the team; only owners delete the workspace; everyone works with records, views and the copilot.
 
-- **Reads go through oRPC** (`workspace.list`, `workspace.members` with what the viewer may do to
-  each, `workspace.invitations` for owners and admins, and `workspace.invitation`, which is what
-  an invite link shows the signed-in person whatever workspace they are in).
-- **Changes go through better-auth's organization endpoints** (invite, accept, change role,
-  remove, leave, set active, create, update, delete), with hooks in `packages/service/src/auth`:
-  an invitation grants admin or member, never owner; only an owner removes an owner
-  (`assertOwnerRemovesOwner`); a member who is removed or leaves has their API keys revoked;
-  deleting a workspace drops its managed schema and closes its connected sources' pools
-  (customer databases are untouched). An invitation's link is `/invite/<id>`, valid 7 days; it is
-  emailed when Resend is configured and shown on the members page either way. The email and the
-  invite page name the inviter, with their address only once they verified it (anyone can sign
-  up with someone else's address), and the page shows it only to the invitation's recipient,
-  while it is pending.
-- **Reading a workspace one isn't in is refused up front.** better-auth's `get-organization` and
-  `get-full-organization` clear the caller's active workspace before refusing a non-member, and
-  as GETs they skip its origin check, so a link on another site could move a signed-in person out
-  of their workspace. A `hooks.before` in `auth.ts` refuses a non-member first
-  (`assertReadsOwnWorkspace`), and any GET under `/organization/` another site started
-  (`isCrossSiteOrganizationRead`, from `Sec-Fetch-Site`).
-- **Pending invitations, and so their links, are visible only to owners and admins.** Besides
-  `workspace.invitations`, better-auth's own `list-invitations` and `get-full-organization`
-  (which would list them, ids included, to any member) are restricted by a `hooks.before` in
-  `auth.ts` (`INVITATION_LISTING_PATHS`). Anyone else sees an invitation only through its link
-  (`workspace.invitation`, which masks the invited address).
+- **Reads and changes go through oRPC** (`workspace.*`, `packages/service/src/crm/team.ts`), for
+  people, the copilot and API keys alike, by each procedure's access (an agent needs
+  `team:manage` for the team, `settings:manage` to rename, `workspace:delete` to delete). Members
+  and invitations are named by email. Each change runs in a transaction that locks the
+  workspace's row and reads the acting person's role again, so concurrent changes can't leave a
+  workspace without an owner. The rules: an invitation grants admin or member, never owner, and
+  never to a member's address; inviting an address again renews its pending invitation (an
+  expired one is replaced, with a new link); only an owner gives, changes or takes the owner role
+  and removes an owner; nobody changes their own role or removes themselves (that is leaving);
+  the only owner can't leave; a member who is removed or leaves has their API keys and app grants
+  revoked (the calling one included, with every key issued through them) and the workspace's
+  pending invitations to them cancelled; deleting a
+  workspace takes its name typed back (`confirmsWorkspaceName`), then drops its managed schema
+  and closes its connected sources' pools (customer databases are untouched). Switching,
+  creating, accepting and declining are for people signed in (`workspace: false`): they act
+  outside the credential's workspace.
+- **Invitations.** An invitation's link is `/invite/<id>`, valid 7 days; it is emailed when
+  Resend is configured and shown on the members page either way. The email and the invite page
+  name the inviter, with their address only once they verified it (anyone can sign up with
+  someone else's address), and the page shows it only to the invitation's recipient, while it is
+  pending. Its id accepts it, so pending invitations, ids included, are read only by owners and
+  admins holding `team:manage` (`workspace.invitations`); anyone else sees an invitation only
+  through its link (`workspace.invitation`, which masks the invited address).
 - **A person has one membership per workspace** (a unique index on `member`): accepting an
   invitation to a workspace they already belong to is refused, and accepting one cancels the
   workspace's other pending invitations to that address.
@@ -580,9 +673,11 @@ only owners delete the workspace; everyone works with records, views and the cop
 - **Auth rate limits** are stored in Postgres, per client IP and path: sign-in 10/min, sign-up
   5/min, password-reset requests 3 per 5 min, and the other paths that check a password 5/min
   (changing or resetting it, `verify-password`); other auth paths 100/min (a few more are
-  stricter, such as invitations and creating workspaces). Behind a proxy the client IP comes from
-  `AUTH_CLIENT_IP_HEADER` or `AUTH_TRUSTED_PROXIES`, on Vercel from its headers
-  (`auth/client-ip.ts`).
+  stricter). Behind a proxy the client IP comes from `AUTH_CLIENT_IP_HEADER` or
+  `AUTH_TRUSTED_PROXIES`, on Vercel from its headers (`auth/client-ip.ts`). The procedures that
+  send email, create workspaces, mint keys or connect to a host the input names are limited per
+  person on the same counters (`rate-limit.ts`): invitations 20/min, workspaces 10/h, API keys
+  20/h, connection tests, connects and reconnects 30/min together.
 
 ## Web app
 
@@ -590,6 +685,8 @@ only owners delete the workspace; everyone works with records, views and the cop
 (marketing)/                 landing
 (auth)/auth/*                login · register · password reset
 (auth)/invite/[id]           accept or decline an invitation
+(auth)/oauth/workspace       an MCP client's sign-in: pick the workspace it connects to
+(auth)/oauth/consent         …and what it may do (admin permissions unticked)
 (app)/home                   workspace home: objects, recent activity, onboarding
 (app)/objects/[slug]         records grid (views, filter/sort, inline edit, AI columns, actions)
 (app)/objects/[slug]/[id]    record page: fields, related records, activity, AI cells
@@ -598,7 +695,7 @@ only owners delete the workspace; everyone works with records, views and the cop
 (app)/settings/data-sources  connect Postgres, test, import tables
 (app)/settings/objects       objects + fields editor
 (app)/settings/plugins       enable/disable, settings, secrets
-(app)/settings/ai            model provider, BYO key, API keys, MCP setup
+(app)/settings/ai            model provider, BYO key, connected apps, API keys, MCP setup
 ```
 
 The copilot panel docks on the right of every `(app)` page and receives the current object, view
@@ -608,5 +705,5 @@ workspaces and creates new ones.
 ## Not in v1
 
 Kanban/calendar views, lists (Attio-style list entries), sorting by overlay attributes,
-third-party plugin install, OAuth for MCP, outbound webhooks, private-network data sources,
+third-party plugin install, outbound webhooks, private-network data sources,
 real-time collaboration.

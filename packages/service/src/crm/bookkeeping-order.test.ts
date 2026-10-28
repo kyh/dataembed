@@ -28,7 +28,8 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createAttribute } from "./attributes";
 import { ensureWorkspace } from "./bootstrap";
 import { getObject } from "./objects";
-import { createRecord, updateRecord } from "./records";
+import { updateRecord } from "./records";
+import { createRecord } from "../testing/records";
 
 /**
  * The order writes of one record are booked in (`bookkeeping.ts`), against real Postgres: our
@@ -66,7 +67,7 @@ const noteAttribute = async (workspace: WorkspaceContext, objectId: string) => {
   const { attribute } = await createAttribute(workspace, {
     config: { plugin: { prompt: "Note?" } },
     label: "Note",
-    objectId,
+    object: objectId,
     type: "ai-enrich/ai",
   });
   assert.equal(attribute.storage, "overlay");

@@ -1,17 +1,20 @@
-/** AI settings: the workspace's model provider, model and BYO key. People only. */
-import { getAiSettings, testAiSettings, updateAiSettings } from "../ai/ai-settings";
+/** AI settings: the workspace's model provider, model and BYO key. */
+import { getAiSettings, setAiApiKey, testAiSettings, updateAiSettings } from "../ai/ai-settings";
 import { os, requireWorkspace } from "../orpc";
 
-const person = os.ai.use(requireWorkspace("session"));
+const ai = os.ai.use(requireWorkspace);
 
 export const aiRouter = {
-  getSettings: person.getSettings.handler(async ({ context }) => ({
+  getSettings: ai.getSettings.handler(async ({ context }) => ({
     settings: await getAiSettings(context.workspace.organizationId),
   })),
-  testSettings: person.testSettings.handler(({ context, input }) =>
+  setApiKey: ai.setApiKey.handler(async ({ context, input }) => ({
+    settings: await setAiApiKey(context.workspace, input),
+  })),
+  testSettings: ai.testSettings.handler(({ context, input }) =>
     testAiSettings(context.workspace, input),
   ),
-  updateSettings: person.updateSettings.handler(async ({ context, input }) => ({
+  updateSettings: ai.updateSettings.handler(async ({ context, input }) => ({
     settings: await updateAiSettings(context.workspace, input),
   })),
 };

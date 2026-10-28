@@ -1,0 +1,61 @@
+/**
+ * The customer database the e2e connects as a data source: a scratch schema `mcp_e2e` with two
+ * tables, the second referencing the first, in the dev Postgres (`POSTGRES_URL`). The dev server
+ * must allow private hosts (`DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`) to reach it.
+ */
+import { sql } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+
+export const SCRATCH_SCHEMA = "mcp_e2e";
+
+/** How a data source signs in to the dev Postgres. */
+export const scratchConnection = () => {
+  const url = new URL(process.env.POSTGRES_URL ?? "");
+  return {
+    database: decodeURIComponent(url.pathname.slice(1)),
+    host: url.hostname,
+    password: decodeURIComponent(url.password),
+    port: Number(url.port || 5432),
+    sslMode: "disable",
+    username: decodeURIComponent(url.username),
+  } as const;
+};
+
+/** Drops the schema if it is there, without Postgres's notices about what went with it. */
+const dropSchema = () =>
+  db.transaction(async (tx) => {
+    await tx.execute(sql.raw("SET LOCAL client_min_messages TO warning"));
+    await tx.execute(sql.raw(`DROP SCHEMA IF EXISTS ${SCRATCH_SCHEMA} CASCADE`));
+  });
+
+/** Creates the schema afresh: `accounts` and `contacts` (→ accounts), with a few rows. */
+export const createScratchDatabase = async () => {
+  await dropSchema();
+  await db.execute(sql.raw(`CREATE SCHEMA ${SCRATCH_SCHEMA}`));
+  await db.execute(
+    sql.raw(
+      `CREATE TABLE ${SCRATCH_SCHEMA}.accounts (id serial PRIMARY KEY, name text NOT NULL, domain text)`,
+    ),
+  );
+  await db.execute(
+    sql.raw(
+      `CREATE TABLE ${SCRATCH_SCHEMA}.contacts (id serial PRIMARY KEY, account_id integer REFERENCES ${SCRATCH_SCHEMA}.accounts (id), email text NOT NULL)`,
+    ),
+  );
+  await db.execute(
+    sql.raw(
+      `INSERT INTO ${SCRATCH_SCHEMA}.accounts (name, domain) VALUES ('Initech', 'initech.example'), ('Hooli', 'hooli.example')`,
+    ),
+  );
+  await db.execute(
+    sql.raw(
+      `INSERT INTO ${SCRATCH_SCHEMA}.contacts (account_id, email) VALUES (1, 'peter@initech.example'), (1, 'milton@initech.example'), (2, 'gavin@hooli.example')`,
+    ),
+  );
+};
+
+/** Drops the schema and closes the pool, so the script can exit. */
+export const dropScratchDatabase = async () => {
+  await dropSchema();
+  await db.$client.end();
+};

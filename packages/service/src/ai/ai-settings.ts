@@ -1,11 +1,13 @@
 /**
  * Workspace AI settings: which provider serves model calls, which model, and the workspace's own
- * provider key (write-only). Changing them is for people signed in to the workspace — keys are
- * credentials — and takes effect on the next model call.
+ * provider key (write-only). The provider and model are settings; the key is a credential, set
+ * with its provider and model in one call (`setAiApiKey`) after a test call with it. Changes take
+ * effect on the next model call.
  */
 import type {
   AiProvider,
   AiSettings,
+  SetAiApiKeyInput,
   TestAiSettingsInput,
   UpdateAiSettingsInput,
 } from "@repo/contract/ai/ai-schema";
@@ -17,7 +19,6 @@ import { generateText } from "ai";
 import { badRequest } from "../crm/errors";
 import { sealSecret } from "../crypto/secret-box";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertAdmin, assertPerson } from "../workspace/workspace-context";
 import type { AiConfig } from "./ai-config";
 import { aiKeyAad, loadAiConfig, toAiSettings } from "./ai-config";
 import { modelForConfig } from "./model";
@@ -58,34 +59,25 @@ const normalizeModelId = (provider: AiProvider, model: string) => {
   return native;
 };
 
-/**
- * The stored key after an update: a new key is sealed, `null` clears it, and an omitted key is
- * kept unless the provider changed (a key belongs to the provider it was entered for).
- */
-const nextSecret = (
+/** Stores the provider, model and sealed key (null: none) together, replacing what was stored. */
+const saveSettings = async (
   organizationId: string,
-  input: UpdateAiSettingsInput,
-  current: { provider: AiProvider; secret: string | null } | undefined,
+  settings: { model: string; provider: AiProvider; secret: string | null },
 ) => {
-  if (input.apiKey === null) {
-    return null;
-  }
-  if (input.apiKey !== undefined) {
-    if (input.provider === "gateway") {
-      throw badRequest(GATEWAY_KEY_REFUSED);
-    }
-    return sealSecret(input.apiKey, aiKeyAad(organizationId));
-  }
-  return current && current.provider === input.provider ? current.secret : null;
+  await db
+    .insert(aiSettings)
+    .values({ organizationId, ...settings })
+    .onConflictDoUpdate({ set: settings, target: aiSettings.organizationId });
 };
 
-/** Updates the provider, model and key. Session-only: API keys and agents can't change it. */
+/**
+ * Chooses the provider and model. The stored key stays only while the provider does: a key
+ * belongs to the provider it was entered for, so switching drops it.
+ */
 export const updateAiSettings = async (
   workspace: WorkspaceContext,
   input: UpdateAiSettingsInput,
 ): Promise<AiSettings> => {
-  assertPerson(workspace);
-  assertAdmin(workspace, "change AI settings");
   const { organizationId } = workspace;
   const model = normalizeModelId(input.provider, input.model);
   await db.transaction(async (tx) => {
@@ -94,7 +86,7 @@ export const updateAiSettings = async (
       .from(aiSettings)
       .where(eq(aiSettings.organizationId, organizationId))
       .for("update");
-    const secret = nextSecret(organizationId, input, current);
+    const secret = current && current.provider === input.provider ? current.secret : null;
     await tx
       .insert(aiSettings)
       .values({ model, organizationId, provider: input.provider, secret })
@@ -106,37 +98,8 @@ export const updateAiSettings = async (
   return getAiSettings(organizationId);
 };
 
-/**
- * The configuration a test of unsaved settings runs with: the given provider and model, the
- * given key — else the stored key when the provider is the stored one (a key belongs to its
- * provider).
- */
-const candidateConfig = (stored: AiConfig, input: TestAiSettingsInput): AiConfig => {
-  const model = normalizeModelId(input.provider, input.model);
-  if (input.apiKey !== undefined) {
-    if (input.provider === "gateway") {
-      throw badRequest(GATEWAY_KEY_REFUSED);
-    }
-    return { ...stored, apiKey: input.apiKey, apiKeyState: "set", model, provider: input.provider };
-  }
-  if (input.provider === stored.provider) {
-    return { ...stored, model };
-  }
-  return { ...stored, apiKey: null, apiKeyState: "none", model, provider: input.provider };
-};
-
-/**
- * One tiny model call; the outcome in words. Without input it tests the saved settings; with
- * input, those unsaved settings (see `candidateConfig`). Nothing is ever saved.
- */
-export const testAiSettings = async (
-  workspace: WorkspaceContext,
-  input?: TestAiSettingsInput,
-): Promise<{ message: string; ok: boolean }> => {
-  assertPerson(workspace);
-  assertAdmin(workspace, "change AI settings");
-  const stored = await loadAiConfig(workspace.organizationId);
-  const config = input ? candidateConfig(stored, input) : stored;
+/** One tiny model call with `config`; the outcome in words. */
+const tryModel = async (config: AiConfig): Promise<{ message: string; ok: boolean }> => {
   const resolved = modelForConfig(config);
   if (!resolved) {
     return { message: toAiSettings(config).statusMessage ?? "AI is not configured.", ok: false };
@@ -154,3 +117,59 @@ export const testAiSettings = async (
     return { message: describeModelError(error), ok: false };
   }
 };
+
+/**
+ * Stores the workspace's own Anthropic or OpenAI key with the provider and model it serves, once a
+ * test call with that model succeeded (BAD_REQUEST with the test's message otherwise, and nothing
+ * is stored). `null` clears the stored key and keeps the provider and model given.
+ */
+export const setAiApiKey = async (
+  workspace: WorkspaceContext,
+  input: SetAiApiKeyInput,
+): Promise<AiSettings> => {
+  const { organizationId } = workspace;
+  const model = normalizeModelId(input.provider, input.model);
+  if (input.apiKey === null) {
+    await saveSettings(organizationId, { model, provider: input.provider, secret: null });
+    return getAiSettings(organizationId);
+  }
+  if (input.provider === "gateway") {
+    throw badRequest(GATEWAY_KEY_REFUSED);
+  }
+  const stored = await loadAiConfig(organizationId);
+  const tested = await tryModel({
+    ...stored,
+    apiKey: input.apiKey,
+    apiKeyState: "set",
+    model,
+    provider: input.provider,
+  });
+  if (!tested.ok) {
+    throw badRequest(`The key wasn't saved: ${tested.message}`);
+  }
+  await saveSettings(organizationId, {
+    model,
+    provider: input.provider,
+    secret: sealSecret(input.apiKey, aiKeyAad(organizationId)),
+  });
+  return getAiSettings(organizationId);
+};
+
+/**
+ * The configuration a test runs with: the stored one, with another provider or model when given.
+ * The stored key goes only with the stored provider (a key belongs to its provider).
+ */
+const candidateConfig = (stored: AiConfig, input: TestAiSettingsInput): AiConfig => {
+  const provider = input.provider ?? stored.provider;
+  const model = normalizeModelId(provider, input.model ?? stored.model);
+  return provider === stored.provider
+    ? { ...stored, model }
+    : { ...stored, apiKey: null, apiKeyState: "none", model, provider };
+};
+
+/** One tiny model call with the stored settings, or another provider or model; nothing is saved. */
+export const testAiSettings = async (
+  workspace: WorkspaceContext,
+  input: TestAiSettingsInput,
+): Promise<{ message: string; ok: boolean }> =>
+  tryModel(candidateConfig(await loadAiConfig(workspace.organizationId), input));

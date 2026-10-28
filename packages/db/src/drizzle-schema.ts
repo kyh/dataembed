@@ -27,7 +27,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { organization, user } from "./drizzle-schema-auth";
+import { oauthConsent, organization, user } from "./drizzle-schema-auth";
 
 const organizationId = () =>
   text("organization_id")
@@ -531,6 +531,22 @@ export const apiKey = pgTable.withRLS(
     /** sha256 of the full token, hex. The token itself is never stored. */
     hash: text("hash").notNull(),
     id: uuid("id").defaultRandom().primaryKey(),
+    /**
+     * The connected app's grant an agent made this key through (`apiKeys.create` called with an
+     * OAuth token): revoking the grant revokes this key too.
+     */
+    issuedByConsentId: text("issued_by_consent_id").references(() => oauthConsent.id, {
+      onDelete: "set null",
+    }),
+    /**
+     * The key an agent made this one with (`apiKeys.create` called with a key): revoking it
+     * revokes this one too, and this one expires no later than it.
+     */
+    issuedByKeyId: uuid("issued_by_key_id").references((): AnyPgColumn => apiKey.id, {
+      onDelete: "set null",
+    }),
+    /** The issuing credential's name when it was made ("Issued by"); null for keys people made. */
+    issuedByName: text("issued_by_name"),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
     name: text("name").notNull(),
     organizationId: organizationId(),
@@ -542,6 +558,8 @@ export const apiKey = pgTable.withRLS(
     uniqueIndex("api_key_hash_idx").on(table.hash),
     index("api_key_org_idx").on(table.organizationId),
     index("api_key_created_by_idx").on(table.createdBy),
+    index("api_key_issued_by_key_idx").on(table.issuedByKeyId),
+    index("api_key_issued_by_consent_idx").on(table.issuedByConsentId),
   ],
 );
 

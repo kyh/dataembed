@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 // is none yet.
 const Gated = async () => {
   await requireUser("/objects");
-  const { objects } = await orpc.objects.list.call();
+  const { objects } = await orpc.objects.list.call({});
   const [first] = objects;
   redirect(first ? `/objects/${first.slug}` : "/home");
 };

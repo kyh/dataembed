@@ -71,12 +71,10 @@ const DEAL_STAGES = [
   option("lost", "Lost", "red"),
 ];
 
-/** A reference to Companies; the column mapping is derived when the column is created. */
+/** A reference to Companies; its column mapping is derived when the column is created. */
 const companyReference = (companiesId: string): ManagedAttributeSpec => ({
-  config: {
-    reference: { columns: ["company"], targetColumns: ["id"], targetObjectId: companiesId },
-  },
   label: "Company",
+  referenceTo: companiesId,
   slug: "company",
   type: "record_reference",
 });

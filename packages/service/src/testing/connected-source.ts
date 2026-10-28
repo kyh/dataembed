@@ -76,7 +76,7 @@ export const createConnectedFixture = async (
   const importMore = async (names: readonly string[]) => {
     if (names.length > 0) {
       await importTables(owner.workspace, {
-        id: dataSource.id,
+        dataSource: dataSource.id,
         tables: names.map((table) => ({ schema, table })),
       });
     }

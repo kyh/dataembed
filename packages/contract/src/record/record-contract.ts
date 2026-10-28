@@ -1,6 +1,8 @@
 import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 
+import type { AgentAccess } from "../access";
+import { access } from "../access";
 import { protectedBase } from "../base";
 import type { RecordRow } from "../crm/value-schema";
 import type {
@@ -13,9 +15,10 @@ import type {
 } from "./record-schema";
 import {
   commentInput,
-  createRecordInput,
+  createRecordsInput,
   recordWriteErrors,
   deleteRecordsInput,
+  getRecordInput,
   listRecordsInput,
   recordEventsInput,
   recordRefInput,
@@ -24,9 +27,33 @@ import {
   updateRecordsInput,
 } from "./record-schema";
 
+const reads: AgentAccess = {
+  callers: "agents",
+  idempotent: true,
+  kind: "read",
+  role: "member",
+  scope: "records:read",
+};
+
+/** Updates and deletes: they overwrite or remove what is stored, and repeat harmlessly. */
+const changes: AgentAccess = {
+  callers: "agents",
+  destructive: true,
+  idempotent: true,
+  kind: "write",
+  role: "member",
+  scope: "records:write",
+};
+
 export const recordContract = {
   comment: protectedBase
-    .meta(openapi({ summary: "Add a note to a record's timeline" }))
+    .meta(
+      openapi({
+        description: "Adds a note to a record's timeline, as the person this credential acts for.",
+        summary: "Add a note to a record's timeline",
+      }),
+      access({ callers: "agents", kind: "write", role: "member", scope: "records:write" }),
+    )
     .input(commentInput)
     .output(type<{ event: RecordEvent }>()),
 
@@ -35,41 +62,59 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Creates a record. Values are keyed by attribute id; overlay attributes are stored in dataembed, the rest in the object's table. The record comes back as stored, or with only its id (empty values) when it couldn't be read back: the key can't read records, or the read failed or took too long.",
-        summary: "Create a record",
+          "Creates 1–100 records of one object, all or none. Values are keyed by attribute slug (or id, or a label only one attribute has); a select takes an option value, a reference the target record's id (records_search finds it), null leaves a value empty. Check workspace_describe for required attributes, and look for an existing record before creating a likely duplicate. A result with a warning was saved: don't create it again (RECORDING_DELAYED: its activity and some fields are still being recorded; VALUES_NOT_KEPT: those fields weren't kept because the record was deleted meanwhile). A result with only ids and a note was saved too, but couldn't be read back. OUTCOME_UNKNOWN: the connection broke while saving; read the records it names before trying again.",
+        summary: "Create records",
       }),
+      access({ callers: "agents", kind: "write", role: "member", scope: "records:write" }),
     )
-    .input(createRecordInput)
-    .output(type<{ record: RecordRow; warning?: WriteWarning }>()),
+    .input(createRecordsInput)
+    .output(type<{ records: RecordRow[]; warning?: WriteWarning }>()),
 
   delete: protectedBase
     .errors(recordWriteErrors)
-    .meta(openapi({ summary: "Delete records" }))
+    .meta(
+      openapi({
+        description:
+          "Deletes 1–500 records of one object, all or none: from its table, a connected database's included. It can't be undone: confirm with the user first. A warning or OUTCOME_UNKNOWN reads as for records_create.",
+        summary: "Delete records",
+      }),
+      access(changes),
+    )
     .input(deleteRecordsInput)
     .output(type<{ deleted: number; warning?: WriteWarning }>()),
 
   events: protectedBase
     .meta(
       openapi({
-        description: "A record's activity: creates, edits (with before/after), enrichments, notes.",
+        description:
+          "A record's activity, newest first: who created or changed it (each change with its value before and after, long ones shortened and named in truncated), enrichments and notes.",
         summary: "Record timeline",
       }),
+      access(reads),
     )
     .input(recordEventsInput)
     .output(type<{ events: RecordEvent[] }>()),
 
   get: protectedBase
-    .meta(openapi({ summary: "Get a record" }))
-    .input(recordRefInput)
+    .meta(
+      openapi({
+        description:
+          "Reads one record with its values in full (records_list and write results shorten long text, and name what they shortened in truncated), and for AI fields the model, sources, evidence and reasoning behind each value. attributeIds reads only those attributes (and the label), for a record too large to read whole.",
+        summary: "Get a record",
+      }),
+      access(reads),
+    )
+    .input(getRecordInput)
     .output(type<{ record: RecordRow; referenceLabels: ReferenceLabels }>()),
 
   list: protectedBase
     .meta(
       openapi({
         description:
-          "Pages through an object's records with filters, sorts and search (keyset paging). Pass viewId to start from a saved view.",
+          'Lists an object\'s records a page at a time, filtered, sorted and searched (search: free text across its text attributes; records_search finds a record by its label instead). Filter conditions name an attribute by slug with an operator from workspace_describe\'s filterOperators, e.g. { attributeId: "industry", operator: "inArray", value: ["software"] }: a select by its option values, a reference by the ids of records it points at (a company\'s people: { attributeId: "company", operator: "eq", value: "<the company\'s id>" }). viewId starts from a saved view. Returns each record\'s id, label, url and non-empty values by slug (text over 300 characters shortened, and named with its full length in truncated: records_get reads it whole), the total (an estimate when exact is false) and nextCursor for the next page. Prefer a precise filter over paging through everything.',
         summary: "List records",
       }),
+      access(reads),
     )
     .input(listRecordsInput)
     .output(type<RecordPage>()),
@@ -77,9 +122,11 @@ export const recordContract = {
   related: protectedBase
     .meta(
       openapi({
-        description: "Records on other objects that reference this record, grouped by reference.",
+        description:
+          "Records on other objects that point at this one (a company's people, its deals), grouped by the attribute that points, each group with its total.",
         summary: "Related records",
       }),
+      access(reads),
     )
     .input(recordRefInput)
     .output(type<{ related: RelatedRecords[] }>()),
@@ -87,9 +134,11 @@ export const recordContract = {
   search: protectedBase
     .meta(
       openapi({
-        description: "Finds records by their label, for pickers and mentions.",
+        description:
+          "Finds an object's records by their label (the attribute that names them), best matches first: how to turn a name into a record id, e.g. for a reference value. To match other attributes, use records_list.",
         summary: "Search records",
       }),
+      access(reads),
     )
     .input(searchRecordsInput)
     .output(type<{ results: RecordSearchResult[] }>()),
@@ -99,9 +148,10 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Updates a record. It comes back as stored, or with only its id (empty values) when it couldn't be read back, as for a create.",
+          "Changes the values given on one record and keeps the rest; null clears a value. Never write back a value records_list or a write result shortened (it names those in truncated): read it whole with records_get first, or the rest of the text is lost. A warning, a result with only an id, or OUTCOME_UNKNOWN reads as for records_create: don't repeat a write that was saved.",
         summary: "Update a record",
       }),
+      access(changes),
     )
     .input(updateRecordInput)
     .output(type<{ record: RecordRow; warning?: WriteWarning }>()),
@@ -111,9 +161,10 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          "Applies several record updates (grid paste, bulk edit) in one call. Each record comes back as stored, or with only its id (empty values) when it couldn't be read back, as for a create.",
+          "Applies 1–500 record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value. A warning, results with only ids, or OUTCOME_UNKNOWN read as for records_create.",
         summary: "Update records",
       }),
+      access(changes),
     )
     .input(updateRecordsInput)
     .output(type<{ records: RecordRow[]; warning?: WriteWarning }>()),

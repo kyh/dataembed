@@ -17,7 +17,7 @@ import { db } from "@repo/db/drizzle-client";
 import { recordWriteIntent } from "@repo/db/drizzle-schema";
 
 import { createApiKey } from "../api-keys/api-keys";
-import { createORPCContext } from "../orpc";
+import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { handleMcpRequest } from "../mcp/server";
 import { onWorkspaceEvent } from "../plugins/events";
@@ -42,7 +42,8 @@ import { closeTestPools } from "../testing/workspace-fixture";
 import { intentPlanSchema } from "./bookkeeping-plan";
 import { intentBackoffMs, MAX_INTENT_TRIES, sweepIntents } from "./bookkeeping-recovery";
 import { deleteObject, getObject, updateObject } from "./objects";
-import { createRecord, deleteRecords, listRecords } from "./records";
+import { deleteRecords, listRecords } from "./records";
+import { createRecord } from "../testing/records";
 
 /**
  * The recovery sweep (`bookkeeping-recovery.ts`) against real Postgres: a write whose COMMIT's
@@ -140,7 +141,7 @@ const childScript = (input: {
 }) => `
 await import(${JSON.stringify(serviceUrl("testing/test-env.ts"))});
 const { createWorkspaceContext } = await import(${JSON.stringify(serviceUrl("workspace/workspace-context.ts"))});
-const { createRecord } = await import(${JSON.stringify(serviceUrl("crm/records.ts"))});
+const { createRecord } = await import(${JSON.stringify(serviceUrl("testing/records.ts"))});
 const input = ${JSON.stringify(input)};
 const workspace = createWorkspaceContext({
   actor: input.actor,
@@ -257,7 +258,7 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
       );
       const updated = await client.callTool({
         arguments: { object: "people", recordId: "2", values: { name: "Bobby" } },
-        name: "update_record",
+        name: "records_update",
       });
       proxy.clearRules();
 
@@ -450,7 +451,7 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
     );
     assert.equal(await intentCount(extras.object.id), 1);
     await assert.rejects(
-      updateObject(write(), { id: extras.object.id, primaryKey: ["name"] }),
+      updateObject(write(), { object: extras.object.id, primaryKey: ["name"] }),
       (error: Error) =>
         hasCode("CONFLICT")(error) &&
         error.message === "Writes of this object are still being recorded; try again in a minute.",
@@ -613,7 +614,7 @@ describe(
             headers: new Headers({ authorization: `Bearer ${token}` }),
           }),
         });
-        await client.plugins.list();
+        await client.plugins.list({});
         await until(
           async () => (await intentCount(people.object.id)) === 0,
           "the plugin listing's sweep booked the write",

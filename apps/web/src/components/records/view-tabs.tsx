@@ -114,18 +114,13 @@ export const ViewTabs = ({
       onSuccess: invalidateViews,
     }),
   );
-  const remove = useMutation(
-    orpc.views.delete.mutationOptions({
-      onError: (error) => showError(error),
-      onSuccess: invalidateViews,
-    }),
-  );
+  const remove = useMutation(orpc.views.delete.mutationOptions({ onSuccess: invalidateViews }));
 
   const addView = (name: string) =>
     create.mutate({
       config: savableConfig(currentConfig),
       name,
-      objectId,
+      object: objectId,
     });
 
   const confirmDelete = (view: View) => {
@@ -133,7 +128,12 @@ export const ViewTabs = ({
       action: {
         label: "Delete view",
         onClick: async () => {
-          await remove.mutateAsync({ id: view.id });
+          try {
+            await remove.mutateAsync({ object: objectId, view: view.id });
+          } catch (error) {
+            showError(error instanceof Error ? error : "Couldn't delete the view.");
+            return;
+          }
           const next = views.find((candidate) => candidate.id !== view.id);
           if (next && view.id === activeViewId) {
             onSelect(next.id);
@@ -157,7 +157,7 @@ export const ViewTabs = ({
               onCancel={() => setRenamingId(null)}
               onCommit={(name) => {
                 setRenamingId(null);
-                rename.mutate({ id: view.id, name });
+                rename.mutate({ name, object: objectId, view: view.id });
               }}
             />
           );

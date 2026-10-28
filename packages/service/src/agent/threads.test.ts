@@ -11,8 +11,10 @@ import { db } from "@repo/db/drizzle-client";
 import { agentThread } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
-import { updateAiSettings } from "../ai/ai-settings";
+import { setAiApiKey } from "../ai/ai-settings";
 import { apiKeyWorkspace, hasCode, waitFor } from "../plugins/testing";
+import type { FakeAnthropic } from "../testing/fake-anthropic";
+import { startFakeAnthropic } from "../testing/fake-anthropic";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { verifyAgentToken } from "./agent-token";
@@ -50,10 +52,12 @@ describe("copilot threads", { skip }, () => {
   let server: Server;
   let origin = "";
   let failCreates = false;
+  let anthropic: FakeAnthropic;
   const calls: EveCall[] = [];
 
   before(async () => {
     fixture = await createTestWorkspace("Thread Owner");
+    anthropic = await startFakeAnthropic("sk-ant-test");
     server = createServer(async (request, response) => {
       const chunks: Buffer[] = [];
       for await (const chunk of request) {
@@ -81,6 +85,7 @@ describe("copilot threads", { skip }, () => {
   });
 
   after(async () => {
+    await anthropic.stop();
     server.closeAllConnections();
     server.close();
     await fixture.remove();
@@ -98,7 +103,7 @@ describe("copilot threads", { skip }, () => {
   });
 
   test("starts a thread: creates the eve session server-side and returns a pinned token", async () => {
-    await updateAiSettings(fixture.workspace, {
+    await setAiApiKey(fixture.workspace, {
       apiKey: "sk-ant-test",
       model: "claude-sonnet-5",
       provider: "anthropic",

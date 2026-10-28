@@ -5,13 +5,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { createRouterClient } from "@orpc/server";
+import type { Scope } from "@repo/contract/access";
+import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
 
 import type { Session } from "../auth/auth";
-import { appRouter } from "../root-router";
+import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -19,9 +20,9 @@ import { createWorkspaceContext } from "../workspace/workspace-context";
 import { getInvitation, listMembers, listPendingInvitations, listWorkspaces } from "./team";
 
 /**
- * The team page's reads: members with what the viewer may do to each (mirroring better-auth's
- * own rules), pending invitations for admins only, the caller's workspaces, and an invitation as
- * its link shows it to whoever opens it.
+ * The team page's reads: members with what the viewer may do to each (what the team procedures
+ * allow), pending invitations for admins only, the caller's workspaces, and an invitation as its
+ * link shows it to whoever opens it.
  */
 const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
 
@@ -67,7 +68,10 @@ describe("team reads", { skip }, () => {
     return { email: address, memberId, name, userId };
   };
 
-  const contextOf = (person: { userId: string; name?: string }, role: string): WorkspaceContext =>
+  const contextOf = (
+    person: { userId: string; name?: string },
+    role: MemberRole,
+  ): WorkspaceContext =>
     createWorkspaceContext({
       actor: { id: person.userId, name: person.name ?? "Someone", type: "user" },
       organizationId: owner.organizationId,
@@ -189,7 +193,7 @@ describe("team reads", { skip }, () => {
       role: "admin,member",
       userId: plain.userId,
     });
-    const { workspaces } = await listWorkspaces(contextOf(plain, "member"));
+    const { workspaces } = await listWorkspaces(plain.userId, owner.organizationId);
     assert.deepEqual(
       workspaces.map((row) => [row.name, row.role, row.current]),
       [
@@ -228,26 +232,31 @@ describe("team reads", { skip }, () => {
     );
     assert.deepEqual([byId.get(stale)?.expired, byId.get(stale)?.role], [true, "admin"]);
 
-    await assert.rejects(listPendingInvitations(contextOf(plain, "member")), hasCode("FORBIDDEN"));
-    const viaKey = createRouterClient(appRouter, {
-      context: {
-        apiKey: {
-          key: {
-            creatorRole: "owner",
-            id: randomUUID(),
-            name: "Script",
-            organizationId: owner.organizationId,
-            scopes: ["records:read", "schema:read"],
-          },
-          ok: true,
+    // Through the API: an owner or admin holding team:manage; members never.
+    const keyOf = (creator: { userId: string }, creatorRole: MemberRole, scopes: Scope[]) =>
+      routerClientFor({
+        key: {
+          creatorId: creator.userId,
+          creatorRole,
+          expiresAt: null,
+          id: randomUUID(),
+          name: "Script",
+          organizationId: owner.organizationId,
+          scopes,
         },
-        db,
-        headers: new Headers(),
-        session: null,
-      },
-    });
-    await assert.rejects(viaKey.workspace.invitations(), hasCode("FORBIDDEN"));
-    await assert.rejects(viaKey.workspace.members(), hasCode("FORBIDDEN"));
+        kind: "api_key",
+      });
+    await assert.rejects(
+      keyOf(plain, "member", ["team:manage"]).workspace.invitations({}),
+      hasCode("FORBIDDEN"),
+    );
+    const reader = keyOf(owner, "owner", ["records:read", "schema:read"]);
+    await assert.rejects(reader.workspace.invitations({}), hasCode("FORBIDDEN"));
+    const viaKey = await keyOf(owner, "owner", ["team:manage"]).workspace.invitations({});
+    assert.deepEqual(viaKey.invitations.map((row) => row.id).toSorted(), [live, stale].toSorted());
+    // Members are what every member sees; the viewer is the key's creator.
+    const team = await reader.workspace.members({});
+    assert.equal(team.members.find((row) => row.isYou)?.userId, owner.userId);
   });
 
   test("an invitation link shows its status, whom it is for and a masked address", async () => {
@@ -360,20 +369,14 @@ describe("team reads", { skip }, () => {
         updatedAt: now,
       },
     };
-    const client = createRouterClient(appRouter, {
-      context: {
-        apiKey: null,
-        db,
-        // A header naming another workspace doesn't matter here.
-        headers: new Headers({ "x-dataembed-workspace": randomUUID() }),
-        session,
-      },
-    });
+    // A header naming another workspace doesn't matter here.
+    const client = routerClientFor(
+      { kind: "session", session },
+      new Headers({ "x-dataembed-workspace": randomUUID() }),
+    );
     const details = await client.workspace.invitation({ id });
     assert.deepEqual([details.forYou, details.workspaceName], [true, "Olive Owner's workspace"]);
-    const anonymous = createRouterClient(appRouter, {
-      context: { apiKey: null, db, headers: new Headers(), session: null },
-    });
+    const anonymous = routerClientFor({ kind: "anonymous" });
     await assert.rejects(anonymous.workspace.invitation({ id }), hasCode("UNAUTHORIZED"));
   });
 });

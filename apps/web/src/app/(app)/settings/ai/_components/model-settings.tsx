@@ -107,6 +107,31 @@ const TestResult = ({ result }: { result: { message: string; ok: boolean } }) =>
   </p>
 );
 
+/** The last test's outcome, or what unsaved changes mean. */
+const FormStatus = ({
+  dirty,
+  keyTyped,
+  result,
+}: {
+  dirty: boolean;
+  keyTyped: boolean;
+  result: { message: string; ok: boolean } | null;
+}) => {
+  if (result) {
+    return <TestResult result={result} />;
+  }
+  if (!dirty) {
+    return null;
+  }
+  return (
+    <p className="text-sm text-muted-foreground">
+      {keyTyped
+        ? "Saving tries the new key first, and stores it only if it works."
+        : "Unsaved changes: test them first, or save to start using them."}
+    </p>
+  );
+};
+
 interface ModelFormProps {
   /** Members see the settings without the controls to change or test them. */
   readOnly: boolean;
@@ -121,30 +146,40 @@ const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
   const [model, setModel] = useState(settings.model);
   const [apiKey, setApiKey] = useState("");
 
+  const saved = async () => {
+    setApiKey("");
+    toast.success("AI settings saved");
+    // Readiness of AI plugins and the copilot follows these settings.
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: orpc.ai.getSettings.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.plugins.list.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.plugins.get.key() }),
+      queryClient.invalidateQueries({ queryKey: orpc.plugins.listActions.key() }),
+    ]);
+  };
   const update = useMutation(
     orpc.ai.updateSettings.mutationOptions({
       onError: (error) => showError(error),
-      onSuccess: async () => {
-        setApiKey("");
-        toast.success("AI settings saved");
-        // Readiness of AI plugins and the copilot follows these settings.
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: orpc.ai.getSettings.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.plugins.list.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.plugins.get.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.plugins.listActions.key() }),
-        ]);
-      },
+      onSuccess: saved,
     }),
   );
-  // Tests what the form shows, saved or not; saving stays its own step.
+  // A new key is tried with one model call first, and stored only when that works.
+  const setKey = useMutation(
+    orpc.ai.setApiKey.mutationOptions({
+      onError: (error) => showError(error),
+      onSuccess: saved,
+    }),
+  );
+  // Tests the provider and model the form shows with the stored key; saving stays its own step.
   const test = useMutation(orpc.ai.testSettings.mutationOptions());
 
   const ownKey = provider !== "gateway";
+  const typedKey = ownKey ? apiKey.trim() : "";
   const storedKeyApplies = ownKey && settings.hasApiKey && provider === settings.provider;
   const dirty =
-    provider !== settings.provider || model.trim() !== settings.model || apiKey.trim() !== "";
+    provider !== settings.provider || model.trim() !== settings.model || typedKey !== "";
   const modelOk = modelFitsProvider(provider, model);
+  const saving = update.isPending || setKey.isPending;
 
   const pickProvider = (next: AiProvider) => {
     setProvider(next);
@@ -153,16 +188,15 @@ const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
     }
     test.reset();
   };
-  const runTest = () =>
-    test.mutate({
-      // A typed key is tested as is; without one the stored key (for this provider) is used.
-      apiKey: ownKey && apiKey.trim() !== "" ? apiKey.trim() : undefined,
-      model: model.trim(),
-      provider,
-    });
+  const runTest = () => test.mutate({ model: model.trim(), provider });
 
-  const save = (input: { apiKey?: string | null }) =>
-    update.mutate({ model: model.trim(), provider, ...input });
+  const save = () => {
+    if (typedKey === "") {
+      update.mutate({ model: model.trim(), provider });
+    } else {
+      setKey.mutate({ apiKey: typedKey, model: model.trim(), provider });
+    }
+  };
 
   return (
     <form
@@ -170,7 +204,7 @@ const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
       onSubmit={(event) => {
         event.preventDefault();
         if (!readOnly) {
-          save(ownKey && apiKey.trim() ? { apiKey: apiKey.trim() } : {});
+          save();
         }
       }}
     >
@@ -255,16 +289,16 @@ const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    disabled={update.isPending}
-                    onClick={() => save({ apiKey: null })}
+                    disabled={saving}
+                    onClick={() => setKey.mutate({ apiKey: null, model: model.trim(), provider })}
                   >
                     Remove key
                   </Button>
                 ) : null}
               </div>
               <FieldDescription>
-                Write-only: stored encrypted, used for this workspace&apos;s model calls, never
-                shown again.
+                Write-only: tried with one model call when you save, then stored encrypted, used for
+                this workspace&apos;s model calls, never shown again.
               </FieldDescription>
             </Field>
           ) : null}
@@ -277,31 +311,24 @@ const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
       ) : (
         <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            {test.data ? <TestResult result={test.data} /> : null}
-            {test.error ? <TestResult result={{ message: test.error.message, ok: false }} /> : null}
-            {!test.data && !test.error && dirty ? (
-              <p className="text-sm text-muted-foreground">
-                Unsaved changes: test them first, or save to start using them.
-              </p>
-            ) : null}
+            <FormStatus
+              dirty={dirty}
+              keyTyped={typedKey !== ""}
+              result={test.error ? { message: test.error.message, ok: false } : (test.data ?? null)}
+            />
           </div>
           <div className="flex shrink-0 gap-2">
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={!modelOk}
+              disabled={!modelOk || typedKey !== ""}
               loading={test.isPending}
               onClick={runTest}
             >
               Test connection
             </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={!dirty || !modelOk}
-              loading={update.isPending}
-            >
+            <Button type="submit" size="sm" disabled={!dirty || !modelOk} loading={saving}>
               Save
             </Button>
           </div>
@@ -316,7 +343,7 @@ const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
  * for members: only admins may change or test it.
  */
 export const ModelSettings = ({ readOnly }: { readOnly: boolean }) => {
-  const { settings } = useSuspenseQuery(orpc.ai.getSettings.queryOptions()).data;
+  const { settings } = useSuspenseQuery(orpc.ai.getSettings.queryOptions({ input: {} })).data;
   return (
     <div className="flex flex-col gap-5">
       <AiStatus admin={!readOnly} settings={settings} />

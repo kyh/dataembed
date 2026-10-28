@@ -11,11 +11,11 @@
  */
 import type { AiProvider } from "@repo/contract/ai/ai-schema";
 import type { CopilotCaller } from "@repo/service/agent-tools/copilot-auth";
-import { copilotWorkspace } from "@repo/service/agent-tools/copilot-auth";
+import { copilotPrincipal } from "@repo/service/agent-tools/copilot-auth";
 import { aiUnavailableReason, loadAiConfig } from "@repo/service/ai/ai-config";
 import { modelForConfig } from "@repo/service/ai/model";
 
-import { memberWorkspace } from "./copilot-member";
+import { copilotStanding } from "./copilot-tools";
 
 export const AI_SETTINGS_FAILED_MESSAGE =
   "The copilot couldn't load this workspace's AI settings. Try again.";
@@ -95,7 +95,7 @@ export const contextWindowFor = (provider: AiProvider, modelId: string): number 
  * gateway catalog spells differently from failing the session before its first step.
  */
 export const sessionModel = async (caller: CopilotCaller | null) => {
-  const { organizationId } = copilotWorkspace(caller);
+  const { organizationId } = copilotPrincipal(caller);
   const config = await loadingAiSettings(() => loadAiConfig(organizationId));
   return config.provider === "gateway"
     ? config.model
@@ -111,7 +111,7 @@ export const sessionModel = async (caller: CopilotCaller | null) => {
  */
 export const stepModel = async (caller: CopilotCaller | null) => {
   // Every step re-checks membership, so a turn ends once its person is removed.
-  const { organizationId } = await memberWorkspace(caller);
+  const { organizationId } = await copilotStanding(caller);
   const config = await loadingAiSettings(() => loadAiConfig(organizationId));
   const unavailable = aiUnavailableReason(config);
   if (unavailable) {

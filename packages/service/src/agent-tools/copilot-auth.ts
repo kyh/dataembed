@@ -9,16 +9,16 @@
  * - `/eve/v1/session/<id>` and everything under it need a token pinned to exactly that session;
  * - every other route (agent inspection, …) is refused.
  *
- * The verified caller becomes the session's principal; `copilotWorkspace` turns it back into the
- * `WorkspaceContext` the copilot's tools run with: the person's own workspace and permissions,
- * recorded as the copilot acting for them.
+ * The verified caller becomes the session's principal; `copilotPrincipal` turns it back into the
+ * router principal the copilot's tools call with: the person in their own workspace, whose role
+ * and standing the router reads afresh on every call (`resolve-workspace.ts`), recorded as the
+ * copilot acting for them.
  */
 import { z } from "zod";
 
 import { verifyAgentToken } from "../agent/agent-token";
+import type { CopilotRequestPrincipal } from "../orpc-context";
 import { personHasStanding } from "../workspace/membership";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { createWorkspaceContext } from "../workspace/workspace-context";
 
 export const COPILOT_AUTHENTICATOR = "dataembed-agent-token";
 /** Shown as the actor of every change the copilot makes. */
@@ -142,11 +142,10 @@ export interface CopilotCaller {
 const callerAttributes = z.object({ organizationId: z.string().min(1), threadId: z.uuid() });
 
 /**
- * The workspace a copilot tool acts in: the caller's organization, with the person's own
- * permissions, recorded as the copilot acting for them. Throws for any caller the copilot
- * channel didn't verify.
+ * The principal a copilot call acts as: the person in the workspace the verified caller names.
+ * Throws for any caller the copilot channel didn't verify.
  */
-export const copilotWorkspace = (caller: CopilotCaller | null): WorkspaceContext => {
+export const copilotPrincipal = (caller: CopilotCaller | null): CopilotRequestPrincipal => {
   const attributes = callerAttributes.safeParse(caller?.attributes);
   if (
     !caller ||
@@ -156,10 +155,9 @@ export const copilotWorkspace = (caller: CopilotCaller | null): WorkspaceContext
   ) {
     throw new Error("This conversation has no verified dataembed user, so it can't use the CRM.");
   }
-  return createWorkspaceContext({
-    actor: { id: caller.principalId, name: COPILOT_ACTOR_NAME, type: "agent" },
+  return {
+    kind: "copilot",
     organizationId: attributes.data.organizationId,
-    scopes: "all",
     userId: caller.principalId,
-  });
+  };
 };

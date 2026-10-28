@@ -14,11 +14,13 @@ const selectIsAdmin = (summary: WorkspaceSummary) => isAdminRole(summary.workspa
  * (`prefetchSettled`), so the server and the hydrating client render the same controls.
  */
 export const useIsWorkspaceAdmin = (): boolean =>
-  useSuspenseQuery({ ...orpc.workspace.get.queryOptions(), select: selectIsAdmin }).data;
+  useSuspenseQuery({ ...orpc.workspace.get.queryOptions({ input: {} }), select: selectIsAdmin })
+    .data;
 
 /**
  * `useIsWorkspaceAdmin` for what renders outside a page's prefetch (the copilot) or only after a
  * click (a popover): reads `workspace.get` without suspending, and is false until it is known.
  */
 export const useIsWorkspaceAdminOnceKnown = (): boolean =>
-  useQuery({ ...orpc.workspace.get.queryOptions(), select: selectIsAdmin }).data ?? false;
+  useQuery({ ...orpc.workspace.get.queryOptions({ input: {} }), select: selectIsAdmin }).data ??
+  false;

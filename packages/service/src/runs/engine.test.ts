@@ -282,6 +282,29 @@ describe("run engine", { skip }, () => {
     assert.ok(rows.every((row) => row.organizationId === fixture.organizationId));
   });
 
+  test("get with waitSeconds answers once the run settles, or when the time is up", async () => {
+    const quick = await start({ delayMs: 100, to: 3 });
+    const begun = Date.now();
+    const { run: settled } = await getRun(fixture.workspace, quick.id, {
+      ...options,
+      waitSeconds: 10,
+    });
+    assert.equal(settled.status, "completed");
+    assert.ok(Date.now() - begun < 5000, "it answered when the run settled");
+
+    const slow = await start({ delayMs: 150, to: 50 });
+    const waitedFrom = Date.now();
+    const { run: unsettled } = await getRun(fixture.workspace, slow.id, {
+      ...options,
+      waitSeconds: 1,
+    });
+    assert.ok(["queued", "running"].includes(unsettled.status), unsettled.status);
+    assert.ok(Date.now() - waitedFrom >= 1000, "it waited the time given");
+    await cancelRun(fixture.workspace, slow.id, options);
+    const cancelled = await waitForSettledRun(slow.id);
+    assert.equal(cancelled.status, "cancelled");
+  });
+
   test("a record a job creates while its activity is delayed is noted in the run's log", async () => {
     const settled = await withAppTrigger(
       "record_event",
@@ -442,7 +465,7 @@ describe("run engine", { skip }, () => {
 
   test("a run stops once the key or person that started it loses access", async () => {
     const lostAccess =
-      "The key or person that started this run no longer has access to this workspace.";
+      "The key, app or person that started this run no longer has access to this workspace.";
     const { apiKey: created } = await createApiKey(fixture.workspace, {
       name: "Runner",
       scopes: ["plugins:run"],
@@ -467,7 +490,7 @@ describe("run engine", { skip }, () => {
 
   test("a run ended without a settling step lets its job clean up, once", async () => {
     const lostAccess =
-      "The key or person that started this run no longer has access to this workspace.";
+      "The key, app or person that started this run no longer has access to this workspace.";
     const { apiKey: created } = await createApiKey(fixture.workspace, {
       name: "Revoked runner",
       scopes: ["plugins:run"],
@@ -638,7 +661,7 @@ describe("run engine", { skip }, () => {
 
   test("a ban fails the runs the person or their copilot started; an expired ban doesn't", async () => {
     const lostAccess =
-      "The key or person that started this run no longer has access to this workspace.";
+      "The key, app or person that started this run no longer has access to this workspace.";
     const person = await createTestWorkspace("Banned");
     try {
       await db.insert(member).values({
@@ -702,7 +725,10 @@ describe("run engine", { skip }, () => {
     assert.deepEqual(stored?.startedBy, key.actor);
     const settled = await waitForSettledRun(started.id);
     assert.equal(settled.status, "failed");
-    assert.equal(settled.error, 'This API key is missing the "records:write" scope.');
+    assert.equal(
+      settled.error,
+      "This key doesn't have Change records (records:write). An owner or admin can create a key with it.",
+    );
   });
 
   test("lists runs newest first with a cursor, filtered by status", async () => {

@@ -62,6 +62,14 @@ describe("rpc endpoint", () => {
     assert.match(await response.text(), /UNAUTHORIZED/u);
   });
 
+  // API keys are held to a request limit on /api/v1 and /api/mcp; this route would skip it.
+  test("refuses a bearer credential, an API key included, before looking it up", async () => {
+    const response = await post({ authorization: "Bearer de_0123456789abcdef" });
+
+    assert.strictEqual(response.status, 401);
+    assert.match(await response.text(), /\/api\/v1/u);
+  });
+
   test("refuses GET, the one method a cookie-bearing navigation can reach", async () => {
     const response = await route.GET(new NextRequest(url, { method: "GET" }));
 

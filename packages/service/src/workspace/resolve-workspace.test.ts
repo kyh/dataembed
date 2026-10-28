@@ -74,8 +74,8 @@ describe("a tab showing another workspace", { skip }, () => {
 
   const resolve = (expectedOrganizationId: string | null) =>
     resolveWorkspace(
-      { apiKey: null, expectedOrganizationId, session: sessionOf(carol, carol.organizationId) },
-      "any",
+      { kind: "session", session: sessionOf(carol, carol.organizationId) },
+      expectedOrganizationId,
     );
 
   before(async () => {
@@ -105,7 +105,7 @@ describe("a tab showing another workspace", { skip }, () => {
     /** Calls `procedure` over RPC as Carol, from a tab showing `tabOrganizationId`. */
     const call = async (
       procedure: string,
-      json: Readonly<Record<string, string>> | null,
+      json: Readonly<Record<string, string>>,
       tabOrganizationId: string,
     ) => {
       const headers = new Headers({
@@ -120,10 +120,9 @@ describe("a tab showing another workspace", { skip }, () => {
         }),
         {
           context: {
-            apiKey: null,
             db,
             headers,
-            session: sessionOf(carol, carol.organizationId),
+            principal: { kind: "session", session: sessionOf(carol, carol.organizationId) },
           },
           prefix: "/api/orpc",
         },
@@ -133,7 +132,7 @@ describe("a tab showing another workspace", { skip }, () => {
       return { body, status: response.status };
     };
 
-    const stale = await call("workspace/list", null, team.organizationId);
+    const stale = await call("workspace/members", {}, team.organizationId);
     assert.equal(stale.status, 409);
     assert.deepEqual(stale.body, {
       json: {

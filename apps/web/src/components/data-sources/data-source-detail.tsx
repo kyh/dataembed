@@ -132,7 +132,7 @@ const PostgresActions = ({ source }: { source: DataSource }) => {
       action: {
         label: "Disconnect",
         onClick: async () => {
-          await disconnect.mutateAsync({ id: source.id });
+          await disconnect.mutateAsync({ dataSource: source.id });
         },
       },
       cancel: { label: "Cancel" },
@@ -150,7 +150,7 @@ const PostgresActions = ({ source }: { source: DataSource }) => {
         variant="outline"
         size="sm"
         loading={sync.isPending}
-        onClick={() => sync.mutate({ id: source.id })}
+        onClick={() => sync.mutate({ dataSource: source.id })}
       >
         <RefreshCwIcon />
         Sync
@@ -189,8 +189,8 @@ const ImportTables = ({
  * status, access mode and objects.
  */
 export const DataSourceDetail = ({ id }: { id: string }) => {
-  const source = useSuspenseQuery(orpc.dataSources.get.queryOptions({ input: { id } }));
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
+  const source = useSuspenseQuery(orpc.dataSources.get.queryOptions({ input: { dataSource: id } }));
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
   const admin = useIsWorkspaceAdmin();
 
   const { dataSource } = source.data;

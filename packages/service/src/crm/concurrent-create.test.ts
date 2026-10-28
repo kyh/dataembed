@@ -56,7 +56,7 @@ const assertAllCreated = <T>(outcomes: PromiseSettledResult<T>[]) =>
 const createScoresAtOnce = (workspace: WorkspaceContext, objectId: string) =>
   Promise.allSettled(
     [0, 1, 2].map(() =>
-      createAttribute(workspace, { config: {}, label: "Score", objectId, type: "number" }),
+      createAttribute(workspace, { config: {}, label: "Score", object: objectId, type: "number" }),
     ),
   );
 
@@ -141,7 +141,7 @@ describe("concurrent creates on the managed source", { skip }, () => {
       createAttribute(fixture.workspace, {
         config: {},
         label: "Score again",
-        objectId: companies.object.id,
+        object: companies.object.id,
         slug: "score",
         type: "number",
       }),
@@ -155,7 +155,7 @@ describe("concurrent creates on the managed source", { skip }, () => {
     const { attribute } = await createAttribute(fixture.workspace, {
       config: {},
       label: "xmin",
-      objectId: companies.object.id,
+      object: companies.object.id,
       type: "text",
     });
     assert.equal(attribute.slug, "xmin_2");
@@ -163,7 +163,7 @@ describe("concurrent creates on the managed source", { skip }, () => {
       createAttribute(fixture.workspace, {
         config: {},
         label: "Ctid",
-        objectId: companies.object.id,
+        object: companies.object.id,
         slug: "ctid",
         type: "text",
       }),

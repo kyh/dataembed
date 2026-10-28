@@ -44,6 +44,16 @@ export const useUpdatePluginSettings = () => {
   );
 };
 
+export const useSetPluginSecrets = () => {
+  const invalidate = usePluginInvalidation();
+  return useMutation(
+    orpc.plugins.setSecrets.mutationOptions({
+      onError: (error) => showError(error),
+      onSuccess: invalidate,
+    }),
+  );
+};
+
 /** A plugin's on/off state as the page shows it: the requested state while a change is on its way. */
 export interface PluginToggle {
   enabled: boolean;

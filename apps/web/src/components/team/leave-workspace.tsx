@@ -14,14 +14,12 @@ import { useLeaveWorkspace } from "./use-team-mutations";
  */
 export const LeaveWorkspace = ({
   canLeave,
-  organizationId,
   workspaceName,
 }: {
   canLeave: boolean;
-  organizationId: string;
   workspaceName: string;
 }) => {
-  const leave = useLeaveWorkspace(organizationId);
+  const leave = useLeaveWorkspace();
   // Stays busy after success: the page is being replaced.
   const leaving = leave.isPending || leave.isSuccess;
 
@@ -39,7 +37,7 @@ export const LeaveWorkspace = ({
       },
       cancel: { label: "Cancel" },
       description:
-        "You lose access to its records and settings, and API keys you made here stop working. Someone will have to invite you to come back.",
+        "You lose access to its records and settings, and API keys you made and apps you connected here stop working. Someone will have to invite you to come back.",
     });
 
   return (

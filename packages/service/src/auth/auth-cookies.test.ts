@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
+
+import { db } from "@repo/db/drizzle-client";
 
 import { auth } from "./auth";
 
@@ -18,6 +20,11 @@ import { auth } from "./auth";
  * and asserting the literal against itself would prove nothing.
  */
 describe("session cookie", () => {
+  // Starting better-auth seeds the OAuth provider's resource, which opens the app pool.
+  after(async () => {
+    await db.$client.end({ timeout: 2 });
+  });
+
   test("is SameSite Lax or Strict, never None", async () => {
     const { authCookies } = await auth.$context;
     const sameSite = String(authCookies.sessionToken.attributes.sameSite).toLowerCase();

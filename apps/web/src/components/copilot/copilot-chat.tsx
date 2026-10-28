@@ -209,8 +209,8 @@ export const CopilotChat = () => {
   const [activeId, setActiveId] = useState<string | null>(readStoredThreadId);
   const [started, setStarted] = useState<{ message: string; thread: AgentThread } | null>(null);
 
-  const threads = useQuery(orpc.agent.listThreads.queryOptions());
-  const ai = useQuery({ ...orpc.ai.getSettings.queryOptions(), staleTime: 30_000 });
+  const threads = useQuery(orpc.agent.listThreads.queryOptions({ input: {} }));
+  const ai = useQuery({ ...orpc.ai.getSettings.queryOptions({ input: {} }), staleTime: 30_000 });
   // Unknown until the settings load: never treat "not loaded" or "failed to load" as ready.
   const aiChecking = ai.isPending;
   const aiReady = ai.data?.settings.ready === true;

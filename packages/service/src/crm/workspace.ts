@@ -1,8 +1,8 @@
 /**
- * The workspace home: who you are in it, what it holds, and recent record activity (record
- * activity only for people and for API keys with `records:read`).
+ * The workspace home: who you are in it, what it holds, and recent record activity (only for
+ * principals that may read records).
  */
-import type { WorkspaceRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-contract";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-contract";
 import { and, count, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, dataSource, recordEvent } from "@repo/db/drizzle-schema";
@@ -10,28 +10,13 @@ import { crmObject, dataSource, recordEvent } from "@repo/db/drizzle-schema";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import { ensureWorkspace } from "./bootstrap";
-import { notFound } from "./errors";
-import { strongestRole } from "./team";
+import { forbidden, notFound } from "./errors";
 
 const ACTIVITY_LIMIT = 20;
 
-const roleOf = async (workspace: WorkspaceContext): Promise<WorkspaceRole> => {
-  if (workspace.actor.type === "api_key" || workspace.userId === null) {
-    return "api_key";
-  }
-  if (workspace.role !== null) {
-    return strongestRole(workspace.role);
-  }
-  const membership = await db.query.member.findFirst({
-    columns: { role: true },
-    where: { organizationId: workspace.organizationId, userId: workspace.userId },
-  });
-  return strongestRole(membership?.role);
-};
-
-/** Recent record activity, for people and principals that may read records; else none. */
+/** Recent record activity, for principals that may read records (`records:read`); else none. */
 const recentActivity = async (workspace: WorkspaceContext) => {
-  if (workspace.userId === null && !hasScope(workspace, "records:read")) {
+  if (!hasScope(workspace, "records:read")) {
     return [];
   }
   return await db
@@ -65,11 +50,13 @@ const countOf = async (rows: Promise<{ total: number }[]>) => {
 export const getWorkspaceSummary = async (
   workspace: WorkspaceContext,
 ): Promise<WorkspaceSummary> => {
-  const { organizationId } = workspace;
+  const { organizationId, role } = workspace;
+  if (role === null) {
+    throw forbidden("The workspace summary is for its members.");
+  }
   await ensureWorkspace(organizationId);
-  const [organization, role, objectCount, dataSourceCount, activity] = await Promise.all([
+  const [organization, objectCount, dataSourceCount, activity] = await Promise.all([
     db.query.organization.findFirst({ where: { id: organizationId } }),
-    roleOf(workspace),
     countOf(
       db
         .select({ total: count() })

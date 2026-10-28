@@ -26,19 +26,22 @@ test("the name comes from workspace.get, then workspace.list", () => {
   const queryClient = new QueryClient();
   assert.equal(cachedWorkspaceName(queryClient, "ws-shared"), null);
 
-  queryClient.setQueryData(orpc.workspace.list.queryKey(), {
+  queryClient.setQueryData(orpc.workspace.list.queryKey({ input: {} }), {
     workspaces: [
       { current: false, id: "ws-shared", name: "Shared (listed)", role: "member", slug: "s" },
     ],
   });
   assert.equal(cachedWorkspaceName(queryClient, "ws-shared"), "Shared (listed)");
 
-  queryClient.setQueryData(orpc.workspace.get.queryKey(), summary("ws-shared", "Shared"));
+  queryClient.setQueryData(
+    orpc.workspace.get.queryKey({ input: {} }),
+    summary("ws-shared", "Shared"),
+  );
   assert.equal(cachedWorkspaceName(queryClient, "ws-shared"), "Shared");
 });
 
 test("another workspace's data doesn't count", () => {
   const queryClient = new QueryClient();
-  queryClient.setQueryData(orpc.workspace.get.queryKey(), summary("ws-own", "Own"));
+  queryClient.setQueryData(orpc.workspace.get.queryKey({ input: {} }), summary("ws-own", "Own"));
   assert.equal(cachedWorkspaceName(queryClient, "ws-shared"), null);
 });

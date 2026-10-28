@@ -1,0 +1,278 @@
+/**
+ * Apps connected over OAuth as a credential: `Authorization: Bearer deo_…` on `/api/mcp` only.
+ * The tokens are the OAuth provider's (`auth/oauth.ts`): opaque, one hour each, stored as the
+ * sha256 of the token without its prefix (`hashOAuthToken`, which the provider stores with too).
+ *
+ * A token acts for the person who granted it, in the workspace the grant is for (the consent's
+ * `reference_id`), with that person's role now and the scopes of the token that the grant still
+ * holds: narrowing or revoking a grant reaches live tokens at once. It stops working when the
+ * grant is revoked (`connected-apps.ts`), when the person leaves or is removed (their grants are
+ * revoked with their membership), while they are banned, and when the app is disabled.
+ */
+import { createHash } from "node:crypto";
+
+import type { Scope } from "@repo/contract/access";
+import { SCOPE_IDS } from "@repo/contract/access";
+import { displayName, hasVisibleText } from "@repo/contract/workspace/display-name";
+import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { SQL } from "@repo/db";
+import { and, eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import {
+  member,
+  oauthAccessToken,
+  oauthClient,
+  oauthConsent,
+  user,
+} from "@repo/db/drizzle-schema-auth";
+
+import { APP_URL } from "../auth/app-url";
+import { isBanActive } from "../workspace/membership";
+import { strongestRole } from "../workspace/workspace-context";
+
+/** Every access token the provider issues starts with it (the prefix isn't stored). */
+export const OAUTH_TOKEN_PREFIX = "deo_";
+
+/** The protected resource the tokens are for: the MCP server (RFC 8707 audience). */
+export const MCP_RESOURCE = `${APP_URL}/api/mcp`;
+
+/** Where the MCP server's protected resource metadata is served (RFC 9728). */
+export const MCP_RESOURCE_METADATA_URL = `${APP_URL}/.well-known/oauth-protected-resource/api/mcp`;
+
+/** What an app may ask for: the workspace scopes, and refresh tokens (`offline_access`). */
+export const OAUTH_SCOPES: readonly string[] = [...SCOPE_IDS, "offline_access"];
+
+/** Where the provider is served, and the issuer it names in its metadata. */
+export const OAUTH_ISSUER = `${APP_URL}/api/auth`;
+
+/** The client discovery a client id metadata document verified (`@better-auth/cimd`). */
+const CIMD_DISCOVERY = "cimd";
+
+/** Longest app name shown (activity, the consent page, the connected apps list). */
+const APP_NAME_MAX_LENGTH = 60;
+
+/**
+ * How the provider stores its tokens (access and refresh tokens, authorization codes) and how a
+ * presented one is looked up: base64url sha256.
+ */
+export const hashOAuthToken = (token: string) =>
+  createHash("sha256").update(token).digest("base64url");
+
+/** Whether a bearer token is an OAuth access token (`deo_…`). */
+export const isOAuthToken = (token: string) => token.startsWith(OAUTH_TOKEN_PREFIX);
+
+/** An app as people see it: its name, and the domain that vouches for it when one does. */
+export interface AppIdentity {
+  name: string;
+  /** The host of its client id metadata document; null for an app that registered itself. */
+  verifiedDomain: string | null;
+}
+
+/**
+ * The app behind an OAuth client. A client id metadata document's client id is the URL it is
+ * served from, so its host vouches for the app; a dynamically registered client's name is only
+ * its own claim.
+ */
+export const appIdentity = (client: {
+  clientDiscoveryId: string | null;
+  clientId: string;
+  name: string | null;
+}): AppIdentity => {
+  const verifiedDomain =
+    client.clientDiscoveryId === CIMD_DISCOVERY && URL.canParse(client.clientId)
+      ? new URL(client.clientId).host
+      : null;
+  const claimed = displayName(client.name ?? "", APP_NAME_MAX_LENGTH);
+  return {
+    name: hasVisibleText(claimed) ? claimed : (verifiedDomain ?? "Unnamed app"),
+    verifiedDomain,
+  };
+};
+
+/** "Claude via Ada", or "Claude (unverified) via Ada": what activity names the app's changes by. */
+export const grantActorName = (app: AppIdentity, personName: string) =>
+  `${app.name}${app.verifiedDomain === null ? " (unverified)" : ""} via ${personName}`;
+
+/** A verified OAuth access token: the grant it acts through, for whom, and with what. */
+export interface OAuthPrincipal {
+  /** The grant (`oauth_consent.id`): what activity records and runs remember it by. */
+  consentId: string;
+  /** "Claude via Ada" (see `grantActorName`). */
+  name: string;
+  organizationId: string;
+  /** The grantor's role in the workspace as it is now. */
+  role: MemberRole;
+  /** The token's scopes that the grant still holds. */
+  scopes: Scope[];
+  /** The person who granted it: the app acts for them. */
+  userId: string;
+}
+
+export type OAuthAuthResult = { grant: OAuthPrincipal; ok: true } | { message: string; ok: false };
+
+const isScope = (scope: string): scope is Scope => SCOPE_IDS.some((known) => known === scope);
+
+/** A grant with what decides whether it may act: its app, the grantor's membership and ban. */
+const grantColumns = {
+  banExpires: user.banExpires,
+  banned: user.banned,
+  clientDisabled: oauthClient.disabled,
+  clientDiscoveryId: oauthClient.clientDiscoveryId,
+  clientId: oauthClient.clientId,
+  clientName: oauthClient.name,
+  consentId: oauthConsent.id,
+  consentScopes: oauthConsent.scopes,
+  memberRole: member.role,
+  organizationId: oauthConsent.referenceId,
+  personName: user.name,
+  userId: oauthConsent.userId,
+};
+
+/** Grants joined to their app, the grantor and the grantor's membership in the grant's workspace. */
+const grantQuery = () =>
+  db
+    .select(grantColumns)
+    .from(oauthConsent)
+    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
+    .leftJoin(
+      member,
+      and(
+        eq(member.organizationId, oauthConsent.referenceId),
+        eq(member.userId, oauthConsent.userId),
+      ),
+    )
+    .leftJoin(user, eq(user.id, oauthConsent.userId));
+
+/** The grant matching `where`. */
+const findGrant = async (where: SQL | undefined) => {
+  const [row] = await grantQuery().where(where).limit(1);
+  return row;
+};
+
+type GrantRow = NonNullable<Awaited<ReturnType<typeof findGrant>>>;
+
+type GrantStanding =
+  | {
+      consentId: string;
+      name: string;
+      ok: true;
+      organizationId: string;
+      role: MemberRole;
+      scopes: readonly string[];
+      userId: string;
+    }
+  | { message: string; ok: false };
+
+const refuse = (message: string): GrantStanding => ({ message, ok: false });
+
+/**
+ * Whether a grant may act now: it exists for a workspace, its app isn't disabled, and the person
+ * who granted it is still a member there and not banned.
+ */
+const standingOf = (row: GrantRow | undefined, now: Date): GrantStanding => {
+  if (!row?.organizationId || !row.userId) {
+    return refuse("This app's connection was revoked. Connect it again.");
+  }
+  if (row.clientDisabled === true) {
+    return refuse("This app has been disabled.");
+  }
+  if (row.memberRole === null || row.personName === null) {
+    return refuse("The person who connected this app is no longer a member of the workspace.");
+  }
+  if (isBanActive({ banExpires: row.banExpires, banned: row.banned }, now)) {
+    return refuse("The person who connected this app is suspended.");
+  }
+  const app = appIdentity({
+    clientDiscoveryId: row.clientDiscoveryId,
+    clientId: row.clientId,
+    name: row.clientName,
+  });
+  return {
+    consentId: row.consentId,
+    name: grantActorName(app, row.personName),
+    ok: true,
+    organizationId: row.organizationId,
+    role: strongestRole(row.memberRole),
+    scopes: row.consentScopes,
+    userId: row.userId,
+  };
+};
+
+/**
+ * Resolves a presented OAuth access token. Never throws for a bad token; the result says why it
+ * failed: unknown, expired or revoked, not issued for the MCP server, or a grant that may no
+ * longer act (`standingOf`).
+ */
+export const authenticateOAuthToken = async (token: string): Promise<OAuthAuthResult> => {
+  const stored = hashOAuthToken(token.slice(OAUTH_TOKEN_PREFIX.length));
+  const [found] = await db
+    .select({
+      clientId: oauthAccessToken.clientId,
+      expiresAt: oauthAccessToken.expiresAt,
+      referenceId: oauthAccessToken.referenceId,
+      resources: oauthAccessToken.resources,
+      revoked: oauthAccessToken.revoked,
+      scopes: oauthAccessToken.scopes,
+      userId: oauthAccessToken.userId,
+    })
+    .from(oauthAccessToken)
+    .where(eq(oauthAccessToken.token, stored))
+    .limit(1);
+  if (!found) {
+    return { message: "Invalid access token.", ok: false };
+  }
+  const now = new Date();
+  if (found.revoked !== null || !found.expiresAt || found.expiresAt <= now) {
+    return { message: "This access token has expired or was revoked.", ok: false };
+  }
+  if (!found.resources?.includes(MCP_RESOURCE)) {
+    return { message: "This access token isn't for this MCP server.", ok: false };
+  }
+  if (!found.referenceId || !found.userId) {
+    return { message: "This app's connection was revoked. Connect it again.", ok: false };
+  }
+  const grant = standingOf(
+    await findGrant(
+      and(
+        eq(oauthConsent.clientId, found.clientId),
+        eq(oauthConsent.userId, found.userId),
+        eq(oauthConsent.referenceId, found.referenceId),
+      ),
+    ),
+    now,
+  );
+  if (!grant.ok) {
+    return grant;
+  }
+  const held = new Set(grant.scopes);
+  return {
+    grant: {
+      consentId: grant.consentId,
+      name: grant.name,
+      organizationId: grant.organizationId,
+      role: grant.role,
+      scopes: found.scopes.filter(isScope).filter((scope) => held.has(scope)),
+      userId: grant.userId,
+    },
+    ok: true,
+  };
+};
+
+/**
+ * Whether the grant `consentId` may still act in `organizationId` with `scopes`, by the rules a
+ * presented token is held to (for work an app started earlier, such as a run): the grant stands
+ * and still holds every one of them (a consent may have narrowed it since).
+ */
+export const oauthGrantStillValid = async (
+  consentId: string,
+  organizationId: string,
+  scopes: readonly Scope[],
+) => {
+  const standing = standingOf(
+    await findGrant(
+      and(eq(oauthConsent.id, consentId), eq(oauthConsent.referenceId, organizationId)),
+    ),
+    new Date(),
+  );
+  return standing.ok && scopes.every((scope) => standing.scopes.includes(scope));
+};

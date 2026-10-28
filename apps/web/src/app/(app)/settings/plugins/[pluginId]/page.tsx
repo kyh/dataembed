@@ -28,7 +28,7 @@ const Gated = async ({ params }: PageProps) => {
   // workspace.get settles first: the admin-only controls render from it (useIsWorkspaceAdmin).
   const [plugin] = await Promise.all([
     fetchOrMissing(orpc.plugins.get.queryOptions({ input: { pluginId } })),
-    prefetchSettled(orpc.workspace.get.queryOptions()),
+    prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
   ]);
   if (plugin.missing !== undefined) {
     return (

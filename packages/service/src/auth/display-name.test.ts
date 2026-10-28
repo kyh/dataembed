@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   collapseDisplayText,
+  confirmsWorkspaceName,
   displayName,
   emailLocalPart,
   hasVisibleText,
@@ -97,5 +98,33 @@ describe("emailLocalPart", () => {
     assert.equal(emailLocalPart("ada.lovelace@example.com"), "ada.lovelace");
     assert.equal(emailLocalPart('"a@b"@example.com'), '"a@b"');
     assert.equal(emailLocalPart("no-at-sign"), "no-at-sign");
+  });
+});
+
+describe("confirmsWorkspaceName", () => {
+  test("typing what the name shows confirms it, characters nobody sees aside", () => {
+    assert.equal(confirmsWorkspaceName("Acme", "Acme\u200D"), true);
+    assert.equal(confirmsWorkspaceName("Acme\u200D", "Acme\u200D"), true);
+    assert.equal(
+      confirmsWorkspaceName("\u{1F469}\u200D\u{1F4BB} Team", "\u{1F469}\u200D\u{1F4BB} Team"),
+      true,
+    );
+    // Spacing a page collapses needn't be typed, in either text.
+    assert.equal(confirmsWorkspaceName(" Second  Space ", "Second Space"), true);
+    assert.equal(confirmsWorkspaceName("Second Space", "Second\tSpace"), true);
+    // Letters that render blank (a Hangul filler, the braille blank) can't be typed back either.
+    assert.equal(confirmsWorkspaceName("Acme", "Acme\u3164"), true);
+    assert.equal(confirmsWorkspaceName("Acme", "Ac\u2800me"), true);
+    // Combining marks still count: they show on the letter they sit on.
+    assert.equal(confirmsWorkspaceName("Cafe", "Café"), false);
+    // A name typed back in another Unicode form matches.
+    assert.equal(confirmsWorkspaceName("Cafe\u0301", "Café"), true);
+  });
+
+  test("never an empty match, nor a partial or differently cased one", () => {
+    assert.equal(confirmsWorkspaceName("", "Acme"), false);
+    assert.equal(confirmsWorkspaceName("\u200D", "\u200D"), false);
+    assert.equal(confirmsWorkspaceName("Acm", "Acme"), false);
+    assert.equal(confirmsWorkspaceName("acme", "Acme"), false);
   });
 });

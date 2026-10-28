@@ -18,9 +18,11 @@ import type {
   AdapterCondition,
   DataSourceAdapter,
   ExternalConnection,
+  InsertedRow,
   IntrospectedTableDetail,
   ListQuery,
   ObjectBinding,
+  WriteOptions,
 } from "../adapter";
 import type { DataSourceErrorCode } from "../errors";
 import { DataSourceError } from "../errors";
@@ -69,6 +71,18 @@ const updateOne = async (
   } = await target.updateMany(object, [{ recordId, values }]);
   assert.ok(row, "the updated row");
   return row;
+};
+
+/** One row inserted through `insert` (which takes rows): the row written. */
+const insertOne = async (
+  target: DataSourceAdapter,
+  object: ObjectBinding,
+  values: Record<string, JsonValue>,
+  options?: WriteOptions<InsertedRow[]>,
+) => {
+  const [inserted] = await target.insert(object, [values], options);
+  assert.ok(inserted, "the inserted row");
+  return inserted;
 };
 
 const condition = (
@@ -261,6 +275,12 @@ describe("postgres adapter (integration)", { skip }, () => {
   };
 
   const dealsBinding = () => bindingOf("deals");
+
+  /** How many rows the fixture's deals table holds. */
+  const dealCount = async () => {
+    const [row] = await admin.unsafe(`SELECT count(*)::int AS n FROM ${S}.deals`);
+    return Number(row?.n);
+  };
 
   /** Adds a citext column when the extension exists or can be installed (into this schema). */
   const addCitextColumn = async () => {
@@ -788,7 +808,7 @@ describe("postgres adapter (integration)", { skip }, () => {
 
   describe("writes", () => {
     test("insert returns the normalized row, with defaults and generated columns", async () => {
-      const { fresh, row } = await adapter.insert(bindingOf("deals"), {
+      const { fresh, row } = await insertOne(adapter, bindingOf("deals"), {
         amount: "12345678901234567.25",
         closed_at: "2024-05-01T09:30:00+02:00",
         due: "2024-05-01",
@@ -815,6 +835,34 @@ describe("postgres adapter (integration)", { skip }, () => {
       );
       assert.deepEqual(stored?.tags, ['quote"d', "back\\slash"]);
       assert.equal(stored?.amount, "12345678901234567.25");
+    });
+
+    test("insert writes several rows in one transaction, in order, or none of them", async () => {
+      const deals = bindingOf("deals");
+      const initial = await dealCount();
+      const rows = await adapter.insert(deals, [{ title: "Batch one" }, { title: "Batch two" }]);
+      assert.deepEqual(
+        rows.map(({ fresh, row }) => [fresh, row.values.title]),
+        [
+          [true, "Batch one"],
+          [true, "Batch two"],
+        ],
+      );
+      assert.equal(await dealCount(), initial + 2);
+      // The second row breaks a constraint: the first is rolled back with it.
+      await assert.rejects(
+        adapter.insert(deals, [{ title: "Rolled back" }, { title: null }]),
+        hasCode("constraint"),
+      );
+      await assert.rejects(
+        adapter.insert(deals, [
+          { id: 900_001, title: "Twin" },
+          { id: 900_001, title: "Twin" },
+        ]),
+        (error: Error) =>
+          hasCode("conflict")(error) && error.message === "Two of the records name id 900001.",
+      );
+      assert.equal(await dealCount(), initial + 2);
     });
 
     test("an update changes exactly one row and returns it", async () => {
@@ -847,42 +895,42 @@ describe("postgres adapter (integration)", { skip }, () => {
 
     test("constraint violations are typed and name the culprit", async () => {
       const deals = bindingOf("deals");
-      const duplicate = await adapter.insert(deals, { code: "C1", title: "dup" }).then(
+      const duplicate = await insertOne(adapter, deals, { code: "C1", title: "dup" }).then(
         () => null,
         (error: Error) => error,
       );
       assert.ok(duplicate instanceof DataSourceError && duplicate.code === "constraint");
       assert.equal(duplicate.constraint, "deals_code_key");
-      const missing = await adapter.insert(deals, { title: null }).then(
+      const missing = await insertOne(adapter, deals, { title: null }).then(
         () => null,
         (error: Error) => error,
       );
       assert.ok(missing instanceof DataSourceError && missing.code === "constraint");
       assert.equal(missing.column, "title");
       await assert.rejects(
-        adapter.insert(deals, { company_id: randomUUID(), title: "orphan" }),
+        insertOne(adapter, deals, { company_id: randomUUID(), title: "orphan" }),
         hasCode("constraint"),
       );
       await assert.rejects(
-        adapter.insert(deals, { status: "maybe", title: "bad status" }),
+        insertOne(adapter, deals, { status: "maybe", title: "bad status" }),
         hasCode("constraint"),
       );
       await assert.rejects(
-        adapter.insert(deals, { stage: "nope", title: "x" }),
+        insertOne(adapter, deals, { stage: "nope", title: "x" }),
         hasCode("validation"),
       );
       await assert.rejects(
-        adapter.insert(deals, { code: "x".repeat(11), title: "x" }),
+        insertOne(adapter, deals, { code: "x".repeat(11), title: "x" }),
         hasCode("validation"),
       );
       // An explicit id that names an existing row is refused before the INSERT: no upsert, no
       // duplicate where the key isn't enforced.
-      await assert.rejects(adapter.insert(deals, { id: 1, title: "x" }), hasCode("conflict"));
+      await assert.rejects(insertOne(adapter, deals, { id: 1, title: "x" }), hasCode("conflict"));
     });
 
     test("delete removes by id", async () => {
       const deals = bindingOf("deals");
-      const { row: created } = await adapter.insert(deals, { title: "to delete" });
+      const { row: created } = await insertOne(adapter, deals, { title: "to delete" });
       assert.ok(created.id);
       assert.deepEqual(await adapter.delete(deals, [`0${created.id}`, "999999"]), {
         count: 1,
@@ -1157,7 +1205,7 @@ describe("postgres adapter (integration)", { skip }, () => {
         },
       });
       await adapter.updateMany(hooked, [{ recordId: "1", values: { name: "uno" } }], looking(1));
-      await adapter.insert(hooked, { id: 3, name: "three" }, looking(3));
+      await insertOne(adapter, hooked, { id: 3, name: "three" }, looking(3));
       await adapter.delete(hooked, ["2"], looking(2));
       assert.deepEqual(views, [
         { locked: true, name: "one" },
@@ -1176,7 +1224,7 @@ describe("postgres adapter (integration)", { skip }, () => {
         adapter.updateMany(hooked, [{ recordId: "1", values: { name: "never" } }], refuse),
         isRefusal,
       );
-      await assert.rejects(adapter.insert(hooked, { id: 4, name: "never" }, refuse), isRefusal);
+      await assert.rejects(insertOne(adapter, hooked, { id: 4, name: "never" }, refuse), isRefusal);
       await assert.rejects(adapter.delete(hooked, ["3"], refuse), isRefusal);
       const rows = await admin.unsafe(`SELECT id, name FROM ${S}.hooked ORDER BY id`);
       assert.deepEqual(
@@ -1211,12 +1259,12 @@ describe("postgres adapter (integration)", { skip }, () => {
         schema,
         table: "keyed",
       };
-      await assert.rejects(adapter.insert(keyed, { name: "lose the key" }), hasCode("query"));
+      await assert.rejects(insertOne(adapter, keyed, { name: "lose the key" }), hasCode("query"));
       await assert.rejects(
-        adapter.insert(keyed, { id: "é".repeat(1025), name: "too long" }),
+        insertOne(adapter, keyed, { id: "é".repeat(1025), name: "too long" }),
         hasCode("validation"),
       );
-      const kept = await adapter.insert(keyed, { id: "é".repeat(1024), name: "just fits" });
+      const kept = await insertOne(adapter, keyed, { id: "é".repeat(1024), name: "just fits" });
       assert.equal(kept.row.id, "é".repeat(1024));
       assert.equal(kept.fresh, true, "an id no row had came back unchanged");
       const rows = await admin.unsafe(`SELECT name FROM ${S}.keyed_base ORDER BY name`);
@@ -1247,7 +1295,8 @@ describe("postgres adapter (integration)", { skip }, () => {
         },
       });
       await held.reached();
-      const inserting = adapter.insert(
+      const inserting = insertOne(
+        adapter,
         deferred,
         { id: 5, name: "new" },
         {
@@ -1362,7 +1411,7 @@ describe("postgres adapter (integration)", { skip }, () => {
         timeZone: "UTC",
       });
       assert.equal(page.rows.length, 1);
-      await assert.rejects(readOnly.insert(deals, { title: "x" }), hasCode("read_only"));
+      await assert.rejects(insertOne(readOnly, deals, { title: "x" }), hasCode("read_only"));
       await assert.rejects(updateOne(readOnly, deals, "1", { title: "x" }), hasCode("read_only"));
       await assert.rejects(readOnly.delete(deals, ["1"]), hasCode("read_only"));
       const sql = await getExternalPool(connection(), { allowPrivateHosts: true });

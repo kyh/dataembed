@@ -13,7 +13,7 @@ import { describeTurnContext } from "./turn-context";
 /** Shows what the next message will be about: the object, selection or record on screen. */
 const ContextChip = () => {
   const context = usePageContext();
-  const objects = useQuery({ ...orpc.objects.list.queryOptions(), staleTime: 60_000 });
+  const objects = useQuery({ ...orpc.objects.list.queryOptions({ input: {} }), staleTime: 60_000 });
   const object =
     objects.data?.objects.find(
       (candidate) => candidate.slug === context.objectSlug || candidate.id === context.objectId,

@@ -15,7 +15,6 @@ import { getAiSettings } from "../ai/ai-settings";
 import { notFound } from "../crm/errors";
 import { scheduleBackground } from "../runs/background";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertPerson } from "../workspace/workspace-context";
 import { mintAgentToken } from "./agent-token";
 
 const MAX_TITLE_CHARS = 80;
@@ -48,9 +47,8 @@ export const titleFromMessage = (message: string) => {
   return line.length > MAX_TITLE_CHARS ? `${line.slice(0, MAX_TITLE_CHARS - 1)}…` : line;
 };
 
-/** The signed-in person behind a session-only workspace context. */
+/** The person whose threads these are (the procedures are for people signed in only). */
 const personOf = (workspace: WorkspaceContext) => {
-  assertPerson(workspace);
   const { userId } = workspace;
   if (!userId) {
     throw new ORPCError("FORBIDDEN", { message: "Only people have copilot threads." });

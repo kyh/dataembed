@@ -11,13 +11,13 @@ import { z } from "zod";
 
 import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
-import { createRecord } from "../crm/records";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { startPluginEventDispatch } from "./event-dispatch";
 import { createPluginKv } from "./plugin-kv";
 import { createPluginRegistry } from "./registry";
 import { apiKeyWorkspace, waitFor } from "./testing";
+import { createRecord } from "../testing/records";
 
 /**
  * Event handlers act with every scope of the workspace: enabling a plugin authorizes its

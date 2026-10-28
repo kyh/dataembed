@@ -32,7 +32,7 @@ import {
 import { eveChannel } from "eve/channels/eve";
 import { z } from "zod";
 
-import { NOT_A_MEMBER_MESSAGE } from "../lib/copilot-member";
+import { NOT_A_MEMBER_MESSAGE } from "../lib/copilot-tools";
 
 const createBody = z.object({ operationId: z.string() });
 

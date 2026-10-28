@@ -4,7 +4,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
+import type { Scope } from "@repo/contract/access";
 import { db } from "@repo/db/drizzle-client";
 
 import type { RunRow } from "../runs/run-dto";
@@ -14,7 +14,7 @@ import { createWorkspaceContext } from "../workspace/workspace-context";
 export const hasCode = (code: string) => (error: Error) => "code" in error && error.code === code;
 
 /** A workspace context acting as an API key with exactly these scopes. */
-export const apiKeyWorkspace = (organizationId: string, scopes: ApiKeyScope[]) =>
+export const apiKeyWorkspace = (organizationId: string, scopes: Scope[]) =>
   createWorkspaceContext({
     actor: { id: "00000000-0000-4000-8000-00000000a11c", name: "Test key", type: "api_key" },
     organizationId,

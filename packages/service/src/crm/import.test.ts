@@ -21,7 +21,8 @@ import {
 } from "./data-sources";
 import { importTables, syncDataSource } from "./import";
 import { getObject, listObjects, updateObject } from "./objects";
-import { createRecord, getRecord, listRecordEvents, listRecords, updateRecord } from "./records";
+import { getRecord, listRecordEvents, listRecords, updateRecord } from "./records";
+import { createRecord } from "../testing/records";
 
 /**
  * A connected ("bring your own") Postgres end to end: connect, introspect, import, read and
@@ -136,7 +137,7 @@ describe("connected Postgres data source", { skip }, () => {
   });
 
   test("introspects the exposed schema", async () => {
-    const { tables } = await introspectDataSource(fixture.workspace, dataSourceId);
+    const { tables } = await introspectDataSource(fixture.workspace, { dataSource: dataSourceId });
     assert.deepEqual(tables.map((table) => [table.name, table.importedObjectId]).toSorted(), [
       ["accounts", null],
       ["audit_log", null],
@@ -149,12 +150,12 @@ describe("connected Postgres data source", { skip }, () => {
 
   test("imports tables as objects with typed attributes and references", async () => {
     const tables = ["accounts", "contacts", "audit_log"].map((table) => ({ schema, table }));
-    const { objects } = await importTables(fixture.workspace, { id: dataSourceId, tables });
+    const { objects } = await importTables(fixture.workspace, { dataSource: dataSourceId, tables });
     assert.deepEqual(
       objects.map((object) => object.slug),
       ["accounts", "contacts", "audit_log"],
     );
-    const again = await importTables(fixture.workspace, { id: dataSourceId, tables });
+    const again = await importTables(fixture.workspace, { dataSource: dataSourceId, tables });
     assert.deepEqual(
       again.objects.map((object) => object.id),
       objects.map((object) => object.id),
@@ -184,7 +185,9 @@ describe("connected Postgres data source", { skip }, () => {
     assert.equal(auditLog.object.primaryKey, null);
     assert.equal(auditLog.object.canInsert, false);
 
-    const { tables: introspected } = await introspectDataSource(fixture.workspace, dataSourceId);
+    const { tables: introspected } = await introspectDataSource(fixture.workspace, {
+      dataSource: dataSourceId,
+    });
     assert.ok(introspected.every((table) => table.importedObjectId !== null));
   });
 
@@ -266,7 +269,7 @@ describe("connected Postgres data source", { skip }, () => {
     const { attribute } = await createAttribute(fixture.workspace, {
       config: {},
       label: "Owner note",
-      objectId: contacts.object.id,
+      object: contacts.object.id,
       type: "text",
     });
     assert.equal(attribute.storage, "overlay");
@@ -300,9 +303,13 @@ describe("connected Postgres data source", { skip }, () => {
 
   test("a read-only source refuses column writes but keeps overlay edits", async () => {
     const previous = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
-    await updateDataSource(fixture.workspace, { accessMode: "read_only", id: dataSourceId });
+    await updateDataSource(fixture.workspace, {
+      accessMode: "read_only",
+      dataSource: dataSourceId,
+    });
     const current = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
-    assert.equal(current?.secretVersion, (previous?.secretVersion ?? 0) + 1);
+    // Each call's adapter reads the access mode: the connection and its pool stay as they were.
+    assert.equal(current?.secretVersion, previous?.secretVersion);
     assert.equal(current?.secret, previous?.secret);
 
     const readOnly = await getObject(fixture.workspace, "contacts");
@@ -341,7 +348,7 @@ describe("connected Postgres data source", { skip }, () => {
   test("designating a key makes a keyless table addressable", async () => {
     const auditLog = await getObject(fixture.workspace, "audit_log");
     const { object } = await updateObject(fixture.workspace, {
-      id: auditLog.object.id,
+      object: auditLog.object.id,
       primaryKey: ["at", "message"],
     });
     assert.deepEqual(object.primaryKey, ["at", "message"]);
@@ -360,7 +367,7 @@ describe("connected Postgres data source", { skip }, () => {
     });
     assert.deepEqual(record.values, first.values);
     await assert.rejects(
-      updateObject(fixture.workspace, { id: auditLog.object.id, primaryKey: ["nope"] }),
+      updateObject(fixture.workspace, { object: auditLog.object.id, primaryKey: ["nope"] }),
       hasCode("BAD_REQUEST"),
     );
   });
@@ -376,7 +383,10 @@ describe("connected Postgres data source", { skip }, () => {
     assert.equal(status.config.options, undefined);
     const tier = attributeOf(await getObject(fixture.workspace, "accounts"), "tier");
     assert.equal(tier.type, "select", "an enum keeps its options");
-    await updateDataSource(fixture.workspace, { accessMode: "read_write", id: dataSourceId });
+    await updateDataSource(fixture.workspace, {
+      accessMode: "read_write",
+      dataSource: dataSourceId,
+    });
     const page = await listRecords(fixture.workspace, { object: "contacts" });
     const [first] = page.rows;
     assert.ok(first);

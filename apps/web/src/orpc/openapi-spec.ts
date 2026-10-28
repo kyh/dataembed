@@ -1,3 +1,5 @@
+import { accessAt } from "@repo/contract";
+import { SCOPES } from "@repo/contract/access";
 import { appRouter } from "@repo/service";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { ZodToJsonSchemaConverter } from "@orpc/zod";
@@ -12,41 +14,28 @@ const generator = new OpenAPIGenerator({
 });
 
 const DESCRIPTION = [
-  `The ${siteConfig.name} API: the CRM's whole surface — objects and their attributes, records, saved views, data sources, plugins and their runs — the same operations the app and its copilot use.`,
+  `The ${siteConfig.name} API: the CRM's whole surface — objects and their attributes, records, saved views, data sources, plugins and their runs, settings, API keys and the team — the same operations the app and its copilot use.`,
   "Every operation is a POST with a JSON body; errors are JSON with `code` and `message`.",
-  "Authenticate scripts and agents with a workspace API key (`Authorization: Bearer de_…`, created in Settings → AI & agents). A key acts in its own workspace with the scopes it was given: `records:read` and `records:write` for records, `schema:read` to read objects and `schema:write` to change objects, attributes and views, `plugins:run` to run plugin actions (actions on records also need `records:read`) and read their runs. Changes are recorded under the key's name.",
-  "Data sources, plugin settings, AI settings, API keys, copilot threads and the team (members, invitations, the caller's workspaces) handle credentials or belong to a person: they need a signed-in session (the `sessionCookie` scheme) and refuse API keys.",
-  "Agents that speak MCP can use the same API key at /api/mcp instead.",
+  "Authenticate scripts and agents with a workspace API key (`Authorization: Bearer de_…`, created in Settings → AI & agents). A key acts in its own workspace for the person who made it, with their role now and the scopes it was given (listed under the `apiKey` scheme); changes are recorded under the key's name.",
+  "Each operation's `x-dataembed-access` says who may call it: `callers` (`agents`: API keys too; `people`: only someone signed in), the least `role` of the person it acts for, and the `scope` a key needs (null: none).",
+  "The few `people` operations — a person's copilot threads, their workspaces, an invitation sent to them, the workspace pick of an app's sign-in — need the session cookie (the `sessionCookie` scheme) and refuse API keys.",
+  "Agents that speak MCP can use the same API key at /api/mcp instead, or connect there by signing in (OAuth); the access tokens of apps connected that way work only at /api/mcp.",
 ].join("\n\n");
 
-/**
- * Operations only a signed-in person may call — the service routers guard them with
- * `requireWorkspace("session")`; `api/v1/[[...rest]]/api-key.test.ts` checks this list against them.
- */
-const SESSION_ONLY_OPERATIONS: readonly string[] = [
-  "/agent/",
-  "/ai/",
-  "/apiKeys/",
-  "/dataSources/",
-  "/plugins/setEnabled",
-  "/plugins/updateSettings",
-  "/workspace/invitations",
-  "/workspace/list",
-  "/workspace/members",
-];
+const API_KEY_DESCRIPTION = [
+  "A workspace API key, sent as `Authorization: Bearer de_…`. Its scopes decide what it may do:",
+  SCOPES.map((scope) => `- \`${scope.id}\` (${scope.label}): ${scope.description}`).join("\n"),
+  "The `Admin:` scopes are off unless an owner or admin grants them, and only an owner grants `workspace:delete`.",
+].join("\n\n");
 
-export const isSessionOnlyOperation = (path: string) =>
-  SESSION_ONLY_OPERATIONS.some((prefix) => path.startsWith(prefix));
-
-/**
- * Operations that need a signed-in person but no workspace (`requireSession`): an API key is
- * answered UNAUTHORIZED there, like any caller without a session. Exact paths.
- */
-const SIGNED_IN_OPERATIONS: ReadonlySet<string> = new Set(["/workspace/invitation"]);
-
-/** Whether an operation takes only the session cookie, never an API key. */
-export const requiresSessionCookie = (path: string) =>
-  isSessionOnlyOperation(path) || SIGNED_IN_OPERATIONS.has(path);
+/** What the operation at `path` (`/records/list`) declares, for its `x-dataembed-access`. */
+const accessOf = (path: string) => {
+  const declared = accessAt(path.split("/").filter((segment) => segment !== ""));
+  if (!declared) {
+    throw new Error(`${path} declares no access.`);
+  }
+  return declared;
+};
 
 const generate = () =>
   generator.generate(appRouter, {
@@ -55,8 +44,7 @@ const generate = () =>
         securitySchemes: {
           apiKey: {
             bearerFormat: "de_…",
-            description:
-              "A workspace API key, sent as `Authorization: Bearer de_…`. Its scopes decide what it may do.",
+            description: API_KEY_DESCRIPTION,
             scheme: "bearer",
             type: "http",
           },
@@ -88,12 +76,20 @@ const generate = () =>
     version: "3.1.2",
   });
 
-/** The spec, with session-only operations requiring the cookie instead of either credential. */
+/**
+ * The spec, each operation carrying its declared access (`x-dataembed-access`), and the
+ * operations only people may call requiring the cookie instead of either credential.
+ */
 export const generateOpenAPISpec = async () => {
   const spec = await generate();
   for (const [path, item] of Object.entries(spec.paths ?? {})) {
-    if (item?.post && requiresSessionCookie(path)) {
-      item.post.security = [{ sessionCookie: [] }];
+    const operation = item?.post;
+    if (operation) {
+      const { callers, role, scope } = accessOf(path);
+      operation["x-dataembed-access"] = { callers, role, scope };
+      if (callers === "people") {
+        operation.security = [{ sessionCookie: [] }];
+      }
     }
   }
   return spec;

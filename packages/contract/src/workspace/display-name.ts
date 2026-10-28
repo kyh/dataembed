@@ -80,6 +80,20 @@ const UNSEEN = /[\p{Default_Ignorable_Code_Point}\u115F\u1160\u2800\u3164\uFFA0]
 /** `text` without the characters nobody sees: what a reader can type back from the page. */
 export const withoutUnseen = (text: string) => text.replace(UNSEEN, "");
 
+/** A name as a reader sees it: on one line, without the characters nobody sees or types. */
+const asSeen = (text: string) => withoutUnseen(collapseDisplayText(text));
+
+/**
+ * Whether `typed` confirms deleting the workspace named `name`: the same text as shown, on one
+ * line (`collapseDisplayText`), characters nobody sees aside (a name stored with a joiner is
+ * confirmed by typing what it shows). Never an empty match. The delete dialog and
+ * `workspace.delete` both decide by it.
+ */
+export const confirmsWorkspaceName = (typed: string, name: string) => {
+  const seen = asSeen(typed);
+  return seen.length > 0 && seen === asSeen(name);
+};
+
 /**
  * The part of an email address before its last "@": a person's name to show when theirs has no
  * visible text.

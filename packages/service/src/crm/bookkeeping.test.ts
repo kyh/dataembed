@@ -46,7 +46,6 @@ import { sweepIntents } from "./bookkeeping-recovery";
 import { createObject, deleteObject, getObject, updateObject } from "./objects";
 import {
   commentOnRecord,
-  createRecord,
   deleteRecords,
   getRecords,
   listRecordEvents,
@@ -55,6 +54,7 @@ import {
   updateRecords,
 } from "./records";
 import { getWorkspaceSummary } from "./workspace";
+import { createRecord } from "../testing/records";
 
 /**
  * Record writes and their bookkeeping (`bookkeeping.ts`), through the record service, against
@@ -191,7 +191,7 @@ const noteAttribute = async (workspace: WorkspaceContext, objectId: string, labe
   const created = await createAttribute(workspace, {
     config: { plugin: { prompt: `${label}?` } },
     label,
-    objectId,
+    object: objectId,
     type: "ai-enrich/ai",
   });
   assert.equal(created.attribute.storage, "overlay");
@@ -388,7 +388,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     });
     for (const view of ["tags", "keyed"]) {
       const { object } = await getObject(fixture.owner.workspace, view);
-      await updateObject(fixture.owner.workspace, { id: object.id, primaryKey: ["id"] });
+      await updateObject(fixture.owner.workspace, { object: object.id, primaryKey: ["id"] });
     }
   });
 
@@ -2395,7 +2395,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         earlier,
         kind === "deleted"
           ? deletedPlan(managedBase(), [recordId])
-          : createdPlan(managedBase(), recordId, [], [], true),
+          : createdPlan(managedBase(), [{ cells: [], columns: [], recordId }], true),
       );
       // The value is cleared (set before the clearing write); the later mark stands.
       assert.deepEqual(await noteOf(recordId), ["queued", null], kind);

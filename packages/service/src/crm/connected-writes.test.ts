@@ -5,22 +5,22 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { createRouterClient } from "@orpc/server";
 import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSource, recordEvent, recordValue, recordWriteIntent } from "@repo/db/drizzle-schema";
 
 import { getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
-import { appRouter } from "../root-router";
 import { alterSharedTable } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { connectedSuiteSkip, createConnectedFixture } from "../testing/connected-source";
+import { routerClientFor } from "../testing/router-client";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
 import { sweepIntents } from "./bookkeeping-recovery";
 import { getObject } from "./objects";
-import { createRecord, getRecords, setRecordCells, updateRecord, updateRecords } from "./records";
+import { getRecords, setRecordCells, updateRecord, updateRecords } from "./records";
+import { createRecord } from "../testing/records";
 
 /**
  * Writes to a connected Postgres that touch both the customer's row and our database: a unique
@@ -89,7 +89,7 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
     const { attribute } = await createAttribute(fixture.owner.workspace, {
       config: {},
       label: "Note",
-      objectId,
+      object: objectId,
       type: "text",
     });
     noteId = attribute.id;
@@ -101,22 +101,17 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
   });
 
   test("a duplicate in a unique column is a CONFLICT with the field's message, through the API", async () => {
-    const client = createRouterClient(appRouter, {
-      context: {
-        apiKey: {
-          key: {
-            creatorRole: "member",
-            id: randomUUID(),
-            name: "Script",
-            organizationId: fixture.owner.organizationId,
-            scopes: ["records:read", "records:write"],
-          },
-          ok: true,
-        },
-        db,
-        headers: new Headers(),
-        session: null,
+    const client = routerClientFor({
+      key: {
+        creatorId: fixture.owner.userId,
+        creatorRole: "member",
+        expiresAt: null,
+        id: randomUUID(),
+        name: "Script",
+        organizationId: fixture.owner.organizationId,
+        scopes: ["records:read", "records:write"],
       },
+      kind: "api_key",
     });
     const duplicate = { [emailId]: "ann@x.io" };
     // The service's own message names the field and the constraint.
@@ -133,7 +128,10 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
       hasCode("CONFLICT", precise),
     );
     await assert.rejects(
-      client.records.create({ object: "people", values: { ...duplicate, [nameId]: "Cara" } }),
+      client.records.create({
+        object: "people",
+        records: [{ values: { ...duplicate, [nameId]: "Cara" } }],
+      }),
       hasCode("CONFLICT", precise),
     );
     assert.equal(await rowCount(), 2);
@@ -165,7 +163,7 @@ describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
     const { attribute: extra } = await createAttribute(fixture.owner.workspace, {
       config: {},
       label: "Extra",
-      objectId,
+      object: objectId,
       type: "json",
     });
     const ws = fixture.owner.workspace;

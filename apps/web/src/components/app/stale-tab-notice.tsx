@@ -27,7 +27,9 @@ export const StaleTabNotice = () => {
     }
     const show = async () => {
       try {
-        const { workspaces } = await queryClient.fetchQuery(orpc.workspace.list.queryOptions());
+        const { workspaces } = await queryClient.fetchQuery(
+          orpc.workspace.list.queryOptions({ input: {} }),
+        );
         const message = staleTabNoticeMessage(notice, workspaces);
         toast[message.tone](message.text, { duration: NOTICE_DURATION_MS });
       } catch {

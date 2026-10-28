@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 import type { InvitedRole, MemberRole } from "@repo/contract/workspace/workspace-schema";
 
 export const ROLE_LABELS = {
@@ -21,9 +19,6 @@ export const roleInSentence = (role: MemberRole): string =>
 
 /** The roles an invitation can grant, in the order the invite form offers them. */
 export const INVITED_ROLES = ["member", "admin"] as const satisfies readonly InvitedRole[];
-
-/** Parses a role picker's value as a role an invitation can grant. */
-export const invitedRoleSchema = z.enum(INVITED_ROLES);
 
 /** The page that shows and accepts an invitation (the same link its email carries). */
 export const invitationLink = (origin: string, invitationId: string): string =>

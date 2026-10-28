@@ -2,21 +2,20 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
-import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
+import type { Scope } from "@repo/contract/access";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, organization, user } from "@repo/db/drizzle-schema-auth";
-import { createRouterClient } from "@orpc/server";
 
-import type { ApiKeyAuthResult } from "../api-keys/api-key-auth";
-import type { ORPCContext } from "../orpc";
-import { appRouter } from "../root-router";
+import type { Session } from "../auth/auth";
+import type { RequestPrincipal } from "../orpc-context";
+import { routerClientFor } from "../testing/router-client";
 
 /**
- * `requireWorkspace` sits on the implementer, so it runs before input validation:
- * an anonymous caller is told to sign in, and an under-scoped API key that it
- * lacks the scope, not how its input was wrong. Moving it onto the procedure
- * would still typecheck and flip those answers to BAD_REQUEST.
+ * `requireWorkspace` and `requireSession` sit on the implementer, so they run before input
+ * validation: an anonymous caller is told to sign in, and an under-scoped API key that it lacks
+ * the scope, not how its input was wrong. Moving them onto the procedure would still typecheck and
+ * flip those answers to BAD_REQUEST.
  *
  * None of these calls but the last reach a handler or a membership check, so
  * nothing queries: postgres-js connects lazily, and whatever `POSTGRES_URL` the
@@ -44,17 +43,24 @@ const mockSession = {
     name: "Test User",
     updatedAt: new Date("2024-01-01"),
   },
-} satisfies NonNullable<ORPCContext["session"]>;
+} satisfies Session;
 
-const keyWith = (scopes: ApiKeyScope[]): ApiKeyAuthResult => ({
-  key: { creatorRole: "admin", id: "key-1", name: "Script", organizationId: "org-1", scopes },
-  ok: true,
+const keyWith = (scopes: Scope[]): RequestPrincipal => ({
+  key: {
+    creatorId: "user-1",
+    creatorRole: "admin",
+    expiresAt: null,
+    id: "key-1",
+    name: "Script",
+    organizationId: "org-1",
+    scopes,
+  },
+  kind: "api_key",
 });
 
-const callerFor = (principal: Pick<ORPCContext, "apiKey" | "session">) =>
-  createRouterClient(appRouter, { context: { ...principal, db, headers: new Headers() } });
+const callerFor = (principal: RequestPrincipal) => routerClientFor(principal);
 
-const anonymous = callerFor({ apiKey: null, session: null });
+const anonymous = callerFor({ kind: "anonymous" });
 
 describe("procedure authorization", () => {
   after(async () => {
@@ -72,10 +78,7 @@ describe("procedure authorization", () => {
   });
 
   test("rejects an invalid API key with its reason", async () => {
-    const revoked = callerFor({
-      apiKey: { message: "This API key has been revoked.", ok: false },
-      session: null,
-    });
+    const revoked = callerFor({ kind: "rejected", message: "This API key has been revoked." });
     await assert.rejects(revoked.records.list({ object: "people" }), {
       code: "UNAUTHORIZED",
       message: "This API key has been revoked.",
@@ -83,30 +86,37 @@ describe("procedure authorization", () => {
   });
 
   test("rejects an API key without the scope before validating input", async () => {
-    const reader = callerFor({ apiKey: keyWith(["records:read"]), session: null });
-    await assert.rejects(reader.records.create({ object: "", values: {} }), {
-      code: "FORBIDDEN",
-    });
-    await assert.rejects(reader.objects.list(), { code: "FORBIDDEN" });
-  });
-
-  test("keeps session-only procedures away from API keys", async () => {
-    const admin = callerFor({
-      apiKey: keyWith(["records:read", "records:write", "schema:read", "schema:write"]),
-      session: null,
-    });
-    await assert.rejects(admin.dataSources.list(), { code: "FORBIDDEN" });
-    await assert.rejects(admin.apiKeys.list(), { code: "FORBIDDEN" });
-    // Reads too, so the refusal doesn't talk about managing settings.
-    await assert.rejects(admin.workspace.list(), {
+    const reader = callerFor(keyWith(["records:read"]));
+    await assert.rejects(reader.records.create({ object: "", records: [] }), {
       code: "FORBIDDEN",
       message:
-        "This needs a signed-in session: API keys can't use it. Sign in to dataembed instead.",
+        "This key doesn't have Change records (records:write). An owner or admin can create a key with it.",
+    });
+    await assert.rejects(reader.objects.list({}), { code: "FORBIDDEN" });
+  });
+
+  test("keeps admin scopes and people-only procedures away from keys that lack them", async () => {
+    const admin = callerFor(
+      keyWith(["records:read", "records:write", "schema:read", "schema:write"]),
+    );
+    await assert.rejects(admin.apiKeys.list({}), {
+      code: "FORBIDDEN",
+      message:
+        "This key doesn't have Admin: manage credentials (credentials:manage). An owner or admin can create a key with it.",
+    });
+    // A people-only procedure says why, whatever the key holds.
+    await assert.rejects(admin.workspace.list({}), {
+      code: "FORBIDDEN",
+      message: /^It lists the person's other workspaces/u,
+    });
+    await assert.rejects(admin.agent.listThreads({}), {
+      code: "FORBIDDEN",
+      message: /^These are the copilot's own chat threads/u,
     });
   });
 
   test("validates the input of an authorized caller", async () => {
-    const reader = callerFor({ apiKey: keyWith(["records:read"]), session: null });
+    const reader = callerFor(keyWith(["records:read"]));
     await assert.rejects(reader.records.list({ limit: 0, object: "" }), { code: "BAD_REQUEST" });
   });
 
@@ -122,7 +132,7 @@ describe("procedure authorization", () => {
       await db.insert(user).values({ email: `${userId}@example.com`, id: userId, name: "Nomad" });
       try {
         const signedIn = callerFor({
-          apiKey: null,
+          kind: "session",
           session: {
             session: { ...mockSession.session, userId },
             user: {
@@ -133,7 +143,7 @@ describe("procedure authorization", () => {
             },
           },
         });
-        const { workspaces } = await signedIn.workspace.list();
+        const { workspaces } = await signedIn.workspace.list({});
         assert.deepEqual(
           workspaces.map((workspace) => [workspace.name, workspace.role, workspace.current]),
           [["Nomad's workspace", "owner", true]],

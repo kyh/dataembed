@@ -21,6 +21,12 @@ const fieldError = z.union([
   z.object({ message: z.string() }),
 ]);
 
+/**
+ * A sign-in or sign-up that continued an app's OAuth authorization (the page carried its signed
+ * query): it answers where to go next — the workspace picker, the consent page or back to the app.
+ */
+const continuedAuthorizationSchema = z.object({ redirect: z.literal(true), url: z.string() });
+
 type AuthFormProps = {
   type: "login" | "register";
   githubEnabled: boolean;
@@ -36,7 +42,12 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
   // another account's pages and data. A load starts all of them afresh as the new session.
   // Replace, so Back doesn't return to the form. The page already narrowed `nextPath` with
   // safeNextPath; it is resolved again against this origin so nothing off it is ever loaded.
-  const handleAuthSuccess = () => {
+  // Signing in during an app's OAuth sign-in answers where the authorization goes next instead,
+  // and better-auth's client goes there itself.
+  const handleAuthSuccess = ({ data }: { data: unknown }) => {
+    if (continuedAuthorizationSchema.safeParse(data).success) {
+      return;
+    }
     const { origin } = window.location;
     const target = new URL(nextPath, origin);
     window.location.replace(

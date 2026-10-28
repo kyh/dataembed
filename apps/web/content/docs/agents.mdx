@@ -1,16 +1,18 @@
 ---
 title: Agents
-description: The built-in copilot, the model behind it, and connecting your own agent over MCP with a scoped API key.
+description: The built-in copilot, the model behind it, and connecting your own agent over MCP by signing in or with a scoped API key.
 ---
 
-Every action in the grid is also a **tool** an agent can call. The built-in **copilot** uses those tools with your approval; **your own agent** — Claude Code, Cursor, Codex or a script — uses the same tools over MCP, limited to its API key's scopes. Either way, every change goes through the same record service and shows up in the record's activity under the copilot's name or the key's.
+Everything you can do in the app is also a **tool** an agent can call. The built-in **copilot** uses those tools with your approval; **your own agent** — Claude, ChatGPT, Claude Code, Cursor or a script — uses the same tools over MCP, limited to what you allowed when you connected it (or to its API key's [scopes](#scopes)). Either way, every change goes through the same checks and shows up in the record's activity under the copilot's name, the app's or the key's.
 
 ## The copilot
 
 Open it with the **Copilot** button at the top-right of any page, or **⌘J** / **Ctrl+J**. It docks beside the page (a full-screen sheet on phones) and stays open as you move around.
 
 - **It sees your page.** Each message carries what you're looking at — the object, the view, the selected rows or the open record — so "enrich these" or "who owns this deal?" mean what you'd expect. The chip in the composer shows what it will see.
-- **It asks before it writes.** Reading and searching run straight away, and so do plugin actions that only look things up, like **Search the web**. Creating, updating or deleting records and running any action that can change something wait for you to **Approve** or **Deny**, with the values it wants to write shown in the card.
+- **It asks before it writes.** Reading and searching in the workspace run straight away. Every change — records, fields, views, settings, the team — and every call that reaches outside the workspace (any plugin action, **Search the web** included, testing a database connection or a model, an invitation email) waits for you to **Approve** or **Deny**, with what it will do shown in the card. Passwords and keys show as dots there.
+- **It can do what you can.** It has the same [tools](#tools) as connected agents, with every scope, as far as your role allows now: anyone's copilot can find and update records, add fields and save views; an admin's can also invite people and change their roles, connect a database, turn a plugin on or change the model; an owner's can delete the workspace, given its name. It can't manage its own conversations, or switch, create or join workspaces ([why](#what-agents-cant-do)).
+- **Passwords and keys.** A password or key you type into the chat passes through the model provider and stays in the conversation: the copilot says so and points you to the Settings page that takes it, and goes ahead only if you still want it to.
 - **It shows its work.** Each tool call appears as a step you can expand to see its input and result; replies link records to their pages.
 - **Conversations are kept.** The history button lists your conversations, most recently active first; rename or delete them there. **+** starts a new one. **Stop** ends the current turn.
 - **When the model fails.** Brief provider errors (rate limits, overloads) are retried. If the provider rejects the workspace's key or model, the conversation ends with the provider's message: fix it in **Settings → AI & agents**, then start a new conversation.
@@ -31,23 +33,27 @@ Your own key is write-only: it is stored encrypted, used for this workspace's mo
 
 ## Bring your own agent
 
-### 1. Create an API key
+### 1. Connect by signing in
 
-In **Settings → AI & agents**, choose **Create API key**, name it after the agent ("Claude Code"), pick its scopes and, optionally, an expiry. The key — `de_…` — is shown **once**; copy it then. Create one key per agent, so you can revoke them one at a time.
+Claude, ChatGPT, Claude Code, Cursor and VS Code connect to `https://<your-dataembed>/api/mcp` and sign in with OAuth: add the URL as a custom connector or MCP server (Claude Code: `claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp`), and the app sends you here to sign in.
 
-| Scope           | Lets the key                                                                        |
-| --------------- | ----------------------------------------------------------------------------------- |
-| `records:read`  | list, search and read records and their activity                                    |
-| `records:write` | create, update and delete records, and comment on them                              |
-| `schema:read`   | see objects, fields and views — agents need this to know what to query              |
-| `schema:write`  | create and change objects, fields and views                                         |
-| `plugins:run`   | run plugin actions and read their runs; actions on records also need `records:read` |
+- With several workspaces, you **pick the one** the app connects to; your browser stays in the workspace it was in.
+- The **consent page** shows the app — with the domain that vouches for it, or **Unverified app** and where access goes when it registered itself — the workspace and your role there, and what it may do: the standard scopes it asked for are ticked, the admin permissions start unticked, and you're offered only those your role may grant (a member none).
+- The app acts **as you**, with your role now and the scopes you ticked: any member can connect an app, and a member's app never has admin effect. Its changes show as "Claude via Ada" in record activity ("Claude (unverified) via Ada" for an unverified app).
 
-A key acts in its own workspace only, for the person who created it, with that person's current role: members can add and edit fields and create views, but deleting fields or objects and changing an object's record key work through a key only while its creator is an owner or admin. A key without `records:read` gets back only the ids of the records it creates or updates; a missing id still answers not found. Data sources, plugin settings, AI settings, API keys, copilot conversations and the team (members and invitations) are for signed-in people and refuse API keys; managing data sources, browsing their tables included, is for admins.
+**Settings → AI & agents → Connected apps** lists the apps you connected (owners and admins see everyone's): what each may do, when it was connected and last used. **Disconnect** stops it at once, with any API keys it made. Leaving the workspace or being removed disconnects your apps there; resetting your password disconnects all of them. To give an app more, connect it again and tick more.
 
-The key table shows when each key was last used; **Revoke** stops a key at once. When its creator is removed from the workspace or leaves, a key stops for good — it doesn't come back if they rejoin. A ban stops the person's copilot and fails runs they or their keys started; their keys work again once the ban is lifted. Runs a key started stop once the key loses access.
+### 2. Or create an API key
 
-### 2. Connect over MCP
+For clients that only send a header, and for scripts.
+
+In **Settings → AI & agents**, choose **Create API key**, name it after the agent ("Claude Code"), pick its [scopes](#scopes) and, optionally, an expiry. The key — `de_…` — is shown **once**; copy it then. Create one key per agent, so you can revoke them one at a time. Only owners and admins create keys.
+
+A key acts in its own workspace only, for the person who created it, with that person's current role: members can add and edit fields and create views, but deleting fields or objects, changing an object's record key and everything under the admin permissions work through a key only while its creator is an owner or admin. A key without `records:read` gets back only the ids of the records it creates or updates; a missing id still answers not found.
+
+The key table shows when each key was last used, and which key or app **issued** a key an agent made; **Revoke** stops a key at once, with every key issued through it. When its creator is removed from the workspace or leaves, a key stops for good — it doesn't come back if they rejoin. A ban stops the person's copilot and fails runs they or their keys started; their keys work again once the ban is lifted. Runs a key started stop once the key loses access.
+
+### 3. Connect over MCP with a key
 
 The MCP endpoint is `https://<your-dataembed>/api/mcp` — Streamable HTTP, stateless, authenticated with the key as a bearer token. Settings → AI & agents shows the exact URL and ready-to-copy snippets.
 
@@ -71,29 +77,50 @@ claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp \
 }
 ```
 
-The server lists only the tools the key's scopes allow:
+A good first prompt: _"Describe my dataembed workspace."_ On connecting, the server also tells the agent what it can't do (and where a person does it), which scopes its key or connection lacks and how to get them, and the notes your workspace's people wrote for agents — as notes about the workspace, which don't override its instructions.
 
-| Tool                 | Scope           | What it does                                                                                             |
-| -------------------- | --------------- | -------------------------------------------------------------------------------------------------------- |
-| `describe_workspace` | `schema:read`   | every object with its fields (slugs, types, options, references), views and the plugin actions available |
-| `query_records`      | `records:read`  | filter, sort, search and page through an object's records                                                |
-| `get_record`         | `records:read`  | one record with all its values, optionally its activity and related records (both need `records:read`)   |
-| `create_record`      | `records:write` | create a record                                                                                          |
-| `update_record`      | `records:write` | change some values of a record                                                                           |
-| `delete_records`     | `records:write` | delete records (can't be undone)                                                                         |
-| `list_actions`       | `plugins:run`   | the plugin actions the agent can run, each marked `readOnly` when it changes nothing                     |
-| `run_action`         | `plugins:run`   | run a plugin action; long ones return a run; actions on records also need `records:read`                 |
-| `get_run`            | `plugins:run`   | a run's status, progress and log                                                                         |
+### 4. Or call the API
 
-Tools name objects and fields by **slug** and return each record with its label and app path. A good first prompt: _"Describe my dataembed workspace."_
+Scripts and agents that don't speak MCP can use the JSON API with an API key — see [API](./api.mdx).
 
-### 3. Or call the API
+## Scopes
 
-Scripts and agents that don't speak MCP can use the JSON API with the same key — see [API](./api.mdx).
+A key or a connected app can do only what its scopes allow, and only as far as its person's role allows **now**. The **standard scopes** cover records, the schema and plugin actions. A new API key starts with the ones marked _On_; an app that asks for them gets them ticked on the consent page.
+
+<Scopes group="standard" />
+
+The **admin permissions** cover what changes the workspace for everyone. They are **off by default** — unticked in the key dialog and on the consent page — and only the roles named below can grant them; a member is never offered one.
+
+<Scopes group="admin" />
+
+An admin who grants them gives an agent everything the admin can do in Settings. Turning on a plugin lets its automations act with every scope, making a data source writable lets agents and plugins change that database, and the copilot instructions reach every agent. Passwords and keys you or an agent type into an agent pass through its conversation and its model provider: grant `credentials:manage` only to agents you trust with them, or enter secrets in Settings yourself. Secrets are never returned — not to you, not to an agent.
+
+## Tools
+
+The MCP server lists the tools the key or the connected app may call: one per operation of the app, named after it (`records_update_many` is the API's `records.updateMany`). A tool appears only when the credential holds its scope and its person's role allows it now — 63 for an owner's key with every scope, 21 for a key with the default scopes, 35 for an app an admin connected with the standard scopes. The copilot has the same tools, as far as your role allows.
+
+Tools name objects and fields by **slug** (or id, or a label only one field has), and views, API keys and connected apps by **name**, so the copilot's approval cards say what a change acts on. They return each record with its label and a link to its page, and say in their descriptions when to use which. Lists and write results shorten long values and name each one they shortened (`truncated`); `records_get` reads a record whole. Long plugin actions return a run: `runs_get` waits for it to finish.
+
+<AgentTools />
+
+## What agents can't do
+
+A few operations are for the person, in the app: an agent's credential is bound to one workspace, and these would act outside it, or widen its own access. They are no tool, and the API refuses them to keys with the reason given here.
+
+<ExcludedOperations />
+
+## No escalation
+
+- **An agent never grants more than it holds.** A key made by an agent (with `credentials:manage`) gets only scopes the agent's key or connection holds, and no scope above what its person's role may grant. The consent page offers only scopes your role may grant.
+- **Keys an agent makes never outgrow or outlive it.** They are listed with what issued them, expire no later than the key that made them, and are revoked with it — or with the app's connection. Connecting an app again with fewer scopes revokes the keys it made that hold more, and stops its plugin runs that do.
+- **Nobody changes their own role or access.** No one, person or agent, changes their own role or removes themselves (that is leaving); only an owner makes, changes or removes owners; an invitation grants admin or member, never owner, and never to someone already in the workspace. No tool changes a key's or a connection's scopes or workspace: to give an app more, connect it again and tick more.
+- **The current role always applies.** When a key's creator or an app's person is demoted, their admin tools stop at once, whatever the key holds; promoting them back restores only what was granted.
 
 ## How access is checked
 
 - The copilot talks to its agent runtime with a short-lived token minted for one conversation; it can't be used for anyone else's, and it stops working as soon as its owner is removed from the workspace or banned.
-- `/api/mcp` and `/api/v1` refuse browser requests from other sites (a foreign `Origin` header); MCP clients and scripts send none.
+- `/api/mcp` and `/api/v1` refuse browser requests from other sites (a foreign `Origin` header); MCP clients and scripts send none. Each key or connected app makes at most 300 requests a minute there.
+- The web app's own endpoint (`/api/orpc`) takes the session cookie only: it refuses API keys and access tokens.
 - API keys are stored as a one-way hash; the key itself exists only where you pasted it.
-- Every write — from you, the copilot, a plugin or an API key — is validated by the same record service and logged with its actor.
+- A connected app's access tokens last an hour, are stored as a one-way hash, and work on `/api/mcp` only; its refresh token lasts 30 days and changes on every use.
+- Every write — from you, the copilot, a plugin, an API key or a connected app — goes through the same checks and is logged with its actor.

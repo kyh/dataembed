@@ -51,15 +51,46 @@ export const safeNextPath = (value: SearchParamValue): string => {
   }
 };
 
+/** Every value of a query key, in order (an empty one included). */
+const valuesOf = (value: SearchParamValue): readonly string[] => {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  return value === null || value === undefined ? [] : [value];
+};
+
+/** A page's `searchParams`, as Next hands them over. */
+export type PageSearchParams = Record<string, SearchParamValue>;
+
+/**
+ * The authorization query an app's OAuth sign-in carries (the provider signed it: it has `sig`),
+ * as the query string it was; null when the page wasn't opened by one. Signing in or up on a page
+ * opened with it continues the authorization, so the links between the pages keep it.
+ */
+export const oauthQueryOf = (searchParams: PageSearchParams): string | null => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    for (const each of valuesOf(value)) {
+      params.append(key, each);
+    }
+  }
+  return params.has("sig") ? params.toString() : null;
+};
+
 /**
  * The link from one auth page to the other ("Register" on login, "Login" on
  * register), carrying a safe `?next=` along so switching forms doesn't drop
- * where the person was headed (an invite link, a page that needed a session).
+ * where the person was headed (an invite link, a page that needed a session) —
+ * or, during an app's OAuth sign-in, its whole signed query.
  */
 export const authPageHref = (
   page: "/auth/login" | "/auth/register",
   next: SearchParamValue,
+  oauthQuery: string | null = null,
 ): string => {
+  if (oauthQuery !== null) {
+    return `${page}?${oauthQuery}`;
+  }
   const nextPath = safeNextPath(next);
   return nextPath === DEFAULT_NEXT_PATH ? page : `${page}?next=${encodeURIComponent(nextPath)}`;
 };

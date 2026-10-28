@@ -1,10 +1,9 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
-import { Checkbox } from "@repo/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -23,12 +22,13 @@ import {
   SelectValue,
 } from "@repo/ui/components/select";
 
-import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
-import { API_KEY_SCOPES } from "@repo/contract/ai/ai-schema";
+import type { Scope } from "@repo/contract/access";
+import { DEFAULT_KEY_SCOPES, roleReaches } from "@repo/contract/access";
+import { ADMIN_SCOPES, ScopeChoices, STANDARD_SCOPES } from "@/components/scopes/scope-choices";
 import { orpc } from "@/orpc/react";
 
 import { CodeSnippet } from "./code-snippet";
-import { claudeCodeCommand, DEFAULT_SCOPES, SCOPE_DESCRIPTIONS } from "./connect-snippets";
+import { claudeCodeCommand } from "./connect-snippets";
 
 const EXPIRY_OPTIONS = [
   { days: null, label: "Never" },
@@ -39,47 +39,6 @@ const EXPIRY_OPTIONS = [
 ] as const;
 
 type ExpiryLabel = (typeof EXPIRY_OPTIONS)[number]["label"];
-
-const ScopeChoices = ({
-  onChange,
-  scopes,
-}: {
-  onChange: (scopes: ApiKeyScope[]) => void;
-  scopes: readonly ApiKeyScope[];
-}) => (
-  <fieldset className="flex flex-col gap-2.5">
-    <legend className="mb-2 text-sm font-medium">What it can do</legend>
-    {API_KEY_SCOPES.map((scope) => {
-      const id = `scope-${scope}`;
-      return (
-        <div key={scope} className="flex items-start gap-2.5">
-          <Checkbox
-            id={id}
-            className="mt-0.5"
-            aria-describedby={`${id}-description`}
-            checked={scopes.includes(scope)}
-            onCheckedChange={(checked) =>
-              onChange(
-                checked
-                  ? API_KEY_SCOPES.filter((known) => known === scope || scopes.includes(known))
-                  : scopes.filter((known) => known !== scope),
-              )
-            }
-          />
-          <div className="flex flex-col gap-0.5 text-sm">
-            <label htmlFor={id} className="font-medium">
-              {SCOPE_DESCRIPTIONS[scope].label}{" "}
-              <code className="font-mono text-xs text-muted-foreground">{scope}</code>
-            </label>
-            <span id={`${id}-description`} className="text-xs text-muted-foreground">
-              {SCOPE_DESCRIPTIONS[scope].description}
-            </span>
-          </div>
-        </div>
-      );
-    })}
-  </fieldset>
-);
 
 /** The token, shown once, with the Claude Code command already filled in. */
 const CreatedKey = ({ origin, token }: { origin: string; token: string }) => (
@@ -111,7 +70,13 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
   const nameId = useId();
   const expiryId = useId();
   const [name, setName] = useState("");
-  const [scopes, setScopes] = useState<ApiKeyScope[]>([...DEFAULT_SCOPES]);
+  const [scopes, setScopes] = useState<Scope[]>([...DEFAULT_KEY_SCOPES]);
+  // Only owners and admins open this dialog; the owner-only scope is offered to owners alone.
+  const role = useSuspenseQuery({
+    ...orpc.workspace.get.queryOptions({ input: {} }),
+    select: (summary) => summary.workspace.role,
+  }).data;
+  const adminScopes = ADMIN_SCOPES.filter((scope) => roleReaches(role, scope.grantRole));
   const [expiry, setExpiry] = useState<ExpiryLabel>("Never");
   const create = useMutation(
     orpc.apiKeys.create.mutationOptions({
@@ -123,7 +88,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
     onOpenChange(next);
     if (!next) {
       setName("");
-      setScopes([...DEFAULT_SCOPES]);
+      setScopes([...DEFAULT_KEY_SCOPES]);
       setExpiry("Never");
       create.reset();
     }
@@ -134,9 +99,10 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-lg">
+      {/* Capped to the viewport: the scopes scroll, the title and buttons stay in view. */}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-lg">
         {token ? (
-          <>
+          <div className="flex min-h-0 min-w-0 flex-col gap-6">
             <DialogHeader>
               <DialogTitle>“{create.data?.apiKey.name}” is ready</DialogTitle>
               <DialogDescription>
@@ -149,10 +115,10 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
                 Done
               </Button>
             </DialogFooter>
-          </>
+          </div>
         ) : (
           <form
-            className="grid gap-6"
+            className="flex min-h-0 min-w-0 flex-col gap-6"
             onSubmit={(event) => {
               event.preventDefault();
               create.mutate({ expiresInDays: days ?? undefined, name: name.trim(), scopes });
@@ -165,43 +131,57 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
                 key&apos;s name.
               </DialogDescription>
             </DialogHeader>
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor={nameId}>Name</FieldLabel>
-                <Input
-                  id={nameId}
-                  value={name}
-                  maxLength={80}
-                  placeholder="Claude Code"
-                  onChange={(event) => setName(event.target.value)}
+            <div className="-mx-6 min-h-0 overflow-y-auto px-6">
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor={nameId}>Name</FieldLabel>
+                  <Input
+                    id={nameId}
+                    value={name}
+                    maxLength={80}
+                    placeholder="Claude Code"
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                </Field>
+                <ScopeChoices
+                  legend="What it can do"
+                  offered={STANDARD_SCOPES}
+                  scopes={scopes}
+                  onChange={setScopes}
                 />
-              </Field>
-              <ScopeChoices scopes={scopes} onChange={setScopes} />
-              <Field>
-                <FieldLabel htmlFor={expiryId}>Expires</FieldLabel>
-                <Select
-                  value={expiry}
-                  onValueChange={(next) => {
-                    const option = EXPIRY_OPTIONS.find((candidate) => candidate.label === next);
-                    if (option) {
-                      setExpiry(option.label);
-                    }
-                  }}
-                >
-                  <SelectTrigger id={expiryId} className="w-48">
-                    <SelectValue>{expiry}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EXPIRY_OPTIONS.map((option) => (
-                      <SelectItem key={option.label} value={option.label}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              {create.error ? <FieldError>{create.error.message}</FieldError> : null}
-            </FieldGroup>
+                <ScopeChoices
+                  legend="Admin permissions"
+                  description="Off unless you turn them on: they let the key change the workspace the way an owner or admin can."
+                  offered={adminScopes}
+                  scopes={scopes}
+                  onChange={setScopes}
+                />
+                <Field>
+                  <FieldLabel htmlFor={expiryId}>Expires</FieldLabel>
+                  <Select
+                    value={expiry}
+                    onValueChange={(next) => {
+                      const option = EXPIRY_OPTIONS.find((candidate) => candidate.label === next);
+                      if (option) {
+                        setExpiry(option.label);
+                      }
+                    }}
+                  >
+                    <SelectTrigger id={expiryId} className="w-48">
+                      <SelectValue>{expiry}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {EXPIRY_OPTIONS.map((option) => (
+                        <SelectItem key={option.label} value={option.label}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                {create.error ? <FieldError>{create.error.message}</FieldError> : null}
+              </FieldGroup>
+            </div>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => close(false)}>
                 Cancel

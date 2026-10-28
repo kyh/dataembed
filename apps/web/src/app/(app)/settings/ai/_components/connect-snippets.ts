@@ -1,9 +1,10 @@
-import type { AiProvider, ApiKeyScope } from "@repo/contract/ai/ai-schema";
+import type { AiProvider } from "@repo/contract/ai/ai-schema";
 
 /**
- * Copy-paste setup for bring-your-own agents and scripts: the MCP endpoint in the shapes the
- * common clients take, and the OpenAPI surface. Built from the app's origin and, right after a
- * key is created, its token (otherwise a placeholder the person replaces).
+ * Copy-paste setup for bring-your-own agents and scripts: the MCP endpoint, which clients connect
+ * to by signing in (OAuth), and in the shapes header-only clients take with an API key; and the
+ * OpenAPI surface. Built from the app's origin and, right after a key is created, its token
+ * (otherwise a placeholder the person replaces).
  */
 
 export const TOKEN_PLACEHOLDER = "de_your_api_key";
@@ -15,7 +16,11 @@ export const mcpEndpoint = (origin: string) => `${origin}/api/mcp`;
 
 export const apiBaseUrl = (origin: string) => `${origin}/api/v1`;
 
-/** Claude Code's one-liner. */
+/** Claude Code's one-liner: it signs in through the browser (OAuth) on first use. */
+export const claudeCodeSignInCommand = (origin: string) =>
+  `claude mcp add --transport http ${SERVER_NAME} ${mcpEndpoint(origin)}`;
+
+/** Claude Code's one-liner with an API key instead of signing in. */
 export const claudeCodeCommand = (origin: string, token: string) =>
   `claude mcp add --transport http ${SERVER_NAME} ${mcpEndpoint(origin)} --header "Authorization: Bearer ${token}"`;
 
@@ -42,37 +47,6 @@ export const curlExample = (origin: string, token: string) =>
     `  -H "Content-Type: application/json" \\`,
     `  -d '{"object":"companies","limit":5}'`,
   ].join("\n");
-
-/** What each scope lets a key do, for the create form. */
-export const SCOPE_DESCRIPTIONS: Record<ApiKeyScope, { description: string; label: string }> = {
-  "plugins:run": {
-    description: "Run plugin actions (find records, fill AI columns) and read their runs.",
-    label: "Run plugins",
-  },
-  "records:read": {
-    description: "List, search and read records and their activity.",
-    label: "Read records",
-  },
-  "records:write": {
-    description: "Create, update and delete records, and comment on them.",
-    label: "Write records",
-  },
-  "schema:read": {
-    description: "See objects, fields and views. Agents need this to know what to query.",
-    label: "Read schema",
-  },
-  "schema:write": {
-    description: "Create and change objects, fields and views.",
-    label: "Change schema",
-  },
-};
-
-/** What a new key gets unless the person changes it: an agent that reads and edits records. */
-export const DEFAULT_SCOPES: readonly ApiKeyScope[] = [
-  "records:read",
-  "records:write",
-  "schema:read",
-];
 
 export const PROVIDER_LABELS: Record<AiProvider, string> = {
   anthropic: "Anthropic",

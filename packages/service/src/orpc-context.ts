@@ -1,0 +1,84 @@
+/**
+ * The per-request oRPC context: who is calling (`principal`), resolved once from the request's
+ * credential. Callers supply headers rather than this reading them, so the same code serves the
+ * fetch handlers and the in-process RSC router client, which have no shared request object.
+ *
+ * @see https://orpc.dev/docs/context
+ */
+import { db } from "@repo/db/drizzle-client";
+
+import type { ApiKeyPrincipal } from "./api-keys/api-key-auth";
+import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-keys/api-key-auth";
+import type { Session } from "./auth/auth";
+import { auth } from "./auth/auth";
+import type { OAuthPrincipal } from "./oauth/oauth-auth";
+import { isOAuthToken } from "./oauth/oauth-auth";
+
+/**
+ * Who a request comes from. A bearer credential wins over a session cookie: a request with
+ * `Authorization: Bearer` is never looked up as a session, so a script's key never inherits a
+ * browser's cookie, and a bearer that isn't a valid API key is refused (`rejected`) rather than
+ * falling back to the cookie. `copilot` and `oauth` never come from these requests: the copilot's
+ * tools call the router in-process for the person its verified agent token names, and the MCP
+ * server for the app an OAuth access token names (OAuth tokens are for `/api/mcp` only).
+ */
+export type RequestPrincipal =
+  | { kind: "anonymous" }
+  | { kind: "api_key"; key: ApiKeyPrincipal }
+  | CopilotRequestPrincipal
+  | { grant: OAuthPrincipal; kind: "oauth" }
+  | { kind: "rejected"; message: string }
+  | { kind: "session"; session: Session };
+
+/** The built-in copilot acting for a person in one workspace. */
+export interface CopilotRequestPrincipal {
+  kind: "copilot";
+  organizationId: string;
+  userId: string;
+}
+
+const NOT_AN_API_KEY =
+  "Authenticate with a dataembed API key: Authorization: Bearer de_… (create one in Settings → AI & agents).";
+
+const NOT_FOR_THIS_API =
+  "This OAuth access token is for the MCP server (/api/mcp) only. This API takes a dataembed API key: Authorization: Bearer de_… (create one in Settings → AI & agents).";
+
+const bearerPrincipal = async (token: string): Promise<RequestPrincipal> => {
+  if (isOAuthToken(token)) {
+    return { kind: "rejected", message: NOT_FOR_THIS_API };
+  }
+  if (!isApiKeyToken(token)) {
+    return { kind: "rejected", message: NOT_AN_API_KEY };
+  }
+  const result = await authenticateApiKey(token);
+  return result.ok
+    ? { key: result.key, kind: "api_key" }
+    : { kind: "rejected", message: result.message };
+};
+
+export const createORPCContext = async (opts: {
+  headers: Headers;
+  /**
+   * Pass an already-resolved session to reuse it. RSC callers have usually resolved one via the
+   * cached `getSession()` before prefetching; without this they'd pay a second session lookup,
+   * because React's cache keys on the function, so a separate `auth.api.getSession` call never
+   * dedupes with it. `null` means "resolved, and nobody is logged in" — only `undefined` triggers
+   * a lookup here.
+   */
+  session?: Session | null;
+}) => {
+  const token = bearerToken(opts.headers);
+  let principal: RequestPrincipal;
+  if (token) {
+    principal = await bearerPrincipal(token);
+  } else {
+    const session =
+      opts.session === undefined
+        ? await auth.api.getSession({ headers: opts.headers })
+        : opts.session;
+    principal = session ? { kind: "session", session } : { kind: "anonymous" };
+  }
+  return { db, headers: opts.headers, principal };
+};
+
+export type ORPCContext = Awaited<ReturnType<typeof createORPCContext>>;
