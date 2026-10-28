@@ -1333,7 +1333,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(removed, { deleted: 1 });
     const outcome = await created;
     assert.ok(outcome.error && hasCode("CONFLICT")(outcome.error), String(outcome.error));
-    assert.equal(outcome.error.message, "A people with id 207 already exists.");
+    assert.equal(outcome.error.message, "A person with id 207 already exists.");
     assert.equal(await nameIn(connected, "207"), null, "the delete went through");
     assert.deepEqual(await cellsOf(connected.objectId, "207"), []);
     const kinds = await kindsOf(connected.objectId, "207");

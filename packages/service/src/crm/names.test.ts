@@ -72,7 +72,7 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
         ["Deals", "Deal"],
         [`Deals (${fixture.schema})`, `Deal (${fixture.schema})`],
         ["People", "Person"],
-        [`People (${fixture.schema})`, `People (${fixture.schema})`],
+        [`People (${fixture.schema})`, `Person (${fixture.schema})`],
       ],
     );
     const imported = objects.find((object) => object.labelPlural === `People (${fixture.schema})`);
