@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { moveCaretToEnd, replaceEditableText } from "../../../lib/data-grid-dom";
 import type { DataGridCellProps } from "../../../lib/data-grid-types";
+import { useCellEditorKeys } from "./use-cell-editor-keys";
 import { useEditSessionCommit } from "./use-edit-session-commit";
 
 interface EditableTextCellOptions<TData extends RowData> {
@@ -15,63 +16,41 @@ interface EditableTextCellOptions<TData extends RowData> {
 }
 
 /**
- * In-place text editing on a `contentEditable` element: typing on a focused cell starts
- * editing with that character, Enter/Tab commit and move, Escape reverts, blur commits. Each
- * edit session commits once, so Enter's commit isn't repeated by the blur that follows it.
+ * In-place text editing on a `contentEditable` element, with the keys of `useCellEditorKeys`;
+ * blur commits too. Each edit session commits once, so Enter's commit isn't repeated by the
+ * blur that follows it.
  */
 export const useEditableTextCell = <TData extends RowData>({
-  cellProps: { cell, isEditing, isFocused, readOnly },
+  cellProps,
   initialValue,
   parse,
 }: EditableTextCellOptions<TData>) => {
+  const { cell, isEditing, readOnly } = cellProps;
   const contentRef = React.useRef<HTMLDivElement>(null);
-  const pendingCharRef = React.useRef<string | null>(null);
   const wasEditingRef = React.useRef(false);
-
-  const getText = React.useCallback(() => contentRef.current?.textContent ?? "", []);
 
   const commit = useEditSessionCommit(
     isEditing,
     React.useCallback(() => {
-      const text = getText();
+      const text = contentRef.current?.textContent ?? "";
       if (!readOnly && text !== initialValue) {
         cell.setValue(parse(text));
       }
-    }, [cell, getText, initialValue, parse, readOnly]),
+    }, [cell, initialValue, parse, readOnly]),
   );
+
+  const revert = React.useCallback(() => {
+    if (contentRef.current) {
+      contentRef.current.textContent = initialValue;
+    }
+  }, [initialValue]);
+
+  const { onWrapperKeyDown, takePendingChar } = useCellEditorKeys({ cellProps, commit, revert });
 
   const onBlur = React.useCallback(() => {
     commit();
     cell.table.stopEditing();
   }, [cell, commit]);
-
-  const onWrapperKeyDown = React.useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (!isEditing) {
-        const isPrintable = event.key.length === 1 && !event.ctrlKey && !event.metaKey;
-        if (isFocused && !readOnly && isPrintable) {
-          pendingCharRef.current = event.key;
-        }
-        return;
-      }
-      if (event.key === "Enter" || event.key === "Tab") {
-        event.preventDefault();
-        commit();
-        if (event.key === "Enter") {
-          cell.table.stopEditing({ moveToNextRow: true });
-        } else {
-          cell.table.stopEditing({ direction: event.shiftKey ? "shift+tab" : "tab" });
-        }
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        if (contentRef.current) {
-          contentRef.current.textContent = initialValue;
-        }
-        cell.table.stopEditing();
-      }
-    },
-    [cell, commit, initialValue, isEditing, isFocused, readOnly],
-  );
 
   React.useEffect(() => {
     const element = contentRef.current;
@@ -82,14 +61,13 @@ export const useEditableTextCell = <TData extends RowData>({
     }
     element.textContent = initialValue;
     element.focus();
-    const pendingChar = pendingCharRef.current;
-    pendingCharRef.current = null;
+    const pendingChar = takePendingChar();
     if (pendingChar) {
       replaceEditableText(element, pendingChar);
     } else {
       moveCaretToEnd(element);
     }
-  }, [initialValue, isEditing]);
+  }, [initialValue, isEditing, takePendingChar]);
 
   return { contentRef, onBlur, onWrapperKeyDown };
 };

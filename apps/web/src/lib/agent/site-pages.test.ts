@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { hasMarkdownVersion, PROSE_PAGE_PATHS } from "./prose-paths";
 import type { ProseBlock, ProsePage } from "./site-pages";
 import {
   blockKey,
   findProsePage,
-  hasMarkdownVersion,
   headingAnchors,
   headingSlug,
   parseInline,
@@ -58,6 +58,13 @@ const sections = (page: ProsePage): string[] =>
   );
 
 describe("hasMarkdownVersion", () => {
+  test("knows every prose page's path, and only those", () => {
+    assert.deepEqual(
+      prosePages.map((page) => page.path),
+      [...PROSE_PAGE_PATHS],
+    );
+  });
+
   test("covers the home page, the prose pages and the docs", () => {
     for (const path of ["/", "/about", "/contact", "/privacy", "/terms", "/docs", "/docs/api"]) {
       assert.equal(hasMarkdownVersion(path), true, path);

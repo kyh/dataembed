@@ -2,17 +2,19 @@
 
 import type { ReactElement, SyntheticEvent } from "react";
 import { CheckIcon, CircleAlertIcon, ClockIcon, PlayIcon, RotateCwIcon, XIcon } from "lucide-react";
+import { cn } from "cn";
 import { z } from "zod";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { formatDateForDisplay, getUrlHref } from "@repo/datagrid/lib/data-grid-values";
 import type { FieldCellProps } from "@repo/plugin-sdk/app";
+import { ShimmerText } from "@repo/ui/components/ai/shimmer-text";
+import { Badge } from "@repo/ui/components/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import type { OutputType, Verdict } from "../config";
 import { readConfigDraft, verdictSchema } from "../config";
 import { ProvenancePopover, hasProvenance } from "./provenance-popover";
-import { ShimmerText } from "./shimmer-text";
-import { CHIP_CLASS, cx } from "./styles";
 
 const VERDICT_STYLES: Record<Verdict, { className: string; label: string }> = {
   match: { className: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400", label: "Match" },
@@ -30,13 +32,6 @@ const ICON_BUTTON_CLASS =
 
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
-const formatDate = (date: string): string => {
-  const parsed = new Date(`${date}T00:00:00Z`);
-  return Number.isNaN(parsed.getTime())
-    ? date
-    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" }).format(parsed);
-};
-
 const displayUrl = (url: string): string =>
   url.replace(/^https?:\/\/(?:www\.)?/u, "").replace(/\/$/u, "");
 
@@ -49,7 +44,11 @@ const renderValue = (outputType: OutputType, value: JsonValue): ReactElement | n
         return null;
       }
       const style = VERDICT_STYLES[verdict.data];
-      return <span className={cx(CHIP_CLASS, style.className)}>{style.label}</span>;
+      return (
+        <Badge variant="secondary" className={style.className}>
+          {style.label}
+        </Badge>
+      );
     }
     case "checkbox": {
       const checked = booleanSchema.safeParse(value);
@@ -76,7 +75,7 @@ const renderValue = (outputType: OutputType, value: JsonValue): ReactElement | n
       if (outputType === "url") {
         return (
           <a
-            href={text.data}
+            href={getUrlHref(text.data)}
             target="_blank"
             rel="noopener noreferrer"
             className="truncate text-primary underline-offset-2 hover:underline"
@@ -87,11 +86,15 @@ const renderValue = (outputType: OutputType, value: JsonValue): ReactElement | n
         );
       }
       if (outputType === "select") {
-        return <span className={cx(CHIP_CLASS, "bg-muted text-foreground")}>{text.data}</span>;
+        return (
+          <Badge variant="secondary" className="max-w-full">
+            <span className="truncate">{text.data}</span>
+          </Badge>
+        );
       }
       return (
         <span className="truncate" title={text.data}>
-          {outputType === "date" ? formatDate(text.data) : text.data}
+          {outputType === "date" ? formatDateForDisplay(text.data) : text.data}
         </span>
       );
     }
@@ -110,7 +113,7 @@ const RunButton = ({
   <button
     type="button"
     aria-label={retry ? `Retry ${label}` : `Run ${label}`}
-    className={cx(
+    className={cn(
       ICON_BUTTON_CLASS,
       !retry && "opacity-0 group-hover/ai-cell:opacity-100 focus-visible:opacity-100",
     )}
@@ -140,7 +143,7 @@ export const AiCell = ({ attribute, meta, onRun, value }: FieldCellProps) => {
 
   if (status === "queued") {
     return (
-      <span className={cx(frame, "text-muted-foreground")}>
+      <span className={cn(frame, "text-muted-foreground")}>
         <ClockIcon className="size-3.5 shrink-0" aria-hidden />
         <span className="truncate">Queued</span>
       </span>

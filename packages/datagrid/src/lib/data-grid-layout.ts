@@ -1,42 +1,47 @@
-import type { CellSelectionBounds, CellSelectionState } from "@tanstack/react-table";
+import type { RowHeight } from "@repo/contract/crm/view-schema";
+import type {
+  CellSelectionBounds,
+  CellSelectionRange,
+  CellSelectionState,
+} from "@tanstack/react-table";
 
-import type { CellPosition, ColumnWindow, RowHeightValue } from "./data-grid-types";
+import type { CellPosition, ColumnWindow } from "./data-grid-types";
 
 /** Pure layout and selection helpers shared by the grid's features and components. */
 
 const CELL_KEY_SEPARATOR = "\u001F";
 
-const ROW_HEIGHTS: Record<RowHeightValue, number> = {
-  "extra-tall": 96,
-  medium: 56,
-  short: 36,
-  tall: 76,
+/** Each row height preset's pixel size and how many text lines its cells show. */
+const ROW_HEIGHTS: Record<RowHeight, { lineCount: number; size: number }> = {
+  "extra-tall": { lineCount: 4, size: 96 },
+  medium: { lineCount: 2, size: 56 },
+  short: { lineCount: 1, size: 36 },
+  tall: { lineCount: 3, size: 76 },
 };
 
-const LINE_COUNTS: Record<RowHeightValue, number> = {
-  "extra-tall": 4,
-  medium: 2,
-  short: 1,
-  tall: 3,
-};
+export const getRowHeightValue = (rowHeight: RowHeight): number => ROW_HEIGHTS[rowHeight].size;
 
-export const getRowHeightValue = (rowHeight: RowHeightValue): number => ROW_HEIGHTS[rowHeight];
-
-export const getLineCount = (rowHeight: RowHeightValue): number => LINE_COUNTS[rowHeight];
+export const getLineCount = (rowHeight: RowHeight): number => ROW_HEIGHTS[rowHeight].lineCount;
 
 export const getCellKey = (rowId: string, columnId: string): string =>
   `${rowId}${CELL_KEY_SEPARATOR}${columnId}`;
 
-export const parseCellKey = (cellKey: string): CellPosition => {
-  const separatorIndex = cellKey.indexOf(CELL_KEY_SEPARATOR);
-  if (separatorIndex === -1) {
-    return { columnId: "", rowId: "" };
-  }
-  return {
-    columnId: cellKey.slice(separatorIndex + CELL_KEY_SEPARATOR.length),
-    rowId: cellKey.slice(0, separatorIndex),
-  };
-};
+/** Whether two positions name the same cell (`false` when either is missing). */
+export const getIsSameCell = (
+  a: CellPosition | null | undefined,
+  b: CellPosition | null | undefined,
+): boolean => Boolean(a && b && a.rowId === b.rowId && a.columnId === b.columnId);
+
+/** The selection range from `anchor` to `focus`; a single cell when `focus` is omitted. */
+export const getCellRange = (
+  anchor: CellPosition,
+  focus: CellPosition = anchor,
+): CellSelectionRange => ({
+  anchorColumnId: anchor.columnId,
+  anchorRowId: anchor.rowId,
+  focusColumnId: focus.columnId,
+  focusRowId: focus.rowId,
+});
 
 /** A string that changes only when the row's selected column spans change (memo key). */
 export const getRowCellSelectionKey = (bounds: CellSelectionBounds[], rowIndex: number): string => {
@@ -128,7 +133,7 @@ export const getTabTargetCell = ({
   }
 };
 
-export type WindowedColumnEntry<TItem> =
+type WindowedColumnEntry<TItem> =
   | { colIndex: number; item: TItem; type: "column" }
   | { key: string; size: number; type: "spacer" };
 

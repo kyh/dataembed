@@ -1,4 +1,5 @@
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { RowHeight } from "@repo/contract/crm/view-schema";
 import {
   assignPrototypeAPIs,
   assignTableAPIs,
@@ -34,6 +35,7 @@ import type {
 } from "@tanstack/react-table";
 
 import {
+  getDataColumnIds,
   getDisplayColumns,
   getHasCustomCell,
   getIsDataColumn,
@@ -42,9 +44,10 @@ import {
 } from "./data-grid-columns";
 import {
   getCellKey,
+  getCellRange,
   getFocusedCellPosition,
   getHasCellRangeSelection,
-  getLineCount,
+  getIsSameCell,
   getRowHeightValue,
   getTabTargetCell,
 } from "./data-grid-layout";
@@ -59,7 +62,6 @@ import type {
   Direction,
   NavigationDirection,
   PasteDialogState,
-  RowHeightValue,
 } from "./data-grid-types";
 import {
   getEmptyCellValue,
@@ -67,6 +69,7 @@ import {
   getTextCellValue,
   parsePastedCellValue,
   parseTsv,
+  pluralize,
   quoteTsvField,
   serializeCellValue,
   toJsonValue,
@@ -81,7 +84,7 @@ import {
  * new rows back (optimistically, for a snappy grid).
  */
 
-const DEFAULT_ROW_HEIGHT: RowHeightValue = "short";
+const DEFAULT_ROW_HEIGHT: RowHeight = "short";
 const DEFAULT_MAX_HISTORY = 100;
 const DEFAULT_PAGE_SIZE = 10;
 const HORIZONTAL_PAGE_SIZE = 5;
@@ -106,19 +109,17 @@ interface PasteCellsOptions {
 }
 
 interface TableState_DataGridRowHeight {
-  rowHeight: RowHeightValue;
+  rowHeight: RowHeight;
 }
 
 interface TableOptions_DataGridRowHeight {
-  onRowHeightChange?: OnChangeFn<RowHeightValue>;
+  onRowHeightChange?: OnChangeFn<RowHeight>;
 }
 
 interface Table_DataGridRowHeight {
-  getRowHeight: () => RowHeightValue;
-  getRowLineCount: () => number;
+  getRowHeight: () => RowHeight;
   getRowSize: () => number;
-  resetRowHeight: (defaultState?: boolean) => void;
-  setRowHeight: (updater: Updater<RowHeightValue>) => void;
+  setRowHeight: (updater: Updater<RowHeight>) => void;
 }
 
 interface TableState_DataGridCellEditing {
@@ -181,7 +182,7 @@ interface TableOptions_DataGridData<TData extends RowData> {
    */
   onCellsUpdate?: (updates: CellUpdate[]) => void;
   onCellHistoryChange?: OnChangeFn<CellHistoryState>;
-  /** Deletes rows (Ctrl+Backspace, context menu). Omit to disable row deletion. */
+  /** Deletes rows (Ctrl+Backspace, context menu) unless the grid is read-only. Omit to disable. */
   onRowsDelete?: (rowIds: string[], rows: TData[]) => Promise<void> | void;
   /** Status messages (copy, paste, undo, …). Defaults to a sonner toast. */
   onNotice?: (notice: DataGridNotice) => void;
@@ -191,8 +192,10 @@ interface TableOptions_DataGridData<TData extends RowData> {
 
 interface Table_DataGridData {
   clearCells: (cells: CellPosition[]) => void;
-  clearHistory: () => void;
+  /** Deletes the given loaded rows through `onRowsDelete`, when `getCanDeleteRows()`. */
   deleteRows: (rowIds: string[]) => Promise<void>;
+  /** Whether rows can be deleted: `onRowsDelete` is set and the grid is not read-only. */
+  getCanDeleteRows: () => boolean;
   getCanRedo: () => boolean;
   getCanUndo: () => boolean;
   getIsReadOnly: () => boolean;
@@ -204,7 +207,6 @@ interface Table_DataGridData {
 }
 
 interface Cell_DataGridData {
-  clearValue: () => void;
   setValue: (value: JsonValue) => void;
 }
 
@@ -215,7 +217,6 @@ interface TableState_DataGridNavigation {
 interface TableOptions_DataGridNavigation {
   dir?: Direction;
   onCellFocus?: (cell: CellPosition) => void;
-  onCellScroll?: (cell: CellPosition) => void;
   onFocusedHeaderColumnIdChange?: OnChangeFn<string | null>;
 }
 
@@ -227,7 +228,6 @@ interface Table_DataGridNavigation {
     options?: NavigateOptions,
   ) => CellPosition | null;
   navigate: (direction: NavigationDirection, options?: NavigateOptions) => CellPosition | null;
-  scrollToCell: (rowId: string, columnId: string) => void;
   setFocusedHeaderColumnId: (updater: Updater<string | null>) => void;
 }
 
@@ -241,7 +241,10 @@ interface TableOptions_DataGridClipboard {
   enablePaste?: boolean;
   onCutCellGridChange?: OnChangeFn<(CellPosition | null)[][]>;
   onPasteDialogChange?: OnChangeFn<PasteDialogState>;
-  /** Adds `count` empty rows when a paste needs more rows than exist. */
+  /**
+   * Adds `count` empty rows when a paste needs more rows than are loaded. The paste fills the
+   * rows below the focused one, so add them after the last loaded row.
+   */
   onRowsAdd?: (count: number) => Promise<void> | void;
 }
 
@@ -249,7 +252,6 @@ interface Table_DataGridClipboard {
   copySelectedCells: () => Promise<void>;
   cutSelectedCells: () => Promise<void>;
   getCutCellGrid: () => (CellPosition | null)[][];
-  getPasteDialog: () => PasteDialogState;
   getSelectedCells: () => CellPosition[];
   pasteCells: (options?: PasteCellsOptions) => Promise<void>;
   resetCutCellGrid: (defaultState?: boolean) => void;
@@ -275,20 +277,13 @@ interface TableOptions_DataGridSearch {
 interface Table_DataGridSearch {
   closeSearch: () => void;
   getActiveSearchMatch: () => CellPosition | null;
-  getSearchMatchIndex: () => number;
   getSearchMatches: () => CellPosition[];
   getSearchMatchesByRowId: () => Map<string, Set<string>>;
   getSearchOpen: () => boolean;
-  getSearchQuery: () => string;
   goToNextSearchMatch: () => void;
   goToPrevSearchMatch: () => void;
   openSearch: () => void;
   setSearchQuery: (query: string) => void;
-}
-
-interface Cell_DataGridSearch {
-  getIsActiveSearchMatch: () => boolean;
-  getIsSearchMatch: () => boolean;
 }
 
 interface TableState_DataGridSelection {
@@ -310,11 +305,8 @@ interface Table_DataGridSelection {
   endCellDrag: () => void;
   extendCellSelectionTo: (cell: CellPosition) => void;
   getCellDragAnchor: () => CellPosition | null;
-  getContextMenu: () => ContextMenuState;
   getHasCellRangeSelection: () => boolean;
-  getHasRowSelection: () => boolean;
   getIsCellSelected: (rowId: string, columnId: string) => boolean;
-  getSelectedRangeCellCount: () => number;
   openContextMenu: (position: { x: number; y: number }) => void;
   selectAllDataCells: () => void;
   selectColumnCells: (columnId: string) => void;
@@ -386,7 +378,6 @@ declare module "@tanstack/react-table" {
   interface Cell_FeatureMap {
     dataGridCellEditingFeature: Cell_DataGridCellEditing;
     dataGridDataFeature: Cell_DataGridData;
-    dataGridSearchFeature: Cell_DataGridSearch;
   }
 }
 
@@ -410,15 +401,8 @@ const asDataGrid = <TFeatures extends TableFeatures, TData extends RowData>(
   return table;
 };
 
-const pluralizeCells = (count: number) => `${count} cell${count === 1 ? "" : "s"}`;
-
 const getIsTableReadOnly = (table: DataGridTable): boolean =>
   Boolean(table.options.readOnly) || !table.options.onCellsUpdate;
-
-const getDataColumnIds = (table: DataGridTable): string[] =>
-  getDisplayColumns(table)
-    .filter(getIsDataColumn)
-    .map((column) => column.id);
 
 const getEmptyValueForColumn = (table: DataGridTable, columnId: string): JsonValue =>
   getEmptyCellValue(table.getAllFlatColumnsById()[columnId]?.columnDef.meta?.cell?.variant);
@@ -443,22 +427,12 @@ const getCanEditCell = (table: DataGridTable, columnId: string): boolean => {
 const dataGridRowHeightFeature: TableFeature = {
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
-    const setRowHeight = (updater: Updater<RowHeightValue>) =>
-      setStateSlice(instance, "rowHeight", updater);
-
     assignTableAPIs("dataGridRowHeightFeature", table, {
       table_getRowHeight: { fn: () => instance.atoms.rowHeight.get() },
-      table_getRowLineCount: { fn: () => getLineCount(instance.atoms.rowHeight.get()) },
       table_getRowSize: { fn: () => getRowHeightValue(instance.atoms.rowHeight.get()) },
-      table_resetRowHeight: {
-        fn: (defaultState?: boolean) =>
-          setRowHeight(
-            defaultState
-              ? DEFAULT_ROW_HEIGHT
-              : (instance.initialState.rowHeight ?? DEFAULT_ROW_HEIGHT),
-          ),
+      table_setRowHeight: {
+        fn: (updater: Updater<RowHeight>) => setStateSlice(instance, "rowHeight", updater),
       },
-      table_setRowHeight: { fn: setRowHeight },
     });
   },
   getDefaultTableOptions: (table) => {
@@ -477,10 +451,11 @@ const dataGridCellEditingFeature: TableFeature = {
     assignPrototypeAPIs("dataGridCellEditingFeature", prototype, table, {
       cell_getCanEdit: { fn: (cell: DataGridCell) => getCanEditColumn(cell.column) },
       cell_getIsEditing: {
-        fn: (cell: DataGridCell) => {
-          const editingCell = cell.table.atoms.editingCell.get();
-          return editingCell?.rowId === cell.row.id && editingCell.columnId === cell.column.id;
-        },
+        fn: (cell: DataGridCell) =>
+          getIsSameCell(cell.table.atoms.editingCell.get(), {
+            columnId: cell.column.id,
+            rowId: cell.row.id,
+          }),
       },
       cell_startEditing: {
         fn: (cell: DataGridCell) => {
@@ -628,7 +603,7 @@ const replayHistory = (table: DataGridTable, direction: "redo" | "undo") => {
     table.setFocusedCell(first.rowId, first.columnId);
   }
   notify(table, {
-    message: `${direction === "undo" ? "Undid" : "Redid"} changes to ${pluralizeCells(updates.length)}`,
+    message: `${direction === "undo" ? "Undid" : "Redid"} changes to ${pluralize(updates.length, "cell")}`,
     variant: "success",
   });
 };
@@ -650,14 +625,16 @@ const getDeleteFocusTarget = (table: DataGridTable, rows: DataGridRow[], rowIds:
   const focusedColumn = table.getFocusedCell()?.column;
   const columnId =
     focusedColumn && !getIsDataColumn(focusedColumn)
-      ? getDisplayColumns(table).find(getIsDataColumn)?.id
+      ? getDataColumnIds(table)[0]
       : focusedColumn?.id;
   return nextRow && columnId ? { columnId, rowId: nextRow.id } : null;
 };
 
+const getCanDeleteRows = (table: DataGridTable): boolean =>
+  !getIsTableReadOnly(table) && Boolean(table.options.onRowsDelete);
+
 const deleteRows = async (table: DataGridTable, rowIds: string[]) => {
-  const { onRowsDelete, readOnly } = table.options;
-  if (readOnly || !onRowsDelete || rowIds.length === 0) {
+  if (!getCanDeleteRows(table) || rowIds.length === 0) {
     return;
   }
   const rowIdSet = new Set(rowIds);
@@ -668,7 +645,7 @@ const deleteRows = async (table: DataGridTable, rowIds: string[]) => {
   }
   const focusTarget = getDeleteFocusTarget(table, rows, rowIdSet);
 
-  await onRowsDelete(
+  await table.options.onRowsDelete?.(
     deletedRows.map((row) => row.id),
     deletedRows.map((row) => row.original),
   );
@@ -687,14 +664,6 @@ const deleteRows = async (table: DataGridTable, rowIds: string[]) => {
 const dataGridDataFeature: TableFeature = {
   assignCellPrototype: (prototype, table) => {
     assignPrototypeAPIs("dataGridDataFeature", prototype, table, {
-      cell_clearValue: {
-        fn: (cell: DataGridCell) =>
-          updateCells(cell.table, {
-            columnId: cell.column.id,
-            rowId: cell.row.id,
-            value: getEmptyValueForColumn(cell.table, cell.column.id),
-          }),
-      },
       cell_setValue: {
         fn: (cell: DataGridCell, value: JsonValue) =>
           updateCells(cell.table, { columnId: cell.column.id, rowId: cell.row.id, value }),
@@ -717,8 +686,8 @@ const dataGridDataFeature: TableFeature = {
             })),
           ),
       },
-      table_clearHistory: { fn: () => setStateSlice(instance, "cellHistory", EMPTY_HISTORY) },
       table_deleteRows: { fn: (rowIds: string[]) => deleteRows(instance, rowIds) },
+      table_getCanDeleteRows: { fn: () => getCanDeleteRows(instance) },
       table_getCanRedo: { fn: () => getHistory().redo.length > 0 },
       table_getCanUndo: { fn: () => getHistory().undo.length > 0 },
       table_getIsReadOnly: { fn: () => getIsTableReadOnly(instance) },
@@ -922,10 +891,6 @@ const dataGridNavigationFeature: TableFeature = {
         fn: (direction: NavigationDirection, options?: NavigateOptions) =>
           navigate(instance, direction, options),
       },
-      table_scrollToCell: {
-        fn: (rowId: string, columnId: string) =>
-          instance.options.onCellScroll?.({ columnId, rowId }),
-      },
       table_setFocusedHeaderColumnId: {
         fn: (updater: Updater<string | null>) =>
           setStateSlice(instance, "focusedHeaderColumnId", updater),
@@ -1041,7 +1006,7 @@ const writeSelectedCells = async (table: DataGridTable, isCut: boolean) => {
       table.resetCutCellGrid(true);
     }
     notify(table, {
-      message: `${pluralizeCells(serialized.cellCount)} ${isCut ? "cut" : "copied"}`,
+      message: `${pluralize(serialized.cellCount, "cell")} ${isCut ? "cut" : "copied"}`,
       variant: "success",
     });
   } catch (error) {
@@ -1198,7 +1163,7 @@ const applyPaste = (
     table.selectCellRange({ anchorColumnId, anchorRowId, focusColumnId, focusRowId });
   }
 
-  const pasted = pluralizeCells(plan.updates.length);
+  const pasted = pluralize(plan.updates.length, "cell");
   notify(table, {
     message:
       plan.skippedCount > 0 ? `${pasted} pasted, ${plan.skippedCount} skipped` : `${pasted} pasted`,
@@ -1214,18 +1179,15 @@ const pasteCells = async (table: DataGridTable, { expandRows = false }: PasteCel
 
   const pasteDialog = table.atoms.pasteDialog.get();
   const dataColumnIds = getDataColumnIds(table);
+  const focused = { columnId: focusedCell.column.id, rowId: focusedCell.row.id };
 
   try {
     const clipboardText = pasteDialog.clipboardText || (await navigator.clipboard.readText());
     if (!clipboardText) {
       return;
     }
-    const target = getPasteTarget(
-      table,
-      { columnId: focusedCell.column.id, rowId: focusedCell.row.id },
-      parseTsv(clipboardText, dataColumnIds.length),
-      dataColumnIds,
-    );
+    const clipboardRows = parseTsv(clipboardText, dataColumnIds.length);
+    let target = getPasteTarget(table, focused, clipboardRows, dataColumnIds);
     if (target.rowIndex === -1 || target.columnIndex === -1) {
       return;
     }
@@ -1241,6 +1203,9 @@ const pasteCells = async (table: DataGridTable, { expandRows = false }: PasteCel
       if (expandRows) {
         await onRowsAdd(rowsNeeded);
         await waitForRowCount(table, rowCount + rowsNeeded);
+        // New rows that land above the focused row shift it down: find it again by id, so
+        // the values go where the paste started (a row that is gone pastes nothing).
+        target = getPasteTarget(table, focused, clipboardRows, dataColumnIds);
       }
     }
 
@@ -1249,7 +1214,7 @@ const pasteCells = async (table: DataGridTable, { expandRows = false }: PasteCel
       applyPaste(table, target, plan, dataColumnIds);
     } else if (plan.skippedCount > 0) {
       notify(table, {
-        message: `${pluralizeCells(plan.skippedCount)} skipped: values don't fit the columns`,
+        message: `${pluralize(plan.skippedCount, "cell")} skipped: values don't fit the columns`,
         variant: "error",
       });
     }
@@ -1276,7 +1241,6 @@ const dataGridClipboardFeature: TableFeature = {
       table_copySelectedCells: { fn: () => writeSelectedCells(instance, false) },
       table_cutSelectedCells: { fn: () => writeSelectedCells(instance, true) },
       table_getCutCellGrid: { fn: () => instance.atoms.cutCellGrid.get() },
-      table_getPasteDialog: { fn: () => instance.atoms.pasteDialog.get() },
       table_getSelectedCells: { fn: () => getSelectedCells(instance) },
       table_pasteCells: { fn: (options?: PasteCellsOptions) => pasteCells(instance, options) },
       table_resetCutCellGrid: {
@@ -1409,20 +1373,6 @@ const goToSearchMatch = (table: DataGridTable, step: -1 | 1) => {
 };
 
 const dataGridSearchFeature: TableFeature = {
-  assignCellPrototype: (prototype, table) => {
-    assignPrototypeAPIs("dataGridSearchFeature", prototype, table, {
-      cell_getIsActiveSearchMatch: {
-        fn: (cell: DataGridCell) => {
-          const match = cell.table.getActiveSearchMatch();
-          return match?.rowId === cell.row.id && match.columnId === cell.column.id;
-        },
-      },
-      cell_getIsSearchMatch: {
-        fn: (cell: DataGridCell) =>
-          cell.table.getSearchMatchesByRowId().get(cell.row.id)?.has(cell.column.id) ?? false,
-      },
-    });
-  },
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
     const cache: SearchCache = { columnsKey: "", previous: null, textsByRow: new WeakMap() };
@@ -1447,7 +1397,6 @@ const dataGridSearchFeature: TableFeature = {
       table_getActiveSearchMatch: {
         fn: () => instance.getSearchMatches()[instance.atoms.searchMatchIndex.get()] ?? null,
       },
-      table_getSearchMatchIndex: { fn: () => instance.atoms.searchMatchIndex.get() },
       table_getSearchMatches: {
         fn: (query: string, rows: DataGridRow[]) =>
           getSearchMatches(query, rows, getDataColumnIds(instance), cache),
@@ -1465,7 +1414,6 @@ const dataGridSearchFeature: TableFeature = {
         memoDeps: () => [instance.getSearchMatches()],
       },
       table_getSearchOpen: { fn: () => instance.atoms.searchOpen.get() },
-      table_getSearchQuery: { fn: () => instance.atoms.searchQuery.get() },
       table_goToNextSearchMatch: { fn: () => goToSearchMatch(instance, 1) },
       table_goToPrevSearchMatch: { fn: () => goToSearchMatch(instance, -1) },
       table_openSearch: {
@@ -1496,11 +1444,8 @@ const dataGridSearchFeature: TableFeature = {
 
 // --- Cell/row selection, drag selection, context menu -----------------------------------------
 
-const getHasRowSelection = (table: DataGridTable): boolean =>
-  Object.keys(table.atoms.rowSelection.get()).length > 0;
-
 const clearRowSelection = (table: DataGridTable) => {
-  if (getHasRowSelection(table)) {
+  if (table.getIsSomeRowsSelected()) {
     table.setRowSelection({});
   }
 };
@@ -1518,19 +1463,7 @@ const selectAllDataCells = (table: DataGridTable) => {
   const allRange = { anchorColumnId, anchorRowId, focusColumnId, focusRowId };
   const focusedCell = getFocusedCellPosition(table.atoms.cellSelection.get());
   // The focused cell stays the active (last) range so focus doesn't jump.
-  table.setCellSelection(
-    focusedCell
-      ? [
-          allRange,
-          {
-            anchorColumnId: focusedCell.columnId,
-            anchorRowId: focusedCell.rowId,
-            focusColumnId: focusedCell.columnId,
-            focusRowId: focusedCell.rowId,
-          },
-        ]
-      : [allRange],
-  );
+  table.setCellSelection(focusedCell ? [allRange, getCellRange(focusedCell)] : [allRange]);
 };
 
 const getIsCellSelected = (table: DataGridTable, rowId: string, columnId: string): boolean => {
@@ -1538,7 +1471,7 @@ const getIsCellSelected = (table: DataGridTable, rowId: string, columnId: string
   if (!table.options.enableSingleCellSelection && !getHasCellRangeSelection(ranges)) {
     return false;
   }
-  if (getHasRowSelection(table) && !table.atoms.rowSelection.get()[rowId]) {
+  if (table.getIsSomeRowsSelected() && !table.atoms.rowSelection.get()[rowId]) {
     return false;
   }
   const row = table.getRowModel().rowsById[rowId];
@@ -1584,31 +1517,17 @@ const dataGridSelectionFeature: TableFeature = {
             const activeRange = ranges.at(-1);
             const extended = activeRange
               ? { ...activeRange, focusColumnId: cell.columnId, focusRowId: cell.rowId }
-              : {
-                  anchorColumnId: cell.columnId,
-                  anchorRowId: cell.rowId,
-                  focusColumnId: cell.columnId,
-                  focusRowId: cell.rowId,
-                };
+              : getCellRange(cell);
             return [...ranges.slice(0, -1), extended];
           });
         },
       },
       table_getCellDragAnchor: { fn: () => instance.atoms.cellDragAnchor.get() },
-      table_getContextMenu: { fn: () => instance.atoms.contextMenu.get() },
       table_getHasCellRangeSelection: {
         fn: () => getHasCellRangeSelection(instance.atoms.cellSelection.get()),
       },
-      table_getHasRowSelection: { fn: () => getHasRowSelection(instance) },
       table_getIsCellSelected: {
         fn: (rowId: string, columnId: string) => getIsCellSelected(instance, rowId, columnId),
-      },
-      table_getSelectedRangeCellCount: {
-        fn: () =>
-          instance.options.enableSingleCellSelection ||
-          getHasCellRangeSelection(instance.atoms.cellSelection.get())
-            ? instance.getSelectedCellCount()
-            : 0,
       },
       table_openContextMenu: {
         fn: ({ x, y }: { x: number; y: number }) =>

@@ -7,13 +7,9 @@ import type { ActionFormProps } from "@repo/plugin-sdk/app";
 import { Button } from "@repo/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
+import { Textarea } from "@repo/ui/components/textarea";
 
-const MIN_QUERY_CHARS = 3;
-const MAX_QUERY_CHARS = 2000;
-const MAX_LIMIT = 100;
-
-const TEXTAREA_CLASS =
-  "min-h-24 w-full resize-y rounded-md border border-input bg-input/30 px-2.5 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm";
+import { MAX_LIMIT, MAX_QUERY_CHARS, MIN_QUERY_CHARS } from "../find-records/input";
 
 /** Empty → use the workspace default; otherwise a whole number in range, or null if invalid. */
 const parseLimit = (text: string): number | null | undefined => {
@@ -60,9 +56,9 @@ export const FindRecordsForm = ({ object, onCancel, onSubmit, submitting }: Acti
     <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
       <Field>
         <FieldLabel htmlFor={queryId}>What should we find?</FieldLabel>
-        <textarea
+        <Textarea
           id={queryId}
-          className={TEXTAREA_CLASS}
+          className="min-h-24 resize-y"
           value={query}
           maxLength={MAX_QUERY_CHARS}
           placeholder="Series A fintech startups in Berlin with a public API"

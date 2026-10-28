@@ -26,17 +26,6 @@ export type RowAddHandler = (
   details: RowAddEventDetails,
 ) => Promise<RowAddResult | null> | RowAddResult | null;
 
-/** DOM refs the grid component attaches and the hooks read. */
-export interface DataGridRefs<TData extends RowData> {
-  columnVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
-  dataGridRef: React.RefObject<HTMLDivElement | null>;
-  footerRef: React.RefObject<HTMLDivElement | null>;
-  headerRef: React.RefObject<HTMLDivElement | null>;
-  rowMapRef: React.RefObject<Map<number, HTMLDivElement>>;
-  rowVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
-  tableRef: React.RefObject<Table<DataGridFeatures, TData> | null>;
-}
-
 export interface PendingFocus {
   cell: CellPosition;
   shouldScroll: boolean;
@@ -48,11 +37,15 @@ export interface RevealCellOptions {
 }
 
 /**
- * Focus and editing operations shared by the grid's keyboard, pointer and focus hooks. All of
- * them read the table through `tableRef`, so they are stable for the grid's lifetime.
+ * Focus and editing operations shared by the grid's keyboard, pointer and focus hooks, plus the
+ * DOM refs the grid component attaches. All of them read the table through `tableRef`, so they
+ * are stable for the grid's lifetime.
  */
-export interface DataGridController<TData extends RowData> extends DataGridRefs<TData> {
-  /** Calls `onRowAdd`; focuses `getColumnId(result)` in the new row when given. */
+export interface DataGridController<TData extends RowData> {
+  /**
+   * Calls `onRowAdd` unless the grid is read-only; focuses `getColumnId(result)` in the new row
+   * when given.
+   */
   addRow: (
     trigger: RowAddTrigger,
     getColumnId?: (result: RowAddResult) => string | undefined,
@@ -61,10 +54,12 @@ export interface DataGridController<TData extends RowData> extends DataGridRefs<
   /** Whether `onRowAdd` is set (Shift+Enter inserts a row, the footer shows "Add row"). */
   canAddRow: boolean;
   clearPendingFocus: () => void;
-  deleteRows: (rowIds: string[]) => Promise<void>;
+  columnVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
+  dataGridRef: React.RefObject<HTMLDivElement | null>;
   dir: Direction;
   focusCell: (rowId: string, columnId: string) => void;
   focusCellElement: (cell: CellPosition, shouldScroll?: boolean) => void;
+  footerRef: React.RefObject<HTMLDivElement | null>;
   getColumnIds: () => string[];
   getFocusedCell: () => CellPosition | null;
   getIsDataColumnId: (columnId: string) => boolean;
@@ -73,9 +68,12 @@ export interface DataGridController<TData extends RowData> extends DataGridRefs<
   getPendingFocus: () => PendingFocus | null;
   getRowIdAt: (rowIndex: number) => string | undefined;
   getRowIndex: (rowId: string) => number;
+  headerRef: React.RefObject<HTMLDivElement | null>;
   revealCell: (cell: CellPosition, options: RevealCellOptions) => boolean;
+  rowVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
   selectRange: (start: CellPosition, end: CellPosition) => void;
   /** Lets one Tab press leave the grid instead of landing on its container. */
   skipDataGridTabStop: () => void;
   startEditing: (rowId: string, columnId: string) => void;
+  tableRef: React.RefObject<Table<DataGridFeatures, TData> | null>;
 }

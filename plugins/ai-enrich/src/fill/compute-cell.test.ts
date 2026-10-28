@@ -5,40 +5,14 @@ import { APICallError, RetryError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 
 import type { JsonObject, RecordRow } from "@repo/contract/crm/value-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 
 import { aiConfigSchema } from "../config";
 import { makeContext } from "../testing/context";
-import { makeAiAttribute, makeAttribute } from "../testing/fixtures";
+import { makeAiAttribute, makeAttribute, makeObject } from "../testing/fixtures";
+import { jsonModel } from "../testing/model";
 import type { FillScope } from "./compute-cell";
 import { computeCell } from "./compute-cell";
 import { MODEL_ERROR_MESSAGES } from "./model-error";
-
-const usage = {
-  inputTokens: { cacheRead: 0, cacheWrite: 0, noCache: 1, total: 1 },
-  outputTokens: { reasoning: 0, text: 1, total: 1 },
-};
-
-const object: CrmObject = {
-  approxRows: 1,
-  canDelete: true,
-  canInsert: true,
-  canUpdate: true,
-  color: null,
-  dataSourceId: "source-1",
-  description: null,
-  icon: "building",
-  id: "object-1",
-  labelAttributeId: "attr-name",
-  labelPlural: "Companies",
-  labelSingular: "Company",
-  origin: "managed",
-  position: 0,
-  primaryKey: ["id"],
-  slug: "companies",
-  sourceSchema: "ws_1",
-  sourceTable: "companies",
-};
 
 const name = makeAttribute({ label: "Name", slug: "name" });
 const website = makeAttribute({ label: "Website", slug: "website", type: "url" });
@@ -56,16 +30,9 @@ const record: RecordRow = {
 
 /** A model answering every call with `answer` as JSON, recording the prompts it saw. */
 const answeringModel = (answer: JsonObject, prompts: string[]) =>
-  new MockLanguageModelV4({
-    doGenerate: (options) => {
-      prompts.push(JSON.stringify(options.prompt));
-      return Promise.resolve({
-        content: [{ text: JSON.stringify(answer), type: "text" }],
-        finishReason: { raw: "stop", unified: "stop" },
-        usage,
-        warnings: [],
-      });
-    },
+  jsonModel((prompt) => {
+    prompts.push(prompt);
+    return Promise.resolve(answer);
   });
 
 /** A provider's HTTP error, with the provider's own body text (which can echo request details). */
@@ -84,7 +51,7 @@ const scopeWith = (model: MockLanguageModelV4, ctx = makeContext()): FillScope =
   ctx,
   model,
   modelId: "anthropic/claude-sonnet-4.5",
-  object,
+  object: makeObject({ labelAttributeId: name.id }),
 });
 
 describe("computeCell", () => {

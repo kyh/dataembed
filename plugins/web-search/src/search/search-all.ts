@@ -11,7 +11,7 @@ export interface ProviderFailure {
   summary: string;
 }
 
-export interface SearchAllOutcome {
+interface SearchAllOutcome {
   failures: ProviderFailure[];
   /** One list per call that answered, even with no results. */
   lists: RankedList[];

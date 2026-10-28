@@ -12,5 +12,5 @@ import { requestOrigin } from "./request-origin";
 export const pageOrigin = async (): Promise<string> => {
   const requestHeaders = await headers();
   const host = requestHeaders.get("host") ?? "localhost";
-  return requestOrigin(new Request(`http://${host}/`, { headers: requestHeaders }));
+  return requestOrigin({ headers: requestHeaders, url: `http://${host}/` });
 };

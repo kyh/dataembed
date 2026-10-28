@@ -57,19 +57,22 @@ const SelectAllHeader = <TData extends RowData>({
     [table],
   );
   return (
-    <Subscribe source={table.atoms.rowSelection}>
-      {(rowSelection) => {
-        const hasSelection = Object.keys(rowSelection).length > 0;
+    <Subscribe
+      source={table.atoms.rowSelection}
+      selector={() => {
+        const hasSelection = table.getIsSomeRowsSelected();
         const isAllSelected = hasSelection && table.getIsAllPageRowsSelected();
-        return (
-          <SelectCheckbox
-            aria-label="Select all loaded rows"
-            checked={isAllSelected}
-            indeterminate={hasSelection && !isAllSelected}
-            onCheckedChange={onCheckedChange}
-          />
-        );
+        return { checked: isAllSelected, indeterminate: hasSelection && !isAllSelected };
       }}
+    >
+      {({ checked, indeterminate }) => (
+        <SelectCheckbox
+          aria-label="Select all loaded rows"
+          checked={checked}
+          indeterminate={indeterminate}
+          onCheckedChange={onCheckedChange}
+        />
+      )}
     </Subscribe>
   );
 };

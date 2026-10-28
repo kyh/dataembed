@@ -1,14 +1,13 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
+import type { RowHeight } from "@repo/contract/crm/view-schema";
 import type { Cell, RowData } from "@tanstack/react-table";
 import { CheckIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "cn";
 
-import { getBadgeOverflow } from "../../hooks/use-badge-overflow";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
-import { getLineCount } from "../../lib/data-grid-layout";
-import type { CellOpts, CellValue, RowHeightValue } from "../../lib/data-grid-types";
+import type { CellOpts, CellValue } from "../../lib/data-grid-types";
 import {
   formatDateForDisplay,
   formatNumberCellValue,
@@ -19,11 +18,10 @@ import {
   getTextCellValue,
   getUrlHref,
 } from "../../lib/data-grid-values";
-import { getSelectOptionBadgeClassName } from "./select-option-badge";
+import { getCellHighlightClassName } from "./data-grid-cell-wrapper";
+import { OptionBadge, SelectOptionBadgeList } from "./select-option-badge";
 
-const BADGE_LIST_CLASS_NAME = "flex flex-wrap content-start items-center gap-1 overflow-hidden";
-
-const LINE_CLAMP_CLASS_NAMES: Record<RowHeightValue, string> = {
+const LINE_CLAMP_CLASS_NAMES: Record<RowHeight, string> = {
   "extra-tall": "line-clamp-4",
   medium: "line-clamp-2",
   short: "line-clamp-1",
@@ -37,66 +35,13 @@ interface PreviewContent {
 
 interface PreviewParams {
   cellOpts: CellOpts | undefined;
-  rowHeight: RowHeightValue;
+  rowHeight: RowHeight;
   value: CellValue;
   width: number;
 }
 
-const getMultiSelectPreview = ({ cellOpts, rowHeight, value, width }: PreviewParams) => {
-  const values = getOptionsCellValue(value);
-  if (values.length === 0 || cellOpts?.variant !== "multi-select") {
-    return { content: null };
-  }
-  const options = new Map(cellOpts.options.map((option) => [option.value, option]));
-  const { hiddenCount, visibleLabels } = getBadgeOverflow({
-    containerWidth: width,
-    labels: values.map((item) => options.get(item)?.label ?? item),
-    lineCount: getLineCount(rowHeight),
-  });
-  return {
-    className: BADGE_LIST_CLASS_NAME,
-    content: (
-      <>
-        {visibleLabels.map((label, index) => (
-          <span
-            key={values[index]}
-            className={getSelectOptionBadgeClassName(options.get(values[index] ?? "")?.color)}
-          >
-            {label}
-          </span>
-        ))}
-        {hiddenCount > 0 && (
-          <span className={getSelectOptionBadgeClassName(undefined, "text-muted-foreground")}>
-            +{hiddenCount}
-          </span>
-        )}
-      </>
-    ),
-  };
-};
-
-const getSelectPreview = ({ cellOpts, rowHeight, value }: PreviewParams): PreviewContent => {
-  const selected = getOptionCellValue(value);
-  if (selected === null || cellOpts?.variant !== "select") {
-    return { content: null };
-  }
-  const option = cellOpts.options.find((item) => item.value === selected);
-  return {
-    content: (
-      <span
-        className={getSelectOptionBadgeClassName(
-          option?.color,
-          cn("whitespace-pre-wrap", LINE_CLAMP_CLASS_NAMES[rowHeight]),
-        )}
-      >
-        {option?.label ?? selected}
-      </span>
-    ),
-  };
-};
-
 const getPreviewContent = (params: PreviewParams): PreviewContent => {
-  const { cellOpts, rowHeight, value } = params;
+  const { cellOpts, rowHeight, value, width } = params;
   const lineClamp = LINE_CLAMP_CLASS_NAMES[rowHeight];
 
   switch (cellOpts?.variant) {
@@ -115,10 +60,29 @@ const getPreviewContent = (params: PreviewParams): PreviewContent => {
       };
     }
     case "select": {
-      return getSelectPreview(params);
+      const selected = getOptionCellValue(value);
+      return {
+        content:
+          selected === null ? null : (
+            <OptionBadge
+              option={cellOpts.options.find((option) => option.value === selected)}
+              value={selected}
+              className={lineClamp}
+            />
+          ),
+      };
     }
     case "multi-select": {
-      return getMultiSelectPreview(params);
+      return {
+        content: (
+          <SelectOptionBadgeList
+            options={cellOpts.options}
+            rowHeight={rowHeight}
+            values={getOptionsCellValue(value)}
+            width={width}
+          />
+        ),
+      };
     }
     case "date": {
       return {
@@ -159,7 +123,7 @@ interface DataGridCellPreviewProps<TData extends RowData> {
   isActiveSearchMatch: boolean;
   isSearchMatch: boolean;
   isSelected: boolean;
-  rowHeight: RowHeightValue;
+  rowHeight: RowHeight;
   width: number;
 }
 
@@ -189,11 +153,11 @@ export const DataGridCellPreview = <TData extends RowData>({
       aria-colindex={columnIndex + 1}
       aria-selected={isSelected}
       data-slot="data-grid-cell-preview"
-      className={cn("size-full cursor-default px-2 py-1.5 text-start text-sm", className, {
-        "bg-orange-200 dark:bg-orange-900/50": isActiveSearchMatch,
-        "bg-primary/10": isSelected,
-        "bg-yellow-100 dark:bg-yellow-900/30": isSearchMatch && !isActiveSearchMatch,
-      })}
+      className={cn(
+        "size-full cursor-default px-2 py-1.5 text-start text-sm",
+        className,
+        getCellHighlightClassName({ isActiveSearchMatch, isSearchMatch, isSelected }),
+      )}
     >
       {content}
     </div>

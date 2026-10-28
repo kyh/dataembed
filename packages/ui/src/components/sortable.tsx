@@ -23,20 +23,14 @@ import type {
   Modifiers,
   UniqueIdentifier,
 } from "@dnd-kit/core";
-import {
-  restrictToHorizontalAxis,
-  restrictToParentElement,
-  restrictToVerticalAxis,
-} from "@dnd-kit/modifiers";
+import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import {
   arrayMove,
-  horizontalListSortingStrategy,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import type { SortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as React from "react";
 import { createPortal } from "react-dom";
@@ -44,25 +38,11 @@ import { createPortal } from "react-dom";
 import { cn } from "cn";
 
 /**
- * A drag-and-drop reorderable list (dnd-kit) with keyboard support. Controlled: `value` is the
- * list, `getItemValue` names each item by a unique, non-empty string, and `onValueChange`
+ * A vertical drag-and-drop reorderable list (dnd-kit) with keyboard support. Controlled: `value`
+ * is the list, `getItemValue` names each item by a unique, non-empty string, and `onValueChange`
  * receives the reordered list.
  */
-type SortableOrientation = "horizontal" | "vertical";
-
-const ORIENTATION_CONFIG: Record<
-  SortableOrientation,
-  { modifiers: Modifiers; strategy: SortingStrategy }
-> = {
-  horizontal: {
-    modifiers: [restrictToHorizontalAxis, restrictToParentElement],
-    strategy: horizontalListSortingStrategy,
-  },
-  vertical: {
-    modifiers: [restrictToVerticalAxis, restrictToParentElement],
-    strategy: verticalListSortingStrategy,
-  },
-};
+const MODIFIERS: Modifiers = [restrictToVerticalAxis, restrictToParentElement];
 
 const DROP_ANIMATION: DropAnimation = {
   sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: "0.4" } } }),
@@ -71,7 +51,6 @@ const DROP_ANIMATION: DropAnimation = {
 interface SortableRootContextValue {
   activeId: UniqueIdentifier | null;
   itemIds: string[];
-  orientation: SortableOrientation;
 }
 
 const SortableRootContext = React.createContext<SortableRootContextValue | null>(null);
@@ -88,7 +67,6 @@ interface SortableProps<TItem> {
   children: React.ReactNode;
   getItemValue: (item: TItem) => string;
   onValueChange: (value: TItem[]) => void;
-  orientation?: SortableOrientation;
   value: TItem[];
 }
 
@@ -96,7 +74,6 @@ const Sortable = <TItem,>({
   children,
   getItemValue,
   onValueChange,
-  orientation = "vertical",
   value,
 }: SortableProps<TItem>) => {
   const id = React.useId();
@@ -131,10 +108,7 @@ const Sortable = <TItem,>({
     setActiveId(null);
   }, []);
 
-  const context = React.useMemo(
-    () => ({ activeId, itemIds, orientation }),
-    [activeId, itemIds, orientation],
-  );
+  const context = React.useMemo(() => ({ activeId, itemIds }), [activeId, itemIds]);
 
   return (
     <SortableRootContext value={context}>
@@ -142,7 +116,7 @@ const Sortable = <TItem,>({
         id={id}
         sensors={sensors}
         collisionDetection={closestCenter}
-        modifiers={ORIENTATION_CONFIG[orientation].modifiers}
+        modifiers={MODIFIERS}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
         onDragCancel={onDragCancel}
@@ -154,7 +128,7 @@ const Sortable = <TItem,>({
 };
 
 const SortableContent = ({ render, ...props }: useRender.ComponentProps<"div">) => {
-  const { itemIds, orientation } = useSortableRootContext("SortableContent");
+  const { itemIds } = useSortableRootContext("SortableContent");
   const element = useRender({
     defaultTagName: "div",
     props,
@@ -162,7 +136,7 @@ const SortableContent = ({ render, ...props }: useRender.ComponentProps<"div">) 
     state: { slot: "sortable-content" },
   });
   return (
-    <SortableContext items={itemIds} strategy={ORIENTATION_CONFIG[orientation].strategy}>
+    <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
       {element}
     </SortableContext>
   );
@@ -180,10 +154,9 @@ const SortableItemContext = React.createContext<SortableItemContextValue | null>
 type SortableItemProps = useRender.ComponentProps<"div"> & {
   /** The item's id, as returned by `getItemValue`. */
   value: string;
-  disabled?: boolean;
 };
 
-const SortableItem = ({ value, disabled = false, render, style, ...props }: SortableItemProps) => {
+const SortableItem = ({ value, render, ...props }: SortableItemProps) => {
   const {
     attributes,
     listeners,
@@ -192,7 +165,7 @@ const SortableItem = ({ value, disabled = false, render, style, ...props }: Sort
     transform,
     transition,
     isDragging,
-  } = useSortable({ disabled, id: value });
+  } = useSortable({ id: value });
 
   const itemContext = React.useMemo(
     () => ({ attributes, isDragging, listeners, setActivatorNodeRef }),
@@ -203,14 +176,14 @@ const SortableItem = ({ value, disabled = false, render, style, ...props }: Sort
     defaultTagName: "div",
     props: mergeProps<"div">(
       {
-        className: cn(isDragging && "opacity-50", disabled && "pointer-events-none opacity-50"),
-        style: { transform: CSS.Translate.toString(transform), transition, ...style },
+        className: cn(isDragging && "opacity-50"),
+        style: { transform: CSS.Translate.toString(transform), transition },
       },
       props,
     ),
     ref: setNodeRef,
     render,
-    state: { disabled, dragging: isDragging, slot: "sortable-item" },
+    state: { dragging: isDragging, slot: "sortable-item" },
   });
 
   return <SortableItemContext value={itemContext}>{element}</SortableItemContext>;
@@ -248,7 +221,7 @@ const SortableItemHandle = ({
 
 /** What follows the pointer while dragging; rendered in a portal on `document.body`. */
 const SortableOverlay = ({ children }: { children: React.ReactNode }) => {
-  const { activeId, orientation } = useSortableRootContext("SortableOverlay");
+  const { activeId } = useSortableRootContext("SortableOverlay");
   const isHydrated = useIsHydrated();
 
   if (!isHydrated) {
@@ -256,11 +229,7 @@ const SortableOverlay = ({ children }: { children: React.ReactNode }) => {
   }
 
   return createPortal(
-    <DragOverlay
-      dropAnimation={DROP_ANIMATION}
-      modifiers={ORIENTATION_CONFIG[orientation].modifiers}
-      className="cursor-grabbing"
-    >
+    <DragOverlay dropAnimation={DROP_ANIMATION} modifiers={MODIFIERS} className="cursor-grabbing">
       {activeId === null ? null : children}
     </DragOverlay>,
     document.body,
@@ -268,4 +237,3 @@ const SortableOverlay = ({ children }: { children: React.ReactNode }) => {
 };
 
 export { Sortable, SortableContent, SortableItem, SortableItemHandle, SortableOverlay };
-export type { SortableProps };

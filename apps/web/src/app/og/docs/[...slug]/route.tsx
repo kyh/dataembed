@@ -3,15 +3,15 @@ import { ImageResponse } from "next/og";
 
 import { OgCard } from "@/lib/og-card";
 import { OG_IMAGE_SIZE } from "@/lib/page-metadata";
-import { getPageImage, source } from "@/lib/source";
+import { source } from "@/lib/source";
 
-/** A docs page's 1200×630 social card: its title and description. */
+/** A docs page's 1200×630 social card (`docPageCard`): its title and description. */
 export const GET = async (
   _request: Request,
   { params }: { params: Promise<{ slug: string[] }> },
 ) => {
   const { slug } = await params;
-  const page = source.getPage(slug.slice(0, -1));
+  const page = slug.at(-1) === "image.png" ? source.getPage(slug.slice(0, -1)) : undefined;
   if (!page) {
     notFound();
   }
@@ -22,4 +22,4 @@ export const GET = async (
 };
 
 export const generateStaticParams = () =>
-  source.getPages().map((page) => ({ slug: getPageImage(page).segments }));
+  source.getPages().map((page) => ({ slug: [...page.slugs, "image.png"] }));

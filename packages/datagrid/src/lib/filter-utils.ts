@@ -13,10 +13,10 @@ import type { CellSelectOption, SvgIcon } from "./data-grid-types";
  * filter menu and by callers that turn menu state into a query.
  */
 
-/** A field the filter and sort menus can target: one attribute of the current object. */
+/** A field the filter menu can target: one attribute of the current object. */
 export interface FilterField {
   icon?: SvgIcon;
-  /** The attribute id; becomes `FilterCondition.attributeId` / `SortItem.attributeId`. */
+  /** The attribute id; becomes `FilterCondition.attributeId`. */
   id: string;
   label: string;
   /** Options for `select` / `multiSelect` fields. */

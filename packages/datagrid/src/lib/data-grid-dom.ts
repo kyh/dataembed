@@ -1,13 +1,11 @@
 import type { RowData, Table } from "@tanstack/react-table";
 import type * as React from "react";
 
-import { getColumnsWidth } from "./data-grid-columns";
 import type { DataGridFeatures } from "./data-grid-features";
 
 /** DOM helpers for focus, scrolling, measuring and text editing inside the grid. */
 
 const SCROLLBAR_HITBOX_SIZE = 16;
-const ATTRIBUTE_ESCAPE_PATTERN = /["\\]/gu;
 
 /** Popovers/menus that belong to the grid; clicks inside them don't count as "outside". */
 const GRID_POPOVER_SELECTOR = [
@@ -19,15 +17,13 @@ const GRID_POPOVER_SELECTOR = [
   "[data-slot='faceted-content']",
 ].join(", ");
 
-const escapeAttributeValue = (value: string) => value.replace(ATTRIBUTE_ESCAPE_PATTERN, "\\$&");
-
 export const getCellElement = (
   container: HTMLElement,
   rowId: string,
   columnId: string,
 ): HTMLElement | null =>
   container.querySelector<HTMLElement>(
-    `[data-row-id="${escapeAttributeValue(rowId)}"][data-column-id="${escapeAttributeValue(columnId)}"]`,
+    `[data-row-id="${CSS.escape(rowId)}"][data-column-id="${CSS.escape(columnId)}"]`,
   );
 
 /** The element that should receive focus for a cell: the cell wrapper, or a utility cell's control. */
@@ -43,7 +39,7 @@ export const getCellFocusTarget = (cellElement: HTMLElement): HTMLElement => {
 export const getIsInPopover = (element: Element | null): boolean =>
   element ? element.closest(GRID_POPOVER_SELECTOR) !== null : false;
 
-export const getIsPointOnScrollbar = (
+const getIsPointOnScrollbar = (
   container: HTMLElement | null,
   clientX: number,
   clientY: number,
@@ -100,8 +96,8 @@ export const scrollCellIntoView = <TData extends RowData>({
   const containerRect = container.getBoundingClientRect();
   const cellRect = targetCell.getBoundingClientRect();
   const isActuallyRtl = isRtl || container.scrollLeft < 0;
-  const startPinnedWidth = getColumnsWidth(table.getStartVisibleLeafColumns());
-  const endPinnedWidth = getColumnsWidth(table.getEndVisibleLeafColumns());
+  const startPinnedWidth = table.getStartTotalSize();
+  const endPinnedWidth = table.getEndTotalSize();
 
   const viewportLeft =
     containerRect.left + (isActuallyRtl ? endPinnedWidth : startPinnedWidth) + viewportOffset;
@@ -194,10 +190,6 @@ export const getColumnFitSize = ({
   return Math.min(maxSize, Math.max(minSize, Math.ceil(contentSize)));
 };
 
-/**
- * Inserts text through the browser's editing pipeline so it lands on the undo stack, falling
- * back to a direct edit plus a synthetic `input` event.
- */
 const execInsertText = (text: string): boolean => document.execCommand("insertText", false, text);
 
 const dispatchInsertTextInput = (element: HTMLElement, text: string) => {
@@ -206,6 +198,10 @@ const dispatchInsertTextInput = (element: HTMLElement, text: string) => {
   );
 };
 
+/**
+ * Inserts text at an input's selection through the browser's editing pipeline so it lands on
+ * the undo stack, falling back to a direct edit plus a synthetic `input` event.
+ */
 export const insertTextAtSelection = (
   element: HTMLInputElement | HTMLTextAreaElement,
   text: string,
@@ -234,7 +230,10 @@ export const moveCaretToEnd = (element: HTMLElement): void => {
     getComputedStyle(element).direction === "rtl" ? -element.scrollWidth : element.scrollWidth;
 };
 
-/** Replaces a contentEditable element's text (used when typing starts editing a cell). */
+/**
+ * Replaces a contentEditable element's text (used when typing starts editing a cell), through
+ * the editing pipeline like `insertTextAtSelection`.
+ */
 export const replaceEditableText = (element: HTMLElement, text: string): void => {
   element.focus();
   const selection = window.getSelection();

@@ -12,20 +12,11 @@ import {
 } from "@repo/ui/components/select";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
-import type { CellSelectOption, CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
+import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getOptionCellValue } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
-import { SelectOptionBadge } from "../select-option-badge";
-
-/** The cell's horizontal padding (px-2), so the menu lines up with the cell edge. */
-const CELL_PADDING = 8;
-const NO_OPTIONS: CellSelectOption[] = [];
-
-const OptionBadge = ({ option, value }: { option?: CellSelectOption; value: string }) => (
-  <SelectOptionBadge data-slot="data-grid-cell-content" color={option?.color}>
-    {option?.label ?? value}
-  </SelectOptionBadge>
-);
+import { DataGridCellWrapper, stopEditingOnTab } from "../data-grid-cell-wrapper";
+import { OptionBadge, SelectOptionBadge } from "../select-option-badge";
+import { CELL_PADDING, NO_OPTIONS } from "./editor-layout";
 
 export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
   const { cell, isEditing, readOnly } = props;
@@ -66,14 +57,16 @@ export const SelectCell = <TData extends RowData>(props: DataGridCellProps<TData
   const onWrapperKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (isEditing && event.key === "Tab") {
-        event.preventDefault();
-        cell.table.stopEditing({ direction: event.shiftKey ? "shift+tab" : "tab" });
+        stopEditingOnTab(cell, event);
       }
     },
     [cell, isEditing],
   );
 
-  const badge = value === null ? null : <OptionBadge option={option} value={value} />;
+  const badge =
+    value === null ? null : (
+      <OptionBadge data-slot="data-grid-cell-content" option={option} value={value} />
+    );
 
   return (
     <DataGridCellWrapper<TData> {...props} ref={wrapperRef} onKeyDown={onWrapperKeyDown}>

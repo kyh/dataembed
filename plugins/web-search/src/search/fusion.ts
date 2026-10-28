@@ -26,7 +26,7 @@ export const fusedResultSchema = z.object({
 });
 export type FusedResult = z.infer<typeof fusedResultSchema>;
 
-export interface FuseOptions {
+interface FuseOptions {
   /** `page` keeps one result per page (default); `site` keeps one per host. */
   keyBy?: "page" | "site";
 }

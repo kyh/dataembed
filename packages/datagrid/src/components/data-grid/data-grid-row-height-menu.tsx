@@ -1,6 +1,7 @@
 "use client";
 
 import { rowHeightSchema } from "@repo/contract/crm/view-schema";
+import type { RowHeight } from "@repo/contract/crm/view-schema";
 import { Subscribe } from "@tanstack/react-table";
 import type { RowData, Table } from "@tanstack/react-table";
 import {
@@ -21,9 +22,9 @@ import {
 } from "@repo/ui/components/select";
 
 import type { DataGridFeatures } from "../../lib/data-grid-features";
-import type { RowHeightValue, SvgIcon } from "../../lib/data-grid-types";
+import type { SvgIcon } from "../../lib/data-grid-types";
 
-const ROW_HEIGHTS: { icon: SvgIcon; label: string; value: RowHeightValue }[] = [
+const ROW_HEIGHTS: { icon: SvgIcon; label: string; value: RowHeight }[] = [
   { icon: MinusIcon, label: "Short", value: "short" },
   { icon: EqualIcon, label: "Medium", value: "medium" },
   { icon: AlignVerticalSpaceAroundIcon, label: "Tall", value: "tall" },

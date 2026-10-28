@@ -1,11 +1,10 @@
-import { useValueAsRef } from "@base-ui/utils/useValueAsRef";
 import * as React from "react";
 
 import { getIsEditableTarget } from "../lib/data-grid-dom";
 
 /** Ctrl/Cmd+Shift+`key` (outside text fields) calls `onToggle`, while `enabled`. */
 export const useMenuShortcut = (key: string, enabled: boolean, onToggle: () => void): void => {
-  const onToggleRef = useValueAsRef(onToggle);
+  const onToggleEvent = React.useEffectEvent(onToggle);
 
   React.useEffect(() => {
     if (!enabled) {
@@ -21,9 +20,9 @@ export const useMenuShortcut = (key: string, enabled: boolean, onToggle: () => v
         return;
       }
       event.preventDefault();
-      onToggleRef.current();
+      onToggleEvent();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled, key, onToggleRef]);
+  }, [enabled, key]);
 };

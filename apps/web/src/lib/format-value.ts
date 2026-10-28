@@ -1,21 +1,10 @@
-import { formatDateForDisplay } from "@repo/datagrid/lib/data-grid-values";
-import { z } from "zod";
+import { formatDateForDisplay, getNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
 import { formatDate, formatDateTime } from "./format";
 import { valueText } from "./record-values";
-
-const numberSchema = z.union([
-  z.number(),
-  z
-    .string()
-    .regex(/^-?\d+(?:\.\d+)?$/u)
-    .transform(Number),
-]);
-const stringSchema = z.string();
-const stringListSchema = z.array(z.string());
 
 const currencyFormatters = new Map<string, Intl.NumberFormat>();
 const currencyFormatter = (currency: string) => {
@@ -29,8 +18,13 @@ const currencyFormatter = (currency: string) => {
 
 const numberFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
 
-const optionLabel = (attribute: Attribute, value: string) =>
-  attribute.config.options?.find((option) => option.value === value)?.label ?? value;
+const isText = (value: JsonValue): value is string => typeof value === "string";
+
+/** A select value as its option's label; anything but a string as its plain text. */
+const optionText = (attribute: Attribute, value: JsonValue) =>
+  isText(value)
+    ? (attribute.config.options?.find((option) => option.value === value)?.label ?? value)
+    : valueText(value);
 
 /**
  * One attribute value as display text, in the same pinned locale and zone on server and client:
@@ -50,31 +44,27 @@ export const formatAttributeValue = (
     }
     case "number":
     case "rating": {
-      const number = numberSchema.safeParse(value);
-      return number.success ? numberFormatter.format(number.data) : valueText(value);
+      const number = getNumberCellValue(value);
+      return number === null ? valueText(value) : numberFormatter.format(number);
     }
     case "currency": {
-      const number = numberSchema.safeParse(value);
-      return number.success
-        ? currencyFormatter(attribute.config.currency ?? "USD").format(number.data)
-        : valueText(value);
+      const number = getNumberCellValue(value);
+      return number === null
+        ? valueText(value)
+        : currencyFormatter(attribute.config.currency ?? "USD").format(number);
     }
     case "date": {
-      const text = stringSchema.safeParse(value);
-      return text.success ? formatDate(`${text.data.slice(0, 10)}T00:00:00Z`) : valueText(value);
+      return isText(value) ? formatDate(`${value.slice(0, 10)}T00:00:00Z`) : valueText(value);
     }
     case "timestamp": {
-      const text = stringSchema.safeParse(value);
-      return text.success ? formatDateTime(text.data) : valueText(value);
+      return isText(value) ? formatDateTime(value) : valueText(value);
     }
     case "select": {
-      const text = stringSchema.safeParse(value);
-      return text.success ? optionLabel(attribute, text.data) : valueText(value);
+      return optionText(attribute, value);
     }
     case "multi_select": {
-      const list = stringListSchema.safeParse(value);
-      return list.success
-        ? list.data.map((item) => optionLabel(attribute, item)).join(", ")
+      return Array.isArray(value)
+        ? value.map((item) => optionText(attribute, item)).join(", ")
         : valueText(value);
     }
     default: {

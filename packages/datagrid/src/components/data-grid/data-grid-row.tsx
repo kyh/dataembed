@@ -1,6 +1,7 @@
 "use client";
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
 
+import type { RowHeight } from "@repo/contract/crm/view-schema";
 import { flexRender, Subscribe } from "@tanstack/react-table";
 import type {
   Cell,
@@ -16,30 +17,26 @@ import * as React from "react";
 
 import { cn } from "cn";
 
-import {
-  getColumnBorderVisibility,
-  getColumnPinningStyle,
-  getHasCustomCell,
-  getIsDataColumn,
-  SELECT_COLUMN_ID,
-} from "../../lib/data-grid-columns";
+import { getHasCustomCell, getIsDataColumn } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import {
+  getCellRange,
   getFocusedCellPosition,
+  getIsSameCell,
   getRowCellSelectionKey,
   getRowHeightValue,
   getWindowedColumns,
 } from "../../lib/data-grid-layout";
-import type { ColumnWindow, DataGridCellProps, RowHeightValue } from "../../lib/data-grid-types";
+import type { ColumnWindow, DataGridCellProps } from "../../lib/data-grid-types";
 import { DataGridCell } from "./data-grid-cell";
 import { DataGridCellPreview } from "./data-grid-cell-preview";
+import { ColumnSpacer, getColumnCellLayout } from "./data-grid-column-cell";
 
 const EMPTY_CELL_SELECTION_BOUNDS: CellSelectionBounds[] = [];
 
 interface DataGridRowContextValue {
   adjustLayout: boolean;
   readOnlyColumnIds: Set<string>;
-  rowMapRef: React.RefObject<Map<number, HTMLDivElement>>;
   stretchColumns: boolean;
 }
 
@@ -58,13 +55,11 @@ interface RowState<TData extends RowData> {
   editingColumnId: string | null;
   focusedColumnId: string | null;
   isRowSelected: boolean;
-  rowHeight: RowHeightValue;
+  rowHeight: RowHeight;
   searchMatchColumns: Set<string> | null;
   activeSearchColumnId: string | null;
   visibleCells: Cell<DataGridFeatures, TData>[];
 }
-
-const getHasKeys = (object: Record<string, boolean>) => Object.keys(object).length > 0;
 
 /** Everything a row renders from table state, so rows re-render only when their slice changes. */
 const selectRowState = <TData extends RowData>(
@@ -86,7 +81,7 @@ const selectRowState = <TData extends RowData>(
   return {
     activeSearchColumnId: activeSearchMatch?.rowId === rowId ? activeSearchMatch.columnId : null,
     cellSelectionKey:
-      !isRowSelected && getHasKeys(state.rowSelection)
+      !isRowSelected && table.getIsSomeRowsSelected()
         ? ""
         : getRowCellSelectionKey(bounds, rowIndex),
     editingColumnId: state.editingCell?.rowId === rowId ? state.editingCell.columnId : null,
@@ -111,17 +106,13 @@ const DataGridDataCell = <TData extends RowData>({
   ...props
 }: DataGridDataCellProps<TData>) => {
   const rowId = props.cell.row.id;
-  const [isPreview, setIsPreview] = React.useState(isScrolling);
-  const [previousRowId, setPreviousRowId] = React.useState(rowId);
-  if (rowId !== previousRowId) {
-    setPreviousRowId(rowId);
-    if (isScrolling && !isPreview) {
-      setIsPreview(true);
-    }
+  // The row the real cell last rendered for: a cell recycled to another row while scrolling
+  // shows the preview until scrolling stops.
+  const [realRowId, setRealRowId] = React.useState(isScrolling ? null : rowId);
+  if (!isScrolling && realRowId !== rowId) {
+    setRealRowId(rowId);
   }
-  if (isPreview && !isScrolling) {
-    setIsPreview(false);
-  }
+  const isPreview = realRowId !== rowId;
 
   if (isPreview && !props.isFocused && !props.isEditing && !getHasCustomCell(props.cell.column)) {
     return (
@@ -152,25 +143,17 @@ const DataGridUtilityCellImpl = <TData extends RowData>({
 }: DataGridUtilityCellProps<TData>) => {
   const onFocus = React.useCallback(() => {
     const { column, row, table } = cell;
+    const position = { columnId: column.id, rowId: row.id };
     const ranges = table.atoms.cellSelection.get();
-    const focusedCell = getFocusedCellPosition(ranges);
-    if (focusedCell?.rowId === row.id && focusedCell.columnId === column.id) {
+    if (getIsSameCell(getFocusedCellPosition(ranges), position)) {
       return;
     }
-    if (!table.getHasRowSelection()) {
+    if (!table.getIsSomeRowsSelected()) {
       table.setFocusedCell(row.id, column.id);
       return;
     }
     // Keep the selected rows' ranges; only the active (focus) range moves.
-    table.setCellSelection([
-      ...ranges.slice(0, -1),
-      {
-        anchorColumnId: column.id,
-        anchorRowId: row.id,
-        focusColumnId: column.id,
-        focusRowId: row.id,
-      },
-    ]);
+    table.setCellSelection([...ranges.slice(0, -1), getCellRange(position)]);
   }, [cell]);
 
   return (
@@ -208,7 +191,7 @@ const DataGridRowContent = <TData extends RowData>({
   rowState,
   virtualItem,
 }: DataGridRowContentProps<TData>) => {
-  const { adjustLayout, readOnlyColumnIds, rowMapRef, stretchColumns } = useDataGridRowContext();
+  const { adjustLayout, readOnlyColumnIds, stretchColumns } = useDataGridRowContext();
   const rowIndex = virtualItem.index;
   const {
     activeSearchColumnId,
@@ -221,17 +204,6 @@ const DataGridRowContent = <TData extends RowData>({
     visibleCells,
   } = rowState;
 
-  const registerRow = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      if (node) {
-        rowMapRef.current.set(rowIndex, node);
-      } else {
-        rowMapRef.current.delete(rowIndex);
-      }
-    },
-    [rowIndex, rowMapRef],
-  );
-
   return (
     <div
       role="row"
@@ -241,7 +213,6 @@ const DataGridRowContent = <TData extends RowData>({
       data-slot="data-grid-row"
       data-selected={isRowSelected ? "" : undefined}
       tabIndex={-1}
-      ref={registerRow}
       className="absolute flex w-full border-b"
       style={{
         height: `${getRowHeightValue(rowHeight)}px`,
@@ -252,24 +223,18 @@ const DataGridRowContent = <TData extends RowData>({
     >
       {getWindowedColumns(visibleCells, columnWindow).map((entry) => {
         if (entry.type === "spacer") {
-          return (
-            <div
-              key={entry.key}
-              aria-hidden="true"
-              className="shrink-0"
-              style={{ width: entry.size }}
-            />
-          );
+          return <ColumnSpacer key={entry.key} size={entry.size} />;
         }
         const { colIndex, item: cell } = entry;
         const columnId = cell.column.id;
         const isFocused = focusedColumnId === columnId;
         const isUtilityCell = !getIsDataColumn(cell.column);
-        const { showEndBorder, showStartBorder } = getColumnBorderVisibility(
-          cell.column,
-          visibleCells[colIndex + 1]?.column,
-        );
-        const isSelectColumn = columnId === SELECT_COLUMN_ID;
+        const layout = getColumnCellLayout({
+          column: cell.column,
+          nextColumn: visibleCells[colIndex + 1]?.column,
+          sizeVariable: `--col-${columnId}-size`,
+          stretchColumns,
+        });
 
         return (
           <div
@@ -278,17 +243,9 @@ const DataGridRowContent = <TData extends RowData>({
             aria-colindex={isUtilityCell ? colIndex + 1 : undefined}
             data-slot="data-grid-cell"
             data-column-id={columnId}
-            data-highlighted={isFocused ? "" : undefined}
             tabIndex={isUtilityCell ? -1 : undefined}
-            className={cn({
-              "border-e": showEndBorder && !isSelectColumn,
-              "border-s": showStartBorder && !isSelectColumn,
-              grow: stretchColumns && !isSelectColumn,
-            })}
-            style={{
-              ...getColumnPinningStyle(cell.column),
-              width: `calc(var(--col-${columnId}-size) * 1px)`,
-            }}
+            className={layout.className}
+            style={layout.style}
           >
             {isUtilityCell ? (
               <DataGridUtilityCell

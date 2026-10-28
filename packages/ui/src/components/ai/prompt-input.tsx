@@ -64,8 +64,9 @@ export const PromptInput = ({
   return (
     <form
       data-slot="prompt-input"
+      data-disabled={disabled || undefined}
       className={cn(
-        "flex w-full min-w-0 flex-col rounded-xl border border-input bg-background shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-disabled:opacity-60 dark:bg-input/30",
+        "flex w-full min-w-0 flex-col rounded-xl border border-input bg-background shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-disabled:opacity-60 dark:bg-input/30",
         className,
       )}
       onSubmit={(event) => {

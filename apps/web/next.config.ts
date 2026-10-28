@@ -2,21 +2,6 @@ import type { NextConfig } from "next";
 import { createMDX } from "fumadocs-mdx/next";
 import { withEve } from "eve/next";
 
-type ImageConfig = NonNullable<NextConfig["images"]>;
-type RemotePatterns = NonNullable<ImageConfig["remotePatterns"]>;
-
-const IS_PRODUCTION = process.env.NODE_ENV === "production";
-
-const getRemotePatterns = (): RemotePatterns => {
-  if (IS_PRODUCTION) {
-    return [];
-  }
-  return [
-    { hostname: "127.0.0.1", protocol: "http" },
-    { hostname: "localhost", protocol: "http" },
-  ];
-};
-
 const transpilePackages = [
   "@repo/contract",
   "@repo/service",
@@ -47,11 +32,6 @@ const config: NextConfig = {
   agentRules: false,
   cacheComponents: true,
   headers: () => Promise.resolve([{ headers: SECURITY_HEADERS, source: "/:path*" }]),
-  images: {
-    localPatterns: [{ pathname: "/assets/**" }],
-    remotePatterns: getRemotePatterns(),
-  },
-  pageExtensions: ["js", "jsx", "md", "mdx", "ts", "tsx"],
   partialPrefetching: true,
   transpilePackages,
 };

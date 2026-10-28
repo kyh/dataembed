@@ -1,47 +1,21 @@
 "use client";
 
-import { sortDirectionSchema } from "@repo/contract/crm/filter-schema";
 import type { SortDirection, SortItem } from "@repo/contract/crm/filter-schema";
-import { ArrowDownUpIcon, ChevronsUpDownIcon, GripVerticalIcon, Trash2Icon } from "lucide-react";
+import { ArrowDownUpIcon } from "lucide-react";
 import * as React from "react";
 
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
-import {
-  Faceted,
-  FacetedContent,
-  FacetedEmpty,
-  FacetedGroup,
-  FacetedInput,
-  FacetedItem,
-  FacetedItemIndicator,
-  FacetedList,
-  FacetedTrigger,
-} from "@repo/ui/components/faceted";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
-import {
-  Sortable,
-  SortableContent,
-  SortableItem,
-  SortableItemHandle,
-  SortableOverlay,
-} from "@repo/ui/components/sortable";
+import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
 import { cn } from "cn";
 
 import { useMenuShortcut } from "../../hooks/use-menu-shortcut";
-import { getIsEditableTarget } from "../../lib/data-grid-dom";
 import type { SvgIcon } from "../../lib/data-grid-types";
+import { FieldPicker, getIsRemoveKey, ItemSelect, MenuRow } from "./data-grid-menu-parts";
 
-/** The contract allows at most five sort keys. */
-const DEFAULT_MAX_SORTS = 5;
+/** The contract allows at most five sort keys (the column header menus stop there too). */
+export const MAX_SORTS = 5;
 const DIRECTION_ITEMS: { label: string; value: SortDirection }[] = [
   { label: "Ascending", value: "asc" },
   { label: "Descending", value: "desc" },
@@ -55,9 +29,6 @@ export interface SortField {
   label: string;
 }
 
-const getIsRemoveKey = (event: React.KeyboardEvent) =>
-  event.key === "Backspace" || event.key === "Delete";
-
 const getSortKey = (sort: SortItem) => sort.attributeId;
 
 interface SortRowProps {
@@ -70,109 +41,30 @@ interface SortRowProps {
 }
 
 const SortRow = ({ fields, menuId, onRemove, onSortChange, sort, sortedIds }: SortRowProps) => {
-  const [fieldOpen, setFieldOpen] = React.useState(false);
-  const field = fields.find((candidate) => candidate.id === sort.attributeId);
-  const label = field?.label ?? "Unknown field";
-  const rowId = `${menuId}-${sort.attributeId}`;
-  const availableFields = fields.filter(
-    (candidate) => candidate.id === sort.attributeId || !sortedIds.has(candidate.id),
-  );
-
-  const onKeyDown = (event: React.KeyboardEvent<HTMLLIElement>) => {
-    if (
-      getIsRemoveKey(event) &&
-      !getIsEditableTarget(event.target) &&
-      event.target === event.currentTarget
-    ) {
-      event.preventDefault();
-      onRemove(sort.attributeId);
-    }
-  };
+  const label = fields.find((field) => field.id === sort.attributeId)?.label ?? "Unknown field";
 
   return (
-    <SortableItem
+    <MenuRow
       value={sort.attributeId}
-      id={rowId}
-      render={
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Delete/Backspace on a focused row removes it (keyboard shortcut for the list item)
-        <li tabIndex={-1} className="flex items-center gap-2" onKeyDown={onKeyDown} />
-      }
+      id={`${menuId}-${sort.attributeId}`}
+      label={`${label} sort`}
+      className="flex items-center gap-2"
+      onRemove={() => onRemove(sort.attributeId)}
     >
-      <Faceted open={fieldOpen} onOpenChange={setFieldOpen}>
-        <FacetedTrigger
-          render={
-            <Button variant="outline" size="sm" className="w-44 font-normal" aria-label="Field" />
-          }
-        >
-          <span className={cn("truncate", !field && "text-muted-foreground")}>{label}</span>
-          <ChevronsUpDownIcon className="opacity-50" />
-        </FacetedTrigger>
-        <FacetedContent className="w-52">
-          <FacetedInput placeholder="Search fields..." />
-          <FacetedList>
-            <FacetedEmpty>No fields found.</FacetedEmpty>
-            <FacetedGroup>
-              {availableFields.map((candidate) => (
-                <FacetedItem
-                  key={candidate.id}
-                  value={candidate.id}
-                  keywords={[candidate.label]}
-                  checked={candidate.id === sort.attributeId}
-                  onSelect={() => {
-                    onSortChange(sort.attributeId, { ...sort, attributeId: candidate.id });
-                    setFieldOpen(false);
-                  }}
-                >
-                  {candidate.icon
-                    ? React.createElement(candidate.icon, { className: "text-muted-foreground" })
-                    : null}
-                  <span className="truncate">{candidate.label}</span>
-                  <FacetedItemIndicator />
-                </FacetedItem>
-              ))}
-            </FacetedGroup>
-          </FacetedList>
-        </FacetedContent>
-      </Faceted>
-      <Select
+      <FieldPicker
+        className="w-44"
+        fields={fields.filter((field) => field.id === sort.attributeId || !sortedIds.has(field.id))}
+        selectedId={sort.attributeId}
+        onSelect={(field) => onSortChange(sort.attributeId, { ...sort, attributeId: field.id })}
+      />
+      <ItemSelect
+        aria-label={`${label} sort direction`}
+        className="w-32"
         items={DIRECTION_ITEMS}
         value={sort.direction}
-        onValueChange={(value: string | null) => {
-          const parsed = sortDirectionSchema.safeParse(value);
-          if (parsed.success) {
-            onSortChange(sort.attributeId, { ...sort, direction: parsed.data });
-          }
-        }}
-      >
-        <SelectTrigger size="sm" aria-label={`${label} sort direction`} className="w-32">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent alignItemWithTrigger={false}>
-          <SelectGroup>
-            {DIRECTION_ITEMS.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-      <Button
-        aria-controls={rowId}
-        aria-label={`Remove ${label} sort`}
-        variant="ghost"
-        size="icon-sm"
-        onClick={() => onRemove(sort.attributeId)}
-      >
-        <Trash2Icon />
-      </Button>
-      <SortableItemHandle
-        aria-label={`Reorder ${label} sort`}
-        render={<Button variant="ghost" size="icon-sm" />}
-      >
-        <GripVerticalIcon />
-      </SortableItemHandle>
-    </SortableItem>
+        onValueChange={(direction) => onSortChange(sort.attributeId, { ...sort, direction })}
+      />
+    </MenuRow>
   );
 };
 
@@ -185,8 +77,6 @@ export interface DataGridSortMenuProps extends Omit<
   enableShortcut?: boolean;
   /** The fields rows can be sorted by (sortable attributes only). */
   fields: SortField[];
-  /** Most sort keys allowed. Defaults to 5, the contract's limit. */
-  maxSorts?: number;
   onChange: (value: SortItem[]) => void;
   value: SortItem[];
 }
@@ -201,7 +91,6 @@ export const DataGridSortMenu = ({
   disabled,
   enableShortcut = true,
   fields,
-  maxSorts = DEFAULT_MAX_SORTS,
   onChange,
   value,
   ...props
@@ -215,7 +104,7 @@ export const DataGridSortMenu = ({
 
   const onAdd = () => {
     const [field] = unsortedFields;
-    if (field && value.length < maxSorts) {
+    if (field && value.length < MAX_SORTS) {
       onChange([...value, { attributeId: field.id, direction: "asc" }]);
     }
   };
@@ -284,7 +173,7 @@ export const DataGridSortMenu = ({
             <Button
               size="sm"
               onClick={onAdd}
-              disabled={unsortedFields.length === 0 || value.length >= maxSorts}
+              disabled={unsortedFields.length === 0 || value.length >= MAX_SORTS}
             >
               Add sort
             </Button>

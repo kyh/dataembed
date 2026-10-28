@@ -32,7 +32,6 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { RowHeight, ViewColumn } from "@repo/contract/crm/view-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
-import { getDataGridActionsColumn } from "@repo/datagrid/components/data-grid/data-grid-actions-column";
 import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
 import { DataGridRowCount } from "@repo/datagrid/components/data-grid/data-grid-row-count";
 import { DataGridRowHeightMenu } from "@repo/datagrid/components/data-grid/data-grid-row-height-menu";
@@ -73,7 +72,7 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
   const [sorts, setSorts] = React.useState<SortItem[]>([]);
   const [rowHeight, setRowHeight] = React.useState<RowHeight>("short");
   const [layout, setLayout] = React.useState(() =>
-    getGridColumnLayout(savedColumns, { trailingColumnIds: ["actions"] }),
+    getGridColumnLayout(savedColumns, { trailingColumnIds: ["open"] }),
   );
 
   // Your query: send getActiveFilterGroup(filter) + sorts, page with a cursor.
@@ -109,9 +108,17 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
         id: "company",
         meta: { label: "Company" },
       },
-      getDataGridActionsColumn({
-        actions: ({ row }) => <DropdownMenuItem>Open {row.id}</DropdownMenuItem>,
-      }),
+      // A utility column (no data): out of cell selection, navigation and keyboard reordering.
+      {
+        cell: ({ row }) => <OpenRecordLink recordId={row.id} />,
+        enableCellSelection: false,
+        enableHiding: false,
+        enableOrdering: false,
+        enableSorting: false,
+        header: () => <span className="sr-only">Open</span>,
+        id: "open",
+        size: 32,
+      },
     ],
     [],
   );
@@ -193,12 +200,16 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
 - **Values.** Data column accessors return JSON values (`RecordRow.values[attributeId]`);
   `undefined` means "no value". Writes are `JsonValue`: text and URLs are strings, numbers are
   numbers, checkboxes booleans, select an option value, multi-select a string array, dates
-  `"YYYY-MM-DD"`. Cleared cells become `null` (`false` for checkbox, `[]` for multi-select).
+  `"YYYY-MM-DD"` (ISO instants for `withTime` date cells). Cleared cells become `null` (`false`
+  for checkbox, `[]` for multi-select).
 - **Writes.** Every write (typing, paste, fill, clear, cut, undo, redo) calls
   `onCellsUpdate(updates)` once per user action with only the cells that changed. The grid does
   not keep its own copy of the data: update `data` (optimistically) or the edit reverts on the
-  next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only (selection,
-  copy and search still work).
+  next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only: no edits, row
+  adds or row deletes (selection, copy and search still work).
+- **Row adds.** `onRowAdd` adds one row (the footer's "Add row", Shift+Enter, paste overflow);
+  `onRowsAdd(count)` takes over paste overflow in one call. A paste fills the rows below the
+  focused cell, so put rows added for it (`reason: "paste"`) after the last loaded row.
 - **Read-only per column.** `enableCellEditing: false` on a column def. Custom cells are
   read-only unless `enableCellEditing: true`. Paste skips custom cells.
 - **Undo/redo.** Client-side history of cell changes (`maxUndoHistory`, default 100), replayed
@@ -212,25 +223,30 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
 
 ## Keyboard
 
-Arrows / Tab / Home / End / PageUp / PageDown move (Shift extends, Ctrl/Cmd jumps); Enter or
-typing edits, Enter commits and moves down, Escape cancels; Delete/Backspace clears; Ctrl/Cmd+C,
-X, V copy, cut, paste (TSV); Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo; Ctrl/Cmd+A
-selects all; Ctrl/Cmd+F searches the loaded rows; Shift+Enter adds a row (with `onRowAdd`);
-Ctrl/Cmd+Backspace deletes selected rows (with `onRowsDelete`); Ctrl/Cmd+Shift+F and
-Ctrl/Cmd+Shift+S toggle the filter and sort menus. From a focused header (ArrowUp from the
-first row), Shift+Left/Right reorders the column, Alt+Left/Right resizes it, ArrowDown returns to
-the body.
+Arrows / Tab / Home / End / PageUp / PageDown move (Shift extends, Ctrl/Cmd jumps to the edge;
+Alt+Up/Down pages like PageUp/PageDown, Alt+PageUp/PageDown pages sideways); Enter, F2 or typing
+edits, Enter commits and moves down, Escape cancels an edit, otherwise clears the selection;
+Delete/Backspace clears; Ctrl/Cmd+C, X, V copy, cut, paste (TSV); Ctrl/Cmd+Z undo,
+Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo; Ctrl/Cmd+A selects all; Ctrl/Cmd+F toggles search over the
+loaded rows (Enter / Shift+Enter step through matches); Shift+F10 or the context-menu key opens
+the cell menu; Shift+Enter adds a row (with `onRowAdd`); Ctrl/Cmd+Backspace deletes selected rows
+(with `onRowsDelete`); Ctrl/Cmd+Shift+F and Ctrl/Cmd+Shift+S toggle the filter and sort menus.
+From a focused header (ArrowUp from the first row), Left/Right/Home/End/Tab move between headers,
+Shift+Left/Right reorders the column, Alt+Left/Right resizes it, ArrowDown returns to the body.
 
 ## Layout
 
-- `src/lib/` — pure logic, no React: types, value coercion and TSV parsing
-  (`data-grid-values`), the TanStack features (`data-grid-features`), filter AST helpers
-  (`filter-utils`), view ⇄ grid state mapping (`view-layout`). Tested with `node:test`
-  (`pnpm -F @repo/datagrid test`).
-- `src/hooks/` — `useDataGrid` and the focus, keyboard and pointer controllers.
+- `src/lib/` — the grid's logic outside components: types (`data-grid-types`), value coercion
+  and TSV (`data-grid-values`), the TanStack features (`data-grid-features`), column helpers
+  (`data-grid-columns`), selection and layout helpers (`data-grid-layout`), DOM focus, scroll and
+  measuring helpers (`data-grid-dom`), filter AST helpers (`filter-utils`), view ⇄ grid state
+  mapping (`view-layout`) and select option colors (`select-option-colors`). Tested with
+  `node:test` (`pnpm -F @repo/datagrid test`).
+- `src/hooks/` — `useDataGrid` and the focus, keyboard and pointer controllers, plus small
+  shared hooks (row counts, debounced callbacks, menu shortcuts, list keys, badge overflow).
 - `src/components/data-grid/` — the grid, its cells (`cells/`), header menu, context menu,
-  search, paste dialog, and the toolbar pieces (filter, sort, row height, view, row count,
-  action bar, select and actions columns).
+  search, paste dialog, the select column, and the toolbar pieces (filter, sort, row height,
+  view, row count, action bar).
 
 Shared primitives (faceted, sortable, action bar, kbd, calendar, command, …) live in
 `@repo/ui/components/*`.

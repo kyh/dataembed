@@ -1,9 +1,7 @@
 "use client";
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
 
-import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
 import { useValueAsRef } from "@base-ui/utils/useValueAsRef";
-import { Subscribe } from "@tanstack/react-table";
 import type { RowData, Table } from "@tanstack/react-table";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import type { Range, Virtualizer } from "@tanstack/react-virtual";
@@ -15,7 +13,6 @@ import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
 import type { UseDataGridReturn } from "../../hooks/use-data-grid";
-import { getColumnsWidth } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import { getColumnWindowKey, parseColumnWindowKey } from "../../lib/data-grid-layout";
 import type { ColumnWindow } from "../../lib/data-grid-types";
@@ -28,21 +25,23 @@ import { DataGridSearch } from "./data-grid-search";
 
 const VIEWPORT_OFFSET = 1;
 const COLUMN_OVERSCAN = 2;
-const SCROLL_JUMP_EXIT_ROWS_PER_COMMIT = 2;
-const DEFAULT_END_REACHED_THRESHOLD = 10;
+/** `onEndReached` fires once the last rendered row is this close to the last loaded one. */
+const END_REACHED_THRESHOLD = 10;
 const SKELETON_ROW_COUNT = 8;
 
 type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
 type GridVirtualizer = Virtualizer<HTMLDivElement, Element>;
+type GridRows<TData extends RowData> = ReturnType<GridTable<TData>["getRowModel"]>["rows"];
 
-export interface DataGridProps<TData extends RowData>
-  extends UseDataGridReturn<TData>, Omit<React.ComponentProps<"div">, "dir"> {
-  /** Rendered while rows are selected, e.g. a `DataGridActionBar` with bulk actions. */
+export interface DataGridProps<TData extends RowData> extends UseDataGridReturn<TData> {
+  /**
+   * Rendered after the grid, e.g. a `DataGridActionBar` with bulk actions (it shows itself while
+   * rows are selected).
+   */
   actionBar?: React.ReactNode;
+  className?: string;
   /** Rendered in the body when there are no rows and nothing is loading. */
   emptyState?: React.ReactNode;
-  /** How many rows from the end `onEndReached` fires. Defaults to 10. */
-  endReachedThreshold?: number;
   /** Max height of the scroll area in px. Defaults to 600. */
   height?: number;
   /** First load: shows skeleton rows under the header. */
@@ -50,8 +49,9 @@ export interface DataGridProps<TData extends RowData>
   /** Shows a "Loading more…" row under the last row while the next page loads. */
   isLoadingMore?: boolean;
   /**
-   * Called once per row count when the rendered rows come within `endReachedThreshold` of the
-   * last loaded row — fetch the next page here (pass it only while there is one).
+   * Called when the rendered rows come within ten rows of the last loaded row, once per set of
+   * loaded rows (a new page or a new query re-arms it) — fetch the next page here (pass it only
+   * while there is one).
    */
   onEndReached?: () => void;
   /** Items appended to each data column's header menu ("Edit field", plugin actions, …). */
@@ -62,50 +62,49 @@ export interface DataGridProps<TData extends RowData>
 
 interface ViewportInsets {
   end: number;
-  headerHeight: number;
   start: number;
 }
 
-const EMPTY_INSETS: ViewportInsets = { end: 0, headerHeight: 0, start: 0 };
+const EMPTY_INSETS: ViewportInsets = { end: 0, start: 0 };
 
-/** Measures the header and footer so scrolling keeps the focused row clear of both. */
+/**
+ * Measures the sticky header and footer so scrolling keeps the focused row clear of both. The
+ * footer mounts with `onRowAdd`, so the measuring restarts when it comes or goes.
+ */
 const useViewportInsets = (
   dataGridRef: React.RefObject<HTMLDivElement | null>,
   headerRef: React.RefObject<HTMLDivElement | null>,
   footerRef: React.RefObject<HTMLDivElement | null>,
-  layoutKey: string,
+  hasFooter: boolean,
 ): ViewportInsets => {
   const [insets, setInsets] = React.useState(EMPTY_INSETS);
 
-  useIsoLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     const dataGrid = dataGridRef.current;
     if (!dataGrid) {
       return;
     }
+    const header = headerRef.current;
+    const footer = hasFooter ? footerRef.current : null;
     const measure = () => {
       const gridRect = dataGrid.getBoundingClientRect();
       const next: ViewportInsets = {
-        end: gridRect.bottom - (footerRef.current?.getBoundingClientRect().top ?? gridRect.bottom),
-        headerHeight: headerRef.current?.offsetHeight ?? 0,
-        start: (headerRef.current?.getBoundingClientRect().bottom ?? gridRect.top) - gridRect.top,
+        end: footer ? gridRect.bottom - footer.getBoundingClientRect().top : 0,
+        start: (header?.getBoundingClientRect().bottom ?? gridRect.top) - gridRect.top,
       };
       setInsets((previous) =>
-        previous.start === next.start &&
-        previous.end === next.end &&
-        previous.headerHeight === next.headerHeight
-          ? previous
-          : next,
+        previous.start === next.start && previous.end === next.end ? previous : next,
       );
     };
     measure();
     const observer = new ResizeObserver(measure);
-    for (const element of [dataGrid, headerRef.current, footerRef.current]) {
+    for (const element of [dataGrid, header, footer]) {
       if (element) {
         observer.observe(element);
       }
     }
     return () => observer.disconnect();
-  }, [dataGridRef, footerRef, headerRef, layoutKey]);
+  }, [dataGridRef, footerRef, hasFooter, headerRef]);
 
   return insets;
 };
@@ -119,11 +118,7 @@ interface RowVirtualizerParams {
   rowVirtualizerRef: React.RefObject<GridVirtualizer | null>;
 }
 
-/**
- * Row virtualization with two scroll modes: normal scrolling renders `overscan` rows biased
- * toward the scroll direction; jumping (dragging the scrollbar) renders only visible rows and
- * pins them, so the grid keeps up instead of flashing blank.
- */
+/** Row virtualization: `overscan` rows on each side, shifted toward the scroll direction. */
 const useRowVirtualizer = ({
   dataGridRef,
   insets,
@@ -132,21 +127,19 @@ const useRowVirtualizer = ({
   rowSize,
   rowVirtualizerRef,
 }: RowVirtualizerParams) => {
-  const isScrollJumpingRef = React.useRef(false);
   const rangeExtractor = React.useCallback(
     ({ count, endIndex, overscan: rangeOverscan, startIndex }: Range) => {
-      const effectiveOverscan = isScrollJumpingRef.current ? 0 : rangeOverscan;
       const direction = rowVirtualizerRef.current?.scrollDirection ?? null;
-      let before = effectiveOverscan;
+      let before = rangeOverscan;
       if (direction === "forward") {
-        before = Math.ceil(effectiveOverscan / 3);
+        before = Math.ceil(rangeOverscan / 3);
       } else if (direction === "backward") {
-        before = effectiveOverscan * 2 - Math.ceil(effectiveOverscan / 3);
+        before = rangeOverscan * 2 - Math.ceil(rangeOverscan / 3);
       }
       const viewportHeight = rowVirtualizerRef.current?.scrollRect?.height ?? 0;
       const visibleCount =
         viewportHeight > 0 ? Math.ceil(viewportHeight / rowSize) + 1 : endIndex - startIndex + 1;
-      const total = Math.min(count, visibleCount + effectiveOverscan * 2);
+      const total = Math.min(count, visibleCount + rangeOverscan * 2);
       const start = Math.max(0, Math.min(startIndex - before, count - total));
       return Array.from({ length: total }, (_, offset) => start + offset);
     },
@@ -164,21 +157,17 @@ const useRowVirtualizer = ({
     scrollPaddingStart: VIEWPORT_OFFSET,
   });
 
-  const scrollOffset = rowVirtualizer.scrollOffset ?? 0;
-  const [committed, setCommitted] = React.useState({ isJumping: false, offset: 0 });
-  const jumpRows = committed.isJumping ? SCROLL_JUMP_EXIT_ROWS_PER_COMMIT : overscan * 2;
-  const isScrollJumping =
-    rowVirtualizer.isScrolling && Math.abs(scrollOffset - committed.offset) > rowSize * jumpRows;
-
-  useIsoLayoutEffect(() => {
-    isScrollJumpingRef.current = isScrollJumping;
+  // Rows aren't measured in the DOM: they are `rowSize` tall, so a new size re-measures them all.
+  const measuredRowSizeRef = React.useRef(rowSize);
+  React.useLayoutEffect(() => {
     rowVirtualizerRef.current = rowVirtualizer;
-    if (committed.offset !== scrollOffset || committed.isJumping !== isScrollJumping) {
-      setCommitted({ isJumping: isScrollJumping, offset: scrollOffset });
+    if (measuredRowSizeRef.current !== rowSize) {
+      measuredRowSizeRef.current = rowSize;
+      rowVirtualizer.measure();
     }
   });
 
-  return { isScrollJumping, rowVirtualizer, scrollOffset };
+  return rowVirtualizer;
 };
 
 interface ColumnVirtualizerParams<TData extends RowData> {
@@ -199,9 +188,9 @@ const useColumnWindow = <TData extends RowData>({
 }: ColumnVirtualizerParams<TData>) => {
   const startColumns = table.getStartVisibleLeafColumns();
   const centerColumns = table.getCenterVisibleLeafColumns();
-  const startWidth = getColumnsWidth(startColumns);
-  const centerWidth = getColumnsWidth(centerColumns);
-  const endWidth = getColumnsWidth(table.getEndVisibleLeafColumns());
+  const startWidth = table.getStartTotalSize();
+  const centerWidth = table.getCenterTotalSize();
+  const endWidth = table.getEndTotalSize();
   const centerColumnsRef = useValueAsRef(centerColumns);
 
   const rangeExtractor = React.useCallback(
@@ -239,7 +228,7 @@ const useColumnWindow = <TData extends RowData>({
     scrollPaddingStart: startWidth + VIEWPORT_OFFSET,
   });
 
-  useIsoLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     columnVirtualizerRef.current = columnVirtualizer;
   });
 
@@ -262,26 +251,29 @@ const useColumnWindow = <TData extends RowData>({
   return { columnVirtualizer, columnWindow };
 };
 
-/** Calls `onEndReached` once per row count when the last rendered row nears the end. */
-const useEndReached = (
+/**
+ * Calls `onEndReached` when the last rendered row nears the end, once per `rows` array: the same
+ * number of rows from a new query (say, after a sort change) is a new array, so it fires again.
+ */
+const useEndReached = <TData extends RowData>(
   onEndReached: (() => void) | undefined,
   lastRenderedIndex: number,
-  rowCount: number,
-  threshold: number,
+  rows: GridRows<TData>,
   isLoadingMore: boolean,
 ) => {
   const onEndReachedRef = useValueAsRef(onEndReached);
-  const firedForRowCountRef = React.useRef(-1);
+  const firedForRowsRef = React.useRef<GridRows<TData> | null>(null);
   const hasHandler = onEndReached !== undefined;
 
   React.useEffect(() => {
-    const isNearEnd = rowCount > 0 && lastRenderedIndex >= rowCount - 1 - threshold;
-    if (!hasHandler || isLoadingMore || !isNearEnd || firedForRowCountRef.current === rowCount) {
+    const isNearEnd =
+      rows.length > 0 && lastRenderedIndex >= rows.length - 1 - END_REACHED_THRESHOLD;
+    if (!hasHandler || isLoadingMore || !isNearEnd || firedForRowsRef.current === rows) {
       return;
     }
-    firedForRowCountRef.current = rowCount;
+    firedForRowsRef.current = rows;
     onEndReachedRef.current?.();
-  }, [hasHandler, isLoadingMore, lastRenderedIndex, onEndReachedRef, rowCount, threshold]);
+  }, [hasHandler, isLoadingMore, lastRenderedIndex, onEndReachedRef, rows]);
 };
 
 const SkeletonRows = ({ rowSize, width }: { rowSize: number; width: number }) => (
@@ -366,7 +358,7 @@ interface VirtualRowsProps<TData extends RowData> {
   columnWindow: ColumnWindow | null;
   isScrolling: boolean;
   leafColumns: ReturnType<GridTable<TData>["getAllLeafColumns"]>;
-  rows: ReturnType<GridTable<TData>["getRowModel"]>["rows"];
+  rows: GridRows<TData>;
   virtualRows: ReturnType<GridVirtualizer["getVirtualItems"]>;
 }
 
@@ -394,26 +386,20 @@ const VirtualRows = <TData extends RowData>({
 
 interface DataGridBodyProps<TData extends RowData> extends VirtualRowsProps<TData> {
   bodyProps: React.ComponentProps<"div">;
-  headerHeight: number;
   isLoadingMore: boolean;
-  isScrollJumping: boolean;
   rowContext: React.ComponentProps<typeof DataGridRowContext>["value"];
   rowSize: number;
   rowsHeight: number;
-  scrollOffset: number;
   showSkeleton: boolean;
   totalWidth: number;
 }
 
 const DataGridBody = <TData extends RowData>({
   bodyProps,
-  headerHeight,
   isLoadingMore,
-  isScrollJumping,
   rowContext,
   rowSize,
   rowsHeight,
-  scrollOffset,
   showSkeleton,
   totalWidth,
   ...rowsProps
@@ -433,20 +419,9 @@ const DataGridBody = <TData extends RowData>({
       className="relative grid"
       style={{ ...bodyProps.style, height: `${rowsHeight + extraHeight}px` }}
     >
-      <div
-        data-slot="data-grid-rows"
-        data-pinned={isScrollJumping ? "" : undefined}
-        className="relative h-0 data-pinned:sticky"
-        style={
-          isScrollJumping
-            ? { top: headerHeight, transform: `translateY(${-scrollOffset}px)` }
-            : undefined
-        }
-      >
-        <DataGridRowContext value={rowContext}>
-          <VirtualRows {...rowsProps} />
-        </DataGridRowContext>
-      </div>
+      <DataGridRowContext value={rowContext}>
+        <VirtualRows {...rowsProps} />
+      </DataGridRowContext>
       {showSkeleton ? <SkeletonRows rowSize={rowSize} width={totalWidth} /> : null}
       {isLoadingMore && rowsProps.rows.length > 0 ? (
         <LoadingMoreRow rowSize={rowSize} top={rowsHeight} />
@@ -454,12 +429,6 @@ const DataGridBody = <TData extends RowData>({
     </div>
   );
 };
-
-type DataGridViewportProps<TData extends RowData> = Omit<
-  DataGridProps<TData>,
-  "actionBar" | "className" | "height" | "stretchColumns"
-> &
-  Required<Pick<DataGridProps<TData>, "height" | "stretchColumns">>;
 
 const DataGridViewport = <TData extends RowData>({
   adjustLayout,
@@ -469,33 +438,26 @@ const DataGridViewport = <TData extends RowData>({
   dataGridRef,
   dir,
   emptyState,
-  endReachedThreshold = DEFAULT_END_REACHED_THRESHOLD,
   footerRef,
   headerRef,
-  height,
+  height = 600,
   isLoading = false,
   isLoadingMore = false,
   onEndReached,
   onRowAdd,
   overscan,
   renderColumnMenuItems,
-  rowMapRef,
   rowVirtualizerRef,
-  stretchColumns,
+  stretchColumns = false,
   table,
-}: DataGridViewportProps<TData>) => {
+}: Omit<DataGridProps<TData>, "actionBar" | "className">) => {
   const { rows } = table.getRowModel();
   const rowSize = table.getRowSize();
   const leafColumns = table.getAllLeafColumns();
   const headerGroups = table.getHeaderGroups();
   const addRow = table.getIsReadOnly() ? undefined : onRowAdd;
-  const insets = useViewportInsets(
-    dataGridRef,
-    headerRef,
-    footerRef,
-    `${rows.length}:${rowSize}:${Boolean(addRow)}:${isLoadingMore}`,
-  );
-  const { isScrollJumping, rowVirtualizer, scrollOffset } = useRowVirtualizer({
+  const insets = useViewportInsets(dataGridRef, headerRef, footerRef, addRow !== undefined);
+  const rowVirtualizer = useRowVirtualizer({
     dataGridRef,
     insets,
     overscan,
@@ -513,30 +475,10 @@ const DataGridViewport = <TData extends RowData>({
   const isScrolling = rowVirtualizer.isScrolling || columnVirtualizer.isScrolling;
   const deferredIsScrolling = React.useDeferredValue(isScrolling);
 
-  const { columnOrder, columnPinning, columnSizing, columnVisibility, rowHeight, sorting } =
-    table.state;
-  useIsoLayoutEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      rowVirtualizer.measure();
-      columnVirtualizer.measure();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [
-    columnOrder,
-    columnPinning,
-    columnSizing,
-    columnVirtualizer,
-    columnVisibility,
-    rowHeight,
-    rowVirtualizer,
-    sorting,
-  ]);
-
   useEndReached(
     onEndReached,
     rowVirtualizer.getVirtualItems().at(-1)?.index ?? -1,
-    rows.length,
-    endReachedThreshold,
+    rows,
     isLoadingMore,
   );
 
@@ -550,8 +492,8 @@ const DataGridViewport = <TData extends RowData>({
     [readOnlyColumnKey],
   );
   const rowContext = React.useMemo(
-    () => ({ adjustLayout, readOnlyColumnIds, rowMapRef, stretchColumns }),
-    [adjustLayout, readOnlyColumnIds, rowMapRef, stretchColumns],
+    () => ({ adjustLayout, readOnlyColumnIds, stretchColumns }),
+    [adjustLayout, readOnlyColumnIds, stretchColumns],
   );
 
   const totalWidth = table.getTotalSize();
@@ -583,16 +525,13 @@ const DataGridViewport = <TData extends RowData>({
       <DataGridBody
         bodyProps={dataGridBodyProps}
         columnWindow={columnWindow}
-        headerHeight={insets.headerHeight}
         isLoadingMore={isLoadingMore}
         isScrolling={isScrolling || deferredIsScrolling}
-        isScrollJumping={isScrollJumping}
         leafColumns={leafColumns}
         rowContext={rowContext}
         rows={rows}
         rowSize={rowSize}
         rowsHeight={rowVirtualizer.getTotalSize()}
-        scrollOffset={scrollOffset}
         showSkeleton={isLoading && rows.length === 0}
         totalWidth={totalWidth}
         virtualRows={rowVirtualizer.getVirtualItems()}
@@ -617,83 +556,24 @@ const DataGridViewport = <TData extends RowData>({
   );
 };
 
-const ActionBarSlot = <TData extends RowData>({
-  actionBar,
-  table,
-}: {
-  actionBar: React.ReactNode;
-  table: GridTable<TData>;
-}) => (
-  <Subscribe
-    source={table.atoms.rowSelection}
-    selector={(rowSelection) => Object.keys(rowSelection).length > 0}
-  >
-    {(hasRowSelection) => (hasRowSelection ? actionBar : null)}
-  </Subscribe>
-);
-
 /**
  * The data grid. Spread `useDataGrid()`'s result into it; layout props (height, loading and
  * empty states, infinite loading, action bar, column menu items) are passed alongside.
  */
 export const DataGrid = <TData extends RowData>({
   actionBar,
-  adjustLayout,
   className,
-  columnSizeVars,
-  columnVirtualizerRef,
-  dataGridBodyProps,
-  dataGridRef,
-  dir,
-  emptyState,
-  endReachedThreshold,
-  footerRef,
-  headerRef,
-  height = 600,
-  isLoading,
-  isLoadingMore,
-  onEndReached,
-  onRowAdd,
-  overscan,
-  renderColumnMenuItems,
-  rowMapRef,
-  rowVirtualizerRef,
-  stretchColumns = false,
-  table,
   ...props
 }: DataGridProps<TData>) => (
   <div
     data-slot="data-grid-wrapper"
-    dir={dir}
-    {...props}
+    dir={props.dir}
     className={cn("relative flex w-full flex-col", className)}
   >
-    {table.options.enableSearch ? <DataGridSearch table={table} /> : null}
-    <DataGridContextMenu table={table} dataGridRef={dataGridRef} />
-    <DataGridPasteDialog table={table} />
-    <DataGridViewport
-      adjustLayout={adjustLayout}
-      columnSizeVars={columnSizeVars}
-      columnVirtualizerRef={columnVirtualizerRef}
-      dataGridBodyProps={dataGridBodyProps}
-      dataGridRef={dataGridRef}
-      dir={dir}
-      emptyState={emptyState}
-      endReachedThreshold={endReachedThreshold}
-      footerRef={footerRef}
-      headerRef={headerRef}
-      height={height}
-      isLoading={isLoading}
-      isLoadingMore={isLoadingMore}
-      onEndReached={onEndReached}
-      onRowAdd={onRowAdd}
-      overscan={overscan}
-      renderColumnMenuItems={renderColumnMenuItems}
-      rowMapRef={rowMapRef}
-      rowVirtualizerRef={rowVirtualizerRef}
-      stretchColumns={stretchColumns}
-      table={table}
-    />
-    {actionBar ? <ActionBarSlot table={table} actionBar={actionBar} /> : null}
+    {props.table.options.enableSearch ? <DataGridSearch table={props.table} /> : null}
+    <DataGridContextMenu table={props.table} dataGridRef={props.dataGridRef} />
+    <DataGridPasteDialog table={props.table} />
+    <DataGridViewport {...props} />
+    {actionBar}
   </div>
 );

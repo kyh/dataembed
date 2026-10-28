@@ -45,13 +45,12 @@ const StatusIcon = ({ icon, status }: { icon: ReactNode; status: TraceStatus }) 
 };
 
 interface TraceLineProps {
-  description?: ReactNode;
   icon?: ReactNode;
   label: ReactNode;
   status: TraceStatus;
 }
 
-const TraceLine = ({ description, icon, label, status }: TraceLineProps) => (
+const TraceLine = ({ icon, label, status }: TraceLineProps) => (
   <span
     data-slot="trace-line"
     data-status={status}
@@ -70,9 +69,6 @@ const TraceLine = ({ description, icon, label, status }: TraceLineProps) => (
         {label}
       </span>
     )}
-    {description ? (
-      <span className="shrink-0 text-xs text-muted-foreground/70 tabular-nums">{description}</span>
-    ) : null}
   </span>
 );
 
@@ -80,20 +76,11 @@ interface TraceItemProps extends TraceLineProps {
   /** Expandable detail (inputs, outputs, the error). Without it the row is static. */
   children?: ReactNode;
   className?: string;
-  defaultOpen?: boolean;
 }
 
 /** One step. With `children`, the row is a toggle that reveals them. */
-export const TraceItem = ({
-  children,
-  className,
-  defaultOpen = false,
-  description,
-  icon,
-  label,
-  status,
-}: TraceItemProps) => {
-  const line = <TraceLine description={description} icon={icon} label={label} status={status} />;
+export const TraceItem = ({ children, className, icon, label, status }: TraceItemProps) => {
+  const line = <TraceLine icon={icon} label={label} status={status} />;
   if (children === undefined || children === null || children === false) {
     return (
       <div data-slot="trace-item" className={cn("min-w-0", className)}>
@@ -102,11 +89,7 @@ export const TraceItem = ({
     );
   }
   return (
-    <Collapsible.Root
-      data-slot="trace-item"
-      defaultOpen={defaultOpen}
-      className={cn("flex min-w-0 flex-col", className)}
-    >
+    <Collapsible.Root data-slot="trace-item" className={cn("flex min-w-0 flex-col", className)}>
       <Collapsible.Trigger className="group/trace-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left outline-none hover:[&_[data-slot=trace-line]]:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
         {line}
         <ChevronRightIcon

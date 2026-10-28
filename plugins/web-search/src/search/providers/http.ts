@@ -1,7 +1,7 @@
 import type { z } from "zod";
 
 /** Per-call ceiling, so one slow provider can't hold a job step past its budget. */
-export const PROVIDER_TIMEOUT_MS = 15_000;
+const PROVIDER_TIMEOUT_MS = 15_000;
 
 /** The rejected-key message of a provider whose key is one of this plugin's secrets. */
 export const pluginKeyRejected = (label: string) =>

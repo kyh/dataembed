@@ -8,12 +8,12 @@ import type { CellTask, FillScope } from "./compute-cell";
 import { computeCell } from "./compute-cell";
 
 /** Model calls in flight at once while filling. */
-export const FILL_CONCURRENCY = 4;
+const FILL_CONCURRENCY = 4;
 
 export const cellRefSchema = z.object({ attributeId: z.string(), recordId: z.string() });
 export type CellRef = z.infer<typeof cellRefSchema>;
 
-export interface BatchOutcome {
+interface BatchOutcome {
   failed: number;
   /** The first failure's message, for the run log. */
   firstError: string | null;

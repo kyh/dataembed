@@ -23,18 +23,14 @@ import {
 } from "@repo/ui/components/faceted";
 import { Input } from "@repo/ui/components/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
 import { cn } from "cn";
 
 import { useDebouncedCallback } from "../../hooks/use-debounced-callback";
-import { formatDateToString, parseLocalDate } from "../../lib/data-grid-values";
+import {
+  formatDateForDisplay,
+  formatDateToString,
+  parseLocalDate,
+} from "../../lib/data-grid-values";
 import {
   formatRelativeDateValue,
   getIsListOperator,
@@ -43,6 +39,7 @@ import {
   RELATIVE_DATE_UNITS,
 } from "../../lib/filter-utils";
 import type { FilterField, RelativeDateUnit } from "../../lib/filter-utils";
+import { ItemSelect } from "./data-grid-menu-parts";
 import { SelectOptionBadge } from "./select-option-badge";
 
 const INPUT_DEBOUNCE_MS = 300;
@@ -52,10 +49,7 @@ const BOOLEAN_ITEMS = [
 ];
 const RELATIVE_UNIT_ITEMS = RELATIVE_DATE_UNITS.map((unit) => ({ label: unit, value: unit }));
 
-const getIsRelativeDateUnit = (unit: string | null): unit is RelativeDateUnit =>
-  RELATIVE_DATE_UNITS.some((candidate) => candidate === unit);
-
-export interface FilterValueProps {
+interface FilterValueProps {
   condition: FilterCondition;
   field: FilterField;
   inputId: string;
@@ -70,28 +64,22 @@ const getRangeValues = (value: FilterCondition["value"]): [string, string] => {
   return [start, end];
 };
 
-const formatFilterDate = (value: string): string =>
-  parseLocalDate(value)?.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  }) ?? "";
-
 /** Text and number values; typing is debounced so each keystroke isn't a query. */
 const TypedValue = ({ condition, field, inputId, onValueChange }: FilterValueProps) => {
   const onChange = useDebouncedCallback(onValueChange, INPUT_DEBOUNCE_MS);
+  const minRef = React.useRef<HTMLInputElement>(null);
+  const maxRef = React.useRef<HTMLInputElement>(null);
   const type = field.variant === "number" ? "number" : "text";
 
   if (condition.operator === "isBetween") {
     const [min, max] = getRangeValues(condition.value);
     // Read both bounds from the inputs so quick edits to one don't drop the other.
-    const onRangeChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-      const inputs = event.currentTarget.parentElement?.querySelectorAll("input");
-      onChange([inputs?.[0]?.value ?? "", inputs?.[1]?.value ?? ""]);
-    };
+    const onRangeChange = () =>
+      onChange([minRef.current?.value ?? "", maxRef.current?.value ?? ""]);
     return (
       <div className="flex w-full items-center gap-2">
         <Input
+          ref={minRef}
           id={`${inputId}-min`}
           type={type}
           aria-label={`${field.label} from`}
@@ -101,6 +89,7 @@ const TypedValue = ({ condition, field, inputId, onValueChange }: FilterValuePro
           onChange={onRangeChange}
         />
         <Input
+          ref={maxRef}
           id={`${inputId}-max`}
           type={type}
           aria-label={`${field.label} to`}
@@ -128,24 +117,15 @@ const TypedValue = ({ condition, field, inputId, onValueChange }: FilterValuePro
 };
 
 const BooleanValue = ({ condition, field, inputId, onValueChange }: FilterValueProps) => (
-  <Select
+  <ItemSelect
+    id={inputId}
+    aria-label={`${field.label} value`}
+    className="w-full"
     items={BOOLEAN_ITEMS}
+    placeholder="Select value"
     value={Array.isArray(condition.value) ? null : condition.value || null}
-    onValueChange={(value: string | null) => onValueChange(value ?? "")}
-  >
-    <SelectTrigger id={inputId} size="sm" aria-label={`${field.label} value`} className="w-full">
-      <SelectValue placeholder="Select value" />
-    </SelectTrigger>
-    <SelectContent>
-      <SelectGroup>
-        {BOOLEAN_ITEMS.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectGroup>
-    </SelectContent>
-  </Select>
+    onValueChange={onValueChange}
+  />
 );
 
 /** Options for select / multi-select fields: a single option for `is`, several for `is any of`. */
@@ -251,29 +231,16 @@ const RelativeDateValue = ({ condition, field, inputId, onValueChange }: FilterV
           commit(event.target.value, unit);
         }}
       />
-      <Select
+      <ItemSelect
+        aria-label="Unit"
+        className="w-28"
         items={RELATIVE_UNIT_ITEMS}
         value={unit}
-        onValueChange={(next: string | null) => {
-          if (getIsRelativeDateUnit(next)) {
-            setUnit(next);
-            commit(amount, next);
-          }
+        onValueChange={(next) => {
+          setUnit(next);
+          commit(amount, next);
         }}
-      >
-        <SelectTrigger size="sm" aria-label="Unit" className="w-28">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {RELATIVE_UNIT_ITEMS.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+      />
     </div>
   );
 };
@@ -284,9 +251,9 @@ const DateValue = ({ condition, field, inputId, onValueChange }: FilterValueProp
   const [start, end] = getRangeValues(condition.value);
   const startDate = parseLocalDate(start) ?? undefined;
   const endDate = parseLocalDate(end) ?? undefined;
-  let label = formatFilterDate(start);
+  let label = formatDateForDisplay(start);
   if (isRange && end) {
-    label = `${label || "…"} – ${formatFilterDate(end)}`;
+    label = `${label || "…"} – ${formatDateForDisplay(end)}`;
   }
 
   const onRangeSelect = (range: DateRange | undefined) =>

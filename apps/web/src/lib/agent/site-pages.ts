@@ -1,5 +1,7 @@
 import { siteConfig } from "@/lib/site-config";
 
+import type { ProsePagePath } from "./prose-paths";
+
 /**
  * The prose pages, authored once and rendered twice: as JSX by
  * `(marketing)/<page>/page.tsx` and as Markdown by the content-negotiated
@@ -29,7 +31,7 @@ export type ProseBlock =
 
 export interface ProsePage {
   /** Route path, also the canonical URL suffix and the sitemap entry. */
-  path: `/${string}`;
+  path: ProsePagePath;
   /** The page's single `<h1>` and the Markdown `#` heading. */
   heading: string;
   /** `<title>`; the layout appends the site name. */
@@ -43,20 +45,7 @@ export interface ProsePage {
   blocks: ProseBlock[];
 }
 
-/**
- * On-site hrefs that are route handlers rather than App Router pages — the
- * client router would fetch an RSC payload for them and fall back to a full
- * load, so they render as plain `<a>`.
- */
-export const rendersOutsideRouter = (href: string): boolean => {
-  if (!href.startsWith("/")) {
-    return true;
-  }
-  const lastSegment = href.split(/[?#]/u)[0]?.split("/").pop() ?? "";
-  return lastSegment.includes(".");
-};
-
-export type InlineSpan =
+type InlineSpan =
   | { kind: "text"; start: number; text: string }
   | { kind: "strong"; start: number; text: string }
   | { href: string; kind: "link"; start: number; text: string };
@@ -140,10 +129,8 @@ export const blockKey = (block: ProseBlock, anchors: Map<ProseBlock, string>): s
 const p = (text: string): ProseBlock => ({ kind: "paragraph", text });
 const h2 = (text: string): ProseBlock => ({ kind: "heading", text });
 const h3 = (text: string): ProseBlock => ({ kind: "heading", level: 3, text });
-const bullets = (...texts: string[]): ProseBlock => ({
-  items: texts.map((text) => ({ text })),
-  kind: "list",
-});
+const list = (items: ProseListItem[]): ProseBlock => ({ items, kind: "list" });
+const bullets = (...texts: string[]): ProseBlock => list(texts.map((text) => ({ text })));
 const table = (columns: string[], rows: string[][]): ProseBlock => ({
   columns,
   kind: "table",
@@ -154,14 +141,13 @@ const divider: ProseBlock = { kind: "divider" };
 /** Links each top-level heading of `sections`, by the anchor the page gives it. */
 const sectionIndex = (sections: ProseBlock[]): ProseBlock => {
   const anchors = headingAnchors(sections);
-  return {
-    items: sections.flatMap((block) =>
+  return list(
+    sections.flatMap((block) =>
       block.kind === "heading" && block.level === undefined
         ? [{ href: `#${anchors.get(block) ?? headingSlug(block.text)}`, label: block.text }]
         : [],
     ),
-    kind: "list",
-  };
+  );
 };
 
 const contactLinks: ProseListItem[] = [
@@ -171,46 +157,40 @@ const contactLinks: ProseListItem[] = [
 
 export const aboutPage: ProsePage = {
   blocks: [
-    {
-      kind: "paragraph",
-      text: `${siteConfig.name} is a CRM you can rebuild. The records live in Postgres — one we run for you, or your own — and everything on top is yours to shape: the objects, the fields, the views, the agent that works on them and the features you turn on.`,
-    },
-    {
-      kind: "paragraph",
-      text: "It exists because most CRMs make you choose between owning your data and having good tools on top of it. Here the customer list stays in your database, and the grid, the AI columns, the copilot and any agent you bring all work on it through one API that checks permissions and records who changed what.",
-    },
-    { kind: "heading", text: "What you get" },
-    {
-      items: [
-        {
-          label: "Your database",
-          text: "connect a Postgres and its tables become objects; rows are read and written in place, read-only unless you allow writes, and never copied",
-        },
-        {
-          label: "Your schema",
-          text: "create objects and fields, import them from tables, and save filtered, sorted views of any object",
-        },
-        {
-          label: "AI with evidence",
-          text: "AI columns fill a value per record from a prompt and keep the sources and quotes they used; web search creates records from pages that match a description",
-        },
-        {
-          label: "Your agent or ours",
-          text: "the built-in copilot asks before every write; your own agent connects over MCP or the JSON API with a scoped API key",
-        },
-        {
-          label: "Plugins",
-          text: "features ship as plugins on the same API the core uses, turned on per workspace",
-        },
-      ],
-      kind: "list",
-    },
-    { kind: "heading", text: "Who makes it" },
-    {
-      kind: "paragraph",
-      text: "Dataembed is built by Kaiyu Hsu, an independent software engineer. It is a small project, not a company with a sales team: questions and bug reports reach the person who wrote the code.",
-    },
-    { items: contactLinks, kind: "list" },
+    p(
+      `${siteConfig.name} is a CRM you can rebuild. The records live in Postgres — one we run for you, or your own — and everything on top is yours to shape: the objects, the fields, the views, the agent that works on them and the features you turn on.`,
+    ),
+    p(
+      "It exists because most CRMs make you choose between owning your data and having good tools on top of it. Here the customer list stays in your database, and the grid, the AI columns, the copilot and any agent you bring all work on it through one API that checks permissions and records who changed what.",
+    ),
+    h2("What you get"),
+    list([
+      {
+        label: "Your database",
+        text: "connect a Postgres and its tables become objects; rows are read and written in place, read-only unless you allow writes, and never copied",
+      },
+      {
+        label: "Your schema",
+        text: "create objects and fields, import them from tables, and save filtered, sorted views of any object",
+      },
+      {
+        label: "AI with evidence",
+        text: "AI columns fill a value per record from a prompt and keep the sources and quotes they used; web search creates records from pages that match a description",
+      },
+      {
+        label: "Your agent or ours",
+        text: "the built-in copilot asks before every write; your own agent connects over MCP or the JSON API with a scoped API key",
+      },
+      {
+        label: "Plugins",
+        text: "features ship as plugins on the same API the core uses, turned on per workspace",
+      },
+    ]),
+    h2("Who makes it"),
+    p(
+      "Dataembed is built by Kaiyu Hsu, an independent software engineer. It is a small project, not a company with a sales team: questions and bug reports reach the person who wrote the code.",
+    ),
+    list(contactLinks),
   ],
   description: `What ${siteConfig.name} is, what it gives you, and who makes it.`,
   heading: `About ${siteConfig.name}`,
@@ -221,37 +201,30 @@ export const aboutPage: ProsePage = {
 
 export const contactPage: ProsePage = {
   blocks: [
-    {
-      kind: "paragraph",
-      text: `${siteConfig.name} is maintained by one person, so every message reaches someone who can actually change the product.`,
-    },
-    { items: contactLinks, kind: "list" },
-    { kind: "heading", text: "What to send where" },
-    {
-      items: [
-        {
-          label: "Bugs and feature requests",
-          text: `email ${siteConfig.email} with what you did, what happened and what you expected`,
-        },
-        {
-          label: "Account and data requests",
-          text: `email ${siteConfig.email} from the address on your account to have your account and workspace deleted, or to ask what is stored about you`,
-        },
-        {
-          label: "Plugins and integrations",
-          text: `email ${siteConfig.email} with the plugin or data source you would like to see`,
-        },
-        {
-          label: "Security issues",
-          text: `email ${siteConfig.email} with steps to reproduce; please don't disclose details publicly`,
-        },
-      ],
-      kind: "list",
-    },
-    {
-      kind: "paragraph",
-      text: "There is no phone line and no office to visit; email is the whole support surface.",
-    },
+    p(
+      `${siteConfig.name} is maintained by one person, so every message reaches someone who can actually change the product.`,
+    ),
+    list(contactLinks),
+    h2("What to send where"),
+    list([
+      {
+        label: "Bugs and feature requests",
+        text: `email ${siteConfig.email} with what you did, what happened and what you expected`,
+      },
+      {
+        label: "Account and data requests",
+        text: `email ${siteConfig.email} from the address on your account to have your account and workspace deleted, or to ask what is stored about you`,
+      },
+      {
+        label: "Plugins and integrations",
+        text: `email ${siteConfig.email} with the plugin or data source you would like to see`,
+      },
+      {
+        label: "Security issues",
+        text: `email ${siteConfig.email} with steps to reproduce; please don't disclose details publicly`,
+      },
+    ]),
+    p("There is no phone line and no office to visit; email is the whole support surface."),
   ],
   description: `How to reach the maker of ${siteConfig.name} by email.`,
   heading: `Contact ${siteConfig.name}`,
@@ -966,14 +939,3 @@ export const prosePages: ProsePage[] = [aboutPage, contactPage, privacyPage, ter
 
 export const findProsePage = (pathname: string): ProsePage | undefined =>
   prosePages.find((page) => page.path === pathname);
-
-/**
- * Whether a path has a Markdown version (`/api/markdown` serves it): the home page, the prose
- * pages and the docs. The app and sign-in pages are HTML only, so `Accept: text/markdown` there
- * gets the page itself rather than a Markdown 404.
- */
-export const hasMarkdownVersion = (pathname: string): boolean =>
-  pathname === "/" ||
-  pathname === "/docs" ||
-  pathname.startsWith("/docs/") ||
-  findProsePage(pathname) !== undefined;

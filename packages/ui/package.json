@@ -40,7 +40,6 @@
   },
   "peerDependencies": {
     "react": "catalog:",
-    "react-dom": "catalog:",
-    "zod": "catalog:"
+    "react-dom": "catalog:"
   }
 }

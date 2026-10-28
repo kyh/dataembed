@@ -27,10 +27,10 @@ export interface GridColumnLayout {
   columnVisibility: ColumnVisibilityState;
 }
 
-export interface GridColumnLayoutOptions {
+interface GridColumnLayoutOptions {
   /** Utility columns pinned before every attribute column. Defaults to `["select"]`. */
   leadingColumnIds?: string[];
-  /** Utility columns pinned after every attribute column (e.g. `["actions"]`). */
+  /** Utility columns pinned after every attribute column (e.g. `["open"]`). */
   trailingColumnIds?: string[];
 }
 

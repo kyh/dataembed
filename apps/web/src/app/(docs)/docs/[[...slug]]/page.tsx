@@ -2,11 +2,11 @@ import { notFound } from "next/navigation";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/page";
 
-import { JsonLd } from "@/app/(marketing)/_components/json-ld";
+import { JsonLd } from "@/lib/agent/json-ld";
 import { buildDocPageGraph } from "@/lib/agent/structured-data";
-import { pageMetadata } from "@/lib/page-metadata";
+import { docPageCard, pageMetadata } from "@/lib/page-metadata";
 import { siteConfig } from "@/lib/site-config";
-import { getPageImage, source } from "@/lib/source";
+import { source } from "@/lib/source";
 import { getMDXComponents } from "@/mdx-components";
 
 // Docs are MDX, fully static. Under Cache Components an unknown slug would
@@ -33,7 +33,7 @@ const Page = async (props: { params: Promise<{ slug?: string[] }> }) => {
       <JsonLd
         node={buildDocPageGraph({
           description: page.data.description,
-          image: getPageImage(page).url,
+          image: docPageCard(page).url,
           lastModified: page.data.lastModified,
           title: page.data.title,
           url: page.url,
@@ -42,12 +42,7 @@ const Page = async (props: { params: Promise<{ slug?: string[] }> }) => {
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription>{page.data.description}</DocsDescription>
       <DocsBody>
-        <MDXContent
-          components={getMDXComponents({
-            // this allows you to link to other pages with relative file paths
-            a: createRelativeLink(source, page),
-          })}
-        />
+        <MDXContent components={getMDXComponents({ a: createRelativeLink(source, page) })} />
       </DocsBody>
     </DocsPage>
   );
@@ -62,14 +57,12 @@ export const generateMetadata = async (props: { params: Promise<{ slug?: string[
     notFound();
   }
 
-  const { title } = page.data;
-  const description = page.data.description ?? siteConfig.description;
   return pageMetadata({
-    card: { alt: `${title} — ${siteConfig.name} docs`, url: getPageImage(page).url },
-    description,
+    card: docPageCard(page),
+    description: page.data.description ?? siteConfig.description,
     modifiedTime: page.data.lastModified.toISOString(),
     path: page.url,
-    title,
+    title: page.data.title,
     type: "article",
   });
 };

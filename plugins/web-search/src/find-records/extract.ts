@@ -22,7 +22,7 @@ const LABEL_MAX_CHARS = 200;
  * Time for one candidate, page fetch and extraction together. The fetch has its own deadline
  * (10 s); the extraction gets whatever is left of `totalMs`, and at least `minExtractMs`.
  */
-export interface CandidateBudget {
+interface CandidateBudget {
   minExtractMs: number;
   totalMs: number;
 }
@@ -31,7 +31,7 @@ export interface CandidateBudget {
  * Below the run engine's step budget (~25 s), so a page the model can't read in time fails on
  * its own ("the model took too long") instead of holding the batch until the step is cut short.
  */
-export const CANDIDATE_BUDGET: CandidateBudget = { minExtractMs: 2000, totalMs: 20_000 };
+const CANDIDATE_BUDGET: CandidateBudget = { minExtractMs: 2000, totalMs: 20_000 };
 
 /** Label types a page title or extracted name can be written into. */
 const LABEL_TYPES = new Set(["text", "long_text"]);
@@ -119,23 +119,25 @@ type Reading =
 /**
  * Reads the candidate's page. With a model, the page must load and be about one matching
  * entity, and fields are extracted from it, in what is left of the candidate's budget once the
- * page has loaded; without one, the title is all there is.
+ * page has loaded; without one, the title is all there is: the search result's, or the page's
+ * when the result had none.
  */
 const readCandidate = async (options: {
   budget: CandidateBudget;
   candidate: FusedResult;
   ctx: PluginContext;
-  signal: AbortSignal;
   startedAt: number;
   target: ExtractTarget;
 }): Promise<Reading> => {
-  const { budget, candidate, ctx, signal, startedAt, target } = options;
+  const { budget, candidate, ctx, startedAt, target } = options;
   const { model, object } = target;
-  const page = await ctx.web.fetchPage(candidate.url, { maxChars: PAGE_MAX_CHARS });
   if (!model) {
-    const title = page?.title ?? candidate.title;
+    const page =
+      candidate.title === null ? await ctx.web.fetchPage(candidate.url, { maxChars: 1 }) : null;
+    const title = candidate.title ?? page?.title;
     return { kind: "read", name: title ? nameFromTitle(title) : null, values: {} };
   }
+  const page = await ctx.web.fetchPage(candidate.url, { maxChars: PAGE_MAX_CHARS });
   if (!page) {
     return { kind: "skipped", reason: "the page could not be read" };
   }
@@ -143,7 +145,7 @@ const readCandidate = async (options: {
   const extraction = await extract({
     model,
     page,
-    signal,
+    signal: ctx.signal,
     target,
     timeoutMs: Math.max(budget.minExtractMs, left),
   });
@@ -163,7 +165,7 @@ const readCandidate = async (options: {
  * a candidate after a crash finds the stored URL and skips, which keeps job steps idempotent
  * whenever the object has a URL attribute. Reading fits in `budget` (default
  * {@link CANDIDATE_BUDGET}), so a slow candidate fails within its step. Never throws: when
- * `signal` aborts (the step's time ran out) before the record is written, the candidate is
+ * `ctx.signal` aborts (the step's time ran out) before the record is written, the candidate is
  * `interrupted` and nothing was written, so the next step can take it again. Failures carry safe
  * text; the raw error is logged server-side.
  */
@@ -171,10 +173,9 @@ export const processCandidate = async (options: {
   budget?: CandidateBudget;
   candidate: FusedResult;
   ctx: PluginContext;
-  signal: AbortSignal;
   target: ExtractTarget;
 }): Promise<CandidateOutcome> => {
-  const { budget = CANDIDATE_BUDGET, candidate, ctx, signal, target } = options;
+  const { budget = CANDIDATE_BUDGET, candidate, ctx, target } = options;
   const { labelAttribute, object, urlAttribute } = target;
   const startedAt = Date.now();
   try {
@@ -184,9 +185,9 @@ export const processCandidate = async (options: {
     ) {
       return { kind: "skipped", reason: `already in ${object.labelPlural}` };
     }
-    const reading = await readCandidate({ budget, candidate, ctx, signal, startedAt, target });
+    const reading = await readCandidate({ budget, candidate, ctx, startedAt, target });
     // A page fetch cut short reads as "couldn't load"; don't write after the step's time ran out.
-    if (signal.aborted) {
+    if (ctx.signal.aborted) {
       return INTERRUPTED;
     }
     if (reading.kind === "skipped") {
@@ -209,7 +210,7 @@ export const processCandidate = async (options: {
     const record = await ctx.records.create({ object: object.id, values });
     return { kind: "created", label, recordId: record.id };
   } catch (error) {
-    if (signal.aborted) {
+    if (ctx.signal.aborted) {
       return INTERRUPTED;
     }
     warnRaw(`couldn't make a record from ${candidate.url}`, error);

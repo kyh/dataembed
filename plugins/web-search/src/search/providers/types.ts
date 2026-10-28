@@ -5,7 +5,7 @@ export interface SearchCandidate {
   url: string;
 }
 
-export interface SearchOptions {
+interface SearchOptions {
   limit: number;
   signal: AbortSignal;
 }

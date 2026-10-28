@@ -9,7 +9,7 @@ import { websiteUrl } from "./website";
 const TEXT_MAX_CHARS = 10_000;
 const DATE_PATTERN = /^(?<date>\d{4}-\d{2}-\d{2})(?:$|T)/u;
 
-/** What the model is asked for, per output type; also shown as the type's help text. */
+/** What the model is asked for, per output type (prompt text only). */
 export const OUTPUT_TYPE_GUIDANCE: Record<AiConfig["outputType"], string> = {
   checkbox: "true or false",
   date: "a date as YYYY-MM-DD",

@@ -7,15 +7,11 @@ import * as React from "react";
 
 import { cn } from "cn";
 
-import {
-  getColumnBorderVisibility,
-  getColumnPinningStyle,
-  getHasCustomHeader,
-  SELECT_COLUMN_ID,
-} from "../../lib/data-grid-columns";
+import { getHasCustomHeader } from "../../lib/data-grid-columns";
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import { getWindowedColumns } from "../../lib/data-grid-layout";
 import type { ColumnWindow } from "../../lib/data-grid-types";
+import { ColumnSpacer, getColumnCellLayout } from "./data-grid-column-cell";
 import { DataGridColumnHeader } from "./data-grid-column-header";
 import type { ColumnMenuItemsRenderer } from "./data-grid-column-header";
 
@@ -28,12 +24,13 @@ interface DataGridHeaderProps<TData extends RowData> {
   table: Table<DataGridFeatures, TData>;
 }
 
+/**
+ * The header state the cells read beyond `headerGroups` (which changes with column order,
+ * pinning and visibility): sizes and pinned offsets, the resizing column, and sorting.
+ */
 const selectHeaderState = (state: TableState<DataGridFeatures>) => ({
-  columnOrder: state.columnOrder,
-  columnPinning: state.columnPinning,
-  columnResizing: state.columnResizing,
   columnSizing: state.columnSizing,
-  columnVisibility: state.columnVisibility,
+  resizingColumnId: state.columnResizing.isResizingColumn,
   sorting: state.sorting,
 });
 
@@ -55,6 +52,7 @@ const getAriaSort = (sorting: TableState<DataGridFeatures>["sorting"], columnId:
 interface HeaderCellContentProps<TData extends RowData> {
   className: string;
   header: Header<DataGridFeatures, TData>;
+  isAnyColumnResizing: boolean;
   renderColumnMenuItems?: ColumnMenuItemsRenderer<TData>;
   table: Table<DataGridFeatures, TData>;
 }
@@ -62,6 +60,7 @@ interface HeaderCellContentProps<TData extends RowData> {
 const HeaderCellContent = <TData extends RowData>({
   className,
   header,
+  isAnyColumnResizing,
   renderColumnMenuItems,
   table,
 }: HeaderCellContentProps<TData>) => {
@@ -71,6 +70,7 @@ const HeaderCellContent = <TData extends RowData>({
         table={table}
         header={header}
         className={className}
+        isAnyColumnResizing={isAnyColumnResizing}
         renderMenuItems={renderColumnMenuItems}
       />
     );
@@ -96,7 +96,7 @@ const DataGridHeaderImpl = <TData extends RowData>({
   table,
 }: DataGridHeaderProps<TData>) => (
   <Subscribe source={table.store} selector={selectHeaderState}>
-    {({ sorting }) => (
+    {({ resizingColumnId, sorting }) => (
       <div
         role="rowgroup"
         data-slot="data-grid-header"
@@ -114,22 +114,16 @@ const DataGridHeaderImpl = <TData extends RowData>({
           >
             {getWindowedColumns(headerGroup.headers, columnWindow).map((entry) => {
               if (entry.type === "spacer") {
-                return (
-                  <div
-                    key={entry.key}
-                    aria-hidden="true"
-                    className="shrink-0"
-                    style={{ width: entry.size }}
-                  />
-                );
+                return <ColumnSpacer key={entry.key} size={entry.size} />;
               }
               const { colIndex, item: header } = entry;
               const { column } = header;
-              const isSelectColumn = column.id === SELECT_COLUMN_ID;
-              const { showEndBorder, showStartBorder } = getColumnBorderVisibility(
+              const layout = getColumnCellLayout({
                 column,
-                headerGroup.headers[colIndex + 1]?.column,
-              );
+                nextColumn: headerGroup.headers[colIndex + 1]?.column,
+                sizeVariable: `--header-${header.id}-size`,
+                stretchColumns,
+              });
               const cornerClassName = cn(
                 rowIndex === 0 && {
                   "rounded-se-[calc(var(--radius-md)-1px)]":
@@ -148,21 +142,15 @@ const DataGridHeaderImpl = <TData extends RowData>({
                   data-column-id={column.id}
                   tabIndex={-1}
                   onMouseDown={onHeaderCellMouseDown}
-                  className={cn("group/header relative", {
-                    "border-e": showEndBorder && !isSelectColumn,
-                    "border-s": showStartBorder && !isSelectColumn,
-                    grow: stretchColumns && !isSelectColumn,
-                  })}
-                  style={{
-                    ...getColumnPinningStyle(column),
-                    width: `calc(var(--header-${header.id}-size) * 1px)`,
-                  }}
+                  className={cn("group/header relative", layout.className)}
+                  style={layout.style}
                 >
                   {header.isPlaceholder ? null : (
                     <HeaderCellContent
                       table={table}
                       header={header}
                       className={cornerClassName}
+                      isAnyColumnResizing={resizingColumnId !== false}
                       renderColumnMenuItems={renderColumnMenuItems}
                     />
                   )}

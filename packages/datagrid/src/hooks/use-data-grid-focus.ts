@@ -5,6 +5,7 @@ import * as React from "react";
 import {
   getCellKey,
   getFocusedCellPosition,
+  getIsSameCell,
   getSelectionEdgePosition,
 } from "../lib/data-grid-layout";
 import type { CellPosition } from "../lib/data-grid-types";
@@ -19,25 +20,17 @@ import type { DataGridController } from "./data-grid-controller";
 const getCellPositionKey = (cell: CellPosition | null) =>
   cell ? getCellKey(cell.rowId, cell.columnId) : null;
 
-/** Index of the first row whose top edge is inside the viewport (below the sticky header). */
-const getFirstVisibleRowIndex = <TData extends RowData>(controller: DataGridController<TData>) => {
-  const container = controller.dataGridRef.current;
-  if (!container) {
-    return 0;
-  }
-  const viewportTop =
-    container.getBoundingClientRect().top +
-    (controller.headerRef.current?.getBoundingClientRect().height ?? 0);
-  let firstRowIndex: number | null = null;
-  for (const [rowIndex, rowElement] of controller.rowMapRef.current) {
-    if (
-      rowElement.getBoundingClientRect().top >= viewportTop - 1 &&
-      (firstRowIndex === null || rowIndex < firstRowIndex)
-    ) {
-      firstRowIndex = rowIndex;
-    }
-  }
-  return firstRowIndex ?? 0;
+/**
+ * Index of the first row whose top edge is inside the viewport (below the sticky header). Rows
+ * have a fixed height, so it follows from the scroll position.
+ */
+const getFirstVisibleRowIndex = <TData extends RowData>(
+  controller: DataGridController<TData>,
+  rowCount: number,
+  rowSize: number,
+): number => {
+  const scrollTop = controller.dataGridRef.current?.scrollTop ?? 0;
+  return Math.max(0, Math.min(rowCount - 1, Math.ceil((scrollTop - 1) / rowSize)));
 };
 
 /** Keyboard focus entering the grid container moves on to the focused (or first) cell. */
@@ -75,7 +68,9 @@ const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<T
         return;
       }
       const [firstColumnId] = controller.getNavigableColumnIds();
-      const firstVisibleRowId = table.getRowModel().rows[getFirstVisibleRowIndex(controller)]?.id;
+      const { rows } = table.getRowModel();
+      const firstVisibleRowId =
+        rows[getFirstVisibleRowIndex(controller, rows.length, table.getRowSize())]?.id;
       if (firstColumnId && firstVisibleRowId) {
         controller.focusCell(firstVisibleRowId, firstColumnId);
       }
@@ -150,6 +145,27 @@ const useFocusRecovery = <TData extends RowData>(controller: DataGridController<
   }, [controller]);
 };
 
+interface Watchable<TValue> {
+  get: () => TValue;
+  subscribe: (listener: (value: TValue) => void) => { unsubscribe: () => void };
+}
+
+/** Calls `onClose` each time `isOpen(atom value)` goes from true to false. */
+const subscribeToClose = <TValue>(
+  atom: Watchable<TValue>,
+  isOpen: (value: TValue) => boolean,
+  onClose: () => void,
+) => {
+  let wasOpen = isOpen(atom.get());
+  return atom.subscribe((value) => {
+    const open = isOpen(value);
+    if (wasOpen && !open) {
+      onClose();
+    }
+    wasOpen = open;
+  });
+};
+
 /** Follows state changes: selection moves focus/scroll; closing editors and search refocuses. */
 const useFocusFollowsState = <TData extends RowData>(controller: DataGridController<TData>) => {
   React.useEffect(() => {
@@ -181,56 +197,55 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
         }
         return;
       }
-      if (isEdgeChanged && edgeCell && !table.getCellDragAnchor() && !table.getHasRowSelection()) {
+      if (
+        isEdgeChanged &&
+        edgeCell &&
+        !table.getCellDragAnchor() &&
+        !table.getIsSomeRowsSelected()
+      ) {
         controller.revealCell(edgeCell, { shouldFocus: false, shouldScroll: true });
       }
     });
 
-    let wasEditing = table.atoms.editingCell.get() !== null;
-    const editingSubscription = table.atoms.editingCell.subscribe(() => {
-      const isEditing = table.atoms.editingCell.get() !== null;
-      const stoppedEditing = wasEditing && !isEditing;
-      wasEditing = isEditing;
-      // Editors may live in portals outside the grid, so focus returns to the cell regardless.
-      const focusedCell = stoppedEditing ? controller.getFocusedCell() : null;
-      if (focusedCell) {
-        controller.focusCellElement(focusedCell, false);
-      }
-    });
+    // Editors may live in portals outside the grid, so focus returns to the cell regardless.
+    const editingSubscription = subscribeToClose(
+      table.atoms.editingCell,
+      (editingCell) => editingCell !== null,
+      () => {
+        const focusedCell = controller.getFocusedCell();
+        if (focusedCell) {
+          controller.focusCellElement(focusedCell, false);
+        }
+      },
+    );
 
-    let wasSearchOpen = table.atoms.searchOpen.get();
-    const searchSubscription = table.atoms.searchOpen.subscribe(() => {
-      const isSearchOpen = table.atoms.searchOpen.get();
-      const closedSearch = wasSearchOpen && !isSearchOpen;
-      wasSearchOpen = isSearchOpen;
-      if (!closedSearch) {
-        return;
-      }
-      const focusedCell = controller.getFocusedCell();
-      if (focusedCell) {
-        controller.focusCellElement(focusedCell);
-      } else {
-        controller.dataGridRef.current?.focus();
-      }
-    });
-
-    let wasPasteDialogOpen = table.atoms.pasteDialog.get().open;
-    let frame = 0;
-    const pasteDialogSubscription = table.atoms.pasteDialog.subscribe(() => {
-      const isOpen = table.atoms.pasteDialog.get().open;
-      const closedDialog = wasPasteDialogOpen && !isOpen;
-      wasPasteDialogOpen = isOpen;
-      if (!closedDialog) {
-        return;
-      }
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
+    const searchSubscription = subscribeToClose(
+      table.atoms.searchOpen,
+      (searchOpen) => searchOpen,
+      () => {
         const focusedCell = controller.getFocusedCell();
         if (focusedCell) {
           controller.focusCellElement(focusedCell);
+        } else {
+          controller.dataGridRef.current?.focus();
         }
-      });
-    });
+      },
+    );
+
+    let frame = 0;
+    const pasteDialogSubscription = subscribeToClose(
+      table.atoms.pasteDialog,
+      (pasteDialog) => pasteDialog.open,
+      () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          const focusedCell = controller.getFocusedCell();
+          if (focusedCell) {
+            controller.focusCellElement(focusedCell);
+          }
+        });
+      },
+    );
 
     return () => {
       cancelAnimationFrame(frame);
@@ -249,10 +264,8 @@ const usePendingFocus = <TData extends RowData>(controller: DataGridController<T
     if (!pending) {
       return;
     }
-    const focusedCell = controller.getFocusedCell();
     const isStale =
-      focusedCell?.rowId !== pending.cell.rowId ||
-      focusedCell.columnId !== pending.cell.columnId ||
+      !getIsSameCell(controller.getFocusedCell(), pending.cell) ||
       Boolean(controller.tableRef.current?.getEditingCell()) ||
       !controller.dataGridRef.current?.contains(document.activeElement);
     if (
@@ -271,11 +284,12 @@ const useAutoFocus = <TData extends RowData>(
   rowCount: number,
 ) => {
   const hasRows = rowCount > 0;
+  const shouldAutoFocus = Boolean(autoFocus);
   const autoFocusRowId = autoFocus === true || !autoFocus ? undefined : autoFocus.rowId;
   const autoFocusColumnId = autoFocus === true || !autoFocus ? undefined : autoFocus.columnId;
 
   React.useEffect(() => {
-    if (!autoFocus || !hasRows || controller.getFocusedCell()) {
+    if (!shouldAutoFocus || !hasRows || controller.getFocusedCell()) {
       return;
     }
     const frame = requestAnimationFrame(() => {
@@ -286,7 +300,7 @@ const useAutoFocus = <TData extends RowData>(
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [autoFocus, autoFocusColumnId, autoFocusRowId, controller, hasRows]);
+  }, [autoFocusColumnId, autoFocusRowId, controller, hasRows, shouldAutoFocus]);
 };
 
 /** Wires all focus behavior; `rowCount` is the number of loaded rows (for `autoFocus`). */

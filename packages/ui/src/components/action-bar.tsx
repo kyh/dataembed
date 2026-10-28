@@ -10,8 +10,8 @@ import { Button } from "@repo/ui/components/button";
 import { cn } from "cn";
 
 /**
- * A floating toolbar for bulk actions on a selection, pinned to the bottom (or top) center of
- * the viewport. Renders nothing while closed; Escape and `ActionBarClose` ask to close it via
+ * A floating toolbar for bulk actions on a selection, pinned to the bottom center of the
+ * viewport. Renders nothing while closed; Escape and `ActionBarClose` ask to close it via
  * `onOpenChange(false)`, which is where callers clear their selection.
  */
 interface ActionBarContextValue {
@@ -23,23 +23,9 @@ const ActionBarContext = React.createContext<ActionBarContextValue>({});
 type ActionBarProps = ToolbarPrimitive.Root.Props & {
   open: boolean;
   onOpenChange?: (open: boolean) => void;
-  side?: "bottom" | "top";
-  /** Distance in px from the viewport edge. */
-  sideOffset?: number;
-  /** Portal target; defaults to `document.body`. */
-  container?: HTMLElement | null;
 };
 
-const ActionBar = ({
-  open,
-  onOpenChange,
-  side = "bottom",
-  sideOffset = 16,
-  container,
-  className,
-  style,
-  ...props
-}: ActionBarProps) => {
+const ActionBar = ({ open, onOpenChange, className, ...props }: ActionBarProps) => {
   const isHydrated = useIsHydrated();
   const context = React.useMemo(() => ({ onOpenChange }), [onOpenChange]);
 
@@ -64,16 +50,14 @@ const ActionBar = ({
     <ActionBarContext value={context}>
       <ToolbarPrimitive.Root
         data-slot="action-bar"
-        data-side={side}
         className={cn(
-          "fixed left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-lg border bg-popover px-2 py-1.5 text-sm text-popover-foreground shadow-lg duration-200 animate-in fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-bottom-4 data-[side=top]:slide-in-from-top-4 motion-reduce:animate-none",
+          "fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-lg border bg-popover px-2 py-1.5 text-sm text-popover-foreground shadow-lg duration-200 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-4 motion-reduce:animate-none",
           className,
         )}
-        style={{ ...(side === "top" ? { top: sideOffset } : { bottom: sideOffset }), ...style }}
         {...props}
       />
     </ActionBarContext>,
-    container ?? document.body,
+    document.body,
   );
 };
 
@@ -98,13 +82,11 @@ const ActionBarGroup = ({ className, ...props }: ToolbarPrimitive.Group.Props) =
 );
 
 const ActionBarItem = ({
-  className,
   render,
   ...props
 }: ToolbarPrimitive.Button.Props & { render?: React.ReactElement }) => (
   <ToolbarPrimitive.Button
     data-slot="action-bar-item"
-    className={className}
     render={render ?? <Button variant="secondary" size="sm" />}
     {...props}
   />

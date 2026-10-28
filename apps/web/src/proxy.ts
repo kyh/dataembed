@@ -5,7 +5,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import type { NextRequest } from "next/server";
 import { isProtectedPath, loginPathFor } from "@/auth/protected-routes";
 import { negotiateMediaType, notAcceptableBody, withVaryAccept } from "@/lib/agent/accept";
-import { hasMarkdownVersion } from "@/lib/agent/site-pages";
+import { hasMarkdownVersion } from "@/lib/agent/prose-paths";
 
 /**
  * Two jobs, each on its own matcher entry below.
@@ -91,7 +91,7 @@ export const config = {
     {
       has: [{ key: "accept", type: "header", value: ".*[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*" }],
       source:
-        "/((?!api/|_next/|_vercel/|favicon/|assets/|og/|robots\\.txt$|sitemap\\.xml$|llms\\.txt$|openapi\\.json$|opengraph-image|twitter-image).*)",
+        "/((?!api/|_next/|_vercel/|favicon/|og/|robots\\.txt$|sitemap\\.xml$|llms\\.txt$|openapi\\.json$|opengraph-image).*)",
     },
   ],
 };

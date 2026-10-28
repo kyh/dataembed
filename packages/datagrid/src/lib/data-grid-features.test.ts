@@ -53,8 +53,16 @@ const COLUMNS: ColumnDef<DataGridFeatures, TestRow>[] = [
   },
 ];
 
-const createGrid = (options: { readOnly?: boolean } = {}) => {
+interface GridOptions {
+  /** Where `onRowsAdd` puts new rows; omit for a grid without it. */
+  addRowsAt?: "end" | "start";
+  canEditCells?: boolean;
+  readOnly?: boolean;
+}
+
+const createGrid = (options: GridOptions = {}) => {
   const writes: CellUpdate[][] = [];
+  const deletes: string[][] = [];
   const table = constructTable({
     columns: COLUMNS,
     data: ROWS,
@@ -65,12 +73,33 @@ const createGrid = (options: { readOnly?: boolean } = {}) => {
       coreReactivityFeature: storeReactivityBindings(),
     }),
     getRowId: (row) => row.id,
-    onCellsUpdate: (updates) => {
-      writes.push(updates);
+    onCellsUpdate:
+      options.canEditCells === false
+        ? undefined
+        : (updates) => {
+            writes.push(updates);
+          },
+    onRowsDelete: (rowIds) => {
+      deletes.push(rowIds);
     },
     readOnly: options.readOnly,
   });
-  return { table, writes };
+  const { addRowsAt } = options;
+  if (addRowsAt) {
+    const onRowsAdd = (count: number) => {
+      const added = Array.from({ length: count }, (_, index) => ({
+        id: `new${index + 1}`,
+        values: {},
+      }));
+      const { data } = table.options;
+      table.setOptions((previous) => ({
+        ...previous,
+        data: addRowsAt === "start" ? [...added, ...data] : [...data, ...added],
+      }));
+    };
+    table.setOptions((previous) => ({ ...previous, onRowsAdd }));
+  }
+  return { deletes, table, writes };
 };
 
 describe("data grid writes", () => {
@@ -123,6 +152,52 @@ describe("data grid writes", () => {
     table.redo();
     assert.deepEqual(writes.at(-1), [{ columnId: "name", rowId: "r1", value: "Acme Inc" }]);
     assert.equal(table.getCanRedo(), false);
+  });
+});
+
+/** Pastes three lines from the last row, choosing "Create new rows" in the paste dialog. */
+const pasteBelowLastRow = async (addRowsAt: "end" | "start") => {
+  const { table, writes } = createGrid({ addRowsAt });
+  table.setFocusedCell("r2", "name");
+  table.setPasteDialog({ clipboardText: "a\nb\nc", open: true, rowsNeeded: 2 });
+  await table.pasteCells({ expandRows: true });
+  assert.equal(table.atoms.pasteDialog.get().open, false);
+  return writes;
+};
+
+describe("paste overflow", () => {
+  it("adds the missing rows and pastes into them", async () => {
+    assert.deepEqual(await pasteBelowLastRow("end"), [
+      [
+        { columnId: "name", rowId: "r2", value: "a" },
+        { columnId: "name", rowId: "new1", value: "b" },
+        { columnId: "name", rowId: "new2", value: "c" },
+      ],
+    ]);
+  });
+
+  it("still starts at the focused row when new rows land above it", async () => {
+    assert.deepEqual(await pasteBelowLastRow("start"), [
+      [{ columnId: "name", rowId: "r2", value: "a" }],
+    ]);
+  });
+});
+
+describe("row deletion", () => {
+  it("deletes loaded rows in display order through onRowsDelete", async () => {
+    const { deletes, table } = createGrid();
+    assert.equal(table.getCanDeleteRows(), true);
+    await table.deleteRows(["r2", "missing", "r1"]);
+    assert.deepEqual(deletes, [["r1", "r2"]]);
+  });
+
+  it("is off in read-only grids, like every other write", async () => {
+    for (const options of [{ readOnly: true }, { canEditCells: false }]) {
+      const { deletes, table } = createGrid(options);
+      assert.equal(table.getCanDeleteRows(), false);
+      await table.deleteRows(["r1"]);
+      assert.deepEqual(deletes, []);
+    }
   });
 });
 

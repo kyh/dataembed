@@ -10,8 +10,9 @@ export const AI_FIELD_TYPE = "ai";
 export const AI_ATTRIBUTE_TYPE = `${manifest.id}/${AI_FIELD_TYPE}`;
 
 export const PROMPT_MAX_CHARS = 4000;
-const MAX_OPTIONS = 50;
-const OPTION_MAX_CHARS = 200;
+/** Bounds of a select's options, shared with the config form. */
+export const MAX_OPTIONS = 50;
+export const OPTION_MAX_CHARS = 200;
 
 /** Why a config can't be saved, in words for the person editing the field. */
 export const CONFIG_MESSAGES = {
@@ -39,8 +40,7 @@ export const VERDICTS = ["match", "partial", "no_match", "unknown"] as const;
 export const verdictSchema = z.enum(VERDICTS);
 export type Verdict = z.infer<typeof verdictSchema>;
 
-export const groundingSchema = z.enum(["none", "web"]);
-export type Grounding = z.infer<typeof groundingSchema>;
+const groundingSchema = z.enum(["none", "web"]);
 
 const aiConfigFields = {
   /** Fill the attribute for new records as they're created. */

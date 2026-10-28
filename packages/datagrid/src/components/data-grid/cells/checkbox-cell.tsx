@@ -8,9 +8,10 @@ import { Checkbox } from "@repo/ui/components/checkbox";
 import { getColumnLabel } from "../../../lib/data-grid-columns";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getBooleanCellValue } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
+import { DataGridCellWrapper, getIsEditKey } from "../data-grid-cell-wrapper";
 
-const stopPropagation = (event: React.SyntheticEvent) => event.stopPropagation();
+// A double-click would start editing the cell, and a checkbox has no editor.
+const preventDefault = (event: React.SyntheticEvent) => event.preventDefault();
 
 /** Toggles in place (Space/Enter or a click on the focused cell); never enters edit mode. */
 export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
@@ -27,10 +28,15 @@ export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TDa
     [cell, readOnly],
   );
 
+  // Space/Enter toggle; the other keys that start an edit (typing, F2) do nothing, since a
+  // checkbox has no editor.
   const onWrapperKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (isFocused && !readOnly && (event.key === " " || event.key === "Enter")) {
-        event.preventDefault();
+      if (!isFocused || readOnly || !getIsEditKey(event)) {
+        return;
+      }
+      event.preventDefault();
+      if (event.key === " " || event.key === "Enter") {
         event.stopPropagation();
         onCheckedChange(!checked);
       }
@@ -68,8 +74,8 @@ export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TDa
     <DataGridCellWrapper<TData>
       {...props}
       ref={wrapperRef}
-      isEditing={false}
       onClick={onWrapperClick}
+      onDoubleClick={preventDefault}
       onKeyDown={onWrapperKeyDown}
       className="flex size-full justify-center"
     >
@@ -81,7 +87,6 @@ export const CheckboxCell = <TData extends RowData>(props: DataGridCellProps<TDa
         disabled={readOnly}
         className="border-primary"
         onClick={onCheckboxClick}
-        onDoubleClick={stopPropagation}
         onMouseDown={onCheckboxMouseDown}
       />
     </DataGridCellWrapper>

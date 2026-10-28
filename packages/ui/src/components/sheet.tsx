@@ -84,7 +84,7 @@ const SheetFooter = ({ className, ...props }: React.ComponentProps<"div">) => (
 const SheetTitle = ({ className, ...props }: SheetPrimitive.Title.Props) => (
   <SheetPrimitive.Title
     data-slot="sheet-title"
-    className={cn("cn-font-heading font-medium text-foreground", className)}
+    className={cn("font-heading font-medium wrap-anywhere text-foreground", className)}
     {...props}
   />
 );
@@ -92,7 +92,7 @@ const SheetTitle = ({ className, ...props }: SheetPrimitive.Title.Props) => (
 const SheetDescription = ({ className, ...props }: SheetPrimitive.Description.Props) => (
   <SheetPrimitive.Description
     data-slot="sheet-description"
-    className={cn("text-sm text-muted-foreground", className)}
+    className={cn("text-sm wrap-anywhere text-muted-foreground", className)}
     {...props}
   />
 );

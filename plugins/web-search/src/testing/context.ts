@@ -2,11 +2,15 @@ import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { ObjectSchema, PluginContext, RunHandle } from "@repo/plugin-sdk/server";
 
 const unavailable = () => Promise.reject(new Error("Not available in this test"));
+const ignore = () => null;
 
 const textOf = (value: JsonValue | undefined): string =>
   value === undefined || value === null ? "" : JSON.stringify(value);
 
-/** Records kept in memory, answering the `iLike` lookups the plugin makes. */
+/**
+ * Records kept in memory, answering the `iLike` lookups the plugin makes a page at a time
+ * (`limit`, default 50; `cursor` is the next offset), like the record service.
+ */
 export const makeRecordStore = (initial: RecordRow[] = []) => {
   const rows = [...initial];
   const records: PluginContext["records"] = {
@@ -17,7 +21,7 @@ export const makeRecordStore = (initial: RecordRow[] = []) => {
     },
     get: unavailable,
     getMany: unavailable,
-    list: ({ filter }) => {
+    list: ({ cursor, filter, limit = 50 }) => {
       const matches = rows.filter((row) =>
         (filter?.conditions ?? []).every(
           (condition) =>
@@ -27,10 +31,12 @@ export const makeRecordStore = (initial: RecordRow[] = []) => {
               .includes(String(condition.value).toLowerCase()),
         ),
       );
+      const start = cursor ? Number(cursor) : 0;
+      const end = start + limit;
       return Promise.resolve({
-        nextCursor: null,
+        nextCursor: end < matches.length ? String(end) : null,
         referenceLabels: {},
-        rows: matches,
+        rows: matches.slice(start, end),
         total: { count: matches.length, exact: true },
       });
     },
@@ -63,15 +69,11 @@ export const makeContext = (
   overrides: Partial<PluginContext> & { schema?: ObjectSchema } = {},
 ): PluginContext => {
   const { schema, ...rest } = overrides;
-  const logged: string[] = [];
-  const log = (message: string) => {
-    logged.push(message);
-  };
   return {
     actor: { id: "user-1", name: "Ada", type: "user" },
     ai: { model: () => Promise.resolve(null), modelId: () => Promise.resolve(null) },
     kv: { delete: unavailable, get: unavailable, set: unavailable },
-    log: { error: log, info: log, warn: log },
+    log: { error: ignore, info: ignore, warn: ignore },
     objects: {
       createAttribute: unavailable,
       get: () => Promise.resolve(schema ?? null),

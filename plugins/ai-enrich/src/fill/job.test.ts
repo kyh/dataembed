@@ -3,67 +3,36 @@ import { once } from "node:events";
 import { describe, it, mock } from "node:test";
 import { setImmediate as settle, setTimeout as sleep } from "node:timers/promises";
 
-import { MockLanguageModelV4 } from "ai/test";
+import type { MockLanguageModelV4 } from "ai/test";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { ObjectSchema, PluginContext, RunHandle } from "@repo/plugin-sdk/server";
 
 import { makeCellStore, makeRun } from "../testing/cell-store";
 import { makeContext } from "../testing/context";
-import { makeAiAttribute, makeAttribute } from "../testing/fixtures";
+import { makeAiAttribute, makeAttribute, makeObject } from "../testing/fixtures";
+import { jsonModel } from "../testing/model";
 import { cellsOf, queuedWrites } from "./fill-cells";
 import type { FillJobInput } from "./job";
 import { fillJob } from "./job";
 import { AI_NOT_CONFIGURED } from "./scope";
-
-const usage = {
-  inputTokens: { cacheRead: 0, cacheWrite: 0, noCache: 1, total: 1 },
-  outputTokens: { reasoning: 0, text: 1, total: 1 },
-};
 
 /**
  * Answers every cell with the record's name upper-cased, read back from the prompt, once
  * `beforeAnswer` (told the name) settles.
  */
 const echoModel = (beforeAnswer: (name: string) => Promise<void> = () => Promise.resolve()) =>
-  new MockLanguageModelV4({
-    doGenerate: async (options) => {
-      const name = /Name: (?<name>\w+)/u.exec(JSON.stringify(options.prompt))?.groups?.name ?? "";
-      await beforeAnswer(name);
-      const answer = { evidence: null, reasoning: "From the name.", value: name.toUpperCase() };
-      return {
-        content: [{ text: JSON.stringify(answer), type: "text" }],
-        finishReason: { raw: "stop", unified: "stop" },
-        usage,
-        warnings: [],
-      };
-    },
+  jsonModel(async (prompt) => {
+    const name = /Name: (?<name>\w+)/u.exec(prompt)?.groups?.name ?? "";
+    await beforeAnswer(name);
+    return { evidence: null, reasoning: "From the name.", value: name.toUpperCase() };
   });
 
 const name = makeAttribute({ label: "Name", slug: "name" });
 const shout = makeAiAttribute("shout", { prompt: "Shout {{name}}" });
 const schema: ObjectSchema = {
   attributes: [name, shout],
-  object: {
-    approxRows: 3,
-    canDelete: true,
-    canInsert: true,
-    canUpdate: true,
-    color: null,
-    dataSourceId: "source-1",
-    description: null,
-    icon: "building",
-    id: "object-1",
-    labelAttributeId: name.id,
-    labelPlural: "Companies",
-    labelSingular: "Company",
-    origin: "managed",
-    position: 0,
-    primaryKey: ["id"],
-    slug: "companies",
-    sourceSchema: "ws_1",
-    sourceTable: "companies",
-  },
+  object: makeObject({ approxRows: 3, labelAttributeId: name.id }),
 };
 const rows = [
   { cells: {}, id: "1", values: { [name.id]: "acme", [shout.id]: null } },
@@ -158,15 +127,14 @@ describe("fillJob", () => {
       object: "object-1",
     });
     const { run } = makeRun();
-    await assert.rejects(
-      fillJob.step({
-        ctx: contextWith(store.records, null),
-        input: explicit(["1", "3"]),
-        run,
-        state: null,
-      }),
-      { message: AI_NOT_CONFIGURED },
-    );
+    const outcome = await fillJob.step({
+      ctx: contextWith(store.records, null),
+      input: explicit(["1", "3"]),
+      run,
+      state: null,
+    });
+    // A failure the job reports, not a throw: the engine fails the run without retrying.
+    assert.equal(outcome.failure, AI_NOT_CONFIGURED);
     assert.deepEqual(store.statuses(), {
       [`1:${shout.id}`]: "failed",
       [`3:${shout.id}`]: "done",

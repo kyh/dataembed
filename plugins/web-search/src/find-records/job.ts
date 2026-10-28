@@ -7,7 +7,6 @@ import type {
   RunHandle,
 } from "@repo/plugin-sdk/server";
 
-import { mapWithConcurrency } from "../lib/concurrency";
 import { describeModelError, warnRaw } from "../lib/safe-error";
 import { extractableFields } from "../records/fields";
 import { dedupeMode, findUrlAttribute } from "../records/url-attribute";
@@ -19,6 +18,8 @@ import { searchAll } from "../search/search-all";
 import { parseSettings } from "../settings";
 import type { CandidateOutcome, ExtractTarget } from "./extract";
 import { processCandidate, writableLabelAttribute } from "./extract";
+import { MAX_LIMIT, MAX_QUERY_CHARS } from "./input";
+import type { SearchPlan } from "./plan";
 import { fallbackPlan, planSearch } from "./plan";
 
 export const FIND_RECORDS_JOB_ID = "find-records";
@@ -48,11 +49,11 @@ const MAX_STALLS = 3;
  */
 const MAX_INTERRUPTIONS = 3;
 
-export const findRecordsJobInput = z.object({
-  limit: z.number().int().min(1).max(100),
+const findRecordsJobInput = z.object({
+  limit: z.number().int().min(1).max(MAX_LIMIT),
   /** Object id. */
   object: z.string().min(1),
-  query: z.string().min(1).max(2000),
+  query: z.string().min(1).max(MAX_QUERY_CHARS),
 });
 export type FindRecordsJobInput = z.infer<typeof findRecordsJobInput>;
 
@@ -64,31 +65,34 @@ const findRecordsState = z.object({
   /** Field slugs the plan chose; null = every extractable field. */
   fieldSlugs: z.array(z.string()).nullable(),
   /** Queued candidates cut short by the step's time, by URL (see `MAX_INTERRUPTIONS`). */
-  interruptions: z.record(z.string(), z.number().int()).default({}),
+  interruptions: z.record(z.string(), z.number().int()),
   phase: z.enum(["search", "extract"]),
   /** Safe summaries of failed provider calls ("Exa timed out"), deduped, at most 3. */
-  providerFailures: z.array(z.string()).default([]),
+  providerFailures: z.array(z.string()),
   /** Provider calls that answered with a list, even an empty one. */
-  providerSuccesses: z.number().int().default(0),
+  providerSuccesses: z.number().int(),
   queries: z.array(z.string()),
   queryIndex: z.number().int(),
   recordIds: z.array(z.string()),
   skipped: z.number().int(),
   /** Steps in a row that ran out of time without progress (see `MAX_STALLS`). */
-  stalls: z.number().int().default(0),
+  stalls: z.number().int(),
 });
 type FindRecordsState = z.infer<typeof findRecordsState>;
 type StepResult = JobStepResult<FindRecordsState>;
 
-/** The object and how records are written to it, re-read each step so edits apply mid-run. */
+/**
+ * The object and how records are written to it, re-read each step so edits apply mid-run; or
+ * why the run can't go on (`failure`: the object was deleted or stopped accepting records).
+ */
 const loadTarget = async (ctx: PluginContext, objectId: string) => {
   const schema = await ctx.objects.get(objectId);
   if (!schema) {
-    throw new Error("The object no longer exists.");
+    return { failure: "The object no longer exists." } as const;
   }
   const { attributes, object } = schema;
   if (!object.canInsert) {
-    throw new Error(`${object.labelPlural} doesn't accept new records.`);
+    return { failure: `${object.labelPlural} doesn't accept new records.` } as const;
   }
   const urlAttribute = findUrlAttribute(attributes);
   const labelAttribute = writableLabelAttribute(object, attributes, urlAttribute);
@@ -96,7 +100,7 @@ const loadTarget = async (ctx: PluginContext, objectId: string) => {
   const fields = extractableFields(
     attributes.filter((attribute) => !setSeparately.has(attribute.id)),
   );
-  return { fields, labelAttribute, object, urlAttribute };
+  return { failure: null, fields, labelAttribute, object, urlAttribute };
 };
 
 const resultOf = (state: FindRecordsState, cancelled = false) => ({
@@ -112,11 +116,8 @@ const finishCancelled = async (run: RunHandle, state: FindRecordsState): Promise
   return { done: true, result: resultOf(state, true), state };
 };
 
-/** The state before planning; also what a run cancelled before its plan ends with. */
-const initialState = (plan: {
-  fieldSlugs: string[] | null;
-  queries: string[];
-}): FindRecordsState => ({
+/** The state before planning; also what a run cancelled or failed before its plan ends with. */
+const initialState = (plan: SearchPlan): FindRecordsState => ({
   candidates: [],
   created: 0,
   failed: 0,
@@ -137,12 +138,16 @@ const planStep = async (
   input: FindRecordsJobInput,
   run: RunHandle,
 ): Promise<StepResult> => {
+  const unplanned = initialState({ fieldSlugs: null, queries: [] });
   if (await run.isCancelled()) {
-    return finishCancelled(run, initialState({ fieldSlugs: null, queries: [] }));
+    return finishCancelled(run, unplanned);
   }
-  const { fields, object } = await loadTarget(ctx, input.object);
+  const [target, model] = await Promise.all([loadTarget(ctx, input.object), ctx.ai.model()]);
+  if (target.failure !== null) {
+    return { done: true, failure: target.failure, state: unplanned };
+  }
+  const { fields, object } = target;
   const settings = parseSettings(ctx.settings);
-  const model = await ctx.ai.model();
 
   let plan = fallbackPlan(input.query);
   if (model) {
@@ -205,11 +210,17 @@ const searchStep = async (
   if (query === undefined) {
     return { done: false, state: { ...state, phase: "extract" } };
   }
-  const providers = await resolveProviders(ctx);
+  const [providers, target] = await Promise.all([
+    resolveProviders(ctx),
+    loadTarget(ctx, input.object),
+  ]);
+  // A provider key removed (or the model moved off the gateway) since the run started.
   if (providers.length === 0) {
-    throw new Error(NO_PROVIDER_MESSAGE);
+    return { done: true, failure: NO_PROVIDER_MESSAGE, state };
   }
-  const { urlAttribute } = await loadTarget(ctx, input.object);
+  if (target.failure !== null) {
+    return { done: true, failure: target.failure, state };
+  }
   const { failures, lists } = await searchAll({
     limit: Math.min(MAX_PER_QUERY, Math.max(MIN_PER_QUERY, input.limit)),
     providers,
@@ -231,7 +242,7 @@ const searchStep = async (
   const providerFailures = await recordProviderFailures(run, state.providerFailures, failures);
   const providerSuccesses = state.providerSuccesses + lists.length;
   const fused = fuseRankedLists(state.candidates, lists, {
-    keyBy: dedupeMode(urlAttribute),
+    keyBy: dedupeMode(target.urlAttribute),
   }).slice(0, MAX_FUSED);
   const queryIndex = state.queryIndex + 1;
   const searched = queryIndex >= queryCount;
@@ -247,14 +258,7 @@ const searchStep = async (
     queryIndex,
     stalls: 0,
   };
-  // Fail only when nothing was found: a run from before `providerSuccesses` was counted may have
-  // candidates from earlier queries (and a count of 0), and those are still worth reading.
-  if (
-    searched &&
-    candidates.length === 0 &&
-    providerSuccesses === 0 &&
-    providerFailures.length > 0
-  ) {
+  if (searched && providerSuccesses === 0 && providerFailures.length > 0) {
     return {
       done: true,
       failure: `Every search provider failed: ${providerFailures.join("; ")}.`,
@@ -375,12 +379,16 @@ const extractStep = async (
   run: RunHandle,
   state: FindRecordsState,
 ): Promise<StepResult> => {
-  const { fields, labelAttribute, object, urlAttribute } = await loadTarget(ctx, input.object);
+  const [loaded, model] = await Promise.all([loadTarget(ctx, input.object), ctx.ai.model()]);
+  if (loaded.failure !== null) {
+    return { done: true, failure: loaded.failure, state };
+  }
+  const { fields, labelAttribute, object, urlAttribute } = loaded;
   const chosen = state.fieldSlugs === null ? null : new Set(state.fieldSlugs);
   const target: ExtractTarget = {
     fields: chosen ? fields.filter((field) => chosen.has(field.attribute.slug)) : fields,
     labelAttribute,
-    model: await ctx.ai.model(),
+    model,
     object,
     query: input.query,
     urlAttribute,
@@ -388,15 +396,25 @@ const extractStep = async (
 
   const wanted = input.limit - state.created;
   const batch = state.candidates.slice(0, Math.min(EXTRACT_BATCH, wanted));
-  const outcomes = await mapWithConcurrency(batch, EXTRACT_BATCH, async (candidate) => {
-    if (ctx.signal.aborted || (await run.isCancelled())) {
-      return null;
+  // The whole batch at once; a failure (a log write) is rethrown once every candidate settled,
+  // so nothing the step started outlives it.
+  const calls = await Promise.allSettled(
+    batch.map(async (candidate) => {
+      if (ctx.signal.aborted || (await run.isCancelled())) {
+        return null;
+      }
+      const outcome = await processCandidate({ candidate, ctx, target });
+      if (outcome.kind !== "interrupted") {
+        await logOutcome(run, candidate.url, outcome);
+      }
+      return outcome;
+    }),
+  );
+  const outcomes = calls.map((call) => {
+    if (call.status === "rejected") {
+      throw call.reason;
     }
-    const outcome = await processCandidate({ candidate, ctx, signal: ctx.signal, target });
-    if (outcome.kind !== "interrupted") {
-      await logOutcome(run, candidate.url, outcome);
-    }
-    return outcome;
+    return call.value;
   });
 
   const settled = settleBatch(state, batch, outcomes);
@@ -439,8 +457,9 @@ const extractStep = async (
  * `result.cancelled: true`; records already created are kept. A step whose time budget runs out
  * (its signal aborts without a cancel) keeps its unfinished work for the next step, and what it
  * finished; a candidate cut short `MAX_INTERRUPTIONS` times, or a query or batch with
- * `MAX_STALLS` such steps in a row without progress, is given up as timed out. When every
- * provider call failed and nothing was found, the run fails with their reasons.
+ * `MAX_STALLS` such steps in a row without progress, is given up as timed out. The run fails,
+ * without a retry, when every provider call failed (with their reasons), or once the object is
+ * gone, stops accepting records or has no search provider left.
  */
 export const findRecordsJob: JobDefinition<typeof findRecordsJobInput, typeof findRecordsState> = {
   id: FIND_RECORDS_JOB_ID,

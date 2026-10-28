@@ -54,12 +54,12 @@ export const getBadgeListWidth = (labels: string[]): number => {
   return width;
 };
 
-export interface BadgeOverflow {
+interface BadgeOverflow {
   hiddenCount: number;
   visibleLabels: string[];
 }
 
-export interface BadgeOverflowParams {
+interface BadgeOverflowParams {
   containerWidth: number;
   labels: string[];
   lineCount: number;

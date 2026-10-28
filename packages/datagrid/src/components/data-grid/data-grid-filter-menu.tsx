@@ -1,48 +1,18 @@
 "use client";
 
-import {
-  FILTER_OPERATOR_LABELS,
-  filterJoinSchema,
-  filterOperatorSchema,
-} from "@repo/contract/crm/filter-schema";
+import { FILTER_OPERATOR_LABELS, filterJoinSchema } from "@repo/contract/crm/filter-schema";
 import type { FilterCondition, FilterGroup, FilterJoin } from "@repo/contract/crm/filter-schema";
-import { ChevronsUpDownIcon, GripVerticalIcon, ListFilterIcon, Trash2Icon } from "lucide-react";
+import { ListFilterIcon } from "lucide-react";
 import * as React from "react";
 
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
-import {
-  Faceted,
-  FacetedContent,
-  FacetedEmpty,
-  FacetedGroup,
-  FacetedInput,
-  FacetedItem,
-  FacetedItemIndicator,
-  FacetedList,
-  FacetedTrigger,
-} from "@repo/ui/components/faceted";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@repo/ui/components/select";
-import {
-  Sortable,
-  SortableContent,
-  SortableItem,
-  SortableItemHandle,
-  SortableOverlay,
-} from "@repo/ui/components/sortable";
+import { Sortable, SortableContent, SortableOverlay } from "@repo/ui/components/sortable";
 import { cn } from "cn";
 
 import { useListKeys } from "../../hooks/use-list-keys";
 import { useMenuShortcut } from "../../hooks/use-menu-shortcut";
-import { getIsEditableTarget } from "../../lib/data-grid-dom";
 import {
   coerceFilterValue,
   getDefaultFilterCondition,
@@ -51,12 +21,12 @@ import {
 } from "../../lib/filter-utils";
 import type { FilterField } from "../../lib/filter-utils";
 import { DataGridFilterValue } from "./data-grid-filter-value";
+import { FieldPicker, getIsRemoveKey, ItemSelect, MenuRow } from "./data-grid-menu-parts";
 
+/** The contract allows at most fifty conditions. */
 const MAX_CONDITIONS = 50;
 const JOIN_ITEMS = filterJoinSchema.options.map((join) => ({ label: join, value: join }));
 const GRID_COLUMNS = "grid-cols-[4.5rem_9rem_10rem_minmax(11rem,1fr)_2rem_2rem]";
-const getIsRemoveKey = (event: React.KeyboardEvent) =>
-  event.key === "Backspace" || event.key === "Delete";
 
 interface KeyedCondition {
   condition: FilterCondition;
@@ -80,80 +50,13 @@ const JoinCell = ({ index, join, onJoinChange }: JoinCellProps) => {
     return <span className="text-sm text-muted-foreground">{join}</span>;
   }
   return (
-    <Select
+    <ItemSelect
+      aria-label="Match all or any conditions"
+      className="w-full"
       items={JOIN_ITEMS}
       value={join}
-      onValueChange={(value: string | null) => {
-        const parsed = filterJoinSchema.safeParse(value);
-        if (parsed.success) {
-          onJoinChange(parsed.data);
-        }
-      }}
-    >
-      <SelectTrigger size="sm" aria-label="Match all or any conditions" className="w-full">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false}>
-        <SelectGroup>
-          {JOIN_ITEMS.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  );
-};
-
-interface FieldPickerProps {
-  condition: FilterCondition;
-  field: FilterField | undefined;
-  fields: FilterField[];
-  onFieldChange: (field: FilterField) => void;
-}
-
-const FieldPicker = ({ condition, field, fields, onFieldChange }: FieldPickerProps) => {
-  const [open, setOpen] = React.useState(false);
-  return (
-    <Faceted open={open} onOpenChange={setOpen}>
-      <FacetedTrigger
-        render={
-          <Button variant="outline" size="sm" className="w-full font-normal" aria-label="Field" />
-        }
-      >
-        <span className={cn("truncate", !field && "text-muted-foreground")}>
-          {field?.label ?? "Unknown field"}
-        </span>
-        <ChevronsUpDownIcon className="opacity-50" />
-      </FacetedTrigger>
-      <FacetedContent className="w-52">
-        <FacetedInput placeholder="Search fields..." />
-        <FacetedList>
-          <FacetedEmpty>No fields found.</FacetedEmpty>
-          <FacetedGroup>
-            {fields.map((candidate) => (
-              <FacetedItem
-                key={candidate.id}
-                value={candidate.id}
-                keywords={[candidate.label]}
-                checked={candidate.id === condition.attributeId}
-                onSelect={() => {
-                  onFieldChange(candidate);
-                  setOpen(false);
-                }}
-              >
-                {candidate.icon
-                  ? React.createElement(candidate.icon, { className: "text-muted-foreground" })
-                  : null}
-                <span className="truncate">{candidate.label}</span>
-                <FacetedItemIndicator />
-              </FacetedItem>
-            ))}
-          </FacetedGroup>
-        </FacetedList>
-      </FacetedContent>
-    </Faceted>
+      onValueChange={onJoinChange}
+    />
   );
 };
 
@@ -163,41 +66,24 @@ interface OperatorPickerProps {
   onConditionChange: (condition: FilterCondition) => void;
 }
 
-const OperatorPicker = ({ condition, field, onConditionChange }: OperatorPickerProps) => {
-  const items = getFilterOperators(field.variant).map((operator) => ({
-    label: FILTER_OPERATOR_LABELS[operator],
-    value: operator,
-  }));
-  return (
-    <Select
-      items={items}
-      value={condition.operator}
-      onValueChange={(value: string | null) => {
-        const parsed = filterOperatorSchema.safeParse(value);
-        if (parsed.success) {
-          onConditionChange({
-            ...condition,
-            operator: parsed.data,
-            value: coerceFilterValue(parsed.data, condition.value),
-          });
-        }
-      }}
-    >
-      <SelectTrigger size="sm" aria-label={`${field.label} operator`} className="w-full">
-        <SelectValue className="truncate" />
-      </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false}>
-        <SelectGroup>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  );
-};
+const OperatorPicker = ({ condition, field, onConditionChange }: OperatorPickerProps) => (
+  <ItemSelect
+    aria-label={`${field.label} operator`}
+    className="w-full"
+    items={getFilterOperators(field.variant).map((operator) => ({
+      label: FILTER_OPERATOR_LABELS[operator],
+      value: operator,
+    }))}
+    value={condition.operator}
+    onValueChange={(operator) =>
+      onConditionChange({
+        ...condition,
+        operator,
+        value: coerceFilterValue(operator, condition.value),
+      })
+    }
+  />
+);
 
 interface ConditionRowProps {
   fields: FilterField[];
@@ -222,39 +108,22 @@ const ConditionRow = ({
 }: ConditionRowProps) => {
   const { condition, key } = item;
   const field = fields.find((candidate) => candidate.id === condition.attributeId);
-  const label = field?.label ?? "field";
   const rowId = `${menuId}-${key}`;
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLLIElement>) => {
-    if (
-      getIsRemoveKey(event) &&
-      !getIsEditableTarget(event.target) &&
-      event.target === event.currentTarget
-    ) {
-      event.preventDefault();
-      onRemove(index);
-    }
-  };
-
   return (
-    <SortableItem
+    <MenuRow
       value={key}
       id={rowId}
-      render={
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Delete/Backspace on a focused row removes it (keyboard shortcut for the list item)
-        <li
-          tabIndex={-1}
-          className="col-span-full grid grid-cols-subgrid items-center"
-          onKeyDown={onKeyDown}
-        />
-      }
+      label={`${field?.label ?? "field"} filter`}
+      className="col-span-full grid grid-cols-subgrid items-center"
+      onRemove={() => onRemove(index)}
     >
       <JoinCell index={index} join={join} onJoinChange={onJoinChange} />
       <FieldPicker
-        condition={condition}
-        field={field}
+        className="w-full"
         fields={fields}
-        onFieldChange={(next) => onConditionChange(index, getDefaultFilterCondition(next))}
+        selectedId={condition.attributeId}
+        onSelect={(next) => onConditionChange(index, getDefaultFilterCondition(next))}
       />
       {field ? (
         <OperatorPicker
@@ -276,22 +145,7 @@ const ConditionRow = ({
           />
         ) : null}
       </div>
-      <Button
-        aria-controls={rowId}
-        aria-label={`Remove ${label} filter`}
-        variant="ghost"
-        size="icon-sm"
-        onClick={() => onRemove(index)}
-      >
-        <Trash2Icon />
-      </Button>
-      <SortableItemHandle
-        aria-label={`Reorder ${label} filter`}
-        render={<Button variant="ghost" size="icon-sm" />}
-      >
-        <GripVerticalIcon />
-      </SortableItemHandle>
-    </SortableItem>
+    </MenuRow>
   );
 };
 

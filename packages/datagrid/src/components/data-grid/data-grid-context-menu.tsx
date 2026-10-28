@@ -15,13 +15,12 @@ import {
 
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import type { ContextMenuState } from "../../lib/data-grid-types";
+import { pluralize } from "../../lib/data-grid-values";
 
 interface DataGridContextMenuProps<TData extends RowData> {
   dataGridRef: React.RefObject<HTMLDivElement | null>;
   table: Table<DataGridFeatures, TData>;
 }
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 const ContextMenu = <TData extends RowData>({
   contextMenu,
@@ -29,7 +28,6 @@ const ContextMenu = <TData extends RowData>({
   table,
 }: DataGridContextMenuProps<TData> & { contextMenu: ContextMenuState }) => {
   const readOnly = table.getIsReadOnly();
-  const canDeleteRows = !readOnly && Boolean(table.options.onRowsDelete);
 
   const triggerStyle = React.useMemo<React.CSSProperties>(
     () => ({
@@ -77,16 +75,13 @@ const ContextMenu = <TData extends RowData>({
     const cells = table.getSelectedCells();
     if (cells.length > 0) {
       table.clearCells(cells);
-      table.notify({ message: `${plural(cells.length, "cell")} cleared`, variant: "success" });
+      table.notify({ message: `${pluralize(cells.length, "cell")} cleared`, variant: "success" });
     }
   }, [table]);
 
-  const onDelete = React.useCallback(async () => {
-    const rowIds = [...new Set(table.getSelectedCells().map((cell) => cell.rowId))];
-    if (rowIds.length > 0) {
-      await table.deleteRows(rowIds);
-      table.notify({ message: `${plural(rowIds.length, "row")} deleted`, variant: "success" });
-    }
+  // `onRowsDelete` owns confirming and reporting the delete (it may only open a dialog).
+  const onDelete = React.useCallback(() => {
+    void table.deleteRows([...new Set(table.getSelectedCells().map((cell) => cell.rowId))]);
   }, [table]);
 
   return (
@@ -110,7 +105,7 @@ const ContextMenu = <TData extends RowData>({
           <EraserIcon />
           Clear
         </DropdownMenuItem>
-        {canDeleteRows && (
+        {table.getCanDeleteRows() && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={onDelete}>

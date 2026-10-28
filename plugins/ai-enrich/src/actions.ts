@@ -61,7 +61,10 @@ const queueCells = async (options: {
   return { kind: "run", run };
 };
 
-/** Inline for a few cells, a background run for more. Checks AI before touching any cell. */
+/**
+ * Inline for a few cells, a background run for more. The runtime checked AI is configured
+ * (`requiresAi`) before calling the action; the run checks again each step.
+ */
 const runCells = async (options: {
   attributes: readonly Attribute[];
   ctx: PluginContext;
@@ -70,14 +73,14 @@ const runCells = async (options: {
   title: string;
 }): Promise<ActionOutcome> => {
   const { attributes, ctx, object, recordIds } = options;
+  if (recordIds.length * attributes.length > INLINE_CELL_LIMIT) {
+    return queueCells(options);
+  }
   const resolved = await resolveFillScope(ctx, object.id);
   if (!resolved.ok) {
     return { kind: "result", message: resolved.error };
   }
-  if (recordIds.length * attributes.length <= INLINE_CELL_LIMIT) {
-    return fillInline(resolved.scope, attributes, recordIds);
-  }
-  return queueCells(options);
+  return fillInline(resolved.scope, attributes, recordIds);
 };
 
 /** The target's attribute when it is an AI attribute with a valid config. */
@@ -147,7 +150,7 @@ export const enrichRecordsAction: ActionDefinition<typeof noInput> = {
   title: "Enrich with AI",
 };
 
-export const runColumnInput = z.object({
+const runColumnInput = z.object({
   onlyEmpty: z
     .boolean()
     .default(true)
@@ -163,10 +166,6 @@ export const runColumnAction: ActionDefinition<typeof runColumnInput> = {
     const { object } = target;
     if (!object || !attribute) {
       return { kind: "result", message: "Choose an AI attribute with a prompt to run." };
-    }
-    const resolved = await resolveFillScope(ctx, object.id);
-    if (!resolved.ok) {
-      return { kind: "result", message: resolved.error };
     }
     const jobInput: FillJobInput = {
       attributeIds: [attribute.id],

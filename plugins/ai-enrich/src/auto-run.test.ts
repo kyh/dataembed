@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CellWrite, PluginContext, PluginEventMap } from "@repo/plugin-sdk/server";
 
-import { autoRunOnCreate } from "./auto-run";
+import { AUTO_RUN_LIMIT_PER_MINUTE, autoRunOnCreate, takeAutoRunSlot } from "./auto-run";
 import { makeContext } from "./testing/context";
 import { makeAiAttribute, makeObject, makeQueuedRun } from "./testing/fixtures";
 
@@ -22,22 +22,10 @@ describe("autoRunOnCreate", () => {
   const harness = () => {
     const starts: { key: string | undefined; recordIds: JsonValue }[] = [];
     const cellWrites: CellWrite[] = [];
-    const kvStore = new Map<string, JsonValue>();
     const ctx: PluginContext = makeContext({
       ai: {
         model: () => Promise.resolve("anthropic/claude-sonnet-4.5"),
         modelId: () => Promise.resolve("anthropic/claude-sonnet-4.5"),
-      },
-      kv: {
-        delete: (key) => {
-          kvStore.delete(key);
-          return Promise.resolve();
-        },
-        get: (key) => Promise.resolve(kvStore.get(key) ?? null),
-        set: (key, value) => {
-          kvStore.set(key, value);
-          return Promise.resolve();
-        },
       },
       objects: {
         createAttribute: () => Promise.reject(new Error("unused")),
@@ -71,5 +59,17 @@ describe("autoRunOnCreate", () => {
       { key: "event-1", recordIds: ["7"] },
     ]);
     assert.deepEqual(cellWrites, []);
+  });
+});
+
+describe("takeAutoRunSlot", () => {
+  it("allows a capped number of runs per minute, then resets", async () => {
+    const { kv } = makeContext();
+    const minute = 1_700_000_000_000;
+    for (let index = 0; index < AUTO_RUN_LIMIT_PER_MINUTE; index += 1) {
+      assert.equal(await takeAutoRunSlot(kv, minute), true);
+    }
+    assert.equal(await takeAutoRunSlot(kv, minute + 1000), false);
+    assert.equal(await takeAutoRunSlot(kv, minute + 60_000), true);
   });
 });

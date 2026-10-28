@@ -1,8 +1,6 @@
-import { defineConfig, defineDocs, frontmatterSchema, metaSchema } from "fumadocs-mdx/config";
+import { defineConfig, defineDocs, frontmatterSchema } from "fumadocs-mdx/config";
 import { z } from "zod";
 
-// You can customise Zod schemas for frontmatter and `meta.json` here
-// see https://fumadocs.vercel.app/docs/mdx/collections#define-docs
 export const docs = defineDocs({
   docs: {
     // Embeds each page's Markdown at build time for the text/markdown representation.
@@ -15,13 +13,6 @@ export const docs = defineDocs({
       lastModified: z.union([z.date(), z.iso.date().transform((day) => new Date(day))]),
     }),
   },
-  meta: {
-    schema: metaSchema,
-  },
 });
 
-export default defineConfig({
-  mdxOptions: {
-    // MDX options
-  },
-});
+export default defineConfig();

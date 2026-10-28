@@ -1,7 +1,6 @@
 "use client";
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- the column resizer is a splitter (role="separator" with a value), not a thematic break (<hr>) */
 
-import { Subscribe } from "@tanstack/react-table";
 import type { Column, Header, RowData, Table } from "@tanstack/react-table";
 import {
   ArrowLeftIcon,
@@ -39,21 +38,22 @@ import { getColumnFitSize, getIsEventOnScrollbar } from "../../lib/data-grid-dom
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import type { CellVariant, SvgIcon } from "../../lib/data-grid-types";
 import { getOptionsCellValue } from "../../lib/data-grid-values";
+import { MAX_SORTS } from "./data-grid-sort-menu";
 
 /** Extra column-menu items (e.g. "Edit field", plugin actions), rendered below the built-ins. */
 export type ColumnMenuItemsRenderer<TData extends RowData> = (
   column: Column<DataGridFeatures, TData>,
 ) => React.ReactNode;
 
-const VARIANT_ICONS: Record<CellVariant, { icon: SvgIcon; label: string }> = {
-  checkbox: { icon: CheckSquareIcon, label: "Checkbox" },
-  date: { icon: CalendarIcon, label: "Date" },
-  "long-text": { icon: TextInitialIcon, label: "Long text" },
-  "multi-select": { icon: ListChecksIcon, label: "Multi-select" },
-  number: { icon: HashIcon, label: "Number" },
-  select: { icon: ListIcon, label: "Select" },
-  "short-text": { icon: BaselineIcon, label: "Text" },
-  url: { icon: LinkIcon, label: "URL" },
+const VARIANT_ICONS: Record<CellVariant, SvgIcon> = {
+  checkbox: CheckSquareIcon,
+  date: CalendarIcon,
+  "long-text": TextInitialIcon,
+  "multi-select": ListChecksIcon,
+  number: HashIcon,
+  select: ListIcon,
+  "short-text": BaselineIcon,
+  url: LinkIcon,
 };
 
 const getColumnIcon = <TData extends RowData>(column: Column<DataGridFeatures, TData>) => {
@@ -61,7 +61,7 @@ const getColumnIcon = <TData extends RowData>(column: Column<DataGridFeatures, T
   if (meta?.icon) {
     return meta.icon;
   }
-  return meta?.cell ? VARIANT_ICONS[meta.cell.variant].icon : undefined;
+  return meta?.cell ? VARIANT_ICONS[meta.cell.variant] : undefined;
 };
 
 /** Widest multi-select badge list among loaded rows (badges are laid out by the grid). */
@@ -151,46 +151,92 @@ const DataGridColumnResizer = <TData extends RowData>({
   );
 };
 
+interface ColumnMenuItemsProps<TData extends RowData> {
+  column: Column<DataGridFeatures, TData>;
+}
+
+/** Sort ascending / descending / remove, adding to the sort while the contract allows more keys. */
+const ColumnSortItems = <TData extends RowData>({ column }: ColumnMenuItemsProps<TData>) => {
+  const sorted = column.getIsSorted();
+  const canSort = sorted !== false || column.table.atoms.sorting.get().length < MAX_SORTS;
+  return (
+    <>
+      <DropdownMenuCheckboxItem
+        checked={sorted === "asc"}
+        disabled={!canSort}
+        onClick={() => column.toggleSorting(false, true)}
+      >
+        <ChevronUpIcon className="text-muted-foreground" />
+        Sort ascending
+      </DropdownMenuCheckboxItem>
+      <DropdownMenuCheckboxItem
+        checked={sorted === "desc"}
+        disabled={!canSort}
+        onClick={() => column.toggleSorting(true, true)}
+      >
+        <ChevronDownIcon className="text-muted-foreground" />
+        Sort descending
+      </DropdownMenuCheckboxItem>
+      {sorted && (
+        <DropdownMenuItem onClick={() => column.clearSorting()}>
+          <XIcon className="text-muted-foreground" />
+          Remove sort
+        </DropdownMenuItem>
+      )}
+    </>
+  );
+};
+
+interface ColumnPinItemProps<TData extends RowData> extends ColumnMenuItemsProps<TData> {
+  /** The screen edge the item names. */
+  edge: "left" | "right";
+  /** The pinning region at that edge (`start` is the right edge in RTL). */
+  side: "end" | "start";
+}
+
+const ColumnPinItem = <TData extends RowData>({
+  column,
+  edge,
+  side,
+}: ColumnPinItemProps<TData>) => {
+  const isPinned = column.getIsPinned() === side;
+  return (
+    <DropdownMenuItem onClick={() => column.pin(isPinned ? false : side)}>
+      {isPinned ? <PinOffIcon /> : <PinIcon />}
+      {isPinned ? `Unpin from ${edge}` : `Pin to ${edge}`}
+    </DropdownMenuItem>
+  );
+};
+
 interface DataGridColumnHeaderProps<TData extends RowData> {
   className?: string;
   header: Header<DataGridFeatures, TData>;
+  /** A column is being resized: the menu trigger ignores the pointer meanwhile. */
+  isAnyColumnResizing: boolean;
   renderMenuItems?: ColumnMenuItemsRenderer<TData>;
   table: Table<DataGridFeatures, TData>;
 }
 
-const DataGridColumnHeaderMenu = <TData extends RowData>({
+/**
+ * A data column's header: label + type icon, a menu (sort, pin, move, hide, app items) and a
+ * resizer.
+ */
+export const DataGridColumnHeader = <TData extends RowData>({
   className,
   header,
   isAnyColumnResizing,
   renderMenuItems,
   table,
-}: DataGridColumnHeaderProps<TData> & { isAnyColumnResizing: boolean }) => {
+}: DataGridColumnHeaderProps<TData>) => {
   const { column } = header;
   const label = getColumnLabel(column);
   const icon = getColumnIcon(column);
-  const sorted = column.getIsSorted();
   const pinned = column.getIsPinned();
   const extraItems = renderMenuItems?.(column);
 
-  const setSort = React.useCallback(
-    (direction: "asc" | "desc") => {
-      table.setSorting((previous) => {
-        const sort = { desc: direction === "desc", id: column.id };
-        const index = previous.findIndex((item) => item.id === column.id);
-        return index === -1
-          ? [...previous, sort]
-          : previous.map((item, itemIndex) => (itemIndex === index ? sort : item));
-      });
-    },
-    [column.id, table],
-  );
-
-  const removeSort = React.useCallback(() => {
-    table.setSorting((previous) => previous.filter((item) => item.id !== column.id));
-  }, [column.id, table]);
-
   // "Left" is the start in LTR and the end in RTL. Pinned columns stay put (unpin to move them).
-  const leftStep = table.options.columnResizeDirection === "rtl" ? 1 : -1;
+  const isRtl = table.options.dir === "rtl";
+  const leftStep = isRtl ? 1 : -1;
   const canMoveLeft = !pinned && getColumnMoveTarget(table, column.id, leftStep) !== null;
   const canMoveRight = !pinned && getColumnMoveTarget(table, column.id, -leftStep) !== null;
 
@@ -225,35 +271,12 @@ const DataGridColumnHeaderMenu = <TData extends RowData>({
           <ChevronDownIcon className="shrink-0 text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent data-grid-popover="" align="start" sideOffset={0} className="w-60">
-          {column.getCanSort() && (
-            <>
-              <DropdownMenuCheckboxItem checked={sorted === "asc"} onClick={() => setSort("asc")}>
-                <ChevronUpIcon className="text-muted-foreground" />
-                Sort ascending
-              </DropdownMenuCheckboxItem>
-              <DropdownMenuCheckboxItem checked={sorted === "desc"} onClick={() => setSort("desc")}>
-                <ChevronDownIcon className="text-muted-foreground" />
-                Sort descending
-              </DropdownMenuCheckboxItem>
-              {sorted && (
-                <DropdownMenuItem onClick={removeSort}>
-                  <XIcon className="text-muted-foreground" />
-                  Remove sort
-                </DropdownMenuItem>
-              )}
-            </>
-          )}
+          {column.getCanSort() && <ColumnSortItems column={column} />}
           {column.getCanPin() && (
             <>
               {column.getCanSort() && <DropdownMenuSeparator />}
-              <DropdownMenuItem onClick={() => column.pin(pinned === "start" ? false : "start")}>
-                {pinned === "start" ? <PinOffIcon /> : <PinIcon />}
-                {pinned === "start" ? "Unpin from left" : "Pin to left"}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => column.pin(pinned === "end" ? false : "end")}>
-                {pinned === "end" ? <PinOffIcon /> : <PinIcon />}
-                {pinned === "end" ? "Unpin from right" : "Pin to right"}
-              </DropdownMenuItem>
+              <ColumnPinItem column={column} edge="left" side={isRtl ? "end" : "start"} />
+              <ColumnPinItem column={column} edge="right" side={isRtl ? "start" : "end"} />
             </>
           )}
           {column.getCanOrder() && (
@@ -298,20 +321,3 @@ const DataGridColumnHeaderMenu = <TData extends RowData>({
     </>
   );
 };
-
-/**
- * A data column's header: label + type icon, a menu (sort, pin, move, hide, app items) and a
- * resizer.
- */
-export const DataGridColumnHeader = <TData extends RowData>(
-  props: DataGridColumnHeaderProps<TData>,
-) => (
-  <Subscribe
-    source={props.table.atoms.columnResizing}
-    selector={(columnResizing) => Boolean(columnResizing.isResizingColumn)}
-  >
-    {(isAnyColumnResizing) => (
-      <DataGridColumnHeaderMenu {...props} isAnyColumnResizing={isAnyColumnResizing} />
-    )}
-  </Subscribe>
-);

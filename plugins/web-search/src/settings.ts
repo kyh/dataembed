@@ -4,7 +4,7 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 
 import { manifest } from "./manifest";
 
-export interface WebSearchSettings {
+interface WebSearchSettings {
   maxQueries: number;
   maxResults: number;
 }

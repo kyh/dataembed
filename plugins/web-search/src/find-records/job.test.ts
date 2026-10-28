@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { APICallError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import type { z } from "zod";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { PluginContext, RunHandle } from "@repo/plugin-sdk/server";
@@ -91,6 +92,24 @@ const candidate = (url: string) => ({
   title: null,
   url,
 });
+/** A saved run state: an extraction queue (of `candidates`) unless `overrides` say otherwise. */
+const savedState = (overrides: Partial<z.input<typeof findRecordsJob.state>> = {}) =>
+  findRecordsJob.state.parse({
+    candidates: [],
+    created: 0,
+    failed: 0,
+    fieldSlugs: null,
+    interruptions: {},
+    phase: "extract",
+    providerFailures: [],
+    providerSuccesses: 1,
+    queries: ["q"],
+    queryIndex: 1,
+    recordIds: [],
+    skipped: 0,
+    stalls: 0,
+    ...overrides,
+  });
 const abortedSignal = () => {
   const controller = new AbortController();
   controller.abort();
@@ -274,34 +293,62 @@ describe("findRecordsJob", () => {
     assert.ok(log.some((line) => line.includes("not a page about one Company")));
   });
 
-  it("fails clearly when no search provider is configured", async () => {
+  it("fails, without a retry, when no search provider is left", async () => {
     const ctx = makeContext({
       schema: { attributes: [makeAttribute({ slug: "name" })], object: makeObject() },
     });
     const { run } = makeRun();
     const input = { limit: 5, object: "object-1", query: "anything" };
     const planned = await findRecordsJob.step({ ctx, input, run, state: null });
-    await assert.rejects(
-      findRecordsJob.step({ ctx, input, run, state: planned.state }),
-      /Exa, Parallel or Firecrawl/u,
-    );
+    const searched = await findRecordsJob.step({ ctx, input, run, state: planned.state });
+    assert.match(searched.failure ?? "", /Exa, Parallel or Firecrawl/u);
+  });
+
+  it("fails, without a retry, once the object is gone or stops accepting records", async () => {
+    const { run } = makeRun();
+    const input = { limit: 5, object: "object-1", query: "anything" };
+    const gone = await findRecordsJob.step({ ctx: makeContext(), input, run, state: null });
+    assert.equal(gone.failure, "The object no longer exists.");
+    const closed = makeContext({
+      schema: { attributes: [], object: makeObject({ canInsert: false }) },
+    });
+    const refused = await findRecordsJob.step({ ctx: closed, input, run, state: savedState() });
+    assert.equal(refused.failure, "Companies doesn't accept new records.");
+  });
+
+  it("names records from the search result's title without a model, fetching no page", async () => {
+    const name = makeAttribute({ slug: "name" });
+    const store = makeRecordStore();
+    let fetches = 0;
+    const outcome = await processCandidate({
+      candidate: { ...candidate("https://acme.example/"), title: "Acme — Payments for banks" },
+      ctx: makeContext({
+        records: store.records,
+        web: {
+          fetchPage: () => {
+            fetches += 1;
+            return Promise.resolve(null);
+          },
+        },
+      }),
+      target: {
+        fields: [],
+        labelAttribute: name,
+        model: null,
+        object: makeObject(),
+        query: "q",
+        urlAttribute: null,
+      },
+    });
+    assert.deepEqual(outcome, { kind: "created", label: "Acme", recordId: "1" });
+    assert.equal(fetches, 0);
   });
 
   describe("cancel and step time", () => {
     const schema = { attributes: [makeAttribute({ slug: "name" })], object: makeObject() };
     const input = { limit: 5, object: "object-1", query: "Fintech startups" };
     const queued = [candidate("https://a.example/"), candidate("https://b.example/")];
-    const extractState = findRecordsJob.state.parse({
-      candidates: queued,
-      created: 0,
-      failed: 0,
-      fieldSlugs: null,
-      phase: "extract",
-      queries: ["fintech startups"],
-      queryIndex: 1,
-      recordIds: [],
-      skipped: 0,
-    });
+    const extractState = savedState({ candidates: queued, queries: ["fintech startups"] });
     it("keeps the queue when the step's time runs out without a cancel", async () => {
       const ctx = makeContext({ schema, signal: abortedSignal() });
       const { run } = makeRun();
@@ -443,17 +490,11 @@ describe("findRecordsJob", () => {
 
     it("reads the candidates earlier queries found when the last query's providers fail", async () => {
       const { log, run } = makeRun();
-      // A run persisted before provider calls were counted: query 1 of 2 found two pages.
-      const state = findRecordsJob.state.parse({
+      // Query 1 of 2 found two pages.
+      const state = savedState({
         candidates: [candidate("https://acme.example/"), candidate("https://beta.example/")],
-        created: 0,
-        failed: 0,
-        fieldSlugs: null,
         phase: "search",
         queries: ["q1", "q2"],
-        queryIndex: 1,
-        recordIds: [],
-        skipped: 0,
       });
       const outcome = await withFetch(
         () => Promise.resolve(new Response("rate limited", { status: 429 })),
@@ -513,16 +554,8 @@ describe("findRecordsJob", () => {
     it("keeps an interrupted candidate queued and the rest of the batch recorded", async () => {
       const store = makeRecordStore();
       const { run } = makeRun();
-      const state = findRecordsJob.state.parse({
+      const state = savedState({
         candidates: [candidate("https://a.example/"), candidate("https://b.example/")],
-        created: 0,
-        failed: 0,
-        fieldSlugs: null,
-        phase: "extract",
-        queries: ["q"],
-        queryIndex: 1,
-        recordIds: [],
-        skipped: 0,
       });
 
       // Step 1: a.example is read at once; b.example's extraction is still running when the
@@ -604,17 +637,7 @@ describe("findRecordsJob", () => {
           }),
         input,
         run,
-        state: {
-          candidates: [candidate("https://a.example/")],
-          created: 0,
-          failed: 0,
-          fieldSlugs: null,
-          phase: "extract",
-          queries: ["q"],
-          queryIndex: 1,
-          recordIds: [],
-          skipped: 0,
-        },
+        state: savedState({ candidates: [candidate("https://a.example/")] }),
       });
       assert.equal(steps, 3);
       assert.deepEqual(outcome.result, {
@@ -678,17 +701,7 @@ describe("findRecordsJob", () => {
         },
         input: { limit: 100, object: "object-1", query: "q" },
         run,
-        state: {
-          candidates: [candidate(slowUrl), ...fast],
-          created: 0,
-          failed: 0,
-          fieldSlugs: null,
-          phase: "extract",
-          queries: ["q"],
-          queryIndex: 1,
-          recordIds: [],
-          skipped: 0,
-        },
+        state: savedState({ candidates: [candidate(slowUrl), ...fast] }),
       });
       assert.equal(steps, 3);
       assert.equal(slowFetches, 3);
@@ -733,7 +746,6 @@ describe("findRecordsJob", () => {
             },
           },
         }),
-        signal: step.signal,
         target: {
           fields: [],
           labelAttribute: null,
@@ -763,17 +775,7 @@ describe("findRecordsJob", () => {
       const ai = { model: () => Promise.resolve(model), modelId: () => Promise.resolve("m") };
       const { log, run } = makeRun();
       await findRecordsJob.step({ ctx: makeContext({ ai, schema }), input, run, state: null });
-      const state = findRecordsJob.state.parse({
-        candidates: [candidate("https://a.example/")],
-        created: 0,
-        failed: 0,
-        fieldSlugs: null,
-        phase: "extract",
-        queries: ["q"],
-        queryIndex: 1,
-        recordIds: [],
-        skipped: 0,
-      });
+      const state = savedState({ candidates: [candidate("https://a.example/")] });
       const ctx = makeContext({
         ai,
         schema,

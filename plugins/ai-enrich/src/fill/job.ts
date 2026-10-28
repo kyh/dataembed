@@ -27,7 +27,7 @@ const STOPPED_ERROR = "The run stopped.";
 /** Cell statuses that mean a run still holds the cell: the only ones a release overwrites. */
 const HELD_STATUSES = ["queued", "running"] as const satisfies readonly CellStatus[];
 
-export const fillJobInput = z.object({
+const fillJobInput = z.object({
   attributeIds: z.array(z.string().min(1)).min(1).max(50),
   /** Object id. */
   object: z.string().min(1),
@@ -212,70 +212,6 @@ const finishCancelled = async (options: {
   return { done: true, progress: progressOf(state), result: resultOf(state, true), state };
 };
 
-const step = async (
-  ctx: PluginContext,
-  input: FillJobInput,
-  run: RunHandle,
-  previous: FillState | null,
-): Promise<JobStepResult<FillState>> => {
-  const state = previous ?? initialState(input);
-  const resolved = await resolveFillScope(ctx, input.object);
-  if (!resolved.ok) {
-    try {
-      const cells = queuedCells(input, state, input.attributeIds);
-      await releaseCells(ctx, input.object, cells, { error: resolved.error, status: "failed" });
-    } catch {
-      // Best effort: the run fails with the real reason either way.
-    }
-    throw new Error(resolved.error);
-  }
-  const { scope } = resolved;
-  const attributeIds = liveAiAttributeIds(scope.attributes, input.attributeIds);
-  if (await run.isCancelled()) {
-    return finishCancelled({ attributeIds, ctx, input, run, state, unstarted: [] });
-  }
-
-  let next = state;
-  if (next.pending.length === 0 && !next.exhausted && attributeIds.length > 0) {
-    next = await loadMore(scope, input, next, attributeIds);
-  }
-  const batch = next.pending.slice(0, BATCH_SIZE);
-  const outcome = await fillCells({ cells: batch, isCancelled: () => run.isCancelled(), scope });
-  if (outcome.firstError) {
-    await run.log("warn", `${outcome.failed} cell(s) failed: ${outcome.firstError}`);
-  }
-  const handled = batch.length - outcome.unstarted.length;
-  next = {
-    ...next,
-    failed: next.failed + outcome.failed,
-    filled: next.filled + outcome.filled,
-    pending: next.pending.slice(batch.length),
-    processed: next.processed + handled,
-  };
-
-  if (outcome.unstarted.length > 0) {
-    return finishCancelled({
-      attributeIds,
-      ctx,
-      input,
-      run,
-      state: next,
-      unstarted: outcome.unstarted,
-    });
-  }
-
-  const done = next.pending.length === 0 && (next.exhausted || attributeIds.length === 0);
-  if (done) {
-    await run.log("info", `Done: ${next.filled} filled, ${next.failed} failed.`);
-  }
-  return {
-    done,
-    progress: progressOf(next),
-    result: done ? resultOf(next, false) : undefined,
-    state: next,
-  };
-};
-
 const isHeld = (status: CellStatus | undefined) =>
   status !== undefined && HELD_STATUSES.some((held) => held === status);
 
@@ -331,16 +267,17 @@ const liveAttributeIds = async (ctx: PluginContext, input: FillJobInput): Promis
 };
 
 /**
- * Releases what a run the engine ended without a settling step still holds: its queued cells
- * (the saved queue and the explicit cells not loaded yet), including the head batch a failed step
- * may have started. With `lastStepFailed` on a column scan whose saved queue was empty, the step
- * that threw may also have loaded and started the next page, which the saved state doesn't list
- * yet, so that page's held cells are released too. Otherwise no step has thrown since the last
- * one that returned, so nothing is in flight past the saved cursor and that page isn't touched;
- * that holds whatever ended the run, the plugin being turned off or the starter losing access
- * included. Every release is conditional on the cell still being queued or running, so finished
- * cells, this run's or another's, keep their values. A cell another run still holds can still be
- * released with it (cells don't record their run). Best effort: every chunk is tried.
+ * Releases what an ended run still holds (the engine's `onAbandon` for a run it ended without a
+ * settling step, and a step that fails the run): its queued cells (the saved queue and the
+ * explicit cells not loaded yet), including the head batch a failed step may have started. With
+ * `lastStepFailed` on a column scan whose saved queue was empty, the step that threw may also
+ * have loaded and started the next page, which the saved state doesn't list yet, so that page's
+ * held cells are released too. Otherwise no step has thrown since the last one that returned, so
+ * nothing is in flight past the saved cursor and that page isn't touched; that holds whatever
+ * ended the run, the plugin being turned off or the starter losing access included. Every
+ * release is conditional on the cell still being queued or running, so finished cells, this
+ * run's or another's, keep their values. A cell another run still holds can still be released
+ * with it (cells don't record their run). Best effort: every chunk is tried.
  */
 const abandon: NonNullable<FillJob["onAbandon"]> = async ({
   ctx,
@@ -366,10 +303,73 @@ const abandon: NonNullable<FillJob["onAbandon"]> = async ({
 
 type FillJob = JobDefinition<typeof fillJobInput, typeof fillState>;
 
+const step = async (
+  ctx: PluginContext,
+  input: FillJobInput,
+  run: RunHandle,
+  previous: FillState | null,
+): Promise<JobStepResult<FillState>> => {
+  const state = previous ?? initialState(input);
+  const resolved = await resolveFillScope(ctx, input.object);
+  if (!resolved.ok) {
+    // Final (AI isn't configured, or the object is gone): release the run's cells as an ended
+    // run does, failed with the reason, and fail the run without a retry.
+    const { error } = resolved;
+    await abandon({ ctx, error, input, lastStepFailed: false, outcome: "failed", state });
+    return { done: true, failure: error, progress: progressOf(state), state };
+  }
+  const { scope } = resolved;
+  const attributeIds = liveAiAttributeIds(scope.attributes, input.attributeIds);
+  if (await run.isCancelled()) {
+    return finishCancelled({ attributeIds, ctx, input, run, state, unstarted: [] });
+  }
+
+  let next = state;
+  if (next.pending.length === 0 && !next.exhausted && attributeIds.length > 0) {
+    next = await loadMore(scope, input, next, attributeIds);
+  }
+  const batch = next.pending.slice(0, BATCH_SIZE);
+  const outcome = await fillCells({ cells: batch, isCancelled: () => run.isCancelled(), scope });
+  if (outcome.firstError) {
+    await run.log("warn", `${outcome.failed} cell(s) failed: ${outcome.firstError}`);
+  }
+  const handled = batch.length - outcome.unstarted.length;
+  next = {
+    ...next,
+    failed: next.failed + outcome.failed,
+    filled: next.filled + outcome.filled,
+    pending: next.pending.slice(batch.length),
+    processed: next.processed + handled,
+  };
+
+  if (outcome.unstarted.length > 0) {
+    return finishCancelled({
+      attributeIds,
+      ctx,
+      input,
+      run,
+      state: next,
+      unstarted: outcome.unstarted,
+    });
+  }
+
+  const done = next.pending.length === 0 && (next.exhausted || attributeIds.length === 0);
+  if (done) {
+    await run.log("info", `Done: ${next.filled} filled, ${next.failed} failed.`);
+  }
+  return {
+    done,
+    progress: progressOf(next),
+    result: done ? resultOf(next, false) : undefined,
+    state: next,
+  };
+};
+
 /**
  * Fills AI cells in bounded steps: load a page of cells (explicit records, or a column scan),
  * compute up to {@link BATCH_SIZE} of them, persist the queue. Re-running a step recomputes at
- * most that one batch. Fails the run (marking queued cells failed) when AI isn't configured.
+ * most that one batch. Fails the run, without a retry, when AI isn't configured or the object is
+ * gone, marking its queued cells failed.
  * Cancellation is checked at the start of each step and before each cell: the untouched cells
  * go back to idle and the step returns `done` with `result.cancelled: true`. A run the engine
  * ends without such a step (its starter lost access, the plugin was turned off, its retries ran

@@ -9,9 +9,10 @@ import { siteConfig } from "@/lib/site-config";
  * ai-input  = use as grounding for AI answers (RAG / agent retrieval)
  * ai-train  = use to train generative models
  *
- * Auth, dashboard and results pages are kept out of search with meta noindex,
- * not Disallow: a disallowed path can still be indexed from external links,
- * since crawlers never fetch the page to see the noindex.
+ * The auth and invite pages and the signed-in app are kept out of search with
+ * meta noindex (`noIndex` in their layouts), not Disallow: a disallowed path
+ * can still be indexed from external links, since crawlers never fetch the
+ * page to see the noindex.
  */
 export const GET = () => {
   const body = [

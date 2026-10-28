@@ -3,7 +3,6 @@ export const siteConfig = {
   description: "The CRM you can rebuild",
   email: "kai@kyh.io",
   name: "Dataembed",
-  shortName: "Dataembed",
   twitter: "@kaiyuhsu",
   url:
     process.env.NODE_ENV === "development"

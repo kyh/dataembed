@@ -13,13 +13,8 @@ import { swapItems } from "./data-grid-layout";
 import type { CellValue } from "./data-grid-types";
 import { getTextCellValue } from "./data-grid-values";
 
-/** Ids of the grid's utility columns (no data, not selectable as cells, not reorderable). */
+/** The row-selection column's id (a utility column: no data, not a cell, not reorderable). */
 export const SELECT_COLUMN_ID = "select";
-export const ACTIONS_COLUMN_ID = "actions";
-export const UTILITY_COLUMN_IDS: ReadonlySet<string> = new Set([
-  SELECT_COLUMN_ID,
-  ACTIONS_COLUMN_ID,
-]);
 
 type GridColumn<TData extends RowData> = Column<DataGridFeatures, TData>;
 
@@ -87,13 +82,13 @@ export const getDisplayColumns = <TData extends RowData>(
   ...table.getEndVisibleLeafColumns(),
 ];
 
-export const getColumnsWidth = <TData extends RowData>(columns: GridColumn<TData>[]): number => {
-  let width = 0;
-  for (const column of columns) {
-    width += column.getSize();
-  }
-  return width;
-};
+/** Ids of the data columns in display order: where navigation, clipboard and search work. */
+export const getDataColumnIds = <TData extends RowData>(
+  table: Table<DataGridFeatures, TData>,
+): string[] =>
+  getDisplayColumns(table)
+    .filter(getIsDataColumn)
+    .map((column) => column.id);
 
 /** Which vertical borders a cell draws, so pinned-end columns get a leading edge. */
 export const getColumnBorderVisibility = <TData extends RowData>(

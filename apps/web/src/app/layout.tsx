@@ -24,33 +24,32 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // The home-screen title alone; `capable` would default to true and add `mobile-web-app-capable`.
+  appleWebApp: { capable: false, title: siteConfig.name },
   description: siteConfig.description,
   icons: [
     {
       rel: "icon",
       sizes: "96x96",
       type: "image/png",
-      url: `/favicon/favicon-96x96.png`,
+      url: "/favicon/favicon-96x96.png",
     },
     {
       rel: "icon",
       type: "image/svg+xml",
-      url: `/favicon/favicon.svg`,
+      url: "/favicon/favicon.svg",
     },
     {
       rel: "shortcut icon",
-      url: `/favicon/favicon.ico`,
+      url: "/favicon/favicon.ico",
     },
     {
       rel: "apple-touch-icon",
       sizes: "180x180",
-      url: `/favicon/apple-touch-icon.png`,
-    },
-    {
-      rel: "manifest",
-      url: `/favicon/site.webmanifest`,
+      url: "/favicon/apple-touch-icon.png",
     },
   ],
+  manifest: "/favicon/site.webmanifest",
   metadataBase: new URL(siteConfig.url),
   openGraph: {
     description: siteConfig.description,
@@ -60,19 +59,12 @@ export const metadata: Metadata = {
     type: "website",
     url: siteConfig.url,
   },
-  other: {
-    "apple-mobile-web-app-title": siteConfig.shortName,
-  },
   title: {
     default: siteConfig.name,
     template: `%s | ${siteConfig.name}`,
   },
-  twitter: {
-    card: "summary_large_image",
-    creator: siteConfig.twitter,
-    description: siteConfig.description,
-    title: siteConfig.name,
-  },
+  // Next fills the card's title, description and image from `openGraph`.
+  twitter: { card: "summary_large_image", creator: siteConfig.twitter },
 };
 
 export const viewport: Viewport = {

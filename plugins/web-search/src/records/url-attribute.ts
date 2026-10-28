@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { FilterGroup } from "@repo/contract/crm/filter-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
@@ -57,9 +58,18 @@ export const dedupeMode = (target: UrlAttribute | null): "page" | "site" =>
 const storedTextSchema = z.string();
 
 /**
+ * The part of a dedupe key every stored spelling of it contains: the host and path, without a
+ * trailing slash (`acme.com/` is also stored as `acme.com`), cut at the query (tracking
+ * parameters can sit anywhere in it) and at the first percent-escape (a hand-entered value may
+ * keep the character unescaped).
+ */
+const keyStem = (key: string): string => (key.split(/[?%]/u)[0] ?? key).replace(/\/+$/u, "");
+
+/**
  * True when a record already stores this page (or, for domain attributes, this site). Narrows
- * with a substring match on the host, then compares canonical keys exactly, so `acme.com`
- * never matches `notacme.com`, and `http://www.acme.com/` matches a stored `acme.com`.
+ * with a substring match on the key's stem (`linkedin.com/in/jane`, not every `linkedin.com`
+ * profile), pages through every match, and compares canonical keys exactly, so `acme.com` never
+ * matches `notacme.com`, and `http://www.acme.com/` matches a stored `acme.com`.
  */
 export const isUrlStored = async (options: {
   ctx: PluginContext;
@@ -68,22 +78,32 @@ export const isUrlStored = async (options: {
   url: string;
 }): Promise<boolean> => {
   const { ctx, object, target, url } = options;
-  const host = hostKey(url);
+  const attributeId = target.attribute.id;
   const wanted = recordKey(target, url);
-  if (!host || !wanted) {
+  if (!wanted) {
     return false;
   }
-  const page = await ctx.records.list({
-    attributeIds: [target.attribute.id],
-    filter: {
-      conditions: [{ attributeId: target.attribute.id, operator: "iLike", value: host }],
-      join: "and",
-    },
-    limit: 50,
-    object: object.id,
-  });
-  return page.rows.some((row) => {
-    const stored = storedTextSchema.safeParse(row.values[target.attribute.id]);
-    return stored.success && recordKey(target, stored.data) === wanted;
-  });
+  const filter: FilterGroup = {
+    conditions: [{ attributeId, operator: "iLike", value: keyStem(wanted) }],
+    join: "and",
+  };
+  let cursor: string | undefined;
+  do {
+    const page = await ctx.records.list({
+      attributeIds: [attributeId],
+      cursor,
+      filter,
+      limit: 50,
+      object: object.id,
+    });
+    const stored = page.rows.some((row) => {
+      const text = storedTextSchema.safeParse(row.values[attributeId]);
+      return text.success && recordKey(target, text.data) === wanted;
+    });
+    if (stored) {
+      return true;
+    }
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  return false;
 };

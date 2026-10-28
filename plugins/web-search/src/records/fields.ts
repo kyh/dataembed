@@ -1,12 +1,13 @@
 import { z } from "zod";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { coreAttributeTypeSchema } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
 import { parseWebUrl } from "../search/url";
 
 /** Core attribute types a model can fill from a web page. */
-export const extractableTypeSchema = z.enum([
+const extractableTypeSchema = coreAttributeTypeSchema.extract([
   "text",
   "long_text",
   "email",
@@ -18,7 +19,7 @@ export const extractableTypeSchema = z.enum([
   "select",
   "checkbox",
 ]);
-export type ExtractableType = z.infer<typeof extractableTypeSchema>;
+type ExtractableType = z.infer<typeof extractableTypeSchema>;
 
 /** One attribute the extraction prompt asks for, keyed by its slug in the model's output. */
 export interface ExtractField {

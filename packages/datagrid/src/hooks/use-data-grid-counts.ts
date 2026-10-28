@@ -1,9 +1,9 @@
+import { useSelector } from "@tanstack/react-store";
 import type { RowData, Table } from "@tanstack/react-table";
-import * as React from "react";
 
 import type { DataGridFeatures } from "../lib/data-grid-features";
 
-export interface DataGridCounts {
+interface DataGridCounts {
   /** Rows currently loaded into the grid (not the server's total). */
   loadedRowCount: number;
   /** Rows checked in the select column. */
@@ -14,22 +14,9 @@ export interface DataGridCounts {
 export const useDataGridCounts = <TData extends RowData>(
   table: Table<DataGridFeatures, TData>,
 ): DataGridCounts => {
-  const { rowSelection } = table.atoms;
-  const subscribe = React.useCallback(
-    (onChange: () => void) => {
-      const subscription = rowSelection.subscribe(onChange);
-      return () => subscription.unsubscribe();
-    },
-    [rowSelection],
-  );
-  const getSelectedRowCount = React.useCallback(
-    () => Object.keys(rowSelection.get()).length,
-    [rowSelection],
-  );
-  const selectedRowCount = React.useSyncExternalStore(
-    subscribe,
-    getSelectedRowCount,
-    getSelectedRowCount,
+  const selectedRowCount = useSelector(
+    table.atoms.rowSelection,
+    (rowSelection) => Object.keys(rowSelection).length,
   );
   return { loadedRowCount: table.getRowModel().rows.length, selectedRowCount };
 };

@@ -72,7 +72,7 @@ const renderBlock = (block: ProseBlock, origin: string): string => {
   return renderInline(block.text, origin);
 };
 
-const withTrailingNewline = (body: string): string => `${body.trimEnd()}\n`;
+export const withTrailingNewline = (body: string): string => `${body.trimEnd()}\n`;
 
 const footerLine = (origin: string): string =>
   `[${siteConfig.name}](${origin}) · [All pages](${absoluteUrl("/sitemap.xml", origin)}) · [llms.txt](${absoluteUrl("/llms.txt", origin)})`;
@@ -83,10 +83,14 @@ export interface DocPage {
   url: string;
 }
 
-export const pageLinks = (docs: DocPage[]): ProseListItem[] => [
-  ...docs.map((doc) => ({ href: doc.url, label: doc.title, text: doc.description })),
-  ...prosePages.map((page) => ({ href: page.path, label: page.title, text: page.description })),
-];
+export const docLinks = (docs: DocPage[]): ProseListItem[] =>
+  docs.map((doc) => ({ href: doc.url, label: doc.title, text: doc.description }));
+
+export const prosePageLinks: ProseListItem[] = prosePages.map((page) => ({
+  href: page.path,
+  label: page.title,
+  text: page.description,
+}));
 
 export const renderProsePageMarkdown = (page: ProsePage, origin: string): string =>
   withTrailingNewline(
@@ -135,7 +139,7 @@ export const renderHomeMarkdown = (docs: DocPage[], origin: string): string =>
       "",
       "## Pages",
       "",
-      renderList(pageLinks(docs), origin),
+      renderList([...docLinks(docs), ...prosePageLinks], origin),
     ].join("\n"),
   );
 
@@ -143,14 +147,14 @@ export const renderHomeMarkdown = (docs: DocPage[], origin: string): string =>
  * Same links in both representations: the HTML `not-found` page renders this
  * list too, so a dead URL leads to the same recovery paths either way.
  */
-export const notFoundRecoveryLinks: ProseListItem[] = [
+export const notFoundRecoveryLinks = [
   { href: "/", label: "Home", text: "what the CRM is and how to start" },
   { href: "/docs", label: "Docs", text: "data sources, objects, plugins, agents and the API" },
   { href: "/llms.txt", label: "/llms.txt", text: "site overview for agents" },
   { href: "/sitemap.xml", label: "/sitemap.xml", text: "every indexable URL" },
   { href: "/openapi.json", label: "/openapi.json", text: "the JSON API spec" },
   { href: "/contact", label: "Contact", text: "how to reach a human" },
-];
+] satisfies ProseListItem[];
 
 export const renderNotFoundMarkdown = (pathname: string, origin: string): string =>
   withTrailingNewline(

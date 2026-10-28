@@ -3,9 +3,12 @@
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
+import { cn } from "cn";
 
 import type { FieldConfigFormProps } from "@repo/plugin-sdk/app";
+import { Badge, badgeVariants } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
+import { Checkbox } from "@repo/ui/components/checkbox";
 import {
   Field,
   FieldContent,
@@ -14,10 +17,20 @@ import {
   FieldLabel,
 } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui/components/select";
+import { Textarea } from "@repo/ui/components/textarea";
 
 import type { AiConfig, OutputType } from "../config";
 import {
   CONFIG_MESSAGES,
+  MAX_OPTIONS,
+  OPTION_MAX_CHARS,
   OUTPUT_TYPES,
   PROMPT_MAX_CHARS,
   outputTypeSchema,
@@ -25,9 +38,6 @@ import {
 } from "../config";
 import { findWebsiteAttribute } from "../website";
 import { promptReferences } from "../template";
-import { CHIP_CLASS, SELECT_CLASS, TEXTAREA_CLASS, cx } from "./styles";
-
-const MAX_OPTIONS = 50;
 
 const OUTPUT_TYPE_INFO: Record<OutputType, { description: string; label: string }> = {
   checkbox: { description: "Yes or no.", label: "Yes / no" },
@@ -75,7 +85,7 @@ const OptionsEditor = ({
       {options.length > 0 ? (
         <ul className="flex flex-wrap gap-1.5" aria-label="Options">
           {options.map((item) => (
-            <li key={item} className={cx(CHIP_CLASS, "bg-muted pr-1 text-foreground")}>
+            <Badge key={item} render={<li />} variant="secondary" className="max-w-full pr-1">
               <span className="truncate">{item}</span>
               <button
                 type="button"
@@ -85,7 +95,7 @@ const OptionsEditor = ({
               >
                 <XIcon className="size-3" aria-hidden />
               </button>
-            </li>
+            </Badge>
           ))}
         </ul>
       ) : null}
@@ -93,7 +103,7 @@ const OptionsEditor = ({
         <Input
           id={inputId}
           value={draft}
-          maxLength={200}
+          maxLength={OPTION_MAX_CHARS}
           placeholder="Add an option"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={handleKeyDown}
@@ -145,10 +155,10 @@ export const AiConfigForm = ({ attributes, object, onChange, value }: FieldConfi
     <div className="flex flex-col gap-5">
       <Field>
         <FieldLabel htmlFor={promptId}>Prompt</FieldLabel>
-        <textarea
+        <Textarea
           ref={promptRef}
           id={promptId}
-          className={TEXTAREA_CLASS}
+          className="min-h-28 resize-y font-mono"
           value={config.prompt}
           maxLength={PROMPT_MAX_CHARS}
           placeholder="What is {{name}}'s main product, in one sentence?"
@@ -171,12 +181,12 @@ export const AiConfigForm = ({ attributes, object, onChange, value }: FieldConfi
               <button
                 key={attribute.id}
                 type="button"
-                className={cx(
-                  CHIP_CLASS,
-                  "border outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
+                className={cn(
+                  badgeVariants({ variant: "outline" }),
+                  "cursor-pointer hover:bg-muted",
                   referenced.has(attribute.slug)
-                    ? "border-primary/40 bg-primary/10 text-foreground"
-                    : "border-border text-muted-foreground",
+                    ? "border-primary/40 bg-primary/10"
+                    : "text-muted-foreground",
                 )}
                 title={`Insert {{${attribute.slug}}}`}
                 onClick={() => insertReference(attribute.slug)}
@@ -195,24 +205,26 @@ export const AiConfigForm = ({ attributes, object, onChange, value }: FieldConfi
 
       <Field>
         <FieldLabel htmlFor={outputId}>Output</FieldLabel>
-        <select
-          id={outputId}
-          className={SELECT_CLASS}
+        <Select
           value={config.outputType}
-          aria-describedby={`${outputId}-help`}
-          onChange={(event) => {
-            const outputType = outputTypeSchema.safeParse(event.target.value);
+          onValueChange={(next) => {
+            const outputType = outputTypeSchema.safeParse(next);
             if (outputType.success) {
               update({ outputType: outputType.data });
             }
           }}
         >
-          {OUTPUT_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {OUTPUT_TYPE_INFO[type].label}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger id={outputId} className="w-full" aria-describedby={`${outputId}-help`}>
+            <SelectValue>{OUTPUT_TYPE_INFO[config.outputType].label}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {OUTPUT_TYPES.map((type) => (
+              <SelectItem key={type} value={type}>
+                {OUTPUT_TYPE_INFO[type].label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <FieldDescription id={`${outputId}-help`}>
           {OUTPUT_TYPE_INFO[config.outputType].description}
         </FieldDescription>
@@ -223,13 +235,11 @@ export const AiConfigForm = ({ attributes, object, onChange, value }: FieldConfi
       ) : null}
 
       <Field orientation="horizontal">
-        <input
+        <Checkbox
           id={groundingId}
-          type="checkbox"
-          className="mt-0.5 size-4 shrink-0 accent-primary"
           checked={config.grounding === "web"}
           disabled={!website && config.grounding !== "web"}
-          onChange={(event) => update({ grounding: event.target.checked ? "web" : "none" })}
+          onCheckedChange={(checked) => update({ grounding: checked ? "web" : "none" })}
         />
         <FieldContent>
           <FieldLabel htmlFor={groundingId}>Read the website</FieldLabel>
@@ -242,12 +252,10 @@ export const AiConfigForm = ({ attributes, object, onChange, value }: FieldConfi
       </Field>
 
       <Field orientation="horizontal">
-        <input
+        <Checkbox
           id={autoRunId}
-          type="checkbox"
-          className="mt-0.5 size-4 shrink-0 accent-primary"
           checked={config.autoRun}
-          onChange={(event) => update({ autoRun: event.target.checked })}
+          onCheckedChange={(checked) => update({ autoRun: checked })}
         />
         <FieldContent>
           <FieldLabel htmlFor={autoRunId}>Fill new records automatically</FieldLabel>

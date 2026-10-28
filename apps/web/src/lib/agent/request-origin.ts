@@ -1,3 +1,5 @@
+import { env } from "@repo/service/env";
+
 /** A bare host (`crm.example.com`, `127.0.0.1:3000`, `[::1]:3000`): no path, user or spaces. */
 const HOST = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])(?::\d{1,5})?$/iu;
 
@@ -5,18 +7,24 @@ const HOST = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])(?::\d{1,5})?$/iu;
 const firstValue = (value: string | null): string | undefined =>
   value?.split(",")[0]?.trim() || undefined;
 
-/** What decides which origin to trust; `process.env` in the app, a plain object in tests. */
-export interface OriginEnvironment {
+/** What decides which origin to trust; the deployment's in the app, a plain object in tests. */
+interface OriginEnvironment {
   /** The deployment's configured origin (better-auth's base URL). */
   BETTER_AUTH_URL?: string;
   /** Set on Vercel, whose edge sets the forwarding headers itself. */
   VERCEL?: string;
 }
 
+/** What `requestOrigin` reads of a request: a `Request`, or a page render's URL and headers. */
+interface RequestLike {
+  url: string;
+  headers: Headers;
+}
+
 /** Vercel's edge sets these; anywhere else a client can send them, so they aren't trusted. */
-const forwardedOrigin = (request: Request, url: URL): string => {
-  const host = firstValue(request.headers.get("x-forwarded-host"));
-  const proto = firstValue(request.headers.get("x-forwarded-proto"))?.toLowerCase();
+const forwardedOrigin = (headers: Headers, url: URL): string => {
+  const host = firstValue(headers.get("x-forwarded-host"));
+  const proto = firstValue(headers.get("x-forwarded-proto"))?.toLowerCase();
   const protocol = proto === "http" || proto === "https" ? `${proto}:` : url.protocol;
   return host && HOST.test(host)
     ? `${protocol}//${host.toLowerCase()}`
@@ -37,7 +45,7 @@ const configuredOrigin = (value: string | undefined): string | undefined => {
 };
 
 const deploymentEnvironment = (): OriginEnvironment => ({
-  BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+  BETTER_AUTH_URL: env.BETTER_AUTH_URL,
   VERCEL: process.env.VERCEL,
 });
 
@@ -49,12 +57,12 @@ const deploymentEnvironment = (): OriginEnvironment => ({
  * request URL. Malformed values are ignored rather than echoed into the document.
  */
 export const requestOrigin = (
-  request: Request,
+  { url, headers }: RequestLike,
   environment: OriginEnvironment = deploymentEnvironment(),
 ): string => {
-  const url = new URL(request.url);
+  const parsed = new URL(url);
   if (environment.VERCEL) {
-    return forwardedOrigin(request, url);
+    return forwardedOrigin(headers, parsed);
   }
-  return configuredOrigin(environment.BETTER_AUTH_URL) ?? `${url.protocol}//${url.host}`;
+  return configuredOrigin(environment.BETTER_AUTH_URL) ?? parsed.origin;
 };

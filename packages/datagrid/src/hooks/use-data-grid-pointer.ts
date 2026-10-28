@@ -1,13 +1,14 @@
 import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
 
-import { getColumnsWidth } from "../lib/data-grid-columns";
 import { getIsEventOnScrollbar, getIsInPopover } from "../lib/data-grid-dom";
 import type { DataGridFeatures } from "../lib/data-grid-features";
 import {
   getCellKey,
+  getCellRange,
   getFocusedCellPosition,
   getHasCellRangeSelection,
+  getIsSameCell,
   getSelectionEdgePosition,
 } from "../lib/data-grid-layout";
 import type { CellPosition } from "../lib/data-grid-types";
@@ -27,6 +28,8 @@ const AUTO_SCROLL_SELECTION_THROTTLE_MS = 32;
 const CELL_SELECTOR = '[data-slot="data-grid-cell-wrapper"], [data-slot="data-grid-cell-preview"]';
 
 type GridTable<TData extends RowData> = Table<DataGridFeatures, TData>;
+
+const preventDefault = (event: Event) => event.preventDefault();
 
 /** The data cell an event happened in, unless it is the cell being edited. */
 const getEventCell = <TData extends RowData>(
@@ -55,10 +58,8 @@ const getEventCell = <TData extends RowData>(
   if (!rowId || !columnId) {
     return null;
   }
-  const editingCell = controller.tableRef.current?.getEditingCell();
-  return editingCell?.rowId === rowId && editingCell.columnId === columnId
-    ? null
-    : { columnId, rowId };
+  const cell = { columnId, rowId };
+  return getIsSameCell(controller.tableRef.current?.getEditingCell(), cell) ? null : cell;
 };
 
 const getPressedCell = <TData extends RowData>(
@@ -80,10 +81,9 @@ const onCellClick = <TData extends RowData>(
   const focused = getFocusedCellPosition(ranges);
 
   if (event.ctrlKey || event.metaKey) {
-    table.selectCellRange(
-      { anchorColumnId: columnId, anchorRowId: rowId, focusColumnId: columnId, focusRowId: rowId },
-      { mode: table.getIsCellSelected(rowId, columnId) ? "exclude" : "include" },
-    );
+    table.selectCellRange(getCellRange(cell), {
+      mode: table.getIsCellSelected(rowId, columnId) ? "exclude" : "include",
+    });
     table.setEditingCell(null);
     controller.focusCellElement(cell);
     return;
@@ -95,11 +95,7 @@ const onCellClick = <TData extends RowData>(
   }
 
   table.clearRowSelection();
-  if (
-    !getHasCellRangeSelection(ranges) &&
-    focused?.rowId === rowId &&
-    focused.columnId === columnId
-  ) {
+  if (!getHasCellRangeSelection(ranges) && getIsSameCell(focused, cell)) {
     controller.startEditing(rowId, columnId);
   } else {
     controller.focusCell(rowId, columnId);
@@ -114,8 +110,7 @@ const onCellMouseEnter = <TData extends RowData>(
   if (!dragStartCell) {
     return;
   }
-  const focused = controller.getFocusedCell();
-  if (focused?.rowId !== dragStartCell.rowId || focused.columnId !== dragStartCell.columnId) {
+  if (!getIsSameCell(controller.getFocusedCell(), dragStartCell)) {
     controller.tableRef.current?.setEditingCell(null);
     controller.focusCellElement(dragStartCell, false);
   }
@@ -189,11 +184,6 @@ export const useDataGridBodyHandlers = <TData extends RowData>(
         hoveredCellKeyRef.current = cellKey;
         if (cell) {
           onCellMouseEnter(controller, cell);
-        }
-      },
-      onMouseUp: (event) => {
-        if (getEventCell(controller, event)) {
-          controller.tableRef.current?.endCellDrag();
         }
       },
     }),
@@ -270,38 +260,13 @@ const getColumnIdAtPointer = <TData extends RowData>(
 };
 
 /**
- * While drag-selecting: stops text selection and the native context menu, and scrolls the grid
- * when the pointer nears an edge, extending the selection to the cell under the pointer.
+ * While drag-selecting (from a cell mousedown until the next mouseup anywhere): stops text
+ * selection and the native context menu, and scrolls the grid when the pointer nears an edge,
+ * extending the selection to the cell under the pointer.
  */
 export const useDataGridDragSelection = <TData extends RowData>(
   controller: DataGridController<TData>,
 ): void => {
-  React.useEffect(() => {
-    const table = controller.tableRef.current;
-    if (!table) {
-      return;
-    }
-    const preventDefault = (event: Event) => event.preventDefault();
-    const stopSuppressing = () => {
-      document.removeEventListener("selectstart", preventDefault);
-      document.removeEventListener("contextmenu", preventDefault);
-      document.body.style.userSelect = "";
-    };
-    const subscription = table.atoms.cellDragAnchor.subscribe(() => {
-      if (table.atoms.cellDragAnchor.get()) {
-        document.addEventListener("selectstart", preventDefault);
-        document.addEventListener("contextmenu", preventDefault);
-        document.body.style.userSelect = "none";
-      } else {
-        stopSuppressing();
-      }
-    });
-    return () => {
-      stopSuppressing();
-      subscription.unsubscribe();
-    };
-  }, [controller]);
-
   React.useEffect(() => {
     const table = controller.tableRef.current;
     if (!table) {
@@ -319,11 +284,11 @@ export const useDataGridDragSelection = <TData extends RowData>(
         return;
       }
       layout = {
-        endPinnedWidth: getColumnsWidth(table.getEndVisibleLeafColumns()),
+        endPinnedWidth: table.getEndTotalSize(),
         footerHeight: controller.footerRef.current?.getBoundingClientRect().height ?? 0,
         headerHeight: controller.headerRef.current?.getBoundingClientRect().height ?? 0,
         rect: container.getBoundingClientRect(),
-        startPinnedWidth: getColumnsWidth(table.getStartVisibleLeafColumns()),
+        startPinnedWidth: table.getStartTotalSize(),
       };
     };
 
@@ -350,7 +315,7 @@ export const useDataGridDragSelection = <TData extends RowData>(
       const rowId = rows[rowIndex]?.id;
       const edge = getSelectionEdgePosition(table.atoms.cellSelection.get());
       const columnId = getColumnIdAtPointer(table, container, current, x, isRtl) ?? edge?.columnId;
-      if (rowId && columnId && (rowId !== edge?.rowId || columnId !== edge.columnId)) {
+      if (rowId && columnId && !getIsSameCell(edge, { columnId, rowId })) {
         controller.selectRange(anchor, { columnId, rowId });
         lastSelectionTime = now;
       }
@@ -392,6 +357,7 @@ export const useDataGridDragSelection = <TData extends RowData>(
       resizeObserver = null;
       listeners?.abort();
       listeners = null;
+      document.body.style.userSelect = "";
     };
     const start = () => {
       const container = controller.dataGridRef.current;
@@ -404,6 +370,9 @@ export const useDataGridDragSelection = <TData extends RowData>(
       resizeObserver.observe(container);
       listeners = new AbortController();
       const { signal } = listeners;
+      document.addEventListener("selectstart", preventDefault, { signal });
+      document.addEventListener("contextmenu", preventDefault, { signal });
+      document.body.style.userSelect = "none";
       document.addEventListener(
         "mousemove",
         (event) => {
@@ -462,7 +431,7 @@ export const useDataGridOutsideClick = <TData extends RowData>(
         return;
       }
       const table = controller.tableRef.current;
-      const hasSelection = table?.getHasCellRangeSelection() || table?.getHasRowSelection();
+      const hasSelection = table?.getHasCellRangeSelection() || table?.getIsSomeRowsSelected();
       controller.blurCell();
       if (hasSelection) {
         table?.clearSelection();

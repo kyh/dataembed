@@ -1,9 +1,8 @@
 import { siteConfig } from "@/lib/site-config";
 
 import type { DocPage } from "./markdown";
-import { renderList } from "./markdown";
+import { docLinks, prosePageLinks, renderList, withTrailingNewline } from "./markdown";
 import { agentEndpoints, siteIntroParagraphs, siteSummary, whenToUse } from "./site-overview";
-import { prosePages } from "./site-pages";
 
 /**
  * `/llms.txt`, to the llmstxt.org format: an H1, a blockquote summary, then
@@ -11,37 +10,30 @@ import { prosePages } from "./site-pages";
  * when-to-use guidance sits in the prose block because the spec reserves H2
  * sections for link lists.
  */
-export const renderLlmsTxt = (docs: DocPage[], origin: string): string => {
-  const lines = [
-    `# ${siteConfig.name}`,
-    "",
-    `> ${siteSummary}`,
-    "",
-    ...siteIntroParagraphs.flatMap((paragraph) => [paragraph, ""]),
-    `**When to use ${siteConfig.name}:**`,
-    "",
-    renderList(whenToUse(origin), origin),
-    "",
-    "Every page also answers `Accept: text/markdown` with a Markdown version of itself.",
-    "",
-    "## Docs",
-    "",
-    renderList(
-      docs.map((doc) => ({ href: doc.url, label: doc.title, text: doc.description })),
-      origin,
-    ),
-    "",
-    "## API",
-    "",
-    renderList(agentEndpoints, origin),
-    "",
-    "## Pages",
-    "",
-    renderList(
-      prosePages.map((page) => ({ href: page.path, label: page.title, text: page.description })),
-      origin,
-    ),
-  ];
-
-  return `${lines.join("\n").trimEnd()}\n`;
-};
+export const renderLlmsTxt = (docs: DocPage[], origin: string): string =>
+  withTrailingNewline(
+    [
+      `# ${siteConfig.name}`,
+      "",
+      `> ${siteSummary}`,
+      "",
+      ...siteIntroParagraphs.flatMap((paragraph) => [paragraph, ""]),
+      `**When to use ${siteConfig.name}:**`,
+      "",
+      renderList(whenToUse(origin), origin),
+      "",
+      "The home page, the docs and every page under Pages below also answer `Accept: text/markdown` with a Markdown version of themselves.",
+      "",
+      "## Docs",
+      "",
+      renderList(docLinks(docs), origin),
+      "",
+      "## API",
+      "",
+      renderList(agentEndpoints, origin),
+      "",
+      "## Pages",
+      "",
+      renderList(prosePageLinks, origin),
+    ].join("\n"),
+  );

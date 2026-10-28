@@ -7,7 +7,7 @@ import type { FillScope } from "./compute-cell";
 export const AI_NOT_CONFIGURED =
   "AI is not configured for this workspace. Choose a model in Settings → AI & agents, then run the cells again.";
 
-export type ScopeResult = { error: string; ok: false } | { ok: true; scope: FillScope };
+type ScopeResult = { error: string; ok: false } | { ok: true; scope: FillScope };
 
 /**
  * Everything needed to fill cells of `objectId`: its attributes and the workspace model. An

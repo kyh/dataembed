@@ -18,21 +18,18 @@
     "@base-ui/utils": "^0.5.0",
     "@repo/contract": "workspace:*",
     "@repo/ui": "workspace:*",
+    "@tanstack/react-store": "^0.11.2",
     "@tanstack/react-table": "^9.3.1",
     "@tanstack/react-virtual": "^3.14.21",
     "cn": "catalog:",
     "lucide-react": "^1.59.0",
-    "react-day-picker": "^10.0.2",
-    "sonner": "^2.0.8"
+    "react-day-picker": "^10.0.2"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
-    "@tailwindcss/postcss": "catalog:",
     "@tanstack/table-core": "9.3.1",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "tailwindcss": "catalog:",
     "typescript": "catalog:"
   },
   "peerDependencies": {

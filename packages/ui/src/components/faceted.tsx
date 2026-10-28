@@ -6,15 +6,8 @@ import { Command as CommandPrimitive } from "cmdk";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import type * as React from "react";
 
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandList,
-  CommandSeparator,
-} from "@repo/ui/components/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
+import { Command } from "@repo/ui/components/command";
+import { PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { cn } from "cn";
 
 /**
@@ -22,10 +15,6 @@ import { cn } from "cn";
  * column toggles. Fully controlled — each `FacetedItem` says whether it is `checked` and handles
  * its own `onSelect` — so it works for single and multiple selection alike.
  */
-const Faceted = (props: React.ComponentProps<typeof Popover>) => (
-  <Popover data-slot="faceted" {...props} />
-);
-
 const FacetedTrigger = ({ className, ...props }: React.ComponentProps<typeof PopoverTrigger>) => (
   <PopoverTrigger
     data-slot="faceted-trigger"
@@ -34,54 +23,20 @@ const FacetedTrigger = ({ className, ...props }: React.ComponentProps<typeof Pop
   />
 );
 
-type FacetedContentProps = React.ComponentProps<typeof PopoverContent> &
-  Pick<React.ComponentProps<typeof Command>, "filter" | "loop" | "shouldFilter">;
-
+/** The popover body: a cmdk command menu that the input, list and items render into. */
 const FacetedContent = ({
   className,
   children,
-  filter,
-  loop,
-  shouldFilter,
   ...props
-}: FacetedContentProps) => (
+}: React.ComponentProps<typeof PopoverContent>) => (
   <PopoverContent
     data-slot="faceted-content"
     align="start"
     className={cn("w-50 gap-0 p-0", className)}
     {...props}
   >
-    <Command filter={filter} loop={loop} shouldFilter={shouldFilter} className="p-0.5">
-      {children}
-    </Command>
+    <Command className="p-0.5">{children}</Command>
   </PopoverContent>
-);
-
-const FacetedInput = (props: React.ComponentProps<typeof CommandInput>) => (
-  <CommandInput data-slot="faceted-input" {...props} />
-);
-
-const FacetedList = (props: React.ComponentProps<typeof CommandList>) => (
-  <CommandList data-slot="faceted-list" {...props} />
-);
-
-const FacetedEmpty = (props: React.ComponentProps<typeof CommandEmpty>) => (
-  <CommandEmpty data-slot="faceted-empty" {...props} />
-);
-
-const FacetedGroup = (props: React.ComponentProps<typeof CommandGroup>) => (
-  <CommandGroup data-slot="faceted-group" {...props} />
-);
-
-const FacetedSeparator = ({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandSeparator>) => (
-  <CommandSeparator
-    data-slot="faceted-separator"
-    className={cn("mx-0 my-0.5 w-full", className)}
-    {...props}
-  />
 );
 
 type FacetedItemProps = React.ComponentProps<typeof CommandPrimitive.Item> & {
@@ -174,17 +129,18 @@ const FacetedChevron = ({ className, ...props }: React.ComponentProps<typeof Che
 );
 
 export {
-  Faceted,
   FacetedBadge,
   FacetedBadgeList,
   FacetedChevron,
   FacetedContent,
-  FacetedEmpty,
-  FacetedGroup,
-  FacetedInput,
   FacetedItem,
   FacetedItemIndicator,
-  FacetedList,
-  FacetedSeparator,
   FacetedTrigger,
 };
+export {
+  CommandEmpty as FacetedEmpty,
+  CommandGroup as FacetedGroup,
+  CommandInput as FacetedInput,
+  CommandList as FacetedList,
+} from "@repo/ui/components/command";
+export { Popover as Faceted } from "@repo/ui/components/popover";

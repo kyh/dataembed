@@ -15,9 +15,11 @@
   },
   "dependencies": {
     "@repo/contract": "workspace:^",
+    "@repo/datagrid": "workspace:*",
     "@repo/plugin-sdk": "workspace:^",
     "@repo/ui": "workspace:*",
     "ai": "^7.0.143",
+    "cn": "catalog:",
     "lucide-react": "^1.59.0",
     "zod": "catalog:"
   },

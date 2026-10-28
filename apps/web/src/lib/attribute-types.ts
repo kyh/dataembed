@@ -7,13 +7,12 @@ import type {
   Attribute,
   CoreAttributeType,
   FilterVariant,
-  SelectOption,
 } from "@repo/contract/crm/attribute-schema";
 import { CORE_FILTER_VARIANT, isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { CellOpts, CellSelectOption } from "@repo/datagrid/lib/data-grid-types";
 
-export interface CoreTypeInfo {
+interface CoreTypeInfo {
   description: string;
   /** Lucide icon name, rendered with `AppIcon`. */
   icon: string;
@@ -81,11 +80,7 @@ export const typeIconOf = (type: string, plugin: PluginTypeInfo | null = null): 
   isCoreAttributeType(type) ? CORE_TYPE_INFO[type].icon : (plugin?.icon ?? "sparkles");
 
 export const selectOptionsOf = (attribute: Attribute): CellSelectOption[] =>
-  (attribute.config.options ?? []).map((option: SelectOption) => ({
-    color: option.color,
-    label: option.label,
-    value: option.value,
-  }));
+  attribute.config.options ?? [];
 
 /**
  * The grid's built-in cell for a core type; null means a custom cell renders it (references,

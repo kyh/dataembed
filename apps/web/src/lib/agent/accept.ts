@@ -3,15 +3,15 @@
  * site produces. Implements the acceptmarkdown.com contract:
  * <https://acceptmarkdown.com/recipes/nextjs>
  *
- * Pure and framework-free on purpose — `src/proxy.ts` is the only caller, and
- * proxy code cannot be exercised in a unit test.
+ * Pure and framework-free on purpose: `src/proxy.ts` negotiates with it, and
+ * proxy code cannot be exercised in a unit test. The Markdown routes reuse its
+ * content type.
  */
 
-export const PRODUCED_MEDIA_TYPES = ["text/html", "text/markdown"] as const;
+const PRODUCED_MEDIA_TYPES = ["text/html", "text/markdown"] as const;
 
-export type ProducedMediaType = (typeof PRODUCED_MEDIA_TYPES)[number];
+type ProducedMediaType = (typeof PRODUCED_MEDIA_TYPES)[number];
 
-export const HTML_CONTENT_TYPE = "text/html; charset=utf-8";
 export const MARKDOWN_CONTENT_TYPE = "text/markdown; charset=utf-8";
 
 interface AcceptEntry {
@@ -50,7 +50,7 @@ const specificityOf = (range: string): number => {
   return 2;
 };
 
-export const parseAcceptHeader = (header: string): AcceptEntry[] =>
+const parseAcceptHeader = (header: string): AcceptEntry[] =>
   header
     .split(",")
     .map((raw, position) => {

@@ -1,8 +1,8 @@
-import React from "react";
 import Link from "next/link";
 import { Logo } from "@repo/ui/components/logo";
 
 import { siteConfig } from "@/lib/site-config";
+import { SiteLink } from "@/lib/site-link";
 import { StripesBG } from "./stripes-bg";
 import { Text } from "./text";
 import { Wrapper } from "./wrapper";
@@ -10,7 +10,6 @@ import { Wrapper } from "./wrapper";
 interface FooterLink {
   label: string;
   href: string;
-  external?: boolean;
 }
 
 interface FooterSection {
@@ -35,12 +34,10 @@ const footerLinks: FooterSection[] = [
     heading: "Community",
     links: [
       {
-        external: true,
         href: siteConfig.authorGithub,
         label: "GitHub",
       },
       {
-        external: true,
         href: siteConfig.x,
         label: "X",
       },
@@ -100,20 +97,9 @@ export const Footer = () => (
               <ul className="text-base-600 mt-2 space-y-1 text-sm">
                 {section.links.map((link) => (
                   <li key={link.label}>
-                    {link.external ? (
-                      <a
-                        href={link.href}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="hover:text-white"
-                      >
-                        {link.label}
-                      </a>
-                    ) : (
-                      <Link href={link.href} className="hover:text-white">
-                        {link.label}
-                      </Link>
-                    )}
+                    <SiteLink href={link.href} className="hover:text-white">
+                      {link.label}
+                    </SiteLink>
                   </li>
                 ))}
               </ul>

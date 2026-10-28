@@ -107,7 +107,7 @@ describe("renderProsePageMarkdown", () => {
       ],
       description: "d",
       heading: "H",
-      path: "/fixture",
+      path: "/about",
       schemaType: "WebPage",
       title: "T",
     };

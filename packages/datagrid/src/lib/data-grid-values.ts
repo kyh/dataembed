@@ -19,13 +19,17 @@ const TRAILING_CR_PATTERN = /\r$/u;
 const TRUTHY_BOOLEANS = new Set(["true", "1", "yes", "checked"]);
 const VALID_BOOLEANS = new Set([...TRUTHY_BOOLEANS, "false", "0", "no", "unchecked"]);
 
-export const isJsonArray = (value: CellValue): value is JsonValue[] => Array.isArray(value);
+const isJsonArray = (value: CellValue): value is JsonValue[] => Array.isArray(value);
 
-export const isTextValue = (value: CellValue): value is string => typeof value === "string";
+const isTextValue = (value: CellValue): value is string => typeof value === "string";
 
-export const isNumberValue = (value: CellValue): value is number => typeof value === "number";
+const isNumberValue = (value: CellValue): value is number => typeof value === "number";
 
-export const isBooleanValue = (value: CellValue): value is boolean => typeof value === "boolean";
+const isBooleanValue = (value: CellValue): value is boolean => typeof value === "boolean";
+
+/** `"1 cell"`, `"3 rows"`: a count with its noun, for notices. */
+export const pluralize = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 /** Normalizes a read value for writing: a missing value is `null`. */
 export const toJsonValue = (value: CellValue): JsonValue => value ?? null;
@@ -424,7 +428,8 @@ const parseQuotedTsv = (text: string): string[][] => {
 
 /**
  * Parses tab-separated clipboard text into rows of fields. Unquoted multi-line values are
- * re-joined when a line has fewer tabs than the widest row.
+ * re-joined when a line has fewer tabs than the widest row; lines that never add up to a full
+ * row are dropped.
  */
 export const parseTsv = (text: string, fallbackColumnCount: number): string[][] => {
   if (text.startsWith('"') || text.includes('\t"')) {
@@ -446,9 +451,6 @@ export const parseTsv = (text: string, fallbackColumnCount: number): string[][] 
   for (const line of lines) {
     const tabCount = countTabs(line);
     if (tabCount === expectedTabCount) {
-      if (buffer && bufferTabCount === expectedTabCount) {
-        rows.push(buffer.split("\t"));
-      }
       buffer = "";
       bufferTabCount = 0;
       rows.push(line.split("\t"));
@@ -461,10 +463,6 @@ export const parseTsv = (text: string, fallbackColumnCount: number): string[][] 
       buffer = "";
       bufferTabCount = 0;
     }
-  }
-
-  if (buffer && bufferTabCount === expectedTabCount) {
-    rows.push(buffer.split("\t"));
   }
 
   return rows.length > 0

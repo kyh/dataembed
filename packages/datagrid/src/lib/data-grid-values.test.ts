@@ -16,6 +16,7 @@ import {
   parseLocalDate,
   parsePastedCellValue,
   parseTsv,
+  pluralize,
   quoteTsvField,
   serializeCellValue,
 } from "./data-grid-values";
@@ -144,6 +145,22 @@ describe("clipboard", () => {
     ]);
     assert.deepEqual(parseTsv('"line 1\nline 2"\tx', 2), [["line 1\nline 2", "x"]]);
     assert.deepEqual(parseTsv("single", 3), [["single"]]);
+  });
+
+  it("counts cells and rows for notices", () => {
+    assert.equal(pluralize(1, "cell"), "1 cell");
+    assert.equal(pluralize(3, "row"), "3 rows");
+  });
+
+  it("re-joins unquoted multi-line fields and drops lines that never fill a row", () => {
+    assert.deepEqual(parseTsv("a\tb\tc\nd\te\nf\tg", 3), [
+      ["a", "b", "c"],
+      ["d", "e\nf", "g"],
+    ]);
+    assert.deepEqual(parseTsv("a\tb\tc\nd\te\nf\tg\th", 3), [
+      ["a", "b", "c"],
+      ["f", "g", "h"],
+    ]);
   });
 });
 

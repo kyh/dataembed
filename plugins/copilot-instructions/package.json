@@ -16,17 +16,11 @@
   "dependencies": {
     "@repo/contract": "workspace:^",
     "@repo/plugin-sdk": "workspace:^",
-    "@repo/ui": "workspace:*",
-    "lucide-react": "^1.59.0",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
     "@types/node": "catalog:",
-    "@types/react": "catalog:",
     "typescript": "catalog:"
-  },
-  "peerDependencies": {
-    "react": "catalog:"
   }
 }

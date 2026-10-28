@@ -15,18 +15,12 @@ import {
 } from "@repo/ui/components/command";
 import { Popover, PopoverContent } from "@repo/ui/components/popover";
 
-import { useBadgeOverflow } from "../../../hooks/use-badge-overflow";
 import { getColumnLabel } from "../../../lib/data-grid-columns";
-import { getLineCount } from "../../../lib/data-grid-layout";
-import type { CellSelectOption, CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
+import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import { getOptionsCellValue } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
-import { SelectOptionBadge } from "../select-option-badge";
-
-const NO_OPTIONS: CellSelectOption[] = [];
-
-/** Overlap the cell: the editor's top edge sits on the cell's top edge. */
-const coverAnchor = ({ anchor }: { anchor: { height: number } }) => -anchor.height;
+import { DataGridCellWrapper, stopEditingOnTab } from "../data-grid-cell-wrapper";
+import { SelectOptionBadge, SelectOptionBadgeList } from "../select-option-badge";
+import { coverAnchor, NO_OPTIONS } from "./editor-layout";
 
 const preventPointerDown = (event: React.PointerEvent) => {
   event.preventDefault();
@@ -54,16 +48,6 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
   const [search, setSearch] = React.useState("");
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const label = getColumnLabel(cell.column);
-
-  const labels = React.useMemo(
-    () => values.map((value) => optionByValue.get(value)?.label ?? value),
-    [optionByValue, values],
-  );
-  const { hiddenCount, visibleLabels } = useBadgeOverflow({
-    containerWidth: width,
-    labels,
-    lineCount: getLineCount(rowHeight),
-  });
 
   const write = React.useCallback(
     (next: string[]) => {
@@ -93,15 +77,15 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
     [cell],
   );
 
-  const onWrapperKeyDown = React.useCallback(
+  // The popover isn't inside the cell wrapper, so its Tab is handled on the popover.
+  const onEditorKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (isEditing && event.key === "Tab") {
-        event.preventDefault();
+      if (event.key === "Tab") {
         setSearch("");
-        cell.table.stopEditing({ direction: event.shiftKey ? "shift+tab" : "tab" });
+        stopEditingOnTab(cell, event);
       }
     },
-    [cell, isEditing],
+    [cell],
   );
 
   const onInputKeyDown = React.useCallback(
@@ -116,24 +100,13 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
 
   return (
     <>
-      <DataGridCellWrapper<TData> {...props} ref={wrapperRef} onKeyDown={onWrapperKeyDown}>
-        {values.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1 overflow-hidden">
-            {visibleLabels.map((visibleLabel, index) => (
-              <SelectOptionBadge
-                key={values[index]}
-                color={optionByValue.get(values[index] ?? "")?.color}
-              >
-                {visibleLabel}
-              </SelectOptionBadge>
-            ))}
-            {hiddenCount > 0 && (
-              <SelectOptionBadge className="text-muted-foreground">
-                +{hiddenCount}
-              </SelectOptionBadge>
-            )}
-          </div>
-        ) : null}
+      <DataGridCellWrapper<TData> {...props} ref={wrapperRef}>
+        <SelectOptionBadgeList
+          options={options}
+          rowHeight={rowHeight}
+          values={values}
+          width={width}
+        />
       </DataGridCellWrapper>
       <Popover open={isEditing} onOpenChange={onOpenChange}>
         <PopoverContent
@@ -143,6 +116,7 @@ export const MultiSelectCell = <TData extends RowData>(props: DataGridCellProps<
           align="start"
           sideOffset={coverAnchor}
           className="w-75 gap-0 rounded-none p-0"
+          onKeyDown={onEditorKeyDown}
         >
           <Command>
             <div className="flex flex-wrap items-center gap-1 border-b px-3 py-1.5">

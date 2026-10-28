@@ -17,11 +17,9 @@ import {
   formatTimeOfDay,
   parseLocalDate,
 } from "../../../lib/data-grid-values";
-import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
+import { DataGridCellWrapper, stopEditingOnTab } from "../data-grid-cell-wrapper";
+import { CELL_PADDING } from "./editor-layout";
 import { useEditSessionCommit } from "./use-edit-session-commit";
-
-/** The cell's horizontal padding (px-2), so the calendar lines up with the cell edge. */
-const CELL_PADDING = 8;
 
 interface DateEditorProps {
   /** The value's day, shown selected until another is picked. */
@@ -192,14 +190,15 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
     [cell, discard],
   );
 
-  const onWrapperKeyDown = React.useCallback(
+  // Tab / Shift+Tab leave the editor for the next / previous cell (the effect above saves a
+  // timestamp). The popover isn't inside the cell wrapper, so its keys are handled here.
+  const onEditorKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (isEditing && event.key === "Tab") {
-        event.preventDefault();
-        cell.table.stopEditing({ direction: event.shiftKey ? "shift+tab" : "tab" });
+      if (event.key === "Tab") {
+        stopEditingOnTab(cell, event);
       }
     },
-    [cell, isEditing],
+    [cell],
   );
 
   const onTimeKeyDown = React.useCallback(
@@ -215,9 +214,8 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
         commit();
         cell.table.stopEditing();
       } else if (event.key === "Tab" && !event.shiftKey) {
-        event.preventDefault();
         commit();
-        cell.table.stopEditing({ direction: "tab" });
+        stopEditingOnTab(cell, event);
       }
     },
     [cell, commit, discard],
@@ -229,7 +227,7 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
 
   return (
     <>
-      <DataGridCellWrapper<TData> {...props} ref={wrapperRef} onKeyDown={onWrapperKeyDown}>
+      <DataGridCellWrapper<TData> {...props} ref={wrapperRef}>
         <span data-slot="data-grid-cell-content">{formatDateForDisplay(value, { withTime })}</span>
       </DataGridCellWrapper>
       <Popover open={isEditing} onOpenChange={onOpenChange}>
@@ -240,6 +238,7 @@ export const DateCell = <TData extends RowData>(props: DataGridCellProps<TData>)
           align="start"
           alignOffset={-CELL_PADDING}
           className="w-auto gap-0 p-0"
+          onKeyDown={onEditorKeyDown}
         >
           <DateEditor
             initialDay={selectedDate}

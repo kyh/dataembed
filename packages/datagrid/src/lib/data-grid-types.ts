@@ -8,9 +8,6 @@ import type { DataGridFeatures } from "./data-grid-features";
 
 export type Direction = "ltr" | "rtl";
 
-/** Row density presets; the same values a saved view stores. */
-export type RowHeightValue = RowHeight;
-
 export type NavigationDirection =
   | "up"
   | "down"
@@ -103,7 +100,7 @@ export interface DataGridColumnMeta {
   label?: string;
 }
 
-export interface ColumnWindowItem {
+interface ColumnWindowItem {
   end: number;
   index: number;
   start: number;
@@ -126,7 +123,7 @@ export interface DataGridCellProps<TData extends RowData> {
   isSearchMatch: boolean;
   isSelected: boolean;
   readOnly: boolean;
-  rowHeight: RowHeightValue;
+  rowHeight: RowHeight;
   width: number;
 }
 

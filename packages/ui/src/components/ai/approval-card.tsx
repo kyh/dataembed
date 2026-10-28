@@ -11,7 +11,6 @@ interface ApprovalCardProps {
   /** Detail of what would happen (the fields to change, the records to delete). */
   children?: ReactNode;
   className?: string;
-  denyLabel?: string;
   description?: ReactNode;
   /** Disables both buttons, e.g. while the session is resuming. */
   disabled?: boolean;
@@ -33,7 +32,6 @@ export const ApprovalCard = ({
   approveLabel = "Approve",
   children,
   className,
-  denyLabel = "Deny",
   description,
   disabled = false,
   icon,
@@ -78,7 +76,7 @@ export const ApprovalCard = ({
           loading={responding === "deny"}
           onClick={onDeny}
         >
-          {denyLabel}
+          Deny
         </Button>
         <Button
           type="button"
