@@ -1,0 +1,120 @@
+/**
+ * Why a model call failed, as a kind each surface words its own way: an AI cell, a plugin's run
+ * log, the admin's AI settings. Provider errors carry raw response bodies and request details
+ * (header names, key fragments, account ids), so people read a message chosen by the kind, never
+ * the error's own text.
+ */
+import { NoObjectGeneratedError } from "ai";
+import { z } from "zod";
+
+export type ModelErrorKind =
+  /** Anything else: `status` says more when there is one. */
+  | "failed"
+  /** The model's answer didn't fit the structured output asked for. */
+  | "format"
+  | "modelNotFound"
+  /** No API key is configured for the provider. */
+  | "noKey"
+  | "rateLimited"
+  /** The AI Gateway rejected the deployment's credentials (`AI_GATEWAY_API_KEY`), not a setting. */
+  | "rejectedGatewayKey"
+  | "rejectedKey"
+  | "timedOut"
+  /** A network failure before any answer (refused, reset, unknown host). */
+  | "unreachable";
+
+export interface ModelError {
+  kind: ModelErrorKind;
+  /**
+   * The failing attempt's own message: raw provider text, for the server log or a workspace
+   * admin, never for everyone who can read a cell or a run log.
+   */
+  message: string;
+  /** Whether it came from a model call (the AI SDK or the AI Gateway), not another request. */
+  model: boolean;
+  status: number | undefined;
+}
+
+const REJECTED_KEY_STATUSES = new Set([401, 403]);
+const TIMEOUT_STATUSES = new Set([408, 504]);
+const TIMEOUT_ERROR_NAMES = new Set(["AbortError", "TimeoutError"]);
+const NETWORK_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ETIMEDOUT",
+]);
+
+/** What a failed call tells us: HTTP errors and the AI SDK's call errors carry a status. */
+const callFailure = z.object({
+  cause: z.unknown().optional(),
+  message: z.string().default(""),
+  name: z.string().default("Error"),
+  status: z.number().int().optional(),
+  statusCode: z.number().int().optional(),
+});
+/** `RetryError` (after retries) keeps the last attempt's error, which explains the failure. */
+const retriedFailure = callFailure.extend({ lastError: z.unknown().optional() });
+/** A failed `fetch` names the network error in its cause (`{ code: "ECONNREFUSED" }`). */
+const networkCause = z.object({ code: z.string() });
+
+/**
+ * The AI SDK replaces the AI Gateway's authentication error with one that has no status: a plain
+ * `Error` named `GatewayAuthenticationError` in development, and in production a `GatewayError`
+ * whose message starts "Unauthenticated".
+ */
+const isGatewayAuthFailure = ({ message, name }: { message: string; name: string }) =>
+  name === "GatewayAuthenticationError" ||
+  (name === "GatewayError" && message.startsWith("Unauthenticated"));
+
+const kindOf = (
+  failure: z.output<typeof callFailure>,
+  status: number | undefined,
+): ModelErrorKind => {
+  const { name } = failure;
+  if (isGatewayAuthFailure(failure)) {
+    return "rejectedGatewayKey";
+  }
+  if (TIMEOUT_ERROR_NAMES.has(name) || (status !== undefined && TIMEOUT_STATUSES.has(status))) {
+    return "timedOut";
+  }
+  if (name === "AI_LoadAPIKeyError") {
+    return "noKey";
+  }
+  if (name === "AI_NoSuchModelError" || name.includes("ModelNotFound") || status === 404) {
+    return "modelNotFound";
+  }
+  if (status !== undefined && REJECTED_KEY_STATUSES.has(status)) {
+    return name.startsWith("Gateway") ? "rejectedGatewayKey" : "rejectedKey";
+  }
+  if (status === 429) {
+    return "rateLimited";
+  }
+  const code = networkCause.safeParse(failure.cause).data?.code;
+  if (status === undefined && code !== undefined && NETWORK_CODES.has(code)) {
+    return "unreachable";
+  }
+  return "failed";
+};
+
+/** What kind of failure `cause` is, read from the last attempt when the call was retried. */
+export const classifyModelError = (cause: unknown): ModelError => {
+  const parsed = retriedFailure.safeParse(cause);
+  if (!parsed.success) {
+    return { kind: "failed", message: "", model: false, status: undefined };
+  }
+  const outer = parsed.data;
+  const lastAttempt = callFailure.safeParse(outer.lastError);
+  const failure = lastAttempt.success ? lastAttempt.data : outer;
+  const status = failure.statusCode ?? failure.status;
+  if (NoObjectGeneratedError.isInstance(cause)) {
+    return { kind: "format", message: failure.message, model: true, status };
+  }
+  const kind = kindOf(failure, status);
+  const model =
+    kind === "rejectedGatewayKey" ||
+    outer.name.startsWith("AI_") ||
+    outer.name.startsWith("Gateway");
+  return { kind, message: failure.message, model, status };
+};

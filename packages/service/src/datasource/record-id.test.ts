@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { DataSourceError } from "./errors";
 import {
   assertWritableRecordId,
   decodeRecordId,
   encodeRecordId,
   isWritableRecordId,
-  MAX_RECORD_ID_BYTES,
   MAX_RECORD_ID_LENGTH,
 } from "./record-id";
 
-const isValidationError = (error: Error) =>
-  error instanceof DataSourceError && error.code === "validation";
+const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
 
 describe("record ids", () => {
   test("a single-column key is the value's text", () => {
@@ -55,26 +52,25 @@ describe("record ids", () => {
       ["{}", 2],
       ["not json", 2],
     ] as const) {
-      assert.throws(() => decodeRecordId(id, count), isValidationError);
+      assert.throws(() => decodeRecordId(id, count), VALIDATION_ERROR);
     }
-    assert.throws(() => decodeRecordId("1", 0), isValidationError);
-    assert.throws(() => decodeRecordId("x".repeat(MAX_RECORD_ID_LENGTH + 1), 1), isValidationError);
+    assert.throws(() => decodeRecordId("1", 0), VALIDATION_ERROR);
+    assert.throws(() => decodeRecordId("x".repeat(MAX_RECORD_ID_LENGTH + 1), 1), VALIDATION_ERROR);
   });
 
   test("rejects NULL and empty keys", () => {
-    assert.throws(() => encodeRecordId([null]), isValidationError);
-    assert.throws(() => encodeRecordId(["a", null]), isValidationError);
-    assert.throws(() => encodeRecordId([]), isValidationError);
+    assert.throws(() => encodeRecordId([null]), VALIDATION_ERROR);
+    assert.throws(() => encodeRecordId(["a", null]), VALIDATION_ERROR);
+    assert.throws(() => encodeRecordId([]), VALIDATION_ERROR);
   });
 
   test("records are written under ids of at most 2048 UTF-8 bytes", () => {
-    assert.equal(MAX_RECORD_ID_BYTES, 2048);
     assert.equal(isWritableRecordId("x".repeat(2048)), true);
     assert.equal(isWritableRecordId("x".repeat(2049)), false);
     // Bytes, not characters: 1024 two-byte letters fit, 1025 don't.
     assert.equal(isWritableRecordId("é".repeat(1024)), true);
     assert.equal(isWritableRecordId("é".repeat(1025)), false);
-    assert.throws(() => assertWritableRecordId("🔑".repeat(513)), isValidationError);
+    assert.throws(() => assertWritableRecordId("🔑".repeat(513)), VALIDATION_ERROR);
     assert.doesNotThrow(() => assertWritableRecordId("🔑".repeat(512)));
   });
 });

@@ -1,6 +1,6 @@
 import { BadgeCheckIcon, TriangleAlertIcon } from "lucide-react";
 
-import type { ConnectingApp } from "./oauth-steps";
+import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connected-apps-schema";
 
 /**
  * Who is asking, as far as anyone can tell: an app verified through its client id metadata

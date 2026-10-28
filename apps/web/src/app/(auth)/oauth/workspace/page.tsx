@@ -5,7 +5,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { readAuthorizationRequest } from "@repo/service/oauth/authorization-request";
 
 import type { PageSearchParams } from "@/app/(auth)/_components/next-path";
-import { oauthQueryOf } from "@/app/(auth)/_components/next-path";
+import { authPageHref, oauthQueryOf } from "@/app/(auth)/_components/next-path";
 import { StartAgain } from "@/components/oauth/start-again";
 import { WorkspacePicker } from "@/components/oauth/workspace-picker";
 import { getSession } from "@/lib/auth-server";
@@ -31,7 +31,7 @@ const Picker = async ({ searchParams }: PageProps) => {
   }
   const session = await getSession();
   if (!session?.user) {
-    redirect(`/auth/login?${query}`);
+    redirect(authPageHref("/auth/login", null, query));
   }
   const request = await readAuthorizationRequest(query);
   if (!request) {

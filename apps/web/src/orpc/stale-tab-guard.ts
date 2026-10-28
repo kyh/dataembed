@@ -82,12 +82,12 @@ export interface StaleTabGuardDeps<TTimer> {
 }
 
 /** What the guard knows of a failed call. */
-export interface FailedCall {
+interface FailedCall {
   /** The procedure may change something (`isWriteProcedure`): refused, the change was lost. */
   write: boolean;
 }
 
-export interface StaleTabGuard {
+interface StaleTabGuard {
   /**
    * The tab is about to open another workspace itself (a switch, a new workspace, leaving or
    * deleting this one, accepting an invitation): from now until the page is replaced, calls are

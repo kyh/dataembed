@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowDownIcon,
-  ArrowLeftIcon,
   ArrowUpIcon,
   EyeIcon,
   EyeOffIcon,
@@ -50,14 +49,15 @@ import {
 } from "@/components/fields/use-attribute-mutations";
 import { usePluginCatalog } from "@/components/plugins/use-plugins";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsSection } from "@/components/settings/settings-nav";
+import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { showError } from "@/lib/show-error";
-import { client, orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/react";
 
 import { IconPicker } from "./icon-picker";
 import { RecordKeyForm } from "./record-key-form";
+import { refetchNamesOnConflict } from "./refetch-names-on-conflict";
 
 /** Types whose value can name a record (the label field). */
 const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
@@ -91,7 +91,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   const [labelAttributeId, setLabelAttributeId] = useState(object.labelAttributeId);
   const update = useMutation(
     orpc.objects.update.mutationOptions({
-      onError: (error) => showError(error),
+      onError: refetchNamesOnConflict(queryClient),
       onSuccess: async ({ object: saved }) => {
         toast.success("Object saved");
         await invalidateObjectSchema(queryClient);
@@ -249,22 +249,21 @@ const FieldsTable = ({
     ids.splice(target, 0, moved);
     reorder.mutate({ attributes: ids, object: object.id });
   };
-  const setHidden = async (attribute: Attribute, isHidden: boolean) => {
-    try {
-      await client.attributes.update({ attribute: attribute.id, isHidden, object: object.id });
-      await invalidateObjectSchema(queryClient);
-    } catch (error) {
-      showError(error instanceof Error ? error : "Couldn't update the field.");
-    }
-  };
+  const updateAttribute = useMutation(
+    orpc.attributes.update.mutationOptions({
+      onError: showError,
+      onSuccess: () => invalidateObjectSchema(queryClient),
+    }),
+  );
+  const setHidden = (attribute: Attribute, isHidden: boolean) =>
+    updateAttribute.mutate({ attribute: attribute.id, isHidden, object: object.id });
   const toggleHidden = (attribute: Attribute) => {
     if (attribute.isHidden || attribute.id !== object.labelAttributeId) {
-      void setHidden(attribute, !attribute.isHidden);
+      setHidden(attribute, !attribute.isHidden);
       return;
     }
     alertDialog.open(`Hide “${attribute.label}”?`, {
       action: { label: "Hide field", onClick: () => setHidden(attribute, true) },
-      cancel: { label: "Cancel" },
       description: `It's the record name: ${object.labelPlural.toLowerCase()} keep using it for their titles, links and pickers, but it disappears from the grid and record pages. Choose another record name above to stop that.`,
     });
   };
@@ -476,7 +475,7 @@ const DangerZone = ({
   const queryClient = useQueryClient();
   const remove = useMutation(
     orpc.objects.delete.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: async () => {
         onDeleted();
         toast.success(`${object.labelPlural} deleted`);
@@ -497,8 +496,8 @@ const DangerZone = ({
         onClick: async () => {
           await remove.mutateAsync({ object: object.id });
         },
+        variant: "destructive",
       },
-      cancel: { label: "Cancel" },
       description: managed
         ? "Its table and every record in it are dropped. This can't be undone."
         : "dataembed stops showing this table and forgets its views and stored values. The table in your database isn't touched.",
@@ -547,13 +546,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
     <SettingsSection
       title={
         <span className="flex items-center gap-2">
-          <Link
-            href="/settings/objects"
-            aria-label="All objects"
-            className="rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-          </Link>
+          <SettingsBackLink href="/settings/objects" label="All objects" />
           <AppIcon name={object.icon} className="size-4" />
           {object.labelPlural}
         </span>

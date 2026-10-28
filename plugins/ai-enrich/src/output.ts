@@ -1,13 +1,12 @@
 import { z } from "zod";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { coerceBoolean, coerceDate, coerceNumber, parseWebUrl } from "@repo/plugin-sdk/util";
 
 import type { AiConfig, Verdict } from "./config";
 import { VERDICTS, verdictSchema } from "./config";
-import { websiteUrl } from "./website";
 
 const TEXT_MAX_CHARS = 10_000;
-const DATE_PATTERN = /^(?<date>\d{4}-\d{2}-\d{2})(?:$|T)/u;
 
 /** What the model is asked for, per output type (prompt text only). */
 export const OUTPUT_TYPE_GUIDANCE: Record<AiConfig["outputType"], string> = {
@@ -66,27 +65,6 @@ const textSchema = z
   .string()
   .transform((text) => text.trim())
   .pipe(z.string().min(1));
-const numberSchema = z.union([
-  z.number(),
-  textSchema.transform((text) => Number(text.replaceAll(/[\s,]/gu, ""))).pipe(z.number()),
-]);
-const booleanSchema = z.union([
-  z.boolean(),
-  textSchema
-    .transform((text) => text.toLowerCase())
-    .pipe(z.enum(["true", "false", "yes", "no"]))
-    .transform((text) => text === "true" || text === "yes"),
-]);
-
-const coerceDate = (text: string): string | null => {
-  const date = DATE_PATTERN.exec(text)?.groups?.date;
-  if (!date) {
-    return null;
-  }
-  const parsed = new Date(`${date}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date) ? date : null;
-};
-
 const coerceVerdict = (raw: JsonValue): Verdict => {
   const text = textSchema.safeParse(raw);
   if (!text.success) {
@@ -99,7 +77,7 @@ const coerceVerdict = (raw: JsonValue): Verdict => {
 const coerceText = (config: AiConfig, text: string): JsonValue => {
   switch (config.outputType) {
     case "url": {
-      return websiteUrl(text);
+      return parseWebUrl(text)?.toString() ?? null;
     }
     case "date": {
       return coerceDate(text);
@@ -125,12 +103,10 @@ export const coerceOutputValue = (config: AiConfig, raw: JsonValue): JsonValue =
       return coerceVerdict(raw);
     }
     case "number": {
-      const parsed = numberSchema.safeParse(raw);
-      return parsed.success && Number.isFinite(parsed.data) ? parsed.data : null;
+      return coerceNumber(raw);
     }
     case "checkbox": {
-      const parsed = booleanSchema.safeParse(raw);
-      return parsed.success ? parsed.data : null;
+      return coerceBoolean(raw);
     }
     default: {
       const parsed = textSchema.safeParse(raw);

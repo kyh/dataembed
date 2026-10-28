@@ -14,7 +14,7 @@
  *   no longer has (`revokeKeysBeyondGrants`).
  */
 import type { Scope } from "@repo/contract/access";
-import { roleReaches, SCOPE_IDS, scopeInfo } from "@repo/contract/access";
+import { isScope, SCOPE_IDS } from "@repo/contract/access";
 import type { ApiKey, CreateApiKeyInput } from "@repo/contract/ai/ai-schema";
 import type { SQL } from "@repo/db";
 import { and, count, desc, eq, inArray, isNull, sql } from "@repo/db";
@@ -25,14 +25,15 @@ import { z } from "zod";
 
 import type { DbExecutor } from "../crm/db-executor";
 import { badRequest, forbidden, notFound } from "../crm/errors";
+import { membershipIdOf } from "../workspace/membership";
+import { grantRefusal, scopeList } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { hasScope } from "../workspace/workspace-context";
 import { generateApiKey } from "./api-key-auth";
 
 /** Unrevoked keys a workspace may hold at once. */
 const MAX_ACTIVE_KEYS = 50;
 const DAY_MS = 86_400_000;
-
-const isScope = (scope: string): scope is Scope => SCOPE_IDS.some((known) => known === scope);
 
 type ApiKeyRow = typeof apiKey.$inferSelect;
 
@@ -57,33 +58,21 @@ const keysWithCreator = (where: SQL | undefined) =>
     .leftJoin(user, eq(user.id, apiKey.createdBy))
     .where(where);
 
-const listed = (scopes: readonly Scope[]) =>
-  scopes.map((scope) => `${scopeInfo(scope).label} (${scope})`).join(", ");
-
 /**
  * FORBIDDEN unless the acted-for person may grant every scope asked for (their role reaches each
  * scope's grant role), and a credential making the key holds them all itself.
  */
 const assertGrantable = (workspace: WorkspaceContext, scopes: readonly Scope[]) => {
-  const { role } = workspace;
-  const aboveRole = scopes.filter(
-    (scope) => role === null || !roleReaches(role, scopeInfo(scope).grantRole),
-  );
-  if (aboveRole.length > 0) {
-    const ownerOnly = aboveRole.every((scope) => scopeInfo(scope).grantRole === "owner");
-    throw forbidden(
-      `${ownerOnly ? "Only an owner" : "Only owners and admins"} can grant ${listed(aboveRole)}.`,
-    );
+  const refusal = grantRefusal(workspace.role, scopes, "grant");
+  if (refusal !== null) {
+    throw forbidden(refusal);
   }
-  if (workspace.scopes !== "all") {
-    const held = workspace.scopes;
-    const missing = scopes.filter((scope) => !held.includes(scope));
-    if (missing.length > 0) {
-      const credential = workspace.actor.type === "oauth" ? "connection" : "key";
-      throw forbidden(
-        `This ${credential} doesn't have ${listed(missing)}, so a key it makes can't have them either.`,
-      );
-    }
+  const missing = scopes.filter((scope) => !hasScope(workspace, scope));
+  if (missing.length > 0) {
+    const credential = workspace.actor.type === "oauth" ? "connection" : "key";
+    throw forbidden(
+      `This ${credential} doesn't have ${scopeList(missing)}, so a key it makes can't have them either.`,
+    );
   }
 };
 
@@ -146,7 +135,7 @@ const lineageOf = async (
       const missing = scopes.filter((scope) => !grant.scopes.includes(scope));
       if (missing.length > 0) {
         throw forbidden(
-          `This connection doesn't have ${listed(missing)} any more, so a key it makes can't have them either.`,
+          `This connection doesn't have ${scopeList(missing)} any more, so a key it makes can't have them either.`,
         );
       }
       return {
@@ -187,20 +176,17 @@ export const createApiKey = async (
   // In the contract's order, once each.
   const scopes = SCOPE_IDS.filter((scope) => input.scopes.includes(scope));
   assertGrantable(workspace, scopes);
-  const [active] = await db
-    .select({ total: count() })
-    .from(apiKey)
-    .where(and(eq(apiKey.organizationId, organizationId), isNull(apiKey.revokedAt)));
+  const [[active], creatorMemberId] = await Promise.all([
+    db
+      .select({ total: count() })
+      .from(apiKey)
+      .where(and(eq(apiKey.organizationId, organizationId), isNull(apiKey.revokedAt))),
+    workspace.userId ? membershipIdOf(organizationId, workspace.userId) : null,
+  ]);
   if ((active?.total ?? 0) >= MAX_ACTIVE_KEYS) {
     throw badRequest(`A workspace can have at most ${MAX_ACTIVE_KEYS} API keys. Revoke one first.`);
   }
-  const creator = workspace.userId
-    ? await db.query.member.findFirst({
-        columns: { id: true },
-        where: { organizationId, userId: workspace.userId },
-      })
-    : undefined;
-  if (!creator) {
+  if (creatorMemberId === null) {
     throw forbidden("Only members of this workspace can create its API keys.");
   }
   const requested = input.expiresInDays
@@ -214,7 +200,7 @@ export const createApiKey = async (
       .values({
         createdBy: workspace.userId,
         // The membership the key acts through: once it ends, so does the key (see api-key-auth).
-        creatorMemberId: creator.id,
+        creatorMemberId,
         expiresAt: lineage.expiresAt(requested),
         hash: generated.hash,
         issuedByConsentId: lineage.issuedByConsentId,

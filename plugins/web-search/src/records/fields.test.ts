@@ -63,10 +63,12 @@ describe("coerceFieldValue", () => {
     assert.equal(coerceFieldValue(field("text"), 42), null);
   });
 
-  it("parses numbers, including formatted strings", () => {
+  it("parses numbers, including formatted strings, and nothing from blank text", () => {
     assert.equal(coerceFieldValue(field("number"), 12.5), 12.5);
     assert.equal(coerceFieldValue(field("currency"), "1,200,000"), 1_200_000);
     assert.equal(coerceFieldValue(field("number"), "about ten"), null);
+    assert.equal(coerceFieldValue(field("number"), ""), null);
+    assert.equal(coerceFieldValue(field("currency"), "   "), null);
   });
 
   it("validates emails, phones and URLs", () => {
@@ -78,8 +80,9 @@ describe("coerceFieldValue", () => {
     assert.equal(coerceFieldValue(field("url"), "mailto:x@acme.com"), null);
   });
 
-  it("accepts only real ISO dates", () => {
+  it("accepts only real ISO dates, a timestamp as its day", () => {
     assert.equal(coerceFieldValue(field("date"), "2021-03-04"), "2021-03-04");
+    assert.equal(coerceFieldValue(field("date"), "2021-03-04T09:30:00Z"), "2021-03-04");
     assert.equal(coerceFieldValue(field("date"), "2021-02-30"), null);
     assert.equal(coerceFieldValue(field("date"), "March 2021"), null);
   });

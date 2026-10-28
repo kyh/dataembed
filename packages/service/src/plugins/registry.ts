@@ -29,9 +29,10 @@ import webSearch from "@repo/plugin-web-search/server";
 import type { ActionTargetKind } from "@repo/contract/plugin/plugin-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { ORPCError } from "@orpc/server";
 import type { z } from "zod";
 
-import { badRequest } from "../crm/errors";
+import { parseOrBadRequest } from "../crm/errors";
 import {
   getRegisteredFieldType,
   registerFieldType,
@@ -47,17 +48,18 @@ export interface RegisteredAction {
   attributeTypes: string[];
   description: string;
   destructive: boolean;
-  /** Parses `input` with the action's schema (BAD_REQUEST when invalid), then runs it. */
-  execute: (args: {
-    ctx: PluginContext;
-    input: JsonObject;
-    target: ResolvedTarget;
-  }) => Promise<ActionOutcome>;
   icon: string;
   id: string;
   /** The action's input schema, for forms and JSON Schema. */
   input: z.ZodObject;
   pluginId: string;
+  /**
+   * Parses `input` with the action's schema (BAD_REQUEST with every issue when invalid), once;
+   * returns the action bound to the parsed input, to execute on a target.
+   */
+  prepare: (
+    input: JsonObject,
+  ) => (args: { ctx: PluginContext; target: ResolvedTarget }) => Promise<ActionOutcome>;
   /** Capabilities its target object must have; empty for none (see `ActionDefinition`). */
   requires: readonly ObjectCapability[];
   target: ActionTargetKind;
@@ -121,16 +123,18 @@ const putUnique = <T>(map: Map<string, T>, id: string, value: T, what: string) =
   map.set(id, value);
 };
 
-const parseOrBadRequest = <TSchema extends z.ZodType>(
-  schema: TSchema,
-  value: JsonValue,
-  what: string,
-): z.output<TSchema> => {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    throw badRequest(`Invalid ${what}: ${parsed.error.issues[0]?.message ?? "unexpected value"}`);
-  }
-  return parsed.data;
+const invalidActionInput = (title: string, error: z.ZodError) => {
+  const [first] = error.issues;
+  const where = first && first.path.length > 0 ? `${first.path.map(String).join(".")}: ` : "";
+  return new ORPCError("BAD_REQUEST", {
+    data: {
+      issues: error.issues.map((issue) => ({
+        message: issue.message,
+        path: issue.path.map(String),
+      })),
+    },
+    message: `Invalid input for "${title}": ${where}${first?.message ?? "unexpected value"}`,
+  });
 };
 
 const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEventHandlers) => {
@@ -160,16 +164,17 @@ const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEve
             attributeTypes: action.attributeTypes ?? [],
             description: action.description,
             destructive: action.destructive ?? false,
-            execute: ({ ctx, input, target }) =>
-              action.execute({
-                ctx,
-                input: parseOrBadRequest(action.input, input, `input for "${action.id}"`),
-                target,
-              }),
             icon: action.icon,
             id: action.id,
             input: action.input,
             pluginId,
+            prepare: (input) => {
+              const parsed = action.input.safeParse(input);
+              if (!parsed.success) {
+                throw invalidActionInput(action.title, parsed.error);
+              }
+              return ({ ctx, target }) => action.execute({ ctx, input: parsed.data, target });
+            },
             requires: action.requires ?? [],
             target: action.target,
             title: action.title,
@@ -290,6 +295,10 @@ export const getPluginRegistry = () => {
   registry ??= createPluginRegistry(PLUGIN_SERVERS);
   return registry;
 };
+
+/** The registry a caller passed (tests run their own plugins), else the app's. */
+export const registryOf = (options: { registry?: PluginRegistry }) =>
+  options.registry ?? getPluginRegistry();
 
 /** Every plugin's manifest, in display order. */
 export const listPluginManifests = () =>

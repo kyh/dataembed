@@ -1,10 +1,9 @@
-import { type } from "@orpc/contract";
+import { oc, type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import type { AgentAccess } from "../access";
 import { access } from "../access";
-import { protectedBase } from "../base";
 import type { CrmObject } from "../object/object-schema";
 import type { DataSource, IntrospectedTable, TestConnectionResult } from "./data-source-schema";
 import {
@@ -26,7 +25,7 @@ const schemaReads: AgentAccess = {
 };
 
 export const dataSourceContract = {
-  create: protectedBase
+  create: oc
     .meta(
       openapi({
         description:
@@ -44,7 +43,7 @@ export const dataSourceContract = {
     .input(createDataSourceInput)
     .output(type<{ dataSource: DataSource }>()),
 
-  delete: protectedBase
+  delete: oc
     .meta(
       openapi({
         description:
@@ -63,7 +62,7 @@ export const dataSourceContract = {
     .input(dataSourceRefInput)
     .output(type<{ deleted: boolean }>()),
 
-  get: protectedBase
+  get: oc
     .meta(
       openapi({
         description: "One data source by name or id, as data_sources_list shows it.",
@@ -74,7 +73,7 @@ export const dataSourceContract = {
     .input(dataSourceRefInput)
     .output(type<{ dataSource: DataSource }>()),
 
-  importTables: protectedBase
+  importTables: oc
     .meta(
       openapi({
         description:
@@ -92,7 +91,7 @@ export const dataSourceContract = {
     .input(importTablesInput)
     .output(type<{ objects: CrmObject[] }>()),
 
-  introspect: protectedBase
+  introspect: oc
     .meta(
       openapi({
         description:
@@ -110,7 +109,7 @@ export const dataSourceContract = {
     .input(introspectInput)
     .output(type<{ tables: IntrospectedTable[] }>()),
 
-  list: protectedBase
+  list: oc
     .meta(
       openapi({
         description:
@@ -122,7 +121,7 @@ export const dataSourceContract = {
     .input(z.object({}))
     .output(type<{ dataSources: DataSource[] }>()),
 
-  sync: protectedBase
+  sync: oc
     .meta(
       openapi({
         description:
@@ -140,7 +139,7 @@ export const dataSourceContract = {
     .input(dataSourceRefInput)
     .output(type<{ added: number; missing: number }>()),
 
-  test: protectedBase
+  test: oc
     .meta(
       openapi({
         description:
@@ -158,7 +157,7 @@ export const dataSourceContract = {
     .input(dataSourceRefInput)
     .output(type<TestConnectionResult>()),
 
-  testConnection: protectedBase
+  testConnection: oc
     .meta(
       openapi({
         description:
@@ -176,7 +175,7 @@ export const dataSourceContract = {
     .input(connectionInput)
     .output(type<TestConnectionResult>()),
 
-  update: protectedBase
+  update: oc
     .meta(
       openapi({
         description:
@@ -194,7 +193,7 @@ export const dataSourceContract = {
     .input(updateDataSourceInput)
     .output(type<{ dataSource: DataSource }>()),
 
-  updateConnection: protectedBase
+  updateConnection: oc
     .meta(
       openapi({
         description:

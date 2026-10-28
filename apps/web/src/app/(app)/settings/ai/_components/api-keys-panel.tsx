@@ -11,6 +11,7 @@ import { cn } from "cn";
 
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import { TimeAgo } from "@/components/app/time-ago";
+import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { formatDate } from "@/lib/format";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
@@ -77,13 +78,21 @@ const KeyRow = ({
       <td className="py-3 text-right align-top">
         {apiKey.revokedAt ? null : (
           <Button type="button" variant="ghost" size="xs" onClick={onRevoke}>
-            Revoke
+            Revoke<span className="sr-only"> {apiKey.name}</span>
           </Button>
         )}
       </td>
     </tr>
   );
 };
+
+const KEY_COLUMNS = [
+  { label: "Key" },
+  { label: "Scopes" },
+  { label: "Last used" },
+  { label: "Created" },
+  { label: "Actions", srOnly: true },
+];
 
 /** The workspace's API keys: who made them, what they may do, when they were last used. */
 export const ApiKeysPanel = ({ origin }: { origin: string }) => {
@@ -112,6 +121,7 @@ export const ApiKeysPanel = ({ origin }: { origin: string }) => {
             showError(error instanceof Error ? error : "Couldn't revoke the key.");
           }
         },
+        variant: "destructive",
       },
       description:
         "Agents and scripts using it, and any keys it made, stop working at once. Changes they already made are kept.",
@@ -129,46 +139,21 @@ export const ApiKeysPanel = ({ origin }: { origin: string }) => {
         </Button>
       </div>
       {list.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-          <KeyRoundIcon className="size-5" aria-hidden="true" />
+        <EmptyNote icon={KeyRoundIcon}>
           No API keys yet. Create one for each agent or script, so you can revoke them one by one.
-        </div>
-      ) : null}
-      {list.length > 0 ? (
-        <div className="relative min-w-0 overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-left text-sm">
-            <thead className="border-b text-xs text-muted-foreground">
-              <tr>
-                <th scope="col" className="pb-2 font-medium">
-                  Key
-                </th>
-                <th scope="col" className="pb-2 font-medium">
-                  Scopes
-                </th>
-                <th scope="col" className="pb-2 font-medium">
-                  Last used
-                </th>
-                <th scope="col" className="pb-2 font-medium">
-                  Created
-                </th>
-                <th scope="col" className="pb-2">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((apiKey) => (
-                <KeyRow
-                  key={apiKey.id}
-                  apiKey={apiKey}
-                  now={now}
-                  onRevoke={() => confirmRevoke(apiKey)}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
+        </EmptyNote>
+      ) : (
+        <SettingsTable columns={KEY_COLUMNS}>
+          {list.map((apiKey) => (
+            <KeyRow
+              key={apiKey.id}
+              apiKey={apiKey}
+              now={now}
+              onRevoke={() => confirmRevoke(apiKey)}
+            />
+          ))}
+        </SettingsTable>
+      )}
       <CreateApiKeyDialog open={creating} onOpenChange={setCreating} origin={origin} />
     </div>
   );

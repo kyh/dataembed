@@ -10,23 +10,21 @@
   "scripts": {
     "clean": "git clean -xdf .cache .turbo dist node_modules",
     "typecheck": "tsc --noEmit",
-    "drizzle:kit": "pnpm with-env drizzle-kit",
     "push": "pnpm with-env drizzle-kit push",
     "push:check": "pnpm with-env node scripts/check-push.ts",
     "push:remote": "dotenv -e ../../.env.production.local -- drizzle-kit push",
     "studio": "pnpm with-env drizzle-kit studio",
-    "with-env": "dotenv -e ../../.env --",
-    "generate:auth-schema": "echo 'Disabled. @better-auth/cli is stuck at 1.4.21: it strips hand-added indexes, RLS, and the rate_limit table. Running it silently breaks auth. Maintain src/drizzle-schema-auth.ts by hand until the CLI supports 1.7.' && exit 1"
+    "with-env": "dotenv -e ../../.env --"
   },
   "dependencies": {
     "@repo/contract": "workspace:^",
-    "drizzle-orm": "1.0.0-rc.4",
-    "postgres": "^3.4.9"
+    "drizzle-orm": "catalog:",
+    "postgres": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
     "@types/node": "catalog:",
-    "drizzle-kit": "1.0.0-rc.4",
+    "drizzle-kit": "catalog:",
     "typescript": "catalog:",
     "zod": "catalog:"
   }

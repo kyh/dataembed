@@ -47,7 +47,7 @@ export const dataSourcesRouter = {
   ),
   testConnection: dataSources.testConnection.handler(async ({ context, input }) => {
     await takeConnectionAttempt(context.workspace);
-    return await testConnection(context.workspace, input);
+    return await testConnection(input);
   }),
   update: dataSources.update.handler(({ context, input }) =>
     updateDataSource(context.workspace, input),

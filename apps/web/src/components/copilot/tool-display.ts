@@ -3,6 +3,8 @@ import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
+import { humanizeKey } from "@/lib/humanize";
+
 /**
  * How a copilot tool call reads in the conversation, built from the contract's agent catalog
  * (`agentCatalog`) and the call's (possibly still streaming) input: the tool's summary and what
@@ -10,7 +12,7 @@ import { z } from "zod";
  * of a destructive tool, and the input with every secret (`writeOnly`) masked. A tool the catalog
  * doesn't know reads as its humanized name.
  */
-export interface ToolDisplay {
+interface ToolDisplay {
   /** The approval card's title. */
   approval: string;
   /** The person said no. */
@@ -30,16 +32,10 @@ export interface ToolDisplay {
 
 export type ToolIcon = "read" | "add" | "change" | "outside" | "tool";
 
-/** `find-records` → `Find records`, `load_skill` → `Load skill`. */
-export const humanize = (name: string) => {
-  const words = name.replaceAll(/[-_/]+/gu, " ").trim();
-  return words.length === 0 ? "Tool" : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
-};
-
 export const describeToolCall = (toolName: string, input?: JsonValue): ToolDisplay => {
   const tool = agentToolNamed(toolName);
   if (!tool) {
-    const name = humanize(toolName);
+    const name = humanizeKey(toolName) || "Tool";
     return {
       approval: `Allow ${name}?`,
       denied: `Didn't run ${name}`,
@@ -75,7 +71,7 @@ export const describeToolCall = (toolName: string, input?: JsonValue): ToolDispl
 };
 
 /** The values a record write proposes, for its approval card; `heading` names the record. */
-export interface ProposedRecord {
+interface ProposedRecord {
   /** "Record 2 of 3", or the id of the record an update changes; null for a single record. */
   heading: string | null;
   values: JsonObject;

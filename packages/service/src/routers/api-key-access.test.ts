@@ -3,52 +3,21 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 import { db } from "@repo/db/drizzle-client";
-import { apiKey } from "@repo/db/drizzle-schema";
 import { createRouterClient } from "@orpc/server";
 
-import { generateApiKey } from "../api-keys/api-key-auth";
 import { ensureWorkspace } from "../crm/bootstrap";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace, insertTestKey } from "../testing/workspace-fixture";
 
 /**
  * Principals through the real router and context: workspace API keys (hash lookup, scopes,
  * revocation, expiry, attribution) and sessions (membership, session-only procedures).
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const bearer = (token: string) => new Headers({ authorization: `Bearer ${token}` });
-
-const hasCode = (code: string) => (error: Error) => "code" in error && error.code === code;
-
-const sessionFor = (userId: string, activeOrganizationId: string) => {
-  const now = new Date();
-  const session = {
-    session: {
-      activeOrganizationId,
-      createdAt: now,
-      expiresAt: new Date(now.getTime() + 60_000),
-      id: "session-1",
-      ipAddress: null,
-      token: "token",
-      updatedAt: now,
-      userAgent: null,
-      userId,
-    },
-    user: {
-      createdAt: now,
-      email: `${userId}@example.com`,
-      emailVerified: true,
-      id: userId,
-      image: null,
-      name: "Test User",
-      updatedAt: now,
-    },
-  };
-  return session;
-};
 
 /** Ids of a workspace's objects, read directly. */
 const appRouterObjects = async (organizationId: string) => {
@@ -62,30 +31,11 @@ const appRouterObjects = async (organizationId: string) => {
 const clientFor = async (options: Parameters<typeof createORPCContext>[0]) =>
   createRouterClient(appRouter, { context: await createORPCContext(options) });
 
-describe("API keys and sessions through the router", { skip }, () => {
+describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 
-  const insertKey = async (
-    scopes: Scope[],
-    overrides: { expiresAt?: Date; revokedAt?: Date } = {},
-  ) => {
-    const generated = generateApiKey();
-    const [row] = await db
-      .insert(apiKey)
-      .values({
-        createdBy: fixture.userId,
-        creatorMemberId: fixture.memberId,
-        hash: generated.hash,
-        name: "Claude Code",
-        organizationId: fixture.organizationId,
-        prefix: generated.prefix,
-        scopes,
-        ...overrides,
-      })
-      .returning();
-    assert.ok(row);
-    return { id: row.id, token: generated.token };
-  };
+  const insertKey = (scopes: Scope[], overrides: { expiresAt?: Date; revokedAt?: Date } = {}) =>
+    insertTestKey(fixture, scopes, { name: "Claude Code", ...overrides });
 
   before(async () => {
     fixture = await createTestWorkspace();
@@ -104,9 +54,9 @@ describe("API keys and sessions through the router", { skip }, () => {
     assert.equal(page.rows.length, 3);
     await assert.rejects(
       client.records.create({ object: "companies", records: [{ values: {} }] }),
-      hasCode("FORBIDDEN"),
+      { code: "FORBIDDEN" },
     );
-    await assert.rejects(client.objects.list({}), hasCode("FORBIDDEN"));
+    await assert.rejects(client.objects.list({}), { code: "FORBIDDEN" });
     const stored = await db.query.apiKey.findFirst({ where: { id: key.id } });
     assert.ok(stored?.lastUsedAt);
   });
@@ -133,15 +83,18 @@ describe("API keys and sessions through the router", { skip }, () => {
     const expired = await insertKey(["records:read"], { expiresAt: new Date(Date.now() - 1000) });
     for (const token of [revoked.token, expired.token, "de_not-a-real-key"]) {
       const client = await clientFor({ headers: bearer(token) });
-      await assert.rejects(client.records.list({ object: "companies" }), hasCode("UNAUTHORIZED"));
+      await assert.rejects(client.records.list({ object: "companies" }), { code: "UNAUTHORIZED" });
     }
   });
 
   test("a bearer credential wins over a session, and one that isn't a valid key is refused", async () => {
-    const session = sessionFor(fixture.userId, fixture.organizationId);
+    const session = fakeSession({
+      activeOrganizationId: fixture.organizationId,
+      userId: fixture.userId,
+    });
     for (const token of ["de_not-a-real-key", "some-other-token", "deo_an-oauth-like-token"]) {
       const client = await clientFor({ headers: bearer(token), session });
-      await assert.rejects(client.workspace.get({}), hasCode("UNAUTHORIZED"));
+      await assert.rejects(client.workspace.get({}), { code: "UNAUTHORIZED" });
     }
   });
 
@@ -154,8 +107,10 @@ describe("API keys and sessions through the router", { skip }, () => {
       "plugins:run",
     ]);
     const keyed = await clientFor({ headers: bearer(key.token) });
-    await assert.rejects(keyed.apiKeys.list({}), hasCode("FORBIDDEN"));
-    await assert.rejects(keyed.dataSources.test({ dataSource: "Workspace" }), hasCode("FORBIDDEN"));
+    await assert.rejects(keyed.apiKeys.list({}), { code: "FORBIDDEN" });
+    await assert.rejects(keyed.dataSources.test({ dataSource: "Workspace" }), {
+      code: "FORBIDDEN",
+    });
     const sources = await keyed.dataSources.list({});
     assert.deepEqual(
       sources.dataSources.map((source) => [source.kind, source.host]),
@@ -166,7 +121,10 @@ describe("API keys and sessions through the router", { skip }, () => {
 
     const person = await clientFor({
       headers: new Headers(),
-      session: sessionFor(fixture.userId, fixture.organizationId),
+      session: fakeSession({
+        activeOrganizationId: fixture.organizationId,
+        userId: fixture.userId,
+      }),
     });
     const { dataSources } = await person.dataSources.list({});
     assert.deepEqual(
@@ -182,7 +140,10 @@ describe("API keys and sessions through the router", { skip }, () => {
     try {
       const client = await clientFor({
         headers: new Headers(),
-        session: sessionFor(stranger.userId, fixture.organizationId),
+        session: fakeSession({
+          activeOrganizationId: fixture.organizationId,
+          userId: stranger.userId,
+        }),
       });
       const theirs = await client.objects.list({});
       const owners = await appRouterObjects(fixture.organizationId);

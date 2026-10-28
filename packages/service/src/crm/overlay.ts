@@ -31,7 +31,7 @@ import {
   MAX_RECORD_IDS,
 } from "../datasource/postgres/compile-filter";
 import { createParamList } from "../datasource/postgres/sql";
-import type { DbExecutor } from "./db-executor";
+import type { DbExecutor, DbTransaction } from "./db-executor";
 import { badRequest, toClientError } from "./errors";
 
 export type RecordValueRow = typeof recordValue.$inferSelect;
@@ -134,11 +134,6 @@ interface OverlayFilterTarget {
 }
 
 /**
- * Evaluates one overlay condition and returns it as a record-id condition for the adapter, or
- * null when the condition has no value (ignored, as the grid does). BAD_REQUEST when more than
- * `MAX_RECORD_IDS` records match.
- */
-/**
  * The condition to evaluate in our database and whether to negate its matches. Negative
  * operators go through their positive form; a checkbox condition through "is checked", since an
  * empty checkbox (no row, or a non-true value) reads as unchecked, as it does for columns.
@@ -165,6 +160,11 @@ const evaluatedForm = (variant: FilterVariant, condition: FilterCondition): Eval
     : { condition, negate: false };
 };
 
+/**
+ * Evaluates one overlay condition and returns it as a record-id condition for the adapter, or
+ * null when the condition has no value (ignored, as the grid does). BAD_REQUEST when more than
+ * `MAX_RECORD_IDS` records match.
+ */
 export const overlayCondition = async (
   target: OverlayFilterTarget,
   condition: FilterCondition,
@@ -311,16 +311,16 @@ const fromLater = (part: "status" | "value", name: string) =>
  * provenance, `value_seq`) by a write of a value, the status part (status, error, `status_seq`)
  * by every write. A row a status-only write creates has no value (`value_seq` 0). One upsert
  * shape for every write: the conflict update takes each column from the row with the higher
- * `seq` of its part. `beforeStatement` runs before each statement (an attempt that was
- * abandoned throws there, so nothing more is sent).
+ * `seq` of its part. In a bookkeeping attempt: its `step` runs before each statement (an attempt
+ * that was abandoned throws there, so nothing more is sent).
  */
 export const writeOverlayRows = async (
-  executor: DbExecutor,
+  tx: DbTransaction,
   organizationId: string,
   objectId: string,
   writes: readonly OverlayWrite[],
   seq: number,
-  beforeStatement?: () => void,
+  step: () => void,
 ) => {
   const row = (write: OverlayWrite) => ({
     attributeId: write.attributeId,
@@ -345,8 +345,8 @@ export const writeOverlayRows = async (
     valueSeq: sql`GREATEST(${recordValue.valueSeq}, excluded.value_seq)`,
   };
   for (let start = 0; start < writes.length; start += UPSERT_CHUNK) {
-    beforeStatement?.();
-    await executor
+    step();
+    await tx
       .insert(recordValue)
       .values(writes.slice(start, start + UPSERT_CHUNK).map(row))
       .onConflictDoUpdate({
@@ -366,19 +366,16 @@ const STATUS_UPDATE_CHUNK = 500;
  * cell another writer moved on meanwhile is left alone. Cells with no stored row are skipped,
  * never created; values, provenance and `status_seq` are left as they are: a release completes
  * the mark it releases, so writes ordered after that mark still override it and writes ordered
- * before it don't. `beforeStatement` runs before each statement (see `writeOverlayRows`).
+ * before it don't. In a bookkeeping attempt, like `writeOverlayRows`.
  */
 export const updateOverlayStatusIf = async (
-  executor: DbExecutor,
+  tx: DbTransaction,
   organizationId: string,
   objectId: string,
   writes: readonly OverlayWrite[],
   statuses: readonly RecordValueRow["status"][],
-  beforeStatement?: () => void,
+  step: () => void,
 ) => {
-  if (statuses.length === 0) {
-    return;
-  }
   const allowed = sql.join(
     statuses.map((status) => sql`${status}`),
     sql`, `,
@@ -390,8 +387,8 @@ export const updateOverlayStatusIf = async (
       record_id: write.recordId,
       status: write.status,
     }));
-    beforeStatement?.();
-    await executor.execute(sql`UPDATE public.record_value AS rv
+    step();
+    await tx.execute(sql`UPDATE public.record_value AS rv
 SET status = cell.status::cell_status,
   error = cell.error,
   updated_at = now()
@@ -411,14 +408,15 @@ WHERE rv.organization_id = ${organizationId}
  * that made a new row; see `bookkeeping-plan.ts`): removes every cell whose status part is below
  * `seq` (its value part is too: never above it), then the value part below `seq` of the cells a
  * later write marked. Cells of writes ordered after it stay: they belong to the record after it.
+ * In a bookkeeping attempt, like `writeOverlayRows`.
  */
 export const clearOverlayRowsBefore = async (
-  executor: DbExecutor,
+  tx: DbTransaction,
   organizationId: string,
   objectId: string,
   recordIds: readonly string[],
   seq: number,
-  beforeStatement?: () => void,
+  step: () => void,
 ) => {
   if (recordIds.length === 0) {
     return;
@@ -428,10 +426,10 @@ export const clearOverlayRowsBefore = async (
     eq(recordValue.objectId, objectId),
     inArray(recordValue.recordId, [...recordIds]),
   );
-  beforeStatement?.();
-  await executor.delete(recordValue).where(and(ofRecords, lt(recordValue.statusSeq, seq)));
-  beforeStatement?.();
-  await executor
+  step();
+  await tx.delete(recordValue).where(and(ofRecords, lt(recordValue.statusSeq, seq)));
+  step();
+  await tx
     .update(recordValue)
     .set({ provenance: null, updatedAt: sql`now()`, value: null, valueSeq: 0 })
     .where(and(ofRecords, gt(recordValue.valueSeq, 0), lt(recordValue.valueSeq, seq)));

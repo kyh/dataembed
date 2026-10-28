@@ -1,6 +1,7 @@
 "use client";
 
 import type { SortDirection, SortItem } from "@repo/contract/crm/filter-schema";
+import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
 import { ArrowDownUpIcon } from "lucide-react";
 import * as React from "react";
 
@@ -14,8 +15,6 @@ import { useMenuShortcut } from "../../hooks/use-menu-shortcut";
 import type { SvgIcon } from "../../lib/data-grid-types";
 import { FieldPicker, getIsRemoveKey, ItemSelect, MenuRow } from "./data-grid-menu-parts";
 
-/** The contract allows at most five sort keys (the column header menus stop there too). */
-export const MAX_SORTS = 5;
 const DIRECTION_ITEMS: { label: string; value: SortDirection }[] = [
   { label: "Ascending", value: "asc" },
   { label: "Descending", value: "desc" },

@@ -2,39 +2,21 @@
 
 import { createContext, use, useState } from "react";
 import type { ReactNode } from "react";
-import {
-  BotIcon,
-  DatabaseIcon,
-  HouseIcon,
-  LayersIcon,
-  PlugIcon,
-  PlusIcon,
-  SettingsIcon,
-  UsersIcon,
-} from "lucide-react";
+import { HouseIcon, PlusIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import { CreateObjectDialog } from "@/components/objects/create-object-dialog";
+import { SETTINGS_SECTIONS } from "@/components/settings/settings-nav";
 import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
-import { initialOf } from "@/lib/initial";
 import { orpc } from "@/orpc/react";
 
 import { AppIcon } from "./app-icon";
 import { NavLink } from "./nav-link";
 import { ReloadButton } from "./reload-button";
 import { routeErrorKind } from "./route-error-kind";
-
-const SETTINGS_LINKS = [
-  { href: "/settings/workspace", icon: SettingsIcon, label: "General" },
-  { href: "/settings/members", icon: UsersIcon, label: "Members" },
-  { href: "/settings/data-sources", icon: DatabaseIcon, label: "Data sources" },
-  { href: "/settings/objects", icon: LayersIcon, label: "Objects" },
-  { href: "/settings/plugins", icon: PlugIcon, label: "Plugins" },
-  { href: "/settings/ai", icon: BotIcon, label: "AI & agents" },
-] as const;
 
 const SectionLabel = ({ action, children }: { action?: ReactNode; children: ReactNode }) => (
   <div className="flex h-7 items-center justify-between px-2 text-xs font-medium text-muted-foreground">
@@ -50,21 +32,13 @@ const SectionLabel = ({ action, children }: { action?: ReactNode; children: Reac
  */
 const SidebarNavigate = createContext<(() => void) | undefined>(undefined);
 
-const WorkspaceNameView = ({ name }: { name: string | undefined }) => (
+/** The workspace name before the layout's server snapshot streams in. */
+export const WorkspaceNameSkeleton = () => (
   <div className="flex h-12 items-center gap-2 px-3">
-    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
-      {name ? initialOf(name) : ""}
-    </span>
-    {name ? (
-      <span className="truncate text-sm font-semibold">{name}</span>
-    ) : (
-      <Skeleton className="h-4 w-28" />
-    )}
+    <span className="size-6 shrink-0 rounded-md bg-primary" />
+    <Skeleton className="h-4 w-28" />
   </div>
 );
-
-/** The workspace name before the layout's server snapshot streams in. */
-export const WorkspaceNameSkeleton = () => <WorkspaceNameView name={undefined} />;
 
 /**
  * The workspace's name, opening the workspace switcher. The layout renders it inside
@@ -77,7 +51,7 @@ export const WorkspaceName = () => {
   const workspace = useQuery(orpc.workspace.get.queryOptions({ input: {} }));
   const name = workspace.data?.workspace.name;
   return name === undefined ? (
-    <WorkspaceNameView name={undefined} />
+    <WorkspaceNameSkeleton />
   ) : (
     <WorkspaceSwitcher name={name} onNavigate={onNavigate} />
   );
@@ -185,10 +159,10 @@ export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
         </div>
         <div className="flex flex-col gap-px">
           <SectionLabel>Settings</SectionLabel>
-          {SETTINGS_LINKS.map((link) => (
-            <NavLink key={link.href} href={link.href} matchPrefix onNavigate={onNavigate}>
-              <link.icon />
-              {link.label}
+          {SETTINGS_SECTIONS.map((section) => (
+            <NavLink key={section.href} href={section.href} matchPrefix onNavigate={onNavigate}>
+              <section.icon />
+              {section.label}
             </NavLink>
           ))}
         </div>

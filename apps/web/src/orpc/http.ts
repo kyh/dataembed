@@ -21,9 +21,7 @@ export const ERROR_STATUS_MAP = {
  * CSRF protection — a form POST needs no preflight.
  *
  * Browsers set `Origin` on every POST and page script cannot forge it, so an
- * `Origin` that isn't ours is the signal. That also closes the cookie-less
- * public procedures (`search.createSession`), which any foreign page could
- * drive whether or not a session rode along.
+ * `Origin` that isn't ours is the signal.
  *
  * Absent `Origin` passes: that is a non-browser caller, which authenticates by
  * an explicit header rather than by an ambiently-attached cookie and so has

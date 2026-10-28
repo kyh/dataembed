@@ -1,16 +1,16 @@
 /**
  * A handful of sample records so a new workspace's grids aren't empty. They are ordinary rows
  * (delete them like any other); companies say so in their description, people use `.example`
- * addresses and deal names end in "(sample)". Written straight through the managed adapter,
- * without timeline events or plugin announcements.
+ * addresses and deal names end in "(sample)". Written straight through the managed source's
+ * adapter, without timeline events or plugin announcements.
  */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
-import { createManagedAdapter } from "../datasource/postgres/adapter";
-import type { AttributeRow, ObjectRow } from "./dto";
+import { adapterForDataSource } from "./adapters";
+import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { bindingOf } from "./metadata";
 
-export interface SeedObject {
+interface SeedObject {
   attributes: AttributeRow[];
   object: ObjectRow;
 }
@@ -112,9 +112,12 @@ const DAY_MS = 86_400_000;
 const isoDay = (offsetDays: number) =>
   new Date(Date.now() + offsetDays * DAY_MS).toISOString().slice(0, 10);
 
-/** Inserts the sample rows; returns nothing (ids are only needed to link references). */
-export const seedSampleData = async (objects: SeedObjects) => {
-  const adapter = createManagedAdapter();
+/**
+ * Inserts the sample rows into the workspace's managed `source`; returns nothing (ids are only
+ * needed to link references).
+ */
+export const seedSampleData = async (source: DataSourceRow, objects: SeedObjects) => {
+  const adapter = adapterForDataSource(source);
   /** One insert per object, its rows in order; their ids, in the same order. */
   const insert = async (target: SeedObject, rows: readonly SampleValues[]) => {
     const columnRows = rows.map((values) => {

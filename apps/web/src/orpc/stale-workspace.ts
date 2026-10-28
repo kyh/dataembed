@@ -1,11 +1,10 @@
 import { ORPCError } from "@orpc/client";
 import { z } from "zod";
 
-import { STALE_WORKSPACE_REASON } from "@repo/contract/workspace/workspace-contract";
-
-/** The server's own words for a stale tab, so a call held by the browser fails as it would. */
-export const STALE_TAB_MESSAGE =
-  "This tab shows a different workspace than the one you're signed in to now. Reload the page.";
+import {
+  STALE_TAB_MESSAGE,
+  STALE_WORKSPACE_REASON,
+} from "@repo/contract/workspace/workspace-schema";
 
 const staleWorkspaceData = z.object({ reason: z.literal(STALE_WORKSPACE_REASON) });
 

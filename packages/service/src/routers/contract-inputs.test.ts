@@ -10,7 +10,7 @@ import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 
 import { ensureWorkspace } from "../crm/bootstrap";
-import { hasCode } from "../plugins/testing";
+import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
@@ -21,8 +21,6 @@ import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixtur
  * returned; config updates merged into what is stored; whole-list reorders; references by target
  * object; all-or-nothing batch creates.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const idOf = (ids: Map<string, string>, slug: string) => {
   const id = ids.get(slug);
   assert.ok(id, slug);
@@ -32,7 +30,7 @@ const idOf = (ids: Map<string, string>, slug: string) => {
 /** A row's value of the companies' name attribute. */
 const nameOf = (row: RecordRow, ids: Map<string, string>) => String(row.values[idOf(ids, "name")]);
 
-describe("model-friendly inputs through the router", { skip }, () => {
+describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let client: ReturnType<typeof routerClientFor>;
 
@@ -113,17 +111,13 @@ describe("model-friendly inputs through the router", { skip }, () => {
         object: "companies",
         records: [{ values: { [idOf(ids, "name")]: "B", name: "A" } }],
       }),
-      (error: Error) =>
-        hasCode("BAD_REQUEST")(error) && error.message === "Name is given more than once.",
+      { code: "BAD_REQUEST", message: "Name is given more than once." },
     );
-    await assert.rejects(
-      client.records.list({ attributeIds: ["revenue"], object: "companies" }),
-      (error: Error) =>
-        hasCode("BAD_REQUEST")(error) &&
-        error.message.startsWith(
-          'Companies has no attribute "revenue". Its attributes: name, domain, description, industry, employees, annual_revenue',
-        ),
-    );
+    await assert.rejects(client.records.list({ attributeIds: ["revenue"], object: "companies" }), {
+      code: "BAD_REQUEST",
+      message:
+        /^Companies has no attribute "revenue"\. Its attributes: name, domain, description, industry, employees, annual_revenue/u,
+    });
   });
 
   test("a batch create is all or nothing", async () => {
@@ -134,7 +128,7 @@ describe("model-friendly inputs through the router", { skip }, () => {
         object: "companies",
         records: [{ values: { name: "Kept?" } }, { values: { employees: "lots", name: "Bad" } }],
       }),
-      hasCode("BAD_REQUEST"),
+      { code: "BAD_REQUEST" },
     );
     assert.deepEqual(await companyNames(), existing, "neither record was created");
     await assert.rejects(
@@ -142,7 +136,7 @@ describe("model-friendly inputs through the router", { skip }, () => {
         object: "companies",
         records: Array.from({ length: MAX_CREATE_RECORDS + 1 }, () => ({ values: {} })),
       }),
-      hasCode("BAD_REQUEST"),
+      { code: "BAD_REQUEST" },
     );
     const { records } = await client.records.create({
       object: "companies",
@@ -210,9 +204,7 @@ describe("model-friendly inputs through the router", { skip }, () => {
     const { attributes } = await client.objects.get({ object: "people" });
     await assert.rejects(
       client.attributes.reorder({ attributes: ["name", "email"], object: "people" }),
-      (error: Error) =>
-        hasCode("BAD_REQUEST")(error) &&
-        error.message.startsWith("Name every attribute of People in its new order:"),
+      { code: "BAD_REQUEST", message: /^Name every attribute of People in its new order:/u },
     );
     const reversed = attributes.map((attribute) => attribute.slug).toReversed();
     await client.attributes.reorder({ attributes: reversed, object: "people" });

@@ -28,6 +28,9 @@ export const SCOPE_IDS = [
 export const scopeSchema = z.enum(SCOPE_IDS);
 export type Scope = z.infer<typeof scopeSchema>;
 
+/** Whether a string (a stored scope, or one a request names) is a scope. */
+export const isScope = (value: string): value is Scope => scopeSchema.safeParse(value).success;
+
 export interface ScopeInfo {
   /** What it allows, as the key dialog and the consent page explain it. */
   description: string;
@@ -109,14 +112,19 @@ export const DEFAULT_KEY_SCOPES: readonly Scope[] = [
   "schema:read",
 ];
 
-const ROLE_RANK: Record<MemberRole, number> = { admin: 1, member: 0, owner: 2 };
+/** Roles by standing: owner > admin > member. */
+export const ROLE_RANK: Record<MemberRole, number> = { admin: 1, member: 0, owner: 2 };
 
 /** Whether `role` is at least `needed` (owner > admin > member). */
 export const roleReaches = (role: MemberRole, needed: MemberRole) =>
   ROLE_RANK[role] >= ROLE_RANK[needed];
 
+/** Whether a person with `role` may hand `scope` to a key or an app (its `grantRole`). */
+export const canGrantScope = (role: MemberRole, scope: Scope) =>
+  roleReaches(role, SCOPE_INFO[scope].grantRole);
+
 /** Hints on what a call does, for agents (MCP annotations) and the copilot's approvals. */
-export interface AccessHints {
+interface AccessHints {
   /** May overwrite or delete existing data. */
   destructive?: true;
   /** Calling again with the same input changes nothing further. */

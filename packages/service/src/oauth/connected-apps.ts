@@ -10,8 +10,7 @@
  *   tokens with it (their `reference_id` cascades).
  * Every query names the caller's workspace: a grant of another one is NOT_FOUND.
  */
-import type { Scope } from "@repo/contract/access";
-import { SCOPE_IDS } from "@repo/contract/access";
+import { isScope } from "@repo/contract/access";
 import type { ConnectedApp, ConnectedApps } from "@repo/contract/oauth/connected-apps-schema";
 import type { SQL } from "@repo/db";
 import { and, desc, eq, inArray, sql } from "@repo/db";
@@ -30,8 +29,6 @@ import { badRequest, forbidden, notFound } from "../crm/errors";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId, isWorkspaceAdmin } from "../workspace/workspace-context";
 import { appIdentity } from "./oauth-auth";
-
-const isScope = (scope: string): scope is Scope => SCOPE_IDS.some((known) => known === scope);
 
 /** When the grant's app last got an access token. */
 const lastTokenAt = sql<Date | null>`(

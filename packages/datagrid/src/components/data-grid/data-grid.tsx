@@ -1,6 +1,7 @@
 "use client";
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
 
+import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
 import { useValueAsRef } from "@base-ui/utils/useValueAsRef";
 import type { RowData, Table } from "@tanstack/react-table";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
@@ -34,11 +35,6 @@ type GridVirtualizer = Virtualizer<HTMLDivElement, Element>;
 type GridRows<TData extends RowData> = ReturnType<GridTable<TData>["getRowModel"]>["rows"];
 
 export interface DataGridProps<TData extends RowData> extends UseDataGridReturn<TData> {
-  /**
-   * Rendered after the grid, e.g. a `DataGridActionBar` with bulk actions (it shows itself while
-   * rows are selected).
-   */
-  actionBar?: React.ReactNode;
   className?: string;
   /** Rendered in the body when there are no rows and nothing is loading. */
   emptyState?: React.ReactNode;
@@ -434,6 +430,7 @@ const DataGridViewport = <TData extends RowData>({
   adjustLayout,
   columnSizeVars,
   columnVirtualizerRef,
+  completePendingFocus,
   dataGridBodyProps,
   dataGridRef,
   dir,
@@ -450,7 +447,7 @@ const DataGridViewport = <TData extends RowData>({
   rowVirtualizerRef,
   stretchColumns = false,
   table,
-}: Omit<DataGridProps<TData>, "actionBar" | "className">) => {
+}: Omit<DataGridProps<TData>, "className">) => {
   const { rows } = table.getRowModel();
   const rowSize = table.getRowSize();
   const leafColumns = table.getAllLeafColumns();
@@ -473,6 +470,9 @@ const DataGridViewport = <TData extends RowData>({
     table,
   });
   const isScrolling = rowVirtualizer.isScrolling || columnVirtualizer.isScrolling;
+
+  // Rows and columns mount here as the virtualizers move: a cell focus waited for may be in now.
+  useIsoLayoutEffect(() => completePendingFocus());
   const deferredIsScrolling = React.useDeferredValue(isScrolling);
 
   useEndReached(
@@ -558,13 +558,9 @@ const DataGridViewport = <TData extends RowData>({
 
 /**
  * The data grid. Spread `useDataGrid()`'s result into it; layout props (height, loading and
- * empty states, infinite loading, action bar, column menu items) are passed alongside.
+ * empty states, infinite loading, column menu items) are passed alongside.
  */
-export const DataGrid = <TData extends RowData>({
-  actionBar,
-  className,
-  ...props
-}: DataGridProps<TData>) => (
+export const DataGrid = <TData extends RowData>({ className, ...props }: DataGridProps<TData>) => (
   <div
     data-slot="data-grid-wrapper"
     dir={props.dir}
@@ -574,6 +570,5 @@ export const DataGrid = <TData extends RowData>({
     <DataGridContextMenu table={props.table} dataGridRef={props.dataGridRef} />
     <DataGridPasteDialog table={props.table} />
     <DataGridViewport {...props} />
-    {actionBar}
   </div>
 );

@@ -13,18 +13,17 @@ const isKeyed = (part: PropertyKey | { key: PropertyKey }): part is { key: Prope
 const segment = (part: PropertyKey | { key: PropertyKey }) =>
   String(isKeyed(part) ? part.key : part);
 
-/** Validation issues as `path: message`, one after another. */
-export const issuesText = (issues: readonly Issue[]) =>
-  issues
-    .map((issue) => {
-      const path = issue.path?.map(segment).join(".") ?? "";
-      return path ? `${path}: ${issue.message}` : issue.message;
-    })
-    .join("; ");
-
-/** What an agent is told when its input doesn't fit the tool's schema. */
-export const invalidInputMessage = (toolName: string, issues: readonly Issue[]) =>
-  `Invalid input for ${toolName}: ${issuesText(issues)}`;
+/**
+ * What an agent is told when its input doesn't fit the tool's schema: each issue as
+ * `path: message`.
+ */
+export const invalidInputMessage = (toolName: string, issues: readonly Issue[]) => {
+  const described = issues.map((issue) => {
+    const path = issue.path?.map(segment).join(".") ?? "";
+    return path ? `${path}: ${issue.message}` : issue.message;
+  });
+  return `Invalid input for ${toolName}: ${described.join("; ")}`;
+};
 
 /**
  * What an agent is told when a tool fails. Service errors (`ORPCError`) carry messages written

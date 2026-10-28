@@ -21,11 +21,11 @@ const usePluginInvalidation = () => {
     ]);
 };
 
-export const useSetPluginEnabled = () => {
+const useSetPluginEnabled = () => {
   const invalidate = usePluginInvalidation();
   return useMutation(
     orpc.plugins.setEnabled.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: async ({ plugin }) => {
         toast.success(`${plugin.name} ${plugin.enabled ? "turned on" : "turned off"}`);
         await invalidate();
@@ -38,7 +38,7 @@ export const useUpdatePluginSettings = () => {
   const invalidate = usePluginInvalidation();
   return useMutation(
     orpc.plugins.updateSettings.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: invalidate,
     }),
   );
@@ -48,7 +48,7 @@ export const useSetPluginSecrets = () => {
   const invalidate = usePluginInvalidation();
   return useMutation(
     orpc.plugins.setSecrets.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: invalidate,
     }),
   );

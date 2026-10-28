@@ -20,6 +20,7 @@ import { callFails, callOk, connectAgent, mcpStatus, v1 } from "./agents";
 import type { Person } from "./people";
 import { rpcOk } from "./people";
 import { SCRATCH_SCHEMA, scratchConnection } from "./scratch-database";
+import { keyTokenOf, membersOf, workspaceOf } from "./shapes";
 import { STAND_IN_MODEL_ID, STAND_IN_MODEL_KEY } from "./stand-in-model";
 
 /** An API key the e2e made, connected over MCP. */
@@ -49,10 +50,8 @@ export interface McpLeg {
   workspace: { id: string; name: string };
 }
 
-export const ALL_SCOPES: readonly Scope[] = SCOPE_IDS;
-
 /** The tools the registry lists for a key with these scopes whose creator has this role. */
-export const expectedTools = (role: MemberRole, scopes: readonly Scope[]) =>
+const expectedTools = (role: MemberRole, scopes: readonly Scope[]) =>
   agentToolsFor({ role, scopes })
     .map((tool) => tool.name)
     .toSorted();
@@ -96,16 +95,13 @@ const invitationOf = z.object({
 const invitationsOf = z.object({
   invitations: z.array(z.object({ email: z.string(), url: z.string() }).loose()),
 });
-const membersOf = z.object({ members: z.array(z.object({ email: z.string() }).loose()) });
 const memberOf = z.object({ member: z.object({ email: z.string(), role: z.string() }) });
-const keyTokenOf = z.object({ apiKey: z.object({ id: z.string() }).loose(), token: z.string() });
 const keysOf = z.object({
   apiKeys: z.array(
     z.object({ id: z.string(), issuedByName: z.string().nullable(), name: z.string() }).loose(),
   ),
 });
 const aiSettingsOf = z.object({ settings: z.object({ model: z.string(), provider: z.string() }) });
-const workspaceOf = z.object({ workspace: z.object({ id: z.string(), name: z.string() }) });
 
 /** Every key lists exactly the tools the registry gives its scopes and its creator's role. */
 export const checkToolLists = async (keys: readonly KeyAgent[]) => {
@@ -500,7 +496,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   const defaults = leg.defaultKey.agent;
   const defaultTools = await defaults.toolNames();
   const adminTools = new Set(
-    agentToolsFor({ role: "owner", scopes: ALL_SCOPES })
+    agentToolsFor({ role: "owner", scopes: SCOPE_IDS })
       .filter((tool) => tool.access.scope !== null && isAdminScope(tool.access.scope))
       .map((tool) => tool.name),
   );

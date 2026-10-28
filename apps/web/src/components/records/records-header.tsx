@@ -27,7 +27,7 @@ export const countLabel = (
 };
 
 /** Why an object's records can't be edited here, or null when they can. */
-export const readOnlyReason = (object: CrmObject): string | null => {
+const readOnlyReason = (object: CrmObject): string | null => {
   if (object.primaryKey === null) {
     return "This table has no primary key, so its records can't be opened or edited.";
   }

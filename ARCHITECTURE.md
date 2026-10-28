@@ -35,7 +35,8 @@ packages/db/              Drizzle schema (auth + app metadata tables) and the ap
                           transaction opens arming its idle timeout and keepalives)
 packages/service/         implements the contract: routers, auth, data sources, record service,
                           plugin runtime, run engine, AI model factory, API keys, MCP server
-packages/plugin-sdk/      plugin authoring types + define helpers (server and app subpaths)
+packages/plugin-sdk/      plugin authoring types + define helpers (manifest, server and app
+                          subpaths), plus shared helpers (model-error, util)
 packages/ui/              shadcn base-vega primitives + AI components (trace, shimmer, loader)
 packages/datagrid/        tablecn data-grid + data-table filter/sort menus (re-vendored, base UI)
 plugins/web-search/       "Find records" from the web (Exa, Parallel, Firecrawl, gateway search)
@@ -43,9 +44,9 @@ plugins/ai-enrich/        AI attribute type: prompt → value per record, with e
 plugins/copilot-instructions/  workspace-level instructions for the built-in copilot
 ```
 
-Dependency direction: `contract → db(types only)`, `plugin-sdk → contract`, `plugins/* →
-plugin-sdk, contract, ui, datagrid`, `service → contract, db, plugin-sdk, plugins/* (server
-entries)`, `web → everything`. Plugins never import `@repo/service` or `@repo/db`; they get
+Dependency direction: `db → contract`, `plugin-sdk → contract`, `datagrid → contract, ui`,
+`plugins/* → plugin-sdk, contract, ui, datagrid`, `service → contract, db, plugin-sdk, plugins/*
+(server entries)`, `web → everything`. Plugins never import `@repo/service` or `@repo/db`; they get
 capabilities through the `PluginContext` the runtime hands them.
 
 ## Data model (our database)
@@ -60,10 +61,10 @@ All tables are `pgTable.withRLS`, keyed by `organization_id → organization.id 
 | `record_value`        | The overlay: `(attribute_id, record_id)` → `value` jsonb + `status` (`idle/queued/running/done/failed`) + `error` + `provenance` (actor, sources, evidence, model). AI and plugin attribute values live here for every source kind.                                                                                                                                                                                                   |
 | `record_event`        | Activity timeline + audit log per record: `created/updated/deleted/enriched/comment`, actor (`user/agent/plugin/api_key/oauth/system`), `changes[]` (a value a later edit replaced first is `superseded`), `announce_at` (plugins still to be told, at least once).                                                                                                                                                                   |
 | `view`                | Saved table view per object: `config` jsonb (`ViewConfig`: columns, filter, sorts, row height).                                                                                                                                                                                                                                                                                                                                       |
-| `plugin_installation` | Per-workspace plugin state: `enabled`, `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API).                                                                                                                                                                                                                                                                                                |
+| `plugin_installation` | Per-workspace plugin state: `enabled`, `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API). No row: the manifest's defaults (`defaultEnabled`), until a change stores one.                                                                                                                                                                                                                 |
 | `plugin_kv`           | Small per-workspace plugin storage `(organization_id, plugin_id, key) → jsonb`.                                                                                                                                                                                                                                                                                                                                                       |
 | `run` / `run_event`   | Long-running plugin work (enrich a column, find records): status, progress, cursor `state`, lease + heartbeat, result, an optional idempotency `key` (one run per plugin and key); events are the run log.                                                                                                                                                                                                                            |
-| `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key.                                                                                                                                                                                                                                                                                                                                       |
+| `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key. No row: the AI Gateway with `AI_DEFAULT_MODEL`.                                                                                                                                                                                                                                                                                       |
 | `api_key`             | Workspace API keys for agents and scripts: sha256 `hash`, display `prefix`, `scopes[]`, `created_by`, `last_used_at`, `revoked_at`; for a key an agent made, `issued_by_key_id` or `issued_by_consent_id` and `issued_by_name`. A key acts for its creator with their current role; removal or leaving revokes it for good, a ban pauses it, its runs fail once it loses access, and revoking it revokes every key issued through it. |
 | `oauth_*`             | OAuth for MCP (oauth-provider's tables): clients, the MCP resource, grants (`oauth_consent`: person, app, scopes, `reference_id` = the workspace, deleted with it), hashed tokens. `session.oauth_workspace_id`: the workspace picked for the authorization in progress.                                                                                                                                                              |
 | `agent_thread`        | Copilot chat threads: owner user, title, `eve_session_id`.                                                                                                                                                                                                                                                                                                                                                                            |
@@ -296,19 +297,19 @@ bookkeeping is booked in ours.
   until the server notices: DDL on that table waits (a push fails after its 5 s `lock_timeout`),
   record writes don't.
 - **A pnpm patch to postgres.js** (`patches/postgres@3.4.9.patch`) makes a query on a closed
-  connection, such as the ROLLBACK after a lost connection, reject instead of crashing the
-  process; keeps a transaction whose connection was lost from sending anything more (its COMMIT
-  or ROLLBACK included) on that connection once the pool has reconnected it for someone else;
-  fails a query handed to a connection between its socket's error and close (a retry from a
-  catch handler) instead of leaving it waiting forever; forgets an error the server sent just
-  before it closed a connection (the FATAL of `pg_terminate_backend`, as when a session is ended),
-  which would otherwise fail the first query of the reconnected connection; and, inside a
-  transaction, ends the first
-  half of a statement with parameters with Sync instead of Flush, so a backend whose client
-  vanished between the halves waits idle in transaction, where its idle timeout ends it
-  (autocommit keeps Flush: a pooler in transaction mode may hand an ended implicit transaction to
-  another client). CI installs with `--frozen-lockfile`, which fails when the patch no longer
-  applies. Drop it after an upgrade that fixes this upstream.
+  connection, such as the ROLLBACK after a lost connection, reject instead of crashing the process;
+  keeps a transaction whose connection was lost from sending anything more (its COMMIT or ROLLBACK
+  included) on that connection once the pool has reconnected it for someone else; fails a query
+  handed to a connection between its socket's error and close (a retry from a catch handler) instead
+  of leaving it waiting forever; forgets an error the server sent just before it closed a connection
+  (the FATAL of `pg_terminate_backend`, as when a session is ended), which would otherwise fail the
+  first query of the reconnected connection; resets the row count a query that failed partway
+  through its rows left, which would otherwise put the next query's rows after empty slots; and,
+  inside a transaction, ends the first half of a statement with parameters with Sync instead of
+  Flush, so a backend whose client vanished between the halves waits idle in transaction, where its
+  idle timeout ends it (autocommit keeps Flush: a pooler in transaction mode may hand an ended
+  implicit transaction to another client). CI installs with `--frozen-lockfile`, which fails when
+  the patch no longer applies. Drop it after an upgrade that fixes this upstream.
 
 ### Attribute types
 
@@ -571,11 +572,16 @@ person's other workspaces and invitations, the copilot's stream token) are no to
   Copilot's. The person approves every write and every open-world call (any plugin action, a
   connection or model test, an invitation email) before it runs; the approval card is built from
   the catalog (summary and the call's subject, destructive tools in red, `writeOnly` fields
-  masked).
-- Auth: the browser asks oRPC `agent.token` for a short-lived HMAC token
-  `{userId, organizationId, threadId, exp}` and talks to `/eve/v1/*` with it as a bearer. The eve
-  channel verifies it, pins every session route to the thread the token names (eve does not
-  enforce session ownership itself), and checks that the person is still a member of the
+  masked). The page beside the chat refreshes the reads each finished write may have changed
+  (`components/copilot/copilot-writes.ts`), and opens /home after the copilot leaves or deletes
+  the workspace. eve's bundled self-modification subagent is mounted switched off
+  (`agent/extensions/self-modification.ts`), so the CRM tools are its only capabilities, in
+  development too.
+- Auth: the server starts each thread's eve session itself with a creation token (no session yet,
+  `operationId` = the thread); the browser then asks oRPC `agent.token` for a short-lived HMAC token
+  `{ sub, org, thread, sid, exp }` pinned to that session and talks to `/eve/v1/*` with it as a
+  bearer. The eve channel verifies it, pins every session route to the session the token names (eve
+  does not enforce session ownership itself), and checks that the person is still a member of the
   workspace and not banned, on every request and again before every model step and tool call. A
   follow-up message marks the thread active.
 - Model: `ai_settings` per workspace — the AI Gateway by default, or a BYO Anthropic/OpenAI key,
@@ -594,7 +600,7 @@ the CRM:
   a DPoP challenge. Each POST gets a fresh server
   listing the tools the credential may call; `initialize` answers with instructions generated for
   it: what agents can't do and where a person does it, the scopes it lacks and how to get them,
-  and the workspace's notes.
+  the tools its person's current role holds back, and the workspace's notes.
 - **OAuth for MCP** (`@better-auth/oauth-provider` + `@better-auth/cimd`, configured in
   `packages/service/src/auth/oauth.ts`): clients register themselves (RFC 7591, PKCE; loopback
   and custom-scheme callbacks are native apps) or identify with a client id metadata document,

@@ -1,0 +1,97 @@
+import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import type { EveMessage } from "eve/react";
+
+import type { ContractClient } from "@repo/contract";
+import { agentToolNamed } from "@repo/contract/agent-catalog";
+import { openHomeAfterWorkspaceChange } from "@/components/team/changing-workspace";
+import { orpc } from "@/orpc/react";
+
+/** A namespace of the app's procedures (`records`, `workspace`, …). */
+type Namespace = keyof ContractClient;
+
+/**
+ * The tools whose success moves the person out of this workspace: the session then acts in
+ * another of theirs (or a new personal one), so the tab goes home, as the Settings buttons do.
+ */
+const WORKSPACE_CHANGES: ReadonlySet<string> = new Set(["workspace_delete", "workspace_leave"]);
+
+/**
+ * What a write in each namespace may change, as the namespaces of the reads to refresh: what the
+ * app's own mutations of that namespace refresh. (Agents call nothing in `agent`.)
+ */
+const READS_CHANGED = {
+  ai: ["ai", "plugins"],
+  apiKeys: ["apiKeys"],
+  attributes: ["objects", "records"],
+  // Revoking an app revokes the keys it minted.
+  connectedApps: ["connectedApps", "apiKeys"],
+  dataSources: ["dataSources", "objects", "records", "workspace"],
+  objects: ["objects", "records", "dataSources", "workspace"],
+  // An action may change records, or start a run.
+  plugins: ["plugins", "records", "runs"],
+  // The workspace summary counts records and shows their activity.
+  records: ["records", "workspace"],
+  runs: ["runs"],
+  views: ["objects"],
+  workspace: ["workspace"],
+} satisfies Record<Exclude<Namespace, "agent">, readonly Namespace[]>;
+
+const READS_BY_NAMESPACE = new Map<string, readonly Namespace[]>(Object.entries(READS_CHANGED));
+
+interface FinishedCall {
+  callId: string;
+  toolName: string;
+}
+
+/** The tool calls in `messages` that finished: their output arrived. */
+export const finishedCallsIn = (messages: readonly EveMessage[]): FinishedCall[] =>
+  messages.flatMap((message) =>
+    message.role === "assistant"
+      ? message.parts.flatMap((part) =>
+          part.type === "dynamic-tool" && part.state === "output-available" && part.partial !== true
+            ? [{ callId: part.toolCallId, toolName: part.toolName }]
+            : [],
+        )
+      : [],
+  );
+
+/** The namespaces of the reads a finished call of `toolName` may have changed: none for a read. */
+export const readsChangedBy = (toolName: string): readonly Namespace[] => {
+  const tool = agentToolNamed(toolName);
+  return tool?.access.kind === "write" ? (READS_BY_NAMESPACE.get(tool.path[0]) ?? []) : [];
+};
+
+/**
+ * Keeps the page beside the copilot up to date with its writes: the copilot calls the app's
+ * procedures on the server, so nothing on the page knows of them otherwise. A call that left or
+ * deleted the workspace opens /home; any other write refreshes the reads it may have changed
+ * (partial-match `key()`s). The calls already done when the conversation finished loading (its
+ * history) are skipped: only what the copilot does while it is open counts.
+ */
+export const useCopilotWrites = (messages: readonly EveMessage[], loading: boolean) => {
+  const queryClient = useQueryClient();
+  const seen = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    if (loading) {
+      return;
+    }
+    const finished = finishedCallsIn(messages);
+    const known = seen.current;
+    if (known !== null && finished.every((call) => known.has(call.callId))) {
+      return;
+    }
+    seen.current = new Set(finished.map((call) => call.callId));
+    if (known === null) {
+      return;
+    }
+    const fresh = finished.filter((call) => !known.has(call.callId));
+    if (fresh.some((call) => WORKSPACE_CHANGES.has(call.toolName))) {
+      openHomeAfterWorkspaceChange();
+      return;
+    }
+    for (const namespace of new Set(fresh.flatMap((call) => readsChangedBy(call.toolName)))) {
+      void queryClient.invalidateQueries({ queryKey: orpc[namespace].key() });
+    }
+  }, [loading, messages, queryClient]);
+};

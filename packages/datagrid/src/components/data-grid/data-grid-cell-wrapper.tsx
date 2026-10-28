@@ -2,7 +2,6 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are absolutely positioned divs, so the ARIA grid can't use <table> elements */
 /* oxlint-disable jsx-a11y/role-supports-aria-props -- ARIA 1.2 lists aria-readonly as a gridcell property */
 
-import { useMergedRefs } from "@base-ui/utils/useMergedRefs";
 import type { Cell, RowData } from "@tanstack/react-table";
 import * as React from "react";
 
@@ -64,25 +63,6 @@ export const DataGridCellWrapper = <TData extends RowData>({
   ref,
   ...props
 }: DataGridCellWrapperProps<TData>) => {
-  const cellRef = React.useRef<HTMLDivElement>(null);
-  const composedRef = useMergedRefs(ref, cellRef);
-
-  React.useLayoutEffect(() => {
-    const element = cellRef.current;
-    if (!isFocused || isEditing || !element) {
-      return;
-    }
-    const grid = element.closest('[role="grid"]');
-    const active = document.activeElement;
-    if (!grid || !active || element.contains(active)) {
-      return;
-    }
-    const activeGrid = active.closest('[data-slot="data-grid-row"]')?.closest('[role="grid"]');
-    if (active === grid || activeGrid === grid) {
-      element.focus({ preventScroll: true });
-    }
-  }, [isFocused, isEditing]);
-
   const onKeyDown = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       onKeyDownProp?.(event);
@@ -103,7 +83,7 @@ export const DataGridCellWrapper = <TData extends RowData>({
       aria-selected={isSelected}
       aria-readonly={readOnly || undefined}
       {...props}
-      ref={composedRef}
+      ref={ref}
       data-slot="data-grid-cell-wrapper"
       data-row-id={cell.row.id}
       data-column-id={cell.column.id}

@@ -69,9 +69,10 @@ ORDER BY next_attempt_at;
 whose outcome couldn't be confirmed, a bug) logs one line, `[records] <kind> of "<object>" failed
 (<status>)` (the object JSON-quoted: until it was found, it is the caller's text), with its
 `writeId` (the id its intent and `record_event.write_id` carry) and its cause chain: error codes
-and our own messages, never values. A failure no code maps (a bug) answers
-INTERNAL_SERVER_ERROR, so the route doesn't log it again. A refused one (a 4xx) is the caller's to
-see and isn't logged.
+and our own messages, never values. Our database unavailable (connections refused or dropped,
+out of connections, shutting down; a managed source's included) answers SERVICE_UNAVAILABLE
+(503), as an outage; any other failure no code maps (a bug) answers INTERNAL_SERVER_ERROR. Either
+way the route doesn't log it again. A refused one (a 4xx) is the caller's to see and isn't logged.
 
 **Plugins hear record events at least once.** A booking marks its events to announce
 (`record_event.announce_at`, a two-minute lease) in its transaction and delivers them after its
@@ -139,13 +140,15 @@ answer's `json.token` (`de_…`) is shown only there.
 | `RESEND_API_KEY` / `EMAIL_FROM`                          | Password-reset (**required in production**) and invitation email; dev logs links. |
 | `EVE_ORIGIN`                                             | Only for split self-hosted topologies (eve served from another origin).           |
 | `AUTH_TRUSTED_PROXIES` / `AUTH_CLIENT_IP_HEADER`         | Self-hosted behind a proxy: which client IP the sign-in rate limits key on.       |
+| `VERCEL_AUTOMATION_BYPASS_SECRET`                        | Set by Vercel's automation bypass: the server's calls to itself pass protection.  |
 
 Missing keys disable a feature rather than crashing boot — `packages/service/src/env.ts` parses the
 package's environment once, with a default or `optional()` for every key. Anything added there
 must also go in `turbo.json`'s `globalEnv`, or turbo's cache hash ignores it.
 
-- **No AI key** (neither `AI_GATEWAY_API_KEY` nor a workspace BYO key): AI attributes, web search
-  planning and the copilot report "AI is not configured" instead of failing silently.
+- **No AI key** (neither the AI Gateway — `AI_GATEWAY_API_KEY`, or Vercel's OIDC token on Vercel —
+  nor a workspace BYO key): AI attributes, web search planning and the copilot report "AI is not
+  configured" instead of failing silently.
 - **`DATA_ENCRYPTION_KEY` unset**: the one key is derived from `BETTER_AUTH_SECRET`; rotating the
   auth secret, or setting `DATA_ENCRYPTION_KEY` later, then makes stored data-source passwords,
   plugin secrets and BYO model keys unreadable (each has to be entered again). Set it from the
@@ -176,12 +179,14 @@ pnpm verify           # typecheck · lint · format · test
 ```
 
 - **CI runs the same gate.** `.github/workflows/ci.yml` installs with `--frozen-lockfile` (it
-  fails when a pnpm patch no longer applies), then runs typecheck, lint, format, schema push,
-  test and build on every PR; `pnpm verify` locally is the same minus the build.
-- **Tests are `node:test` + tsx** in `packages/service`, `packages/datagrid`, `plugins/*` and
-  `apps/web`. Database suites run when `TEST_POSTGRES_URL` points at a Postgres with the schema
-  pushed (CI sets it) and skip otherwise; `TEST_DATASOURCE_URL` optionally points the
-  external-source suites at a separate "customer" database. turbo passes both through to `test`. Never module-mock — test against a
+  fails when a pnpm patch no longer applies), then runs typecheck, lint, format, a schema push
+  and a second one that must change nothing (`pnpm -F db push:check`), test and build on every
+  PR and every push to main; `pnpm verify` locally is typecheck, lint, format and test.
+- **Tests are `node:test` + tsx** in `packages/service`, `packages/contract`,
+  `packages/plugin-sdk`, `packages/datagrid`, `plugins/*` and `apps/web`. Database suites run when
+  `TEST_POSTGRES_URL` points at a Postgres with the schema pushed (CI sets it) and skip
+  otherwise; `TEST_DATASOURCE_URL` optionally points the external-source suites at a separate
+  "customer" database. turbo passes both through to `test`. Never module-mock — test against a
   real Postgres.
 - **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets (`core`, `react`,
   `next`, `anti-slop`); every rule is an error. `no-await-in-loop` is the one deliberate override.
@@ -236,11 +241,14 @@ MCP_E2E_ORIGIN=http://localhost:3000 ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1
   pnpm -F web mcp:e2e   # ✓ MCP e2e passed: all 63 tools called.
 ```
 
-It signs up five people (`e2e-<run>-…@dataembed.local`; sign-ups are limited to 5 a minute per
-address, so a second run within the minute waits once), connects a scratch schema of the dev
-database (`mcp_e2e`, dropped at the end) and ends by deleting the workspace it built; the people
-and the owner's second workspace stay. It fails on any step that doesn't behave, and when a tool
-went uncalled: a new procedure needs a step in `scripts/mcp-e2e/mcp-leg.ts`. A run takes a few
+It signs up five people (`e2e-<run>-…@dataembed.local`) from an address of its own: every
+request it makes, the browsers' included, carries a random `X-Forwarded-For` per run, which the
+auth rate limits key on in development (no `AUTH_CLIENT_IP_HEADER` or `AUTH_TRUSTED_PROXIES`), so
+runs back to back, or several against one dev server, never share the sign-up (5 a minute) or
+OAuth registration (10 an hour) limits. It connects a scratch schema of the dev database
+(`mcp_e2e`, dropped at the end) and ends by deleting the workspace it built; the people and the
+owner's second workspace stay. It fails on any step that doesn't behave, and when a tool went
+uncalled: a new procedure needs a step in `scripts/mcp-e2e/mcp-leg.ts`. A run takes a few
 minutes, most of it the dev server compiling pages the first time.
 
 Don't stop at typecheck — open the flow and look at it.

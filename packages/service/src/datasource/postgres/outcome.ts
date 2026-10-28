@@ -47,6 +47,7 @@ import { z } from "zod";
 import type { DataSourceSql, SideTarget } from "../pool-cache";
 import { endpointOf, withSideConnection } from "../pool-cache";
 import { withDeadline } from "./deadline";
+import { postgresErrorIn } from "./driver-error";
 
 /** How long ending a lost or abandoned transaction on the server may take. */
 const END_SESSION_DEADLINE_MS = 2000;
@@ -107,6 +108,14 @@ export const identitySql = (readable: ReadableIdentity) =>
 /** Longest probe of one identity part, unless the caller has less time. */
 const PROBE_TRY_MS = 2000;
 
+/** Runs `text` on `sql`; after `ms`, cancels it and rejects with a timeout. */
+const queryWithin = (sql: DataSourceSql, text: string, ms: number) => {
+  const query = sql.unsafe(text);
+  return withDeadline(query, ms, () => {
+    query.cancel();
+  });
+};
+
 /**
  * Whether `expression` (an identity part) reads on `sql`'s server: run in a statement of its own.
  * A server error that says the statement can't work there (a refused or missing function, one
@@ -114,11 +123,8 @@ const PROBE_TRY_MS = 2000;
  * any other failure rejects (the probe is tried again next time).
  */
 const reads = async (sql: DataSourceSql, expression: string, timeoutMs: number) => {
-  const reading = sql.unsafe(`SELECT ${expression} AS "part"`);
   try {
-    await withDeadline(reading, timeoutMs, () => {
-      reading.cancel();
-    });
+    await queryWithin(sql, `SELECT ${expression} AS "part"`, timeoutMs);
     return true;
   } catch (error) {
     if (
@@ -172,16 +178,12 @@ const IDENTITY_FUNCTIONS = /\b(?:pg_control_system|pg_walfile_name|pg_current_wa
 
 /** Whether a failure is the server refusing a function an identity part calls. */
 const refusesIdentity = (cause: unknown) => {
-  for (let current = cause, depth = 0; current instanceof Error && depth < 10; depth += 1) {
-    if (current instanceof postgres.PostgresError) {
-      return (
-        (current.code === "42501" || current.code === "42883") &&
-        IDENTITY_FUNCTIONS.test(current.message)
-      );
-    }
-    current = current.cause === current ? undefined : current.cause;
-  }
-  return false;
+  const error = postgresErrorIn(cause);
+  return (
+    error !== undefined &&
+    (error.code === "42501" || error.code === "42883") &&
+    IDENTITY_FUNCTIONS.test(error.message)
+  );
 };
 
 /**
@@ -267,18 +269,17 @@ export const isTransactionXid = (xid: string | null | undefined): xid is string 
  * connection, within `timeoutMs`. Best effort: never rejects (a role that may not end it leaves
  * it to its own idle timeout).
  */
-export const endSession = async (
+const endSession = async (
   sql: DataSourceSql,
   session: ServerSession,
   timeoutMs = END_SESSION_DEADLINE_MS,
 ) => {
-  const ending = sql.unsafe(
-    `SELECT pg_terminate_backend(pid)::text AS "ended" FROM pg_catalog.pg_stat_activity WHERE pid = ${pidSchema.parse(session.pid)} AND xact_start = '${startSchema.parse(session.startedAt)}'::timestamptz`,
-  );
   try {
-    await withDeadline(ending, timeoutMs, () => {
-      ending.cancel();
-    });
+    await queryWithin(
+      sql,
+      `SELECT pg_terminate_backend(pid)::text AS "ended" FROM pg_catalog.pg_stat_activity WHERE pid = ${pidSchema.parse(session.pid)} AND xact_start = '${startSchema.parse(session.startedAt)}'::timestamptz`,
+      timeoutMs,
+    );
   } catch (error) {
     console.warn("[data source] couldn't end an abandoned transaction on the server", error);
   }
@@ -340,14 +341,12 @@ export const commitStatus = async (
   try {
     rows = await withIdentity(
       sql,
-      (readable) => {
-        const reading = sql.unsafe(
+      (readable) =>
+        queryWithin(
+          sql,
           `SELECT server.recovery AS "recovery", CASE WHEN server.recovery THEN NULL ELSE txid_status(${id}) END AS "status", ${identitySql(readable)} FROM (SELECT pg_catalog.pg_is_in_recovery() AS recovery OFFSET 0) AS server`,
-        );
-        return withDeadline(reading, Math.max(1, deadline - Date.now()), () => {
-          reading.cancel();
-        });
-      },
+          Math.max(1, deadline - Date.now()),
+        ),
       timeoutMs,
     );
   } catch (error) {
@@ -409,13 +408,8 @@ export const trustedStatus = (answer: CommitAnswer, identity: string): TrustedSt
  * Any other server error (a deferred constraint, a serialization failure) rolled it back.
  */
 export const isAmbiguousCommitFailure = (cause: unknown) => {
-  for (let current = cause, depth = 0; current instanceof Error && depth < 10; depth += 1) {
-    if (current instanceof postgres.PostgresError) {
-      return TRANSIENT_ERROR_CLASSES.has(current.code.slice(0, 2));
-    }
-    current = current.cause === current ? undefined : current.cause;
-  }
-  return true;
+  const error = postgresErrorIn(cause);
+  return error === undefined || TRANSIENT_ERROR_CLASSES.has(error.code.slice(0, 2));
 };
 
 /** A COMMIT's outcome, as far as `resolveCommit` could learn it (`why` it couldn't). */

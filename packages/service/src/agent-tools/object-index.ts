@@ -21,16 +21,9 @@ export interface ObjectIndex {
   /** The attribute whose value names a record, if any. */
   labelAttribute: Attribute | null;
   object: CrmObject;
+  /** Each attribute's slug by id. */
+  slugs: ReadonlyMap<string, string>;
 }
-
-export const createObjectIndex = (
-  object: CrmObject,
-  attributes: readonly Attribute[],
-): ObjectIndex => ({
-  attributes,
-  labelAttribute: attributes.find((attribute) => attribute.id === object.labelAttributeId) ?? null,
-  object,
-});
 
 /** The index of one object (by id or slug, in any case) of the workspace; NOT_FOUND otherwise. */
 export const openObjectIndex = async (
@@ -38,10 +31,15 @@ export const openObjectIndex = async (
   reference: string,
 ): Promise<ObjectIndex> => {
   const schema = await loadObjectSchema(db, organizationId, reference);
-  return createObjectIndex(
-    toCrmObject(schema.object, schema.dataSource),
-    schema.attributes.map(toAttribute),
-  );
+  const object = toCrmObject(schema.object, schema.dataSource);
+  const attributes = schema.attributes.map(toAttribute);
+  return {
+    attributes,
+    labelAttribute:
+      attributes.find((attribute) => attribute.id === object.labelAttributeId) ?? null,
+    object,
+    slugs: new Map(attributes.map((attribute) => [attribute.id, attribute.slug])),
+  };
 };
 
 /** Every object's slug by id, for naming what references point at. */

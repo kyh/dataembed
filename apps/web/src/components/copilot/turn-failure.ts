@@ -1,13 +1,16 @@
 import { z } from "zod";
 
 import type { AiProvider } from "@repo/contract/ai/ai-schema";
+import { AI_PROVIDER_LABELS } from "@repo/contract/ai/ai-schema";
 
 /** What eve reports on `turn.failed` / `session.failed`. */
-export interface TurnFailure {
-  code: string;
-  details?: unknown;
-  message: string;
-}
+const turnFailureSchema = z.object({
+  code: z.string(),
+  details: z.unknown().optional(),
+  message: z.string(),
+});
+
+type TurnFailure = z.infer<typeof turnFailureSchema>;
 
 const failureDetailsSchema = z.object({
   gatewayType: z.string().optional(),
@@ -37,10 +40,7 @@ export const latestFailure = (
 ): TurnFailure | null => {
   const latest = events.findLast((candidate) => isTurnOrSession(candidate.type));
   const event = latest && FAILURE_TYPES.has(latest.type) ? latest : undefined;
-  const parsed = z
-    .object({ code: z.string(), details: z.unknown().optional(), message: z.string() })
-    .safeParse(event?.data);
-  return parsed.success ? parsed.data : null;
+  return turnFailureSchema.safeParse(event?.data).data ?? null;
 };
 
 /**
@@ -61,9 +61,11 @@ export const isAuthFailure = (failure: TurnFailure): boolean => {
   );
 };
 
-const PROVIDER_NAMES: Record<Exclude<AiProvider, "gateway">, string> = {
-  anthropic: "Anthropic",
-  openai: "OpenAI",
+/** A rejected credential, when the workspace runs on the gateway or its provider isn't known yet. */
+const REJECTED_CREDENTIALS = {
+  gateway:
+    "The AI Gateway rejected this deployment's credentials. Ask whoever runs dataembed to check AI_GATEWAY_API_KEY, or add your own Anthropic or OpenAI key in Settings → AI & agents.",
+  unknown: "The model provider rejected the credentials. Check Settings → AI & agents.",
 };
 
 export interface FailureNotice {
@@ -82,27 +84,15 @@ export const describeFailure = (
   failure: TurnFailure,
   provider: AiProvider | null,
 ): FailureNotice => {
-  if (provider === "gateway") {
+  if (provider === "gateway" || provider === null) {
     return isAuthFailure(failure)
-      ? {
-          linkToSettings: true,
-          message:
-            "The AI Gateway rejected this deployment's credentials. Ask whoever runs dataembed to check AI_GATEWAY_API_KEY, or add your own Anthropic or OpenAI key in Settings → AI & agents.",
-        }
-      : { linkToSettings: false, message: failure.message };
-  }
-  if (provider === null) {
-    return isAuthFailure(failure)
-      ? {
-          linkToSettings: true,
-          message: "The model provider rejected the credentials. Check Settings → AI & agents.",
-        }
+      ? { linkToSettings: true, message: REJECTED_CREDENTIALS[provider ?? "unknown"] }
       : { linkToSettings: false, message: failure.message };
   }
   if (isAuthFailure(failure)) {
     return {
       linkToSettings: true,
-      message: `Your ${PROVIDER_NAMES[provider]} key was rejected. Update it in Settings → AI & agents, then start a new conversation.`,
+      message: `Your ${AI_PROVIDER_LABELS[provider]} key was rejected. Update it in Settings → AI & agents, then start a new conversation.`,
     };
   }
   const upstream = failureDetailsSchema.safeParse(failure.details).data?.upstreamMessage;

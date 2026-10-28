@@ -47,7 +47,7 @@ const RunRow = ({ run }: { run: Run }) => {
   const queryClient = useQueryClient();
   const cancel = useMutation(
     orpc.runs.cancel.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.runs.list.key() }),
     }),
   );

@@ -49,11 +49,13 @@ A plugin has three entries, from `@repo/plugin-sdk`:
 
 ```text
 plugins/slack-notify/
-  package.json        exports ./manifest, ./server and ./app
+  package.json        exports ./server and ./app
   src/manifest.ts     client-safe metadata
   src/server.ts       actions, jobs, event handlers, field types
   src/app.tsx         optional UI: custom cells, forms, a settings panel
 ```
+
+Two more subpaths hold helpers the first-party plugins share: `@repo/plugin-sdk/util` (parsing web URLs, finding an object's website or domain field, coercing values to numbers, booleans and dates, running work with bounded concurrency) and `@repo/plugin-sdk/model-error` (`classifyModelError`: why a model call failed — a rejected key, a rate limit, a timeout, an unusable answer — so each surface can word it without showing the provider's raw error).
 
 ### Manifest
 
@@ -84,11 +86,9 @@ export const manifest = definePluginManifest({
     },
   },
 });
-
-export default manifest;
 ```
 
-Setting types are `string`, `text`, `number` (with `min`/`max`), `boolean` and `select` (with `options`). The settings page renders a form from them.
+Setting types are `string` and `text` (with `maxLength`; by default 1,000 and 20,000 characters), `number` (with `min`/`max`, and `integer` for whole numbers), `boolean` and `select` (with `options`). The settings page renders a form from them.
 
 ### Server
 

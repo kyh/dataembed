@@ -1,9 +1,8 @@
-import { type } from "@orpc/contract";
+import { oc, type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 
 import type { AgentAccess } from "../access";
 import { access } from "../access";
-import { protectedBase } from "../base";
 import type { RecordRow } from "../crm/value-schema";
 import type {
   RecordEvent,
@@ -20,6 +19,8 @@ import {
   deleteRecordsInput,
   getRecordInput,
   listRecordsInput,
+  MAX_CREATE_RECORDS,
+  MAX_RECORDS_PER_WRITE,
   recordEventsInput,
   recordRefInput,
   searchRecordsInput,
@@ -46,7 +47,7 @@ const changes: AgentAccess = {
 };
 
 export const recordContract = {
-  comment: protectedBase
+  comment: oc
     .meta(
       openapi({
         description: "Adds a note to a record's timeline, as the person this credential acts for.",
@@ -57,12 +58,11 @@ export const recordContract = {
     .input(commentInput)
     .output(type<{ event: RecordEvent }>()),
 
-  create: protectedBase
+  create: oc
     .errors(recordWriteErrors)
     .meta(
       openapi({
-        description:
-          "Creates 1–100 records of one object, all or none. Values are keyed by attribute slug (or id, or label); a select takes an option value, a reference the target record's id (records_search finds it), null leaves a value empty. Check workspace_describe for required attributes, and look for an existing record before creating a likely duplicate. A result with a warning was saved: don't create it again (RECORDING_DELAYED: its activity and some fields are still being recorded; VALUES_NOT_KEPT: those fields weren't kept because the record was deleted meanwhile). A result with only ids and a note was saved too, but couldn't be read back. OUTCOME_UNKNOWN: the connection broke while saving; read the records it names before trying again.",
+        description: `Creates 1–${MAX_CREATE_RECORDS} records of one object, all or none. Values are keyed by attribute slug (or id, or label); a select takes an option value, a reference the target record's id (records_search finds it), null leaves a value empty. Check workspace_describe for required attributes, and look for an existing record before creating a likely duplicate. A result with a warning was saved: don't create it again (RECORDING_DELAYED: its activity and some fields are still being recorded; VALUES_NOT_KEPT: those fields weren't kept because the record was deleted meanwhile). A result with only ids and a note was saved too, but couldn't be read back. OUTCOME_UNKNOWN: the connection broke while saving; read the records it names before trying again.`,
         summary: "Create records",
       }),
       access({ callers: "agents", kind: "write", role: "member", scope: "records:write" }),
@@ -70,12 +70,11 @@ export const recordContract = {
     .input(createRecordsInput)
     .output(type<{ records: RecordRow[]; warning?: WriteWarning }>()),
 
-  delete: protectedBase
+  delete: oc
     .errors(recordWriteErrors)
     .meta(
       openapi({
-        description:
-          "Deletes 1–500 records of one object, all or none: from its table, a connected database's included. It can't be undone: confirm with the user first. A warning or OUTCOME_UNKNOWN reads as for records_create.",
+        description: `Deletes 1–${MAX_RECORDS_PER_WRITE} records of one object, all or none: from its table, a connected database's included. It can't be undone: confirm with the user first. A warning or OUTCOME_UNKNOWN reads as for records_create.`,
         summary: "Delete records",
       }),
       access(changes),
@@ -83,7 +82,7 @@ export const recordContract = {
     .input(deleteRecordsInput)
     .output(type<{ deleted: number; warning?: WriteWarning }>()),
 
-  events: protectedBase
+  events: oc
     .meta(
       openapi({
         description:
@@ -95,7 +94,7 @@ export const recordContract = {
     .input(recordEventsInput)
     .output(type<{ events: RecordEvent[] }>()),
 
-  get: protectedBase
+  get: oc
     .meta(
       openapi({
         description:
@@ -107,7 +106,7 @@ export const recordContract = {
     .input(getRecordInput)
     .output(type<{ record: RecordRow; referenceLabels: ReferenceLabels }>()),
 
-  list: protectedBase
+  list: oc
     .meta(
       openapi({
         description:
@@ -119,7 +118,7 @@ export const recordContract = {
     .input(listRecordsInput)
     .output(type<RecordPage>()),
 
-  related: protectedBase
+  related: oc
     .meta(
       openapi({
         description:
@@ -131,7 +130,7 @@ export const recordContract = {
     .input(recordRefInput)
     .output(type<{ related: RelatedRecords[] }>()),
 
-  search: protectedBase
+  search: oc
     .meta(
       openapi({
         description:
@@ -143,7 +142,7 @@ export const recordContract = {
     .input(searchRecordsInput)
     .output(type<{ results: RecordSearchResult[] }>()),
 
-  update: protectedBase
+  update: oc
     .errors(recordWriteErrors)
     .meta(
       openapi({
@@ -156,12 +155,11 @@ export const recordContract = {
     .input(updateRecordInput)
     .output(type<{ record: RecordRow; warning?: WriteWarning }>()),
 
-  updateMany: protectedBase
+  updateMany: oc
     .errors(recordWriteErrors)
     .meta(
       openapi({
-        description:
-          "Applies 1–500 record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value. A warning, results with only ids, or OUTCOME_UNKNOWN read as for records_create.",
+        description: `Applies 1–${MAX_RECORDS_PER_WRITE} record updates of one object in one call, all or none (bulk edits, fixes across records): each changes the values it gives and keeps the rest. As with records_update, never write back a shortened value. A warning, results with only ids, or OUTCOME_UNKNOWN read as for records_create.`,
         summary: "Update records",
       }),
       access(changes),

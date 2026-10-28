@@ -11,16 +11,22 @@ import { agentThread } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
+import type { CopilotCaller } from "../agent-tools/copilot-auth";
+import { copilotSubject } from "../agent-tools/copilot-auth";
 import { getAiSettings } from "../ai/ai-settings";
+import { APP_URL, withProtectionBypass } from "../auth/app-url";
 import { notFound } from "../crm/errors";
+import { env } from "../env";
 import { scheduleBackground } from "../runs/background";
+import { oneLine } from "../text";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { mintAgentToken } from "./agent-token";
 
+/** A thread's title: its first message on one line, at most this long. */
 const MAX_TITLE_CHARS = 80;
 const MAX_THREADS_LISTED = 100;
-/** The server's own token only has to outlive the create call. */
-const CREATION_TOKEN_TTL_SECONDS = 120;
+/** The server's own tokens (to create and to reset a session) only have to outlive their call. */
+const SERVER_TOKEN_TTL_SECONDS = 120;
 const EVE_TIMEOUT_MS = 15_000;
 const RESET_TIMEOUT_MS = 5000;
 
@@ -28,10 +34,11 @@ const createSessionResponse = z.object({ sessionId: z.string().min(1) });
 
 type ThreadRow = typeof agentThread.$inferSelect;
 
-export interface EveTarget {
-  /** Where eve's HTTP channel is served (see `resolveEveOrigin`). */
-  origin: string;
-}
+/**
+ * Where the server reaches eve's HTTP channel: `EVE_ORIGIN` for split deployments, else the app's
+ * own origin (the Next app mounts eve at `/eve/v1/*`).
+ */
+export const EVE_URL = env.EVE_ORIGIN ?? APP_URL;
 
 const toThread = (row: ThreadRow): AgentThread => ({
   createdAt: row.createdAt.toISOString(),
@@ -40,12 +47,6 @@ const toThread = (row: ThreadRow): AgentThread => ({
   title: row.title,
   updatedAt: row.updatedAt.toISOString(),
 });
-
-/** A thread title from the first message: one line, at most 80 characters. */
-export const titleFromMessage = (message: string) => {
-  const line = message.replaceAll(/\s+/gu, " ").trim();
-  return line.length > MAX_TITLE_CHARS ? `${line.slice(0, MAX_TITLE_CHARS - 1)}…` : line;
-};
 
 /** The person whose threads these are (the procedures are for people signed in only). */
 const personOf = (workspace: WorkspaceContext) => {
@@ -56,7 +57,9 @@ const personOf = (workspace: WorkspaceContext) => {
   return { organizationId: workspace.organizationId, userId };
 };
 
-const ownedBy = (person: { organizationId: string; userId: string }, threadId: string) =>
+type Person = ReturnType<typeof personOf>;
+
+const ownedBy = (person: Person, threadId: string) =>
   and(
     eq(agentThread.id, threadId),
     eq(agentThread.organizationId, person.organizationId),
@@ -73,18 +76,13 @@ const requireOwnedThread = async (workspace: WorkspaceContext, threadId: string)
 };
 
 /** A token for the browser, pinned to the thread's session. */
-const tokenFor = (person: { organizationId: string; userId: string }, row: ThreadRow) => {
+const tokenFor = (person: Person, row: ThreadRow) => {
   if (!row.eveSessionId) {
     throw new ORPCError("PRECONDITION_FAILED", {
       message: "This thread has no copilot session. Start a new thread.",
     });
   }
-  const minted = mintAgentToken({
-    eveSessionId: row.eveSessionId,
-    organizationId: person.organizationId,
-    threadId: row.id,
-    userId: person.userId,
-  });
+  const minted = mintAgentToken({ ...person, eveSessionId: row.eveSessionId, threadId: row.id });
   const token: AgentToken = {
     expiresAt: minted.expiresAt.toISOString(),
     thread: toThread(row),
@@ -93,27 +91,31 @@ const tokenFor = (person: { organizationId: string; userId: string }, row: Threa
   return token;
 };
 
+/** The headers of the server's own calls to eve: its token (`withProtectionBypass`). */
+const eveHeaders = (token: string) =>
+  withProtectionBypass({ authorization: `Bearer ${token}`, "content-type": "application/json" });
+
 /**
  * Creates the eve session with the first message. `operationId` is the thread id, so a retried
  * create returns the same session instead of starting a second conversation.
  */
 const createEveSession = async (
-  eve: EveTarget,
-  person: { organizationId: string; userId: string },
+  eveUrl: string,
+  person: Person,
   threadId: string,
   input: StartThreadInput,
 ) => {
   const { token } = mintAgentToken(
-    { eveSessionId: null, organizationId: person.organizationId, threadId, userId: person.userId },
-    { ttlSeconds: CREATION_TOKEN_TTL_SECONDS },
+    { ...person, eveSessionId: null, threadId },
+    { ttlSeconds: SERVER_TOKEN_TTL_SECONDS },
   );
-  const response = await fetch(`${eve.origin}/eve/v1/session`, {
+  const response = await fetch(`${eveUrl}/eve/v1/session`, {
     body: JSON.stringify({
       clientContext: input.clientContext,
       message: input.message,
       operationId: threadId,
     }),
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    headers: eveHeaders(token),
     method: "POST",
     signal: AbortSignal.timeout(EVE_TIMEOUT_MS),
   });
@@ -125,14 +127,14 @@ const createEveSession = async (
 };
 
 /**
- * Starts a conversation: the thread, its eve session with the first message, and a token to
- * stream it. Fails with a clear error — leaving no half-created thread — when AI isn't
+ * Starts a conversation: the thread, its eve session with the first message (at `eveUrl`), and a
+ * token to stream it. Fails with a clear error — leaving no half-created thread — when AI isn't
  * configured or eve can't be reached.
  */
 export const startThread = async (
   workspace: WorkspaceContext,
   input: StartThreadInput,
-  eve: EveTarget,
+  eveUrl: string,
 ): Promise<AgentToken> => {
   const person = personOf(workspace);
   const ai = await getAiSettings(person.organizationId);
@@ -143,13 +145,13 @@ export const startThread = async (
   }
   const [created] = await db
     .insert(agentThread)
-    .values({ ...person, title: titleFromMessage(input.message) })
+    .values({ ...person, title: oneLine(input.message, MAX_TITLE_CHARS) })
     .returning();
   if (!created) {
     throw new Error("The thread could not be created.");
   }
   try {
-    const eveSessionId = await createEveSession(eve, person, created.id, input);
+    const eveSessionId = await createEveSession(eveUrl, person, created.id, input);
     const [bound] = await db
       .update(agentThread)
       .set({ eveSessionId })
@@ -158,7 +160,7 @@ export const startThread = async (
     return tokenFor(person, bound ?? created);
   } catch (error) {
     await db.delete(agentThread).where(eq(agentThread.id, created.id));
-    console.error(`[agent] couldn't start an eve session at ${eve.origin}`, error);
+    console.error(`[agent] couldn't start an eve session at ${eveUrl}`, error);
     throw new ORPCError("BAD_GATEWAY", {
       cause: error,
       message: "The copilot couldn't start a conversation right now. Try again in a moment.",
@@ -194,19 +196,18 @@ export const listThreads = async (workspace: WorkspaceContext): Promise<AgentThr
  * message. Called by the eve channel for a verified copilot principal: the thread is the one its
  * token names, scoped to the token's workspace and person. Best effort: logs, never throws.
  */
-export const touchCopilotThread = async (principal: {
-  attributes: Readonly<Record<string, string>>;
-  principalId: string;
-}): Promise<void> => {
-  const { organizationId, threadId } = principal.attributes;
-  if (!organizationId || !threadId || !z.uuid().safeParse(threadId).success) {
+export const touchCopilotThread = async (
+  principal: Pick<CopilotCaller, "attributes" | "principalId">,
+): Promise<void> => {
+  const subject = copilotSubject(principal);
+  if (!subject) {
     return;
   }
   try {
     await db
       .update(agentThread)
       .set({ updatedAt: new Date() })
-      .where(ownedBy({ organizationId, userId: principal.principalId }, threadId));
+      .where(ownedBy(subject, subject.threadId));
   } catch (error) {
     console.error("[agent] could not mark the copilot thread active", error);
   }
@@ -229,28 +230,19 @@ export const renameThread = async (
 };
 
 /** Retires an eve session (best effort: a session left behind expires on its own). */
-const resetEveSession = async (
-  eve: EveTarget,
-  person: { organizationId: string; userId: string },
-  row: ThreadRow,
-) => {
+const resetEveSession = async (eveUrl: string, person: Person, row: ThreadRow) => {
   if (!row.eveSessionId) {
     return;
   }
   const { token } = mintAgentToken(
-    {
-      eveSessionId: row.eveSessionId,
-      organizationId: person.organizationId,
-      threadId: row.id,
-      userId: person.userId,
-    },
-    { ttlSeconds: CREATION_TOKEN_TTL_SECONDS },
+    { ...person, eveSessionId: row.eveSessionId, threadId: row.id },
+    { ttlSeconds: SERVER_TOKEN_TTL_SECONDS },
   );
   const response = await fetch(
-    `${eve.origin}/eve/v1/session/${encodeURIComponent(row.eveSessionId)}/reset`,
+    `${eveUrl}/eve/v1/session/${encodeURIComponent(row.eveSessionId)}/reset`,
     {
       body: JSON.stringify({ reason: "Thread deleted" }),
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      headers: eveHeaders(token),
       method: "POST",
       signal: AbortSignal.timeout(RESET_TIMEOUT_MS),
     },
@@ -260,17 +252,20 @@ const resetEveSession = async (
   }
 };
 
-/** Deletes one of your threads and retires its eve session; false when there was none. */
+/**
+ * Deletes one of your threads and retires its eve session (at `eveUrl`); false when there was
+ * none.
+ */
 export const deleteThread = async (
   workspace: WorkspaceContext,
   threadId: string,
-  eve: EveTarget,
+  eveUrl: string,
 ): Promise<boolean> => {
   const person = personOf(workspace);
   const [row] = await db.delete(agentThread).where(ownedBy(person, threadId)).returning();
   if (!row) {
     return false;
   }
-  scheduleBackground(() => resetEveSession(eve, person, row), `reset eve session ${row.id}`);
+  scheduleBackground(() => resetEveSession(eveUrl, person, row), `reset eve session ${row.id}`);
   return true;
 };

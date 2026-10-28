@@ -7,7 +7,7 @@ import { after, afterEach, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { ORPCError } from "@orpc/server";
-import { eq, sql } from "@repo/db";
+import { and, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
   attribute,
@@ -25,22 +25,27 @@ import { MANAGED_POOL_SIZE, getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { onWorkspaceEvent } from "../plugins/events";
 import type { ConnectedFixture } from "../testing/connected-source";
-import {
-  connectedSuiteSkip,
-  createConnectedFixture,
-  customerDatabaseUrl,
-} from "../testing/connected-source";
+import { createConnectedFixture, customerDatabaseUrl } from "../testing/connected-source";
 import { REFUSE, REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import type { PgProxy } from "../testing/pg-proxy";
-import { startPgProxy, targetOf } from "../testing/pg-proxy";
+import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { cellsOf, createSwitch, dropIntents, eventsOf, kindsOf } from "../testing/record-state";
+import {
+  cellsOf,
+  createCounter,
+  createSwitch,
+  dropIntents,
+  eventsOf,
+  intentsOf,
+  kindsOf,
+} from "../testing/record-state";
 import { timed, until } from "../testing/timing";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { MANAGED_SHARE_PER_WORKSPACE } from "./adapters";
-import { createAttribute } from "./attributes";
 import { ensureWorkspace } from "./bootstrap";
 import { BOOKKEEPING_BUDGET_MS, isRetryable, runBookkeeping } from "./bookkeeping";
 import { createdPlan, deletedPlan, enrichedPlan, updatedPlan } from "./bookkeeping-plan";
@@ -56,7 +61,7 @@ import {
   updateRecords,
 } from "./records";
 import { getWorkspaceSummary } from "./workspace";
-import { createRecord } from "../testing/records";
+import { createRecord, overlayAttribute } from "../testing/records";
 
 /**
  * Record writes and their bookkeeping (`bookkeeping.ts`), through the record service, against
@@ -67,9 +72,6 @@ import { createRecord } from "../testing/records";
  * directly in a chosen order. The numbers (B1…) are the test plan's.
  */
 
-/** A COMMIT (as a word: "read committed" doesn't count). */
-const COMMIT = /\bcommit\b/iu;
-
 /** B28's bulk writes use records from this id on: no other test touches them. */
 const BULK_IDS_FROM = 301;
 
@@ -78,48 +80,8 @@ const app = () => getManagedPool();
 
 const hex = () => randomBytes(4).toString("hex");
 
-/** Matches an error with this code (an ORPCError's). */
-const hasCode = (code: string) => (error: Error) => "code" in error && error.code === code;
-
-/** A sequence for a trigger to count with (`nextval` isn't rolled back): `once` fires once. */
-const createCounter = async () => {
-  const name = `public.${quoteIdent(`bk_count_${hex()}`)}`;
-  await app().unsafe(`CREATE SEQUENCE ${name}`);
-  return {
-    /** How many times `nextval` ran. */
-    count: async () => {
-      const [row] = await app().unsafe(
-        `SELECT CASE WHEN is_called THEN last_value ELSE 0 END AS n FROM ${name}`,
-      );
-      return Number(row?.n);
-    },
-    drop: () => app().unsafe(`DROP SEQUENCE IF EXISTS ${name}`),
-    /** True the first time it is evaluated, in SQL. */
-    first: `nextval('${name}') = 1`,
-  };
-};
-
 /** The details bookkeeping logs with a failure: the write's id and `seq`. */
 const loggedDetails = z.object({ seq: z.number(), writeId: z.uuid() });
-
-/** What `console.warn` was called with while `work` ran. */
-const capturingWarnings = async <T>(work: () => Promise<T>) => {
-  const logged: string[] = [];
-  const details: z.infer<typeof loggedDetails>[] = [];
-  const original = console.warn;
-  console.warn = (...args: unknown[]) => {
-    logged.push(String(args[0]));
-    const parsed = loggedDetails.safeParse(args[1]);
-    if (parsed.success) {
-      details.push(parsed.data);
-    }
-  };
-  try {
-    return { details, logged, value: await work() };
-  } finally {
-    console.warn = original;
-  }
-};
 
 /** A record's overlay cell values, by attribute. */
 const valuesOf = async (objectId: string, recordId: string) => {
@@ -188,18 +150,6 @@ const deletedRecordedLater = (target: Target, recordIds: string[]) =>
     [],
   );
 
-/** An overlay attribute (an AI one: overlay on managed objects too). */
-const noteAttribute = async (workspace: WorkspaceContext, objectId: string, label = "Note") => {
-  const created = await createAttribute(workspace, {
-    config: { plugin: { prompt: `${label}?` } },
-    label,
-    object: objectId,
-    type: "ai-enrich/ai",
-  });
-  assert.equal(created.attribute.storage, "overlay");
-  return created.attribute.id;
-};
-
 /** Sets record `recordId`'s note to `value` (an update of a field we store only). */
 const setNote = (target: Target, recordId: string, value: string) =>
   updateRecord(target.workspace, {
@@ -219,6 +169,7 @@ const behindALock = async (target: Target, holdMs: number) => {
       "SELECT 1 FROM record_value WHERE attribute_id = $1 AND record_id = $2 FOR UPDATE",
       [target.noteId, recordId],
     );
+    const started = Date.now();
     const write = timed(
       updateRecord(target.workspace, {
         object: target.slug,
@@ -226,11 +177,14 @@ const behindALock = async (target: Target, holdMs: number) => {
         values: { [target.nameId]: "Unlocked", [target.noteId]: "after" },
       }),
     );
-    await sleep(400);
-    const committedEarly = await nameIn(target, recordId);
-    await sleep(holdMs - 400);
+    // The source commits at once: nothing of ours that the lock holds up comes before it.
+    await until(
+      async () => (await nameIn(target, recordId)) === "Unlocked",
+      "the source committed while our row is locked",
+    );
+    await sleep(holdMs - (Date.now() - started));
     await holder.unsafe("COMMIT");
-    return { committedEarly, outcome: await write, recordId };
+    return { outcome: await write, recordId };
   } finally {
     await holder.end({ timeout: 1 });
   }
@@ -308,7 +262,7 @@ const bookAt = async (seq: { at: string; seq: number }, plan: ReturnType<typeof 
   assert.equal(outcome.ok, true);
 };
 
-describe("which failed attempts are retried", { skip: connectedSuiteSkip }, () => {
+describe("which failed attempts are retried", { skip: dbSuiteSkip }, () => {
   test("a lost, refused or unroutable connection (DNS included) and a session the server ended", async () => {
     // As Node reports them while a pool reconnects through a restart or failover.
     const failures: [code: string, syscall: string][] = [
@@ -338,7 +292,7 @@ describe("which failed attempts are retried", { skip: connectedSuiteSkip }, () =
   });
 });
 
-describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
+describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
   let proxy: PgProxy;
   let fixture: ConnectedFixture;
   let owner: TestWorkspace;
@@ -360,7 +314,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     connected = {
       kind: "connected",
       nameId: people.attributes.find((row) => row.columnName === "name")?.id ?? "",
-      noteId: await noteAttribute(fixture.owner.workspace, people.object.id),
+      noteId: await overlayAttribute(fixture.owner.workspace, people.object.id),
       objectId: people.object.id,
       organizationId: fixture.owner.organizationId,
       slug: "people",
@@ -375,7 +329,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     managed = {
       kind: "managed",
       nameId: managedPeople.attributes.find((row) => row.slug === "name")?.id ?? "",
-      noteId: await noteAttribute(owner.workspace, managedPeople.object.id),
+      noteId: await overlayAttribute(owner.workspace, managedPeople.object.id),
       objectId: managedPeople.object.id,
       organizationId: owner.organizationId,
       slug: "people",
@@ -393,7 +347,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       id: idOf("id"),
       manager: idOf("manager_id"),
       name: idOf("name"),
-      note: await noteAttribute(fixture.owner.workspace, contactsObject.object.id),
+      note: await overlayAttribute(fixture.owner.workspace, contactsObject.object.id),
       objectId: contactsObject.object.id,
     });
     for (const view of ["tags", "keyed"]) {
@@ -531,7 +485,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     assert.deepEqual(await kindsOf(contacts.objectId, "500"), ["created"]);
   });
 
-  test("B5/B18 bookkeeping refused until the budget: writes with a source part warn, overlay-only ones fail", async () => {
+  test("B5/B18 bookkeeping refused until the budget: writes with a source part warn, overlay-only ones fail", async (t) => {
     const setups = await Promise.all(
       targets.map(async (target) => ({
         r1: await newRecord(target, "One", "one"),
@@ -582,18 +536,16 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
           ),
         ]),
       );
-    const failures: string[] = [];
-    const originalError = console.error;
-    console.error = (...args: unknown[]) => {
-      failures.push(String(args[0]));
-    };
-    const {
-      details,
-      logged,
-      value: outcomes,
-    } = await capturingWarnings(() => Promise.all(setups.map(run))).finally(() => {
-      console.error = originalError;
+    const warn = t.mock.method(console, "warn", () => null);
+    const error = t.mock.method(console, "error", () => null);
+    const outcomes = await Promise.all(setups.map(run));
+    const warnings = warn.mock.calls.map((call) => call.arguments);
+    const logged = warnings.map(([first]) => String(first));
+    const details = warnings.flatMap(([, second]) => {
+      const parsed = loggedDetails.safeParse(second);
+      return parsed.success ? [parsed.data] : [];
     });
+    const failures = error.mock.calls.map((call) => String(call.arguments[0]));
     for (const [index, setup] of setups.entries()) {
       const { r1, r2, r3, r4, r5, target } = setup;
       const [created, updated, updatedMany, deleted, overlayOnly] = outcomes[index] ?? [];
@@ -653,10 +605,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         .toSorted(),
     );
     for (const { target } of setups) {
-      const intents = await db
-        .select()
-        .from(recordWriteIntent)
-        .where(eq(recordWriteIntent.objectId, target.objectId));
+      const intents = await intentsOf(target.objectId);
       assert.equal(intents.length, 4, `${target.kind}: the source writes' intents stay`);
       await dropIntents(target.objectId);
     }
@@ -767,7 +716,6 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       const held = results[index * 2 + 1];
       assert.ok(released && held);
       for (const result of [released, held]) {
-        assert.equal(result.committedEarly, "Unlocked", "the source committed at once");
         assert.equal(result.outcome.error, null);
       }
       assert.equal(released.outcome.value?.warning, undefined);
@@ -783,10 +731,14 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
 
   test("B9 a slow source COMMIT holds nothing of ours, and the bookkeeping lands after it", async () => {
     const ids = Array.from({ length: 12 }, (_, index) => String(101 + index));
+    let held = 0;
     proxy.addRule({
       action: { kind: "delay", ms: 4000 },
       inTransaction: /UPDATE/u,
       match: COMMIT,
+      onFire: () => {
+        held += 1;
+      },
     });
     const writes = Promise.all(
       ids.map((recordId) =>
@@ -799,7 +751,8 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         ),
       ),
     );
-    await sleep(1500);
+    // The source's pool runs a few at a time: the first ones' COMMITs are held now.
+    await until(() => held > 0, "a write's COMMIT is held");
     const unrelated = await timed(
       Promise.all(Array.from({ length: 10 }, () => db.execute(sql`SELECT 1`))),
     );
@@ -901,15 +854,35 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     );
   };
 
+  /** Waits until every announcement of a record's events was delivered (none is marked still). */
+  const allAnnounced = (target: Target, recordId: string) =>
+    until(async () => {
+      const marked = await db
+        .select({ id: recordEvent.id })
+        .from(recordEvent)
+        .where(
+          and(
+            eq(recordEvent.objectId, target.objectId),
+            eq(recordEvent.recordId, recordId),
+            isNotNull(recordEvent.announceAt),
+          ),
+        );
+      return marked.length === 0;
+    }, `every announcement of ${recordId} was delivered`);
+
   test("B11 with every COMMIT slow, the later write's note stands and its event shows the earlier one's", async () => {
     await connected.source(`UPDATE ${connected.table} SET name = 'Orig' WHERE id = 201`);
+    let held = 0;
     proxy.addRule({
       action: { kind: "delay", ms: 4000 },
       inTransaction: /UPDATE/u,
       match: COMMIT,
+      onFire: () => {
+        held += 1;
+      },
     });
     const a = timed(both("201", "A"));
-    await sleep(1000);
+    await until(() => held === 1, "A's COMMIT is held");
     // B waits for A's row lock: the source commits it after A.
     const b = timed(both("201", "B"));
     const [first, second] = await Promise.all([a, b]);
@@ -934,14 +907,18 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         `IF NEW.changes::text LIKE '%"after": "A"%' AND ${blockA.on} THEN ${REFUSE} END IF;`,
         async () => {
           // A's COMMIT is slow enough for B to queue behind A's row lock.
+          let held = 0;
           proxy.addRule({
             action: { kind: "delay", ms: 500 },
             inTransaction: /UPDATE/u,
             match: COMMIT,
+            onFire: () => {
+              held += 1;
+            },
             once: true,
           });
           const a = timed(both("202", "A"));
-          await sleep(200);
+          await until(() => held === 1, "A's COMMIT is held");
           const second = await timed(both("202", "B"));
           assert.equal(second.error, null);
           assert.equal(second.value?.warning, undefined);
@@ -973,16 +950,17 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       }
     });
     const blockA = await createSwitch(true);
+    const refused = await createCounter();
     try {
       await withAppTrigger(
         "record_event",
         managed.organizationId,
         // A's bookings are refused (and retried) until B booked.
-        `IF NEW.changes::text LIKE '%"after": "A"%' AND ${blockA.on} THEN ${REFUSE} END IF;`,
+        `IF NEW.changes::text LIKE '%"after": "A"%' AND ${blockA.on} THEN ${refused.tick} ${REFUSE} END IF;`,
         async () => {
           // A proves the record (its seq) first; B after it, and books first.
           const a = timed(setNote(managed, recordId, "A"));
-          await sleep(300);
+          await until(async () => (await refused.count()) > 0, "A's booking was refused");
           const b = await timed(setNote(managed, recordId, "B"));
           assert.equal(b.error, null, String(b.error));
           await blockA.set(false);
@@ -993,26 +971,14 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       );
     } finally {
       await blockA.drop();
+      await refused.drop();
     }
-    const timelineOfRecord = async () => {
-      const events = await eventsOf(managed.objectId, recordId);
-      return events.map(
-        (event) =>
-          `${event.kind} ${event.changes
-            .map((change) =>
-              change.superseded === true
-                ? `superseded ${String(change.after)}`
-                : `${String(change.before)}->${String(change.after)}`,
-            )
-            .join(", ")}`,
-      );
-    };
     // Every write has its event, in seq order: A's value never showed, so it is superseded and
     // out of the note's chain (start → B); the note holds B, the highest seq's.
-    assert.deepEqual(await timelineOfRecord(), [
-      "created null->Superseded, null->start",
-      "updated superseded A",
-      "updated start->B",
+    assert.deepEqual(await timelineOf(managed, recordId), [
+      "created name:null->Superseded, note:null->start",
+      "updated note:superseded->A",
+      "updated note:start->B",
     ]);
     assert.deepEqual(await valuesOf(managed.objectId, recordId), ["B"]);
     // Only B's update changed what the record shows: only it is announced, as its event.
@@ -1023,8 +989,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       .orderBy(sql`${recordEvent.seq} desc`)
       .limit(1);
     try {
-      await until(() => Promise.resolve(heard.length > 0), "B's update is announced");
-      await sleep(200);
+      await allAnnounced(managed, recordId);
     } finally {
       stop();
     }
@@ -1041,15 +1006,16 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     });
     await setNote(managed, recordId, "A");
     const blockB = await createSwitch(true);
+    const refused = await createCounter();
     try {
       await withAppTrigger(
         "record_event",
         managed.organizationId,
         // B's bookings are refused (and retried) until A, set again after it, booked.
-        `IF NEW.changes::text LIKE '%"after": "B"%' AND ${blockB.on} THEN ${REFUSE} END IF;`,
+        `IF NEW.changes::text LIKE '%"after": "B"%' AND ${blockB.on} THEN ${refused.tick} ${REFUSE} END IF;`,
         async () => {
           const b = timed(setNote(managed, recordId, "B"));
-          await sleep(300);
+          await until(async () => (await refused.count()) > 0, "B's booking was refused");
           const again = await timed(setNote(managed, recordId, "A"));
           assert.equal(again.error, null, String(again.error));
           await blockB.set(false);
@@ -1059,31 +1025,18 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       );
     } finally {
       await blockB.drop();
+      await refused.drop();
     }
-    const events = await eventsOf(managed.objectId, recordId);
-    assert.deepEqual(
-      events.map(
-        (event) =>
-          `${event.kind} ${event.changes
-            .map((change) =>
-              change.superseded === true
-                ? `superseded ${String(change.after)}`
-                : `${String(change.before)}->${String(change.after)}`,
-            )
-            .join(", ")}`,
-      ),
-      [
-        "created null->Toggle, null->start",
-        "updated start->A",
-        "updated superseded B",
-        // In seq order the note went A → B → A: this write changed it, though it booked over A.
-        "updated A->A",
-      ],
-    );
+    assert.deepEqual(await timelineOf(managed, recordId), [
+      "created name:null->Toggle, note:null->start",
+      "updated note:start->A",
+      "updated note:superseded->B",
+      // In seq order the note went A → B → A: this write changed it, though it booked over A.
+      "updated note:A->A",
+    ]);
     assert.deepEqual(await valuesOf(managed.objectId, recordId), ["A"]);
     try {
-      await until(() => Promise.resolve(heard.length > 0), "the first A is announced");
-      await sleep(300);
+      await allAnnounced(managed, recordId);
     } finally {
       stop();
     }
@@ -1091,33 +1044,27 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     assert.deepEqual(heard, [managed.noteId]);
   });
 
-  test("B38 a write that fails on our side is logged once: its write id, kind, object and cause, no values; a refused one isn't", async () => {
+  test("B38 a write that fails on our side is logged once: its write id, kind, object and cause, no values; a refused one isn't", async (t) => {
     const recordId = await newRecord(managed, "Logged", "start");
-    const logged: unknown[][] = [];
-    const original = console.error;
-    console.error = (...args: unknown[]) => {
-      logged.push(args);
-    };
+    const error = t.mock.method(console, "error", () => null);
     const outcome = { failure: new Error("not failed") };
-    try {
-      await withAppTrigger("record_event", managed.organizationId, REFUSE_FOR_GOOD, async () => {
-        const written = await timed(
-          updateRecord(managed.workspace, {
-            object: managed.slug,
-            recordId,
-            values: { [managed.noteId]: "a value nobody may log" },
-          }),
-        );
-        outcome.failure = written.error ?? outcome.failure;
-      });
-      await updateRecord(managed.workspace, {
-        object: managed.slug,
-        recordId: "999999999",
-        values: { [managed.noteId]: "missing" },
-      }).catch(() => null);
-    } finally {
-      console.error = original;
-    }
+    await withAppTrigger("record_event", managed.organizationId, REFUSE_FOR_GOOD, async () => {
+      const written = await timed(
+        updateRecord(managed.workspace, {
+          object: managed.slug,
+          recordId,
+          values: { [managed.noteId]: "a value nobody may log" },
+        }),
+      );
+      outcome.failure = written.error ?? outcome.failure;
+    });
+    await updateRecord(managed.workspace, {
+      object: managed.slug,
+      recordId: "999999999",
+      values: { [managed.noteId]: "missing" },
+    }).catch(() => null);
+    error.mock.restore();
+    const logged = error.mock.calls.map((call) => call.arguments);
     assert.ok(hasCode("SERVICE_UNAVAILABLE")(outcome.failure), String(outcome.failure));
     const lines = logged.filter(([first]) => String(first).startsWith("[records] update of"));
     assert.equal(lines.length, 1, JSON.stringify(logged));
@@ -1136,20 +1083,14 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     assert.doesNotMatch(JSON.stringify(logged), /a value nobody may log/u);
   });
 
-  test("B38b a write failing with an error nothing mapped is logged once, the caller's text escaped, and answers INTERNAL_SERVER_ERROR", async () => {
-    const logged: unknown[][] = [];
-    const original = console.error;
-    console.error = (...args: unknown[]) => {
-      logged.push(args);
-    };
+  test("B38b a write failing with an error nothing mapped is logged once, the caller's text escaped, and answers INTERNAL_SERVER_ERROR", async (t) => {
+    const error = t.mock.method(console, "error", () => null);
     // Text our database refuses to compare (a NUL): a failure no code maps, with a newline that
     // would start a log line of its own.
     const object = "people\n[records] forged\u0000";
-    const created = await timed(createRecord(managed.workspace, { object, values: {} })).finally(
-      () => {
-        console.error = original;
-      },
-    );
+    const created = await timed(createRecord(managed.workspace, { object, values: {} }));
+    error.mock.restore();
+    const logged = error.mock.calls.map((call) => call.arguments);
     const failure = created.error;
     // An ORPCError: the routes' interceptor (`reportUnexpectedError`) doesn't log it again with
     // the query and its values.
@@ -1162,14 +1103,18 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
   });
 
   test("B13 an update with a slow COMMIT, then a delete: no cell survives, a reused id inherits nothing", async () => {
+    let held = 0;
     proxy.addRule({
       action: { kind: "delay", ms: 3000 },
       inTransaction: /UPDATE/u,
       match: COMMIT,
+      onFire: () => {
+        held += 1;
+      },
       once: true,
     });
     const update = timed(both("203", "secret"));
-    await sleep(500);
+    await until(() => held === 1, "the update's COMMIT is held");
     const removed = timed(
       deleteRecords(connected.workspace, { object: "people", recordIds: ["203"] }),
     );
@@ -1201,15 +1146,19 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
           // The delete is sent first, but its row lock (it locks its rows before it deletes them)
           // reaches the source a second late: the source applies the write first, so the
           // write's seq is the lower one.
+          let held = 0;
           proxy.addRule({
             action: { kind: "delay", ms: 1000 },
             match: /FOR UPDATE/u,
+            onFire: () => {
+              held += 1;
+            },
             once: true,
           });
           const removed = timed(
             deleteRecords(connected.workspace, { object: "people", recordIds: [recordId] }),
           );
-          await sleep(300);
+          await until(() => held === 1, "the delete's row lock is held");
           const write = timed(both(recordId, "W"));
           if (writeBooksFirst) {
             const written = await write;
@@ -1288,17 +1237,6 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     await dropIntents(connected.objectId);
   });
 
-  /** Waits until the source row `recordId` is gone (or there, with `present`). */
-  const untilRow = async (recordId: string, present: boolean) => {
-    for (let wait = 0; wait < 200; wait += 1) {
-      if (((await nameIn(connected, recordId)) !== null) === present) {
-        return;
-      }
-      await sleep(20);
-    }
-    assert.fail(`row ${recordId} never ${present ? "appeared" : "went"}`);
-  };
-
   test("B15/G5 a create racing a delete of its id: they serialize on the object's key, in seq order", async () => {
     const id = (await idAttribute()) ?? "";
     // Sent after the delete, before its COMMIT: the create waits for the delete on the object's
@@ -1315,16 +1253,20 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
           connected.organizationId,
           `IF NEW.record_id = '${recordId}' AND ((NEW.kind = 'deleted' AND ${blockDeletes.on}) OR (NEW.kind = 'created' AND ${blockCreates.on})) THEN ${REFUSE} END IF;`,
           async () => {
+            let held = 0;
             proxy.addRule({
               action: { kind: "delay", ms: 1500 },
               inTransaction: /DELETE FROM/u,
               match: COMMIT,
+              onFire: () => {
+                held += 1;
+              },
               once: true,
             });
             const removed = timed(
               deleteRecords(connected.workspace, { object: "people", recordIds: [recordId] }),
             );
-            await sleep(500);
+            await until(() => held === 1, "the delete's COMMIT is held");
             const created = timed(
               createRecord(connected.workspace, {
                 object: "people",
@@ -1363,17 +1305,27 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     await race("206", true);
 
     // G5/G6: an explicit-id create that takes the object's key before a delete of its id (its
-    // INSERT reaches the source late): the id names a live record, so the create is CONFLICT and
+    // check for a row with the id, under the key it took exclusively in its first statement,
+    // reaches the source late): the id names a live record, so the create is CONFLICT and
     // changes nothing (no upsert, no second row), and the delete, which waited for it, goes on.
     await both("207", "old");
-    proxy.addRule({ action: { kind: "delay", ms: 1000 }, match: /INSERT INTO/u, once: true });
+    let checkHeld = 0;
+    proxy.addRule({
+      action: { kind: "delay", ms: 1000 },
+      inTransaction: /pg_advisory_xact_lock\(/u,
+      match: /SELECT [\s\S]* FROM [\s\S]*\."people" WHERE /u,
+      onFire: () => {
+        checkHeld += 1;
+      },
+      once: true,
+    });
     const created = timed(
       createRecord(connected.workspace, {
         object: "people",
         values: { [connected.nameId]: "Racer", [connected.noteId]: "racer", [id]: 207 },
       }),
     );
-    await sleep(300);
+    await until(() => checkHeld === 1, "the create's check is held, under the object's key");
     const removed = await deleteRecords(connected.workspace, {
       object: "people",
       recordIds: ["207"],
@@ -1402,7 +1354,10 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
           const removed = timed(
             deleteRecords(connected.workspace, { object: "people", recordIds: ["208"] }),
           );
-          await untilRow("208", false);
+          await until(
+            async () => (await nameIn(connected, "208")) === null,
+            "the delete committed",
+          );
           await sleep(300);
           await createRecord(connected.workspace, {
             object: "people",
@@ -1556,7 +1511,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
   });
 
   test("B19 an attribute deleted while a write books: the rest books, no FK error", async () => {
-    const extra = await noteAttribute(managed.workspace, managed.objectId, `Extra ${hex()}`);
+    const extra = await overlayAttribute(managed.workspace, managed.objectId, `Extra ${hex()}`);
     const recordId = await newRecord(managed, "Attributes");
     const deleter = await app().reserve();
     try {
@@ -1599,7 +1554,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         labelPlural: "Leads",
         labelSingular: "Lead",
       });
-      const score = await noteAttribute(tenant.workspace, object.id, "Score");
+      const score = await overlayAttribute(tenant.workspace, object.id, "Score");
       const table = `${quoteIdent(managedSchemaName(tenant.organizationId))}.${quoteIdent(object.sourceTable)}`;
       const leads = await app().unsafe(
         `INSERT INTO ${table} (id) SELECT gen_random_uuid() FROM generate_series(1, 60) RETURNING id::text AS id`,
@@ -1608,7 +1563,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       const persons = await app().unsafe(
         `SELECT id::text AS id FROM ${quoteIdent(managedSchemaName(tenant.organizationId))}.people`,
       );
-      const peopleScore = await noteAttribute(tenant.workspace, people.object.id, "Score");
+      const peopleScore = await overlayAttribute(tenant.workspace, people.object.id, "Score");
       const errors: Error[] = [];
       /** Fills `attributeId` on `rows` in batches until `stop` aborts. */
       const fill = async (
@@ -1835,9 +1790,10 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
           recordId: "209",
           values: { [connected.nameId]: "Doomed" },
         });
-        for (let wait = 0; wait < 100 && (await nameIn(connected, "209")) !== "Doomed"; wait += 1) {
-          await sleep(20);
-        }
+        await until(
+          async () => (await nameIn(connected, "209")) === "Doomed",
+          "the update committed",
+        );
         await connected.source(`DELETE FROM ${connected.table} WHERE id = 209`);
         return await write;
       },
@@ -1851,7 +1807,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       await ensureWorkspace(busy.organizationId);
       const people = await getObject(busy.workspace, "people");
       const name = people.attributes.find((row) => row.slug === "name")?.id ?? "";
-      const note = await noteAttribute(busy.workspace, people.object.id);
+      const note = await overlayAttribute(busy.workspace, people.object.id);
       const rows = await app().unsafe(
         `INSERT INTO ${quoteIdent(managedSchemaName(busy.organizationId))}.people (name)
          SELECT 'Bulk ' || i FROM generate_series(1, 500) AS i RETURNING id::text AS id`,
@@ -2136,7 +2092,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
     // A text key: the id is a valid key value, refused only for its length.
     const keyedObject = await getObject(connected.workspace, "keyed");
     const keyedName = keyedObject.attributes.find((row) => row.columnName === "name")?.id ?? "";
-    const keyedNote = await noteAttribute(connected.workspace, keyedObject.object.id);
+    const keyedNote = await overlayAttribute(connected.workspace, keyedObject.object.id);
     const long = "é".repeat(1025);
     let statements = 0;
     proxy.addRule({
@@ -2289,7 +2245,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         })),
         object: managed.slug,
       }),
-      (error: Error) => hasCode("BAD_REQUEST")(error) && /at most 10,000/u.test(error.message),
+      hasCode("BAD_REQUEST", /at most 10,000/u),
     );
     // Nor do many updates in one call (the API takes 500 records, each with any number of
     // fields): counted before the source is touched.
@@ -2727,7 +2683,7 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
         const target: Target = {
           ...managed,
           nameId: people.attributes.find((row) => row.slug === "name")?.id ?? "",
-          noteId: await noteAttribute(busyOwner.workspace, people.object.id),
+          noteId: await overlayAttribute(busyOwner.workspace, people.object.id),
           objectId: people.object.id,
           organizationId: busyOwner.organizationId,
           table: `${quoteIdent(managedSchemaName(busyOwner.organizationId))}.people`,

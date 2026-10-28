@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "cn";
+
+import { isAtOrBelow } from "@/lib/paths";
 
 interface NavLinkProps {
   children: ReactNode;
@@ -27,7 +28,7 @@ const NavLinkView = ({
     href={href}
     onClick={onNavigate}
     aria-current={active ? "page" : undefined}
-    className={cn(navLinkClassName)}
+    className={navLinkClassName}
   >
     {children}
   </Link>
@@ -35,8 +36,7 @@ const NavLinkView = ({
 
 const ActiveNavLink = ({ matchPrefix, ...props }: NavLinkProps) => {
   const pathname = usePathname();
-  const active =
-    pathname === props.href || (matchPrefix === true && pathname.startsWith(`${props.href}/`));
+  const active = matchPrefix === true ? isAtOrBelow(pathname, props.href) : pathname === props.href;
   return <NavLinkView active={active} {...props} />;
 };
 

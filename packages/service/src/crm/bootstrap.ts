@@ -13,17 +13,15 @@ import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { aiSettings, dataSource } from "@repo/db/drizzle-schema";
+import { dataSource } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
 
-import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { env } from "../env";
-import { installDefaultPlugins } from "../plugins/installations";
+import { managedSchemaManager, managedSchemaName } from "../datasource/managed/schema-manager";
 import type { DbExecutor, DbTransaction } from "./db-executor";
-import type { DataSourceRow } from "./dto";
-import { toClientError } from "./errors";
+import type { DataSourceRow, ObjectRow } from "./dto";
+import { withClientErrors } from "./errors";
 import type { ManagedAttributeSpec } from "./managed-objects";
-import { createManagedObject, schemaManager } from "./managed-objects";
+import { createManagedObject } from "./managed-objects";
 import { loadObjectSchema } from "./metadata";
 import type { SeedObjects } from "./sample-data";
 import { seedSampleData } from "./sample-data";
@@ -56,12 +54,7 @@ const COMPANY_ATTRIBUTES: ManagedAttributeSpec[] = [
     type: "select",
   },
   { label: "Employees", slug: "employees", type: "number" },
-  {
-    config: { currency: "USD" },
-    label: "Annual revenue",
-    slug: "annual_revenue",
-    type: "currency",
-  },
+  { label: "Annual revenue", slug: "annual_revenue", type: "currency" },
 ];
 
 const DEAL_STAGES = [
@@ -73,9 +66,9 @@ const DEAL_STAGES = [
 ];
 
 /** A reference to Companies; its column mapping is derived when the column is created. */
-const companyReference = (companiesId: string): ManagedAttributeSpec => ({
+const companyReference = (companies: ObjectRow): ManagedAttributeSpec => ({
   label: "Company",
-  referenceTo: companiesId,
+  referenceTo: companies,
   slug: "company",
   type: "record_reference",
 });
@@ -90,11 +83,7 @@ export const findManagedSource = async (
 
 const createManagedSource = async (tx: DbTransaction, organizationId: string) => {
   const schema = managedSchemaName(organizationId);
-  try {
-    await schemaManager.ensureSchema(schema);
-  } catch (error) {
-    throw toClientError(error);
-  }
+  await withClientErrors(() => managedSchemaManager.ensureSchema(schema));
   const [source] = await tx
     .insert(dataSource)
     .values({
@@ -132,7 +121,7 @@ const createDefaultObjects = async (tx: DbTransaction, source: DataSourceRow) =>
       { label: "Email", slug: "email", type: "email" },
       { label: "Phone", slug: "phone", type: "phone" },
       { label: "Job title", slug: "job_title", type: "text" },
-      companyReference(companies.object.id),
+      companyReference(companies.object),
       { label: "LinkedIn", slug: "linkedin", type: "url" },
     ],
     createdBy: null,
@@ -147,10 +136,10 @@ const createDefaultObjects = async (tx: DbTransaction, source: DataSourceRow) =>
     adoptExisting: true,
     attributes: [
       { isLabel: true, label: "Name", slug: "name", type: "text" },
-      { config: { currency: "USD" }, label: "Amount", slug: "amount", type: "currency" },
+      { label: "Amount", slug: "amount", type: "currency" },
       { config: { options: DEAL_STAGES }, label: "Stage", slug: "stage", type: "select" },
       { label: "Close date", slug: "close_date", type: "date" },
-      companyReference(companies.object.id),
+      companyReference(companies.object),
     ],
     createdBy: null,
     description: "Opportunities in your pipeline.",
@@ -163,25 +152,23 @@ const createDefaultObjects = async (tx: DbTransaction, source: DataSourceRow) =>
   return { companies, deals, people };
 };
 
-/** Everything a new workspace gets, in one transaction. Null when another call won the race. */
+/**
+ * Everything a new workspace gets, in one transaction: its managed source and default objects.
+ * Null when another call won the race.
+ */
 const bootstrapInTransaction = (organizationId: string) =>
-  db.transaction(async (tx): Promise<SeedObjects | null> => {
+  db.transaction(async (tx): Promise<{ objects: SeedObjects; source: DataSourceRow } | null> => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${LOCK_PREFIX + organizationId}))`);
     if (await findManagedSource(tx, organizationId)) {
       return null;
     }
     const source = await createManagedSource(tx, organizationId);
     const objects = await createDefaultObjects(tx, source);
-    await installDefaultPlugins(tx, organizationId);
-    await tx
-      .insert(aiSettings)
-      .values({ model: env.AI_DEFAULT_MODEL, organizationId, provider: "gateway" })
-      .onConflictDoNothing({ target: aiSettings.organizationId });
-    return objects;
+    return { objects, source };
   });
 
 /**
- * Bootstraps the workspace unless it already is (no in-process memo: tests and scripts call this
+ * Bootstraps the workspace unless it already is (no in-process memo: its test calls this
  * directly; the app goes through `ensureWorkspace`). Returns whether this call did the work.
  */
 export const bootstrapWorkspace = async (organizationId: string) => {
@@ -193,7 +180,7 @@ export const bootstrapWorkspace = async (organizationId: string) => {
     return false;
   }
   try {
-    await seedSampleData(created);
+    await seedSampleData(created.source, created.objects);
   } catch (error) {
     // Sample rows are a convenience: the workspace is usable without them.
     console.error("[crm] seeding sample data failed", error);

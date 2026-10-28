@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { ColumnBinding, ColumnKind } from "../adapter";
-import { DataSourceError } from "../errors";
 import {
   isIsoDate,
   isIsoTimestamp,
@@ -19,8 +18,8 @@ const column = (kind: ColumnKind, cast: string, isArray = false): ColumnBinding 
   kind,
 });
 
-const isValidationError = (error: Error) =>
-  error instanceof DataSourceError && error.code === "validation" && error.column === "c";
+/** A validation error naming the column `c`. */
+const VALIDATION_ERROR = { code: "validation", column: "c", name: "DataSourceError" };
 
 describe("reading values", () => {
   test("numbers become numbers only when exact", () => {
@@ -113,7 +112,7 @@ describe("writing values", () => {
       [column("other", "text"), "read-only type"],
     ];
     for (const [binding, value] of cases) {
-      assert.throws(() => valueToParam(binding, value), isValidationError, JSON.stringify(value));
+      assert.throws(() => valueToParam(binding, value), VALIDATION_ERROR, JSON.stringify(value));
     }
   });
 

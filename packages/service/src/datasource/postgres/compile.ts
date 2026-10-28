@@ -230,27 +230,30 @@ export const compileCappedCount = (
 };
 
 /**
- * The planner's row estimate for an object (`pg_class.reltuples`, summed over partitions and
- * inheritance children). Returns `n` = -1 when unknown (never analyzed, views).
+ * The planner's row estimates (`pg_class.reltuples`, summed over partitions and inheritance
+ * children) of the relations `roots` selects (a query of one oid column): `relid` (int8) and
+ * `rows` (float8, -1 when never analyzed) per root. A relation that holds no rows of its own (a
+ * view) has none.
  */
-export const compileRowEstimate = (object: ObjectBinding): SqlQuery => {
-  const params = createParamList();
-  const schema = params.bind(object.schema, "text");
-  const table = params.bind(object.table, "text");
-  return {
-    params: params.values,
-    text: `WITH RECURSIVE tree AS (
-  SELECT c.oid AS relid FROM pg_catalog.pg_class c
-  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-  WHERE n.nspname = ${schema} AND c.relname = ${table}
+export const rowEstimatesSql = (roots: string) => `WITH RECURSIVE tree AS (
+  SELECT root.oid::oid AS root, root.oid::oid AS relid FROM (${roots}) AS root(oid)
   UNION ALL
-  SELECT i.inhrelid FROM pg_catalog.pg_inherits i JOIN tree t ON i.inhparent = t.relid
+  SELECT t.root, i.inhrelid FROM tree t JOIN pg_catalog.pg_inherits i ON i.inhparent = t.relid
 )
-SELECT (CASE WHEN bool_or(c.reltuples >= 0) THEN sum(greatest(c.reltuples, 0)) ELSE -1 END)::float8::text AS "n"
+SELECT t.root::int8 AS relid,
+  (CASE WHEN bool_or(c.reltuples >= 0) THEN sum(greatest(c.reltuples, 0)) ELSE -1 END)::float8 AS rows
 FROM tree t JOIN pg_catalog.pg_class c ON c.oid = t.relid
-WHERE c.relkind IN ('r', 'm', 'f')`,
-  };
-};
+WHERE c.relkind IN ('r', 'm', 'f')
+GROUP BY t.root`;
+
+/**
+ * The planner's row estimate for an object (`rowEstimatesSql`) as `n`: -1 when never analyzed;
+ * no row for a view, or a table that is gone.
+ */
+export const compileRowEstimate = (object: ObjectBinding): SqlQuery => ({
+  params: [],
+  text: `SELECT estimate.rows::text AS "n" FROM (${rowEstimatesSql(`SELECT to_regclass(${quoteLiteral(tableOf(object))})`)}) AS estimate`,
+});
 
 /** Rows by record id (any order). */
 export const compileGetMany = (
@@ -432,16 +435,21 @@ interface CompiledDelete {
   remove: PlannedQuery;
 }
 
+/** The delete of the rows with these ids, without `RETURNING`. */
+export const compilePlainDelete = (
+  object: ObjectBinding,
+  recordIds: readonly string[],
+): SqlQuery => {
+  const params = createParamList();
+  const membership = recordMembership(params, object, recordIds);
+  return { params: params.values, text: `DELETE FROM ${tableOf(object)} WHERE ${membership}` };
+};
+
 export const compileDelete = (
   object: ObjectBinding,
   recordIds: readonly string[],
 ): CompiledDelete => {
-  const params = createParamList();
-  const membership = recordMembership(params, object, recordIds);
-  const plainRemove = {
-    params: params.values,
-    text: `DELETE FROM ${tableOf(object)} WHERE ${membership}`,
-  };
+  const plainRemove = compilePlainDelete(object, recordIds);
   const { list, plan } = selectPlan(object, []);
   return {
     check: compileGetMany(object, recordIds, []),

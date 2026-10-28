@@ -1,15 +1,15 @@
-import { type } from "@orpc/contract";
+import { oc, type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import type { AgentAccess } from "../access";
 import { access } from "../access";
-import { protectedBase } from "../base";
 import type { ActionResult, PluginActionInfo, PluginInfo, Run, RunEvent } from "./plugin-schema";
 import {
   getRunInput,
   listActionsInput,
   listRunsInput,
+  MAX_RUN_WAIT_SECONDS,
   pluginRefInput,
   runActionInput,
   runIdInput,
@@ -28,7 +28,7 @@ const browse: AgentAccess = {
 };
 
 export const pluginContract = {
-  get: protectedBase
+  get: oc
     .meta(
       openapi({
         description:
@@ -40,7 +40,7 @@ export const pluginContract = {
     .input(pluginRefInput)
     .output(type<{ plugin: PluginInfo }>()),
 
-  list: protectedBase
+  list: oc
     .meta(
       openapi({
         description:
@@ -52,7 +52,7 @@ export const pluginContract = {
     .input(z.object({}))
     .output(type<{ plugins: PluginInfo[] }>()),
 
-  listActions: protectedBase
+  listActions: oc
     .meta(
       openapi({
         description:
@@ -64,7 +64,7 @@ export const pluginContract = {
     .input(listActionsInput)
     .output(type<{ actions: PluginActionInfo[] }>()),
 
-  runAction: protectedBase
+  runAction: oc
     .meta(
       openapi({
         description:
@@ -83,7 +83,7 @@ export const pluginContract = {
     .input(runActionInput)
     .output(type<ActionResult>()),
 
-  setEnabled: protectedBase
+  setEnabled: oc
     .meta(
       openapi({
         description:
@@ -102,7 +102,7 @@ export const pluginContract = {
     .input(setPluginEnabledInput)
     .output(type<{ plugin: PluginInfo }>()),
 
-  setSecrets: protectedBase
+  setSecrets: oc
     .meta(
       openapi({
         description:
@@ -121,7 +121,7 @@ export const pluginContract = {
     .input(setPluginSecretsInput)
     .output(type<{ plugin: PluginInfo }>()),
 
-  updateSettings: protectedBase
+  updateSettings: oc
     .meta(
       openapi({
         description:
@@ -149,7 +149,7 @@ const runReads: AgentAccess = {
 };
 
 export const runContract = {
-  cancel: protectedBase
+  cancel: oc
     .meta(
       openapi({
         description: "Asks a queued or running run to stop. What it already wrote is kept.",
@@ -166,11 +166,10 @@ export const runContract = {
     .input(runIdInput)
     .output(type<{ run: Run }>()),
 
-  get: protectedBase
+  get: oc
     .meta(
       openapi({
-        description:
-          "A plugin run with its status, progress, result or error and its latest log lines. With waitSeconds (up to 20) it answers once the run settles or the time is up; ask again while it is queued or running.",
+        description: `A plugin run with its status, progress, result or error and its latest log lines. With waitSeconds (up to ${MAX_RUN_WAIT_SECONDS}) it answers once the run settles or the time is up; ask again while it is queued or running.`,
         summary: "Get a run",
       }),
       access(runReads),
@@ -178,7 +177,7 @@ export const runContract = {
     .input(getRunInput)
     .output(type<{ events: RunEvent[]; run: Run }>()),
 
-  list: protectedBase
+  list: oc
     .meta(
       openapi({
         description:

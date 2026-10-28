@@ -25,13 +25,11 @@ import { handleMcpRequest } from "../mcp/server";
 import { onWorkspaceEvent } from "../plugins/events";
 import { REFUSE, REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
-import {
-  connectedSuiteSkip,
-  createConnectedFixture,
-  customerDatabaseUrl,
-} from "../testing/connected-source";
+import { createConnectedFixture, customerDatabaseUrl } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import type { PgProxy, PgProxyConnection } from "../testing/pg-proxy";
-import { startPgProxy, targetOf } from "../testing/pg-proxy";
+import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy";
 import {
   createSwitch,
   dropIntents,
@@ -64,35 +62,16 @@ INSERT INTO ${S}.people (id, name) VALUES (1, 'Ann'), (2, 'Bob');
 CREATE TABLE ${S}.extras (id int PRIMARY KEY, name text NOT NULL);
 `;
 
-/** A COMMIT (as a word: "read committed" doesn't count). */
-const COMMIT = /\bcommit\b/iu;
 /** A startup message: a new connection. */
 const STARTUP = /database\0/u;
 
 const MCP_ENDPOINT = "http://localhost:3000/api/mcp";
-
-/** Matches an error with this code (an ORPCError's). */
-const hasCode = (code: string) => (error: Error) => "code" in error && error.code === code;
 
 /** Cuts the client's side of a connection once what it sent was forwarded: the reply is lost. */
 const loseReply = (connection: PgProxyConnection) => {
   setImmediate(() => {
     connection.client.resetAndDestroy();
   });
-};
-
-/** What `console[method]` was called with (its first argument) while `work` ran. */
-const capturing = async <T>(method: "error" | "info", work: () => Promise<T>) => {
-  const logged: string[] = [];
-  const original = console[method];
-  console[method] = (...args: unknown[]) => {
-    logged.push(String(args[0]));
-  };
-  try {
-    return { logged, value: await work() };
-  } finally {
-    console[method] = original;
-  }
 };
 
 /** An MCP client acting as an API key of `workspace` (served in-process). */
@@ -204,7 +183,7 @@ after(async () => {
   await closeTestPools();
 });
 
-describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
+describe("the recovery sweep", { skip: dbSuiteSkip }, () => {
   let proxy: PgProxy;
   let fixture: ConnectedFixture;
   let objectId = "";
@@ -402,7 +381,7 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
     }
   });
 
-  test("S2 an unreachable source: one connect per sweep, backoff to an hour, released at the deadline, never dropped for its tries", async () => {
+  test("S2 an unreachable source: one connect per sweep, backoff to an hour, released at the deadline, never dropped for its tries", async (t) => {
     await unbooked(["Five", "Six"]);
     await intentsDueNow(objectId);
     const firstFrom = Date.now();
@@ -440,12 +419,15 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
     await setIntent(last.writeId, { attempts: 100 });
     await setIntent(other.writeId, { nextAttemptAt: new Date(Date.now() + 60_000) });
     const lastFrom = Date.now();
-    const { logged, value } = await capturing("error", () =>
-      sourceUnreachable(() => sweepIntents(organizationId())),
-    );
+    const error = t.mock.method(console, "error", () => null);
+    const value = await sourceUnreachable(() => sweepIntents(organizationId()));
+    error.mock.restore();
     const lastTo = Date.now();
     assert.deepEqual([value.dropped, value.backedOff], [0, 1]);
-    assert.deepEqual(logged, []);
+    assert.deepEqual(
+      error.mock.calls.map((call) => call.arguments),
+      [],
+    );
     const kept = await intentOf(last.writeId);
     assert.ok(kept, "never dropped for its tries");
     assert.equal(kept.attempts, 101);
@@ -455,7 +437,7 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
     assert.equal(dataSource.pendingWrites, 2, "shown on the data source's page");
   });
 
-  test("S3-S5 an aborted write is dropped, logged; another server's or timeline's answer, an xid the source never assigned and a plan that doesn't parse are dropped with an error log", async () => {
+  test("S3-S5 an aborted write is dropped, logged; another server's or timeline's answer, an xid the source never assigned and a plan that doesn't parse are dropped with an error log", async (t) => {
     await unbooked(["Aborted", "Elsewhere", "Unreadable", "Restored", "Promoted"]);
     const [aborted, elsewhere, unreadable, restored, promoted] = await intentsOf(objectId);
     assert.ok(aborted && elsewhere && unreadable && restored && promoted);
@@ -480,10 +462,13 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
       sourceIdentity: promoted.sourceIdentity.replace(/\/tl:\d+$/u, "/tl:999"),
     });
     await intentsDueNow(objectId);
-    const info = await capturing("info", () =>
-      capturing("error", () => sweepIntents(organizationId())),
-    );
-    const { logged, value } = info.value;
+    const info = t.mock.method(console, "info", () => null);
+    const error = t.mock.method(console, "error", () => null);
+    const value = await sweepIntents(organizationId());
+    info.mock.restore();
+    error.mock.restore();
+    const logged = error.mock.calls.map((call) => String(call.arguments[0]));
+    const informed = info.mock.calls.map((call) => String(call.arguments[0]));
     assert.deepEqual([value.dropped, value.booked], [5, 0]);
     assert.deepEqual(await intentsOf(objectId), []);
     assert.equal(logged.length, 4, logged.join("\n"));
@@ -492,8 +477,8 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
     assert.match(logged.join("\n"), /never assigned its transaction id/u);
     assert.match(logged.join("\n"), /its plan doesn't parse/u);
     assert.ok(
-      info.logged.some((line) => /its source transaction rolled back/u.test(line)),
-      info.logged.join("\n"),
+      informed.some((line) => /its source transaction rolled back/u.test(line)),
+      informed.join("\n"),
     );
   });
 
@@ -513,7 +498,7 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
         // marks the one before left.
         const index = heard.length - 1;
         await until(
-          () => Promise.resolve(looked.count >= index),
+          () => looked.count >= index,
           `the test looked at the marks after delivery ${index}`,
           30_000,
         );
@@ -669,7 +654,7 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
 
 describe(
   "a process killed between the source COMMIT and its booking",
-  { skip: connectedSuiteSkip },
+  { skip: dbSuiteSkip },
   () => {
     test("G2a the write is booked by the next look's sweep, as its writer at its seq, and announced; S6 one sweep per 30 s", async () => {
       const fixture = await createConnectedFixture(FIXTURE, ["people"]);
@@ -833,7 +818,7 @@ describe(
         });
         try {
           await until(
-            () => Promise.resolve(delivering.eventId !== ""),
+            () => delivering.eventId !== "",
             "the child is delivering the create's announcement",
             CHILD_WORK_MS,
           );

@@ -8,7 +8,8 @@ import { after, before, describe, test } from "node:test";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
-import { connectedSuiteSkip, customerDatabaseUrl } from "../testing/connected-source";
+import { customerDatabaseUrl } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
 import { intentsOf } from "../testing/record-state";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
@@ -76,7 +77,7 @@ const targetOf = async (
   };
 };
 
-describe("what record writes need of a source", { skip: connectedSuiteSkip }, () => {
+describe("what record writes need of a source", { skip: dbSuiteSkip }, () => {
   const admin = postgres(url.toString(), { max: 1, onnotice: () => null });
   const scratch = postgres(scratchUrl.toString(), { max: 1, onnotice: () => null });
   const workspaces: TestWorkspace[] = [];

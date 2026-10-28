@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { buttonVariants } from "@repo/ui/components/button";
 
-/** The invitation page's own path, where signing in or up comes back to. */
-export const invitationPath = (invitationId: string): `/${string}` =>
-  `/invite/${encodeURIComponent(invitationId)}`;
-
-/** Registering, then coming back to `next` (as `loginPathFor` does for signing in). */
-export const registerPathFor = (next: `/${string}`): string =>
-  `/auth/register?next=${encodeURIComponent(next)}`;
+/** The way out of the invitation page: a link styled as a button, so it is announced as a link. */
+export const HomeButton = () => (
+  <Link href="/home" className={buttonVariants({ variant: "outline" })}>
+    Go to your workspace
+  </Link>
+);
 
 /**
  * One state of the invitation page: what it is, what it means, and what to do next. Server-safe,

@@ -12,20 +12,14 @@ import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 
 /*
  * Workspace changes go through the `workspace.*` procedures. Opening another workspace (switching,
- * creating, deleting this one) ends in a full page load of /home: the tab's queries, router cache
- * and workspace header (`TabWorkspace`) all belong to the workspace it showed.
+ * creating, deleting this one) ends in a full page load of /home (`changingWorkspace`).
  */
-
-const openHome = () => {
-  window.location.assign("/home");
-};
 
 /** Makes another of the person's workspaces the session's, then opens it. */
 export const useSwitchWorkspace = () =>
   useMutation({
     mutationFn: (organizationId: string) =>
       changingWorkspace((moving) => client.workspace.switch({ id: organizationId }, moving)),
-    onSuccess: openHome,
   });
 
 /**
@@ -36,7 +30,6 @@ export const useCreateWorkspace = () =>
   useMutation({
     mutationFn: (name: string) =>
       changingWorkspace((moving) => client.workspace.create({ name }, moving)),
-    onSuccess: openHome,
   });
 
 /**
@@ -80,6 +73,5 @@ export const useDeleteWorkspace = (headingRef: HeadingRef) => {
     mutationFn: (confirmName: string) =>
       changingWorkspace((moving) => client.workspace.delete({ confirmName }, moving)),
     onError: refreshWorkspaceAfterRefusal(queryClient, headingRef),
-    onSuccess: openHome,
   });
 };

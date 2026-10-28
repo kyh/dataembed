@@ -15,7 +15,7 @@ import { badRequest } from "./errors";
 import { optionList } from "./field-types";
 
 /** What a filter is checked against: the attribute's type, config and name. */
-export interface FilterTarget {
+interface FilterTarget {
   config: AttributeConfig;
   label: string;
   type: string;

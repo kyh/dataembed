@@ -68,4 +68,15 @@ describe("authPageHref", () => {
     assert.equal(authPageHref("/auth/login", DEFAULT_NEXT_PATH), "/auth/login");
     assert.equal(authPageHref("/auth/login", "/.//evil.com"), "/auth/login");
   });
+
+  test("carries an app's signed OAuth query whole, in place of a next", () => {
+    assert.equal(
+      authPageHref("/auth/login", null, "client_id=c&sig=s"),
+      "/auth/login?client_id=c&sig=s",
+    );
+    assert.equal(
+      authPageHref("/auth/register", "/invite/abc", "client_id=c&sig=s"),
+      "/auth/register?client_id=c&sig=s",
+    );
+  });
 });

@@ -8,7 +8,7 @@ import { getSession } from "@/lib/auth-server";
 import { ORPCError } from "@orpc/client";
 import { createRouterClient } from "@orpc/server";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
-import { defaultShouldDehydrateQuery, dehydrate } from "@tanstack/react-query";
+import { defaultShouldDehydrateQuery, dehydrate, hashKey } from "@tanstack/react-query";
 
 import type { FetchQueryOptions, QueryKey } from "@tanstack/react-query";
 import { HydrateQueries } from "./hydrate-queries";
@@ -59,22 +59,28 @@ const renderedWorkspaceId = async (): Promise<string | null> => {
 
 /**
  * Hands the client components below this request's prefetched queries, and tells the tab which
- * workspace they belong to (`TabWorkspace`). `settledOnly` leaves out queries still in flight: a
- * boundary that awaited its own reads (the sidebar) would otherwise also carry the page's pending
- * reads, whose failures — a "Not found" the page renders itself — would then reject inside the
- * stream and be logged as render errors.
+ * workspace they belong to (`TabWorkspace`). `queries` limits it to those, once settled: a
+ * boundary that awaited its own reads (the sidebar) would otherwise also carry the page's reads,
+ * the pending ones among them, whose failures — a "Not found" the page renders itself — would
+ * then reject inside the stream and be logged as render errors.
  */
 export const HydrateClient = async ({
   children,
-  settledOnly = false,
+  queries,
 }: {
   children: React.ReactNode;
-  settledOnly?: boolean;
+  queries?: readonly QueryKey[];
 }) => {
   const workspaceId = await renderedWorkspaceId();
+  const only = queries ? new Set(queries.map((key) => hashKey(key))) : null;
   const state = dehydrate(
     getQueryClient(),
-    settledOnly ? { shouldDehydrateQuery: defaultShouldDehydrateQuery } : undefined,
+    only
+      ? {
+          shouldDehydrateQuery: (query) =>
+            only.has(query.queryHash) && defaultShouldDehydrateQuery(query),
+        }
+      : undefined,
   );
   return (
     <HydrateQueries state={state}>

@@ -21,7 +21,6 @@ const config: ViewConfig = {
     join: "and",
   },
   rowHeight: "short",
-  search: "ava",
   sorts: [
     { attributeId: GONE, direction: "desc" },
     { attributeId: KEEP, direction: "asc" },
@@ -50,10 +49,6 @@ describe("withoutAttribute", () => {
 });
 
 describe("savableConfig", () => {
-  test("never saves the search text into the shared view", () => {
-    assert.equal(savableConfig(config).search, "");
-  });
-
   test("keeps only complete filter conditions", () => {
     const draft: ViewConfig = {
       ...config,
@@ -72,7 +67,7 @@ describe("savableConfig", () => {
 });
 
 describe("changesSavedView", () => {
-  test("ignores what is never saved: unfinished filter rows, search, key order", () => {
+  test("ignores what is never saved: unfinished filter rows, key order", () => {
     const draft: ViewConfig = {
       ...config,
       filter: {
@@ -82,14 +77,12 @@ describe("changesSavedView", () => {
         ],
         join: config.filter.join,
       },
-      search: "acme",
     };
     assert.equal(changesSavedView(config, draft), false);
     // Postgres jsonb hands the saved config back with its keys in its own order.
     // oxlint-disable-next-line sort-keys -- the point of the test: the same config, keys reordered
     const reordered: ViewConfig = {
       sorts: config.sorts,
-      search: config.search,
       rowHeight: config.rowHeight,
       // oxlint-disable-next-line sort-keys -- reordered on purpose, as above
       filter: { join: config.filter.join, conditions: config.filter.conditions },

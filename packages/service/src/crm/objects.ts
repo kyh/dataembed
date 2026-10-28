@@ -8,7 +8,7 @@ import type {
   ObjectWithSchema,
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
-import { and, asc, eq, inArray, ne, sql } from "@repo/db";
+import { and, asc, eq, exists, inArray, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
   attribute,
@@ -34,7 +34,7 @@ import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, notFound, toClientError } from "./errors";
 import { createManagedObject, dropManagedObject, ManagedNameTakenError } from "./managed-objects";
-import { objectNameKeysOf } from "./metadata-store";
+import { objectNamesOf } from "./metadata-store";
 import { NAME_INDEXES, objectNameTaken, storableLabel, violatesIndex } from "./names";
 import type { ColumnAttributeRow } from "./metadata";
 import {
@@ -43,6 +43,7 @@ import {
   loadObjectSchema,
   requireObjectRow,
   resolveAttribute,
+  sameColumns,
 } from "./metadata";
 import type { SlugAttempt } from "./slugs";
 import { createWithSlug } from "./slugs";
@@ -107,8 +108,8 @@ export const createObject = async (
   const labelPlural = storableLabel(input.labelPlural, "An object's name");
   const labelSingular = storableLabel(input.labelSingular, "An object's singular name");
   // Checked before any DDL; the unique index decides a race with another create.
-  const takenNames = await objectNameKeysOf(db, workspace.organizationId);
-  if (takenNames.has(nameKey(labelPlural))) {
+  const { nameKeys } = await objectNamesOf(db, workspace.organizationId);
+  if (nameKeys.has(nameKey(labelPlural))) {
     throw objectNameTaken(labelPlural);
   }
   /** One attempt; `taken` when a concurrent create claimed the slug first. */
@@ -165,30 +166,21 @@ const keyAttributes = (attributes: readonly AttributeRow[], primaryKey: readonly
   });
 };
 
-const sameKey = (a: readonly string[] | null, b: readonly string[]) =>
-  a !== null && a.length === b.length && a.every((column, index) => column === b[index]);
-
-/** Whether overlay values or timeline events are stored under the object's record ids. */
-const hasRecordData = async (executor: DbExecutor, organizationId: string, objectId: string) => {
-  const [value] = await executor
+/**
+ * What is stored under the object's record ids, in one round trip: overlay values or timeline
+ * events (`data`), and writes still waiting to be booked (`pending`, `record_write_intent`).
+ */
+const storedUnderKey = async (executor: DbExecutor, object: ObjectRow) => {
+  const { id: objectId, organizationId } = object;
+  const values = executor
     .select({ recordId: recordValue.recordId })
     .from(recordValue)
-    .where(and(eq(recordValue.organizationId, organizationId), eq(recordValue.objectId, objectId)))
-    .limit(1);
-  if (value) {
-    return true;
-  }
-  const [event] = await executor
+    .where(and(eq(recordValue.organizationId, organizationId), eq(recordValue.objectId, objectId)));
+  const events = executor
     .select({ recordId: recordEvent.recordId })
     .from(recordEvent)
-    .where(and(eq(recordEvent.organizationId, organizationId), eq(recordEvent.objectId, objectId)))
-    .limit(1);
-  return event !== undefined;
-};
-
-/** Whether writes of the object are still waiting to be booked (`record_write_intent`). */
-const hasPendingWrites = async (executor: DbExecutor, organizationId: string, objectId: string) => {
-  const [intent] = await executor
+    .where(and(eq(recordEvent.organizationId, organizationId), eq(recordEvent.objectId, objectId)));
+  const intents = executor
     .select({ writeId: recordWriteIntent.writeId })
     .from(recordWriteIntent)
     .where(
@@ -196,9 +188,11 @@ const hasPendingWrites = async (executor: DbExecutor, organizationId: string, ob
         eq(recordWriteIntent.organizationId, organizationId),
         eq(recordWriteIntent.objectId, objectId),
       ),
-    )
-    .limit(1);
-  return intent !== undefined;
+    );
+  const [stored] = await executor.execute<{ data: boolean; pending: boolean }>(
+    sql`SELECT ${exists(values)} OR ${exists(events)} AS data, ${exists(intents)} AS pending`,
+  );
+  return { data: stored?.data === true, pending: stored?.pending === true };
 };
 
 /**
@@ -209,12 +203,13 @@ const assertKeyChangeable = async (executor: DbExecutor, object: ObjectRow) => {
   if (object.primaryKey === null) {
     return;
   }
-  if (await hasRecordData(executor, object.organizationId, object.id)) {
+  const stored = await storedUnderKey(executor, object);
+  if (stored.data) {
     throw conflict(
       "Field values and activity are stored under the current key; changing it would attach them to other records.",
     );
   }
-  if (await hasPendingWrites(executor, object.organizationId, object.id)) {
+  if (stored.pending) {
     scheduleSweep(object.organizationId);
     throw conflict("Writes of this object are still being recorded; try again in a minute.");
   }
@@ -283,7 +278,7 @@ const designatedKey = async (
   primaryKey: readonly string[] | undefined,
 ) => {
   const { attributes, object } = schema;
-  if (!primaryKey || sameKey(object.primaryKey, primaryKey)) {
+  if (!primaryKey || sameColumns(object.primaryKey, primaryKey)) {
     return null;
   }
   assertAdmin(workspace, "change an object's key");
@@ -296,6 +291,14 @@ const designatedKey = async (
   return key;
 };
 
+/** Locks an object's row (`FOR UPDATE`) for the rest of `tx`. */
+const lockObjectRow = (tx: DbTransaction, organizationId: string, objectId: string) =>
+  tx
+    .select({ id: crmObject.id })
+    .from(crmObject)
+    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, objectId)))
+    .for("update");
+
 /**
  * Locks the object's row against record writes for the rest of `tx` and checks again that its
  * key may change: every intent's INSERT and every booking locks the row (`FOR KEY SHARE`) and
@@ -304,9 +307,7 @@ const designatedKey = async (
  * fails, nothing saved). Writes made while the key scan ran are caught here.
  */
 const lockForKeyChange = async (tx: DbTransaction, object: ObjectRow) => {
-  await tx.execute(
-    sql`SELECT 1 FROM public.object WHERE organization_id = ${object.organizationId} AND id = ${object.id}::uuid FOR UPDATE`,
-  );
+  await lockObjectRow(tx, object.organizationId, object.id);
   await assertKeyChangeable(tx, object);
 };
 
@@ -442,9 +443,7 @@ export const deleteObject = async (workspace: WorkspaceContext, ref: string) => 
   await db.transaction(async (tx) => {
     // The object's row first, before any of its children (attributes, a self-reference among
     // them): record bookkeeping locks parents before children too, so the two can't deadlock.
-    await tx.execute(
-      sql`SELECT 1 FROM public.object WHERE organization_id = ${workspace.organizationId} AND id = ${object.id}::uuid FOR UPDATE`,
-    );
+    await lockObjectRow(tx, workspace.organizationId, object.id);
     const dropped = new Set(managedReferences.map((row) => row.id));
     if (dropped.size > 0) {
       await tx.delete(attribute).where(inArray(attribute.id, [...dropped]));

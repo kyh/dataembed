@@ -41,7 +41,7 @@ export const useViewDraft = (view: View | null) => {
     }
     if (savesRef.current === null) {
       savesRef.current = createViewSaves({
-        onError: (error) => showError(error),
+        onError: showError,
         saved: savedRef.current,
         send: async (savable) => {
           // The raw client, not a mutation hook: this also runs while the grid unmounts.

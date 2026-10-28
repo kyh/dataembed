@@ -6,7 +6,6 @@
  */
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import { db } from "@repo/db/drizzle-client";
 import { call, getRouter, Procedure } from "@orpc/server";
 
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
@@ -14,7 +13,7 @@ import { appRouter } from "../root-router";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { PresentView } from "./presenters";
 import { passThrough } from "./presenters";
-import type { AgentTool } from "./registry";
+import type { AgentTool, AgentToolInput } from "./registry";
 import { agentToolErrorMessage, invalidInputMessage } from "./tool-errors";
 
 /**
@@ -23,7 +22,7 @@ import { agentToolErrorMessage, invalidInputMessage } from "./tool-errors";
  */
 export type AgentPrincipal = Extract<RequestPrincipal, { kind: "api_key" | "copilot" | "oauth" }>;
 
-export type AgentCallOutcome = { ok: true; value: JsonValue } | { message: string; ok: false };
+type AgentCallOutcome = { ok: true; value: JsonValue } | { message: string; ok: false };
 
 const viewOf = (principal: AgentPrincipal, origin: string): PresentView => {
   switch (principal.kind) {
@@ -88,13 +87,14 @@ const tooLarge = (tool: AgentTool, length: number) => {
 };
 
 /**
- * Calls `tool` with `args` (the agent's JSON arguments) as `principal`. Links in the result point
- * at `origin`, the origin the principal came in on (the app's for the copilot).
+ * Calls `tool` with `args` (the agent's arguments, which its schema validates) as `principal`.
+ * Links in the result point at `origin`, the origin the principal came in on (the app's for the
+ * copilot).
  */
 export const callAgentTool = async (
   principal: AgentPrincipal,
   tool: AgentTool,
-  args: Readonly<JsonObject>,
+  args: AgentToolInput,
   origin: string,
 ): Promise<AgentCallOutcome> => {
   const parsed = tool.input.safeParse(args);
@@ -103,7 +103,7 @@ export const callAgentTool = async (
   }
   // What the tool's schema made of the input (its defaults applied), as the JSON it is.
   const input = jsonObjectSchema.parse(parsed.data);
-  const context: ORPCContext = { db, headers: new Headers(), principal };
+  const context: ORPCContext = { headers: new Headers(), principal };
   try {
     const value = tool.presenter
       ? await tool.presenter.present(input, { context, view: viewOf(principal, origin) })

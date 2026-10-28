@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronLeftIcon, TriangleAlertIcon } from "lucide-react";
@@ -9,13 +8,13 @@ import { Badge } from "@repo/ui/components/badge";
 import type { ActionTargetKind, PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { AppIcon } from "@/components/app/app-icon";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsSection } from "@/components/settings/settings-nav";
+import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { aiSetupMessageFor, pointsToAiSettings } from "@/lib/ai-setup-copy";
 import { orpc } from "@/orpc/react";
 import { getPluginApp } from "@/plugins/registry";
 
-import { categoryLabel, PluginStatusBadge } from "./plugin-badges";
+import { CATEGORY_LABELS, PluginStatusBadge } from "./plugin-badges";
 import { PluginEnabledSwitch } from "./plugin-list";
 import { usePluginToggle } from "./plugin-mutations";
 import { PluginSecrets } from "./plugin-secrets";
@@ -28,31 +27,13 @@ const TARGET_LABELS: Record<ActionTargetKind, string> = {
   workspace: "Workspace",
 };
 
-const Panel = ({
-  children,
-  description,
-  title,
-}: {
-  children: ReactNode;
-  description?: ReactNode;
-  title: string;
-}) => (
-  <section className="flex flex-col gap-4 rounded-lg border bg-card p-4 md:p-5">
-    <div>
-      <h3 className="font-medium">{title}</h3>
-      {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
-    </div>
-    {children}
-  </section>
-);
-
 /** What the plugin contributes: its actions (and where they appear) and its field types. */
 const PluginContributions = ({ plugin }: { plugin: PluginInfo }) => {
   if (plugin.actions.length === 0 && plugin.fieldTypes.length === 0) {
     return null;
   }
   return (
-    <Panel
+    <SettingsPanel
       title="What it adds"
       description="Actions appear in the grid, in the copilot and to external agents over MCP and the API."
     >
@@ -86,7 +67,7 @@ const PluginContributions = ({ plugin }: { plugin: PluginInfo }) => {
           </li>
         ))}
       </ul>
-    </Panel>
+    </SettingsPanel>
   );
 };
 
@@ -105,7 +86,8 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const { plugin } = useSuspenseQuery(orpc.plugins.get.queryOptions({ input: { pluginId } })).data;
   const admin = useIsWorkspaceAdmin();
   const toggle = usePluginToggle(plugin);
-  const SettingsPanel = getPluginApp(plugin.id)?.SettingsPanel;
+  // The plugin's own panel, from its app module.
+  const PluginPanel = getPluginApp(plugin.id)?.SettingsPanel;
 
   return (
     <>
@@ -128,7 +110,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
         }
       >
         <div className="-mt-3 flex flex-wrap items-center gap-2">
-          <Badge variant="secondary">{categoryLabel(plugin.category)}</Badge>
+          <Badge variant="secondary">{CATEGORY_LABELS[plugin.category]}</Badge>
           <PluginStatusBadge enabled={toggle.enabled} plugin={plugin} />
         </div>
         {admin ? null : (
@@ -156,23 +138,23 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
             </span>
           </div>
         ) : null}
-        {SettingsPanel ? <SettingsPanel plugin={plugin} /> : null}
+        {PluginPanel ? <PluginPanel plugin={plugin} /> : null}
         {plugin.settings.length > 0 ? (
-          <Panel title="Settings">
+          <SettingsPanel title="Settings">
             <PluginSettingsForm
               key={JSON.stringify(plugin.settings)}
               plugin={plugin}
               readOnly={!admin}
             />
-          </Panel>
+          </SettingsPanel>
         ) : null}
         {plugin.secrets.length > 0 ? (
-          <Panel
+          <SettingsPanel
             title="API keys"
             description="Stored encrypted and never shown again. A key set for the whole deployment is used when the workspace has none."
           >
             <PluginSecrets plugin={plugin} readOnly={!admin} />
-          </Panel>
+          </SettingsPanel>
         ) : null}
         <PluginContributions plugin={plugin} />
       </SettingsSection>

@@ -48,6 +48,7 @@ describe("displayName", () => {
   test("keeps a name that fits as it is", () => {
     const name = "کتاب\u200Cخانه ශ්\u200Dරී ලංකා 👩\u200D💻";
     assert.equal(displayName(name, 60), name);
+    assert.equal(displayName("a".repeat(60), 60), "a".repeat(60), "exactly the limit");
   });
 
   test("cuts a long name between characters as a reader sees them", () => {

@@ -1,9 +1,4 @@
-import type {
-  ClientContext,
-  InferContractRouterInputs,
-  InferContractRouterOutputs,
-  RouterContractClient,
-} from "@orpc/contract";
+import type { ClientContext, RouterContractClient } from "@orpc/contract";
 import { getRouterContract, ProcedureContract } from "@orpc/contract";
 
 import type { Access } from "./access";
@@ -33,8 +28,6 @@ export const contract = {
   workspace: workspaceContract,
 };
 
-export type Contract = typeof contract;
-
 /**
  * The access the procedure at `path` (`["records", "list"]`) declares (`./access`); undefined
  * when there is no such procedure.
@@ -46,20 +39,6 @@ export const accessAt = (path: readonly string[]): Access | undefined => {
 
 /** A client of the contract; `TClientContext` is what each call may tell its link. */
 export type ContractClient<TClientContext extends ClientContext = object> = RouterContractClient<
-  Contract,
+  typeof contract,
   TClientContext
 >;
-
-/**
- * Inference helpers for input types
- * @example
- * type ListRecordsInput = RouterInputs['records']['list']
- **/
-export type RouterInputs = InferContractRouterInputs<Contract>;
-
-/**
- * Inference helpers for output types
- * @example
- * type RecordPage = RouterOutputs['records']['list']
- **/
-export type RouterOutputs = InferContractRouterOutputs<Contract>;

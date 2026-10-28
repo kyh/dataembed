@@ -10,6 +10,7 @@ import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels, WriteWarning } from "@repo/contract/record/record-schema";
 
+import { truncate } from "../text";
 import type { ObjectIndex } from "./object-index";
 
 /** Text values are cut to this many characters in lists and write results. */
@@ -31,19 +32,16 @@ const isText = (value: JsonValue): value is string => typeof value === "string";
 const isJsonObject = (value: JsonValue): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-export const truncateText = (text: string, limit: number) =>
-  text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
-
 /**
  * A value bounded for a model: strings cut to `limit` characters, arrays and objects shortened
  * (with a note of what was left out), deep nesting flattened to cut JSON text.
  */
 export const compactValue = (value: JsonValue, limit: number, depth = 0): JsonValue => {
   if (isText(value)) {
-    return truncateText(value, limit);
+    return truncate(value, limit);
   }
   if (depth >= NESTING_LIMIT && (Array.isArray(value) || isJsonObject(value))) {
-    return truncateText(JSON.stringify(value), limit);
+    return truncate(JSON.stringify(value), limit);
   }
   if (Array.isArray(value)) {
     const kept = value
@@ -88,6 +86,12 @@ const isEmpty = (value: JsonValue | undefined) =>
   value === "" ||
   (Array.isArray(value) && value.length === 0);
 
+/** A record's label: its label attribute's value as text, or null when it has none. */
+export const recordLabel = (labelAttributeId: string | null, record: Pick<RecordRow, "values">) => {
+  const value = labelAttributeId === null ? undefined : record.values[labelAttributeId];
+  return isEmpty(value) ? null : String(value);
+};
+
 /**
  * The record's page in the app, as an absolute link on `origin`, or null for rows that can't be
  * opened (keyless tables).
@@ -113,7 +117,7 @@ const referenceValue = (
   return label ? { id, label } : id;
 };
 
-export interface CompactRecordOptions {
+interface CompactRecordOptions {
   /** Restrict values to these attributes (default: every visible one). */
   attributes?: readonly Attribute[];
   /** The origin record links point at. */
@@ -159,10 +163,9 @@ export const compactRecord = (
         cell.status === "failed" && cell.error ? `failed: ${cell.error}` : cell.status;
     }
   }
-  const label = index.labelAttribute ? record.values[index.labelAttribute.id] : null;
   const compact: JsonObject = {
     id: record.id,
-    label: isEmpty(label) || label === undefined ? null : String(label),
+    label: recordLabel(index.labelAttribute?.id ?? null, record),
     url: recordUrl(options.origin, index.object, record.id),
     values,
   };
@@ -212,9 +215,8 @@ export const compactWritten = (
 export const compactWarning = (index: ObjectIndex, warning: WriteWarning | undefined) => {
   const compact: JsonObject = {};
   if (warning) {
-    const slugs = new Map(index.attributes.map((attribute) => [attribute.id, attribute.slug]));
     compact.warning = {
-      attributes: warning.attributeIds.map((id) => slugs.get(id) ?? id),
+      attributes: warning.attributeIds.map((id) => index.slugs.get(id) ?? id),
       code: warning.code,
       message: warning.message,
     };

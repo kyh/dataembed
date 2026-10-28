@@ -10,15 +10,11 @@ import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 /**
- * The workspace's plugins as the app needs them. Plugin procedures are optional to the rest of
- * the UI: when they fail (not configured, not built yet) everything plugin-driven just hides.
+ * The workspace's plugins as the app needs them. A page doesn't depend on them: while the read
+ * fails, everything plugin-driven just hides instead of failing the page.
  */
 export const usePluginCatalog = () => {
-  const list = useQuery({
-    ...orpc.plugins.list.queryOptions({ input: {} }),
-    retry: false,
-    staleTime: 60_000,
-  });
+  const list = useQuery({ ...orpc.plugins.list.queryOptions({ input: {} }), staleTime: 60_000 });
   return useMemo(() => {
     const plugins = list.data?.plugins ?? [];
     const allFieldTypes = plugins.flatMap((plugin) => plugin.fieldTypes);
@@ -41,7 +37,6 @@ export const useObjectActions = (objectId: string | null) => {
   const query = useQuery({
     ...orpc.plugins.listActions.queryOptions({ input: { object: objectId ?? "" } }),
     enabled: objectId !== null,
-    retry: false,
     staleTime: 60_000,
   });
   return useMemo(() => query.data?.actions ?? [], [query.data]);
@@ -64,7 +59,7 @@ export const useRunAction = () => {
   const queryClient = useQueryClient();
   return useMutation(
     orpc.plugins.runAction.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: async (result) => {
         if (result.kind === "run") {
           toast.success(`${result.run.title} started`);

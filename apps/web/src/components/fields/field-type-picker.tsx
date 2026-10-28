@@ -1,9 +1,10 @@
 "use client";
 
 import type { CoreAttributeType } from "@repo/contract/crm/attribute-schema";
+import { CORE_TYPE_META } from "@repo/contract/crm/attribute-schema";
 import type { PluginFieldTypeInfo } from "@repo/contract/plugin/plugin-schema";
 import { AppIcon } from "@/components/app/app-icon";
-import { CORE_TYPE_INFO, CREATABLE_CORE_TYPES } from "@/lib/attribute-types";
+import { CREATABLE_CORE_TYPES } from "@/lib/attribute-types";
 
 interface TypeOptionProps {
   description: string;
@@ -61,9 +62,9 @@ export const FieldTypePicker = ({ allowReferences, onPick, pluginTypes }: FieldT
         {coreTypes.map((type) => (
           <TypeOption
             key={type}
-            icon={CORE_TYPE_INFO[type].icon}
-            label={CORE_TYPE_INFO[type].label}
-            description={CORE_TYPE_INFO[type].description}
+            icon={CORE_TYPE_META[type].icon}
+            label={CORE_TYPE_META[type].label}
+            description={CORE_TYPE_META[type].description}
             onPick={() => onPick(type)}
           />
         ))}

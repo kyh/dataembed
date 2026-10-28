@@ -30,13 +30,11 @@ export interface GridColumnLayout {
 interface GridColumnLayoutOptions {
   /** Utility columns pinned before every attribute column. Defaults to `["select"]`. */
   leadingColumnIds?: string[];
-  /** Utility columns pinned after every attribute column (e.g. `["open"]`). */
-  trailingColumnIds?: string[];
 }
 
 export const getGridColumnLayout = (
   columns: ViewColumn[],
-  { leadingColumnIds = [SELECT_COLUMN_ID], trailingColumnIds = [] }: GridColumnLayoutOptions = {},
+  { leadingColumnIds = [SELECT_COLUMN_ID] }: GridColumnLayoutOptions = {},
 ): GridColumnLayout => {
   const columnVisibility: ColumnVisibilityState = {};
   const columnSizing: ColumnSizingState = {};
@@ -50,16 +48,13 @@ export const getGridColumnLayout = (
   }
 
   return {
-    // Trailing utility columns stay out of the order: unlisted columns follow in definition
-    // order, and pinning keeps the trailing ones at the end either way.
+    // Columns the view doesn't list (new attributes, utility columns after the attributes)
+    // follow in definition order.
     columnOrder: [...leadingColumnIds, ...columns.map((column) => column.attributeId)],
     columnPinning: {
-      end: [
-        ...columns
-          .filter((column) => column.pinned === "right")
-          .map((column) => column.attributeId),
-        ...trailingColumnIds,
-      ],
+      end: columns
+        .filter((column) => column.pinned === "right")
+        .map((column) => column.attributeId),
       start: [
         ...leadingColumnIds,
         ...columns.filter((column) => column.pinned === "left").map((column) => column.attributeId),

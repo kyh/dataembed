@@ -1,22 +1,15 @@
-import { formatDateForDisplay, getNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
+import {
+  formatDateForDisplay,
+  formatNumberCellValue,
+  getNumberCellValue,
+} from "@repo/datagrid/lib/data-grid-values";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
+import { numberFormatOf } from "./attribute-types";
 import { formatDate, formatDateTime } from "./format";
 import { valueText } from "./record-values";
-
-const currencyFormatters = new Map<string, Intl.NumberFormat>();
-const currencyFormatter = (currency: string) => {
-  let formatter = currencyFormatters.get(currency);
-  if (!formatter) {
-    formatter = new Intl.NumberFormat("en-US", { currency, style: "currency" });
-    currencyFormatters.set(currency, formatter);
-  }
-  return formatter;
-};
-
-const numberFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
 
 const isText = (value: JsonValue): value is string => typeof value === "string";
 
@@ -43,15 +36,12 @@ export const formatAttributeValue = (
       return value === true ? "Yes" : "No";
     }
     case "number":
-    case "rating": {
-      const number = getNumberCellValue(value);
-      return number === null ? valueText(value) : numberFormatter.format(number);
-    }
+    case "rating":
     case "currency": {
       const number = getNumberCellValue(value);
       return number === null
         ? valueText(value)
-        : currencyFormatter(attribute.config.currency ?? "USD").format(number);
+        : formatNumberCellValue(number, numberFormatOf(attribute), "en-US");
     }
     case "date": {
       return isText(value) ? formatDate(`${value.slice(0, 10)}T00:00:00Z`) : valueText(value);

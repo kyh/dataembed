@@ -191,7 +191,6 @@ interface TableOptions_DataGridData<TData extends RowData> {
 }
 
 interface Table_DataGridData {
-  clearCells: (cells: CellPosition[]) => void;
   /** Deletes the given loaded rows through `onRowsDelete`, when `getCanDeleteRows()`. */
   deleteRows: (rowIds: string[]) => Promise<void>;
   /** Whether rows can be deleted: `onRowsDelete` is set and the grid is not read-only. */
@@ -249,6 +248,11 @@ interface TableOptions_DataGridClipboard {
 }
 
 interface Table_DataGridClipboard {
+  /**
+   * Clears the selected cells to each column's empty value (Delete, Backspace, the context menu's
+   * Clear), then drops a range selection and a pending cut.
+   */
+  clearSelectedCells: () => void;
   copySelectedCells: () => Promise<void>;
   cutSelectedCells: () => Promise<void>;
   getCutCellGrid: () => (CellPosition | null)[][];
@@ -675,17 +679,6 @@ const dataGridDataFeature: TableFeature = {
     const getHistory = () => instance.atoms.cellHistory.get();
 
     assignTableAPIs("dataGridDataFeature", table, {
-      table_clearCells: {
-        fn: (cells: CellPosition[]) =>
-          updateCells(
-            instance,
-            cells.map(({ columnId, rowId }) => ({
-              columnId,
-              rowId,
-              value: getEmptyValueForColumn(instance, columnId),
-            })),
-          ),
-      },
       table_deleteRows: { fn: (rowIds: string[]) => deleteRows(instance, rowIds) },
       table_getCanDeleteRows: { fn: () => getCanDeleteRows(instance) },
       table_getCanRedo: { fn: () => getHistory().redo.length > 0 },
@@ -1017,6 +1010,30 @@ const writeSelectedCells = async (table: DataGridTable, isCut: boolean) => {
   }
 };
 
+const clearSelectedCells = (table: DataGridTable) => {
+  const cells = getSelectedCells(table);
+  if (cells.length === 0 || getIsTableReadOnly(table)) {
+    return;
+  }
+  const cleared = updateCells(
+    table,
+    cells.map(({ columnId, rowId }) => ({
+      columnId,
+      rowId,
+      value: getEmptyValueForColumn(table, columnId),
+    })),
+  );
+  if (table.getHasCellRangeSelection()) {
+    table.clearSelection();
+  }
+  if (table.atoms.cutCellGrid.get().length > 0) {
+    table.resetCutCellGrid(true);
+  }
+  if (cleared.length > 0) {
+    notify(table, { message: `${pluralize(cleared.length, "cell")} cleared`, variant: "success" });
+  }
+};
+
 const waitForRowCount = async (table: DataGridTable, rowCount: number) => {
   for (
     let attempt = 0;
@@ -1238,6 +1255,7 @@ const dataGridClipboardFeature: TableFeature = {
       setStateSlice(instance, "pasteDialog", updater);
 
     assignTableAPIs("dataGridClipboardFeature", table, {
+      table_clearSelectedCells: { fn: () => clearSelectedCells(instance) },
       table_copySelectedCells: { fn: () => writeSelectedCells(instance, false) },
       table_cutSelectedCells: { fn: () => writeSelectedCells(instance, true) },
       table_getCutCellGrid: { fn: () => instance.atoms.cutCellGrid.get() },

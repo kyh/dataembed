@@ -14,11 +14,14 @@ import { client, orpc } from "@/orpc/react";
 /**
  * An object's schema changed: its definition and every record read that carries its values.
  * `except` names one `objects.get` query to leave alone: a deleted object's own, which would only
- * answer NOT_FOUND now (see the object settings' delete).
+ * answer NOT_FOUND now (see the object settings' delete). `lists: "stale"` only marks record
+ * lists stale, after a field is deleted: the open grid's list may still filter or sort by the
+ * field until its view drops it, and refetching that list now would be rejected; the grid
+ * fetches its pruned list on its own.
  */
 export const invalidateObjectSchema = (
   queryClient: QueryClient,
-  { except }: { except?: QueryKey } = {},
+  { except, lists = "refetch" }: { except?: QueryKey; lists?: "refetch" | "stale" } = {},
 ) =>
   Promise.all([
     queryClient.invalidateQueries({
@@ -27,7 +30,10 @@ export const invalidateObjectSchema = (
       queryKey: orpc.objects.get.key(),
     }),
     queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() }),
-    queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
+    queryClient.invalidateQueries({
+      queryKey: orpc.records.list.key(),
+      refetchType: lists === "stale" ? "none" : "active",
+    }),
     queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
     queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
   ]);
@@ -54,20 +60,6 @@ export const useSaveAttribute = () => {
 };
 
 /**
- * After a field is deleted. Record lists are only marked stale: the open grid's list may still
- * filter or sort by the field until its view drops it, and refetching that list now would be
- * rejected; the grid fetches its pruned list on its own.
- */
-const refreshAfterFieldDelete = (queryClient: QueryClient) =>
-  Promise.all([
-    queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() }),
-    queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() }),
-    queryClient.invalidateQueries({ queryKey: orpc.records.list.key(), refetchType: "none" }),
-    queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
-    queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
-  ]);
-
-/**
  * Asks, then deletes a field. Managed columns are dropped; connected ones are only hidden.
  * `onDeleted` lets an open view forget the field (its column, filters and sorts) at once.
  */
@@ -89,10 +81,10 @@ export const useDeleteAttribute = (onDeleted?: (attributeId: string) => void) =>
             onDeleted?.(attribute.id);
             toast.success(`Deleted ${attribute.label}`);
             // Not awaited: the dialog closes as soon as the field is gone.
-            void refreshAfterFieldDelete(queryClient);
+            void invalidateObjectSchema(queryClient, { lists: "stale" });
           },
+          variant: "destructive",
         },
-        cancel: { label: "Cancel" },
         description: managed
           ? "Its values are deleted for every record. This can't be undone."
           : "The column stays in your database; dataembed stops showing it.",

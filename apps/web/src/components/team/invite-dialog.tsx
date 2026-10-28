@@ -28,17 +28,15 @@ import {
 } from "@repo/ui/components/select";
 
 import type { InvitedRole, PendingInvitation } from "@repo/contract/workspace/workspace-schema";
-import { invitedRoleSchema } from "@repo/contract/workspace/workspace-schema";
+import {
+  invitationLink,
+  invitedRoleSchema,
+  roleInSentence,
+} from "@repo/contract/workspace/workspace-schema";
 
 import { InvitationLinkBox } from "./invitation-link-box";
 import { LocalDate } from "./local-date";
-import {
-  INVITED_ROLES,
-  invitationLink,
-  ROLE_DESCRIPTIONS,
-  ROLE_LABELS,
-  roleInSentence,
-} from "./team-labels";
+import { INVITED_ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS } from "./team-labels";
 import { isStandingRefusal } from "./team-refusals";
 import { useInviteMember } from "./use-team-mutations";
 
@@ -51,14 +49,12 @@ const InvitationReady = ({
   onDone,
   onInviteAnother,
   origin,
-  role,
   workspaceName,
 }: {
   invitation: PendingInvitation;
   onDone: () => void;
   onInviteAnother: () => void;
   origin: string;
-  role: InvitedRole;
   workspaceName: string;
 }) => {
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -73,8 +69,8 @@ const InvitationReady = ({
           Invitation ready
         </DialogTitle>
         <DialogDescription className="[overflow-wrap:anywhere]">
-          {invitation.email} can join {workspaceName} as {roleInSentence(role)} with this link.
-          Share this link if the email doesn&apos;t arrive.
+          {invitation.email} can join {workspaceName} as {roleInSentence(invitation.role)} with this
+          link. Share this link if the email doesn&apos;t arrive.
         </DialogDescription>
       </DialogHeader>
       {/* `min-w-0`: the dialog is a grid, and a long link must scroll rather than widen it. */}
@@ -161,7 +157,6 @@ export const InviteDialog = ({
             onDone={() => close(false)}
             onInviteAnother={reset}
             origin={origin}
-            role={role}
             workspaceName={workspaceName}
           />
         ) : (

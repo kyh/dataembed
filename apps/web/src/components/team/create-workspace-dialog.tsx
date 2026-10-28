@@ -13,12 +13,10 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 
+import { collapseDisplayText } from "@repo/contract/workspace/display-name";
+
 import { useCreateWorkspace } from "./use-workspace-mutations";
-import {
-  normalizeWorkspaceName,
-  WORKSPACE_NAME_TOO_LONG,
-  workspaceNameProblem,
-} from "./workspace-name";
+import { WORKSPACE_NAME_TOO_LONG, workspaceNameProblem } from "./workspace-name";
 
 interface CreateWorkspaceDialogProps {
   onOpenChange: (open: boolean) => void;
@@ -45,7 +43,7 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
   };
 
   // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
-  const normalized = normalizeWorkspaceName(name);
+  const normalized = collapseDisplayText(name);
   const problem = workspaceNameProblem(normalized);
 
   return (

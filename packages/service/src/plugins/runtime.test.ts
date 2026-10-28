@@ -7,7 +7,7 @@ import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 import { eq } from "@repo/db";
-import { crmObject, recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
+import { crmObject, recordWriteIntent } from "@repo/db/drizzle-schema";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
@@ -18,11 +18,15 @@ import { getObject } from "../crm/objects";
 import { getRecord } from "../crm/records";
 import { openSecret } from "../crypto/secret-box";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
+import { waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { apiKeyWorkspace, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import type { RunLogLevel } from "./context";
 import { createPluginContext, warningLogEntry } from "./context";
 import { startPluginEventDispatch } from "./event-dispatch";
+import { loadInstallation } from "./installation-store";
 import { createPluginKv } from "./plugin-kv";
 import { pluginSecretsAad } from "./plugin-secrets";
 import { createPluginRegistry } from "./registry";
@@ -36,7 +40,6 @@ import {
   setPluginSecrets,
   updatePluginSettings,
 } from "./runtime";
-import { apiKeyWorkspace, hasCode, waitFor } from "./testing";
 import { createRecord } from "../testing/records";
 
 /**
@@ -44,8 +47,6 @@ import { createRecord } from "../testing/records";
  * (PluginInfo, JSON Schemas, no secrets), readiness, settings validation, secret encryption and
  * env fallback, action authorization and validation, method calls, instructions, kv and events.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const AI_TYPE = "ai-enrich/ai";
 const SECRET = "sk-test-do-not-leak-1234";
 const ENV_KEY = "TEST_KIT_API_KEY";
@@ -60,7 +61,7 @@ const manifest = definePluginManifest({
   requiresAnySecret: ["apiKey"],
   secrets: { apiKey: { description: "For tests", env: ENV_KEY, label: "Test kit key" } },
   settings: {
-    greeting: { default: "hello", label: "Greeting", type: "string" },
+    greeting: { default: "hello", label: "Greeting", maxLength: 20, type: "string" },
     mode: {
       default: "fast",
       label: "Mode",
@@ -217,7 +218,7 @@ const capabilityKit = definePluginServer(
 );
 const capabilityOptions = { registry: createPluginRegistry([capabilityKit]) };
 
-describe("plugin runtime", { skip }, () => {
+describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectWithSchema;
   let aiAttributeId = "";
@@ -304,6 +305,10 @@ describe("plugin runtime", { skip }, () => {
   test("validates settings against the manifest", async () => {
     await assert.rejects(update({ unknown: "x" }), hasCode("BAD_REQUEST"));
     await assert.rejects(update({ retries: 9 }), /Retries: must be at most 5/u);
+    await assert.rejects(
+      update({ greeting: "h".repeat(21) }),
+      /Greeting: must be at most 20 characters/u,
+    );
     await assert.rejects(
       update({ retries: 2.5 }),
       (error: Error) =>
@@ -473,7 +478,6 @@ describe("plugin runtime", { skip }, () => {
       where: { kind: "updated", organizationId: fixture.organizationId, recordId },
     });
     assert.deepEqual(event?.actor, { id: "test-kit", name: "Test kit", type: "plugin" });
-    assert.ok(recordEvent);
   });
 
   test("naming records needs records:read, whether or not they exist", async () => {
@@ -645,10 +649,7 @@ describe("plugin runtime", { skip }, () => {
     const kv = createPluginKv(fixture.organizationId, "test-kit");
     await kv.delete("last-created");
     const recordId = await firstCompanyId();
-    const stored = await waitFor(async () => {
-      const value = await kv.get("last-created");
-      return value === null ? null : value;
-    });
+    const stored = await waitFor(() => kv.get("last-created"));
     assert.deepEqual(stored, { actor: "plugin", recordId });
   });
 
@@ -671,6 +672,7 @@ describe("plugin runtime", { skip }, () => {
     const logged: [RunLogLevel, string][] = [];
     const ctx = await createPluginContext({
       initiator: fixture.workspace,
+      installation: await loadInstallation(fixture.organizationId, plugin.manifest),
       origin: "test",
       plugin,
       run: {

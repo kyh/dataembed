@@ -38,13 +38,13 @@ import { trustedStatus, utcMicros } from "../datasource/postgres/outcome";
 import { scheduleBackground } from "../runs/background";
 import { adapterForDataSource } from "./adapters";
 import { deliverBooked, sweepAnnouncements } from "./announcements";
-import { INTENT_LEASE_MS, inWorkspaceAttempt, runBookkeeping } from "./bookkeeping";
+import { fromNow, INTENT_LEASE_MS, inWorkspaceAttempt, runBookkeeping } from "./bookkeeping";
 import type { BookkeepingPlan } from "./bookkeeping-plan";
 import { intentPlanSchema, planValueAttributeIds } from "./bookkeeping-plan";
 import { loadWorkspaceObject } from "./bootstrap";
 import type { DataSourceRow, ObjectRow, RecordEventRow } from "./dto";
 import { toCrmObject } from "./dto";
-import { causeOf } from "./write-failures";
+import { causeOf, objectLogName } from "./write-failures";
 
 /** Due intents one sweep claims. */
 const SWEEP_LIMIT = 10;
@@ -103,7 +103,7 @@ const claim = (organizationId: string, limit: number) =>
     // `limit` rows, some another sweep holds.
     const rows: ClaimedIntent[] = await tx
       .update(recordWriteIntent)
-      .set({ nextAttemptAt: sql`now() + make_interval(secs => ${INTENT_LEASE_MS / 1000})` })
+      .set({ nextAttemptAt: fromNow(INTENT_LEASE_MS) })
       .where(sql`${recordWriteIntent.writeId} = ANY(ARRAY(${due}))`)
       .returning({
         attempts: recordWriteIntent.attempts,
@@ -186,7 +186,7 @@ const createSweep = (organizationId: string, deadline: number) => {
         .set({
           attempts: tries,
           lastError: cause,
-          nextAttemptAt: sql`now() + make_interval(secs => ${intentBackoffMs(tries) / 1000})`,
+          nextAttemptAt: fromNow(intentBackoffMs(tries)),
         })
         .where(eq(recordWriteIntent.writeId, intent.writeId));
     });
@@ -217,8 +217,10 @@ const createSweep = (organizationId: string, deadline: number) => {
     plan: BookkeepingPlan,
     target: { object: ObjectRow; source: DataSourceRow },
   ) => {
-    const label = `${target.object.labelPlural} (${target.object.id})`;
-    const outcome = await runBookkeeping(plan, { budgetMs: SWEEP_BOOKING_BUDGET_MS, label });
+    const outcome = await runBookkeeping(plan, {
+      budgetMs: SWEEP_BOOKING_BUDGET_MS,
+      label: objectLogName(target.object),
+    });
     if (!outcome.ok) {
       await backOff(intent, `booking failed: ${causeOf(outcome.cause)}`);
       return;

@@ -1,8 +1,8 @@
 /**
- * Faults in our database for tests: a trigger on `record_event` or `record_value` that runs some
- * plpgsql before each of one workspace's rows is inserted (an upsert's included), so it can
- * refuse, sleep or wait. Other suites share the tables, so it only fires for that workspace. Only
- * for `*.test.ts` files that run against a real Postgres.
+ * Faults in our database for tests: a trigger on one of our tables that runs some plpgsql when
+ * one workspace's rows are inserted (an upsert's included), so it can refuse, sleep or wait.
+ * Other suites share the tables, so it only fires for that workspace. Only for `*.test.ts` files
+ * that run against a real Postgres.
  */
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -43,13 +43,15 @@ export const alterSharedTable = async (statement: string): Promise<void> => {
 
 /**
  * Runs `work` while our database runs `body` (plpgsql, which may read the row as `NEW`) before
- * each of the workspace's rows is inserted into `table`.
+ * (or, with `timing: "AFTER"`, after) each of the workspace's rows is inserted into `table`, or
+ * only those `when` (SQL on `NEW`) holds for.
  */
 export const withAppTrigger = async <T>(
-  table: "record_event" | "record_value",
+  table: "attribute" | "object" | "record_event" | "record_value",
   organizationId: string,
   body: string,
   work: () => Promise<T>,
+  { timing = "BEFORE", when }: { timing?: "AFTER" | "BEFORE"; when?: string } = {},
 ): Promise<T> => {
   const app = getManagedPool();
   const name = quoteIdent(`test_trigger_${randomBytes(4).toString("hex")}`);
@@ -57,13 +59,14 @@ export const withAppTrigger = async <T>(
     `CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} RETURN NEW; END $$`,
   );
   await alterSharedTable(
-    `CREATE TRIGGER ${name} BEFORE INSERT ON ${table} FOR EACH ROW
-     WHEN (NEW.organization_id = '${organizationId}') EXECUTE FUNCTION public.${name}()`,
+    `CREATE TRIGGER ${name} ${timing} INSERT ON public.${table} FOR EACH ROW
+     WHEN (NEW.organization_id = '${organizationId}'${when ? ` AND (${when})` : ""})
+     EXECUTE FUNCTION public.${name}()`,
   );
   try {
     return await work();
   } finally {
-    await alterSharedTable(`DROP TRIGGER IF EXISTS ${name} ON ${table}`);
+    await alterSharedTable(`DROP TRIGGER IF EXISTS ${name} ON public.${table}`);
     await app.unsafe(`DROP FUNCTION IF EXISTS public.${name}()`);
   }
 };

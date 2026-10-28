@@ -26,7 +26,7 @@ const schemaCache = new WeakMap<z.ZodType, JsonObject>();
  * A zod schema as plain JSON Schema (the input side: defaults make fields optional). Types JSON
  * Schema can't express become `{}` rather than failing the listing.
  */
-export const toJsonSchema = (schema: z.ZodType): JsonObject => {
+const toJsonSchema = (schema: z.ZodType): JsonObject => {
   const cached = schemaCache.get(schema);
   if (cached) {
     return cached;

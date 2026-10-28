@@ -5,7 +5,7 @@ import { cn } from "cn";
 
 import { CopilotToggle } from "@/components/copilot/copilot-toggle";
 
-export interface Crumb {
+interface Crumb {
   href: string;
   label: ReactNode;
 }

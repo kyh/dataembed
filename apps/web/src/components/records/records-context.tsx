@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -39,3 +39,27 @@ export const referenceLabelOf = (
   targetObjectId: string,
   recordId: string,
 ): string => labels[targetObjectId]?.[recordId] ?? recordId;
+
+/**
+ * Reference labels as loaded plus labels picked in reference pickers since, so a newly linked
+ * record shows its name before the next refetch brings it.
+ */
+export const useReferenceLabels = (loaded: ReferenceLabels) => {
+  const [picked, setPicked] = useState<ReferenceLabels>({});
+  const labels = useMemo(() => {
+    const merged: ReferenceLabels = { ...loaded };
+    for (const [objectId, byRecord] of Object.entries(picked)) {
+      merged[objectId] = { ...merged[objectId], ...byRecord };
+    }
+    return merged;
+  }, [loaded, picked]);
+  const remember = useCallback(
+    (targetObjectId: string, recordId: string, label: string) =>
+      setPicked((previous) => ({
+        ...previous,
+        [targetObjectId]: { ...previous[targetObjectId], [recordId]: label },
+      })),
+    [],
+  );
+  return { labels, remember };
+};

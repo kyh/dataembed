@@ -28,13 +28,13 @@ export class SecretBoxError extends Error {
   override name = "SecretBoxError";
 }
 
-export interface SecretBox {
+interface SecretBox {
   /** Decrypts an envelope sealed with the same `aad`; throws `SecretBoxError` otherwise. */
   open: (envelope: string, aad: string) => string;
   seal: (plaintext: string, aad: string) => string;
 }
 
-export interface SecretBoxKeys {
+interface SecretBoxKeys {
   /** `BETTER_AUTH_SECRET`: the key is derived from it when `dataEncryptionKey` is unset. */
   authSecret: string | undefined;
   /** `DATA_ENCRYPTION_KEY`: 32 bytes, base64. The key, when set. */

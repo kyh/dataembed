@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
-import { ErrorState } from "./error-state";
+import { ErrorState, NotFoundState } from "./error-state";
 import { ReloadButton } from "./reload-button";
 import { missingMessage, routeErrorKind } from "./route-error-kind";
 
@@ -33,7 +33,7 @@ export const RouteError = ({
 
   const kind = routeErrorKind(error);
   if (kind === "missing") {
-    return <ErrorState title="Not found" message={missingMessage(error)} withHeader={withHeader} />;
+    return <NotFoundState message={missingMessage(error)} withHeader={withHeader} />;
   }
   if (kind === "forbidden") {
     return <ErrorState title="Not allowed" message={error.message} withHeader={withHeader} />;

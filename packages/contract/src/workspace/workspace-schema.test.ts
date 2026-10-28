@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { invitationLink, roleInSentence } from "./team-labels";
+import { invitationLink, roleInSentence } from "./workspace-schema";
 
 describe("invitationLink", () => {
   test("points at the invitation page on the given origin", () => {

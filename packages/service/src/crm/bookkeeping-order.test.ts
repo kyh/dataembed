@@ -3,7 +3,6 @@ import "../testing/test-env";
 
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { and, asc, eq } from "@repo/db";
@@ -15,21 +14,18 @@ import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import type { ConnectedFixture } from "../testing/connected-source";
-import {
-  connectedSuiteSkip,
-  createConnectedFixture,
-  customerDatabaseUrl,
-} from "../testing/connected-source";
+import { createConnectedFixture, customerDatabaseUrl } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
 import type { PgProxy } from "../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
+import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { createAttribute } from "./attributes";
 import { ensureWorkspace } from "./bootstrap";
 import { getObject } from "./objects";
 import { updateRecord } from "./records";
-import { createRecord } from "../testing/records";
+import { createRecord, overlayAttribute } from "../testing/records";
 
 /**
  * The order writes of one record are booked in (`bookkeeping.ts`), against real Postgres: our
@@ -61,18 +57,6 @@ interface Target {
   schema: string;
   workspace: WorkspaceContext;
 }
-
-/** An overlay attribute (an AI one: overlay on managed objects too). */
-const noteAttribute = async (workspace: WorkspaceContext, objectId: string) => {
-  const { attribute } = await createAttribute(workspace, {
-    config: { plugin: { prompt: "Note?" } },
-    label: "Note",
-    object: objectId,
-    type: "ai-enrich/ai",
-  });
-  assert.equal(attribute.storage, "overlay");
-  return attribute.id;
-};
 
 /** Logs every change of a person's name to `<schema>.applied`, in the order the UPDATEs ran. */
 const APPLY_LOG = (schema: string) => `
@@ -219,7 +203,7 @@ const burst = async (target: Target, mode: Mode) => {
   }
 };
 
-describe("the order of concurrent writes to one record", { skip: connectedSuiteSkip }, () => {
+describe("the order of concurrent writes to one record", { skip: dbSuiteSkip }, () => {
   let proxy: PgProxy;
   let fixture: ConnectedFixture;
   let owner: TestWorkspace;
@@ -246,7 +230,7 @@ describe("the order of concurrent writes to one record", { skip: connectedSuiteS
       {
         kind: "managed",
         nameId: managed.attributes.find((row) => row.slug === "name")?.id ?? "",
-        noteId: await noteAttribute(owner.workspace, managed.object.id),
+        noteId: await overlayAttribute(owner.workspace, managed.object.id),
         objectId: managed.object.id,
         schema: managedSchema,
         source: (text, params = []) => getManagedPool().unsafe(text, params),
@@ -255,7 +239,7 @@ describe("the order of concurrent writes to one record", { skip: connectedSuiteS
       {
         kind: "connected",
         nameId: connected.attributes.find((row) => row.columnName === "name")?.id ?? "",
-        noteId: await noteAttribute(fixture.owner.workspace, connected.object.id),
+        noteId: await overlayAttribute(fixture.owner.workspace, connected.object.id),
         objectId: connected.object.id,
         schema: fixture.S,
         source: (text, params = []) => fixture.customer.unsafe(text, params),
@@ -290,9 +274,17 @@ describe("the order of concurrent writes to one record", { skip: connectedSuiteS
       });
     // The first write's row-locking read reaches the source late: the second write, sent after
     // it, takes the row lock first, and the source applies it first.
-    proxy.addRule({ action: { kind: "delay", ms: 800 }, match: /FOR NO KEY UPDATE/u, once: true });
+    let held = 0;
+    proxy.addRule({
+      action: { kind: "delay", ms: 800 },
+      match: /FOR NO KEY UPDATE/u,
+      onFire: () => {
+        held += 1;
+      },
+      once: true,
+    });
     const first = both("first");
-    await sleep(200);
+    await until(() => held === 1, "the first write's row-locking read is held");
     const second = both("second");
     for (const outcome of await Promise.all([first, second])) {
       assert.equal(outcome.warning, undefined);

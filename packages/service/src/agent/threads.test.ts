@@ -12,11 +12,13 @@ import { agentThread } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
 import { setAiApiKey } from "../ai/ai-settings";
-import { apiKeyWorkspace, hasCode, waitFor } from "../plugins/testing";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import type { FakeAnthropic } from "../testing/fake-anthropic";
 import { startFakeAnthropic } from "../testing/fake-anthropic";
+import { waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { apiKeyWorkspace, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { verifyAgentToken } from "./agent-token";
 import {
   deleteThread,
@@ -25,16 +27,15 @@ import {
   renameThread,
   startThread,
   threadToken,
-  titleFromMessage,
 } from "./threads";
+
+const BYPASS = "protection-bypass-secret";
 
 /**
  * Copilot threads against a stand-in for eve's HTTP channel: the server creates the eve session
  * with a creation token (no session yet) and create-once semantics, binds it to the thread and
  * hands the browser a token pinned to it. Failures leave no thread behind.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const createBody = z.object({
   clientContext: z.record(z.string(), z.string()).optional(),
   message: z.string(),
@@ -44,10 +45,11 @@ const createBody = z.object({
 interface EveCall {
   authorization: string;
   body: string;
+  bypass: string | string[] | undefined;
   path: string;
 }
 
-describe("copilot threads", { skip }, () => {
+describe("copilot threads", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let server: Server;
   let origin = "";
@@ -56,6 +58,7 @@ describe("copilot threads", { skip }, () => {
   const calls: EveCall[] = [];
 
   before(async () => {
+    process.env.VERCEL_AUTOMATION_BYPASS_SECRET = BYPASS;
     fixture = await createTestWorkspace("Thread Owner");
     anthropic = await startFakeAnthropic("sk-ant-test");
     server = createServer(async (request, response) => {
@@ -67,6 +70,7 @@ describe("copilot threads", { skip }, () => {
       calls.push({
         authorization: request.headers.authorization ?? "",
         body,
+        bypass: request.headers["x-vercel-protection-bypass"],
         path: request.url ?? "",
       });
       if (request.url === "/eve/v1/session" && !failCreates) {
@@ -85,6 +89,7 @@ describe("copilot threads", { skip }, () => {
   });
 
   after(async () => {
+    process.env.VERCEL_AUTOMATION_BYPASS_SECRET = "";
     await anthropic.stop();
     server.closeAllConnections();
     server.close();
@@ -94,7 +99,7 @@ describe("copilot threads", { skip }, () => {
 
   test("refuses to start while AI isn't configured, leaving nothing behind", async () => {
     await assert.rejects(
-      startThread(fixture.workspace, { message: "Hello" }, { origin }),
+      startThread(fixture.workspace, { message: "Hello" }, origin),
       (error: Error) =>
         hasCode("PRECONDITION_FAILED")(error) && /AI is not configured/u.test(error.message),
     );
@@ -112,10 +117,11 @@ describe("copilot threads", { skip }, () => {
     const started = await startThread(
       fixture.workspace,
       { clientContext: { object: "deals" }, message },
-      { origin },
+      origin,
     );
     const [call] = calls;
     assert.equal(call?.path, "/eve/v1/session");
+    assert.equal(call.bypass, BYPASS);
     const body = createBody.parse(JSON.parse(call?.body ?? "{}"));
     assert.deepEqual(body, {
       clientContext: { object: "deals" },
@@ -129,9 +135,8 @@ describe("copilot threads", { skip }, () => {
     assert.equal(creation?.org, fixture.organizationId);
 
     assert.equal(started.thread.eveSessionId, "wrun_1");
-    assert.equal(started.thread.title, titleFromMessage(message));
-    assert.equal(started.thread.title.length, 80);
-    assert.ok(started.thread.title.startsWith("Which deals close this quarter?"));
+    // The first message on one line, cut to 80 characters.
+    assert.equal(started.thread.title, `Which deals close this quarter? ${"x".repeat(47)}…`);
     const browser = verifyAgentToken(started.token);
     assert.equal(browser?.sid, "wrun_1");
     assert.equal(browser?.thread, started.thread.id);
@@ -158,7 +163,7 @@ describe("copilot threads", { skip }, () => {
         renameThread(sameOrg, { threadId: thread.id, title: "Mine now" }),
         hasCode("NOT_FOUND"),
       );
-      assert.equal(await deleteThread(sameOrg, thread.id, { origin }), false);
+      assert.equal(await deleteThread(sameOrg, thread.id, origin), false);
     } finally {
       await stranger.remove();
     }
@@ -203,15 +208,11 @@ describe("copilot threads", { skip }, () => {
     failCreates = true;
     const before_ = await listThreads(fixture.workspace);
     await assert.rejects(
-      startThread(fixture.workspace, { message: "Hello again" }, { origin }),
+      startThread(fixture.workspace, { message: "Hello again" }, origin),
       hasCode("BAD_GATEWAY"),
     );
     await assert.rejects(
-      startThread(
-        fixture.workspace,
-        { message: "Anyone there?" },
-        { origin: "http://127.0.0.1:9" },
-      ),
+      startThread(fixture.workspace, { message: "Anyone there?" }, "http://127.0.0.1:9"),
       hasCode("BAD_GATEWAY"),
     );
     const afterFailures = await listThreads(fixture.workspace);
@@ -222,7 +223,7 @@ describe("copilot threads", { skip }, () => {
   test("deletes a thread and retires its eve session", async () => {
     const [thread] = await listThreads(fixture.workspace);
     assert.ok(thread);
-    assert.equal(await deleteThread(fixture.workspace, thread.id, { origin }), true);
+    assert.equal(await deleteThread(fixture.workspace, thread.id, origin), true);
     const reset = await waitFor(() =>
       Promise.resolve(
         calls.find((call) => call.path === `/eve/v1/session/${thread.eveSessionId}/reset`),
@@ -232,7 +233,8 @@ describe("copilot threads", { skip }, () => {
       verifyAgentToken(reset.authorization.replace("Bearer ", ""))?.sid,
       thread.eveSessionId,
     );
+    assert.equal(reset.bypass, BYPASS);
     assert.equal(await db.query.agentThread.findFirst({ where: { id: thread.id } }), undefined);
-    assert.equal(await deleteThread(fixture.workspace, thread.id, { origin }), false);
+    assert.equal(await deleteThread(fixture.workspace, thread.id, origin), false);
   });
 });

@@ -13,11 +13,11 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { useIsHydrated } from "@base-ui/utils/hydration";
 import { cn } from "cn";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { setCopilotOpen } from "@/components/copilot/copilot-store";
-import { useHydrated } from "@/hooks/use-hydrated";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { orpc } from "@/orpc/react";
 
@@ -75,8 +75,17 @@ const LinkStep = ({
 );
 
 /** A step that does something on this page. */
-const ButtonStep = ({ onClick, ...content }: StepProps & { onClick: () => void }) => (
-  <button type="button" onClick={onClick} className={cn(CARD_CLASS, INTERACTIVE_CLASS)}>
+const ButtonStep = ({
+  disabled,
+  onClick,
+  ...content
+}: StepProps & { disabled: boolean; onClick: () => void }) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    className={cn(CARD_CLASS, INTERACTIVE_CLASS)}
+  >
     <CardContent {...content} status="go" />
   </button>
 );
@@ -94,14 +103,14 @@ const NoteStep = (content: StepProps) => (
  * it counts only after hydration, or the hydrating render would differ from the server's.
  */
 const useAiReady = (): boolean | undefined => {
-  const hydrated = useHydrated();
+  const hydrated = useIsHydrated();
   const settings = useQuery({ ...orpc.ai.getSettings.queryOptions({ input: {} }), retry: false });
   return hydrated ? settings.data?.settings.ready : undefined;
 };
 
 /** The same kind of probe for "is any plugin on"; false until known. */
 const usePluginsOn = (): boolean => {
-  const hydrated = useHydrated();
+  const hydrated = useIsHydrated();
   const plugins = useQuery({ ...orpc.plugins.list.queryOptions({ input: {} }), retry: false });
   return hydrated && (plugins.data?.plugins ?? []).some((plugin) => plugin.enabled);
 };
@@ -155,6 +164,7 @@ const AdminSteps = ({ dataSourceCount }: { dataSourceCount: number }) => {
 /** A member's first steps: only what a member can do, so nothing that needs an admin's rights. */
 const MemberSteps = ({ firstObject }: { firstObject: CrmObject | undefined }) => {
   const aiReady = useAiReady();
+  const hydrated = useIsHydrated();
   return (
     <div className={cn(GRID_CLASS, "lg:grid-cols-4")}>
       {firstObject === undefined ? null : (
@@ -174,6 +184,9 @@ const MemberSteps = ({ firstObject }: { firstObject: CrmObject | undefined }) =>
         />
       ) : (
         <ButtonStep
+          // Server-rendered before its click handler exists: inert until the page hydrates,
+          // so a click is never lost.
+          disabled={!hydrated}
           onClick={() => setCopilotOpen(true)}
           icon={<SparklesIcon />}
           title="Ask the copilot"

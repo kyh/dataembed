@@ -1,28 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { Button, buttonVariants } from "@repo/ui/components/button";
+import { Button } from "@repo/ui/components/button";
 
 import type { InvitationDetails } from "@repo/contract/workspace/workspace-schema";
+import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
 import { showError } from "@/lib/show-error";
 
 import { invitationState } from "./invitation-state";
-import { InvitationPanel } from "./invitation-panel";
-import { roleInSentence } from "./team-labels";
+import { HomeButton, InvitationPanel } from "./invitation-panel";
 import {
   useAcceptInvitation,
   useDeclineInvitation,
   useSignInAsInvitee,
 } from "./use-invitation-actions";
 import { useSwitchWorkspace } from "./use-workspace-mutations";
-
-/** Navigation, so a link styled as a button: assistive tech announces a link. */
-const HomeButton = ({ label = "Go to your workspace" }: { label?: string }) => (
-  <Link href="/home" className={buttonVariants({ variant: "outline" })}>
-    {label}
-  </Link>
-);
 
 /** Open, and sent to the viewer: join, or turn it down. */
 const AcceptInvitation = ({
@@ -44,7 +36,7 @@ const AcceptInvitation = ({
           <Button
             loading={joining}
             disabled={decline.isPending}
-            onClick={() => accept.mutate(undefined, { onError: (error) => showError(error) })}
+            onClick={() => accept.mutate(undefined, { onError: showError })}
           >
             Accept and join
           </Button>
@@ -53,10 +45,7 @@ const AcceptInvitation = ({
             loading={decline.isPending}
             disabled={joining}
             onClick={() =>
-              decline.mutate(
-                { id: invitation.id },
-                { onError: (error) => showError(error), onSuccess: onDeclined },
-              )
+              decline.mutate({ id: invitation.id }, { onError: showError, onSuccess: onDeclined })
             }
           >
             Decline
@@ -117,7 +106,7 @@ const AlreadyMember = ({ invitation }: { invitation: InvitationDetails }) => {
         ) : (
           <Button
             loading={open.isPending || open.isSuccess}
-            onClick={() => open.mutate(workspaceId, { onError: (error) => showError(error) })}
+            onClick={() => open.mutate(workspaceId, { onError: showError })}
           >
             Open {invitation.workspaceName}
           </Button>

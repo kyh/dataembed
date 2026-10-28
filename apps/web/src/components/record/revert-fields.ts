@@ -1,7 +1,6 @@
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { getIsSameJsonValue } from "@repo/datagrid/lib/data-grid-values";
 
-const sameValue = (a: JsonValue | undefined, b: JsonValue | undefined) =>
-  JSON.stringify(a) === JSON.stringify(b);
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 
 /**
  * Undoes one failed save while other saves to the same record are in flight. Each field it wrote
@@ -15,7 +14,7 @@ export const revertFields = (
   written: Readonly<Record<string, JsonValue>>,
 ) => {
   const undone = (key: string, value: JsonValue) =>
-    key in written && sameValue(value, written[key]);
+    key in written && getIsSameJsonValue(value, written[key]);
   return Object.fromEntries(
     Object.entries(current).flatMap(([key, value]): [string, JsonValue][] => {
       if (!undone(key, value)) {

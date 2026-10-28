@@ -1,6 +1,6 @@
 /**
  * What our database holds for records, for tests to compare against: a record's events and
- * overlay cells, an object's pending write intents, and switches a trigger reads. Import
+ * overlay cells, an object's pending write intents, and switches and counters a trigger reads. Import
  * `./test-env` first.
  */
 import { randomBytes } from "node:crypto";
@@ -74,5 +74,26 @@ export const createSwitch = async (on: boolean) => {
     drop: () => app.unsafe(`DROP TABLE IF EXISTS ${name}`),
     on: `(SELECT on_ FROM ${name})`,
     set: (value: boolean) => app.unsafe(`UPDATE ${name} SET on_ = ${value}`),
+  };
+};
+
+/** A sequence for a trigger to count with (`nextval` isn't rolled back). */
+export const createCounter = async () => {
+  const app = getManagedPool();
+  const name = `public.${quoteIdent(`test_count_${randomBytes(4).toString("hex")}`)}`;
+  await app.unsafe(`CREATE SEQUENCE ${name}`);
+  return {
+    /** How many times `nextval` ran. */
+    count: async () => {
+      const [row] = await app.unsafe(
+        `SELECT CASE WHEN is_called THEN last_value ELSE 0 END AS n FROM ${name}`,
+      );
+      return Number(row?.n);
+    },
+    drop: () => app.unsafe(`DROP SEQUENCE IF EXISTS ${name}`),
+    /** True the first time it is evaluated, in SQL. */
+    first: `nextval('${name}') = 1`,
+    /** Counts one, in plpgsql. */
+    tick: `PERFORM nextval('${name}');`,
   };
 };

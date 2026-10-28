@@ -42,7 +42,7 @@ import type {
   RecordEventKind,
   WriteWarning,
 } from "@repo/contract/record/record-schema";
-import { inviteInput } from "@repo/contract/workspace/workspace-schema";
+import { invitationLink, inviteInput } from "@repo/contract/workspace/workspace-schema";
 import { call, ORPCError } from "@orpc/server";
 
 import { describeAttribute } from "../crm/describe";
@@ -57,6 +57,7 @@ import {
   LIST_TEXT_LIMIT,
   MAX_READ_RESULT_CHARS,
   NOT_READ_BACK_NOTE,
+  recordLabel,
   recordUrl,
   shortenedValue,
 } from "./compact";
@@ -72,14 +73,14 @@ export interface PresentView {
   readsRecords: boolean;
 }
 
-export interface PresenterCall {
+interface PresenterCall {
   /** The router context the procedure is called with (the caller's principal). */
   context: ORPCContext;
   view: PresentView;
 }
 
 /** Calls the procedure with the agent's validated input and presents its result. */
-export type Present = (input: Readonly<JsonObject>, call: PresenterCall) => Promise<JsonValue>;
+type Present = (input: Readonly<JsonObject>, call: PresenterCall) => Promise<JsonValue>;
 
 export interface Presenter {
   /** The tool's `limit`, narrower than the procedure's own so a page fits a model's context. */
@@ -98,11 +99,6 @@ const MAX_WRITE_ENTRIES = 100;
  */
 export const passThrough = <TResult>(result: TResult): JsonValue =>
   jsonValueSchema.parse(JSON.parse(JSON.stringify(result) ?? "null"));
-
-const labelOf = (index: ObjectIndex, record: RecordRow) => {
-  const value = index.labelAttribute ? record.values[index.labelAttribute.id] : null;
-  return value === null || value === undefined || value === "" ? null : String(value);
-};
 
 /** What a cell's value is based on, as a model reads it: everything the app's popover shows. */
 const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Provenance) => {
@@ -170,7 +166,7 @@ const writtenRecords = (
       readsRecords
         ? {
             id: record.id,
-            label: labelOf(index, record),
+            label: recordLabel(index.labelAttribute?.id ?? null, record),
             url: recordUrl(origin, index.object, record.id),
           }
         : { id: record.id },
@@ -254,7 +250,6 @@ const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string
       join: config.filter.join,
     },
     rowHeight: config.rowHeight,
-    search: config.search,
     sorts: config.sorts.map((sort) => ({
       attributeId: slug(sort.attributeId),
       direction: sort.direction,
@@ -357,8 +352,6 @@ const presentTableList = (tables: readonly IntrospectedTable[]): JsonObject => {
   };
 };
 
-const invitationLink = (origin: string, invitationId: string) => `${origin}/invite/${invitationId}`;
-
 const listedAttributes = (index: ObjectIndex, refs: readonly string[] | undefined) =>
   refs ? resolveAttributes(index.object.labelPlural, index.attributes, refs) : undefined;
 
@@ -386,14 +379,17 @@ const presentRecord: Present = async (raw, { context, view }) => {
   const input = getRecordInput.parse(raw);
   const { record, referenceLabels } = await call(appRouter.records.get, input, { context });
   const index = await openObjectIndex(view.organizationId, input.object);
-  const shown = listedAttributes(index, input.attributeIds);
+  // The attributes asked for, or every visible one: values and provenance alike.
+  const shown =
+    listedAttributes(index, input.attributeIds) ??
+    index.attributes.filter((attribute) => !attribute.isHidden);
   const presented = compactRecord(index, record, {
     attributes: shown,
     origin: view.origin,
     referenceLabels,
     textLimit: null,
   });
-  const provenance = provenanceOf(shown ?? index.attributes, record);
+  const provenance = provenanceOf(shown, record);
   if (Object.keys(provenance).length > 0) {
     presented.provenance = provenance;
   }
@@ -404,30 +400,23 @@ const presentRelated: Present = async (raw, { context, view }) => {
   const input = recordRefInput.parse(raw);
   const { related } = await call(appRouter.records.related, input, { context });
   return {
-    related: related.map((group) => {
-      const labelId = group.object.labelAttributeId;
-      return {
-        object: group.object.slug,
-        records: group.rows.map((row) => {
-          const label = labelId ? row.values[labelId] : null;
-          return {
-            id: row.id,
-            label: label === null || label === undefined ? null : String(label),
-            url: recordUrl(view.origin, group.object, row.id),
-          };
-        }),
-        total: group.total,
-        via: group.attribute.slug,
-      };
-    }),
+    related: related.map((group) => ({
+      object: group.object.slug,
+      records: group.rows.map((row) => ({
+        id: row.id,
+        label: recordLabel(group.object.labelAttributeId, row),
+        url: recordUrl(view.origin, group.object, row.id),
+      })),
+      total: group.total,
+      via: group.attribute.slug,
+    })),
   };
 };
 
 const presentEvents: Present = async (raw, { context, view }) => {
   const input = recordEventsInput.parse(raw);
   const { events } = await call(appRouter.records.events, input, { context });
-  const index = await openObjectIndex(view.organizationId, input.object);
-  const slugs = new Map(index.attributes.map((attribute) => [attribute.id, attribute.slug]));
+  const { slugs } = await openObjectIndex(view.organizationId, input.object);
   return { events: events.map((event) => presentEvent(slugs, event)) };
 };
 
@@ -463,34 +452,41 @@ const writeRecords = async <TResult>(
   }
 };
 
-const presentCreated: Present = async (raw, { context, view }) => {
+/** A record write of `object` (`writeRecords`), presented with the records it saved. */
+const presentWrite = async (
+  object: string,
+  { context, view }: PresenterCall,
+  write: (
+    context: ORPCContext,
+  ) => Promise<{ records: readonly RecordRow[]; warning?: WriteWarning }>,
+) => {
+  const { records, warning } = await writeRecords(
+    { object, organizationId: view.organizationId },
+    () => write(context),
+  );
+  return writtenRecords(await openObjectIndex(view.organizationId, object), records, warning, view);
+};
+
+const presentCreated: Present = async (raw, presenterCall) => {
   const input = createRecordsInput.parse(raw);
-  const { records, warning } = await writeRecords(
-    { object: input.object, organizationId: view.organizationId },
-    () => call(appRouter.records.create, input, { context }),
+  return await presentWrite(input.object, presenterCall, (context) =>
+    call(appRouter.records.create, input, { context }),
   );
-  const index = await openObjectIndex(view.organizationId, input.object);
-  return writtenRecords(index, records, warning, view);
 };
 
-const presentUpdated: Present = async (raw, { context, view }) => {
+const presentUpdated: Present = async (raw, presenterCall) => {
   const input = updateRecordInput.parse(raw);
-  const { record, warning } = await writeRecords(
-    { object: input.object, organizationId: view.organizationId },
-    () => call(appRouter.records.update, input, { context }),
-  );
-  const index = await openObjectIndex(view.organizationId, input.object);
-  return writtenRecords(index, [record], warning, view);
+  return await presentWrite(input.object, presenterCall, async (context) => {
+    const { record, warning } = await call(appRouter.records.update, input, { context });
+    return { records: [record], warning };
+  });
 };
 
-const presentUpdatedMany: Present = async (raw, { context, view }) => {
+const presentUpdatedMany: Present = async (raw, presenterCall) => {
   const input = updateRecordsInput.parse(raw);
-  const { records, warning } = await writeRecords(
-    { object: input.object, organizationId: view.organizationId },
-    () => call(appRouter.records.updateMany, input, { context }),
+  return await presentWrite(input.object, presenterCall, (context) =>
+    call(appRouter.records.updateMany, input, { context }),
   );
-  const index = await openObjectIndex(view.organizationId, input.object);
-  return writtenRecords(index, records, warning, view);
 };
 
 const presenters = {

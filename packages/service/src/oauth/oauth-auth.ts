@@ -14,7 +14,8 @@
 import { createHash } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
-import { SCOPE_IDS } from "@repo/contract/access";
+import { isScope, SCOPE_IDS } from "@repo/contract/access";
+import type { AppIdentity } from "@repo/contract/oauth/connected-apps-schema";
 import { displayName, hasVisibleText } from "@repo/contract/workspace/display-name";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { SQL } from "@repo/db";
@@ -64,13 +65,6 @@ export const hashOAuthToken = (token: string) =>
 /** Whether a bearer token is an OAuth access token (`deo_…`). */
 export const isOAuthToken = (token: string) => token.startsWith(OAUTH_TOKEN_PREFIX);
 
-/** An app as people see it: its name, and the domain that vouches for it when one does. */
-export interface AppIdentity {
-  name: string;
-  /** The host of its client id metadata document; null for an app that registered itself. */
-  verifiedDomain: string | null;
-}
-
 /**
  * The app behind an OAuth client. A client id metadata document's client id is the URL it is
  * served from, so its host vouches for the app; a dynamically registered client's name is only
@@ -111,7 +105,7 @@ export interface OAuthPrincipal {
   userId: string;
 }
 
-export type OAuthAuthResult =
+type OAuthAuthResult =
   | {
       /**
        * The thumbprint of the DPoP key the token is bound to (RFC 9449 `cnf.jkt`): it is presented
@@ -123,9 +117,10 @@ export type OAuthAuthResult =
     }
   | { message: string; ok: false };
 
-const isScope = (scope: string): scope is Scope => SCOPE_IDS.some((known) => known === scope);
-
-/** A grant with what decides whether it may act: its app, the grantor's membership and ban. */
+/**
+ * A grant with what decides whether it may act: its app, the grantor's membership and ban. Its
+ * `consent` is null when a token's grant is gone (revoked).
+ */
 const grantColumns = {
   banExpires: user.banExpires,
   banned: user.banned,
@@ -133,36 +128,66 @@ const grantColumns = {
   clientDiscoveryId: oauthClient.clientDiscoveryId,
   clientId: oauthClient.clientId,
   clientName: oauthClient.name,
-  consentId: oauthConsent.id,
-  consentScopes: oauthConsent.scopes,
+  consent: {
+    id: oauthConsent.id,
+    organizationId: oauthConsent.referenceId,
+    scopes: oauthConsent.scopes,
+    userId: oauthConsent.userId,
+  },
   memberRole: member.role,
-  organizationId: oauthConsent.referenceId,
   personName: user.name,
-  userId: oauthConsent.userId,
 };
 
-/** Grants joined to their app, the grantor and the grantor's membership in the grant's workspace. */
-const grantQuery = () =>
-  db
-    .select(grantColumns)
-    .from(oauthConsent)
-    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
+/** The grantor's membership in the grant's workspace. */
+const grantorMembership = and(
+  eq(member.organizationId, oauthConsent.referenceId),
+  eq(member.userId, oauthConsent.userId),
+);
+
+/** A presented access token (by its stored hash) with its grant, in one query. */
+const findToken = async (stored: string) => {
+  const [row] = await db
+    .select({
+      ...grantColumns,
+      token: {
+        confirmation: oauthAccessToken.confirmation,
+        expiresAt: oauthAccessToken.expiresAt,
+        resources: oauthAccessToken.resources,
+        revoked: oauthAccessToken.revoked,
+        scopes: oauthAccessToken.scopes,
+      },
+    })
+    .from(oauthAccessToken)
+    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthAccessToken.clientId))
     .leftJoin(
-      member,
+      oauthConsent,
       and(
-        eq(member.organizationId, oauthConsent.referenceId),
-        eq(member.userId, oauthConsent.userId),
+        eq(oauthConsent.clientId, oauthAccessToken.clientId),
+        eq(oauthConsent.userId, oauthAccessToken.userId),
+        eq(oauthConsent.referenceId, oauthAccessToken.referenceId),
       ),
     )
-    .leftJoin(user, eq(user.id, oauthConsent.userId));
-
-/** The grant matching `where`. */
-const findGrant = async (where: SQL | undefined) => {
-  const [row] = await grantQuery().where(where).limit(1);
+    .leftJoin(member, grantorMembership)
+    .leftJoin(user, eq(user.id, oauthConsent.userId))
+    .where(eq(oauthAccessToken.token, stored))
+    .limit(1);
   return row;
 };
 
-type GrantRow = NonNullable<Awaited<ReturnType<typeof findGrant>>>;
+/** The grant matching `where`. */
+const findGrant = async (where: SQL | undefined) => {
+  const [row] = await db
+    .select(grantColumns)
+    .from(oauthConsent)
+    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
+    .leftJoin(member, grantorMembership)
+    .leftJoin(user, eq(user.id, oauthConsent.userId))
+    .where(where)
+    .limit(1);
+  return row;
+};
+
+type GrantRow = Omit<NonNullable<Awaited<ReturnType<typeof findToken>>>, "token">;
 
 type GrantStanding =
   | {
@@ -183,7 +208,8 @@ const refuse = (message: string): GrantStanding => ({ message, ok: false });
  * who granted it is still a member there and not banned.
  */
 const standingOf = (row: GrantRow | undefined, now: Date): GrantStanding => {
-  if (!row?.organizationId || !row.userId) {
+  const consent = row?.consent;
+  if (!row || !consent?.organizationId || !consent.userId) {
     return refuse("This app's connection was revoked. Connect it again.");
   }
   if (row.clientDisabled === true) {
@@ -201,13 +227,13 @@ const standingOf = (row: GrantRow | undefined, now: Date): GrantStanding => {
     name: row.clientName,
   });
   return {
-    consentId: row.consentId,
+    consentId: consent.id,
     name: grantActorName(app, row.personName),
     ok: true,
-    organizationId: row.organizationId,
+    organizationId: consent.organizationId,
     role: strongestRole(row.memberRole),
-    scopes: row.consentScopes,
-    userId: row.userId,
+    scopes: consent.scopes,
+    userId: consent.userId,
   };
 };
 
@@ -217,56 +243,31 @@ const standingOf = (row: GrantRow | undefined, now: Date): GrantStanding => {
  * server, or a grant that may no longer act (`standingOf`).
  */
 export const authenticateOAuthToken = async (token: string): Promise<OAuthAuthResult> => {
-  const stored = hashOAuthToken(token.slice(OAUTH_TOKEN_PREFIX.length));
-  const [found] = await db
-    .select({
-      clientId: oauthAccessToken.clientId,
-      confirmation: oauthAccessToken.confirmation,
-      expiresAt: oauthAccessToken.expiresAt,
-      referenceId: oauthAccessToken.referenceId,
-      resources: oauthAccessToken.resources,
-      revoked: oauthAccessToken.revoked,
-      scopes: oauthAccessToken.scopes,
-      userId: oauthAccessToken.userId,
-    })
-    .from(oauthAccessToken)
-    .where(eq(oauthAccessToken.token, stored))
-    .limit(1);
+  const found = await findToken(hashOAuthToken(token.slice(OAUTH_TOKEN_PREFIX.length)));
   if (!found) {
     return { message: "Invalid access token.", ok: false };
   }
   const now = new Date();
-  if (found.revoked !== null || !found.expiresAt || found.expiresAt <= now) {
+  const presented = found.token;
+  if (presented.revoked !== null || !presented.expiresAt || presented.expiresAt <= now) {
     return { message: "This access token has expired or was revoked.", ok: false };
   }
-  if (!found.resources?.includes(MCP_RESOURCE)) {
+  if (!presented.resources?.includes(MCP_RESOURCE)) {
     return { message: "This access token isn't for this MCP server.", ok: false };
   }
-  if (!found.referenceId || !found.userId) {
-    return { message: "This app's connection was revoked. Connect it again.", ok: false };
-  }
-  const grant = standingOf(
-    await findGrant(
-      and(
-        eq(oauthConsent.clientId, found.clientId),
-        eq(oauthConsent.userId, found.userId),
-        eq(oauthConsent.referenceId, found.referenceId),
-      ),
-    ),
-    now,
-  );
+  const grant = standingOf(found, now);
   if (!grant.ok) {
     return grant;
   }
   const held = new Set(grant.scopes);
   return {
-    dpopKey: getConfirmationJkt(found.confirmation) ?? null,
+    dpopKey: getConfirmationJkt(presented.confirmation) ?? null,
     grant: {
       consentId: grant.consentId,
       name: grant.name,
       organizationId: grant.organizationId,
       role: grant.role,
-      scopes: found.scopes.filter(isScope).filter((scope) => held.has(scope)),
+      scopes: presented.scopes.filter(isScope).filter((scope) => held.has(scope)),
       userId: grant.userId,
     },
     ok: true,

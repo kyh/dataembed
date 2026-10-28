@@ -8,18 +8,24 @@ const MAX_SLUG_LENGTH = 63;
 const MAX_BASE_LENGTH = 56;
 
 /**
+ * `text` in lowercase ASCII letters and digits, each run of anything else one `separator`, none
+ * at either end ("Café Ünited!" → `cafe_united`). Decomposing to NFKD first separates a letter
+ * from its diacritics, so the base letter stays ("café" → "cafe") instead of the pair going.
+ */
+export const asciiSlug = (text: string, separator: "_" | "-") =>
+  text
+    .normalize("NFKD")
+    .replaceAll(/[\u0300-\u036F]/gu, "")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/gu, separator)
+    .replaceAll(separator === "_" ? /^_+|_+$/gu : /^-+|-+$/gu, "");
+
+/**
  * Turns a label into an identifier slug: "Annual revenue" → `annual_revenue`, "Café #1" →
  * `cafe_1`. A label that leaves nothing (or starts with a digit) gets `fallback` as a prefix.
  */
 export const toSlug = (label: string, fallback: string) => {
-  const slug = label
-    .normalize("NFKD")
-    .replaceAll(/[̀-ͯ]/gu, "")
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/gu, "_")
-    .replaceAll(/^_+|_+$/gu, "")
-    .slice(0, MAX_BASE_LENGTH)
-    .replace(/_+$/u, "");
+  const slug = asciiSlug(label, "_").slice(0, MAX_BASE_LENGTH).replace(/_+$/u, "");
   if (slug === "") {
     return fallback;
   }

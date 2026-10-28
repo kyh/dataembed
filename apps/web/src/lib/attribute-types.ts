@@ -1,53 +1,16 @@
 /**
- * Client-side knowledge of attribute types: labels and icons for the core types (the server's
- * registry in `@repo/service/crm/field-types` holds the same list), and how each attribute maps
- * onto the grid — cell variant, filter variant, sortability and editability.
+ * Client-side knowledge of attribute types: their labels and icons (`CORE_TYPE_META` for core
+ * types), and how each attribute maps onto the grid — cell variant, filter variant, sortability
+ * and editability.
  */
 import type {
   Attribute,
   CoreAttributeType,
   FilterVariant,
 } from "@repo/contract/crm/attribute-schema";
-import { CORE_FILTER_VARIANT, isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
+import { CORE_TYPE_META, isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { CellOpts, CellSelectOption } from "@repo/datagrid/lib/data-grid-types";
-
-interface CoreTypeInfo {
-  description: string;
-  /** Lucide icon name, rendered with `AppIcon`. */
-  icon: string;
-  label: string;
-}
-
-export const CORE_TYPE_INFO: Record<CoreAttributeType, CoreTypeInfo> = {
-  checkbox: { description: "Yes or no.", icon: "square-check", label: "Checkbox" },
-  currency: {
-    description: "An amount of money in one currency.",
-    icon: "circle-dollar-sign",
-    label: "Currency",
-  },
-  date: { description: "A calendar day.", icon: "calendar", label: "Date" },
-  email: { description: "An email address.", icon: "mail", label: "Email" },
-  json: { description: "Structured JSON.", icon: "braces", label: "JSON" },
-  long_text: { description: "Paragraphs of text.", icon: "align-left", label: "Long text" },
-  multi_select: {
-    description: "Any number of options from a list.",
-    icon: "list-checks",
-    label: "Multi-select",
-  },
-  number: { description: "A number.", icon: "hash", label: "Number" },
-  phone: { description: "A phone number.", icon: "phone", label: "Phone" },
-  rating: { description: "A score from 1 to a maximum.", icon: "star", label: "Rating" },
-  record_reference: {
-    description: "A link to a record of another object.",
-    icon: "arrow-up-right",
-    label: "Reference",
-  },
-  select: { description: "One option from a list.", icon: "circle-chevron-down", label: "Select" },
-  text: { description: "A short line of text.", icon: "type", label: "Text" },
-  timestamp: { description: "A date and time.", icon: "calendar-clock", label: "Timestamp" },
-  url: { description: "A link or domain.", icon: "link", label: "URL" },
-};
 
 /** Core types offered when adding a field, in menu order (JSON is import-only). */
 export const CREATABLE_CORE_TYPES: readonly CoreAttributeType[] = [
@@ -74,13 +37,19 @@ export interface PluginTypeInfo {
 }
 
 export const typeLabelOf = (type: string, plugin: PluginTypeInfo | null = null): string =>
-  isCoreAttributeType(type) ? CORE_TYPE_INFO[type].label : (plugin?.label ?? type);
+  isCoreAttributeType(type) ? CORE_TYPE_META[type].label : (plugin?.label ?? type);
 
 export const typeIconOf = (type: string, plugin: PluginTypeInfo | null = null): string =>
-  isCoreAttributeType(type) ? CORE_TYPE_INFO[type].icon : (plugin?.icon ?? "sparkles");
+  isCoreAttributeType(type) ? CORE_TYPE_META[type].icon : (plugin?.icon ?? "sparkles");
 
 export const selectOptionsOf = (attribute: Attribute): CellSelectOption[] =>
   attribute.config.options ?? [];
+
+/** How an attribute's numbers read: money in its currency; undefined for plain numbers. */
+export const numberFormatOf = (attribute: Attribute): Intl.NumberFormatOptions | undefined =>
+  attribute.type === "currency"
+    ? { currency: attribute.config.currency ?? "USD", style: "currency" }
+    : undefined;
 
 /**
  * The grid's built-in cell for a core type; null means a custom cell renders it (references,
@@ -104,10 +73,7 @@ export const cellOptsOf = (attribute: Attribute): CellOpts | null => {
       return { variant: "number" };
     }
     case "currency": {
-      return {
-        formatOptions: { currency: attribute.config.currency ?? "USD", style: "currency" },
-        variant: "number",
-      };
+      return { formatOptions: numberFormatOf(attribute), variant: "number" };
     }
     case "rating": {
       return { max: attribute.config.max ?? 5, min: 1, step: 1, variant: "number" };
@@ -142,7 +108,7 @@ export const cellOptsOf = (attribute: Attribute): CellOpts | null => {
 
 /** Filter variant for an attribute. Plugin types filter as text (their values are strings). */
 export const filterVariantOf = (attribute: Attribute): FilterVariant =>
-  isCoreAttributeType(attribute.type) ? CORE_FILTER_VARIANT[attribute.type] : "text";
+  isCoreAttributeType(attribute.type) ? CORE_TYPE_META[attribute.type].filterVariant : "text";
 
 /** Overlay attributes, references and JSON can't be sorted by the server. */
 export const isSortable = (attribute: Attribute): boolean =>

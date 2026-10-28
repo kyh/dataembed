@@ -15,7 +15,7 @@ export const MAX_RECORD_ID_LENGTH = 4096;
  * Longest id (in UTF-8 bytes) a record can be written under: our indexes on `record_id` (overlay
  * values, timeline events) refuse entries near 2.7 kB. Longer ids still read; writes refuse them.
  */
-export const MAX_RECORD_ID_BYTES = 2048;
+const MAX_RECORD_ID_BYTES = 2048;
 
 /** Whether records can be written under `id` (see `MAX_RECORD_ID_BYTES`). */
 export const isWritableRecordId = (id: string) =>

@@ -15,16 +15,19 @@ import type { PluginEventMap, PluginEventName } from "@repo/plugin-sdk/server";
 import { scheduleBackground } from "../runs/background";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 
-/** One event: its name, payload and the workspace (with actor) it happened in. */
-export type WorkspaceEvent = {
-  [TName in PluginEventName]: {
+/**
+ * One event of the given names (any by default): its name, payload and the workspace (with actor)
+ * it happened in.
+ */
+export type WorkspaceEvent<TNames extends PluginEventName = PluginEventName> = {
+  [TName in TNames]: {
     name: TName;
     payload: PluginEventMap[TName];
     workspace: WorkspaceContext;
   };
-}[PluginEventName];
+}[TNames];
 
-export type WorkspaceEventListener = (event: WorkspaceEvent) => Promise<void> | void;
+type WorkspaceEventListener = (event: WorkspaceEvent) => Promise<void> | void;
 
 const listeners = new Set<WorkspaceEventListener>();
 

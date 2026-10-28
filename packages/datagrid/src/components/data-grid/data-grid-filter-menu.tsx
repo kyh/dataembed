@@ -1,6 +1,11 @@
 "use client";
 
-import { FILTER_OPERATOR_LABELS, filterJoinSchema } from "@repo/contract/crm/filter-schema";
+import {
+  FILTER_OPERATOR_LABELS,
+  filterJoinSchema,
+  MAX_FILTER_CONDITIONS,
+  OPERATORS_BY_VARIANT,
+} from "@repo/contract/crm/filter-schema";
 import type { FilterCondition, FilterGroup, FilterJoin } from "@repo/contract/crm/filter-schema";
 import { ListFilterIcon } from "lucide-react";
 import * as React from "react";
@@ -16,15 +21,12 @@ import { useMenuShortcut } from "../../hooks/use-menu-shortcut";
 import {
   coerceFilterValue,
   getDefaultFilterCondition,
-  getFilterOperators,
   getIsCompleteCondition,
 } from "../../lib/filter-utils";
 import type { FilterField } from "../../lib/filter-utils";
 import { DataGridFilterValue } from "./data-grid-filter-value";
 import { FieldPicker, getIsRemoveKey, ItemSelect, MenuRow } from "./data-grid-menu-parts";
 
-/** The contract allows at most fifty conditions. */
-const MAX_CONDITIONS = 50;
 const JOIN_ITEMS = filterJoinSchema.options.map((join) => ({ label: join, value: join }));
 const GRID_COLUMNS = "grid-cols-[4.5rem_9rem_10rem_minmax(11rem,1fr)_2rem_2rem]";
 
@@ -70,7 +72,7 @@ const OperatorPicker = ({ condition, field, onConditionChange }: OperatorPickerP
   <ItemSelect
     aria-label={`${field.label} operator`}
     className="w-full"
-    items={getFilterOperators(field.variant).map((operator) => ({
+    items={OPERATORS_BY_VARIANT[field.variant].map((operator) => ({
       label: FILTER_OPERATOR_LABELS[operator],
       value: operator,
     }))}
@@ -194,7 +196,7 @@ export const DataGridFilterMenu = ({
 
   const onAdd = () => {
     const [field] = fields;
-    if (field && conditions.length < MAX_CONDITIONS) {
+    if (field && conditions.length < MAX_FILTER_CONDITIONS) {
       listKeys.append();
       setConditions([...conditions, getDefaultFilterCondition(field)]);
     }
@@ -282,7 +284,7 @@ export const DataGridFilterMenu = ({
               ref={addButtonRef}
               size="sm"
               onClick={onAdd}
-              disabled={fields.length === 0 || conditions.length >= MAX_CONDITIONS}
+              disabled={fields.length === 0 || conditions.length >= MAX_FILTER_CONDITIONS}
             >
               Add filter
             </Button>

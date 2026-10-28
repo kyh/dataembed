@@ -19,12 +19,17 @@ export interface Comparable {
 export const tableOf = (object: ObjectBinding) => qualifiedName(object.schema, object.table);
 
 /**
- * The object's advisory key on its source (`pg_advisory_xact_lock(bigint)`): the first 8 bytes,
- * signed, of the sha256 of its quoted table name, so every writer of one table meets on one key,
- * whichever workspace it writes for, and different tables practically never share one.
+ * An advisory key (`pg_advisory_xact_lock(bigint)`) named by `name`: the first 8 bytes, signed,
+ * of its sha256, so different names practically never share one.
  */
-export const objectKeyOf = (object: ObjectBinding) =>
-  createHash("sha256").update(tableOf(object)).digest().readBigInt64BE(0);
+export const advisoryKeyOf = (name: string) =>
+  createHash("sha256").update(name).digest().readBigInt64BE(0);
+
+/**
+ * The object's advisory key on its source: its quoted table name's (`advisoryKeyOf`), so every
+ * writer of one table meets on one key, whichever workspace it writes for.
+ */
+export const objectKeyOf = (object: ObjectBinding) => advisoryKeyOf(tableOf(object));
 
 /** The binding's column named `name`; throws for names not in the binding or bad casts. */
 export const columnOf = (object: ObjectBinding, name: string) => {

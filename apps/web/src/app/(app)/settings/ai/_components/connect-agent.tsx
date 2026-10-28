@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRightIcon } from "lucide-react";
 
-import { CodeSnippet } from "./code-snippet";
+import { CodeSnippet } from "@/components/app/code-snippet";
 import {
   apiBaseUrl,
   claudeCodeCommand,

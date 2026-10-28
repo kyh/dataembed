@@ -5,8 +5,6 @@
  *
  * @see https://orpc.dev/docs/context
  */
-import { db } from "@repo/db/drizzle-client";
-
 import type { ApiKeyPrincipal } from "./api-keys/api-key-auth";
 import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-keys/api-key-auth";
 import type { Session } from "./auth/auth";
@@ -78,7 +76,7 @@ export const createORPCContext = async (opts: {
         : opts.session;
     principal = session ? { kind: "session", session } : { kind: "anonymous" };
   }
-  return { db, headers: opts.headers, principal };
+  return { headers: opts.headers, principal };
 };
 
 export type ORPCContext = Awaited<ReturnType<typeof createORPCContext>>;

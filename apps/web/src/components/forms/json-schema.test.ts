@@ -5,13 +5,7 @@ import { z } from "zod";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 
-import {
-  defaultValuesOf,
-  fieldError,
-  humanizeKey,
-  parseObjectSchema,
-  submittableValues,
-} from "./json-schema";
+import { defaultValuesOf, fieldError, parseObjectSchema, submittableValues } from "./json-schema";
 
 /** The JSON Schema a plugin action's zod input becomes on the wire. */
 const schemaOf = (schema: z.ZodType): JsonObject => jsonObjectSchema.parse(z.toJSONSchema(schema));
@@ -45,7 +39,7 @@ describe("schema-driven form", () => {
     const query = fields.find((field) => field.key === "query");
     assert.equal(notes?.kind === "text" && notes.multiline, true);
     assert.equal(query?.kind === "text" && query.multiline, false);
-    assert.deepEqual(defaultValuesOf(schema, fields), { mode: "fast", onlyEmpty: true });
+    assert.deepEqual(defaultValuesOf(fields), { mode: "fast", onlyEmpty: true });
   });
 
   test("validates required, length and range", () => {
@@ -72,10 +66,5 @@ describe("schema-driven form", () => {
 
   test("treats a schema it can't read as having no fields", () => {
     assert.deepEqual(parseObjectSchema({ properties: "nope" }), { fields: [], unsupported: [] });
-  });
-
-  test("humanizes property keys", () => {
-    assert.equal(humanizeKey("onlyEmpty"), "Only empty");
-    assert.equal(humanizeKey("max_results"), "Max results");
   });
 });

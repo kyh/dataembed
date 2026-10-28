@@ -32,7 +32,7 @@ import {
 import { getCellElement, getCellFocusTarget, scrollCellIntoView } from "../lib/data-grid-dom";
 import { dataGridFeatures } from "../lib/data-grid-features";
 import type { DataGridFeatures } from "../lib/data-grid-features";
-import { getCellRange, getFocusedCellPosition } from "../lib/data-grid-layout";
+import { getCellRange, getFocusedCellPosition, getIsSameCell } from "../lib/data-grid-layout";
 import type { CellPosition, DataGridNotice, Direction } from "../lib/data-grid-types";
 import type {
   DataGridController,
@@ -101,6 +101,8 @@ export interface UseDataGridReturn<TData extends RowData> {
   adjustLayout: boolean;
   columnSizeVars: Record<string, number>;
   columnVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
+  /** Focuses a cell focus was sent to before it mounted, once it has (`DataGrid` runs it). */
+  completePendingFocus: () => void;
   dataGridBodyProps: React.ComponentProps<"div">;
   dataGridRef: React.RefObject<HTMLDivElement | null>;
   dir: Direction;
@@ -260,6 +262,26 @@ export const useDataGrid = <TData extends RowData>({
     [revealCell],
   );
 
+  // Finishes a focus request whose cell wasn't rendered yet (virtualized): the viewport runs it
+  // after every render, once the cell may have mounted. A request focus has moved on from (or
+  // left the grid) is dropped.
+  const completePendingFocus = React.useCallback(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) {
+      return;
+    }
+    const isStale =
+      !getIsSameCell(getFocusedCell(), pending.cell) ||
+      Boolean(tableRef.current?.getEditingCell()) ||
+      !dataGridRef.current?.contains(document.activeElement);
+    if (
+      isStale ||
+      revealCell(pending.cell, { shouldFocus: true, shouldScroll: pending.shouldScroll })
+    ) {
+      pendingFocusRef.current = null;
+    }
+  }, [getFocusedCell, revealCell]);
+
   const focusCell = React.useCallback(
     (rowId: string, columnId: string) => {
       tableRef.current?.setFocusedCell(rowId, columnId);
@@ -309,9 +331,6 @@ export const useDataGrid = <TData extends RowData>({
         table?.setEditingCell(null);
       },
       canAddRow,
-      clearPendingFocus: () => {
-        pendingFocusRef.current = null;
-      },
       columnVirtualizerRef,
       dataGridRef,
       dir,
@@ -322,7 +341,6 @@ export const useDataGrid = <TData extends RowData>({
       getFocusedCell,
       getIsDataColumnId,
       getNavigableColumnIds,
-      getPendingFocus: () => pendingFocusRef.current,
       getRowIdAt: (rowIndex) => tableRef.current?.getRowModel().rows[rowIndex]?.id,
       getRowIndex: (rowId) => (tableRef.current ? getRowIndexById(tableRef.current, rowId) : -1),
       headerRef,
@@ -497,6 +515,7 @@ export const useDataGrid = <TData extends RowData>({
     adjustLayout,
     columnSizeVars,
     columnVirtualizerRef,
+    completePendingFocus,
     dataGridBodyProps,
     dataGridRef,
     dir,

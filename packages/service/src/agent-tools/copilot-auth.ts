@@ -28,7 +28,7 @@ const EVE_PREFIX = "/eve/v1";
 const SESSION_ROUTE = /^\/eve\/v1\/session\/(?<sessionId>[^/]+)(?:\/.*)?$/u;
 
 /** The parts of an eve request the decision needs. */
-export interface CopilotRequest {
+interface CopilotRequest {
   method: string;
   /** `operationId` of a session-create request body, when it has one. */
   operationId: string | null;
@@ -38,7 +38,7 @@ export interface CopilotRequest {
 }
 
 /** An eve principal (structurally eve's `SessionAuthContext`). */
-export interface CopilotPrincipal {
+interface CopilotPrincipal {
   attributes: Readonly<Record<string, string>>;
   authenticator: string;
   issuer: string;
@@ -74,11 +74,11 @@ export const isSessionCreate = (method: string, pathname: string) =>
   method === "POST" && pathname.replace(/\/$/u, "") === `${EVE_PREFIX}/session`;
 
 /** Whether an eve request may proceed, and as whom. */
-export const authorizeCopilotRequest = (request: CopilotRequest, now?: Date): CopilotDecision => {
+export const authorizeCopilotRequest = (request: CopilotRequest): CopilotDecision => {
   if (!request.token) {
     return refuse(401, "A copilot token is required.");
   }
-  const payload = verifyAgentToken(request.token, now);
+  const payload = verifyAgentToken(request.token);
   if (!payload) {
     return refuse(401, "The copilot token is invalid or expired.");
   }
@@ -114,23 +114,6 @@ export const authorizeCopilotRequest = (request: CopilotRequest, now?: Date): Co
   return principal({ organizationId: payload.org, sessionId, threadId: payload.thread });
 };
 
-/**
- * Whether a verified copilot principal may still act in the workspace its token names: still a
- * member, and not banned. Tokens outlive a membership by up to their lifetime; the eve channel
- * checks this on every request, so a person removed from the workspace, or banned, loses the
- * copilot at once.
- */
-export const copilotPrincipalIsMember = async (principal: {
-  attributes: Readonly<Record<string, string>>;
-  principalId: string;
-}) => {
-  const { organizationId } = principal.attributes;
-  if (!organizationId) {
-    return false;
-  }
-  return await personHasStanding(organizationId, principal.principalId);
-};
-
 /** The verified caller of a copilot turn, as eve hands it to tools. */
 export interface CopilotCaller {
   attributes: Readonly<Record<string, string | readonly string[]>>;
@@ -142,22 +125,41 @@ export interface CopilotCaller {
 const callerAttributes = z.object({ organizationId: z.string().min(1), threadId: z.uuid() });
 
 /**
+ * Whom a verified copilot principal acts for: the person, the workspace and the thread its token
+ * names. Null for attributes `authorizeCopilotRequest` doesn't set.
+ */
+export const copilotSubject = ({
+  attributes,
+  principalId,
+}: Pick<CopilotCaller, "attributes" | "principalId">) => {
+  const parsed = callerAttributes.safeParse(attributes);
+  return parsed.success ? { ...parsed.data, userId: principalId } : null;
+};
+
+/**
+ * Whether a verified copilot principal may still act in the workspace its token names: still a
+ * member, and not banned. Tokens outlive a membership by up to their lifetime; the eve channel
+ * checks this on every request, so a person removed from the workspace, or banned, loses the
+ * copilot at once.
+ */
+export const copilotPrincipalIsMember = async (
+  principal: Pick<CopilotCaller, "attributes" | "principalId">,
+) => {
+  const subject = copilotSubject(principal);
+  return subject !== null && (await personHasStanding(subject.organizationId, subject.userId));
+};
+
+/**
  * The principal a copilot call acts as: the person in the workspace the verified caller names.
  * Throws for any caller the copilot channel didn't verify.
  */
 export const copilotPrincipal = (caller: CopilotCaller | null): CopilotRequestPrincipal => {
-  const attributes = callerAttributes.safeParse(caller?.attributes);
-  if (
-    !caller ||
-    caller.authenticator !== COPILOT_AUTHENTICATOR ||
-    caller.principalType !== "user" ||
-    !attributes.success
-  ) {
+  const subject =
+    caller?.authenticator === COPILOT_AUTHENTICATOR && caller.principalType === "user"
+      ? copilotSubject(caller)
+      : null;
+  if (subject === null) {
     throw new Error("This conversation has no verified dataembed user, so it can't use the CRM.");
   }
-  return {
-    kind: "copilot",
-    organizationId: attributes.data.organizationId,
-    userId: caller.principalId,
-  };
+  return { kind: "copilot", organizationId: subject.organizationId, userId: subject.userId };
 };

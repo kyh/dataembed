@@ -25,6 +25,7 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 
+import { ROLE_RANK, roleReaches } from "@repo/contract/access";
 import {
   collapseDisplayText,
   confirmsWorkspaceName,
@@ -41,15 +42,15 @@ import type {
   PendingInvitation,
   PendingInvitations,
   UpdateMemberRoleInput,
+  Workspace,
   WorkspaceList,
   WorkspaceMember,
   WorkspaceMembers,
   WorkspaceMembership,
 } from "@repo/contract/workspace/workspace-schema";
 import { INVITATION_STATUSES } from "@repo/contract/workspace/workspace-schema";
-import type { Workspace } from "@repo/contract/workspace/workspace-contract";
 import type { SQL } from "@repo/db";
-import { and, asc, count, desc, eq, gt, inArray, sql } from "@repo/db";
+import { and, asc, desc, eq, gt, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
   invitation,
@@ -63,7 +64,6 @@ import { revokeKeysMadeBy } from "../api-keys/api-keys";
 import { APP_URL } from "../auth/app-url";
 import { INVITATION_EXPIRES_IN_SECONDS, sendInvitationEmail } from "../auth/invitation-email";
 import { ensurePersonalMembership } from "../auth/personal-workspace";
-import { createManagedSchemaManager } from "../datasource/managed/schema-manager";
 import { revokeMemberGrants } from "../oauth/connected-apps";
 import { isWorkspaceMember } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -72,16 +72,12 @@ import { closeDataSourcePool } from "./adapters";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { DataSourceRow } from "./dto";
 import { badRequest, forbidden, isUniqueViolation, notFound } from "./errors";
+import { dropManagedSchema } from "./managed-objects";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
-
-/** Owners first, then admins, then members. */
-const ROLE_ORDER: Record<MemberRole, number> = { admin: 1, member: 2, owner: 0 };
 
 /** The role an invitation grants (owner invitations are refused when created). */
 const invitedRole = (role: string | null): InvitedRole =>
   strongestRole(role) === "admin" ? "admin" : "member";
-
-const isAdmin = (role: MemberRole) => role === "owner" || role === "admin";
 
 const ASSIGNABLE_ROLES: Record<MemberRole, MemberRole[]> = {
   admin: ["admin", "member"],
@@ -116,10 +112,9 @@ export const listWorkspaces = async (
   };
 };
 
+/** Owners first, then admins, then members; by name within a role. */
 const byRoleThenName = (a: WorkspaceMember, b: WorkspaceMember) =>
-  ROLE_ORDER[a.role] - ROLE_ORDER[b.role] ||
-  a.name.localeCompare(b.name) ||
-  a.id.localeCompare(b.id);
+  ROLE_RANK[b.role] - ROLE_RANK[a.role] || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
 /**
  * The workspace's members. The viewer is the person the call acts for (an API key's creator).
@@ -147,7 +142,7 @@ export const listMembers = async (workspace: WorkspaceContext): Promise<Workspac
     const role = strongestRole(row.role);
     const isYou = row.userId === viewerId;
     const manageable =
-      isAdmin(viewerRole) && !isYou && (role !== "owner" || viewerRole === "owner");
+      roleReaches(viewerRole, "admin") && !isYou && (role !== "owner" || viewerRole === "owner");
     return {
       canChangeRole: manageable,
       canRemove: manageable,
@@ -162,7 +157,7 @@ export const listMembers = async (workspace: WorkspaceContext): Promise<Workspac
   });
   return {
     assignableRoles: [...ASSIGNABLE_ROLES[viewerRole]],
-    canInvite: isAdmin(viewerRole),
+    canInvite: roleReaches(viewerRole, "admin"),
     canLeave: !(viewerRole === "owner" && owners <= 1),
     members: members.toSorted(byRoleThenName),
     viewerRole,
@@ -207,7 +202,7 @@ export const listPendingInvitations = async (
 };
 
 /** `ada@example.com` → `a•••@example.com`: enough to recognize, not enough to learn it. */
-export const maskEmail = (email: string) => {
+const maskEmail = (email: string) => {
   const at = email.lastIndexOf("@");
   const first = [...email][0] ?? "";
   return at === -1 ? `${first}•••` : `${first}•••@${email.slice(at + 1)}`;
@@ -227,7 +222,7 @@ const statusOf = (status: string, expiresAt: Date, now: Date): InvitationStatus 
 };
 
 /** The person opening an invitation link. */
-export interface InvitationViewer {
+interface InvitationViewer {
   email: string;
   id: string;
 }
@@ -289,7 +284,7 @@ export const getInvitation = async (
  * with nothing visible (only joiners, say: `hasVisibleText`) or longer than
  * `WORKSPACE_NAME_MAX_LENGTH`.
  */
-export const storableWorkspaceName = (name: string) => {
+const storableWorkspaceName = (name: string) => {
   const normalized = collapseDisplayText(name);
   if (!hasVisibleText(normalized) || normalized.length > WORKSPACE_NAME_MAX_LENGTH) {
     throw badRequest(`Workspace names must be 1 to ${WORKSPACE_NAME_MAX_LENGTH} characters.`);
@@ -353,7 +348,7 @@ const PERSONAL_SUFFIX = "'s workspace";
  * "Ada Lovelace" → "Ada Lovelace's workspace"; a name with nothing visible gets "My workspace".
  * On one line and within the name limit (a long name is cut), so it is always storable.
  */
-export const personalWorkspaceName = (personName: string) => {
+const personalWorkspaceName = (personName: string) => {
   const name = displayName(personName, WORKSPACE_NAME_MAX_LENGTH - PERSONAL_SUFFIX.length);
   return hasVisibleText(name) ? `${name}${PERSONAL_SUFFIX}` : "My workspace";
 };
@@ -499,7 +494,7 @@ const actingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
 /** `actingMember`, who must be an owner or an admin now. */
 const managingMember = async (tx: DbTransaction, workspace: WorkspaceContext) => {
   const acting = await actingMember(tx, workspace);
-  if (!isAdmin(acting.role)) {
+  if (!roleReaches(acting.role, "admin")) {
     throw forbidden("Only workspace owners and admins can do this. Ask an owner or admin.");
   }
   return acting;
@@ -637,17 +632,15 @@ const insertInvitation = async (
   values: Omit<typeof invitation.$inferInsert, "createdAt" | "id" | "status">,
   now: Date,
 ) => {
-  const [open] = await tx
-    .select({ total: count() })
-    .from(invitation)
-    .where(
-      and(
-        eq(invitation.organizationId, values.organizationId),
-        eq(invitation.status, "pending"),
-        gt(invitation.expiresAt, now),
-      ),
-    );
-  if ((open?.total ?? 0) >= MAX_OPEN_INVITATIONS) {
+  const open = await tx.$count(
+    invitation,
+    and(
+      eq(invitation.organizationId, values.organizationId),
+      eq(invitation.status, "pending"),
+      gt(invitation.expiresAt, now),
+    ),
+  );
+  if (open >= MAX_OPEN_INVITATIONS) {
     throw badRequest(
       `A workspace can have at most ${MAX_OPEN_INVITATIONS} open invitations. Revoke one first.`,
     );
@@ -762,8 +755,6 @@ export const renameWorkspace = async (
   });
 };
 
-const schemaManager = createManagedSchemaManager();
-
 /**
  * After a workspace was deleted: drops its managed schema and forgets its connected sources' pools
  * (they drain after the response). Failures are logged; the workspace is gone either way.
@@ -772,7 +763,7 @@ const tearDownSources = async (sources: readonly DataSourceRow[]) => {
   for (const source of sources) {
     if (source.kind === "managed" && source.managedSchema) {
       try {
-        await schemaManager.dropSchema(source.managedSchema);
+        await dropManagedSchema(source.managedSchema);
       } catch (error) {
         console.error("[team] dropping the managed schema of a deleted workspace", error);
       }
@@ -868,11 +859,8 @@ export const acceptInvitation = async (
     if (await findTeamMember(tx, organizationId, eq(member.userId, person.id))) {
       throw badRequest("You're already a member of this workspace.");
     }
-    const [members] = await tx
-      .select({ total: count() })
-      .from(member)
-      .where(eq(member.organizationId, organizationId));
-    if ((members?.total ?? 0) >= MAX_MEMBERS) {
+    const members = await tx.$count(member, eq(member.organizationId, organizationId));
+    if (members >= MAX_MEMBERS) {
       throw badRequest(`A workspace can have at most ${MAX_MEMBERS} members.`);
     }
     const role = invitedRole(accepted.role);

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { RecordEventKind } from "../record/record-schema";
+
 /**
  * A person's role in a workspace. A stored role that lists several reads as its strongest
  * (owner > admin > member).
@@ -9,8 +11,62 @@ export const memberRoleSchema = z.enum(MEMBER_ROLES);
 export type MemberRole = z.infer<typeof memberRoleSchema>;
 
 /** The roles an invitation can grant: nobody is invited as an owner. */
-export const invitedRoleSchema = z.enum(["admin", "member"]);
+export const invitedRoleSchema = memberRoleSchema.exclude(["owner"]);
 export type InvitedRole = z.infer<typeof invitedRoleSchema>;
+
+/** "an admin", "a member": the role in a sentence. */
+export const roleInSentence = (role: MemberRole) => (role === "member" ? "a member" : `an ${role}`);
+
+/** The page that shows and accepts an invitation (where signing in or up comes back to). */
+export const invitationPath = (invitationId: string): `/${string}` =>
+  `/invite/${encodeURIComponent(invitationId)}`;
+
+/** An invitation's link on the app at `origin`: what its email, the team page and agents give. */
+export const invitationLink = (origin: string, invitationId: string) =>
+  `${origin}${invitationPath(invitationId)}`;
+
+/**
+ * Request header the browser sends with the organization id its page was rendered for. A session
+ * whose workspace has since changed (the person was removed from that one) gets CONFLICT instead
+ * of acting in another workspace; API keys and requests without it are unaffected.
+ */
+export const WORKSPACE_HEADER = "x-dataembed-workspace";
+
+/**
+ * `data.reason` of that CONFLICT (`{ reason: STALE_WORKSPACE_REASON }`), which tells it apart from
+ * other CONFLICTs (a taken slug or name, a unique violation): the tab is out of date, and a reload
+ * shows the workspace the session acts in now.
+ */
+export const STALE_WORKSPACE_REASON = "stale-workspace" as const;
+
+/** That CONFLICT's message to a tab whose session moved to another workspace it belongs to. */
+export const STALE_TAB_MESSAGE =
+  "This tab shows a different workspace than the one you're signed in to now. Reload the page.";
+
+export interface Workspace {
+  id: string;
+  name: string;
+  /** The role of the person the call acts for (an API key's creator or an app's grantor, now). */
+  role: MemberRole;
+  slug: string;
+}
+
+export interface WorkspaceSummary {
+  /** Recent record activity across the workspace, newest first; empty without `records:read`. */
+  activity: {
+    actorName: string;
+    createdAt: string;
+    /** The activity event's id. */
+    id: string;
+    kind: RecordEventKind;
+    objectId: string;
+    objectLabel: string;
+    recordId: string;
+  }[];
+  dataSourceCount: number;
+  objectCount: number;
+  workspace: Workspace;
+}
 
 /** A workspace the caller belongs to (`workspace.list`). */
 export interface WorkspaceMembership {
@@ -120,7 +176,6 @@ export interface InvitationDetails {
 }
 
 export const invitationIdInput = z.object({ id: z.string().trim().min(1).max(200) });
-export type InvitationIdInput = z.infer<typeof invitationIdInput>;
 
 /** Longest email address (RFC 5321's path limit). */
 export const EMAIL_MAX_LENGTH = 254;
@@ -145,16 +200,18 @@ const workspaceNameSchema = z
     "The workspace's name: one line of at most 60 characters with something visible in it (whitespace runs become one space)",
   );
 
-export const createWorkspaceInput = z.object({ name: workspaceNameSchema });
-export type CreateWorkspaceInput = z.infer<typeof createWorkspaceInput>;
+/** A workspace's name: what `workspace.create` names a new one and `workspace.rename` renames to. */
+export const workspaceNameInput = z.object({ name: workspaceNameSchema });
 
-export const renameWorkspaceInput = z.object({ name: workspaceNameSchema });
-export type RenameWorkspaceInput = z.infer<typeof renameWorkspaceInput>;
+/** One of the signed-in person's workspaces, by id. */
+export const workspaceIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .describe("The id of one of the person's workspaces");
 
-export const switchWorkspaceInput = z.object({
-  id: z.string().trim().min(1).max(200).describe("The id of one of the person's workspaces"),
-});
-export type SwitchWorkspaceInput = z.infer<typeof switchWorkspaceInput>;
+export const switchWorkspaceInput = z.object({ id: workspaceIdSchema });
 
 export const deleteWorkspaceInput = z.object({
   confirmName: z
@@ -165,7 +222,6 @@ export const deleteWorkspaceInput = z.object({
       "The workspace's name exactly as workspace_get shows it, to confirm the deletion (nothing is deleted when it doesn't match)",
     ),
 });
-export type DeleteWorkspaceInput = z.infer<typeof deleteWorkspaceInput>;
 
 export const inviteInput = z.object({
   email: emailSchema.describe("The address to invite"),
@@ -175,7 +231,6 @@ export type InviteInput = z.infer<typeof inviteInput>;
 
 /** A member, or the address of a pending invitation, by email. */
 export const memberEmailInput = z.object({ email: emailSchema });
-export type MemberEmailInput = z.infer<typeof memberEmailInput>;
 
 export const updateMemberRoleInput = z.object({
   email: emailSchema.describe("The member's address"),

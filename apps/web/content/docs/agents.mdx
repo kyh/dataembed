@@ -79,7 +79,7 @@ claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp \
 }
 ```
 
-A good first prompt: _"Describe my dataembed workspace."_ On connecting, the server also tells the agent what it can't do (and where a person does it), which scopes its key or connection lacks and how to get them, and the notes your workspace's people wrote for agents — as notes about the workspace, which don't override its instructions.
+A good first prompt: _"Describe my dataembed workspace."_ On connecting, the server also tells the agent what it can't do (and where a person does it), which scopes its key or connection lacks and how to get them, which tools the person's current role holds back (a new key won't add them; a role change would), and the notes your workspace's people wrote for agents — as notes about the workspace, which don't override its instructions.
 
 ### 4. Or call the API
 

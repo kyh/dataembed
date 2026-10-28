@@ -20,32 +20,21 @@ import { copilotStanding } from "./copilot-tools";
 export const AI_SETTINGS_FAILED_MESSAGE =
   "The copilot couldn't load this workspace's AI settings. Try again.";
 
-/** One part of the workspace's AI settings, or `failed` when it couldn't be loaded. */
-type Loaded<T> = { ok: true; value: T } | { ok: false };
-
-/** Runs `load`, logging a failure (with its cause) server-side instead of throwing it. */
-const tryLoading = async <T>(load: () => T | Promise<T>): Promise<Loaded<T>> => {
+/**
+ * Loads the workspace's AI settings. eve turns a failure here into the turn's
+ * MODEL_SELECTION_FAILED and shows its message, and a database error's message holds the failed
+ * query (`select … "secret" … from "ai_settings"`), so the error is only logged (with its cause)
+ * and the step fails with `AI_SETTINGS_FAILED_MESSAGE`, without the cause (eve walks cause chains
+ * into the turn too).
+ */
+const loadAiSettings = async (organizationId: string) => {
   try {
-    return { ok: true, value: await load() };
+    return await loadAiConfig(organizationId);
   } catch (error) {
     console.error("[copilot] couldn't load AI settings", error);
-    return { ok: false };
-  }
-};
-
-/**
- * Runs one part of loading the workspace's AI settings. eve turns a failure here into the turn's
- * MODEL_SELECTION_FAILED and shows its message, and a database error's message holds the failed
- * query (`select … "secret" … from "ai_settings"`), so the error is only logged and the step
- * fails with `AI_SETTINGS_FAILED_MESSAGE`, without the cause (eve walks cause chains into the
- * turn too).
- */
-const loadingAiSettings = async <T>(load: () => T | Promise<T>): Promise<T> => {
-  const loaded = await tryLoading(load);
-  if (!loaded.ok) {
+    // oxlint-disable-next-line eslint/preserve-caught-error -- the cause holds the failed query, and eve shows a cause chain to the model and the person
     throw new Error(AI_SETTINGS_FAILED_MESSAGE);
   }
-  return loaded.value;
 };
 
 /** For model ids the table below doesn't know: small enough for any current chat model. */
@@ -96,7 +85,7 @@ export const contextWindowFor = (provider: AiProvider, modelId: string): number 
  */
 export const sessionModel = async (caller: CopilotCaller | null) => {
   const { organizationId } = copilotPrincipal(caller);
-  const config = await loadingAiSettings(() => loadAiConfig(organizationId));
+  const config = await loadAiSettings(organizationId);
   return config.provider === "gateway"
     ? config.model
     : {
@@ -112,19 +101,13 @@ export const sessionModel = async (caller: CopilotCaller | null) => {
 export const stepModel = async (caller: CopilotCaller | null) => {
   // Every step re-checks membership, so a turn ends once its person is removed.
   const { organizationId } = await copilotStanding(caller);
-  const config = await loadingAiSettings(() => loadAiConfig(organizationId));
-  const unavailable = aiUnavailableReason(config);
-  if (unavailable) {
-    throw new Error(unavailable);
+  const config = await loadAiSettings(organizationId);
+  const resolved = modelForConfig(config);
+  if (!resolved) {
+    throw new Error(aiUnavailableReason(config) ?? AI_SETTINGS_FAILED_MESSAGE);
   }
   if (config.provider === "gateway") {
     return config.model;
-  }
-  const resolved = await loadingAiSettings(() => modelForConfig(config));
-  if (!resolved) {
-    throw new Error(
-      "AI is not configured for this workspace. Choose a model in Settings → AI & agents.",
-    );
   }
   return {
     model: resolved.model,

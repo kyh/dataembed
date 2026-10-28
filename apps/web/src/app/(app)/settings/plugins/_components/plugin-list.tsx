@@ -14,7 +14,7 @@ import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
 import { orpc } from "@/orpc/react";
 
-import { categoryLabel, PluginStatusBadge } from "./plugin-badges";
+import { CATEGORY_LABELS, PluginStatusBadge } from "./plugin-badges";
 import { usePluginToggle } from "./plugin-mutations";
 import type { PluginToggle } from "./plugin-mutations";
 
@@ -55,7 +55,7 @@ const PluginCard = ({ admin, plugin }: { admin: boolean; plugin: PluginInfo }) =
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-medium">{plugin.name}</h3>
-            <Badge variant="secondary">{categoryLabel(plugin.category)}</Badge>
+            <Badge variant="secondary">{CATEGORY_LABELS[plugin.category]}</Badge>
           </div>
           <p className="text-sm text-muted-foreground">{plugin.description}</p>
         </div>
@@ -76,7 +76,7 @@ const PluginCard = ({ admin, plugin }: { admin: boolean; plugin: PluginInfo }) =
           href={`/settings/plugins/${plugin.id}`}
           className="flex items-center gap-0.5 rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          Configure
+          Configure<span className="sr-only"> {plugin.name}</span>
           <ChevronRightIcon className="size-4" aria-hidden="true" />
         </Link>
       </div>

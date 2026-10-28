@@ -9,7 +9,22 @@
 /** Below this many characters an `<article>`/`<main>` is treated as noise, not the content. */
 const MIN_CONTENT_CHARS = 300;
 
-const NON_CONTENT_ELEMENTS = [
+/**
+ * What removes each element, in order: the element with its content, then any lone tag of it left
+ * (void, self-closed or unclosed). Built once: a page runs them all.
+ */
+const removalPatterns = (names: readonly string[]) =>
+  names.flatMap((name) => [
+    new RegExp(String.raw`<${name}\b[^>]*>[\s\S]*?</${name}\s*>`, "giu"),
+    new RegExp(String.raw`<${name}\b[^>]*/?>`, "giu"),
+  ]);
+
+/** The contents of each such element (group 1). */
+const contentPattern = (name: string) =>
+  new RegExp(String.raw`<${name}\b[^>]*>([\s\S]*?)</${name}\s*>`, "giu");
+
+const CHROME_ELEMENTS = ["nav", "footer", "aside", "form", "button", "select", "dialog"];
+const NON_CONTENT = removalPatterns([
   "script",
   "style",
   "noscript",
@@ -20,8 +35,12 @@ const NON_CONTENT_ELEMENTS = [
   "object",
   "head",
   "title",
-];
-const CHROME_ELEMENTS = ["nav", "footer", "aside", "form", "button", "select", "dialog"];
+]);
+const CHROME = removalPatterns(CHROME_ELEMENTS);
+/** Outside an `<article>` or `<main>`, the page's header is chrome too. */
+const PAGE_CHROME = removalPatterns([...CHROME_ELEMENTS, "header"]);
+const ARTICLE = contentPattern("article");
+const MAIN = contentPattern("main");
 const BLOCK_TAGS =
   /<\/?(?:address|article|blockquote|br|dd|div|dl|dt|figcaption|figure|h[1-6]|header|hr|li|main|ol|p|pre|section|table|tr|ul)\b[^>]*>/giu;
 const CELL_TAGS = /<\/?t[dh]\b[^>]*>/giu;
@@ -72,7 +91,7 @@ const fromCodePoint = (codePoint: number, fallback: string) =>
     : fallback;
 
 /** Decodes numeric entities and the common named ones; unknown entities stay as written. */
-export const decodeEntities = (text: string) =>
+const decodeEntities = (text: string) =>
   text.replaceAll(
     ENTITY,
     (match, decimal: string | undefined, hex: string | undefined, name: string | undefined) => {
@@ -86,20 +105,16 @@ export const decodeEntities = (text: string) =>
     },
   );
 
-const removeElements = (html: string, names: readonly string[]) => {
+const removeElements = (html: string, patterns: readonly RegExp[]) => {
   let current = html;
-  for (const name of names) {
-    current = current
-      .replaceAll(new RegExp(String.raw`<${name}\b[^>]*>[\s\S]*?</${name}\s*>`, "giu"), " ")
-      .replaceAll(new RegExp(String.raw`<${name}\b[^>]*/?>`, "giu"), " ");
+  for (const pattern of patterns) {
+    current = current.replaceAll(pattern, " ");
   }
   return current;
 };
 
-const contentsOf = (html: string, name: string) =>
-  [...html.matchAll(new RegExp(String.raw`<${name}\b[^>]*>([\s\S]*?)</${name}\s*>`, "giu"))].map(
-    (match) => match[1] ?? "",
-  );
+const contentsOf = (html: string, pattern: RegExp) =>
+  [...html.matchAll(pattern)].map((match) => match[1] ?? "");
 
 /** Collapses whitespace inside lines and drops empty lines. */
 export const normalizeText = (text: string) =>
@@ -120,21 +135,21 @@ const markupToText = (html: string) =>
 
 /** The page's main content: its articles, else its `<main>`, else the whole body. */
 const mainContent = (html: string) => {
-  const articles = contentsOf(html, "article")
-    .map((article) => markupToText(removeElements(article, CHROME_ELEMENTS)))
+  const articles = contentsOf(html, ARTICLE)
+    .map((article) => markupToText(removeElements(article, CHROME)))
     .filter((text) => text.length > 0);
   const articleText = articles.join("\n");
   if (articleText.length >= MIN_CONTENT_CHARS) {
     return articleText;
   }
-  const [main] = contentsOf(html, "main");
+  const [main] = contentsOf(html, MAIN);
   if (main !== undefined) {
-    const mainText = markupToText(removeElements(main, CHROME_ELEMENTS));
+    const mainText = markupToText(removeElements(main, CHROME));
     if (mainText.length >= MIN_CONTENT_CHARS) {
       return mainText;
     }
   }
-  return markupToText(removeElements(html, [...CHROME_ELEMENTS, "header"]));
+  return markupToText(removeElements(html, PAGE_CHROME));
 };
 
 const titleOf = (html: string) => {
@@ -144,7 +159,7 @@ const titleOf = (html: string) => {
 };
 
 /** Cuts `text` to at most `maxChars`, at a word boundary when one is near the end. */
-export const truncateText = (text: string, maxChars: number) => {
+export const truncateAtWord = (text: string, maxChars: number) => {
   if (text.length <= maxChars) {
     return text;
   }
@@ -153,7 +168,7 @@ export const truncateText = (text: string, maxChars: number) => {
   return (boundary > maxChars * 0.8 ? cut.slice(0, boundary) : cut).trimEnd();
 };
 
-export interface ReadableText {
+interface ReadableText {
   text: string;
   title: string | null;
 }
@@ -162,6 +177,6 @@ export interface ReadableText {
 export const readableTextOfHtml = (html: string): ReadableText => {
   const withoutComments = html.replaceAll(COMMENT, " ");
   const title = titleOf(withoutComments);
-  const text = mainContent(removeElements(withoutComments, NON_CONTENT_ELEMENTS));
+  const text = mainContent(removeElements(withoutComments, NON_CONTENT));
   return { text, title };
 };

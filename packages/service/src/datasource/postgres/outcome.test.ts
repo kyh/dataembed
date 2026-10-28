@@ -50,7 +50,7 @@ describe("reading a transaction that hasn't ended", { skip }, () => {
       opened.xid = z.object({ xid: z.string() }).parse(row).xid;
       await sleep(ms);
     });
-    await until(() => Promise.resolve(opened.xid !== ""), "the transaction has its xid");
+    await until(() => opened.xid !== "", "the transaction has its xid");
     return { committing, xid: opened.xid };
   };
 

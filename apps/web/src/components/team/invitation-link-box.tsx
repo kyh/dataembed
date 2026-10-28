@@ -2,7 +2,7 @@
 
 import { cn } from "cn";
 
-import { CopyButton } from "@/app/(app)/settings/ai/_components/code-snippet";
+import { CopyButton } from "@/components/app/code-snippet";
 
 /** An invitation's link on one line (it scrolls when long), with a copy button beside it. */
 export const InvitationLinkBox = ({

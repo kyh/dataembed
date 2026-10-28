@@ -24,6 +24,8 @@ import { formatCount } from "@/lib/format";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
+import { refreshDataSources } from "./refresh-data-sources";
+
 const KIND_LABELS: Record<IntrospectedTable["kind"], string> = {
   foreign_table: "Foreign table",
   materialized_view: "Materialized view",
@@ -182,18 +184,12 @@ export const TablePicker = ({
 
   const importTables = useMutation(
     orpc.dataSources.importTables.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: async ({ objects: imported }) => {
         setCreated(imported);
         setSelected(new Set());
         toast.success(`Imported ${imported.length} ${imported.length === 1 ? "table" : "tables"}`);
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: orpc.dataSources.introspect.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.dataSources.list.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.dataSources.get.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
-        ]);
+        await refreshDataSources(queryClient);
       },
     }),
   );
@@ -201,7 +197,12 @@ export const TablePicker = ({
   const bySchema = useMemo(() => {
     const groups = new Map<string, IntrospectedTable[]>();
     for (const table of tables.data?.tables ?? []) {
-      groups.set(table.schema, [...(groups.get(table.schema) ?? []), table]);
+      const group = groups.get(table.schema);
+      if (group) {
+        group.push(table);
+      } else {
+        groups.set(table.schema, [table]);
+      }
     }
     return [...groups.entries()];
   }, [tables.data]);

@@ -9,6 +9,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { ConnectedApp } from "@repo/contract/oauth/connected-apps-schema";
 import { TimeAgo } from "@/components/app/time-ago";
+import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { refreshAfterRefusal } from "@/components/team/team-refusals";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
@@ -59,11 +60,20 @@ const AppRow = ({ app, onRevoke }: { app: ConnectedApp; onRevoke: () => void }) 
     </td>
     <td className="py-3 text-right align-top">
       <Button type="button" variant="ghost" size="xs" onClick={onRevoke}>
-        Disconnect
+        Disconnect<span className="sr-only"> {app.appName}</span>
       </Button>
     </td>
   </tr>
 );
+
+const APP_COLUMNS = [
+  { label: "App" },
+  { label: "Acts for" },
+  { label: "Scopes" },
+  { label: "Last used" },
+  { label: "Connected" },
+  { label: "Actions", srOnly: true },
+];
 
 /**
  * The apps connected over OAuth (MCP clients people signed in from): yours, or for owners and
@@ -102,6 +112,7 @@ export const ConnectedAppsPanel = () => {
             showError(error instanceof Error ? error : "Couldn't disconnect the app.");
           }
         },
+        variant: "destructive",
       },
       description: `It stops working at once${app.isYours ? "" : ` for ${app.personName}`}, and so do the API keys it made. Changes it already made are kept; connecting it again asks for consent anew.`,
     });
@@ -111,42 +122,15 @@ export const ConnectedAppsPanel = () => {
     <div className="flex flex-col gap-4">
       <h3 className="font-medium">Connected apps</h3>
       {apps.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-          <PlugIcon className="size-5" aria-hidden="true" />
+        <EmptyNote icon={PlugIcon}>
           No apps connected yet. Add the MCP URL below to an app and sign in.
-        </div>
+        </EmptyNote>
       ) : (
-        <div className="relative min-w-0 overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-left text-sm">
-            <thead className="border-b text-xs text-muted-foreground">
-              <tr>
-                <th scope="col" className="pr-3 pb-2 font-medium">
-                  App
-                </th>
-                <th scope="col" className="pr-3 pb-2 font-medium">
-                  Acts for
-                </th>
-                <th scope="col" className="pr-3 pb-2 font-medium">
-                  Scopes
-                </th>
-                <th scope="col" className="pr-3 pb-2 font-medium">
-                  Last used
-                </th>
-                <th scope="col" className="pr-3 pb-2 font-medium">
-                  Connected
-                </th>
-                <th scope="col" className="pb-2">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {apps.map((app) => (
-                <AppRow key={app.id} app={app} onRevoke={() => confirmRevoke(app)} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <SettingsTable columns={APP_COLUMNS}>
+          {apps.map((app) => (
+            <AppRow key={app.id} app={app} onRevoke={() => confirmRevoke(app)} />
+          ))}
+        </SettingsTable>
       )}
     </div>
   );

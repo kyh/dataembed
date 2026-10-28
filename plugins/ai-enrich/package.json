@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./manifest": "./src/manifest.ts",
     "./server": "./src/server.ts",
     "./app": "./src/app.tsx"
   },
@@ -18,7 +17,7 @@
     "@repo/datagrid": "workspace:*",
     "@repo/plugin-sdk": "workspace:^",
     "@repo/ui": "workspace:*",
-    "ai": "^7.0.143",
+    "ai": "catalog:",
     "cn": "catalog:",
     "lucide-react": "^1.59.0",
     "zod": "catalog:"

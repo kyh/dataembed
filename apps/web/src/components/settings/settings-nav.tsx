@@ -1,12 +1,23 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useId } from "react";
 import type { ReactNode, Ref } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BotIcon, DatabaseIcon, LayersIcon, PlugIcon, SettingsIcon, UsersIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  BotIcon,
+  DatabaseIcon,
+  LayersIcon,
+  PlugIcon,
+  SettingsIcon,
+  UsersIcon,
+} from "lucide-react";
 import { cn } from "cn";
 
+import { isAtOrBelow } from "@/lib/paths";
+
+/** The settings pages, as the settings tabs and the sidebar list them. */
 export const SETTINGS_SECTIONS = [
   { href: "/settings/workspace", icon: SettingsIcon, label: "General" },
   { href: "/settings/members", icon: UsersIcon, label: "Members" },
@@ -45,10 +56,7 @@ const Tabs = ({ pathname }: { pathname: string | null }) => (
       <TabLink
         key={section.href}
         href={section.href}
-        active={
-          pathname !== null &&
-          (pathname === section.href || pathname.startsWith(`${section.href}/`))
-        }
+        active={pathname !== null && isAtOrBelow(pathname, section.href)}
       >
         <section.icon />
         {section.label}
@@ -107,4 +115,44 @@ export const SettingsSection = ({
     </div>
     {children}
   </div>
+);
+
+/** A titled card within a settings page (the AI model, a plugin's settings). */
+export const SettingsPanel = ({
+  children,
+  description,
+  title,
+}: {
+  children: ReactNode;
+  description?: ReactNode;
+  title: string;
+}) => {
+  const titleId = useId();
+  return (
+    <section
+      aria-labelledby={titleId}
+      className="flex flex-col gap-5 rounded-lg border bg-card p-4 md:p-6"
+    >
+      <div>
+        <h3 id={titleId} className="text-base font-semibold">
+          {title}
+        </h3>
+        {description ? (
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{description}</p>
+        ) : null}
+      </div>
+      {children}
+    </section>
+  );
+};
+
+/** The arrow before a detail page's title, back to the list it came from. */
+export const SettingsBackLink = ({ href, label }: { href: string; label: string }) => (
+  <Link
+    href={href}
+    aria-label={label}
+    className="rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+  >
+    <ArrowLeftIcon className="size-4" />
+  </Link>
 );

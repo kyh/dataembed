@@ -1,14 +1,11 @@
+import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-schema";
 import type { StaleTabNotice, StaleToast } from "@/orpc/stale-tab-guard";
 
 /** A workspace as `workspace.list` lists it. */
-interface ListedWorkspace {
-  current: boolean;
-  id: string;
-  name: string;
-}
+type ListedWorkspace = Pick<WorkspaceMembership, "current" | "id" | "name">;
 
 /** What the toast says, and how loudly. */
-export interface StaleTabNoticeMessage {
+interface StaleTabNoticeMessage {
   text: string;
   tone: "info" | "warning";
 }

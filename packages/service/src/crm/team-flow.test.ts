@@ -18,6 +18,7 @@ import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { RATE_LIMITS } from "../rate-limit";
+import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
 import { asKey, asPerson, sessionOf, signUp } from "../testing/people";
 import { closeTestPools } from "../testing/workspace-fixture";
@@ -33,8 +34,6 @@ import { ensureWorkspace } from "./bootstrap";
  * then the credential is gone), the person's own workspaces (create, switch, accept, decline),
  * tenancy, rate limits, and better-auth's organization endpoints answering 404.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const DAY_MS = 86_400_000;
 
 /** An oRPC refusal with `code` (and a message matching `message`). */
@@ -111,7 +110,7 @@ const join = async (inviter: SignedUpPerson, invitee: SignedUpPerson, role: "adm
   return await asPerson(invitee).workspace.acceptInvitation({ id: sent.id });
 };
 
-describe("team procedures", { skip }, () => {
+describe("team procedures", { skip: dbSuiteSkip }, () => {
   const people: SignedUpPerson[] = [];
   let owner: SignedUpPerson;
   let admin: SignedUpPerson;

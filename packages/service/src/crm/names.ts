@@ -15,9 +15,8 @@ import {
   hasVisibleText,
   nameKey,
 } from "@repo/contract/workspace/display-name";
-import postgres from "postgres";
 
-import { badRequest, conflict } from "./errors";
+import { badRequest, conflict, uniqueViolationOf } from "./errors";
 
 /** The longest label (as the contract's inputs allow). */
 const MAX_LABEL_LENGTH = 80;
@@ -39,15 +38,8 @@ export const storableLabel = (label: string, what: string) => {
 };
 
 /** Whether a failure is a unique violation of `index` (looked for in what it wraps, too). */
-export const violatesIndex = (cause: unknown, index: string): boolean => {
-  for (let current = cause, depth = 0; current instanceof Error && depth < 10; depth += 1) {
-    if (current instanceof postgres.PostgresError) {
-      return current.code === "23505" && current.constraint_name === index;
-    }
-    current = current.cause === current ? undefined : current.cause;
-  }
-  return false;
-};
+export const violatesIndex = (cause: unknown, index: string) =>
+  uniqueViolationOf(cause)?.constraint_name === index;
 
 /** The CONFLICT for a field label another field of the object has. */
 export const fieldLabelTaken = (objectLabel: string, label: string) =>

@@ -29,13 +29,13 @@ import type { DbExecutor } from "../crm/db-executor";
 import { createSemaphore } from "../crm/semaphore";
 
 /** A membership the session acts through. */
-export interface PersonalMembership {
+interface PersonalMembership {
   organizationId: string;
   role: string;
 }
 
 /** How long a request waits for another one (in another process) to create the workspace. */
-export const PERSONAL_WORKSPACE_WAIT_MS = 15_000;
+const PERSONAL_WORKSPACE_WAIT_MS = 15_000;
 /**
  * Attempts open at once in this process. Each holds a connection and its workspace's creation
  * needs another, so this many people at once leave most of the app pool (10) to everyone else.
@@ -131,19 +131,24 @@ const provisionShared = async (
 
 /**
  * The oldest membership of `userId`, or — when they have none — the one `create` makes (see the
- * module comment). `create` makes the workspace and its owner membership, on connections of its
- * own; it runs at most once at a time per person, across processes.
+ * module comment). Someone who has a membership gets it from one query, without the lock.
+ * `create` makes the workspace and its owner membership, on connections of its own; it runs at
+ * most once at a time per person, across processes.
  */
-export const ensurePersonalMembership = (
+export const ensurePersonalMembership = async (
   userId: string,
   create: () => Promise<{ id: string }>,
   { waitMs = PERSONAL_WORKSPACE_WAIT_MS }: { waitMs?: number } = {},
 ): Promise<PersonalMembership> => {
+  const existing = await oldestMembership(db, userId);
+  if (existing) {
+    return existing;
+  }
   const pending = inFlight.get(userId);
   if (pending) {
-    return pending;
+    return await pending;
   }
   const started = provisionShared(userId, create, waitMs);
   inFlight.set(userId, started);
-  return started;
+  return await started;
 };

@@ -13,13 +13,5 @@ export const ROLE_DESCRIPTIONS = {
   owner: "Everything an admin does, plus deleting the workspace.",
 } as const satisfies Record<MemberRole, string>;
 
-/** "an admin", "a member": the role in a sentence. */
-export const roleInSentence = (role: MemberRole): string =>
-  role === "member" ? "a member" : `an ${role}`;
-
 /** The roles an invitation can grant, in the order the invite form offers them. */
 export const INVITED_ROLES = ["member", "admin"] as const satisfies readonly InvitedRole[];
-
-/** The page that shows and accepts an invitation (the same link its email carries). */
-export const invitationLink = (origin: string, invitationId: string): string =>
-  `${origin}/invite/${encodeURIComponent(invitationId)}`;

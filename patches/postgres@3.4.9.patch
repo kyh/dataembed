@@ -1,5 +1,5 @@
 diff --git a/cf/src/connection.js b/cf/src/connection.js
-index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..0f890ce14960283ca73fcc1ea0b73a48bba48966 100644
+index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..696b15286eba2293add997ed8d1e8cf3508a7ff3 100644
 --- a/cf/src/connection.js
 +++ b/cf/src/connection.js
 @@ -108,6 +108,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
@@ -160,7 +160,17 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..0f890ce14960283ca73fcc1ea0b73a48
      if (query) {
        if (errorResponse) {
          query.retried
-@@ -769,6 +833,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -551,6 +615,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+     query = results = errorResponse = null
+     result = new Result()
++    // A query that failed partway through its rows never got the CommandComplete that resets the
++    // row counter: reset it here, or the next query's rows land after the failed one's.
++    rows = 0
+     connectTimer.cancel()
+ 
+     if (initial) {
+@@ -769,6 +836,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    async function fetchArrayTypes() {
      needsTypes = false
@@ -170,7 +180,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..0f890ce14960283ca73fcc1ea0b73a48
      const types = await new Query([`
        select b.oid, b.typarray
        from pg_catalog.pg_type a
-@@ -776,8 +843,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -776,8 +846,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        where a.typcategory = 'A'
        group by b.oid, b.typarray
        order by b.oid
@@ -181,7 +191,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..0f890ce14960283ca73fcc1ea0b73a48
    }
  
    function addArrayType(oid, typarray) {
-@@ -813,7 +880,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -813,7 +883,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    function ErrorResponse(x) {
      if (query) {
@@ -229,7 +239,7 @@ index ffbe7aef075d6037c540cbd5e8f7e298d4345cc3..1dc455647c2a64ce8492884a15464a3a
          c.queue === full
            ? queries.push(q)
 diff --git a/cjs/src/connection.js b/cjs/src/connection.js
-index 07f6716702ac888215c86ad6e0071aaf55ae519c..9904a7b66035db9a8047439dc131b0452b608bb3 100644
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..f90c4d9eeec6b977e4377e7449637cc0b7bbd950 100644
 --- a/cjs/src/connection.js
 +++ b/cjs/src/connection.js
 @@ -106,6 +106,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
@@ -390,7 +400,17 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..9904a7b66035db9a8047439dc131b045
      if (query) {
        if (errorResponse) {
          query.retried
-@@ -767,6 +831,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -549,6 +613,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+     query = results = errorResponse = null
+     result = new Result()
++    // A query that failed partway through its rows never got the CommandComplete that resets the
++    // row counter: reset it here, or the next query's rows land after the failed one's.
++    rows = 0
+     connectTimer.cancel()
+ 
+     if (initial) {
+@@ -767,6 +834,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    async function fetchArrayTypes() {
      needsTypes = false
@@ -400,7 +420,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..9904a7b66035db9a8047439dc131b045
      const types = await new Query([`
        select b.oid, b.typarray
        from pg_catalog.pg_type a
-@@ -774,8 +841,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -774,8 +844,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        where a.typcategory = 'A'
        group by b.oid, b.typarray
        order by b.oid
@@ -411,7 +431,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..9904a7b66035db9a8047439dc131b045
    }
  
    function addArrayType(oid, typarray) {
-@@ -811,7 +878,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -811,7 +881,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    function ErrorResponse(x) {
      if (query) {
@@ -459,7 +479,7 @@ index f09c61c7e998f411560b95c9a8e1ed6a97972c11..90f0129a69387b171609a759148e7205
          c.queue === full
            ? queries.push(q)
 diff --git a/src/connection.js b/src/connection.js
-index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..fa27a00b6c631428cdab6f50cc1108f0c8cbfffa 100644
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..5497f8d7ca55a027527c5d6edb17924e83560097 100644
 --- a/src/connection.js
 +++ b/src/connection.js
 @@ -106,6 +106,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
@@ -620,7 +640,17 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..fa27a00b6c631428cdab6f50cc1108f0
      if (query) {
        if (errorResponse) {
          query.retried
-@@ -767,6 +831,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -549,6 +613,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+     query = results = errorResponse = null
+     result = new Result()
++    // A query that failed partway through its rows never got the CommandComplete that resets the
++    // row counter: reset it here, or the next query's rows land after the failed one's.
++    rows = 0
+     connectTimer.cancel()
+ 
+     if (initial) {
+@@ -767,6 +834,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    async function fetchArrayTypes() {
      needsTypes = false
@@ -630,7 +660,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..fa27a00b6c631428cdab6f50cc1108f0
      const types = await new Query([`
        select b.oid, b.typarray
        from pg_catalog.pg_type a
-@@ -774,8 +841,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -774,8 +844,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        where a.typcategory = 'A'
        group by b.oid, b.typarray
        order by b.oid
@@ -641,7 +671,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..fa27a00b6c631428cdab6f50cc1108f0
    }
  
    function addArrayType(oid, typarray) {
-@@ -811,7 +878,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -811,7 +881,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
  
    function ErrorResponse(x) {
      if (query) {

@@ -28,7 +28,7 @@ export const shouldRetryQuery = (failureCount: number, error: Error): boolean =>
  * SSR would go through the browser link without the viewer's cookies, and the browser retries
  * after hydration anyway.
  */
-export type QueryClientEnvironment = "browser" | "server";
+type QueryClientEnvironment = "browser" | "server";
 
 // No global mutation onSuccess — each mutation invalidates the keys it affects.
 export const createQueryClient = (environment: QueryClientEnvironment = "browser") =>

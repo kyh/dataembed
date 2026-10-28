@@ -3,7 +3,10 @@ import { after, before, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
 
+import { getAiSettings } from "../ai/ai-settings";
+import { isPluginEnabled } from "../plugins/installation-store";
 import { listPluginManifests } from "../plugins/registry";
+import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { bootstrapWorkspace, ensureWorkspace } from "./bootstrap";
@@ -14,9 +17,7 @@ import { listRecords } from "./records";
  * Bootstrap against a real Postgres: concurrent first calls must create exactly one managed
  * source, one set of default objects and one batch of sample rows.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
-describe("workspace bootstrap", { skip }, () => {
+describe("workspace bootstrap", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 
   before(async () => {
@@ -67,22 +68,16 @@ describe("workspace bootstrap", { skip }, () => {
     }
   });
 
-  test("installs plugins per manifest and the default AI settings", async () => {
-    const installations = await db.query.pluginInstallation.findMany({
-      where: { organizationId: fixture.organizationId },
-    });
-    assert.deepEqual(
-      installations
-        .map((row) => [row.pluginId, row.enabled])
-        .toSorted(([a], [b]) => String(a).localeCompare(String(b))),
-      listPluginManifests()
-        .map((manifest) => [manifest.id, manifest.defaultEnabled])
-        .toSorted(([a], [b]) => String(a).localeCompare(String(b))),
-    );
-    const settings = await db.query.aiSettings.findFirst({
-      where: { organizationId: fixture.organizationId },
-    });
-    assert.equal(settings?.provider, "gateway");
+  test("has each plugin on as its manifest says, and the AI Gateway as its model provider", async () => {
+    for (const manifest of listPluginManifests()) {
+      assert.equal(
+        await isPluginEnabled(fixture.organizationId, manifest.id),
+        manifest.defaultEnabled,
+        manifest.id,
+      );
+    }
+    const settings = await getAiSettings(fixture.organizationId);
+    assert.equal(settings.provider, "gateway");
   });
 
   test("seeds a small sample once", async () => {

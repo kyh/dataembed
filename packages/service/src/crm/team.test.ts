@@ -11,8 +11,10 @@ import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
 
-import type { Session } from "../auth/auth";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
+import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -24,10 +26,6 @@ import { getInvitation, listMembers, listPendingInvitations, listWorkspaces } fr
  * allow), pending invitations for admins only, the caller's workspaces, and an invitation as its
  * link shows it to whoever opens it.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
-const hasCode = (code: string) => (error: Error) => "code" in error && error.code === code;
-
 interface Person {
   email: string;
   memberId: string;
@@ -43,7 +41,7 @@ const inviterEmailOf = async (viewer: { email: string; id: string }, invitationI
   return details.inviterEmail;
 };
 
-describe("team reads", { skip }, () => {
+describe("team reads", { skip: dbSuiteSkip }, () => {
   let owner: TestWorkspace;
   let admin: Person;
   let plain: Person;
@@ -347,28 +345,7 @@ describe("team reads", { skip }, () => {
       role: "member",
       status: "pending",
     });
-    const now = new Date();
-    const session: Session = {
-      session: {
-        createdAt: now,
-        expiresAt: new Date(now.getTime() + 60_000),
-        id: randomUUID(),
-        ipAddress: null,
-        token: randomUUID(),
-        updatedAt: now,
-        userAgent: null,
-        userId: other.userId,
-      },
-      user: {
-        createdAt: now,
-        email: `${other.userId}@example.com`,
-        emailVerified: true,
-        id: other.userId,
-        image: null,
-        name: "Ozzie Outsider",
-        updatedAt: now,
-      },
-    };
+    const session = fakeSession({ name: "Ozzie Outsider", userId: other.userId });
     // A header naming another workspace doesn't matter here.
     const client = routerClientFor(
       { kind: "session", session },

@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 
+import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { ensureWorkspace } from "./bootstrap";
@@ -15,9 +16,7 @@ import { createRecord } from "../testing/records";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 
 /** The workspace home shows record activity only to callers that may read records. */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
-describe("workspace summary", { skip }, () => {
+describe("workspace summary", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 
   before(async () => {
@@ -55,6 +54,8 @@ describe("workspace summary", { skip }, () => {
     assert.ok(reader.activity.length > 0);
     const person = await getWorkspaceSummary(fixture.workspace);
     assert.ok(person.activity.length > 0);
+    // Each event is told apart by its id (two can share a record, a kind and a millisecond).
+    assert.equal(new Set(person.activity.map((event) => event.id)).size, person.activity.length);
     assert.equal(person.workspace.role, "owner");
   });
 });

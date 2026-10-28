@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 import type { CellWrite } from "@repo/plugin-sdk/server";
+import { mapWithConcurrency } from "@repo/plugin-sdk/util";
 
 import { aiConfigOf } from "../config";
-import { mapWithConcurrency } from "../lib/concurrency";
 import type { CellTask, FillScope } from "./compute-cell";
 import { computeCell } from "./compute-cell";
 

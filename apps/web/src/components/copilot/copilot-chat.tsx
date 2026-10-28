@@ -2,20 +2,21 @@
 
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { HistoryIcon, PlusIcon, RotateCcwIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { HistoryIcon, PlusIcon, XIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
 import { Message, MessageContent } from "@repo/ui/components/ai/message";
 import { Button } from "@repo/ui/components/button";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
-import { z } from "zod";
 
 import type { AgentThread } from "@repo/contract/ai/ai-schema";
 import { usePageContext } from "@/components/app/page-context";
 import { client, orpc } from "@/orpc/react";
 
 import { CopilotComposer } from "./copilot-composer";
+import { CopilotError } from "./copilot-error";
 import { setCopilotOpen } from "./copilot-store";
 import { AiSetupNotice, CopilotWelcome } from "./copilot-welcome";
 import { ThreadConversation } from "./thread-conversation";
@@ -47,9 +48,6 @@ const storeThreadId = (threadId: string | null) => {
     // Without storage the panel just opens on a new conversation next time.
   }
 };
-
-/** oRPC errors carry a code; PRECONDITION_FAILED from startThread means AI isn't configured. */
-const errorCode = z.object({ code: z.string() });
 
 const HeaderButton = ({
   label,
@@ -86,33 +84,12 @@ const HeaderButton = ({
   </Tooltip>
 );
 
-const StartFailure = ({
-  message,
-  needsAi,
-  onRetry,
-}: {
-  message: string;
-  needsAi: boolean;
-  onRetry: () => void;
-}) =>
-  needsAi ? (
-    <AiSetupNotice message={message} />
+/** Why a thread didn't start: AI isn't configured (PRECONDITION_FAILED), or a retry. */
+const StartFailure = ({ error, onRetry }: { error: Error; onRetry: () => void }) =>
+  error instanceof ORPCError && error.code === "PRECONDITION_FAILED" ? (
+    <AiSetupNotice message={error.message} />
   ) : (
-    <div
-      role="alert"
-      className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
-    >
-      <p className="flex items-start gap-2 text-destructive">
-        <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 wrap-break-word">{message}</span>
-      </p>
-      <div>
-        <Button type="button" variant="outline" size="xs" onClick={onRetry}>
-          <RotateCcwIcon />
-          Try again
-        </Button>
-      </div>
-    </div>
+    <CopilotError message={error.message} retryLabel="Try again" onRetry={onRetry} />
   );
 
 /**
@@ -166,11 +143,7 @@ const NewConversation = ({
             </Message>
             {mutation.isPending ? <LoadingState label="Starting the conversation" /> : null}
             {mutation.error ? (
-              <StartFailure
-                message={mutation.error.message}
-                needsAi={errorCode.safeParse(mutation.error).data?.code === "PRECONDITION_FAILED"}
-                onRetry={() => start(sentMessage)}
-              />
+              <StartFailure error={mutation.error} onRetry={() => start(sentMessage)} />
             ) : null}
           </div>
         ) : (
@@ -181,7 +154,7 @@ const NewConversation = ({
         <CopilotComposer
           onSend={start}
           disabled={!aiReady}
-          placeholder={aiReady ? "Ask about your workspace…" : "Set up AI to start chatting"}
+          placeholder={aiReady ? undefined : "Set up AI to start chatting"}
           submitDisabled={mutation.isPending}
         />
       </div>
@@ -210,7 +183,7 @@ export const CopilotChat = () => {
   const [started, setStarted] = useState<{ message: string; thread: AgentThread } | null>(null);
 
   const threads = useQuery(orpc.agent.listThreads.queryOptions({ input: {} }));
-  const ai = useQuery({ ...orpc.ai.getSettings.queryOptions({ input: {} }), staleTime: 30_000 });
+  const ai = useQuery(orpc.ai.getSettings.queryOptions({ input: {} }));
   // Unknown until the settings load: never treat "not loaded" or "failed to load" as ready.
   const aiChecking = ai.isPending;
   const aiReady = ai.data?.settings.ready === true;

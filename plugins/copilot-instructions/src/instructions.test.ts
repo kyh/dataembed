@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { workspaceInstructions } from "./instructions";
-import { MAX_INSTRUCTIONS_LENGTH } from "./manifest";
+import { manifest, MAX_INSTRUCTIONS_LENGTH } from "./manifest";
 
 describe("workspaceInstructions", () => {
   it("returns the trimmed setting", () => {
@@ -19,8 +19,7 @@ describe("workspaceInstructions", () => {
     assert.equal(workspaceInstructions({ instructions: null }), null);
   });
 
-  it("caps the text at the maximum length", () => {
-    const text = workspaceInstructions({ instructions: "a".repeat(MAX_INSTRUCTIONS_LENGTH + 50) });
-    assert.equal(text?.length, MAX_INSTRUCTIONS_LENGTH);
+  it("is a setting no longer than the maximum length, which the runtime holds it to", () => {
+    assert.equal(manifest.settings.instructions.maxLength, MAX_INSTRUCTIONS_LENGTH);
   });
 });

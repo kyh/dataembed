@@ -34,8 +34,8 @@ export const LeaveWorkspace = ({
             showError(error instanceof Error ? error : "Couldn't leave the workspace.");
           }
         },
+        variant: "destructive",
       },
-      cancel: { label: "Cancel" },
       description:
         "You lose access to its records and settings, and API keys you made and apps you connected here stop working. Someone will have to invite you to come back.",
     });

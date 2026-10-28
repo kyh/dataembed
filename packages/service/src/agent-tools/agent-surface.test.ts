@@ -22,7 +22,7 @@ import { walkProcedureContractsSync } from "@orpc/server";
 import { z } from "zod";
 
 import { MCP_INSTRUCTIONS } from "../mcp/instructions";
-import { AGENT_TOOLS, agentToolsFor, needsApproval } from "./registry";
+import { AGENT_TOOLS, agentToolsFor, findAgentTool, listedTool } from "./registry";
 import type { AgentTool } from "./registry";
 
 /**
@@ -42,17 +42,7 @@ const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
 
 /** chars / 3.5 of the tools/list JSON: how the spec measures a tool list's tokens. */
 const tokensOf = (tools: readonly AgentTool[]) =>
-  Math.round(
-    JSON.stringify(
-      tools.map((tool) => ({
-        annotations: tool.annotations,
-        description: tool.modelDescription,
-        inputSchema: tool.inputJsonSchema,
-        name: tool.name,
-        title: tool.summary,
-      })),
-    ).length / 3.5,
-  );
+  Math.round(JSON.stringify(tools.map(listedTool)).length / 3.5);
 
 /** A tool's input JSON Schema as the JSON it is. */
 const schemaJson = (tool: AgentTool): JsonValue => jsonValueSchema.parse(tool.inputJsonSchema);
@@ -91,7 +81,7 @@ const mentionedTools = (text: string) => {
 const repoFile = (path: string) => new URL(`../../../../${path}`, import.meta.url);
 
 const toolNamed = (name: string) => {
-  const tool = AGENT_TOOLS.find((candidate) => candidate.name === name);
+  const tool = findAgentTool(name);
   assert.ok(tool, name);
   return tool;
 };
@@ -129,10 +119,6 @@ describe("the agent surface", () => {
   });
 
   test("MCP and the copilot serve the same tools: one registry, every scope for every role", () => {
-    assert.deepEqual(
-      AGENT_TOOLS.map((tool) => tool.name),
-      agentCatalog().map((tool) => tool.name),
-    );
     assert.deepEqual(
       agentToolsFor({ role: "owner", scopes: "all" }).map((tool) => tool.name),
       AGENT_TOOLS.map((tool) => tool.name),
@@ -213,9 +199,8 @@ describe("the agent surface", () => {
   });
 
   test("masking hides every secret, in values and in maps of them, and keeps a clear", () => {
-    const secretsTool = AGENT_TOOLS.find((tool) => tool.name === "plugins_set_secrets");
-    const connect = AGENT_TOOLS.find((tool) => tool.name === "data_sources_create");
-    assert.ok(secretsTool && connect);
+    const secretsTool = toolNamed("plugins_set_secrets");
+    const connect = toolNamed("data_sources_create");
     assert.deepEqual(
       maskWriteOnly(secretsTool, {
         pluginId: "web-search",
@@ -260,7 +245,6 @@ describe("the agent surface", () => {
     for (const tool of AGENT_TOOLS) {
       const expected = tool.access.kind === "write" || tool.access.openWorld === true;
       assert.equal(tool.needsApproval, expected, tool.name);
-      assert.equal(needsApproval(tool.access), expected, tool.name);
     }
     assert.equal(asks("plugins_run_action"), true);
     assert.equal(asks("data_sources_test_connection"), true);

@@ -1,0 +1,15 @@
+/**
+ * Answers more than one leg reads, the same over oRPC and MCP: only the fields the e2e checks
+ * (zod drops the rest).
+ */
+import { z } from "zod";
+
+export const workspaceOf = z.object({ workspace: z.object({ id: z.string(), name: z.string() }) });
+
+export const membersOf = z.object({ members: z.array(z.object({ email: z.string() })) });
+
+/** A new API key and its token, shown once. */
+export const keyTokenOf = z.object({
+  apiKey: z.object({ id: z.string() }),
+  token: z.string().startsWith("de_"),
+});

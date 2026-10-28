@@ -4,12 +4,13 @@
  * the way the app's pages make them.
  */
 import assert from "node:assert/strict";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { z } from "zod";
+
+import { e2eFetch } from "./client-address";
 
 export interface Person {
   /** Cookie name → value, as the browser keeps them. */
@@ -43,7 +44,7 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
   if (person.cookies.size > 0) {
     headers.set("cookie", cookieHeader(person));
   }
-  const response = await fetch(`${person.origin}${path}`, {
+  const response = await e2eFetch(`${person.origin}${path}`, {
     ...init,
     headers,
     redirect: "manual",
@@ -52,28 +53,17 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
   return response;
 };
 
-const RETRY_AFTER_LIMIT_SECONDS = 70;
-
 /**
- * Signs a new person up (which creates their personal workspace). Sign-ups are limited per
- * address (5 a minute), so a run right after another waits out the limit once.
+ * Signs a new person up (which creates their personal workspace). Sign-ups are limited to 5 a
+ * minute per address: the run's five come from an address of its own (`e2eFetch`).
  */
 export const signUp = async (origin: string, email: string, name: string): Promise<Person> => {
   const person: Person = { cookies: new Map(), email, name, origin };
-  const body = JSON.stringify({ email, name, password: "password123" });
-  const post = () =>
-    browserFetch(person, "/api/auth/sign-up/email", {
-      body,
-      headers: { "content-type": "application/json" },
-      method: "POST",
-    });
-  let response = await post();
-  if (response.status === 429) {
-    const seconds = Number(response.headers.get("x-retry-after") ?? RETRY_AFTER_LIMIT_SECONDS);
-    console.log(`  (sign-ups are rate limited: waiting ${seconds}s)`);
-    await sleep((Math.min(seconds, RETRY_AFTER_LIMIT_SECONDS) + 1) * 1000);
-    response = await post();
-  }
+  const response = await browserFetch(person, "/api/auth/sign-up/email", {
+    body: JSON.stringify({ email, name, password: "password123" }),
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
   assert.equal(response.status, 200, `sign-up of ${email}: ${await response.text()}`);
   return person;
 };
@@ -81,7 +71,7 @@ export const signUp = async (origin: string, email: string, name: string): Promi
 /** oRPC's wire format: the output, or the error, under `json`. */
 const rpcBodySchema = z.object({ json: jsonValueSchema.optional() });
 
-export interface RpcAnswer {
+interface RpcAnswer {
   /** The output (or the error) the procedure answered with. */
   body: JsonValue;
   status: number;

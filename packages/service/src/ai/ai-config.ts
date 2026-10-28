@@ -1,10 +1,10 @@
 /**
  * A workspace's model configuration as stored in `ai_settings`: the provider, the model id and
- * the BYO key (an AES-GCM envelope bound to the workspace). A workspace without a row — one
- * bootstrapped before AI settings existed — gets the defaults: the AI Gateway with
- * `AI_DEFAULT_MODEL`.
+ * the BYO key (an AES-GCM envelope bound to the workspace). A workspace that never saved its
+ * settings gets the defaults: the AI Gateway with `AI_DEFAULT_MODEL`.
  */
 import type { AiProvider, AiSettings } from "@repo/contract/ai/ai-schema";
+import { AI_PROVIDER_LABELS } from "@repo/contract/ai/ai-schema";
 import { db } from "@repo/db/drizzle-client";
 
 import { openSecret, SecretBoxError } from "../crypto/secret-box";
@@ -13,36 +13,32 @@ import { env } from "../env";
 /** Additional data binding a BYO key envelope to its workspace's settings row. */
 export const aiKeyAad = (organizationId: string) => `${organizationId}:ai_settings`;
 
-/** `none`: no key stored; `unreadable`: stored, but sealed with a key no longer configured. */
-export type ApiKeyState = "none" | "set" | "unreadable";
+/**
+ * The stored BYO key, opened: `set` carries it; `none` means no key is stored; `unreadable`, one
+ * sealed with an encryption key that is no longer configured.
+ */
+type ApiKey =
+  | { apiKey: string; apiKeyState: "set" }
+  | { apiKey: null; apiKeyState: "none" | "unreadable" };
 
-export interface AiConfig {
-  apiKey: string | null;
-  apiKeyState: ApiKeyState;
+export type AiConfig = ApiKey & {
   gatewayAvailable: boolean;
   model: string;
   provider: AiProvider;
-}
-
-const PROVIDER_NAMES: Record<AiProvider, string> = {
-  anthropic: "Anthropic",
-  gateway: "AI Gateway",
-  openai: "OpenAI",
 };
 
 /** The deployment can reach the AI Gateway: an explicit key, or Vercel's OIDC token. */
-export const isGatewayAvailable = () =>
-  Boolean(env.AI_GATEWAY_API_KEY) || Boolean(process.env.VERCEL);
+const isGatewayAvailable = () => Boolean(env.AI_GATEWAY_API_KEY) || Boolean(process.env.VERCEL);
 
-const openKey = (organizationId: string, envelope: string | null) => {
+const openKey = (organizationId: string, envelope: string | null): ApiKey => {
   if (!envelope) {
-    return { apiKey: null, apiKeyState: "none" as const };
+    return { apiKey: null, apiKeyState: "none" };
   }
   try {
-    return { apiKey: openSecret(envelope, aiKeyAad(organizationId)), apiKeyState: "set" as const };
+    return { apiKey: openSecret(envelope, aiKeyAad(organizationId)), apiKeyState: "set" };
   } catch (error) {
     if (error instanceof SecretBoxError) {
-      return { apiKey: null, apiKeyState: "unreadable" as const };
+      return { apiKey: null, apiKeyState: "unreadable" };
     }
     throw error;
   }
@@ -66,7 +62,7 @@ export const aiUnavailableReason = (config: AiConfig): string | null => {
       ? null
       : "AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in Settings → AI & agents.";
   }
-  const name = PROVIDER_NAMES[config.provider];
+  const name = AI_PROVIDER_LABELS[config.provider];
   if (config.apiKeyState === "unreadable") {
     return `The stored ${name} API key can't be read anymore (the encryption key changed). Enter it again in Settings → AI & agents.`;
   }

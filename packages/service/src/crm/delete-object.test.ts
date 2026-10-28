@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 
 import { getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
+import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { ensureWorkspace } from "./bootstrap";
@@ -16,8 +17,6 @@ import { listRecords } from "./records";
  * Deleting a managed object runs all of its DDL — the reference columns on other tables and its
  * own table — in one transaction: when a lock can't be had, nothing changes anywhere.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const columnExists = async (schema: string, table: string, column: string) => {
   const rows = await getManagedPool().unsafe(
     "SELECT 1 FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 AND column_name = $3",
@@ -26,7 +25,7 @@ const columnExists = async (schema: string, table: string, column: string) => {
   return rows.length === 1;
 };
 
-describe("deleting a managed object", { skip }, () => {
+describe("deleting a managed object", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 
   before(async () => {

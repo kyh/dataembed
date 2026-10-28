@@ -10,6 +10,7 @@ import { toast } from "@repo/ui/components/sonner";
 import type { WorkspaceMember, WorkspaceMembers } from "@repo/contract/workspace/workspace-schema";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
+import { SettingsTable } from "@/components/settings/settings-table";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
@@ -45,8 +46,8 @@ const RemoveButton = ({
             showError(error instanceof Error ? error : "Couldn't remove them.");
           }
         },
+        variant: "destructive",
       },
-      cancel: { label: "Cancel" },
       description:
         "They lose access at once, and API keys they made and apps they connected stop working. Records they changed keep their changes. You can invite them again later.",
       // Their row goes once removed, and so does this button if the viewer may no longer remove.
@@ -113,6 +114,14 @@ const MemberRow = ({
   </tr>
 );
 
+const MEMBER_COLUMNS = [
+  { label: "Name" },
+  { label: "Email" },
+  { label: "Role" },
+  { label: "Joined" },
+];
+const ACTIONS_COLUMN = { label: "Actions", srOnly: true };
+
 const MembersTable = ({
   headingRef,
   team,
@@ -124,43 +133,18 @@ const MembersTable = ({
 }) => {
   const manages = team.canInvite;
   return (
-    <div className="relative min-w-0 overflow-x-auto">
-      <table className="w-full min-w-[40rem] text-left text-sm">
-        <thead className="border-b text-xs text-muted-foreground">
-          <tr>
-            <th scope="col" className="pb-2 font-medium">
-              Name
-            </th>
-            <th scope="col" className="pb-2 font-medium">
-              Email
-            </th>
-            <th scope="col" className="pb-2 font-medium">
-              Role
-            </th>
-            <th scope="col" className="pb-2 font-medium">
-              Joined
-            </th>
-            {manages ? (
-              <th scope="col" className="pb-2">
-                <span className="sr-only">Actions</span>
-              </th>
-            ) : null}
-          </tr>
-        </thead>
-        <tbody>
-          {team.members.map((member) => (
-            <MemberRow
-              key={member.id}
-              headingRef={headingRef}
-              manages={manages}
-              member={member}
-              team={team}
-              workspaceName={workspaceName}
-            />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <SettingsTable columns={manages ? [...MEMBER_COLUMNS, ACTIONS_COLUMN] : MEMBER_COLUMNS}>
+      {team.members.map((member) => (
+        <MemberRow
+          key={member.id}
+          headingRef={headingRef}
+          manages={manages}
+          member={member}
+          team={team}
+          workspaceName={workspaceName}
+        />
+      ))}
+    </SettingsTable>
   );
 };
 

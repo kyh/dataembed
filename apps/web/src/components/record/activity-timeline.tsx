@@ -11,9 +11,11 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Textarea } from "@repo/ui/components/textarea";
+import { getIsSameJsonValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -23,7 +25,6 @@ import type {
   RecordEventKind,
 } from "@repo/contract/record/record-schema";
 import { TimeAgo } from "@/components/app/time-ago";
-import { useHydrated } from "@/hooks/use-hydrated";
 import { formatAttributeValueForViewer } from "@/lib/format-value";
 import { valueText } from "@/lib/record-values";
 import { showError } from "@/lib/show-error";
@@ -61,7 +62,7 @@ const ChangeLine = ({
   attribute: Attribute | undefined;
   change: RecordChange;
 }) => {
-  const hydrated = useHydrated();
+  const hydrated = useIsHydrated();
   const label = <span className="font-medium">{attribute?.label ?? "A removed field"}</span>;
   const noted = (note: string) => (
     <li className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -75,7 +76,7 @@ const ChangeLine = ({
   if (change.superseded === true) {
     return noted("replaced by a later edit");
   }
-  if (JSON.stringify(change.before) === JSON.stringify(change.after)) {
+  if (getIsSameJsonValue(change.before, change.after)) {
     return noted("set again");
   }
   return (
@@ -157,7 +158,7 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
   const [message, setMessage] = useState("");
   const comment = useMutation(
     orpc.records.comment.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: async () => {
         setMessage("");
         await Promise.all([

@@ -2,14 +2,10 @@ import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { viewConfigSchema } from "@repo/contract/crm/view-schema";
 import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
 
-/**
- * What a view stores. Incomplete filter conditions stay in the draft only, and search is never
- * saved: it is one viewer's lookup, not part of the shared view.
- */
+/** What a view stores. Incomplete filter conditions stay in the draft only. */
 export const savableConfig = (config: ViewConfig): ViewConfig => ({
   ...config,
   filter: getActiveFilterGroup(config.filter),
-  search: "",
 });
 
 /** The config with every reference to a deleted field gone: its column, conditions and sorts. */
@@ -37,7 +33,7 @@ const storedJson = (config: ViewConfig) => {
 
 /**
  * Whether saving `next` would change what the view stores (`saved`): the draft can differ from
- * it only in what is never saved — an unfinished filter row, the search text, key order.
+ * it only in what is never saved — an unfinished filter row, key order.
  */
 export const changesSavedView = (saved: ViewConfig, next: ViewConfig) => {
   const json = storedJson(next);

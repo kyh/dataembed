@@ -4,7 +4,7 @@
  * `ObjectBinding` the adapter checks every identifier against.
  */
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { and, asc, eq } from "@repo/db";
+import { and, asc, eq, inArray } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { z } from "zod";
 
@@ -12,7 +12,7 @@ import type { ObjectBinding } from "../datasource/adapter";
 import { bindColumn } from "../datasource/postgres/type-map";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
-import { badRequest, notFound } from "./errors";
+import { badRequest, listSome, notFound } from "./errors";
 
 const uuidSchema = z.uuid();
 
@@ -57,24 +57,53 @@ export const requireObjectRow = async (
       .from(crmObject)
       .where(eq(crmObject.organizationId, organizationId))
       .orderBy(asc(crmObject.slug));
-    const listed = slugs.slice(0, SLUGS_LISTED).map((object) => object.slug);
-    const more = slugs.length - listed.length;
     throw notFound(
-      `No object "${ref}" in this workspace. Its objects' slugs: ${listed.join(", ")}${more > 0 ? `, and ${more} more` : ""}.`,
+      `No object "${ref}" in this workspace. Its objects' slugs: ${listSome(
+        slugs.map((object) => object.slug),
+        SLUGS_LISTED,
+      )}.`,
     );
   }
   return row;
 };
 
-/** An object's attributes in display order. */
-export const loadAttributeRows = (executor: DbExecutor, organizationId: string, objectId: string) =>
-  executor
+/** Objects' attributes, each object's in display order, by object id (every id has an entry). */
+export const loadAttributeRowsByObject = async (
+  executor: DbExecutor,
+  organizationId: string,
+  objectIds: readonly string[],
+) => {
+  const byObject = new Map<string, AttributeRow[]>(objectIds.map((id) => [id, []]));
+  if (objectIds.length === 0) {
+    return byObject;
+  }
+  const rows = await executor
     .select()
     .from(attribute)
-    .where(and(eq(attribute.organizationId, organizationId), eq(attribute.objectId, objectId)))
+    .where(
+      and(
+        eq(attribute.organizationId, organizationId),
+        inArray(attribute.objectId, [...objectIds]),
+      ),
+    )
     .orderBy(asc(attribute.position), asc(attribute.createdAt));
+  for (const row of rows) {
+    byObject.get(row.objectId)?.push(row);
+  }
+  return byObject;
+};
 
-export const requireDataSourceRow = async (
+/** An object's attributes in display order. */
+export const loadAttributeRows = async (
+  executor: DbExecutor,
+  organizationId: string,
+  objectId: string,
+) => {
+  const byObject = await loadAttributeRowsByObject(executor, organizationId, [objectId]);
+  return byObject.get(objectId) ?? [];
+};
+
+const requireDataSourceRow = async (
   executor: DbExecutor,
   organizationId: string,
   id: string,
@@ -120,11 +149,11 @@ export interface NamedAttribute {
 /** How many attribute slugs an "unknown attribute" error lists. */
 const LISTED_SLUGS = 40;
 
-const slugList = (attributes: readonly NamedAttribute[]) => {
-  const slugs = attributes.filter((row) => !row.isHidden).map((row) => row.slug);
-  const listed = slugs.slice(0, LISTED_SLUGS).join(", ");
-  return slugs.length > LISTED_SLUGS ? `${listed}, … (${slugs.length} in all)` : listed;
-};
+const slugList = (attributes: readonly NamedAttribute[]) =>
+  listSome(
+    attributes.filter((row) => !row.isHidden).map((row) => row.slug),
+    LISTED_SLUGS,
+  );
 
 /**
  * The attribute a reference names among an object's attributes: by id, by slug (any case), or by
@@ -186,7 +215,7 @@ export const resolveKeyedAttributes = <TAttribute extends NamedAttribute, TValue
   return Object.entries(values).map(([ref, value]) => ({ attribute: resolve(ref), value }));
 };
 
-export interface ObjectSchemaRows {
+interface ObjectSchemaRows {
   attributes: AttributeRow[];
   dataSource: DataSourceRow;
   object: ObjectRow;
@@ -205,6 +234,12 @@ export const loadObjectSchema = async (
   ]);
   return { attributes, dataSource, object };
 };
+
+/** Whether `key` is exactly `columns`, in order (a null key is no columns' key). */
+export const sameColumns = (key: readonly string[] | null, columns: readonly string[]) =>
+  key !== null &&
+  key.length === columns.length &&
+  key.every((column, index) => column === columns[index]);
 
 /**
  * The adapter binding for an object: its table, key and every live column attribute (the

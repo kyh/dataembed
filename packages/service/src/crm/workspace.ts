@@ -2,8 +2,8 @@
  * The workspace home: who you are in it, what it holds, and recent record activity (only for
  * principals that may read records).
  */
-import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-contract";
-import { and, count, desc, eq } from "@repo/db";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
+import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, dataSource, recordEvent } from "@repo/db/drizzle-schema";
 
@@ -23,6 +23,7 @@ const recentActivity = async (workspace: WorkspaceContext) => {
     .select({
       actor: recordEvent.actor,
       createdAt: recordEvent.createdAt,
+      id: recordEvent.id,
       kind: recordEvent.kind,
       objectId: recordEvent.objectId,
       objectLabel: crmObject.labelSingular,
@@ -41,11 +42,6 @@ const recentActivity = async (workspace: WorkspaceContext) => {
     .limit(ACTIVITY_LIMIT);
 };
 
-const countOf = async (rows: Promise<{ total: number }[]>) => {
-  const [row] = await rows;
-  return row?.total ?? 0;
-};
-
 /** The active workspace, bootstrapping it on first use. */
 export const getWorkspaceSummary = async (
   workspace: WorkspaceContext,
@@ -57,18 +53,8 @@ export const getWorkspaceSummary = async (
   await ensureWorkspace(organizationId);
   const [organization, objectCount, dataSourceCount, activity] = await Promise.all([
     db.query.organization.findFirst({ where: { id: organizationId } }),
-    countOf(
-      db
-        .select({ total: count() })
-        .from(crmObject)
-        .where(eq(crmObject.organizationId, organizationId)),
-    ),
-    countOf(
-      db
-        .select({ total: count() })
-        .from(dataSource)
-        .where(eq(dataSource.organizationId, organizationId)),
-    ),
+    db.$count(crmObject, eq(crmObject.organizationId, organizationId)),
+    db.$count(dataSource, eq(dataSource.organizationId, organizationId)),
     recentActivity(workspace),
   ]);
   if (!organization) {
@@ -78,6 +64,7 @@ export const getWorkspaceSummary = async (
     activity: activity.map((event) => ({
       actorName: event.actor.name,
       createdAt: event.createdAt.toISOString(),
+      id: event.id,
       kind: event.kind,
       objectId: event.objectId,
       objectLabel: event.objectLabel,

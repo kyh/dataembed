@@ -5,6 +5,8 @@
  */
 import { randomBytes } from "node:crypto";
 
+import { asciiSlug } from "./slugs";
+
 /** The base for a name that has no ASCII letters or digits ("李明"). */
 export const FALLBACK_WORKSPACE_SLUG = "workspace";
 
@@ -12,18 +14,8 @@ const MAX_BASE_LENGTH = 40;
 const SUFFIX_LENGTH = 6;
 const BASE36 = 36;
 
-/**
- * "Café Ünited!" → "cafe-united": ASCII, lowercase, hyphens; "" when nothing is left.
- * Decomposing to NFKD first separates a letter from its diacritics, so the base letter stays
- * ("café" → "cafe") instead of the pair going ("caf").
- */
-export const slugify = (text: string) =>
-  text
-    .normalize("NFKD")
-    .replaceAll(/[\u0300-\u036F]/gu, "")
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/gu, "-")
-    .replaceAll(/^-+|-+$/gu, "");
+/** "Café Ünited!" → "cafe-united" (`asciiSlug` with hyphens); "" when nothing is left. */
+export const slugify = (text: string) => asciiSlug(text, "-");
 
 /** `name`'s slug (at most 40 characters), or `FALLBACK_WORKSPACE_SLUG`, then `-` and `suffix`. */
 export const workspaceSlug = (name: string, suffix: string) => {

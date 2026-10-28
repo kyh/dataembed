@@ -1,8 +1,8 @@
 "use client";
 
+import { useIsHydrated } from "@base-ui/utils/hydration";
 import { formatDateForDisplay } from "@repo/datagrid/lib/data-grid-values";
 
-import { useHydrated } from "@/hooks/use-hydrated";
 import { formatDate } from "@/lib/format";
 
 /**
@@ -10,7 +10,7 @@ import { formatDate } from "@/lib/format";
  * render the pinned UTC date, so it can't cause a hydration mismatch; the local one follows.
  */
 export const LocalDate = ({ className, value }: { className?: string; value: string }) => {
-  const hydrated = useHydrated();
+  const hydrated = useIsHydrated();
   return (
     <time dateTime={value} className={className}>
       {hydrated ? formatDateForDisplay(value) : formatDate(value)}

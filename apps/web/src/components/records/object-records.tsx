@@ -32,25 +32,20 @@ import {
 import { AppIcon } from "@/components/app/app-icon";
 import { useSetPageContext } from "@/components/app/page-context";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
-import { useActionRunner } from "@/components/plugins/action-runner";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
-import {
-  actionAppliesTo,
-  useObjectActions,
-  usePluginCatalog,
-} from "@/components/plugins/use-plugins";
-import { useStructuralValue } from "@/hooks/use-structural-value";
+import { actionAppliesTo } from "@/components/plugins/use-plugins";
 import { canEditAttribute, isVisibleAttribute } from "@/lib/attribute-types";
 
 import { ActiveRuns } from "./active-runs";
-import { groupCellUpdates, useGridFields, useReferenceLabels } from "./grid-fields";
+import { groupCellUpdates, useGridFields } from "./grid-fields";
 import { buildRecordColumns, LEADING_COLUMN_IDS } from "./record-columns";
-import { RecordsGridProvider } from "./records-context";
+import { RecordsGridProvider, useReferenceLabels } from "./records-context";
 import type { RecordsGridContextValue } from "./records-context";
 import { countLabel, RecordsEmptyState, RecordsHeader } from "./records-header";
 import { SearchBox } from "./search-box";
 import { useColumnMenu } from "./use-column-menu";
+import { usePluginRunner } from "./use-plugin-runner";
 import { useRecordList } from "./use-record-list";
 import { useViewDraft } from "./use-view-draft";
 import { ViewTabs } from "./view-tabs";
@@ -118,7 +113,10 @@ export const ObjectRecords = ({
   view,
 }: ObjectRecordsProps) => {
   const { object } = schema;
-  const attributes = useStructuralValue(schema.attributes.filter(isVisibleAttribute));
+  const attributes = useMemo(
+    () => schema.attributes.filter(isVisibleAttribute),
+    [schema.attributes],
+  );
   const attributesById = useMemo(
     () => new Map(attributes.map((attribute) => [attribute.id, attribute])),
     [attributes],
@@ -127,9 +125,16 @@ export const ObjectRecords = ({
   const { config, pruneAttribute, update } = useViewDraft(view);
   // Search is this viewer's lookup: sent with the list, never saved into the shared view.
   const [searchText, setSearchText] = useState("");
-  const { fieldTypeInfo, plugins } = usePluginCatalog();
-  const actions = useObjectActions(object.id);
-  const runner = useActionRunner(object);
+  // Bumped to clear the search box (it keeps its own text while typing).
+  const [searchResetKey, setSearchResetKey] = useState(0);
+  const {
+    actions,
+    dialog,
+    fieldTypeInfo,
+    plugins,
+    run: runAction,
+    runCell,
+  } = usePluginRunner(object);
   const [editing, setEditing] = useState<{ attribute: Attribute | null } | null>(null);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const { height, ref: gridAreaRef } = useElementHeight();
@@ -153,26 +158,6 @@ export const ObjectRecords = ({
     selectedRecordIds,
     viewId: view?.id ?? null,
   });
-
-  const { run: runAction } = runner;
-  const runCell = useCallback(
-    (attribute: Attribute, recordId: string) => {
-      const cellAction = fieldTypeInfo(attribute.type)?.cellAction;
-      const [pluginId] = attribute.type.split("/");
-      const action = actions.find(
-        (candidate) => candidate.id === cellAction && candidate.pluginId === pluginId,
-      );
-      return action
-        ? () =>
-            runAction(action, {
-              attributeId: attribute.id,
-              object: object.id,
-              recordIds: [recordId],
-            })
-        : null;
-    },
-    [actions, fieldTypeInfo, object.id, runAction],
-  );
 
   const gridContext = useMemo<RecordsGridContextValue>(
     () => ({
@@ -241,8 +226,8 @@ export const ObjectRecords = ({
           await list.remove.mutateAsync({ object: object.id, recordIds });
           setRowSelection({});
         },
+        variant: "destructive",
       },
-      cancel: { label: "Cancel" },
       description:
         object.origin === "managed"
           ? "They're removed from your workspace database. This can't be undone."
@@ -255,7 +240,7 @@ export const ObjectRecords = ({
     enablePaste: true,
     getRowId: (row) => row.id,
     manualSorting: true,
-    onCellsUpdate: (updates) => list.updateMany.mutate(groupCellUpdates(updates, attributesById)),
+    onCellsUpdate: (updates) => list.updateMany.mutate(groupCellUpdates(updates)),
     onColumnOrderChange: (updater) =>
       update((previous) => withLayout(previous, "columnOrder", updater, attributeIds)),
     onColumnPinningChange: (updater) =>
@@ -325,7 +310,7 @@ export const ObjectRecords = ({
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-4 py-2">
         <SearchBox
-          value={searchText}
+          key={searchResetKey}
           placeholder={`Search ${object.labelPlural.toLowerCase()}`}
           onChange={setSearchText}
         />
@@ -372,32 +357,31 @@ export const ObjectRecords = ({
               onClearFilters={() => {
                 changeConfig({ filter: NO_FILTER });
                 setSearchText("");
+                setSearchResetKey((key) => key + 1);
               }}
             />
           }
-          actionBar={
-            <DataGridActionBar table={grid.table}>
-              {recordActions.map((action) => (
-                <ActionBarItem
-                  key={`${action.pluginId}:${action.id}`}
-                  onClick={() => runOnSelection(action)}
-                >
-                  <AppIcon name={action.icon} />
-                  {action.title}
-                </ActionBarItem>
-              ))}
-              {object.canDelete ? (
-                <ActionBarItem
-                  className="text-destructive"
-                  onClick={() => confirmDelete(grid.table.getSelectedRowIds())}
-                >
-                  <Trash2Icon />
-                  Delete
-                </ActionBarItem>
-              ) : null}
-            </DataGridActionBar>
-          }
         />
+        <DataGridActionBar table={grid.table}>
+          {recordActions.map((action) => (
+            <ActionBarItem
+              key={`${action.pluginId}:${action.id}`}
+              onClick={() => runOnSelection(action)}
+            >
+              <AppIcon name={action.icon} />
+              {action.title}
+            </ActionBarItem>
+          ))}
+          {object.canDelete ? (
+            <ActionBarItem
+              className="text-destructive"
+              onClick={() => confirmDelete(grid.table.getSelectedRowIds())}
+            >
+              <Trash2Icon />
+              Delete
+            </ActionBarItem>
+          ) : null}
+        </DataGridActionBar>
       </div>
       <FieldEditorSheet
         open={editing !== null}
@@ -410,7 +394,7 @@ export const ObjectRecords = ({
         attributes={schema.attributes}
         object={object}
       />
-      {runner.dialog}
+      {dialog}
     </RecordsGridProvider>
   );
 };

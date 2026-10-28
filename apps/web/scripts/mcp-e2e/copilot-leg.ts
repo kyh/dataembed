@@ -9,7 +9,6 @@
 import assert from "node:assert/strict";
 
 import type { Browser, Locator, Page } from "playwright";
-import { z } from "zod";
 
 import type { Agent } from "./agents";
 import { callOk } from "./agents";
@@ -17,6 +16,7 @@ import { browserFor } from "./browser";
 import type { Person } from "./people";
 import { rpcOk } from "./people";
 import { scratchConnection } from "./scratch-database";
+import { membersOf, workspaceOf } from "./shapes";
 
 const TURN_TIMEOUT_MS = 90_000;
 const MASK = "••••••";
@@ -31,20 +31,15 @@ export interface CopilotLeg {
   workspace: { id: string; name: string };
 }
 
-const membersOf = z.object({ members: z.array(z.object({ email: z.string() }).loose()) });
-const workspaceOf = z.object({ workspace: z.object({ id: z.string(), name: z.string() }) });
-
 /** A page of the app with the copilot panel open and ready for a message. */
 const openCopilot = async (browser: Browser, person: Person, path: string) => {
   const context = await browserFor(browser, person);
   const page = await context.newPage();
   await page.goto(path);
+  // A new context has no stored dock state, so the dock starts closed. click() waits until the
+  // toggle is enabled, which it is once the page hydrated.
+  await page.getByRole("button", { name: "Open copilot" }).click();
   const composer = page.getByPlaceholder("Ask about your workspace…");
-  const open = page.getByRole("button", { name: "Open copilot" });
-  await Promise.race([composer.waitFor(), open.waitFor()]);
-  if (await open.isVisible()) {
-    await open.click();
-  }
   await composer.waitFor({ timeout: TURN_TIMEOUT_MS });
   return { close: () => context.close(), composer, page };
 };

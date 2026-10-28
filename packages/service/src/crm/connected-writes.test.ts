@@ -13,7 +13,9 @@ import { getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { alterSharedTable } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
-import { connectedSuiteSkip, createConnectedFixture } from "../testing/connected-source";
+import { createConnectedFixture } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
@@ -39,15 +41,11 @@ CREATE TABLE ${S}.people (
 INSERT INTO ${S}.people VALUES (1, 'Ann', 'ann@x.io'), (2, 'Bob', 'bob@x.io');
 `;
 
-/** Matches an error with this code and, when given, exactly this message. */
-const hasCode = (code: string, message?: string) => (error: Error) =>
-  "code" in error && error.code === code && (message === undefined || error.message === message);
-
 /** BAD_REQUEST for text that isn't well-formed UTF-16 in the field labelled `label`. */
 const invalidText = (label: string) =>
   hasCode("BAD_REQUEST", `${label}: text contains an invalid character.`);
 
-describe("writes on a connected Postgres", { skip: connectedSuiteSkip }, () => {
+describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let objectId = "";
   let nameId = "";

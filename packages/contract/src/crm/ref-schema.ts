@@ -25,3 +25,10 @@ export const attributeRefSchema = z
   .min(1)
   .max(200)
   .describe('Attribute id, slug (e.g. "email") or label');
+
+/** A record of an object: its key's value (a JSON array of the values for a composite key). */
+export const recordIdSchema = z
+  .string()
+  .min(1)
+  .max(1000)
+  .describe("Record id: its key's value (a JSON array of the values for a composite key)");

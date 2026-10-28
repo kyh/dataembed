@@ -1,69 +1,30 @@
-import { type } from "@orpc/contract";
+import { oc, type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import { access } from "../access";
-import { protectedBase } from "../base";
-import type { RecordEventKind } from "../record/record-schema";
 import type { WorkspaceDescription } from "./describe-schema";
 import { describeWorkspaceInput } from "./describe-schema";
 import type {
   InvitationDetails,
-  MemberRole,
   PendingInvitation,
   PendingInvitations,
+  Workspace,
   WorkspaceList,
   WorkspaceMember,
   WorkspaceMembers,
   WorkspaceMembership,
+  WorkspaceSummary,
 } from "./workspace-schema";
 import {
-  createWorkspaceInput,
   deleteWorkspaceInput,
   invitationIdInput,
   inviteInput,
   memberEmailInput,
-  renameWorkspaceInput,
   switchWorkspaceInput,
   updateMemberRoleInput,
+  workspaceNameInput,
 } from "./workspace-schema";
-
-/**
- * Request header the browser sends with the organization id its page was rendered for. A session
- * whose workspace has since changed (the person was removed from that one) gets CONFLICT instead
- * of acting in another workspace; API keys and requests without it are unaffected.
- */
-export const WORKSPACE_HEADER = "x-dataembed-workspace";
-
-/**
- * `data.reason` of that CONFLICT (`{ reason: STALE_WORKSPACE_REASON }`), which tells it apart from
- * other CONFLICTs (a taken slug or name, a unique violation): the tab is out of date, and a reload
- * shows the workspace the session acts in now.
- */
-export const STALE_WORKSPACE_REASON = "stale-workspace" as const;
-
-export interface Workspace {
-  id: string;
-  name: string;
-  /** The role of the person the call acts for (an API key's creator or an app's grantor, now). */
-  role: MemberRole;
-  slug: string;
-}
-
-export interface WorkspaceSummary {
-  /** Recent record activity across the workspace, newest first; empty without `records:read`. */
-  activity: {
-    actorName: string;
-    createdAt: string;
-    kind: RecordEventKind;
-    objectId: string;
-    objectLabel: string;
-    recordId: string;
-  }[];
-  dataSourceCount: number;
-  objectCount: number;
-  workspace: Workspace;
-}
 
 /** Where people act on their own account's workspaces, for the reasons the exclusions give. */
 const SIDEBAR_MENU = "People do it from the sidebar's workspace menu.";
@@ -75,7 +36,7 @@ const SIDEBAR_MENU = "People do it from the sidebar's workspace menu.";
  * person's other workspaces, an invitation to one) are for people signed in.
  */
 export const workspaceContract = {
-  acceptInvitation: protectedBase
+  acceptInvitation: oc
     .meta(
       openapi({
         description:
@@ -95,7 +56,7 @@ export const workspaceContract = {
     .input(invitationIdInput)
     .output(type<{ workspace: WorkspaceMembership }>()),
 
-  create: protectedBase
+  create: oc
     .meta(
       openapi({
         description:
@@ -111,10 +72,10 @@ export const workspaceContract = {
         workspace: false,
       }),
     )
-    .input(createWorkspaceInput)
+    .input(workspaceNameInput)
     .output(type<{ workspace: WorkspaceMembership }>()),
 
-  declineInvitation: protectedBase
+  declineInvitation: oc
     .meta(
       openapi({
         description:
@@ -134,7 +95,7 @@ export const workspaceContract = {
     .input(invitationIdInput)
     .output(type<{ declined: true }>()),
 
-  delete: protectedBase
+  delete: oc
     .meta(
       openapi({
         description:
@@ -152,7 +113,7 @@ export const workspaceContract = {
     .input(deleteWorkspaceInput)
     .output(type<{ deleted: true }>()),
 
-  describe: protectedBase
+  describe: oc
     .meta(
       openapi({
         description:
@@ -170,7 +131,7 @@ export const workspaceContract = {
     .input(describeWorkspaceInput)
     .output(type<WorkspaceDescription>()),
 
-  get: protectedBase
+  get: oc
     .meta(
       openapi({
         description:
@@ -182,7 +143,7 @@ export const workspaceContract = {
     .input(z.object({}))
     .output(type<WorkspaceSummary>()),
 
-  invitation: protectedBase
+  invitation: oc
     .meta(
       openapi({
         description:
@@ -202,7 +163,7 @@ export const workspaceContract = {
     .input(invitationIdInput)
     .output(type<InvitationDetails>()),
 
-  invitations: protectedBase
+  invitations: oc
     .meta(
       openapi({
         description:
@@ -220,7 +181,7 @@ export const workspaceContract = {
     .input(z.object({}))
     .output(type<PendingInvitations>()),
 
-  invite: protectedBase
+  invite: oc
     .meta(
       openapi({
         description:
@@ -238,7 +199,7 @@ export const workspaceContract = {
     .input(inviteInput)
     .output(type<{ invitation: PendingInvitation }>()),
 
-  leave: protectedBase
+  leave: oc
     .meta(
       openapi({
         description:
@@ -256,7 +217,7 @@ export const workspaceContract = {
     .input(z.object({}))
     .output(type<{ left: true }>()),
 
-  list: protectedBase
+  list: oc
     .meta(
       openapi({
         description: "The workspaces the signed-in person belongs to, with their role in each.",
@@ -274,7 +235,7 @@ export const workspaceContract = {
     .input(z.object({}))
     .output(type<WorkspaceList>()),
 
-  members: protectedBase
+  members: oc
     .meta(
       openapi({
         description:
@@ -286,7 +247,7 @@ export const workspaceContract = {
     .input(z.object({}))
     .output(type<WorkspaceMembers>()),
 
-  removeMember: protectedBase
+  removeMember: oc
     .meta(
       openapi({
         description:
@@ -305,7 +266,7 @@ export const workspaceContract = {
     .input(memberEmailInput)
     .output(type<{ removed: true }>()),
 
-  rename: protectedBase
+  rename: oc
     .meta(
       openapi({
         description: "Renames the workspace (one line of at most 60 characters).",
@@ -319,10 +280,10 @@ export const workspaceContract = {
         scope: "settings:manage",
       }),
     )
-    .input(renameWorkspaceInput)
+    .input(workspaceNameInput)
     .output(type<{ workspace: Workspace }>()),
 
-  revokeInvitation: protectedBase
+  revokeInvitation: oc
     .meta(
       openapi({
         description: "Revokes the pending invitation to an address: its link stops working.",
@@ -340,7 +301,7 @@ export const workspaceContract = {
     .input(memberEmailInput)
     .output(type<{ revoked: true }>()),
 
-  switch: protectedBase
+  switch: oc
     .meta(
       openapi({
         description:
@@ -359,7 +320,7 @@ export const workspaceContract = {
     .input(switchWorkspaceInput)
     .output(type<{ workspace: WorkspaceMembership }>()),
 
-  updateMemberRole: protectedBase
+  updateMemberRole: oc
     .meta(
       openapi({
         description:

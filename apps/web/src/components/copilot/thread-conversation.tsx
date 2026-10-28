@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { openConversationInputs, useEveAgent } from "eve/react";
 import type { ConversationState, EveMessage, UseEveAgentHelpers } from "eve/react";
-import { ArrowRightIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowRightIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
 import { Message, MessageContent } from "@repo/ui/components/ai/message";
 import { Button } from "@repo/ui/components/button";
@@ -19,7 +19,8 @@ import { errorToShow, showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { CopilotComposer } from "./copilot-composer";
-import { useWorkspaceChangeFromCopilot } from "./copilot-workspace-change";
+import { CopilotError } from "./copilot-error";
+import { useCopilotWrites } from "./copilot-writes";
 import { AssistantMessage, UserMessage, userMessageText } from "./message-parts";
 import type { ApprovalHandlers } from "./message-parts";
 import type { ThreadTokens } from "./thread-tokens";
@@ -29,22 +30,6 @@ import type { FailureNotice } from "./turn-failure";
 import { useStickToBottom } from "./use-stick-to-bottom";
 
 type EveAgent = UseEveAgentHelpers<ConversationState>;
-
-/** The label each tool call got from the server (`actions.requested` presentation), by call id. */
-const useServerLabels = (events: EveAgent["events"]) =>
-  useMemo(() => {
-    const labels = new Map<string, string>();
-    for (const event of events) {
-      if (event.type === "actions.requested") {
-        for (const [callId, presentation] of Object.entries(event.data.presentation ?? {})) {
-          if (presentation.label) {
-            labels.set(callId, presentation.label);
-          }
-        }
-      }
-    }
-    return labels;
-  }, [events]);
 
 /** Whether the reply is visibly moving (text streaming, or a tool call still being written). */
 const isVisiblyWorking = (message: EveMessage | undefined) => {
@@ -105,27 +90,14 @@ const ConversationError = ({
   const toSettings = notice.linkToSettings && admin;
   const message = notice.linkToSettings && !admin ? ASK_ADMIN_FOR_AI_CREDENTIALS : notice.message;
   return (
-    <div
-      role="alert"
-      className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm"
-    >
-      <p className="flex items-start gap-2 text-destructive">
-        <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 wrap-break-word">{message}</span>
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {toSettings ? (
-          <Button size="xs" render={<Link href="/settings/ai" />} nativeButton={false}>
-            Open AI settings
-            <ArrowRightIcon />
-          </Button>
-        ) : null}
-        <Button type="button" variant="outline" size="xs" onClick={onRetry}>
-          <RotateCcwIcon />
-          {retryLabel}
+    <CopilotError message={message} retryLabel={retryLabel} onRetry={onRetry}>
+      {toSettings ? (
+        <Button size="xs" render={<Link href="/settings/ai" />} nativeButton={false}>
+          Open AI settings
+          <ArrowRightIcon />
         </Button>
-      </div>
-    </div>
+      ) : null}
+    </CopilotError>
   );
 };
 
@@ -234,11 +206,10 @@ export const ThreadConversation = ({
     resume: true,
   });
   const { contentRef, scrollRef, scrollToBottom } = useStickToBottom();
-  const serverLabels = useServerLabels(agent.events);
   const approvals = useApprovals(agent);
 
   const { messages } = agent.data;
-  useWorkspaceChangeFromCopilot(messages, agent.status === "resuming");
+  useCopilotWrites(messages, agent.status === "resuming");
   const busy = agent.status === "submitted" || agent.status === "streaming";
   const lastUser = messages.findLast((message) => message.role === "user");
   const lastUserText = lastUser ? userMessageText(lastUser) : (firstMessage ?? "");
@@ -279,12 +250,7 @@ export const ThreadConversation = ({
             message.role === "user" ? (
               <UserMessage key={message.id} message={message} />
             ) : (
-              <AssistantMessage
-                key={message.id}
-                message={message}
-                approvals={approvals}
-                serverLabels={serverLabels}
-              />
+              <AssistantMessage key={message.id} message={message} approvals={approvals} />
             ),
           )}
           <ConversationStatus

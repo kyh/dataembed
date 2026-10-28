@@ -8,12 +8,14 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { PendingInvitation } from "@repo/contract/workspace/workspace-schema";
-import { CopyButton } from "@/app/(app)/settings/ai/_components/code-snippet";
+import { invitationLink } from "@repo/contract/workspace/workspace-schema";
+import { CopyButton } from "@/components/app/code-snippet";
+import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { LocalDate } from "./local-date";
-import { invitationLink, ROLE_LABELS } from "./team-labels";
+import { ROLE_LABELS } from "./team-labels";
 import { useInviteMember, useRevokeInvitation } from "./use-team-mutations";
 
 const InvitationRow = ({
@@ -59,7 +61,7 @@ const InvitationRow = ({
               resend.mutate(
                 { email: invitation.email, role: invitation.role },
                 {
-                  onError: (error) => showError(error),
+                  onError: showError,
                   onSuccess: () =>
                     toast.success(`Invitation to ${invitation.email} sent again`, {
                       description: "Its link works for another 7 days.",
@@ -68,7 +70,7 @@ const InvitationRow = ({
               )
             }
           >
-            Resend
+            Resend<span className="sr-only"> the invitation to {invitation.email}</span>
           </Button>
           <Button
             type="button"
@@ -80,19 +82,27 @@ const InvitationRow = ({
               revoke.mutate(
                 { email: invitation.email },
                 {
-                  onError: (error) => showError(error),
+                  onError: showError,
                   onSuccess: () => toast.success(`Invitation to ${invitation.email} revoked`),
                 },
               )
             }
           >
-            Revoke
+            Revoke<span className="sr-only"> the invitation to {invitation.email}</span>
           </Button>
         </div>
       </td>
     </tr>
   );
 };
+
+const INVITATION_COLUMNS = [
+  { label: "Email" },
+  { label: "Role" },
+  { label: "Invited by" },
+  { label: "Expires" },
+  { label: "Actions", srOnly: true },
+];
 
 const InvitationsBody = ({
   invitations,
@@ -102,42 +112,14 @@ const InvitationsBody = ({
   origin: string;
 }) => {
   if (invitations.length === 0) {
-    return (
-      <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-        <MailIcon className="size-5" aria-hidden="true" />
-        No invitations waiting for an answer.
-      </div>
-    );
+    return <EmptyNote icon={MailIcon}>No invitations waiting for an answer.</EmptyNote>;
   }
   return (
-    <div className="relative min-w-0 overflow-x-auto">
-      <table className="w-full min-w-[40rem] text-left text-sm">
-        <thead className="border-b text-xs text-muted-foreground">
-          <tr>
-            <th scope="col" className="pb-2 font-medium">
-              Email
-            </th>
-            <th scope="col" className="pb-2 font-medium">
-              Role
-            </th>
-            <th scope="col" className="pb-2 font-medium">
-              Invited by
-            </th>
-            <th scope="col" className="pb-2 font-medium">
-              Expires
-            </th>
-            <th scope="col" className="pb-2">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {invitations.map((invitation) => (
-            <InvitationRow key={invitation.id} invitation={invitation} origin={origin} />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <SettingsTable columns={INVITATION_COLUMNS}>
+      {invitations.map((invitation) => (
+        <InvitationRow key={invitation.id} invitation={invitation} origin={origin} />
+      ))}
+    </SettingsTable>
   );
 };
 

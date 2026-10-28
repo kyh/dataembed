@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { after, beforeEach, describe, test } from "node:test";
 
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { and, eq } from "@repo/db";
+import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
   member,
@@ -26,7 +26,8 @@ import { DISABLED_OAUTH_PATHS } from "../auth/oauth";
 import { handleMcpRequest } from "../mcp/server";
 import { mcpInstructions } from "../mcp/instructions";
 import { createORPCContext } from "../orpc-context";
-import { RATE_LIMITS } from "../rate-limit";
+import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
+import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
 import { asKey, asPerson, signUp } from "../testing/people";
 import {
@@ -45,7 +46,7 @@ import {
   resetOAuthRateLimits,
 } from "../testing/oauth";
 import { routerClientFor } from "../testing/router-client";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { closeTestPools, setMemberRole } from "../testing/workspace-fixture";
 import { oauthWorkspace } from "../workspace/resolve-workspace";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import {
@@ -72,25 +73,13 @@ import {
  * grant: revoking it, the person leaving or being removed, a ban, a password reset, deleting the
  * workspace.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const STANDARD = "records:read records:write schema:read schema:write plugins:run offline_access";
-
-/** An oRPC refusal with `code` (and a message matching `message`). */
-const refused = (code: string, message?: RegExp) => (error: Error) =>
-  "code" in error && error.code === code && (message === undefined || message.test(error.message));
 
 const joinAs = async (person: SignedUpPerson, organizationId: string, role: MemberRole) => {
   await db
     .insert(member)
     .values({ createdAt: new Date(), id: randomUUID(), organizationId, role, userId: person.id });
 };
-
-const setRole = (person: SignedUpPerson, organizationId: string, role: MemberRole) =>
-  db
-    .update(member)
-    .set({ role })
-    .where(and(eq(member.organizationId, organizationId), eq(member.userId, person.id)));
 
 /** The grant a token acts through, once authenticated (failing loudly when it isn't). */
 const grantOf = async (token: string): Promise<OAuthPrincipal> => {
@@ -208,7 +197,7 @@ describe("an app's identity", () => {
   });
 });
 
-describe("OAuth for MCP clients", { skip }, () => {
+describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
   const people: SignedUpPerson[] = [];
   const person = async (name: string) => {
     const signed = await signUp(name);
@@ -419,7 +408,7 @@ describe("OAuth for MCP clients", { skip }, () => {
     const again = await authorize(grace, { clientId: await newClientId() });
     assert.match(again.url, /^\/oauth\/workspace/u);
     // A pick of a workspace the person isn't in is refused.
-    await assert.rejects(pickWorkspace(grace, randomUUID()), refused("NOT_FOUND"));
+    await assert.rejects(pickWorkspace(grace, randomUUID()), { code: "NOT_FOUND" });
     // Without a page to pick on, the app hears that the person has to act.
     const silent = await authorize(grace, { clientId: await newClientId(), prompt: "none" });
     assert.match(silent.url, /^http:\/\/127\.0\.0\.1:53682\/callback\?error=interaction_required/u);
@@ -489,28 +478,26 @@ describe("OAuth for MCP clients", { skip }, () => {
       .set({ scopes: ["records:read", "schema:read", "offline_access"] })
       .where(eq(oauthConsent.userId, adminPerson.id));
     const narrowed = await asApp(tokens.access_token);
-    await assert.rejects(
-      narrowed.workspace.invitations({}),
-      refused(
-        "FORBIDDEN",
+    await assert.rejects(narrowed.workspace.invitations({}), {
+      code: "FORBIDDEN",
+      message:
         /This connection doesn't have Admin: manage team \(team:manage\)\. Reconnect the app and allow it\./u,
-      ),
-    );
+    });
     await db
       .update(oauthConsent)
       .set({ scopes: ["records:read", "team:manage", "offline_access"] })
       .where(eq(oauthConsent.userId, adminPerson.id));
 
     // Demoted: the admin tools go, whatever the grant holds; promoted back, only what was granted.
-    await setRole(adminPerson, owner.organizationId, "member");
+    await setMemberRole(owner.organizationId, adminPerson.id, "member");
     const demoted = await asApp(tokens.access_token);
-    await assert.rejects(
-      demoted.workspace.invitations({}),
-      refused("FORBIDDEN", /Ask an owner or admin/u),
-    );
+    await assert.rejects(demoted.workspace.invitations({}), {
+      code: "FORBIDDEN",
+      message: /Ask an owner or admin/u,
+    });
     const memberTools = await toolNames(tokens.access_token);
     assert.equal(memberTools.includes("workspace_invite"), false);
-    await setRole(adminPerson, owner.organizationId, "admin");
+    await setMemberRole(owner.organizationId, adminPerson.id, "admin");
     const restored = await toolNames(tokens.access_token);
     assert.ok(restored.includes("workspace_invite"));
     assert.equal(restored.includes("workspace_rename"), false);
@@ -528,6 +515,29 @@ describe("OAuth for MCP clients", { skip }, () => {
       .where(eq(oauthAccessToken.userId, adminPerson.id));
     assert.deepEqual(await authenticateOAuthToken(tokens.access_token), {
       message: "This access token isn't for this MCP server.",
+      ok: false,
+    });
+
+    // A token whose grant is gone says so; an expired one says that first; an unknown one, that.
+    await db
+      .update(oauthAccessToken)
+      .set({ resources: [MCP_RESOURCE] })
+      .where(eq(oauthAccessToken.userId, adminPerson.id));
+    await db.delete(oauthConsent).where(eq(oauthConsent.userId, adminPerson.id));
+    assert.deepEqual(await authenticateOAuthToken(tokens.access_token), {
+      message: "This app's connection was revoked. Connect it again.",
+      ok: false,
+    });
+    await db
+      .update(oauthAccessToken)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(oauthAccessToken.userId, adminPerson.id));
+    assert.deepEqual(await authenticateOAuthToken(tokens.access_token), {
+      message: "This access token has expired or was revoked.",
+      ok: false,
+    });
+    assert.deepEqual(await authenticateOAuthToken("deo_not-a-token"), {
+      message: "Invalid access token.",
       ok: false,
     });
   });
@@ -554,13 +564,11 @@ describe("OAuth for MCP clients", { skip }, () => {
     );
     // Their app is refused leaving for them with the same words, not told to reconnect.
     const app = await asApp(tokens.access_token);
-    await assert.rejects(
-      app.workspace.leave({}),
-      refused(
-        "FORBIDDEN",
+    await assert.rejects(app.workspace.leave({}), {
+      code: "FORBIDDEN",
+      message:
         /^This connection doesn't have Admin: manage team \(team:manage\)\. Only an owner or admin can allow it, on an app they connect themselves, so this connection can't get it\.$/u,
-      ),
-    );
+    });
     // A member's grant has no admin effect: their tool list is the standard one at most.
     const tools = await toolNames(tokens.access_token);
     assert.equal(tools.length, agentToolsFor({ role: "member", scopes: ["records:read"] }).length);
@@ -606,7 +614,7 @@ describe("OAuth for MCP clients", { skip }, () => {
     assert.equal(child.apiKey.issuedByName, ownerGrant.name);
     await assert.rejects(
       ownerApp.apiKeys.create({ name: "Too much", scopes: ["settings:manage"] }),
-      refused("FORBIDDEN", /This connection doesn't have Admin: manage settings/u),
+      { code: "FORBIDDEN", message: /This connection doesn't have Admin: manage settings/u },
     );
     const stored = await db.query.apiKey.findFirst({ where: { id: child.apiKey.id } });
     assert.equal(stored?.issuedByConsentId, mine.id);
@@ -626,19 +634,19 @@ describe("OAuth for MCP clients", { skip }, () => {
 
     // A member can't revoke another person's grant; the owner can revoke theirs.
     const memberApp = await asApp(memberTokens.access_token);
-    await assert.rejects(
-      memberApp.connectedApps.list({}),
-      refused("FORBIDDEN", /credentials:manage/u),
-    );
-    await assert.rejects(
-      asPerson(memberPerson).connectedApps.revoke({ app: mine.id }),
-      refused("FORBIDDEN", /Only owners and admins/u),
-    );
+    await assert.rejects(memberApp.connectedApps.list({}), {
+      code: "FORBIDDEN",
+      message: /credentials:manage/u,
+    });
+    await assert.rejects(asPerson(memberPerson).connectedApps.revoke({ app: mine.id }), {
+      code: "FORBIDDEN",
+      message: /Only owners and admins/u,
+    });
     // Both apps registered as "Test MCP client": by name, the owner must say which (its id).
-    await assert.rejects(
-      ownerApp.connectedApps.revoke({ app: "test mcp client" }),
-      refused("BAD_REQUEST", /2 connected apps are named/u),
-    );
+    await assert.rejects(ownerApp.connectedApps.revoke({ app: "test mcp client" }), {
+      code: "BAD_REQUEST",
+      message: /2 connected apps are named/u,
+    });
     await ownerApp.connectedApps.revoke({ app: theirs.id });
     assert.equal(await works(memberTokens.access_token), false);
 
@@ -674,10 +682,9 @@ describe("OAuth for MCP clients", { skip }, () => {
     await connectApp(b, { organizationId: b.organizationId, scope: "records:read offline_access" });
     const [bGrant] = await grantsOf(b.id);
     assert.ok(bGrant);
-    await assert.rejects(
-      asPerson(a).connectedApps.revoke({ app: bGrant.id }),
-      refused("NOT_FOUND"),
-    );
+    await assert.rejects(asPerson(a).connectedApps.revoke({ app: bGrant.id }), {
+      code: "NOT_FOUND",
+    });
     const bGrants = await grantsOf(b.id);
     assert.equal(bGrants.length, 1);
     assert.equal(await oauthGrantStillValid(bGrant.id, a.organizationId, []), false);
@@ -735,7 +742,7 @@ describe("OAuth for MCP clients", { skip }, () => {
     // A key is checked against the grant as it is when stored, not when the call came in.
     await assert.rejects(
       authenticatedBefore.apiKeys.create({ name: "Late", scopes: ["credentials:manage"] }),
-      refused("FORBIDDEN", /doesn't have Admin: manage credentials .* any more/u),
+      { code: "FORBIDDEN", message: /doesn't have Admin: manage credentials .* any more/u },
     );
   });
 
@@ -841,14 +848,12 @@ describe("OAuth for MCP clients", { skip }, () => {
     await db.insert(rateLimit).values({
       count: RATE_LIMITS.credential.max,
       id: randomUUID(),
-      key: `credential:${consentId}|${RATE_LIMITS.credential.id}`,
+      key: credentialLimitKey(consentId),
       lastRequest: Date.now(),
     });
     const response = await mcpCall(tokens.access_token, "ping");
     assert.equal(response.status, 429);
-    await db
-      .delete(rateLimit)
-      .where(eq(rateLimit.key, `credential:${consentId}|${RATE_LIMITS.credential.id}`));
+    await db.delete(rateLimit).where(eq(rateLimit.key, credentialLimitKey(consentId)));
   });
 
   test("excluded procedures refuse a connected app with their reason", async () => {
@@ -859,12 +864,18 @@ describe("OAuth for MCP clients", { skip }, () => {
       scope: STANDARD,
     });
     const app = await asApp(tokens.access_token);
-    await assert.rejects(
-      app.connectedApps.pickWorkspace({ workspace: owner.organizationId }),
-      refused("FORBIDDEN", /approving an OAuth connection/u),
-    );
-    await assert.rejects(app.workspace.list({}), refused("FORBIDDEN", /other workspaces/u));
-    await assert.rejects(app.agent.listThreads({}), refused("FORBIDDEN", /chat threads/u));
+    await assert.rejects(app.connectedApps.pickWorkspace({ workspace: owner.organizationId }), {
+      code: "FORBIDDEN",
+      message: /approving an OAuth connection/u,
+    });
+    await assert.rejects(app.workspace.list({}), {
+      code: "FORBIDDEN",
+      message: /other workspaces/u,
+    });
+    await assert.rejects(app.agent.listThreads({}), {
+      code: "FORBIDDEN",
+      message: /chat threads/u,
+    });
     // The tokens are for /api/mcp only: /api/v1 and /api/orpc refuse them, cookie or not.
     const context = await createORPCContext({
       headers: new Headers({
@@ -873,9 +884,9 @@ describe("OAuth for MCP clients", { skip }, () => {
       }),
     });
     assert.equal(context.principal.kind, "rejected");
-    await assert.rejects(
-      routerClientFor(context.principal).workspace.get({}),
-      refused("UNAUTHORIZED", /for the MCP server \(\/api\/mcp\) only/u),
-    );
+    await assert.rejects(routerClientFor(context.principal).workspace.get({}), {
+      code: "UNAUTHORIZED",
+      message: /for the MCP server \(\/api\/mcp\) only/u,
+    });
   });
 });

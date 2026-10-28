@@ -9,7 +9,6 @@
  */
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { auth, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -19,7 +18,7 @@ import type {
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { Scope } from "@repo/contract/access";
 import { isAdminScope, SCOPES } from "@repo/contract/access";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { agentToolsFor } from "@repo/service/agent-tools/registry";
 import type { Browser } from "playwright";
 import { z } from "zod";
@@ -27,8 +26,10 @@ import { z } from "zod";
 import type { Agent } from "./agents";
 import { callOk, connectAgent, mcpStatus } from "./agents";
 import { browserFor } from "./browser";
+import { e2eFetch } from "./client-address";
 import type { Person } from "./people";
 import { browserFetch, rpcOk } from "./people";
+import { keyTokenOf, workspaceOf } from "./shapes";
 
 /** Where the app's callback would be: the browser's visit there is caught, never served. */
 const REDIRECT_URI = "http://127.0.0.1:53682/callback";
@@ -97,46 +98,26 @@ const memoryOAuthClient = () => {
 
 type MemoryOAuthClient = ReturnType<typeof memoryOAuthClient>;
 
-const escapeRegExp = (text: string) => text.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
-
-const waitFor = async <T>(read: () => T | null, what: string, timeoutMs = 30_000): Promise<T> => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const value = read();
-    if (value !== null) {
-      return value;
-    }
-    await sleep(100);
-  }
-  throw new Error(`Timed out waiting for ${what}`);
-};
-
 /**
- * The person's browser through the sign-in: the picker (pick `workspaceName`), then the consent
+ * The owner's browser through the sign-in: the picker (pick `workspaceName`), then the consent
  * page, which must show the standard scopes ticked and the admin permissions unticked; `tick`
  * adds admin permissions before Allow. Returns the code the app's callback receives.
  */
 const authorizeInBrowser = async (
   browser: Browser,
-  person: Person,
+  owner: Person,
   url: URL,
   { tick, workspaceName }: { tick: readonly Scope[]; workspaceName: string },
 ) => {
-  const context = await browserFor(browser, person);
+  const context = await browserFor(browser, owner);
   try {
     const page = await context.newPage();
-    let code: string | null = null;
-    await page.route(`${REDIRECT_URI}**`, async (route) => {
-      code = new URL(route.request().url()).searchParams.get("code");
-      await route.fulfill({ body: "Connected", contentType: "text/plain" });
-    });
+    await page.route(`${REDIRECT_URI}**`, (route) =>
+      route.fulfill({ body: "Connected", contentType: "text/plain" }),
+    );
     await page.goto(url.toString());
     await page.waitForURL(/\/oauth\/workspace/u);
-    await page
-      .getByRole("radio", {
-        name: new RegExp(`^${escapeRegExp(workspaceName)} (Owner|Admin|Member)$`, "u"),
-      })
-      .check();
+    await page.getByRole("radio", { exact: true, name: `${workspaceName} Owner` }).check();
     await page.getByRole("button", { name: "Continue" }).click();
     await page.waitForURL(/\/oauth\/consent/u);
     await page.getByRole("button", { name: "Allow" }).waitFor();
@@ -151,8 +132,13 @@ const authorizeInBrowser = async (
     for (const scope of tick) {
       await page.getByRole("checkbox", { name: scope }).click();
     }
-    await page.getByRole("button", { name: "Allow" }).click();
-    return await waitFor(() => code, "the app's callback");
+    const [callback] = await Promise.all([
+      page.waitForRequest(`${REDIRECT_URI}**`),
+      page.getByRole("button", { name: "Allow" }).click(),
+    ]);
+    const code = new URL(callback.url()).searchParams.get("code");
+    assert.ok(code, "the callback carries a code");
+    return code;
   } finally {
     await context.close();
   }
@@ -177,6 +163,7 @@ const signIn = async (
   const code = await sign(authorizationUrl);
   const result = await auth(provider, {
     authorizationCode: code,
+    fetchFn: e2eFetch,
     serverUrl: new URL(`${origin}/api/mcp`),
   });
   assert.equal(result, "AUTHORIZED");
@@ -188,8 +175,6 @@ const toolSet = (scopes: readonly Scope[]) =>
     .map((tool) => tool.name)
     .toSorted();
 
-const workspaceIdOf = z.object({ workspace: z.object({ id: z.string() }) });
-const keyTokenOf = z.object({ token: z.string().startsWith("de_") });
 const appsOf = z.object({
   apps: z.array(z.object({ appName: z.string(), id: z.string(), scopes: z.array(z.string()) })),
 });
@@ -264,7 +249,7 @@ export const runOAuthLeg = async ({
   workspace,
 }: OAuthLeg) => {
   // The browser works in the other workspace: the grant still goes where the owner picks.
-  await rpcOk(owner, "workspace/switch", { id: second.id }, workspaceIdOf);
+  await rpcOk(owner, "workspace/switch", { id: second.id }, workspaceOf);
 
   const client = memoryOAuthClient();
   const sign = (tick: readonly Scope[]) => (url: URL) =>
@@ -274,7 +259,7 @@ export const runOAuthLeg = async ({
   let app = await signIn(origin, client, sign([]));
   assert.ok(client.accessToken().startsWith("deo_"), "OAuth access tokens start with deo_");
   assert.deepEqual(await app.toolNames(), toolSet(STANDARD_SCOPES), "the standard tools");
-  const summary = workspaceIdOf.parse(await callOk(app, "workspace_get"));
+  const summary = workspaceOf.parse(await callOk(app, "workspace_get"));
   assert.equal(summary.workspace.id, workspace.id, "the grant is for the picked workspace");
   await callOk(app, "records_list", { limit: 5, object: "companies" });
   await app.close();
@@ -318,5 +303,5 @@ export const runOAuthLeg = async ({
   assert.equal(await mcpStatus(origin, appToken), 401, "the app's token stops at once");
   assert.equal(await mcpStatus(origin, minted.token), 401, "and so does the key it minted");
 
-  await rpcOk(owner, "workspace/switch", { id: workspace.id }, workspaceIdOf);
+  await rpcOk(owner, "workspace/switch", { id: workspace.id }, workspaceOf);
 };

@@ -1,13 +1,13 @@
 "use client";
 
-import { createORPCClient, onError } from "@orpc/client";
+import { createORPCClient, onError, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { ContractClient } from "@repo/contract";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { toast } from "@repo/ui/components/sonner";
 
 import { staleToastDescription } from "@/components/app/stale-tab-notice-message";
@@ -16,7 +16,6 @@ import { cachedWorkspaceName } from "./cached-workspace-name";
 import { isWriteProcedure } from "./procedure-kind";
 import { createQueryClient } from "./query-client";
 import { createStaleTabGuard, storeStaleTabNotice } from "./stale-tab-guard";
-import { isStaleWorkspaceError } from "./stale-workspace";
 import { trackTyping, unsavedWork } from "./unsaved-work";
 
 /** The one "this tab is out of date" toast: shown again, it replaces itself. */
@@ -157,11 +156,14 @@ const link = new RPCLink<TabCallContext>({
         // Only a refused write lost something the person did.
         staleTabGuard.onError(error, { write: isWriteProcedure(options.path) });
       }
-      // An aborted call is react-query cancelling a query nobody watches any more, and a stale
-      // refusal is the guard's to handle (it shows its own toast): neither is a fault.
-      const expected =
-        error instanceof Error && (error.name === "AbortError" || isStaleWorkspaceError(error));
-      if (process.env.NODE_ENV === "development" && !expected) {
+      // An ORPCError is the server's deliberate answer, which its caller shows and the server
+      // logs when unexpected; an AbortError is react-query cancelling.
+      if (
+        process.env.NODE_ENV === "development" &&
+        error instanceof Error &&
+        !(error instanceof ORPCError) &&
+        error.name !== "AbortError"
+      ) {
         console.error(error);
       }
     }),

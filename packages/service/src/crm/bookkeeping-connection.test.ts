@@ -10,9 +10,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import postgres from "postgres";
 
 import type { PgProxyConnection } from "../testing/pg-proxy";
-import { startPgProxy, targetOf } from "../testing/pg-proxy";
+import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy";
 import type { Timed } from "../testing/timing";
-import { timed } from "../testing/timing";
+import { timed, until } from "../testing/timing";
 
 /**
  * Bookkeeping when the path to our database breaks (`bookkeeping.ts`): a connection cut before,
@@ -43,26 +43,28 @@ if (appUrl && appProxy) {
 }
 const { and, eq, sql } = await import("@repo/db");
 const { db } = await import("@repo/db/drizzle-client");
-const { recordEvent, recordValue, recordWriteIntent } = await import("@repo/db/drizzle-schema");
+const { recordEvent, recordValue } = await import("@repo/db/drizzle-schema");
 const { createConnectedFixture } = await import("../testing/connected-source");
 const { closeTestPools, createTestWorkspace } = await import("../testing/workspace-fixture");
+const { routerClientFor } = await import("../testing/router-client");
+const { fakeSession } = await import("../testing/session");
 const { createAttribute } = await import("./attributes");
 const { ensureWorkspace } = await import("./bootstrap");
-const { BOOKKEEPING_BUDGET_MS, SEQ_DEADLINE_MS } = await import("./bookkeeping");
+const { BOOKKEEPING_BUDGET_MS, INTENT_MAX_BYTES, SEQ_DEADLINE_MS } = await import("./bookkeeping");
+const { sweepIntents } = await import("./bookkeeping-recovery");
 const { deleteObject, getObject } = await import("./objects");
 const { deleteRecords, READ_BACK_DEADLINE_MS, setRecordCells, updateRecord, updateRecords } =
   await import("./records");
-const { createRecord } = await import("../testing/records");
+const { createRecord, overlayAttribute } = await import("../testing/records");
 const { managedSchemaName } = await import("../datasource/managed/schema-manager");
 const { alterSharedTable, REFUSE, withAppTrigger } = await import("../testing/app-trigger");
-const { createSwitch } = await import("../testing/record-state");
-const { INTENT_MAX_BYTES } = await import("./bookkeeping");
+const { createSwitch, dropIntents, intentsDueNow, intentsOf } =
+  await import("../testing/record-state");
 const { quoteIdent } = await import("../datasource/postgres/sql");
 const { TRANSACTION_SETTINGS } = await import("@repo/db/session-limits");
 
 type ConnectedFixture = Awaited<ReturnType<typeof createConnectedFixture>>;
 type TestWorkspace = Awaited<ReturnType<typeof createTestWorkspace>>;
-type WorkspaceContext = TestWorkspace["workspace"];
 
 /** The first statement of every attempt of ours (bookings, intents, sweeps): its settings. */
 const ATTEMPT = /set_config\('lock_timeout', '250', true\)/u;
@@ -73,15 +75,12 @@ const CELL_UPSERT = /insert into "record_value"/u;
 /** The intent a write with a source part records in its source transaction, taking its seq. */
 const INTENT_INSERT = /INSERT INTO public\.record_write_intent/u;
 const CELL_READ = /from "record_value" where/u;
-/** A COMMIT (as a word: "read committed" and values like "committed" don't count). */
-const COMMIT = /\bcommit\b/iu;
-
 /**
- * Removes a test workspace (or fixture), again while its delete meets a delivery clearing its
- * events' announcement marks: this file's sessions default to REPEATABLE READ, where the delete's
- * cascade fails on a row changed since its snapshot (40001) instead of waiting for it.
+ * Removes a test workspace, again while its delete meets a delivery clearing its events'
+ * announcement marks: this file's sessions default to REPEATABLE READ, where the delete's cascade
+ * fails on a row changed since its snapshot (40001) instead of waiting for it.
  */
-const removeWorkspace = async (owner: { remove: () => Promise<void> }, tries = 5) => {
+const removeWorkspace = async (owner: TestWorkspace, tries = 5) => {
   try {
     await owner.remove();
   } catch (error) {
@@ -93,6 +92,15 @@ const removeWorkspace = async (owner: { remove: () => Promise<void> }, tries = 5
     await sleep(200);
     await removeWorkspace(owner, tries - 1);
   }
+};
+
+/**
+ * Removes a connected fixture: its workspace again on a 40001 (`removeWorkspace`), then the rest
+ * once, as its own `remove` ends its customer connection whether or not the delete went through.
+ */
+const removeFixture = async (connected: ConnectedFixture) => {
+  await removeWorkspace(connected.owner);
+  await connected.remove();
 };
 
 /** Collects uncaught exceptions while `work` runs. */
@@ -149,17 +157,6 @@ const warmPool = async () => {
       throw failed.reason;
     }
   }
-};
-
-/** A plugin (overlay) attribute on `object`: its values live in our database only. */
-const aiAttribute = async (workspace: WorkspaceContext, object: string) => {
-  const { attribute } = await createAttribute(workspace, {
-    config: { plugin: { prompt: "Note?" } },
-    label: "Note",
-    object,
-    type: "ai-enrich/ai",
-  });
-  return attribute.id;
 };
 
 /** Other requests during an outage: ten queries of the app pool at a time, until it is over. */
@@ -243,12 +240,12 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     const people = await getObject(fixture.owner.workspace, "people");
     objectId = people.object.id;
     nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
-    noteId = await aiAttribute(fixture.owner.workspace, objectId);
+    noteId = await overlayAttribute(fixture.owner.workspace, objectId);
     managed = await createTestWorkspace("Broken connections");
     await ensureWorkspace(managed.organizationId);
     const managedPeople = await getObject(managed.workspace, "people");
     managedObjectId = managedPeople.object.id;
-    managedNote = await aiAttribute(managed.workspace, managedObjectId);
+    managedNote = await overlayAttribute(managed.workspace, managedObjectId);
   });
 
   afterEach(() => {
@@ -260,7 +257,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     appProxy?.releaseStuck();
     try {
       await removeWorkspace(managed);
-      await removeWorkspace(fixture);
+      await removeFixture(fixture);
     } finally {
       await closeTestPools();
       await appProxy?.close();
@@ -287,14 +284,6 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       .where(and(eq(recordValue.objectId, object), eq(recordValue.recordId, recordId)));
     return { events: events.length, notes: notes.map((row) => row.value) };
   };
-
-  /** The intents of the fixture's people. */
-  const intentsOf = () =>
-    db.select().from(recordWriteIntent).where(eq(recordWriteIntent.objectId, objectId));
-
-  /** Drops the intents a test left behind on purpose, so no later sweep books them. */
-  const dropIntents = () =>
-    db.delete(recordWriteIntent).where(eq(recordWriteIntent.objectId, objectId));
 
   /** The customer's row's name. */
   const nameOf = async (recordId: string) => {
@@ -409,7 +398,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     assert.equal(outcome.value?.warning, undefined);
     assert.equal(attempts.attempts, 1, "resolved on a dedicated connection, not retried");
     assert.deepEqual(await bookkeepingOf("22"), { events: 1, notes: ["committed"] });
-    assert.deepEqual(await intentsOf(), [], "the booking deleted the intent");
+    assert.deepEqual(await intentsOf(objectId), [], "the booking deleted the intent");
 
     // A write without a source part alike: its COMMIT's outcome is learned, and it succeeds.
     const overlayAttempts = countAttempts();
@@ -448,13 +437,13 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     assert.equal(committed.error, null, String(committed.error));
     assert.equal(committed.value?.warning?.code, "RECORDING_DELAYED");
     assert.equal(await nameOf("31"), "cut", "the source change stands");
-    const intents = await intentsOf();
+    const intents = await intentsOf(objectId);
     assert.equal(intents.length, 1, "the committed write's intent is kept for the sweep");
     unsaved(overlay, "SERVICE_UNAVAILABLE");
     assert.equal(overlay.error?.message, "Couldn't save the change. Try again.");
     assert.deepEqual(await bookkeepingOf("31"), { events: 0, notes: [] });
     assert.deepEqual(await bookkeepingOf("32"), { events: 0, notes: [] });
-    await dropIntents();
+    await dropIntents(objectId);
   });
 
   test("G9c a booking COMMIT whose outcome our database can't tell for the resolution budget: saving again is safe", async () => {
@@ -750,9 +739,9 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       appProxy?.clearRules();
     }
     assert.deepEqual(await bookkeepingOf("24"), { events: 0, notes: [] });
-    const intents = await intentsOf();
+    const intents = await intentsOf(objectId);
     assert.equal(intents.length, 1, "its intent is kept for the sweep");
-    await dropIntents();
+    await dropIntents(objectId);
   });
 
   test("C14 a write whose intent (its seq) can't be recorded in its source transaction rolls back: nothing is written anywhere", async () => {
@@ -763,7 +752,9 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     const unchanged = await bookkeepingOf("30");
     // Our database cuts the connection: the update fails at once.
     appProxy?.addRule({ action: { kind: "kill" }, match: SEQ, once: true });
-    unsaved(await timed(write("30", "never")), "SERVICE_UNAVAILABLE");
+    const cut = await timed(write("30", "never"));
+    unsaved(cut, "SERVICE_UNAVAILABLE");
+    assert.equal(cut.error?.message, "Couldn't save the change. Try again.");
     // Our database doesn't answer in time: the update fails at the seq's deadline.
     appProxy?.addRule({
       action: { kind: "delay", ms: SEQ_DEADLINE_MS + 1500 },
@@ -793,8 +784,9 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     assert.equal(await nameOf("1000"), null, "nothing was inserted");
     assert.deepEqual(await bookkeepingOf("30"), unchanged);
     assert.deepEqual(await bookkeepingOf("1000"), { events: 0, notes: [] });
-    assert.deepEqual(await intentsOf(), [], "no intent landed");
-    // A managed source (our own database) rolls back too.
+    assert.deepEqual(await intentsOf(objectId), [], "no intent landed");
+    // A managed source (our own database) rolls back too, and fails alike: the intent's failure
+    // already says what happened, so it isn't mapped again as the source's.
     const managedPeople = await getObject(managed.workspace, "people");
     const managedName = managedPeople.attributes.find((row) => row.slug === "name")?.id;
     assert.ok(managedName);
@@ -803,16 +795,15 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       values: { [managedName]: "Managed" },
     });
     appProxy?.addRule({ action: { kind: "kill" }, match: SEQ, once: true });
-    unsaved(
-      await timed(
-        updateRecord(managed.workspace, {
-          object: "people",
-          recordId: record.id,
-          values: { [managedName]: "Never", [managedNote]: "never" },
-        }),
-      ),
-      "SERVICE_UNAVAILABLE",
+    const managedCut = await timed(
+      updateRecord(managed.workspace, {
+        object: "people",
+        recordId: record.id,
+        values: { [managedName]: "Never", [managedNote]: "never" },
+      }),
     );
+    unsaved(managedCut, "SERVICE_UNAVAILABLE");
+    assert.equal(managedCut.error?.message, cut.error?.message);
     const [stored] = await db.execute(
       sql`SELECT name FROM ${sql.raw(quoteIdent(managedSchemaName(managed.organizationId)))}.people WHERE id = ${record.id}::uuid`,
     );
@@ -821,15 +812,13 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
   });
 
   test("C14b an intent whose COMMIT's reply is lost is resolved within its deadline: committed, the write goes on; unknown, it rolls back at once", async () => {
-    const { sweepIntents } = await import("./bookkeeping-recovery");
-    const { intentsDueNow } = await import("../testing/record-state");
     // Our database reachable: the intent's outcome is learned at once, and the write goes on.
     loseIntentReply();
     const saved = await timed(write("35", "resolved"));
     assert.equal(saved.error, null, String(saved.error));
     assert.equal(await nameOf("35"), "resolved");
     assert.deepEqual(await bookkeepingOf("35"), { events: 1, notes: ["resolved"] });
-    assert.deepEqual(await intentsOf(), []);
+    assert.deepEqual(await intentsOf(objectId), []);
     // Our database refusing new connections: the outcome can't be learned by the deadline, so
     // the source write rolls back, failing as our failure (not the source's: its pool is kept),
     // and the source's locks are released with it.
@@ -849,11 +838,11 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     assert.equal(await nameOf("36"), "Person 36", "the source rolled back");
     await sleep(4500);
     // The intent that landed is dropped by the next sweep: its source transaction aborted.
-    const landed = await intentsOf();
+    const landed = await intentsOf(objectId);
     assert.equal(landed.length, 1);
     await intentsDueNow(objectId);
     await sweepIntents(fixture.owner.organizationId);
-    assert.deepEqual(await intentsOf(), []);
+    assert.deepEqual(await intentsOf(objectId), []);
     assert.deepEqual(await bookkeepingOf("36"), { events: 0, notes: [] });
   });
 
@@ -871,7 +860,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     };
     try {
       const { object } = await getObject(other.owner.workspace, "people");
-      const note = await aiAttribute(other.owner.workspace, object.id);
+      const note = await overlayAttribute(other.owner.workspace, object.id);
       // The host dies as it sends the object's DELETE: the statement's second half (its values)
       // never arrives, and the proxy keeps the server's side open, after the row lock was taken.
       appProxy?.addRule({
@@ -898,7 +887,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       await direct.unsafe(`SELECT pg_terminate_backend(pid) ${ORPHAN}`);
       await direct.end({ timeout: 1 });
       appProxy?.releaseStuck();
-      await removeWorkspace(other);
+      await removeFixture(other);
     }
   });
 
@@ -931,7 +920,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       },
     });
     assert.equal(await nameOf("28"), "black-holed", "the source change stands");
-    await dropIntents();
+    await dropIntents(objectId);
   });
 
   test("C9 our database refusing connections for 3 s after the source COMMIT, other requests failing too: the write books", async () => {
@@ -948,12 +937,75 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     assert.deepEqual(await bookkeepingOf("25"), { events: 1, notes: ["booked late"] });
   });
 
+  test("C16 our database refusing connections: a write fails SERVICE_UNAVAILABLE, logged as an outage (503), not as a bug", async (t) => {
+    const error = t.mock.method(console, "error", () => null);
+    const logged = () =>
+      error.mock.calls
+        .map((call) => String(call.arguments[0]))
+        .filter((line) => line.startsWith("[records] "));
+    // Before it opens its object: every message to our database cut, new connections included.
+    appProxy?.addRule({ action: { kind: "kill" }, match: /[\s\S]/u });
+    const refused = await timed(write("37", "never"));
+    appProxy?.clearRules();
+    unsaved(refused, "SERVICE_UNAVAILABLE");
+    assert.equal(
+      refused.error?.message,
+      "The database isn't available right now. Try again in a moment.",
+    );
+    assert.deepEqual(logged(), ['[records] update of "people" failed (503)']);
+    assert.equal(await nameOf("37"), "Person 37");
+    // A managed object's source is our database too: its lookup cut is our outage, not a query
+    // the source rejected (BAD_GATEWAY).
+    error.mock.resetCalls();
+    const people = await getObject(managed.workspace, "people");
+    const name = people.attributes.find((row) => row.slug === "name")?.id;
+    assert.ok(name);
+    const { record } = await createRecord(managed.workspace, {
+      object: "people",
+      values: { [name]: "Managed" },
+    });
+    appProxy?.addRule({
+      action: { kind: "kill" },
+      match: new RegExp(managedSchemaName(managed.organizationId), "u"),
+      once: true,
+    });
+    const cut = await timed(
+      updateRecord(managed.workspace, {
+        object: "people",
+        recordId: record.id,
+        values: { [name]: "Never" },
+      }),
+    );
+    unsaved(cut, "SERVICE_UNAVAILABLE");
+    assert.deepEqual(logged(), [`[records] update of "People (${managedObjectId})" failed (503)`]);
+    assert.deepEqual(await bookkeepingOf(record.id, managedObjectId), { events: 1, notes: [] });
+  });
+
+  test("C17 our database refusing connections outside a record write: the API answers SERVICE_UNAVAILABLE, not a bug's 500", async () => {
+    const client = routerClientFor({
+      kind: "session",
+      session: fakeSession({
+        activeOrganizationId: managed.organizationId,
+        userId: managed.userId,
+      }),
+    });
+    appProxy?.addRule({ action: { kind: "kill" }, match: /[\s\S]/u });
+    try {
+      await assert.rejects(client.objects.list({}), {
+        code: "SERVICE_UNAVAILABLE",
+        message: "The database isn't available right now. Try again in a moment.",
+      });
+    } finally {
+      appProxy?.clearRules();
+    }
+  });
+
   test("C10 a stalled reply: the orphan's locks free within about 7 s, and the retry books", async () => {
     const tenant = await createTestWorkspace("Stalled");
     try {
       await ensureWorkspace(tenant.organizationId);
       const people = await getObject(tenant.workspace, "people");
-      const note = await aiAttribute(tenant.workspace, people.object.id);
+      const note = await overlayAttribute(tenant.workspace, people.object.id);
       const table = `${quoteIdent(managedSchemaName(tenant.organizationId))}.people`;
       const direct = postgres(appUrl ?? "", { max: 1, onnotice: () => null });
       try {
@@ -995,24 +1047,30 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
           }),
         );
         // The stalled backend holds the object's key; find it, and time how long it lives.
-        let orphan: number | null = null;
-        for (let wait = 0; wait < 50 && orphan === null; wait += 1) {
-          await sleep(100);
-          const [row] = await direct.unsafe(
-            `SELECT pid FROM pg_stat_activity WHERE wait_event = 'ClientWrite' AND query LIKE '%record_value%'`,
-          );
-          orphan = row ? Number(row.pid) : null;
-        }
-        assert.ok(orphan, "a backend blocked writing its reply");
-        for (let wait = 0; wait < 120; wait += 1) {
-          const rows = await direct.unsafe(`SELECT 1 FROM pg_stat_activity WHERE pid = $1`, [
-            orphan,
-          ]);
-          if (rows.length === 0) {
-            break;
-          }
-          await sleep(100);
-        }
+        let orphan = 0;
+        await until(
+          async () => {
+            const [row] = await direct.unsafe(
+              `SELECT pid FROM pg_stat_activity WHERE wait_event = 'ClientWrite' AND query LIKE '%record_value%'`,
+            );
+            orphan = row ? Number(row.pid) : 0;
+            return orphan > 0;
+          },
+          "a backend blocked writing its reply",
+          5000,
+          100,
+        );
+        await until(
+          async () => {
+            const rows = await direct.unsafe(`SELECT 1 FROM pg_stat_activity WHERE pid = $1`, [
+              orphan,
+            ]);
+            return rows.length === 0;
+          },
+          "the orphan was ended",
+          12_000,
+          100,
+        );
         const lived = Date.now() - stalledAt;
         assert.ok(lived < 8000, `the orphan lived ${lived} ms after the stall`);
         const result = await outcome;
@@ -1038,7 +1096,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     try {
       await ensureWorkspace(tenant.organizationId);
       const people = await getObject(tenant.workspace, "people");
-      const note = await aiAttribute(tenant.workspace, people.object.id);
+      const note = await overlayAttribute(tenant.workspace, people.object.id);
       const name = people.attributes.find((row) => row.slug === "name")?.id ?? "";
       const created = await createRecord(tenant.workspace, {
         object: "people",

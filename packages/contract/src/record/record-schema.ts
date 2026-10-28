@@ -1,18 +1,11 @@
 import { z } from "zod";
 
 import { filterGroupSchema, sortListSchema } from "../crm/filter-schema";
-import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
+import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { Actor, JsonValue, RecordRow } from "../crm/value-schema";
 import { recordValuesInput } from "../crm/value-schema";
 import type { Attribute } from "../crm/attribute-schema";
 import type { CrmObject } from "../object/object-schema";
-
-const objectRef = objectRefSchema;
-const recordId = z
-  .string()
-  .min(1)
-  .max(1000)
-  .describe("Record id: its key's value (a JSON array of the values for a composite key)");
 
 /**
  * Restrict returned values to these attributes (default: all). The object's label attribute is
@@ -36,8 +29,8 @@ export const listRecordsInput = z.object({
   filter: filterGroupSchema.optional(),
   limit: z.number().int().min(1).max(200).default(50),
   /** Object id or slug. */
-  object: objectRef,
-  /** Free-text search across the object's text attributes. Overrides the view's search. */
+  object: objectRefSchema,
+  /** Free-text search across the object's text attributes. */
   search: z
     .string()
     .max(200)
@@ -65,58 +58,54 @@ export const listRecordsInput = z.object({
     .describe(
       'IANA time zone date filters are read in, e.g. "Europe/Berlin": which day "today" or "2026-10-25" is (default UTC)',
     ),
-  /** Start from a saved view's filter, sorts and search. */
+  /** Start from a saved view's filter and sorts. */
   viewId: z.uuid().optional(),
 });
 export type ListRecordsInput = z.infer<typeof listRecordsInput>;
 
-export const recordRefInput = z.object({ object: objectRef, recordId });
-export type RecordRefInput = z.infer<typeof recordRefInput>;
+export const recordRefInput = z.object({ object: objectRefSchema, recordId: recordIdSchema });
 
 export const getRecordInput = recordRefInput.extend({ attributeIds });
-export type GetRecordInput = z.infer<typeof getRecordInput>;
 
 /** At most this many records are created by one call. */
 export const MAX_CREATE_RECORDS = 100;
 
+/** At most this many records are updated or deleted by one call (or targeted by one action). */
+export const MAX_RECORDS_PER_WRITE = 500;
+
 export const createRecordsInput = z.object({
-  object: objectRef,
+  object: objectRefSchema,
   records: z
     .array(z.object({ values: recordValuesInput }))
     .min(1)
     .max(MAX_CREATE_RECORDS)
     .describe("The records to create, all or none"),
 });
-export type CreateRecordsInput = z.infer<typeof createRecordsInput>;
 
 export const updateRecordInput = z.object({
-  object: objectRef,
-  recordId,
+  object: objectRefSchema,
+  recordId: recordIdSchema,
   values: recordValuesInput,
 });
-export type UpdateRecordInput = z.infer<typeof updateRecordInput>;
 
 export const updateRecordsInput = z.object({
-  object: objectRef,
+  object: objectRefSchema,
   updates: z
-    .array(z.object({ recordId, values: recordValuesInput }))
+    .array(z.object({ recordId: recordIdSchema, values: recordValuesInput }))
     .min(1)
-    .max(500),
+    .max(MAX_RECORDS_PER_WRITE),
 });
-export type UpdateRecordsInput = z.infer<typeof updateRecordsInput>;
 
 export const deleteRecordsInput = z.object({
-  object: objectRef,
-  recordIds: z.array(recordId).min(1).max(500),
+  object: objectRefSchema,
+  recordIds: z.array(recordIdSchema).min(1).max(MAX_RECORDS_PER_WRITE),
 });
-export type DeleteRecordsInput = z.infer<typeof deleteRecordsInput>;
 
 export const searchRecordsInput = z.object({
   limit: z.number().int().min(1).max(50).default(10),
-  object: objectRef,
+  object: objectRefSchema,
   query: z.string().max(200).default(""),
 });
-export type SearchRecordsInput = z.infer<typeof searchRecordsInput>;
 
 export const recordEventsInput = recordRefInput.extend({
   limit: z.number().int().min(1).max(200).default(50),
@@ -165,7 +154,6 @@ export interface WriteWarning {
  * If it was saved, its activity is recorded once the database answers.
  */
 export const outcomeUnknownData = z.object({ recordIds: z.array(z.string()) });
-export type OutcomeUnknownData = z.infer<typeof outcomeUnknownData>;
 
 /** The typed errors of record writes with a source part. */
 export const recordWriteErrors = {
@@ -189,14 +177,8 @@ export type RecordChange =
   | { after: JsonValue; attributeId: string; before: JsonValue; superseded?: undefined }
   | { after: JsonValue; attributeId: string; superseded: true };
 
-export const recordEventKindSchema = z.enum([
-  "created",
-  "updated",
-  "deleted",
-  "enriched",
-  "comment",
-]);
-export type RecordEventKind = z.infer<typeof recordEventKindSchema>;
+export const RECORD_EVENT_KINDS = ["created", "updated", "deleted", "enriched", "comment"] as const;
+export type RecordEventKind = (typeof RECORD_EVENT_KINDS)[number];
 
 export interface RecordEvent {
   actor: Actor;

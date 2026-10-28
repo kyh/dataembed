@@ -3,14 +3,9 @@ import { db } from "@repo/db/drizzle-client";
 import { runEvent } from "@repo/db/drizzle-schema";
 
 import type { RunLogLevel } from "../plugins/context";
+import { oneLine } from "../text";
 
 const MAX_MESSAGE_CHARS = 2000;
-
-/** Cuts a message to one line of at most `max` characters. */
-export const oneLine = (text: string, max: number) => {
-  const line = text.replaceAll(/\s+/gu, " ").trim();
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
-};
 
 /** Appends one entry to a run's log. */
 export const appendRunEvent = async (

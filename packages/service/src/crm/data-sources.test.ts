@@ -3,14 +3,16 @@ import "../testing/test-env";
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
 import type { ConnectedFixture } from "../testing/connected-source";
-import { connectedSuiteSkip, createConnectedFixture } from "../testing/connected-source";
+import { createConnectedFixture } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
+import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { deleteDataSource } from "./data-sources";
 import { listRecords } from "./records";
@@ -33,10 +35,7 @@ CREATE VIEW ${S}.slow_customers AS
   SELECT customers.id, customers.name FROM ${S}.customers CROSS JOIN pg_sleep(3) AS slept;
 `;
 
-const hasCode = (code: string, message?: string) => (error: Error) =>
-  "code" in error && error.code === code && (message === undefined || error.message === message);
-
-describe("data source introspection", { skip: connectedSuiteSkip }, () => {
+describe("data source introspection", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
 
   before(async () => {
@@ -101,7 +100,13 @@ describe("data source introspection", { skip: connectedSuiteSkip }, () => {
     const other = await createConnectedFixture(SLOW, ["slow_customers"]);
     try {
       const reading = listRecords(other.owner.workspace, { object: "slow_customers" });
-      await sleep(500);
+      await until(async () => {
+        const sleeping = await other.customer.unsafe(
+          "SELECT 1 FROM pg_stat_activity WHERE wait_event = 'PgSleep' AND query LIKE $1",
+          [`%${other.schema}%`],
+        );
+        return sleeping.length > 0;
+      }, "the slow read is running");
       const started = Date.now();
       await deleteDataSource(other.owner.workspace, other.dataSourceId);
       assert.ok(Date.now() - started < 1000, `disconnecting took ${Date.now() - started} ms`);

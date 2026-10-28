@@ -5,10 +5,14 @@
  */
 import { ORPCError } from "@orpc/server";
 import postgres from "postgres";
+import type { z } from "zod";
 
 import { SecretBoxError } from "../crypto/secret-box";
 import type { DataSourceErrorCode } from "../datasource/errors";
 import { DataSourceError } from "../datasource/errors";
+import { isConnectionFailure } from "../datasource/postgres/connect";
+import { causesOf } from "../datasource/postgres/driver-error";
+import type { ConfigValue } from "./config-patch";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -19,6 +23,28 @@ export const notFound = (message: string) => new ORPCError("NOT_FOUND", { messag
 export const forbidden = (message: string) => new ORPCError("FORBIDDEN", { message });
 
 export const conflict = (message: string) => new ORPCError("CONFLICT", { message });
+
+/**
+ * `value` parsed with `schema`; BAD_REQUEST naming `what`, the first issue's path and its message
+ * otherwise ("Invalid view config: sorts.0.direction: …").
+ */
+export const parseOrBadRequest = <TSchema extends z.ZodType>(
+  schema: TSchema,
+  value: ConfigValue,
+  what: string,
+): z.output<TSchema> => {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    const [issue] = parsed.error.issues;
+    const where = issue && issue.path.length > 0 ? `${issue.path.map(String).join(".")}: ` : "";
+    throw badRequest(`Invalid ${what}: ${where}${issue?.message ?? "unexpected value"}`);
+  }
+  return parsed.data;
+};
+
+/** For messages: the first `max` items, then how many more there are ("a, b, and 3 more"). */
+export const listSome = (items: readonly string[], max: number) =>
+  `${items.slice(0, max).join(", ")}${items.length > max ? `, and ${items.length - max} more` : ""}`;
 
 type ClientErrorCode =
   | "BAD_GATEWAY"
@@ -44,15 +70,49 @@ const CODE_BY_DATA_SOURCE_ERROR: Record<DataSourceErrorCode, ClientErrorCode> = 
 };
 
 /**
- * Whether a failure is a unique-constraint violation (SQLSTATE 23505): a postgres.js error, or one
- * wrapped as the `cause` of another (drizzle's query error, a `DataSourceError`).
+ * The unique-constraint violation (SQLSTATE 23505) behind a failure, if that is what it is: a
+ * postgres.js error, or one wrapped as the `cause` of another (drizzle's query error, a
+ * `DataSourceError`).
  */
-export const isUniqueViolation = (cause: unknown): boolean => {
-  if (cause instanceof postgres.PostgresError) {
-    return cause.code === UNIQUE_VIOLATION;
-  }
-  return cause instanceof Error && cause.cause !== cause && isUniqueViolation(cause.cause);
-};
+export const uniqueViolationOf = (cause: unknown) =>
+  causesOf(cause).find(
+    (error): error is postgres.PostgresError =>
+      error instanceof postgres.PostgresError && error.code === UNIQUE_VIOLATION,
+  ) ?? null;
+
+/** Whether a failure is a unique-constraint violation (see `uniqueViolationOf`). */
+export const isUniqueViolation = (cause: unknown) => uniqueViolationOf(cause) !== null;
+
+/** SQLSTATEs of a server that refuses or ends sessions: out of resources, shutting down. */
+const UNAVAILABLE_SQLSTATES: ReadonlySet<string> = new Set([
+  "53200",
+  "53300",
+  "57P01",
+  "57P02",
+  "57P03",
+]);
+
+/**
+ * Whether a failure means a database couldn't be reached or refused to serve (a connection
+ * refused, reset or timed out, its host not found; the server out of memory or connections,
+ * shutting down or starting up; a connection exception), as opposed to a query it rejected.
+ */
+export const isDatabaseUnavailable = (cause: unknown) =>
+  causesOf(cause).some((error) =>
+    error instanceof postgres.PostgresError
+      ? error.code.startsWith("08") || UNAVAILABLE_SQLSTATES.has(error.code)
+      : isConnectionFailure(error),
+  );
+
+/**
+ * Our database (where managed data sources live too) refused or couldn't be reached (see
+ * `isDatabaseUnavailable`): an outage, not a bad request or a bug.
+ */
+export const databaseUnavailable = (cause: unknown) =>
+  new ORPCError("SERVICE_UNAVAILABLE", {
+    cause,
+    message: "The database isn't available right now. Try again in a moment.",
+  });
 
 /** Names the attribute behind a column, for messages ("Amount: …"). */
 export type ColumnLabeler = (column: string) => string | null;

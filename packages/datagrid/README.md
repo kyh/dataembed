@@ -19,7 +19,7 @@ globals:
 @import "@repo/datagrid/styles.css";
 ```
 
-Sonner toasts (copy / paste / undo notices) need a `<Toaster />` from
+Sonner toasts (copy / paste / clear / undo notices) need a `<Toaster />` from
 `@repo/ui/components/sonner` somewhere on the page, or pass `onNotice` to route them elsewhere.
 
 ## Usage
@@ -71,9 +71,7 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
   const [filter, setFilter] = React.useState<FilterGroup>({ conditions: [], join: "and" });
   const [sorts, setSorts] = React.useState<SortItem[]>([]);
   const [rowHeight, setRowHeight] = React.useState<RowHeight>("short");
-  const [layout, setLayout] = React.useState(() =>
-    getGridColumnLayout(savedColumns, { trailingColumnIds: ["open"] }),
-  );
+  const [layout, setLayout] = React.useState(() => getGridColumnLayout(savedColumns));
 
   // Your query: send getActiveFilterGroup(filter) + sorts, page with a cursor.
   const { rows, total, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, updateCells } =
@@ -176,14 +174,12 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
         renderColumnMenuItems={(column) => (
           <DropdownMenuItem onClick={() => openFieldEditor(column.id)}>Edit field</DropdownMenuItem>
         )}
-        actionBar={
-          <DataGridActionBar table={grid.table}>
-            <ActionBarItem onClick={() => grid.table.deleteRows(grid.table.getSelectedRowIds())}>
-              Delete
-            </ActionBarItem>
-          </DataGridActionBar>
-        }
       />
+      <DataGridActionBar table={grid.table}>
+        <ActionBarItem onClick={() => grid.table.deleteRows(grid.table.getSelectedRowIds())}>
+          Delete
+        </ActionBarItem>
+      </DataGridActionBar>
     </div>
   );
 };
@@ -215,11 +211,13 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
 - **Undo/redo.** Client-side history of cell changes (`maxUndoHistory`, default 100), replayed
   through `onCellsUpdate`. Row adds and deletes are not undoable.
 - **Server mode.** Pass `manualSorting: true` so the grid never sorts locally; filtering always
-  happens outside the grid (the grid has no filter feature). `onEndReached` fires once per row
-  count as the viewport nears the last loaded row; pass it only while there is a next page.
+  happens outside the grid (the grid has no filter feature). `onEndReached` fires once per set
+  of loaded rows (a new page or a new query re-arms it) as the viewport nears the last loaded
+  row; pass it only while there is a next page.
 - **Selection.** Row selection (`state.rowSelection`, `table.getSelectedRowIds()`) covers loaded
-  rows. The action bar shows while any row is selected.
-- **Notices.** Copy/paste/undo status goes to `onNotice` (defaults to a sonner toast).
+  rows. The action bar (rendered next to `<DataGrid>`; it portals to the page) shows while any
+  row is selected.
+- **Notices.** Copy/paste/clear/undo status goes to `onNotice` (defaults to a sonner toast).
 
 ## Keyboard
 
@@ -248,5 +246,5 @@ Shift+Left/Right reorders the column, Alt+Left/Right resizes it, ArrowDown retur
   search, paste dialog, the select column, and the toolbar pieces (filter, sort, row height,
   view, row count, action bar).
 
-Shared primitives (faceted, sortable, action bar, kbd, calendar, command, …) live in
+Shared primitives (faceted, sortable, action bar, calendar, command, …) live in
 `@repo/ui/components/*`.

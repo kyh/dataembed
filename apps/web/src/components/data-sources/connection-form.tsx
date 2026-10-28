@@ -60,7 +60,7 @@ export const draftOfSource = (source: DataSource): ConnectionDraft => ({
   username: source.username ?? "",
 });
 
-export const schemasOf = (text: string): string[] =>
+const schemasOf = (text: string): string[] =>
   text
     .split(",")
     .map((schema) => schema.trim())
@@ -129,6 +129,14 @@ const ACCESS_MODES: { description: string; label: string; value: AccessMode }[] 
     value: "read_write",
   },
 ];
+
+/** A caution about the connection: it works, but mind this. */
+const Warning = ({ children }: { children: ReactNode }) => (
+  <p className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+    <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+    <span>{children}</span>
+  </p>
+);
 
 const ChoiceGroup = <T extends string>({
   choices,
@@ -256,11 +264,10 @@ export const ConnectionFields = ({
         onChange={(accessMode) => onChange({ accessMode })}
       />
       {draft.accessMode === "read_write" ? (
-        <p className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-          <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+        <Warning>
           Anyone in this workspace — and agents with write access — can change and delete rows in
           this database. Use a role that can only touch the tables you import.
-        </p>
+        </Warning>
       ) : null}
     </FieldGroup>
   );
@@ -312,22 +319,18 @@ export const TestResultPanel = ({
         </div>
       </div>
       {accessMode === "read_write" && result.missingWriteFunctions.length > 0 ? (
-        <p className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-          <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            Record writes need functions this user can&apos;t run:{" "}
-            {result.missingWriteFunctions.join(", ")}. Grant them with{" "}
-            <code>GRANT EXECUTE ON FUNCTION … TO {"<user>"}</code>; until then, edits, new records,
-            deletes and fields stored in Dataembed fail. Reads still work.
-          </span>
-        </p>
+        <Warning>
+          Record writes need functions this user can&apos;t run:{" "}
+          {result.missingWriteFunctions.join(", ")}. Grant them with{" "}
+          <code>GRANT EXECUTE ON FUNCTION … TO {"<user>"}</code>; until then, edits, new records,
+          deletes and fields stored in Dataembed fail. Reads still work.
+        </Warning>
       ) : null}
       {result.overprivileged ? (
-        <p className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-          <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+        <Warning>
           This user is a superuser or bypasses row-level security. Create a dedicated role with
           access to just the tables you want in dataembed.
-        </p>
+        </Warning>
       ) : null}
     </div>
   );

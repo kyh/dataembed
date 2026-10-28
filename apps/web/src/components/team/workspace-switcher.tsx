@@ -25,18 +25,17 @@ import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
 import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-schema";
-import { reloadPage } from "@/components/app/reload-button";
 import { routeErrorKind } from "@/components/app/route-error-kind";
 import { initialOf } from "@/lib/initial";
 import { showError } from "@/lib/show-error";
-import { isTabStale, orpc } from "@/orpc/react";
+import { isTabStale, orpc, reloadStaleTab } from "@/orpc/react";
 
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 import { ROLE_LABELS } from "./team-labels";
 import { useSwitchWorkspace } from "./use-workspace-mutations";
 
 /** A workspace's initial in a small square, as the sidebar shows it. */
-export const WorkspaceInitial = ({ className, name }: { className?: string; name: string }) => (
+const WorkspaceInitial = ({ className, name }: { className?: string; name: string }) => (
   <span
     aria-hidden="true"
     className={cn(
@@ -78,7 +77,7 @@ const WorkspaceItems = ({
     return routeErrorKind(list.error) === "stale" ? (
       <>
         <MenuNote>This tab is out of date.</MenuNote>
-        <DropdownMenuItem onClick={reloadPage}>
+        <DropdownMenuItem onClick={reloadStaleTab}>
           <RotateCwIcon />
           Reload
         </DropdownMenuItem>
@@ -143,7 +142,7 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
       return;
     }
     switchTo.mutate(workspace.id, {
-      onError: (error) => showError(error),
+      onError: showError,
     });
   };
 

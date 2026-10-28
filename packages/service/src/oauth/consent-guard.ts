@@ -10,14 +10,14 @@
  * - Every scope is one the person's role there may grant (`ScopeInfo.grantRole`): a member never
  *   grants an admin scope, an admin never `workspace:delete`.
  */
-import type { Scope } from "@repo/contract/access";
-import { roleReaches, scopeInfo, scopeSchema } from "@repo/contract/access";
+import { isScope } from "@repo/contract/access";
 
 import type { WorkspaceCreator } from "../crm/team";
+import { grantRefusal } from "../workspace/procedure-access";
 import { grantWorkspace } from "./workspace-pick";
 
 /** A consent being given: who gives it, for which pick, and what the page sent. */
-export interface ConsentAttempt {
+interface ConsentAttempt {
   person: WorkspaceCreator;
   /** The session's pick (`connectedApps.pickWorkspace`), if any. */
   pickedWorkspaceId: string | null;
@@ -26,9 +26,6 @@ export interface ConsentAttempt {
   /** The space-separated scopes the person allowed, as posted. */
   scope: string | undefined;
 }
-
-const listed = (scopes: readonly Scope[]) =>
-  scopes.map((scope) => `${scopeInfo(scope).label} (${scope})`).join(", ");
 
 /** Why the consent may not be stored, or null when it may. */
 export const consentRefusal = async ({
@@ -47,16 +44,6 @@ export const consentRefusal = async ({
   if (postedWorkspaceId !== workspace.organizationId) {
     return "This page showed another workspace than the one being connected. Start again from the app.";
   }
-  const aboveRole = scope
-    .split(" ")
-    .flatMap((token) => {
-      const parsed = scopeSchema.safeParse(token);
-      return parsed.success ? [parsed.data] : [];
-    })
-    .filter((allowed) => !roleReaches(workspace.role, scopeInfo(allowed).grantRole));
-  if (aboveRole.length > 0) {
-    const ownerOnly = aboveRole.every((allowed) => scopeInfo(allowed).grantRole === "owner");
-    return `${ownerOnly ? "Only an owner" : "Only owners and admins"} can allow ${listed(aboveRole)}.`;
-  }
-  return null;
+  const allowed = scope.split(" ").filter(isScope);
+  return grantRefusal(workspace.role, allowed, "allow");
 };

@@ -8,19 +8,14 @@ import { after, describe, test } from "node:test";
 
 import postgres from "postgres";
 
+import { dbSuiteSkip } from "../../testing/db-suite";
 import type { ManagedDdlType, ObjectBinding } from "../adapter";
-import { DataSourceError } from "../errors";
 import { closeManagedPool, getManagedPool } from "../pool-cache";
 import { createManagedAdapter } from "../postgres/adapter";
 import { bindColumn } from "../postgres/type-map";
-import {
-  createManagedSchemaManager,
-  MANAGED_COLUMN_TYPES,
-  managedSchemaName,
-} from "./schema-manager";
+import { MANAGED_COLUMN_TYPES, managedSchemaManager, managedSchemaName } from "./schema-manager";
 
-const isValidationError = (error: Error) =>
-  error instanceof DataSourceError && error.code === "validation";
+const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
 
 describe("managedSchemaName", () => {
   test("is deterministic, valid and distinguishes ids that differ only by case", () => {
@@ -34,47 +29,45 @@ describe("managedSchemaName", () => {
 });
 
 describe("schema manager validation", () => {
-  const manager = createManagedSchemaManager();
-
   test("rejects names outside the patterns before touching the database", async () => {
-    await assert.rejects(manager.ensureSchema("public"), isValidationError);
-    await assert.rejects(manager.ensureSchema('ws_x"; DROP SCHEMA public; --'), isValidationError);
+    await assert.rejects(managedSchemaManager.ensureSchema("public"), VALIDATION_ERROR);
     await assert.rejects(
-      manager.createTable({ schema: "ws_ok", table: "People" }),
-      isValidationError,
+      managedSchemaManager.ensureSchema('ws_x"; DROP SCHEMA public; --'),
+      VALIDATION_ERROR,
     );
     await assert.rejects(
-      manager.addColumn({
+      managedSchemaManager.createTable({ schema: "ws_ok", table: "People" }),
+      VALIDATION_ERROR,
+    );
+    await assert.rejects(
+      managedSchemaManager.addColumn({
         column: "id",
         ddlType: "text",
         references: null,
         schema: "ws_ok",
         table: "people",
       }),
-      isValidationError,
+      VALIDATION_ERROR,
     );
     await assert.rejects(
-      manager.dropColumn({ column: "updated_at", schema: "ws_ok", table: "people" }),
-      isValidationError,
+      managedSchemaManager.dropColumn({ column: "updated_at", schema: "ws_ok", table: "people" }),
+      VALIDATION_ERROR,
     );
     await assert.rejects(
-      manager.addColumn({
+      managedSchemaManager.addColumn({
         column: "owner_id",
         ddlType: "uuid",
         references: { column: "id", schema: "public", table: "user" },
         schema: "ws_ok",
         table: "people",
       }),
-      isValidationError,
+      VALIDATION_ERROR,
     );
   });
 });
 
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
-describe("schema manager (integration)", { skip }, () => {
+describe("schema manager (integration)", { skip: dbSuiteSkip }, () => {
   const schema = `ws_test_${randomBytes(6).toString("hex")}`;
-  const manager = createManagedSchemaManager();
   const admin = postgres(process.env.TEST_POSTGRES_URL ?? "", { max: 1, onnotice: () => null });
 
   const columnsOf = async (table: string) => {
@@ -105,12 +98,12 @@ describe("schema manager (integration)", { skip }, () => {
   });
 
   test("creates schemas, tables and columns idempotently", async () => {
-    await manager.ensureSchema(schema);
-    await manager.ensureSchema(schema);
-    await manager.createTable({ schema, table: "companies" });
-    await manager.createTable({ schema, table: "people" });
-    await manager.createTable({ schema, table: "people" });
-    await manager.addColumn({
+    await managedSchemaManager.ensureSchema(schema);
+    await managedSchemaManager.ensureSchema(schema);
+    await managedSchemaManager.createTable({ schema, table: "companies" });
+    await managedSchemaManager.createTable({ schema, table: "people" });
+    await managedSchemaManager.createTable({ schema, table: "people" });
+    await managedSchemaManager.addColumn({
       column: "name",
       ddlType: "text",
       references: null,
@@ -127,16 +120,22 @@ describe("schema manager (integration)", { skip }, () => {
       ["revenue", "numeric"],
       ["seen_at", "timestamptz"],
     ] as const) {
-      await manager.addColumn({ column, ddlType, references: null, schema, table: "people" });
+      await managedSchemaManager.addColumn({
+        column,
+        ddlType,
+        references: null,
+        schema,
+        table: "people",
+      });
     }
-    await manager.addColumn({
+    await managedSchemaManager.addColumn({
       column: "company_id",
       ddlType: "uuid",
       references: { column: "id", schema, table: "companies" },
       schema,
       table: "people",
     });
-    await manager.addColumn({
+    await managedSchemaManager.addColumn({
       column: "name",
       ddlType: "text",
       references: null,
@@ -160,7 +159,7 @@ describe("schema manager (integration)", { skip }, () => {
   });
 
   test("managed tables work through the managed adapter", async () => {
-    const adapter = createManagedAdapter();
+    const adapter = createManagedAdapter((transaction) => transaction());
     const companies = binding("companies", [["name", "text"]]);
     const people = binding("people", [
       ["name", "text"],
@@ -186,17 +185,20 @@ describe("schema manager (integration)", { skip }, () => {
     assert.equal(removed.count, 1);
     const [orphan] = await adapter.getMany(people, [person.row.id], ["company_id"]);
     assert.equal(orphan?.values.company_id, null, "ON DELETE SET NULL");
+    // Closing the managed adapter leaves the shared pool open.
+    const pool = getManagedPool();
     await adapter.close();
-    assert.equal(getManagedPool(), getManagedPool());
+    assert.equal(getManagedPool(), pool);
+    await pool`SELECT 1`;
   });
 
   test("drops columns and tables", async () => {
-    await manager.dropColumn({ column: "tags", schema, table: "people" });
-    await manager.dropColumn({ column: "tags", schema, table: "people" });
+    await managedSchemaManager.dropColumn({ column: "tags", schema, table: "people" });
+    await managedSchemaManager.dropColumn({ column: "tags", schema, table: "people" });
     const peopleColumns = await columnsOf("people");
     assert.equal(peopleColumns.includes("tags:_text"), false);
-    await manager.dropTable({ schema, table: "companies" });
-    await manager.dropTable({ schema, table: "companies" });
+    await managedSchemaManager.dropTable({ schema, table: "companies" });
+    await managedSchemaManager.dropTable({ schema, table: "companies" });
     assert.deepEqual(await columnsOf("companies"), []);
     const remaining = await columnsOf("people");
     assert.ok(remaining.includes("company_id:uuid"), "referencing column survives");

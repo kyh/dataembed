@@ -26,11 +26,11 @@
     "@repo/plugin-copilot-instructions": "workspace:^",
     "@repo/plugin-sdk": "workspace:^",
     "@repo/plugin-web-search": "workspace:^",
-    "ai": "^7.0.143",
+    "ai": "catalog:",
     "better-auth": "catalog:",
-    "drizzle-orm": "1.0.0-rc.4",
+    "drizzle-orm": "catalog:",
     "next": "catalog:",
-    "postgres": "^3.4.9",
+    "postgres": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

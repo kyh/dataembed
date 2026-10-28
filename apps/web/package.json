@@ -15,6 +15,7 @@
     "with-env": "dotenv -e ../../.env --"
   },
   "dependencies": {
+    "@base-ui/utils": "catalog:",
     "@better-auth/oauth-provider": "1.7.10",
     "@orpc/client": "catalog:",
     "@orpc/openapi": "catalog:",
@@ -33,11 +34,11 @@
     "@tanstack/react-form": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-table": "^9.3.1",
-    "ai": "^7.0.143",
+    "ai": "catalog:",
     "better-auth": "catalog:",
     "class-variance-authority": "^0.7.1",
     "cn": "catalog:",
-    "drizzle-orm": "1.0.0-rc.4",
+    "drizzle-orm": "catalog:",
     "eve": "0.71.0",
     "fumadocs-core": "^16.17.5",
     "fumadocs-mdx": "^15.4.7",

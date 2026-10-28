@@ -6,13 +6,13 @@
  * instead of in each tool's schema. The overview shortens long parts and says so; one object
  * described is told in full.
  */
-import type { Attribute, SelectOption } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import {
   OPERATORS_BY_VARIANT,
   REFERENCE_OPERATORS,
   RELATIVE_DATE_HELP,
 } from "@repo/contract/crm/filter-schema";
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type {
   DescribedAction,
@@ -24,13 +24,20 @@ import type {
   WorkspaceDescription,
 } from "@repo/contract/workspace/describe-schema";
 
+import { db } from "@repo/db/drizzle-client";
+
 import { listPluginActionsByTarget } from "../plugins/runtime";
-import type { RuntimeOptions } from "../plugins/runtime";
 import { resolveFieldType } from "../plugins/registry";
+import type { EngineOptions } from "../runs/engine";
+import { truncate } from "../text";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import { listDataSources } from "./data-sources";
+import { toAttribute } from "./dto";
+import { optionText } from "./field-types";
+import { loadAttributeRowsByObject } from "./metadata";
 import { getObject, listObjects } from "./objects";
+import { listViewsByObject } from "./views";
 
 /** A workspace overview stays readable: at most this many objects... */
 const MAX_OBJECTS = 50;
@@ -46,13 +53,7 @@ const TEXT_LIMIT = 300;
  * How much of an attribute is told: everything (one object described, `objects.get`), or the
  * workspace overview's short form, which says what it shortened (`truncated`).
  */
-export type AttributeDetail = "full" | "overview";
-
-const cut = (text: string) =>
-  text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT - 1)}…` : text;
-
-const optionText = (option: SelectOption) =>
-  option.label === option.value ? option.value : `${option.value} (${option.label})`;
+type AttributeDetail = "full" | "overview";
 
 /** The flags that hold for an attribute, left out when they don't. */
 const flagsOf = (attribute: Attribute): Partial<DescribedAttribute> => {
@@ -91,7 +92,7 @@ const longPartsOf = (
   const short = detail === "overview";
   const { description } = attribute;
   if (description) {
-    parts.description = short ? cut(description) : description;
+    parts.description = short ? truncate(description, TEXT_LIMIT) : description;
     if (parts.description !== description) {
       shortened.push("description");
     }
@@ -107,7 +108,7 @@ const longPartsOf = (
   if (plugin) {
     const text = JSON.stringify(plugin);
     const cutShort = short && text.length > TEXT_LIMIT;
-    parts.config = cutShort ? cut(text) : plugin;
+    parts.config = cutShort ? truncate(text, TEXT_LIMIT) : plugin;
     if (cutShort) {
       shortened.push("config");
     }
@@ -226,7 +227,7 @@ const describeActions = (
 const runnableActions = async (
   workspace: WorkspaceContext,
   objectSlugs: readonly string[],
-  options: RuntimeOptions,
+  options: EngineOptions,
 ) => {
   if (!hasScope(workspace, "plugins:run")) {
     return null;
@@ -240,18 +241,47 @@ const runnableActions = async (
   );
 };
 
+/**
+ * The overview's objects with their attributes and views: `objects.get` for many objects, in two
+ * queries whatever their number.
+ */
+const schemasOf = async (
+  workspace: WorkspaceContext,
+  objects: readonly CrmObject[],
+): Promise<ObjectWithSchema[]> => {
+  const attributes = await loadAttributeRowsByObject(
+    db,
+    workspace.organizationId,
+    objects.map((object) => object.id),
+  );
+  const views = await listViewsByObject(db, workspace.organizationId, attributes);
+  return objects.map((object) => ({
+    attributes: (attributes.get(object.id) ?? []).map(toAttribute),
+    object,
+    views: views.get(object.id) ?? [],
+  }));
+};
+
 /** The workspace (or one object of it) as an agent starts from it. */
 export const describeWorkspace = async (
   workspace: WorkspaceContext,
   input: DescribeWorkspaceInput,
-  options: RuntimeOptions = {},
+  options: EngineOptions = {},
 ): Promise<WorkspaceDescription> => {
-  const [{ objects }, { dataSources }] = await Promise.all([
+  const [{ objects }, { dataSources }, one] = await Promise.all([
     listObjects(workspace),
     listDataSources(workspace),
+    input.object ? getObject(workspace, input.object) : null,
   ]);
-  const refs = input.object ? [input.object] : objects.slice(0, MAX_OBJECTS).map((one) => one.id);
-  const schemas = await Promise.all(refs.map((ref) => getObject(workspace, ref)));
+  const shown = one ? [one.object] : objects.slice(0, MAX_OBJECTS);
+  const [schemas, actions] = await Promise.all([
+    one ? [one] : schemasOf(workspace, shown),
+    runnableActions(
+      workspace,
+      shown.map((object) => object.slug),
+      options,
+    ),
+  ]);
   const slugsById = new Map(objects.map((object) => [object.id, object.slug]));
   const dataSourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
   const described: WorkspaceDescription = {
@@ -274,11 +304,6 @@ export const describeWorkspace = async (
       }),
     ),
   };
-  const actions = await runnableActions(
-    workspace,
-    schemas.map((schema) => schema.object.slug),
-    options,
-  );
   if (actions) {
     described.actions = actions;
   }

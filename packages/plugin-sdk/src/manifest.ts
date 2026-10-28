@@ -1,18 +1,27 @@
 /**
  * Plugin manifests: client-safe metadata every surface reads (settings UI, marketplace list,
- * readiness checks). A plugin's `src/manifest.ts` default-exports one.
+ * readiness checks). A plugin's `src/manifest.ts` exports one as `manifest`, which its server and
+ * app entries pass to `definePluginServer` / `definePluginApp`.
  */
-
-export type PluginCategory = "ai" | "data" | "agents" | "productivity" | "integrations";
+import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
+import { pluginIdSchema } from "@repo/contract/plugin/plugin-schema";
 
 interface SettingBase {
   description?: string;
   label: string;
 }
 
+/** A text setting: one line (`string`) or several (`text`). */
+interface TextSetting extends SettingBase {
+  default?: string;
+  /** The longest value saved (by default 1,000 characters for `string`, 20,000 for `text`). */
+  maxLength?: number;
+  placeholder?: string;
+}
+
 export type SettingDescriptor =
-  | (SettingBase & { default?: string; placeholder?: string; type: "string" })
-  | (SettingBase & { default?: string; placeholder?: string; type: "text" })
+  | (TextSetting & { type: "string" })
+  | (TextSetting & { type: "text" })
   | (SettingBase & {
       default?: number;
       /** Whole numbers only (counts, limits): saving 2.5 is refused. */
@@ -56,16 +65,14 @@ export interface PluginManifest {
   settings: Record<string, SettingDescriptor>;
 }
 
-const PLUGIN_ID_PATTERN = /^[a-z][a-z0-9-]*$/u;
-
 /**
- * Declares a manifest. Validates at module load what the type can't express: the id format
- * (shared with the contract's `pluginIdSchema`) and that select defaults name a real option.
+ * Declares a manifest. Validates at module load what the type can't express: the id format (the
+ * contract's `pluginIdSchema`) and that select defaults name a real option.
  */
 export const definePluginManifest = <const TManifest extends PluginManifest>(
   manifest: TManifest,
 ): TManifest => {
-  if (!PLUGIN_ID_PATTERN.test(manifest.id) || manifest.id.length > 60) {
+  if (!pluginIdSchema.safeParse(manifest.id).success) {
     throw new Error(`Plugin id "${manifest.id}" must be kebab-case, at most 60 characters`);
   }
   for (const [key, setting] of Object.entries(manifest.settings)) {

@@ -65,7 +65,7 @@ interface BadgeOverflowParams {
   lineCount: number;
 }
 
-export const getBadgeOverflow = ({
+const getBadgeOverflow = ({
   containerWidth: outerWidth,
   labels,
   lineCount,

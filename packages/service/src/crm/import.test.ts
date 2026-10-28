@@ -9,6 +9,9 @@ import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
+import { customerConnection, customerDatabaseUrl } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
@@ -30,9 +33,6 @@ import { createRecord } from "../testing/records";
  * The customer database is TEST_DATASOURCE_URL (e.g. a scratch `crm_demo`) or, failing that,
  * TEST_POSTGRES_URL; the fixture lives in a throwaway schema dropped afterwards.
  */
-const customerUrl = process.env.TEST_DATASOURCE_URL ?? process.env.TEST_POSTGRES_URL;
-const skip = process.env.TEST_POSTGRES_URL && customerUrl ? false : "TEST_POSTGRES_URL is unset";
-const url = new URL(customerUrl ?? "postgresql://placeholder@127.0.0.1:5432/placeholder");
 const schema = `crm_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;
 
@@ -67,31 +67,20 @@ INSERT INTO ${S}.contacts (full_name, email, account_id, status, tags) VALUES
 INSERT INTO ${S}.audit_log (message) VALUES ('imported'), ('synced');
 `;
 
-const hasCode = (code: string) => (error: Error) => "code" in error && error.code === code;
-
 const attributeOf = (object: ObjectWithSchema, columnName: string) => {
   const found = object.attributes.find((candidate) => candidate.columnName === columnName);
   assert.ok(found, `attribute for ${columnName}`);
   return found;
 };
 
-describe("connected Postgres data source", { skip }, () => {
-  const customer = postgres(url.toString(), { max: 1, onnotice: () => null });
+describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
+  const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
   let fixture: TestWorkspace;
   let dataSourceId = "";
   let contacts: ObjectWithSchema;
   let accounts: ObjectWithSchema;
 
-  const connection = {
-    accessMode: "read_write" as const,
-    database: decodeURIComponent(url.pathname.slice(1)),
-    host: url.hostname,
-    password: decodeURIComponent(url.password),
-    port: Number(url.port || "5432"),
-    schemas: [schema],
-    sslMode: "disable" as const,
-    username: decodeURIComponent(url.username),
-  };
+  const connection = customerConnection(schema);
 
   before(async () => {
     await customer.unsafe(FIXTURE);
@@ -411,6 +400,33 @@ describe("connected Postgres data source", { skip }, () => {
     assert.equal(attributeOf(synced, "phone").type, "phone");
     const page = await listRecords(fixture.workspace, { object: "contacts" });
     assert.equal(page.rows.length, 3);
+  });
+
+  test("sync relinks a foreign key moved to another table and links a new one", async () => {
+    await customer.unsafe(
+      `CREATE TABLE ${S}.regions (id int PRIMARY KEY, name text); INSERT INTO ${S}.regions VALUES (1, 'North'), (2, 'South')`,
+    );
+    await importTables(fixture.workspace, {
+      dataSource: dataSourceId,
+      tables: [{ schema, table: "regions" }],
+    });
+    const regions = await getObject(fixture.workspace, "regions");
+    // In one sync the old reference is unlinked, then the column is linked to its new target.
+    await customer.unsafe(
+      `ALTER TABLE ${S}.contacts DROP CONSTRAINT contacts_account_id_fkey;
+ALTER TABLE ${S}.contacts ADD FOREIGN KEY (account_id) REFERENCES ${S}.regions (id);
+ALTER TABLE ${S}.contacts ADD COLUMN region_id int REFERENCES ${S}.regions (id);`,
+    );
+    assert.deepEqual(await syncDataSource(fixture.workspace, dataSourceId), {
+      added: 1,
+      missing: 1,
+    });
+    const synced = await getObject(fixture.workspace, "contacts");
+    for (const column of ["account_id", "region_id"]) {
+      const reference = attributeOf(synced, column);
+      assert.equal(reference.type, "record_reference", column);
+      assert.equal(reference.config.reference?.targetObjectId, regions.object.id, column);
+    }
   });
 
   test("disconnecting removes the metadata, never the data", async () => {

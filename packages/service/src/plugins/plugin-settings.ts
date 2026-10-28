@@ -15,14 +15,28 @@ const MAX_STRING_CHARS = 1000;
 const MAX_TEXT_CHARS = 20_000;
 const WHOLE_NUMBER = "must be a whole number";
 
+/** The longest value a `string` or `text` setting takes; null for other types. */
+const maxLengthOf = (descriptor: SettingDescriptor): number | null => {
+  switch (descriptor.type) {
+    case "string": {
+      return descriptor.maxLength ?? MAX_STRING_CHARS;
+    }
+    case "text": {
+      return descriptor.maxLength ?? MAX_TEXT_CHARS;
+    }
+    default: {
+      return null;
+    }
+  }
+};
+
 /** The schema a stored or submitted value must satisfy. */
 const valueSchemaOf = (descriptor: SettingDescriptor): z.ZodType<JsonValue> => {
   switch (descriptor.type) {
-    case "string": {
-      return z.string().max(MAX_STRING_CHARS);
-    }
+    case "string":
     case "text": {
-      return z.string().max(MAX_TEXT_CHARS);
+      const maxLength = maxLengthOf(descriptor) ?? MAX_TEXT_CHARS;
+      return z.string().max(maxLength, `must be at most ${maxLength} characters`);
     }
     case "number": {
       const { integer, max, min } = descriptor;
@@ -69,6 +83,7 @@ export const settingInfos = (manifest: PluginManifest, stored: JsonObject): Plug
     key,
     label: descriptor.label,
     max: descriptor.type === "number" ? (descriptor.max ?? null) : null,
+    maxLength: maxLengthOf(descriptor),
     min: descriptor.type === "number" ? (descriptor.min ?? null) : null,
     options: descriptor.type === "select" ? descriptor.options : null,
     placeholder:

@@ -15,7 +15,7 @@ import type {
 } from "@repo/contract/crm/attribute-schema";
 import {
   attributeConfigSchema,
-  CORE_FILTER_VARIANT,
+  CORE_TYPE_META,
   isCoreAttributeType,
 } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
@@ -24,7 +24,8 @@ import { z } from "zod";
 
 import type { ManagedDdlType } from "../datasource/adapter";
 import { isIsoDate, isIsoTimestamp, isNumericText } from "../datasource/postgres/normalize";
-import { badRequest } from "./errors";
+import type { ConfigValue } from "./config-patch";
+import { badRequest, listSome, parseOrBadRequest } from "./errors";
 import { findUnstorableText } from "./storable-text";
 
 export interface FieldTypeDefinition {
@@ -78,8 +79,6 @@ export const unregisterPluginFieldTypes = (pluginId: string) => {
  */
 export const getRegisteredFieldType = (type: string) => registry.get(type) ?? null;
 
-export const listRegisteredFieldTypes = () => [...registry.values()];
-
 // ─── value validators ───────────────────────────────────────────────────────
 
 const TEXT_MAX = 10_000;
@@ -89,7 +88,8 @@ const PHONE = /^\+?[\d\s().\-–]{3,40}(?:\s*(?:x|ext\.?)\s*\d{1,6})?$/iu;
 /** An http(s) URL, or a bare host with an optional path (`acme.com`, `acme.com/pricing`). */
 const URL_OR_DOMAIN = /^(?:https?:\/\/)?[^\s/?#@]+\.[^\s/?#@]+(?:[/?#]\S*)?$/iu;
 const DEFAULT_RATING_MAX = 5;
-const DEFAULT_CURRENCY = "USD";
+/** The currency a currency attribute has unless its config names one. */
+export const DEFAULT_CURRENCY = "USD";
 
 /**
  * A number, or numeric text (kept as text unless it round-trips exactly, so no digit is lost).
@@ -139,20 +139,13 @@ const optionValues = (config: AttributeConfig) =>
 
 const OPTIONS_LISTED = 10;
 
-/**
- * The accepted values, as workspace_describe lists them: `value (Label)`, or the value alone
- * when it is its own label ("lead (Lead), qualified (Qualified), and 12 more").
- */
-export const optionList = (config: AttributeConfig) => {
-  const options = config.options ?? [];
-  const listed = options
-    .slice(0, OPTIONS_LISTED)
-    .map((option) =>
-      option.label === option.value ? option.value : `${option.value} (${option.label})`,
-    );
-  const more = options.length - listed.length;
-  return `${listed.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
-};
+/** An option as agents see it: `value (Label)`, or the value alone when it is its own label. */
+export const optionText = (option: SelectOption) =>
+  option.label === option.value ? option.value : `${option.value} (${option.label})`;
+
+/** The accepted values, for messages ("lead (Lead), qualified (Qualified), and 12 more"). */
+export const optionList = (config: AttributeConfig) =>
+  listSome((config.options ?? []).map(optionText), OPTIONS_LISTED);
 
 const OPTION_VALUE_MAX = 200;
 
@@ -212,118 +205,71 @@ const CONFIG_BY_TYPE: Partial<
 
 // ─── core types ─────────────────────────────────────────────────────────────
 
+/** What the registry adds to a core type's `CORE_TYPE_META` (its name, icon and filter variant). */
 interface CoreTypeSpec {
-  description: string;
-  icon: string;
-  label: string;
   managedColumn: ManagedDdlType;
   valueSchema: (config: AttributeConfig) => z.ZodType<JsonValue>;
 }
 
 const CORE_TYPES: Record<CoreAttributeType, CoreTypeSpec> = {
   checkbox: {
-    description: "Yes or no.",
-    icon: "square-check",
-    label: "Checkbox",
     managedColumn: "boolean",
     valueSchema: () => booleanValue,
   },
   currency: {
-    description: "An amount of money in one currency.",
-    icon: "circle-dollar-sign",
-    label: "Currency",
     managedColumn: "numeric",
     valueSchema: () => numberValue(AMOUNT_EXPECTED),
   },
   date: {
-    description: "A calendar day.",
-    icon: "calendar",
-    label: "Date",
     managedColumn: "date",
     valueSchema: () => z.string().trim().refine(isIsoDate, "Use a date like 2025-01-31"),
   },
   email: {
-    description: "An email address.",
-    icon: "mail",
-    label: "Email",
     managedColumn: "text",
     valueSchema: () => z.string().trim().max(320).regex(EMAIL, "Enter a valid email address"),
   },
   json: {
-    description: "Structured JSON.",
-    icon: "braces",
-    label: "JSON",
     managedColumn: "jsonb",
     valueSchema: () => jsonValueSchema,
   },
   long_text: {
-    description: "Paragraphs of text.",
-    icon: "align-left",
-    label: "Long text",
     managedColumn: "text",
     valueSchema: () => z.string().max(LONG_TEXT_MAX),
   },
   multi_select: {
-    description: "Any number of options from a list.",
-    icon: "list-checks",
-    label: "Multi-select",
     managedColumn: "text[]",
     valueSchema: multiSelectValue,
   },
   number: {
-    description: "A number.",
-    icon: "hash",
-    label: "Number",
     managedColumn: "numeric",
     valueSchema: () => numberValue(NUMBER_EXPECTED),
   },
   phone: {
-    description: "A phone number.",
-    icon: "phone",
-    label: "Phone",
     managedColumn: "text",
     valueSchema: () => z.string().trim().max(50).regex(PHONE, "Enter a valid phone number"),
   },
   rating: {
-    description: "A score from 1 to a maximum (5 by default).",
-    icon: "star",
-    label: "Rating",
     managedColumn: "smallint",
     valueSchema: ratingValue,
   },
   record_reference: {
-    description: "A link to a record of another object.",
-    icon: "arrow-up-right",
-    label: "Reference",
     managedColumn: "uuid",
     valueSchema: () => z.union([z.string().trim().min(1).max(1000), z.number()]),
   },
   select: {
-    description: "One option from a list.",
-    icon: "circle-chevron-down",
-    label: "Select",
     managedColumn: "text",
     valueSchema: selectValue,
   },
   text: {
-    description: "A short line of text.",
-    icon: "type",
-    label: "Text",
     managedColumn: "text",
     valueSchema: () => z.string().max(TEXT_MAX),
   },
   timestamp: {
-    description: "A date and time.",
-    icon: "calendar-clock",
-    label: "Timestamp",
     managedColumn: "timestamptz",
     valueSchema: () =>
       z.string().trim().refine(isIsoTimestamp, "Use an ISO date-time like 2025-01-31T09:30:00Z"),
   },
   url: {
-    description: "A link or domain.",
-    icon: "link",
-    label: "URL",
     managedColumn: "text",
     valueSchema: () =>
       z.string().trim().max(2000).regex(URL_OR_DOMAIN, "Enter a URL or domain like acme.com"),
@@ -335,11 +281,8 @@ for (const [type, spec] of Object.entries(CORE_TYPES)) {
     continue;
   }
   registerFieldType({
+    ...CORE_TYPE_META[type],
     cellAction: null,
-    description: spec.description,
-    filterVariant: CORE_FILTER_VARIANT[type],
-    icon: spec.icon,
-    label: spec.label,
     managedColumn: spec.managedColumn,
     parseConfig: CONFIG_BY_TYPE[type] ?? noConfig,
     pluginConfig: null,
@@ -349,17 +292,15 @@ for (const [type, spec] of Object.entries(CORE_TYPES)) {
   });
 }
 
-/** Normalizes a full config object (contract shape first, then the type's own rules). */
-export const parseAttributeConfig = (definition: FieldTypeDefinition, config: AttributeConfig) => {
-  const parsed = attributeConfigSchema.safeParse(config);
-  if (!parsed.success) {
-    throw badRequest(parsed.error.issues[0]?.message ?? "Invalid attribute configuration.");
-  }
-  return definition.parseConfig(parsed.data);
-};
+/**
+ * Normalizes a full config object (contract shape first, then the type's own rules); BAD_REQUEST
+ * naming what is wrong.
+ */
+export const parseAttributeConfig = (definition: FieldTypeDefinition, config: ConfigValue) =>
+  definition.parseConfig(parseOrBadRequest(attributeConfigSchema, config, "config"));
 
 /** What a value is validated against: the attribute's type, config, label and nullability. */
-export interface ValueTarget {
+interface ValueTarget {
   config: AttributeConfig;
   isNullable: boolean;
   label: string;

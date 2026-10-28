@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeftIcon, PencilIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
+import { PencilIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
@@ -15,7 +15,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { AppIcon } from "@/components/app/app-icon";
 import { TimeAgo } from "@/components/app/time-ago";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { SettingsSection } from "@/components/settings/settings-nav";
+import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
@@ -28,6 +28,7 @@ import {
   PendingWritesPill,
   StatusPill,
 } from "./data-source-badges";
+import { refreshDataSources } from "./refresh-data-sources";
 import { TablePicker } from "./table-picker";
 
 const SSL_LABELS = { disable: "Off", require: "Encrypt only", "verify-full": "Verify" } as const;
@@ -103,33 +104,26 @@ const PostgresActions = ({ source }: { source: DataSource }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const invalidate = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.dataSources.list.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.dataSources.get.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() }),
-    ]);
   const sync = useMutation(
     orpc.dataSources.sync.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: async ({ added, missing }) => {
         toast.success(
           added === 0 && missing === 0
             ? "Already up to date"
             : `${added} new ${added === 1 ? "column" : "columns"}, ${missing} missing`,
         );
-        await invalidate();
+        await refreshDataSources(queryClient);
       },
     }),
   );
   const disconnect = useMutation(
     orpc.dataSources.delete.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: async () => {
         toast.success(`${source.name} disconnected`);
         router.push("/settings/data-sources");
-        await invalidate();
+        await refreshDataSources(queryClient, { deleted: source.id });
       },
     }),
   );
@@ -140,8 +134,8 @@ const PostgresActions = ({ source }: { source: DataSource }) => {
         onClick: async () => {
           await disconnect.mutateAsync({ dataSource: source.id });
         },
+        variant: "destructive",
       },
-      cancel: { label: "Cancel" },
       description:
         "Its objects, views and the values dataembed stored for them (AI fields, notes) are removed. Your database isn't touched.",
     });
@@ -207,13 +201,7 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
     <SettingsSection
       title={
         <span className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/settings/data-sources"
-            aria-label="All data sources"
-            className="rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <ArrowLeftIcon className="size-4" />
-          </Link>
+          <SettingsBackLink href="/settings/data-sources" label="All data sources" />
           {dataSource.name}
           <KindPill source={dataSource} />
           <StatusPill source={dataSource} />

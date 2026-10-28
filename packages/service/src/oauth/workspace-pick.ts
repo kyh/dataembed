@@ -8,7 +8,7 @@
  *   pick on the session (`session.oauth_workspace_id`), leaving the active workspace and their
  *   open tabs alone, and the page continues the authorization.
  * - The provider asks `needsWorkspacePick` after login (and again when the page continues), and
- *   `grantWorkspaceId` for the consent's reference. The consent step checks the workspace its page
+ *   `grantWorkspace` for the consent's reference. The consent step checks the workspace its page
  *   showed against it, then clears the pick (`auth/oauth.ts`).
  */
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
@@ -20,6 +20,7 @@ import { z } from "zod";
 import { notFound } from "../crm/errors";
 import type { WorkspaceCreator } from "../crm/team";
 import { ensurePersonalWorkspace } from "../crm/team";
+import { isWorkspaceMember } from "../workspace/membership";
 import { strongestRole } from "../workspace/workspace-context";
 
 /** The session's pick (`session.oauthWorkspaceId`, which better-auth's plugin types don't name). */
@@ -60,7 +61,7 @@ export const needsWorkspacePick = async (
 };
 
 /** The workspace a grant is for, with the person's role there. */
-export interface GrantWorkspace {
+interface GrantWorkspace {
   organizationId: string;
   role: MemberRole;
 }
@@ -92,11 +93,7 @@ export const pickOAuthWorkspace = async (
   person: { sessionId: string; userId: string },
   organizationId: string,
 ): Promise<{ picked: true }> => {
-  const membership = await db.query.member.findFirst({
-    columns: { id: true },
-    where: { organizationId, userId: person.userId },
-  });
-  if (!membership) {
+  if (!(await isWorkspaceMember(organizationId, person.userId))) {
     throw notFound("You're not a member of that workspace.");
   }
   await db

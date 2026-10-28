@@ -209,7 +209,7 @@ export const JsonSchemaForm = ({
   submitting,
 }: JsonSchemaFormProps) => {
   const { fields, unsupported } = useMemo(() => parseObjectSchema(schema), [schema]);
-  const [values, setValues] = useState<JsonObject>(() => defaultValuesOf(schema, fields));
+  const [values, setValues] = useState<JsonObject>(() => defaultValuesOf(fields));
   const [attempted, setAttempted] = useState(false);
   const valid = fields.every((field) => fieldError(field, values[field.key]) === null);
 

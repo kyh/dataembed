@@ -10,6 +10,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
+import { SELECT_COLUMN_ID } from "@repo/datagrid/lib/data-grid-columns";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { PluginTypeInfo } from "@/lib/attribute-types";
 import { getAppIcon } from "@/components/app/app-icon";
@@ -26,11 +27,11 @@ import { PluginCell, ReferenceCell } from "./grid-cells";
 
 type RecordColumn = ColumnDef<DataGridFeatures, RecordRow>;
 
-export const OPEN_COLUMN_ID = "open";
-export const ADD_FIELD_COLUMN_ID = "add-field";
+const OPEN_COLUMN_ID = "open";
+const ADD_FIELD_COLUMN_ID = "add-field";
 
 /** Utility columns pinned before the attribute columns. */
-export const LEADING_COLUMN_IDS = ["select", OPEN_COLUMN_ID];
+export const LEADING_COLUMN_IDS = [SELECT_COLUMN_ID, OPEN_COLUMN_ID];
 
 const defaultWidthOf = (attribute: Attribute): number => {
   switch (attribute.type) {
@@ -141,7 +142,7 @@ const attributeColumn = (
   };
 };
 
-export interface RecordColumnsOptions {
+interface RecordColumnsOptions {
   attributes: Attribute[];
   object: CrmObject;
   /** Null when fields can't be added here. */

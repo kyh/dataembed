@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import { CORE_ATTRIBUTE_TYPES, CORE_FILTER_VARIANT } from "@repo/contract/crm/attribute-schema";
+import { CORE_ATTRIBUTE_TYPES, CORE_TYPE_META } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
 import {
@@ -64,7 +64,7 @@ describe("core field types", () => {
       url: "text",
     });
     for (const type of CORE_ATTRIBUTE_TYPES) {
-      assert.equal(fieldType(type).filterVariant, CORE_FILTER_VARIANT[type]);
+      assert.equal(fieldType(type).filterVariant, CORE_TYPE_META[type].filterVariant);
       assert.equal(fieldType(type).pluginId, null);
     }
   });

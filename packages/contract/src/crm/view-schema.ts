@@ -1,14 +1,9 @@
 import { z } from "zod";
 
-import {
-  filterConditionSchema,
-  filterGroupSchema,
-  filterJoinSchema,
-  sortListSchema,
-} from "./filter-schema";
-import { attributeRefSchema } from "./ref-schema";
+import { filterGroupSchema, filterJoinSchema, sortListSchema } from "./filter-schema";
+import { attributeRefSchema, objectRefSchema } from "./ref-schema";
 
-export const viewColumnSchema = z.object({
+const viewColumnSchema = z.object({
   attributeId: attributeRefSchema,
   hidden: z.boolean().default(false),
   pinned: z.enum(["left", "right"]).optional(),
@@ -37,7 +32,6 @@ export const viewConfigSchema = z.object({
   columns: viewColumnsSchema.default([]),
   filter: filterGroupSchema.default({ conditions: [], join: "and" }),
   rowHeight: rowHeightSchema.default("short"),
-  search: z.string().max(200).default(""),
   sorts: sortListSchema.default([]),
 });
 export type ViewConfig = z.infer<typeof viewConfigSchema>;
@@ -51,21 +45,18 @@ export const viewConfigPatchSchema = z.object({
   columns: viewColumnsSchema.optional(),
   filter: z
     .object({
-      conditions: z.array(filterConditionSchema).max(50).optional(),
+      conditions: filterGroupSchema.shape.conditions.optional(),
       join: filterJoinSchema.optional(),
     })
     .optional(),
   rowHeight: rowHeightSchema.optional(),
-  search: z.string().max(200).optional(),
   sorts: sortListSchema.optional(),
 });
-export type ViewConfigPatch = z.infer<typeof viewConfigPatchSchema>;
 
 export const emptyViewConfig = (): ViewConfig => ({
   columns: [],
   filter: { conditions: [], join: "and" },
   rowHeight: "short",
-  search: "",
   sorts: [],
 });
 
@@ -76,3 +67,31 @@ export interface View {
   objectId: string;
   position: number;
 }
+
+export const createViewInput = z.object({
+  /** Missing parts start empty: every column, no filter, no sorts. */
+  config: viewConfigSchema.optional(),
+  name: z.string().trim().min(1).max(80),
+  object: objectRefSchema,
+});
+export type CreateViewInput = z.infer<typeof createViewInput>;
+
+/** A saved view of an object: the object, and the view's id or its name there. */
+export const viewRefInput = z.object({
+  object: objectRefSchema,
+  view: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .describe("The view's name (or its id, when two of the object's views share a name)"),
+});
+export type ViewRefInput = z.infer<typeof viewRefInput>;
+
+export const updateViewInput = viewRefInput.extend({
+  config: viewConfigPatchSchema
+    .optional()
+    .describe("Only the parts to change; the rest of the stored config is kept"),
+  name: z.string().trim().min(1).max(80).optional().describe("A new name for the view"),
+});
+export type UpdateViewInput = z.infer<typeof updateViewInput>;

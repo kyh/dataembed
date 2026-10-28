@@ -71,6 +71,10 @@ export type CellOpts =
       variant: "number";
       /** Display formatting, e.g. `{ style: "currency", currency: "USD" }`. Editing stays raw. */
       formatOptions?: Intl.NumberFormatOptions;
+      /**
+       * The numbers the cell takes: from `min` to `max`, in multiples of `step` counted from
+       * `min`. A number typed or pasted outside them is refused like text that isn't a number.
+       */
       max?: number;
       min?: number;
       step?: number;

@@ -22,6 +22,7 @@
  *   record ids, capped at `MAX_RECORD_IDS`.
  */
 import type { FilterOperator } from "@repo/contract/crm/filter-schema";
+import { parseRelativeDate } from "@repo/contract/crm/filter-schema";
 
 import type {
   AdapterCondition,
@@ -47,7 +48,6 @@ const MAX_LIST_VALUES = 1000;
 const MAX_SEARCH_LENGTH = 1000;
 
 const TIME_ZONE_PATTERN = /^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/u;
-const RELATIVE_PATTERN = /^(?<amount>[+-]?\d{1,4})\s+(?<unit>day|week|month)s?$/u;
 const INT8_TEXT = /^[+-]?\d{1,19}$/u;
 const INT8_MIN = -(2n ** 63n);
 const INT8_MAX = 2n ** 63n - 1n;
@@ -455,16 +455,16 @@ const rangeEnd = (context: FilterContext, column: ColumnBinding, value: DateValu
     : `${quoteIdent(column.column)} <= ${context.params.bind(value.instant, column.cast)}`;
 
 const relativeCondition = (context: FilterContext, column: ColumnBinding, text: string) => {
-  const parts = RELATIVE_PATTERN.exec(text.trim())?.groups;
-  if (!parts) {
+  const relative = parseRelativeDate(text);
+  if (!relative) {
     throw validationError(
       `"${column.column}" expects a relative date like "-7 days" or "2 weeks".`,
       column.column,
     );
   }
-  // The unit is one of three literals matched above, so it is safe to splice as a named argument.
-  const unit = `${parts.unit ?? "day"}s`;
-  const amount = context.params.bind(String(Number(parts.amount)), "int4");
+  // The unit is one of `RELATIVE_DATE_UNITS`' literals, so it is safe to splice as a named argument.
+  const { unit } = relative;
+  const amount = context.params.bind(String(relative.amount), "int4");
   const today = `(now() AT TIME ZONE ${context.timeZone()})::date`;
   const firstDay = `(${today} + make_interval(${unit} => ${amount}))::date`;
   const nextDay = `(${firstDay} + make_interval(${unit} => 1))::date`;
@@ -548,10 +548,6 @@ const arrayCondition = (
 
 // ─── records (overlay pushdown, by-id calls) ────────────────────────────────
 
-/**
- * `(key…) matches one of these record ids`. Ids are decoded into key texts (validated per
- * column kind) and compared natively, so the primary-key index applies.
- */
 /** One key column's share of a list of record ids: how it compares, and each id's text for it. */
 interface KeyPart {
   comparable: Comparable;
@@ -587,6 +583,10 @@ export const keyPartsOf = (object: ObjectBinding, recordIds: readonly string[]):
   });
 };
 
+/**
+ * `(key…) matches one of these record ids`. Ids are decoded into key texts (validated per
+ * column kind) and compared natively, so the primary-key index applies.
+ */
 export const recordMembership = (
   params: ParamList,
   object: ObjectBinding,

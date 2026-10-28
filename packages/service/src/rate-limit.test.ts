@@ -10,13 +10,12 @@ import { rateLimit } from "@repo/db/drizzle-schema-auth";
 
 import type { RateLimit } from "./rate-limit";
 import { takeRateLimit } from "./rate-limit";
+import { dbSuiteSkip } from "./testing/db-suite";
 
 /**
  * Per-person limits on the Postgres counters: a window from the first counted call, every call
  * counted once even when they race, refusals until the window ends, and one count per person.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const limit: RateLimit = {
   id: `test-${randomUUID()}`,
   max: 3,
@@ -24,10 +23,9 @@ const limit: RateLimit = {
   windowMs: 60_000,
 };
 
-const tooMany = (error: Error) =>
-  "code" in error && error.code === "TOO_MANY_REQUESTS" && error.message === "Slow down.";
+const tooMany = { code: "TOO_MANY_REQUESTS", message: "Slow down." };
 
-describe("rate limits", { skip }, () => {
+describe("rate limits", { skip: dbSuiteSkip }, () => {
   after(async () => {
     await db.delete(rateLimit).where(like(rateLimit.key, `%|${limit.id}`));
     await db.$client.end({ timeout: 2 });

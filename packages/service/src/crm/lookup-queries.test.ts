@@ -4,12 +4,13 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, before, describe, test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import postgres from "postgres";
 
 import { closeExternalPools } from "../datasource/pool-cache";
-import { connectedSuiteSkip, customerConnection } from "../testing/connected-source";
+import { customerConnection, customerDatabaseUrl } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createDataSource } from "./data-sources";
@@ -22,11 +23,9 @@ import { getRecords, updateRecords } from "./records";
  * `pg_stat_database` counters see nothing else): ids that aren't in canonical form, or name no
  * record, are settled by one more query however many there are.
  */
-const customerUrl = process.env.TEST_DATASOURCE_URL ?? process.env.TEST_POSTGRES_URL;
-
-describe("record lookups by id", { skip: connectedSuiteSkip }, () => {
+describe("record lookups by id", { skip: dbSuiteSkip }, () => {
   const database = `crm_it_${randomBytes(4).toString("hex")}`;
-  const admin = postgres(customerUrl ?? "", { max: 1, onnotice: () => null });
+  const admin = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
   let owner: TestWorkspace;
   let nameId = "";
 
@@ -36,17 +35,21 @@ describe("record lookups by id", { skip: connectedSuiteSkip }, () => {
    */
   const transactions = async () => {
     await closeExternalPools();
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const [row] = await admin.unsafe(
-        `SELECT numbackends, xact_commit + xact_rollback AS n FROM pg_stat_database WHERE datname = $1`,
-        [database],
-      );
-      if (Number(row?.numbackends) === 0) {
-        return Number(row?.n);
-      }
-      await sleep(50);
-    }
-    throw new Error("The source's connections didn't close.");
+    let count = 0;
+    await until(
+      async () => {
+        const [row] = await admin.unsafe(
+          `SELECT numbackends, xact_commit + xact_rollback AS n FROM pg_stat_database WHERE datname = $1`,
+          [database],
+        );
+        count = Number(row?.n);
+        return Number(row?.numbackends) === 0;
+      },
+      "the source's connections closed",
+      5000,
+      50,
+    );
+    return count;
   };
 
   /** Source transactions `work` ran (whether it succeeded or not). */
@@ -58,7 +61,7 @@ describe("record lookups by id", { skip: connectedSuiteSkip }, () => {
 
   before(async () => {
     await admin.unsafe(`CREATE DATABASE "${database}"`);
-    const url = new URL(customerUrl ?? "");
+    const url = new URL(customerDatabaseUrl());
     url.pathname = `/${database}`;
     const seed = postgres(url.toString(), { max: 1, onnotice: () => null });
     await seed.unsafe(

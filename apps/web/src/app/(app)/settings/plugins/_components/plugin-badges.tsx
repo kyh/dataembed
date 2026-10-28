@@ -1,17 +1,15 @@
 import { CircleCheckIcon, PowerOffIcon, TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 
-import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginCategory, PluginInfo } from "@repo/contract/plugin/plugin-schema";
 
-const CATEGORY_LABELS = new Map([
-  ["agents", "Agents"],
-  ["ai", "AI"],
-  ["data", "Data"],
-  ["integrations", "Integrations"],
-  ["productivity", "Productivity"],
-]);
-
-export const categoryLabel = (category: string) => CATEGORY_LABELS.get(category) ?? category;
+export const CATEGORY_LABELS = {
+  agents: "Agents",
+  ai: "AI",
+  data: "Data",
+  integrations: "Integrations",
+  productivity: "Productivity",
+} as const satisfies Record<PluginCategory, string>;
 
 /**
  * Off, or — once turned on — ready or still needing configuration. `enabled` is the state the page

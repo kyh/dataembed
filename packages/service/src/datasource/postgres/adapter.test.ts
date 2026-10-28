@@ -1,19 +1,22 @@
 /**
- * Integration tests for the Postgres adapter against a real database, in a throwaway schema.
- * Set TEST_DATASOURCE_URL (e.g. a scratch `crm_demo` database standing in for a customer's) or
- * TEST_POSTGRES_URL; without either the suite is skipped. Expected results come from hand-written
- * SQL run directly, never from the compiler under test.
+ * Integration tests for the Postgres adapter against a real database, in a throwaway schema of
+ * the customer database (`testing/connected-source.ts`: TEST_DATASOURCE_URL, e.g. a scratch
+ * `crm_demo` database standing in for a customer's, else TEST_POSTGRES_URL); skipped without
+ * TEST_POSTGRES_URL. Expected results come from hand-written SQL run directly, never from the
+ * compiler under test.
  */
+import "../../testing/test-env";
+
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { after, before, describe, test } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 
 import type { SortDirection } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import postgres from "postgres";
 
+import { dbSuiteSkip } from "../../testing/db-suite";
 import type {
   AdapterCondition,
   DataSourceAdapter,
@@ -26,35 +29,35 @@ import type {
 } from "../adapter";
 import type { DataSourceErrorCode } from "../errors";
 import { DataSourceError } from "../errors";
+import { customerDatabaseUrl, customerEndpoint } from "../../testing/connected-source";
+import { startPgProxy, targetOf } from "../../testing/pg-proxy";
+import { until } from "../../testing/timing";
 import { closeExternalPools, getExternalPool } from "../pool-cache";
 import { createExternalAdapter } from "./adapter";
+import { causesOf } from "./driver-error";
 import { runTransaction } from "./transaction";
 import { bindColumn } from "./type-map";
 
-const databaseUrl = process.env.TEST_DATASOURCE_URL ?? process.env.TEST_POSTGRES_URL;
-const skip = databaseUrl ? false : "TEST_DATASOURCE_URL / TEST_POSTGRES_URL is unset";
-const url = new URL(databaseUrl ?? "postgresql://placeholder@127.0.0.1:5432/placeholder");
 const schema = `ds_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;
 
-const connection = (overrides: Partial<ExternalConnection> = {}): ExternalConnection => ({
-  accessMode: "read_write",
-  cacheKey: `test:${randomUUID()}`,
-  database: decodeURIComponent(url.pathname.slice(1)),
-  host: url.hostname,
-  maxConnections: 2,
-  password: () => decodeURIComponent(url.password),
-  port: Number(url.port || "5432"),
-  sslMode: "disable",
-  statementTimeoutMs: 5000,
-  username: decodeURIComponent(url.username),
-  ...overrides,
-});
+const connection = (overrides: Partial<ExternalConnection> = {}): ExternalConnection => {
+  const { password, ...endpoint } = customerEndpoint();
+  return {
+    ...endpoint,
+    accessMode: "read_write",
+    cacheKey: `test:${randomUUID()}`,
+    maxConnections: 2,
+    password: () => password,
+    sslMode: "disable",
+    statementTimeoutMs: 5000,
+    ...overrides,
+  };
+};
 
 /** Whether a failure is a deadlock (40P01), wherever it sits in the error's chain. */
-const isDeadlock = (error: Error): boolean =>
-  ("code" in error && error.code === "40P01") ||
-  (error.cause instanceof Error && error.cause !== error && isDeadlock(error.cause));
+const isDeadlock = (error: Error) =>
+  causesOf(error).some((cause) => "code" in cause && cause.code === "40P01");
 
 const adapterFor = (overrides: Partial<ExternalConnection> = {}) =>
   createExternalAdapter(connection(overrides), { allowPrivateHosts: true });
@@ -206,24 +209,23 @@ SELECT timestamptz '2024-01-01' + i * interval '1 day', json_build_object('i', i
 FROM generate_series(1, 9) AS i;
 `;
 
-describe("postgres adapter (integration)", { skip }, () => {
-  const admin = postgres(url.toString(), { max: 2, onnotice: () => null });
+describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
+  const admin = postgres(customerDatabaseUrl(), { max: 2, onnotice: () => null });
 
   /** Resolves once a session waits on a lock in a statement whose text is like `like`. */
-  const lockWait = async (like: string) => {
-    for (let tries = 0; tries < 400; tries += 1) {
-      const [row] = await admin.unsafe(
-        `SELECT count(*)::int AS n FROM pg_stat_activity
-         WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE $1`,
-        [like],
-      );
-      if ((row?.n ?? 0) > 0) {
-        return;
-      }
-      await delay(25);
-    }
-    throw new Error(`No session waited on a lock in a statement like ${like}.`);
-  };
+  const lockWait = (like: string) =>
+    until(
+      async () => {
+        const [row] = await admin.unsafe(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE $1`,
+          [like],
+        );
+        return (row?.n ?? 0) > 0;
+      },
+      `a session waits on a lock in a statement like ${like}`,
+      10_000,
+    );
   const adapter = adapterFor();
   let tables: IntrospectedTableDetail[] = [];
 
@@ -344,6 +346,28 @@ describe("postgres adapter (integration)", { skip }, () => {
         allowPrivateHosts: false,
       }).test();
       assert.deepEqual(blocked.ok ? null : blocked.kind, "blocked_host");
+    });
+
+    test("a failed test evicts the source's pool, so the next call connects afresh", async () => {
+      const proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
+      const proxied = connection({ host: "127.0.0.1", port: proxy.port });
+      const options = { allowPrivateHosts: true };
+      const target = createExternalAdapter(proxied, options);
+      try {
+        const passed = await target.test();
+        assert.equal(passed.ok, true);
+        const cached = await getExternalPool(proxied, options);
+        // The pool's connection breaks under the test's statement.
+        proxy.addRule({ action: { kind: "kill" }, match: /server_version_num/u, once: true });
+        const failed = await target.test();
+        assert.equal(failed.ok, false);
+        assert.notEqual(await getExternalPool(proxied, options), cached, "a new pool");
+        const again = await target.test();
+        assert.equal(again.ok, true);
+      } finally {
+        await target.close();
+        await proxy.close();
+      }
     });
   });
 

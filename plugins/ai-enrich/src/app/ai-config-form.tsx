@@ -6,6 +6,7 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 
 import type { FieldConfigFormProps } from "@repo/plugin-sdk/app";
+import { findWebIdentityAttribute } from "@repo/plugin-sdk/util";
 import { Badge, badgeVariants } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
@@ -36,7 +37,6 @@ import {
   outputTypeSchema,
   readConfigDraft,
 } from "../config";
-import { findWebsiteAttribute } from "../website";
 import { promptReferences } from "../template";
 
 const OUTPUT_TYPE_INFO: Record<OutputType, { description: string; label: string }> = {
@@ -137,7 +137,7 @@ export const AiConfigForm = ({ attributes, object, onChange, value }: FieldConfi
   const known = new Set(attributes.map((attribute) => attribute.slug));
   const referenced = new Set(promptReferences(config.prompt));
   const unknown = [...referenced].filter((slug) => !known.has(slug));
-  const website = findWebsiteAttribute(attributes);
+  const website = findWebIdentityAttribute(attributes, { writableOnly: false });
 
   const insertReference = (slug: string) => {
     const textarea = promptRef.current;

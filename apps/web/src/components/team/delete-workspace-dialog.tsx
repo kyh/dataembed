@@ -14,13 +14,12 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/f
 import { Input } from "@repo/ui/components/input";
 
 import { confirmsWorkspaceName } from "@repo/contract/workspace/display-name";
-import type { Workspace } from "@repo/contract/workspace/workspace-contract";
+import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { showError } from "@/lib/show-error";
 
 import { isStandingRefusal } from "./team-refusals";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useDeleteWorkspace } from "./use-workspace-mutations";
-import { normalizeWorkspaceName } from "./workspace-name";
 
 interface DeleteWorkspaceDialogProps {
   /**
@@ -50,7 +49,6 @@ export const DeleteWorkspaceDialog = ({
   const remove = useDeleteWorkspace(headingRef);
   // Stays busy after success: home is loading.
   const busy = remove.isPending || remove.isSuccess;
-  const shownName = normalizeWorkspaceName(workspace.name);
   const confirmed = confirmsWorkspaceName(typed, workspace.name);
 
   const close = (next: boolean) => {
@@ -86,7 +84,9 @@ export const DeleteWorkspaceDialog = ({
         >
           <DialogHeader>
             {/* Clear of the close button in the corner when the name wraps. */}
-            <DialogTitle className="pr-6 [overflow-wrap:anywhere]">Delete {shownName}?</DialogTitle>
+            <DialogTitle className="pr-6 [overflow-wrap:anywhere]">
+              Delete {workspace.name}?
+            </DialogTitle>
             <DialogDescription>
               Everyone loses access, and its views, settings, API keys and the records stored in it
               are deleted. This can&apos;t be undone.
@@ -96,7 +96,7 @@ export const DeleteWorkspaceDialog = ({
             <Field>
               {/* A block, not the label's usual flex row, so the name wraps within the sentence. */}
               <FieldLabel htmlFor={confirmId} className="block [overflow-wrap:anywhere]">
-                Type <span className="font-semibold">{shownName}</span> to confirm
+                Type <span className="font-semibold">{workspace.name}</span> to confirm
               </FieldLabel>
               <Input
                 id={confirmId}

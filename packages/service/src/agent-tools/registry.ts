@@ -12,18 +12,19 @@ import {
   procedureAt,
   toolDescription,
 } from "@repo/contract/agent-catalog";
-import type { AgentAccess, Scope } from "@repo/contract/access";
+import type { AgentAccess } from "@repo/contract/access";
 import { roleReaches } from "@repo/contract/access";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { ListToolsResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { ToolSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import type { WorkspaceContext } from "../workspace/workspace-context";
+import { hasScope } from "../workspace/workspace-context";
 import type { Presenter } from "./presenters";
 import { PRESENTERS } from "./presenters";
 
 /** A tool's input as JSON Schema, as MCP `tools/list` sends it. */
-export type ToolInputJsonSchema = ListToolsResult["tools"][number]["inputSchema"];
+type ToolInputJsonSchema = ListToolsResult["tools"][number]["inputSchema"];
 
 /** A tool's input once its schema validated it. */
 export type AgentToolInput = z.output<z.ZodObject>;
@@ -44,8 +45,7 @@ export interface AgentTool extends AgentToolInfo {
  * The copilot's approval rule: every write and every open-world call (a typed host, a model or
  * search provider, an email) waits for the person; reads inside the workspace don't.
  */
-export const needsApproval = (access: AgentAccess) =>
-  access.kind === "write" || access.openWorld === true;
+const needsApproval = (access: AgentAccess) => access.kind === "write" || access.openWorld === true;
 
 /**
  * MCP annotations from the access hints. MCP's defaults assume the worst (destructive, open
@@ -109,18 +109,26 @@ const TOOLS_BY_NAME = new Map(AGENT_TOOLS.map((tool) => [tool.name, tool]));
 /** The tool named `name`, if there is one. */
 export const findAgentTool = (name: string) => TOOLS_BY_NAME.get(name);
 
-/** Who a tool list is for: the acted-for person's role now, and the scopes the caller holds. */
-export interface AgentToolCaller {
-  role: MemberRole;
-  scopes: readonly Scope[] | "all";
-}
+/** A tool as MCP `tools/list` sends it. */
+export const listedTool = (tool: AgentTool): ListToolsResult["tools"][number] => ({
+  annotations: tool.annotations,
+  description: tool.modelDescription,
+  inputSchema: tool.inputJsonSchema,
+  name: tool.name,
+  title: tool.summary,
+});
+
+/**
+ * Who a tool list is for: the acted-for person's role now (none for plugin and system work,
+ * which no tool is for), and the scopes the caller holds.
+ */
+type AgentToolCaller = Pick<WorkspaceContext, "role" | "scopes">;
 
 /** Whether `caller` may call `tool`: its role reaches the tool's, and it holds the tool's scope. */
-const mayCall = (caller: AgentToolCaller, tool: Pick<AgentToolInfo, "access">) =>
-  roleReaches(caller.role, tool.access.role) &&
-  (tool.access.scope === null ||
-    caller.scopes === "all" ||
-    caller.scopes.includes(tool.access.scope));
+const mayCall = (caller: AgentToolCaller, { access }: Pick<AgentToolInfo, "access">) =>
+  caller.role !== null &&
+  roleReaches(caller.role, access.role) &&
+  (access.scope === null || hasScope(caller, access.scope));
 
 /** The tools `caller` may call, in contract order. */
 export const agentToolsFor = (caller: AgentToolCaller) =>

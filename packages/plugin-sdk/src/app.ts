@@ -57,7 +57,7 @@ export interface ActionFormProps {
   target: ActionTarget;
 }
 
-export interface PluginSettingsPanelProps {
+interface PluginSettingsPanelProps {
   plugin: PluginInfo;
 }
 

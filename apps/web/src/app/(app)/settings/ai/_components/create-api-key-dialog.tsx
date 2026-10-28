@@ -23,11 +23,11 @@ import {
 } from "@repo/ui/components/select";
 
 import type { Scope } from "@repo/contract/access";
-import { DEFAULT_KEY_SCOPES, roleReaches } from "@repo/contract/access";
+import { canGrantScope, DEFAULT_KEY_SCOPES } from "@repo/contract/access";
 import { ADMIN_SCOPES, ScopeChoices, STANDARD_SCOPES } from "@/components/scopes/scope-choices";
 import { orpc } from "@/orpc/react";
 
-import { CodeSnippet } from "./code-snippet";
+import { CodeSnippet } from "@/components/app/code-snippet";
 import { claudeCodeCommand } from "./connect-snippets";
 
 const EXPIRY_OPTIONS = [
@@ -76,7 +76,7 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
     ...orpc.workspace.get.queryOptions({ input: {} }),
     select: (summary) => summary.workspace.role,
   }).data;
-  const adminScopes = ADMIN_SCOPES.filter((scope) => roleReaches(role, scope.grantRole));
+  const adminScopes = ADMIN_SCOPES.filter((scope) => canGrantScope(role, scope.id));
   const [expiry, setExpiry] = useState<ExpiryLabel>("Never");
   const create = useMutation(
     orpc.apiKeys.create.mutationOptions({

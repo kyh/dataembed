@@ -1,8 +1,4 @@
-// Only same-origin paths are safe post-auth targets. Resolving against a
-// dummy origin catches protocol-relative ("//evil.com") and backslash
-// ("/\\evil.com", which WHATWG normalizes to "//evil.com") payloads that a
-// naive startsWith("/") check lets through.
-const SAME_ORIGIN = "http://localhost";
+import { sameOriginPath } from "@/lib/paths";
 
 export const DEFAULT_NEXT_PATH = "/home";
 
@@ -18,38 +14,12 @@ export const firstSearchParam = (value: SearchParamValue): string | undefined =>
   Array.isArray(value) ? value[0] : (value ?? undefined);
 
 /**
- * A root-relative path: one leading "/" and no second slash or backslash
- * after it, which a browser would read as "//host" (another origin).
+ * Narrows an untrusted `?next=` value to a same-origin path (`sameOriginPath`), else the home
+ * page. Accepts the raw shapes both a server `searchParams` read and a client query lookup
+ * produce.
  */
-const isRootRelative = (path: string): boolean => /^\/(?![/\\])/u.test(path);
-
-/**
- * Narrows an untrusted `?next=` value to a same-origin path. Accepts the raw
- * shapes both a server `searchParams` read and a client query lookup produce.
- *
- * The normalized result is checked again, not just the input: dot segments can
- * collapse a same-origin input into a protocol-relative path
- * ("/.//evil.com" resolves to the pathname "//evil.com").
- */
-export const safeNextPath = (value: SearchParamValue): string => {
-  const next = firstSearchParam(value);
-  if (!next || !isRootRelative(next)) {
-    return DEFAULT_NEXT_PATH;
-  }
-  try {
-    const url = new URL(next, SAME_ORIGIN);
-    if (url.origin !== SAME_ORIGIN) {
-      return DEFAULT_NEXT_PATH;
-    }
-    const result = `${url.pathname}${url.search}${url.hash}`;
-    if (!isRootRelative(result) || new URL(result, SAME_ORIGIN).origin !== SAME_ORIGIN) {
-      return DEFAULT_NEXT_PATH;
-    }
-    return result;
-  } catch {
-    return DEFAULT_NEXT_PATH;
-  }
-};
+export const safeNextPath = (value: SearchParamValue): string =>
+  sameOriginPath(firstSearchParam(value) ?? "") ?? DEFAULT_NEXT_PATH;
 
 /** Every value of a query key, in order (an empty one included). */
 const valuesOf = (value: SearchParamValue): readonly string[] => {
@@ -78,10 +48,10 @@ export const oauthQueryOf = (searchParams: PageSearchParams): string | null => {
 };
 
 /**
- * The link from one auth page to the other ("Register" on login, "Login" on
- * register), carrying a safe `?next=` along so switching forms doesn't drop
- * where the person was headed (an invite link, a page that needed a session) —
- * or, during an app's OAuth sign-in, its whole signed query.
+ * A link to the login or register page, carrying a safe `?next=` along so
+ * signing in (or switching forms) doesn't drop where the person was headed (an
+ * invite link, a page that needed a session) — or, during an app's OAuth
+ * sign-in, its whole signed query.
  */
 export const authPageHref = (
   page: "/auth/login" | "/auth/register",

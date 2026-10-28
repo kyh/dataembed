@@ -27,7 +27,7 @@ export type DescribeWorkspaceInput = z.infer<typeof describeWorkspaceInput>;
  * Which operators `filterOperators` lists for an attribute: its field type's filter variant, or
  * `reference` for a reference (filtered by the ids of records it points at).
  */
-export type DescribedFilter = FilterVariant | "reference";
+type DescribedFilter = FilterVariant | "reference";
 
 /** The parts of an attribute the workspace overview shortens (describing its object doesn't). */
 export type ShortenedPart = "config" | "description" | "options";

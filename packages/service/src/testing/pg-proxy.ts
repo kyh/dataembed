@@ -23,7 +23,7 @@ export interface PgProxyConnection {
   upstream: Socket;
 }
 
-export type PgProxyAction =
+type PgProxyAction =
   /** Holds what the client sent for `ms` before passing it on (later messages queue behind it). */
   | { kind: "delay"; ms: number }
   /** Cuts both sides: the server sees the client go, the client sees its connection reset. */
@@ -40,7 +40,7 @@ export type PgProxyAction =
   /** Drops it and everything after, both ways, keeping both sockets open. */
   | { kind: "blackhole" };
 
-export interface PgProxyRule {
+interface PgProxyRule {
   action: PgProxyAction;
   /** Also requires the connection's current transaction to match (see `transaction`). */
   inTransaction?: RegExp;
@@ -66,6 +66,9 @@ export interface PgProxy {
   /** `url` with its host and port pointing at the proxy. */
   urlFor: (url: string) => string;
 }
+
+/** A COMMIT, for rules to match (as a word: "read committed" and values like "committed" don't count). */
+export const COMMIT = /\bcommit\b/iu;
 
 const ENDS_TRANSACTION = /\b(?:commit|rollback)\b/iu;
 

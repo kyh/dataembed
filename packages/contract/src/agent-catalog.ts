@@ -14,7 +14,7 @@ import { getOpenAPIMeta } from "@orpc/openapi";
 import { z } from "zod";
 
 import type { AgentAccess, PeopleAccess } from "./access";
-import { getAccess, scopeInfo } from "./access";
+import { getAccess, isAdminScope } from "./access";
 import type { JsonObject, JsonValue } from "./crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "./crm/value-schema";
 import { contract } from "./index";
@@ -36,7 +36,7 @@ export interface AgentToolInfo {
 }
 
 /** A procedure agents can't call, and why: what `instructions` and the docs tell them. */
-export interface ExcludedOperation {
+interface ExcludedOperation {
   access: PeopleAccess;
   path: ProcedurePath;
   summary: string;
@@ -173,9 +173,7 @@ const ROLE_NOTE = {
  */
 const accessNote = ({ role, scope }: AgentAccess) => {
   const needs =
-    scope === null
-      ? ""
-      : `Scope: ${scope}${scopeInfo(scope).grantRole === "member" ? "" : " (admin permission)"}.`;
+    scope === null ? "" : `Scope: ${scope}${isAdminScope(scope) ? " (admin permission)" : ""}.`;
   return [needs, ROLE_NOTE[role]].filter(Boolean).join(" ");
 };
 

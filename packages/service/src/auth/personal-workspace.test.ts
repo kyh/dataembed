@@ -12,6 +12,7 @@ import { db } from "@repo/db/drizzle-client";
 import { member, organization, user } from "@repo/db/drizzle-schema-auth";
 
 import { getManagedPool } from "../datasource/pool-cache";
+import { dbSuiteSkip } from "../testing/db-suite";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { ensurePersonalMembership, PERSONAL_WORKSPACE_MAX_CREATING } from "./personal-workspace";
 
@@ -20,8 +21,6 @@ import { ensurePersonalMembership, PERSONAL_WORKSPACE_MAX_CREATING } from "./per
  * it waits for that one without holding the person's lock or a pooled connection: it picks up
  * the membership the other process made, or gives up with SERVICE_UNAVAILABLE.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const userIds: string[] = [];
 const organizationIds: string[] = [];
 
@@ -61,7 +60,7 @@ const holdLock = async (userId: string) => {
   };
 };
 
-describe("a personal workspace for someone with none", { skip }, () => {
+describe("a personal workspace for someone with none", { skip: dbSuiteSkip }, () => {
   after(async () => {
     await db.delete(organization).where(inArray(organization.id, organizationIds));
     await db.delete(user).where(inArray(user.id, userIds));
@@ -73,7 +72,6 @@ describe("a personal workspace for someone with none", { skip }, () => {
     let calls = 0;
     const create = async () => {
       calls += 1;
-      await sleep(200);
       return await makeWorkspace(userId);
     };
     const results = await Promise.all(
@@ -139,23 +137,29 @@ describe("a personal workspace for someone with none", { skip }, () => {
     const slow = await Promise.all(
       Array.from({ length: PERSONAL_WORKSPACE_MAX_CREATING }, () => aPerson()),
     );
+    // A creation runs only while it holds a slot: once both run, both slots are taken.
+    const bothRunning = new AbortController();
+    let running = 0;
     const blocking = slow.map((userId) =>
       ensurePersonalMembership(userId, async () => {
+        running += 1;
+        if (running === slow.length) {
+          bothRunning.abort();
+        }
         if (!gate.signal.aborted) {
           await once(gate.signal, "abort");
         }
         return await makeWorkspace(userId);
       }),
     );
-    await sleep(100);
+    if (!bothRunning.signal.aborted) {
+      await once(bothRunning.signal, "abort");
+    }
     const waiter = await aPerson();
     const started = Date.now();
     await assert.rejects(
       ensurePersonalMembership(waiter, () => makeWorkspace(waiter), { waitMs: 300 }),
-      (error: Error) =>
-        "code" in error &&
-        error.code === "SERVICE_UNAVAILABLE" &&
-        /still being set up/u.test(error.message),
+      { code: "SERVICE_UNAVAILABLE", message: /still being set up/u },
     );
     const waited = Date.now() - started;
     assert.ok(waited < 1000, `gave up after ${waited} ms`);
@@ -176,10 +180,7 @@ describe("a personal workspace for someone with none", { skip }, () => {
       const started = Date.now();
       await assert.rejects(
         ensurePersonalMembership(userId, () => makeWorkspace(userId), { waitMs: 600 }),
-        (error: Error) =>
-          "code" in error &&
-          error.code === "SERVICE_UNAVAILABLE" &&
-          /still being set up/u.test(error.message),
+        { code: "SERVICE_UNAVAILABLE", message: /still being set up/u },
       );
       assert.ok(Date.now() - started < 2000);
     } finally {

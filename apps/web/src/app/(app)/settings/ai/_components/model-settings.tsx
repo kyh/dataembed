@@ -11,13 +11,13 @@ import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
 
 import type { AiProvider, AiSettings } from "@repo/contract/ai/ai-schema";
-import { aiProviderSchema } from "@repo/contract/ai/ai-schema";
+import { AI_PROVIDER_LABELS, aiProviderSchema } from "@repo/contract/ai/ai-schema";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { aiSettingsPageStatus } from "@/lib/ai-setup-copy";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
-import { MODEL_SUGGESTIONS, modelFitsProvider, PROVIDER_LABELS } from "./connect-snippets";
+import { MODEL_SUGGESTIONS, modelFitsProvider } from "./model-options";
 
 const PROVIDER_DESCRIPTIONS: Record<AiProvider, string> = {
   anthropic: "Your own Anthropic API key. Usage is billed to your Anthropic account.",
@@ -31,7 +31,7 @@ const AiStatus = ({ admin, settings }: { admin: boolean; settings: AiSettings })
     <p className="flex items-center gap-2 text-sm">
       <CircleCheckIcon className="size-4 text-emerald-500" aria-hidden="true" />
       Using <span className="font-mono text-xs">{settings.model}</span> via{" "}
-      {PROVIDER_LABELS[settings.provider]}.
+      {AI_PROVIDER_LABELS[settings.provider]}.
     </p>
   ) : (
     <p className="flex items-start gap-2 text-sm">
@@ -70,12 +70,12 @@ const ProviderPicker = ({
               name="provider"
               value={provider}
               checked={value === provider}
-              aria-label={PROVIDER_LABELS[provider]}
+              aria-label={AI_PROVIDER_LABELS[provider]}
               aria-describedby={`provider-${provider}-description`}
               onChange={() => onChange(provider)}
               className="accent-primary"
             />
-            {PROVIDER_LABELS[provider]}
+            {AI_PROVIDER_LABELS[provider]}
           </span>
           <span id={`provider-${provider}-description`} className="text-xs text-muted-foreground">
             {PROVIDER_DESCRIPTIONS[provider]}
@@ -159,14 +159,14 @@ const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
   };
   const update = useMutation(
     orpc.ai.updateSettings.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: saved,
     }),
   );
   // A new key is tried with one model call first, and stored only when that works.
   const setKey = useMutation(
     orpc.ai.setApiKey.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: saved,
     }),
   );
@@ -252,13 +252,13 @@ const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
             <FieldDescription>
               {provider === "gateway"
                 ? "AI Gateway ids are vendor/model, like anthropic/claude-sonnet-5."
-                : `The ${PROVIDER_LABELS[provider]} model id, without a vendor prefix.`}
+                : `The ${AI_PROVIDER_LABELS[provider]} model id, without a vendor prefix.`}
             </FieldDescription>
           </Field>
           {ownKey ? (
             <Field>
               <div className="flex items-center gap-2">
-                <FieldLabel htmlFor={keyId}>{PROVIDER_LABELS[provider]} API key</FieldLabel>
+                <FieldLabel htmlFor={keyId}>{AI_PROVIDER_LABELS[provider]} API key</FieldLabel>
                 {storedKeyApplies ? (
                   <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400">
                     <CircleCheckIcon data-icon="inline-start" />

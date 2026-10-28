@@ -15,7 +15,6 @@ import {
 
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import type { ContextMenuState } from "../../lib/data-grid-types";
-import { pluralize } from "../../lib/data-grid-values";
 
 interface DataGridContextMenuProps<TData extends RowData> {
   dataGridRef: React.RefObject<HTMLDivElement | null>;
@@ -71,13 +70,7 @@ const ContextMenu = <TData extends RowData>({
     void table.cutSelectedCells();
   }, [table]);
 
-  const onClear = React.useCallback(() => {
-    const cells = table.getSelectedCells();
-    if (cells.length > 0) {
-      table.clearCells(cells);
-      table.notify({ message: `${pluralize(cells.length, "cell")} cleared`, variant: "success" });
-    }
-  }, [table]);
+  const onClear = React.useCallback(() => table.clearSelectedCells(), [table]);
 
   // `onRowsDelete` owns confirming and reporting the delete (it may only open a dialog).
   const onDelete = React.useCallback(() => {

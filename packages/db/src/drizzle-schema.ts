@@ -5,9 +5,24 @@
  * workspace's row. Customer records are never stored here — they live in the data source's tables;
  * only app-only values (the overlay) do.
  */
+import { AI_PROVIDERS } from "@repo/contract/ai/ai-schema";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import { ATTRIBUTE_DRIFTS, ATTRIBUTE_STORAGES } from "@repo/contract/crm/attribute-schema";
 import type { Actor, JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
+import { CELL_STATUSES } from "@repo/contract/crm/value-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
+import {
+  ACCESS_MODES,
+  DATA_SOURCE_KINDS,
+  DATA_SOURCE_STATUSES,
+  RELATION_KINDS,
+  SSL_MODES,
+} from "@repo/contract/data-source/data-source-schema";
+import { OBJECT_ORIGINS } from "@repo/contract/object/object-schema";
+import type { RunProgress } from "@repo/contract/plugin/plugin-schema";
+import { RUN_EVENT_LEVELS, RUN_STATUSES } from "@repo/contract/plugin/plugin-schema";
+import type { RecordChange } from "@repo/contract/record/record-schema";
+import { RECORD_EVENT_KINDS } from "@repo/contract/record/record-schema";
 import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -42,44 +57,19 @@ const updatedAt = () =>
     .$onUpdate(() => new Date())
     .notNull();
 
-export const dataSourceKindEnum = pgEnum("data_source_kind", ["managed", "postgres"]);
-export const sslModeEnum = pgEnum("ssl_mode", ["verify-full", "require", "disable"]);
-export const accessModeEnum = pgEnum("access_mode", ["read_only", "read_write"]);
-export const dataSourceStatusEnum = pgEnum("data_source_status", ["ok", "error"]);
-export const objectOriginEnum = pgEnum("object_origin", ["managed", "introspected"]);
-/** What an object's source relation is (`pg_class.relkind`); foreign tables are read-only. */
-export const relationKindEnum = pgEnum("relation_kind", [
-  "table",
-  "partitioned_table",
-  "view",
-  "materialized_view",
-  "foreign_table",
-]);
-export const attributeStorageEnum = pgEnum("attribute_storage", ["column", "overlay"]);
-export const attributeDriftEnum = pgEnum("attribute_drift", ["ok", "missing"]);
-export const cellStatusEnum = pgEnum("cell_status", [
-  "idle",
-  "queued",
-  "running",
-  "done",
-  "failed",
-]);
-export const recordEventKindEnum = pgEnum("record_event_kind", [
-  "created",
-  "updated",
-  "deleted",
-  "enriched",
-  "comment",
-]);
-export const runStatusEnum = pgEnum("run_status", [
-  "queued",
-  "running",
-  "completed",
-  "failed",
-  "cancelled",
-]);
-export const runEventLevelEnum = pgEnum("run_event_level", ["info", "warn", "error"]);
-export const aiProviderEnum = pgEnum("ai_provider", ["gateway", "anthropic", "openai"]);
+export const dataSourceKindEnum = pgEnum("data_source_kind", DATA_SOURCE_KINDS);
+export const sslModeEnum = pgEnum("ssl_mode", SSL_MODES);
+export const accessModeEnum = pgEnum("access_mode", ACCESS_MODES);
+export const dataSourceStatusEnum = pgEnum("data_source_status", DATA_SOURCE_STATUSES);
+export const objectOriginEnum = pgEnum("object_origin", OBJECT_ORIGINS);
+export const relationKindEnum = pgEnum("relation_kind", RELATION_KINDS);
+export const attributeStorageEnum = pgEnum("attribute_storage", ATTRIBUTE_STORAGES);
+export const attributeDriftEnum = pgEnum("attribute_drift", ATTRIBUTE_DRIFTS);
+export const cellStatusEnum = pgEnum("cell_status", CELL_STATUSES);
+export const recordEventKindEnum = pgEnum("record_event_kind", RECORD_EVENT_KINDS);
+export const runStatusEnum = pgEnum("run_status", RUN_STATUSES);
+export const runEventLevelEnum = pgEnum("run_event_level", RUN_EVENT_LEVELS);
+export const aiProviderEnum = pgEnum("ai_provider", AI_PROVIDERS);
 
 export const dataSource = pgTable.withRLS(
   "data_source",
@@ -169,6 +159,7 @@ export const crmObject = pgTable.withRLS(
     uniqueIndex("object_org_slug_idx").on(table.organizationId, table.slug),
     uniqueIndex("object_org_name_idx").on(table.organizationId, table.nameKey),
     uniqueIndex("object_org_id_idx").on(table.organizationId, table.id),
+    index("object_label_attribute_idx").on(table.labelAttributeId),
     foreignKey({
       columns: [table.organizationId, table.dataSourceId],
       foreignColumns: [dataSource.organizationId, dataSource.id],
@@ -277,16 +268,6 @@ export const recordValue = pgTable.withRLS(
   ],
 );
 
-/**
- * A field an event's write changed: its value before → after. `superseded`: the write's value
- * never showed, since a write ordered after it (a higher `seq`) had set the field when it was
- * recorded; there is no before then (the record went from the earlier value straight to the
- * later write's), and the field's before → after chain runs over the other changes.
- */
-export type RecordEventChange =
-  | { after: JsonValue; attributeId: string; before: JsonValue; superseded?: undefined }
-  | { after: JsonValue; attributeId: string; superseded: true };
-
 export const recordEvent = pgTable.withRLS(
   "record_event",
   {
@@ -299,7 +280,7 @@ export const recordEvent = pgTable.withRLS(
      * Null for an event nobody is told about.
      */
     announceAt: timestamp("announce_at", { withTimezone: true }),
-    changes: jsonb("changes").$type<RecordEventChange[]>().default([]).notNull(),
+    changes: jsonb("changes").$type<RecordChange[]>().default([]).notNull(),
     /**
      * The event ends the record's earlier incarnation: a delete's, or a create's that provably
      * made a new row. Its write cleared the cells below its `seq`, and a write with a lower `seq`
@@ -457,12 +438,6 @@ export const pluginKv = pgTable.withRLS(
   (table) => [primaryKey({ columns: [table.organizationId, table.pluginId, table.key] })],
 );
 
-export interface RunProgressState {
-  done: number;
-  label: string | null;
-  total: number | null;
-}
-
 export const run = pgTable.withRLS(
   "run",
   {
@@ -492,13 +467,14 @@ export const run = pgTable.withRLS(
     organizationId: organizationId(),
     pluginId: text("plugin_id").notNull(),
     progress: jsonb("progress")
-      .$type<RunProgressState>()
+      .$type<RunProgress>()
       .default({ done: 0, label: null, total: null })
       .notNull(),
     result: jsonb("result").$type<JsonValue>(),
     /**
-     * The starter's API-key scopes, which the run acts with (null: a person or core, every
-     * scope). A key without `records:write` can't write through a run it started.
+     * The starter's scopes when it was a scoped credential (an API key or a connected app), which
+     * the run acts with; null for a person, the copilot or core (every scope). A credential
+     * without `records:write` can't write through a run it started.
      */
     scopes: text("scopes").array(),
     startedAt: timestamp("started_at", { withTimezone: true }),

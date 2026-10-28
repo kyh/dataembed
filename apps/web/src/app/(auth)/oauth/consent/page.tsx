@@ -5,7 +5,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { readConsentRequest } from "@repo/service/oauth/authorization-request";
 
 import type { PageSearchParams } from "@/app/(auth)/_components/next-path";
-import { oauthQueryOf } from "@/app/(auth)/_components/next-path";
+import { authPageHref, oauthQueryOf } from "@/app/(auth)/_components/next-path";
 import { ConsentForm } from "@/components/oauth/consent-form";
 import { StartAgain } from "@/components/oauth/start-again";
 import { getSession } from "@/lib/auth-server";
@@ -30,7 +30,7 @@ const Consent = async ({ searchParams }: PageProps) => {
   }
   const session = await getSession();
   if (!session?.user) {
-    redirect(`/auth/login?${query}`);
+    redirect(authPageHref("/auth/login", null, query));
   }
   const request = await readConsentRequest(session, query);
   if (!request.ok) {

@@ -33,7 +33,7 @@
  * returned, however its COMMIT ends: it wrote nothing.
  */
 import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
-import { KEEPALIVES, TCP_USER_TIMEOUT_MS } from "@repo/db/session-limits";
+import { LIVENESS_SETTINGS, localSetting } from "@repo/db/session-limits";
 import postgres from "postgres";
 
 import { DataSourceError, queryError, timeoutError, validationError } from "../errors";
@@ -87,10 +87,10 @@ export interface TransactionTarget {
 }
 
 /**
- * An object's advisory key, transaction-scoped: `pg_advisory_xact_lock[_shared](bigint)`, a
- * 64-bit key (`objectKeyOf`), so keys of different tables in one database (every workspace's
- * managed tables share ours) practically never meet; one that did would only add a wait,
- * bounded by the lock timeout.
+ * An object's advisory key (or a managed schema's, which its DDL holds), transaction-scoped:
+ * `pg_advisory_xact_lock[_shared](bigint)`, a 64-bit key (`advisoryKeyOf`), so keys of different
+ * tables in one database (every workspace's managed tables share ours) practically never meet;
+ * one that did would only add a wait, bounded by the lock timeout.
  */
 export interface ObjectKey {
   key: bigint;
@@ -169,8 +169,7 @@ const assertTimeout = (statementTimeoutMs: number) => {
 
 const ALIAS = /^[a-z][a-z_]*$/u;
 
-const setting = (name: string, value: string | number) =>
-  `set_config('${name}', '${String(value)}', true)::text`;
+const setting = (name: string, value: string | number) => `${localSetting(name, value)}::text`;
 
 const lockCall = ({ key, mode }: ObjectKey) => {
   if (key < -(2n ** 63n) || key >= 2n ** 63n) {
@@ -205,15 +204,14 @@ const openingStatement = (
   opening: Opening,
   readable: ReadableIdentity | null,
 ): SqlQuery => {
-  const { count, idleS, intervalS } = KEEPALIVES;
   const columns: [string, string][] = [
     ["s_statement", setting("statement_timeout", options.statementTimeoutMs)],
     ["s_lock", setting("lock_timeout", Math.min(options.statementTimeoutMs, MAX_LOCK_TIMEOUT_MS))],
     ["s_idle", setting("idle_in_transaction_session_timeout", SOURCE_IDLE_TIMEOUT_MS)],
-    ["s_tcp", setting("tcp_user_timeout", TCP_USER_TIMEOUT_MS)],
-    ["s_keepalive_idle", setting("tcp_keepalives_idle", idleS)],
-    ["s_keepalive_interval", setting("tcp_keepalives_interval", intervalS)],
-    ["s_keepalive_count", setting("tcp_keepalives_count", count)],
+    ...LIVENESS_SETTINGS.map(([name, value]): [string, string] => [
+      `s_${name}`,
+      setting(name, value),
+    ]),
     ["s_zone", setting("TimeZone", "UTC")],
     ["s_dates", setting("DateStyle", "ISO, YMD")],
     ["s_floats", setting("extra_float_digits", 3)],

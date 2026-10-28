@@ -9,8 +9,8 @@ import {
 import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
 import type { View } from "../crm/view-schema";
 
-export const objectOriginSchema = z.enum(["managed", "introspected"]);
-export type ObjectOrigin = z.infer<typeof objectOriginSchema>;
+/** Where an object's table came from: created by dataembed, or imported from a database. */
+export const OBJECT_ORIGINS = ["managed", "introspected"] as const;
 
 /** A CRM object: a table exposed with labels, attributes and views. */
 export interface CrmObject {
@@ -26,7 +26,7 @@ export interface CrmObject {
   labelAttributeId: string | null;
   labelPlural: string;
   labelSingular: string;
-  origin: ObjectOrigin;
+  origin: (typeof OBJECT_ORIGINS)[number];
   position: number;
   /** Null when the table has no usable key: the object is read-only with no record pages. */
   primaryKey: string[] | null;
@@ -56,7 +56,6 @@ const iconSchema = z
   .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u, "Icon names are kebab-case");
 
 export const objectRefInput = z.object({ object: objectRefSchema });
-export type ObjectRefInput = z.infer<typeof objectRefInput>;
 
 export const createObjectInput = z.object({
   description: z.string().max(500).optional(),

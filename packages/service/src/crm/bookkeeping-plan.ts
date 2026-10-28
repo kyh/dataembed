@@ -81,7 +81,7 @@ type PlanContent =
   | { fresh: boolean; kind: "created" }
   /**
    * `sourcePart`: the update wrote columns (its seq taken in its source transaction). One
-   * without books nothing for a record a delete ended after it proved it (`gone`).
+   * without books nothing for a record a delete ended after it proved it (`Booked.ended`).
    */
   | { kind: "updated"; sourcePart: boolean }
   | { kind: "deleted" }
@@ -274,10 +274,7 @@ export const deletedPlan = (base: PlanBase, recordIds: readonly string[]): Write
 
 /** Cell writes (`setCells`), grouped by record in the order they first appear. */
 export const enrichedPlan = (base: PlanBase, writes: readonly OverlayWrite[]): WritePlan => {
-  const byRecord = new Map<string, OverlayWrite[]>();
-  for (const write of mergeCellWrites(writes)) {
-    byRecord.set(write.recordId, [...(byRecord.get(write.recordId) ?? []), write]);
-  }
+  const byRecord = Map.groupBy(mergeCellWrites(writes), (write) => write.recordId);
   return {
     ...base,
     kind: "enriched",
@@ -423,9 +420,9 @@ const afterClear = (
   );
 
 /** A value a write with a higher `seq` replaced before it was recorded (see the module comment). */
-const supersededChange = (cell: OverlayWrite & { value: JsonValue }): RecordChange => ({
-  after: cell.value,
-  attributeId: cell.attributeId,
+const supersededChange = (attributeId: string, after: JsonValue): RecordChange => ({
+  after,
+  attributeId,
   superseded: true,
 });
 
@@ -447,22 +444,10 @@ const changesOf = (
   const partsOf = (cell: OverlayWrite) =>
     appliedParts(plan.seq.seq, cell, state.stored?.get(cell.attributeId));
   switch (plan.kind) {
-    case "created": {
-      return [
-        ...columnChanges,
-        ...cells.flatMap((cell): RecordChange[] => {
-          const parts = partsOf(cell);
-          if (cell.value === undefined || !(parts.value || parts.superseded)) {
-            return [];
-          }
-          return parts.superseded
-            ? [supersededChange({ ...cell, value: cell.value })]
-            : [{ after: cell.value, attributeId: cell.attributeId, before: null }];
-        }),
-      ];
-    }
+    case "created":
     case "updated": {
-      // Every value this write set, equal to its before or not (see the module comment).
+      // Every value this write set, equal to its before or not (see the module comment); a
+      // create's before is nothing.
       return [
         ...columnChanges,
         ...cells.flatMap((cell): RecordChange[] => {
@@ -471,13 +456,13 @@ const changesOf = (
             return [];
           }
           if (parts.superseded) {
-            return [supersededChange({ ...cell, value: cell.value })];
+            return [supersededChange(cell.attributeId, cell.value)];
           }
           return [
             {
               after: cell.value,
               attributeId: cell.attributeId,
-              before: beforeOf(cell.attributeId),
+              before: plan.kind === "created" ? null : beforeOf(cell.attributeId),
             },
           ];
         }),
@@ -492,7 +477,7 @@ const changesOf = (
         }
         const parts = partsOf(cell);
         if (cell.value !== undefined && parts.superseded) {
-          return [supersededChange({ ...cell, value: cell.value })];
+          return [supersededChange(cell.attributeId, cell.value)];
         }
         if (!(parts.value || parts.status)) {
           return [];

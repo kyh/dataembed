@@ -143,12 +143,12 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     const { eq } = await import("@repo/db");
     const { db } = await import("@repo/db/drizzle-client");
     const { rateLimit } = await import("@repo/db/drizzle-schema-auth");
-    const { RATE_LIMITS } = await import("@repo/service/rate-limit");
+    const { credentialLimitKey, RATE_LIMITS } = await import("@repo/service/rate-limit");
     const { apiKey, token } = await createApiKey(fixture.workspace, {
       name: "Busy script",
       scopes: ["records:read"],
     });
-    const key = `credential:${apiKey.id}|${RATE_LIMITS.credential.id}`;
+    const key = credentialLimitKey(apiKey.id);
     await db.insert(rateLimit).values({
       count: RATE_LIMITS.credential.max,
       id: randomUUID(),

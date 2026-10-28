@@ -81,10 +81,10 @@ export const toView = (row: ViewRow, config: View["config"]) => {
   return projected;
 };
 
-/** The client-safe data source: no `secret`, only whether one is stored. */
 /**
- * A data source for the client. `connection: false` (members) nulls where it connects — host,
- * port, database, user and TLS mode — and keeps what it is and how it's doing.
+ * The client-safe data source: no `secret`, only whether one is stored (`hasPassword`).
+ * `connection: false` (members) nulls where it connects — host, port, database, user and TLS
+ * mode — and keeps what it is and how it's doing.
  */
 export const toDataSource = (
   row: DataSourceRow,

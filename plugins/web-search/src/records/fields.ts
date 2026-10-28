@@ -3,8 +3,7 @@ import { z } from "zod";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { coreAttributeTypeSchema } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-
-import { parseWebUrl } from "../search/url";
+import { coerceBoolean, coerceDate, coerceNumber, parseWebUrl } from "@repo/plugin-sdk/util";
 
 /** Core attribute types a model can fill from a web page. */
 const extractableTypeSchema = coreAttributeTypeSchema.extract([
@@ -112,38 +111,10 @@ export const buildExtractionSchema = (fields: readonly ExtractField[], entityLab
     ),
   });
 
-const numberSchema = z.union([
-  z.number(),
-  z
-    .string()
-    .transform((text) => Number(text.replaceAll(/[\s,]/gu, "")))
-    .pipe(z.number()),
-]);
-const booleanSchema = z.union([
-  z.boolean(),
-  z
-    .string()
-    .transform((text) => text.trim().toLowerCase())
-    .pipe(z.enum(["true", "false", "yes", "no"]))
-    .transform((text) => text === "true" || text === "yes"),
-]);
 const textSchema = z
   .string()
   .transform((text) => text.trim().slice(0, TEXT_MAX_CHARS))
   .pipe(z.string().min(1));
-const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
-
-const coerceDate = (text: string): string | null => {
-  const trimmed = text.trim();
-  if (!DATE_PATTERN.test(trimmed)) {
-    return null;
-  }
-  const date = new Date(`${trimmed}T00:00:00Z`);
-  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== trimmed
-    ? null
-    : trimmed;
-};
-
 const coerceText = (field: ExtractField, text: string): string | null => {
   switch (field.type) {
     case "email": {
@@ -182,12 +153,10 @@ export const coerceFieldValue = (field: ExtractField, raw: JsonValue): JsonValue
   switch (field.type) {
     case "number":
     case "currency": {
-      const parsed = numberSchema.safeParse(raw);
-      return parsed.success && Number.isFinite(parsed.data) ? parsed.data : null;
+      return coerceNumber(raw);
     }
     case "checkbox": {
-      const parsed = booleanSchema.safeParse(raw);
-      return parsed.success ? parsed.data : null;
+      return coerceBoolean(raw);
     }
     default: {
       const parsed = textSchema.safeParse(raw);

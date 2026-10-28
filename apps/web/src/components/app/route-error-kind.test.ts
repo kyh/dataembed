@@ -2,16 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ORPCError } from "@orpc/client";
 
+import { staleWorkspaceError } from "@/orpc/stale-workspace";
+
 import { MALFORMED_LINK_MESSAGE, missingMessage, routeErrorKind } from "./route-error-kind";
 
-test("deterministic answers are not retried; everything else is", () => {
+test("each refusal maps to how the page shows it", () => {
   assert.equal(
     routeErrorKind(new ORPCError("NOT_FOUND", { message: "No such object" })),
     "missing",
   );
   assert.equal(routeErrorKind(new ORPCError("BAD_REQUEST", { message: "Bad id" })), "missing");
   assert.equal(routeErrorKind(new ORPCError("FORBIDDEN")), "forbidden");
-  assert.equal(routeErrorKind(new ORPCError("CONFLICT")), "stale");
+  assert.equal(routeErrorKind(staleWorkspaceError()), "stale");
+  // Only the stale-tab CONFLICT means the tab is out of date; a taken name is another answer.
+  assert.equal(routeErrorKind(new ORPCError("CONFLICT", { message: "Name taken" })), "unexpected");
   assert.equal(routeErrorKind(new ORPCError("INTERNAL_SERVER_ERROR")), "unexpected");
   assert.equal(routeErrorKind(new Error("network down")), "unexpected");
 });

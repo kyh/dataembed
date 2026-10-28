@@ -1,6 +1,6 @@
 /** Low-level object and attribute row helpers shared by the metadata services, bootstrap and import. */
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { and, eq, max } from "@repo/db";
+import { and, eq } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
 import type { DbExecutor } from "./db-executor";
@@ -37,28 +37,6 @@ export const insertObjectRow = async (executor: DbExecutor, row: NewObjectRow) =
   return inserted;
 };
 
-/** Name keys (`nameKey`) of the workspace's objects. */
-export const objectNameKeysOf = async (executor: DbExecutor, organizationId: string) => {
-  const rows = await executor
-    .select({ nameKey: crmObject.nameKey })
-    .from(crmObject)
-    .where(eq(crmObject.organizationId, organizationId));
-  return new Set(rows.map((row) => row.nameKey));
-};
-
-/** Label keys (`nameKey`) of an object's attributes. */
-export const attributeLabelKeysOf = async (
-  executor: DbExecutor,
-  organizationId: string,
-  objectId: string,
-) => {
-  const rows = await executor
-    .select({ labelKey: attribute.labelKey })
-    .from(attribute)
-    .where(and(eq(attribute.organizationId, organizationId), eq(attribute.objectId, objectId)));
-  return new Set(rows.map((row) => row.labelKey));
-};
-
 export const insertAttributeRow = async (executor: DbExecutor, row: NewAttributeRow) => {
   const [inserted] = await insertAttributeRows(executor, [row]);
   if (!inserted) {
@@ -67,46 +45,41 @@ export const insertAttributeRow = async (executor: DbExecutor, row: NewAttribute
   return inserted;
 };
 
-/** Slugs already used by an object's attributes. */
-export const attributeSlugsOf = async (
+/** The position after the last of these rows' (0 when there are none). */
+const nextPositionOf = (rows: readonly { position: number }[]) => {
+  let last = -1;
+  for (const row of rows) {
+    last = Math.max(last, row.position);
+  }
+  return last + 1;
+};
+
+/** What the workspace's objects take: name keys (`nameKey`), slugs and the next position. */
+export const objectNamesOf = async (executor: DbExecutor, organizationId: string) => {
+  const rows = await executor
+    .select({ nameKey: crmObject.nameKey, position: crmObject.position, slug: crmObject.slug })
+    .from(crmObject)
+    .where(eq(crmObject.organizationId, organizationId));
+  return {
+    nameKeys: new Set(rows.map((row) => row.nameKey)),
+    nextPosition: nextPositionOf(rows),
+    slugs: new Set(rows.map((row) => row.slug)),
+  };
+};
+
+/** What an object's attributes take: label keys (`nameKey`), slugs and the next position. */
+export const attributeNamesOf = async (
   executor: DbExecutor,
   organizationId: string,
   objectId: string,
 ) => {
   const rows = await executor
-    .select({ slug: attribute.slug })
+    .select({ labelKey: attribute.labelKey, position: attribute.position, slug: attribute.slug })
     .from(attribute)
     .where(and(eq(attribute.organizationId, organizationId), eq(attribute.objectId, objectId)));
-  return new Set(rows.map((row) => row.slug));
-};
-
-/** The position after an object's last attribute. */
-export const nextAttributePosition = async (
-  executor: DbExecutor,
-  organizationId: string,
-  objectId: string,
-) => {
-  const [row] = await executor
-    .select({ position: max(attribute.position) })
-    .from(attribute)
-    .where(and(eq(attribute.organizationId, organizationId), eq(attribute.objectId, objectId)));
-  return (row?.position ?? -1) + 1;
-};
-
-/** Slugs already used by the workspace's objects. */
-export const objectSlugsOf = async (executor: DbExecutor, organizationId: string) => {
-  const rows = await executor
-    .select({ slug: crmObject.slug })
-    .from(crmObject)
-    .where(eq(crmObject.organizationId, organizationId));
-  return new Set(rows.map((row) => row.slug));
-};
-
-/** The position after the workspace's last object. */
-export const nextObjectPosition = async (executor: DbExecutor, organizationId: string) => {
-  const [row] = await executor
-    .select({ position: max(crmObject.position) })
-    .from(crmObject)
-    .where(eq(crmObject.organizationId, organizationId));
-  return (row?.position ?? -1) + 1;
+  return {
+    labelKeys: new Set(rows.map((row) => row.labelKey)),
+    nextPosition: nextPositionOf(rows),
+    slugs: new Set(rows.map((row) => row.slug)),
+  };
 };

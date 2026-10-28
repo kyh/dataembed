@@ -1,8 +1,9 @@
 import { z } from "zod";
 
-import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
+import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema } from "../crm/value-schema";
+import { MAX_RECORDS_PER_WRITE } from "../record/record-schema";
 
 /** A plugin id: kebab-case, also the namespace for its field types, actions and storage. */
 export const pluginIdSchema = z
@@ -11,15 +12,15 @@ export const pluginIdSchema = z
   .max(60);
 
 /** What an action operates on, which decides where the UI offers it. */
-export const actionTargetKindSchema = z.enum(["workspace", "object", "records", "attribute"]);
+const actionTargetKindSchema = z.enum(["workspace", "object", "records", "attribute"]);
 export type ActionTargetKind = z.infer<typeof actionTargetKindSchema>;
 
-export const actionTargetSchema = z
+const actionTargetSchema = z
   .object({
     /** For attribute actions: an attribute of `object` (id, slug or label). */
     attributeId: attributeRefSchema.optional(),
     object: objectRefSchema.optional(),
-    recordIds: z.array(z.string().min(1).max(1000)).max(500).optional(),
+    recordIds: z.array(recordIdSchema).max(MAX_RECORDS_PER_WRITE).optional(),
   })
   .describe(
     "What the action runs on: an object for object actions, plus record ids for records actions, plus an attribute for attribute actions; nothing for workspace actions",
@@ -62,10 +63,10 @@ export const listActionsInput = z.object({
 });
 
 /** Readiness, independent of `enabled`: a disabled plugin can still report what it needs. */
-export const pluginStatusSchema = z.enum(["ready", "needs_configuration"]);
+const pluginStatusSchema = z.enum(["ready", "needs_configuration"]);
 export type PluginStatus = z.infer<typeof pluginStatusSchema>;
 
-export type PluginSettingType = "string" | "text" | "number" | "boolean" | "select";
+type PluginSettingType = "string" | "text" | "number" | "boolean" | "select";
 
 export interface PluginSettingInfo {
   default: JsonValue;
@@ -76,6 +77,8 @@ export interface PluginSettingInfo {
   label: string;
   /** Bounds for `number` settings. */
   max: number | null;
+  /** The longest value `string` and `text` settings take. */
+  maxLength: number | null;
   min: number | null;
   options: { label: string; value: string }[] | null;
   /** Hint for `string` / `text` settings. */
@@ -129,9 +132,13 @@ export interface PluginFieldTypeInfo {
   type: string;
 }
 
+/** Where a plugin is listed. */
+export const PLUGIN_CATEGORIES = ["agents", "ai", "data", "integrations", "productivity"] as const;
+export type PluginCategory = (typeof PLUGIN_CATEGORIES)[number];
+
 export interface PluginInfo {
   actions: PluginActionInfo[];
-  category: string;
+  category: PluginCategory;
   description: string;
   enabled: boolean;
   fieldTypes: PluginFieldTypeInfo[];
@@ -144,7 +151,8 @@ export interface PluginInfo {
   statusMessage: string | null;
 }
 
-export const runStatusSchema = z.enum(["queued", "running", "completed", "failed", "cancelled"]);
+export const RUN_STATUSES = ["queued", "running", "completed", "failed", "cancelled"] as const;
+const runStatusSchema = z.enum(RUN_STATUSES);
 export type RunStatus = z.infer<typeof runStatusSchema>;
 
 export interface RunProgress {
@@ -168,10 +176,12 @@ export interface Run {
   title: string;
 }
 
+export const RUN_EVENT_LEVELS = ["info", "warn", "error"] as const;
+
 export interface RunEvent {
   createdAt: string;
   id: string;
-  level: "info" | "warn" | "error";
+  level: (typeof RUN_EVENT_LEVELS)[number];
   message: string;
 }
 
@@ -186,6 +196,7 @@ export const listRunsInput = z.object({
   object: objectRefSchema.optional().describe("Only runs on this object"),
   status: runStatusSchema.optional(),
 });
+export type ListRunsInput = z.infer<typeof listRunsInput>;
 
 export const runIdInput = z.object({ runId: z.uuid() });
 

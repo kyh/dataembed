@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { describeModelError } from "../ai/model-errors";
 import { toClientError } from "../crm/errors";
+import { firstLine } from "../text";
 import { DeadlineError } from "./deadline";
 
 const MAX_MESSAGE_CHARS = 500;
@@ -32,11 +33,6 @@ const PERMANENT_CODES = new Set([
 ]);
 
 const failure = z.object({ message: z.string().default(""), name: z.string().default("Error") });
-
-const firstLine = (text: string) => {
-  const [line = ""] = text.trim().split("\n");
-  return line.length > MAX_MESSAGE_CHARS ? `${line.slice(0, MAX_MESSAGE_CHARS - 1)}…` : line;
-};
 
 const isTimeout = (name: string) => name === "AbortError" || name === "TimeoutError";
 
@@ -65,7 +61,7 @@ const isDatabaseError = (cause: unknown, depth = 0): boolean => {
 export const pluginFailureMessage = (cause: unknown): string => {
   const client = toClientError(cause);
   if (client instanceof ORPCError) {
-    return firstLine(client.message);
+    return firstLine(client.message, MAX_MESSAGE_CHARS);
   }
   if (cause instanceof z.ZodError) {
     return "The plugin produced invalid data.";
@@ -88,7 +84,7 @@ export const pluginFailureMessage = (cause: unknown): string => {
   if (isDatabaseError(cause)) {
     return DATABASE_ERROR_MESSAGE;
   }
-  return firstLine(message) || "Unexpected error.";
+  return firstLine(message, MAX_MESSAGE_CHARS) || "Unexpected error.";
 };
 
 /** True when the failure is deterministic (bad input, missing access): don't retry it. */

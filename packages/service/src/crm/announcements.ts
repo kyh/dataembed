@@ -26,11 +26,12 @@ import type { WorkspaceEvent } from "../plugins/events";
 import { emitWorkspaceEvent } from "../plugins/events";
 import { scheduleBackground } from "../runs/background";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { ANNOUNCE_LEASE_MS, inWorkspaceAttempt } from "./bookkeeping";
+import { ANNOUNCE_LEASE_MS, fromNow, inWorkspaceAttempt } from "./bookkeeping";
 import { isShownChange } from "./bookkeeping-plan";
 import { loadWorkspaceObject } from "./bootstrap";
 import type { RecordEventRow } from "./dto";
 import { toCrmObject } from "./dto";
+import { objectLogName } from "./write-failures";
 
 /** Due announcements one sweep claims. */
 const SWEEP_ANNOUNCEMENTS = 50;
@@ -77,13 +78,13 @@ const settleDelivered = async (
   row: RecordEventRow,
   rest: readonly RecordEventRow[],
 ) => {
-  const lease = sql`now() + make_interval(secs => ${ANNOUNCE_LEASE_MS / 1000})`;
+  const lease = fromNow(ANNOUNCE_LEASE_MS);
   const halfGone = and(
     inArray(
       recordEvent.id,
       rest.map((later) => later.id),
     ),
-    lt(recordEvent.announceAt, sql`now() + make_interval(secs => ${ANNOUNCE_LEASE_MS / 2000})`),
+    lt(recordEvent.announceAt, fromNow(ANNOUNCE_LEASE_MS / 2)),
   );
   try {
     await inWorkspaceAttempt(row.organizationId, async (tx, step) => {
@@ -103,7 +104,7 @@ const settleDelivered = async (
     });
   } catch (error) {
     console.warn(
-      `[records] ${object.labelPlural} (${object.id}): couldn't mark an announcement delivered; a later sweep delivers it again`,
+      `[records] ${objectLogName(object)}: couldn't mark an announcement delivered; a later sweep delivers it again`,
       error,
     );
   }
@@ -138,13 +139,16 @@ export const announceBooked = (events: readonly RecordEventRow[], object: CrmObj
   if (marked.length > 0) {
     scheduleBackground(
       () => deliver(marked, object),
-      `announce a write of ${object.labelPlural} (${object.id})`,
+      `announce a write of ${objectLogName(object)}`,
     );
   }
 };
 
-/** Claims a workspace's marked events whose lease ran out, leasing them again. */
-const claimDue = (organizationId: string, limit: number) =>
+/**
+ * Claims a workspace's marked events whose lease ran out (`SWEEP_ANNOUNCEMENTS` at most), leasing
+ * them again.
+ */
+const claimDue = (organizationId: string) =>
   inWorkspaceAttempt(organizationId, async (tx, step) => {
     step();
     const due = tx
@@ -157,29 +161,24 @@ const claimDue = (organizationId: string, limit: number) =>
         ),
       )
       .orderBy(asc(recordEvent.seq))
-      .limit(limit)
+      .limit(SWEEP_ANNOUNCEMENTS)
       .for("update", { skipLocked: true });
     // `= ANY(ARRAY(…))`: the locking subquery runs once (see the intents' claim).
     return await tx
       .update(recordEvent)
-      .set({ announceAt: sql`now() + make_interval(secs => ${ANNOUNCE_LEASE_MS / 1000})` })
+      .set({ announceAt: fromNow(ANNOUNCE_LEASE_MS) })
       .where(sql`${recordEvent.id} = ANY(ARRAY(${due}))`)
       .returning();
   });
 
 /**
  * Delivers again a workspace's announcements whose delivery didn't finish (see the module
- * comment), at most `limit` of them, oldest `seq` first; returns how many it claimed. Events of
- * an object being deleted are skipped (they go with it). Rejects only when our database can't
- * claim them.
+ * comment), oldest `seq` first (`claimDue`); returns how many it claimed. Events of an object
+ * being deleted are skipped (they go with it). Rejects only when our database can't claim them.
  */
-export const sweepAnnouncements = async (organizationId: string, limit = SWEEP_ANNOUNCEMENTS) => {
-  const claimed = await claimDue(organizationId, limit);
-  const byObject = new Map<string, RecordEventRow[]>();
-  for (const row of claimed) {
-    byObject.set(row.objectId, [...(byObject.get(row.objectId) ?? []), row]);
-  }
-  for (const [objectId, events] of byObject) {
+export const sweepAnnouncements = async (organizationId: string) => {
+  const claimed = await claimDue(organizationId);
+  for (const [objectId, events] of Map.groupBy(claimed, (row) => row.objectId)) {
     let object: CrmObject;
     try {
       const loaded = await loadWorkspaceObject(organizationId, objectId);

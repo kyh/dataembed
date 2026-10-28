@@ -4,8 +4,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow, SourceRef } from "@repo/contract/crm/value-schema";
 import { sourceRefSchema } from "@repo/contract/crm/value-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
-
-import { findWebsiteAttribute, websiteUrl } from "../website";
+import { findWebIdentityAttribute, parseWebUrl } from "@repo/plugin-sdk/util";
 
 const PAGE_MAX_CHARS = 12_000;
 
@@ -27,9 +26,9 @@ export const fetchGrounding = async (options: {
   ctx: PluginContext;
   record: RecordRow;
 }): Promise<Grounding> => {
-  const attribute = findWebsiteAttribute(options.attributes);
+  const attribute = findWebIdentityAttribute(options.attributes, { writableOnly: false });
   const stored = storedTextSchema.safeParse(attribute ? options.record.values[attribute.id] : null);
-  const url = stored.success ? websiteUrl(stored.data) : null;
+  const url = stored.success ? (parseWebUrl(stored.data)?.toString() ?? null) : null;
   if (!url) {
     return { page: null, sources: [] };
   }

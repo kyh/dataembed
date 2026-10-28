@@ -42,16 +42,20 @@ import { requireDataSourceRef } from "./metadata";
 import { dataSourceNameTaken, NAME_INDEXES, violatesIndex } from "./names";
 
 /**
- * Per data source of the workspace: its objects, and its writes still being recorded (their
- * `record_write_intent` rows, see `bookkeeping-recovery.ts`: few, each booked or dropped by the
- * workspace's next sweep that can reach its database).
+ * Per data source of the workspace (or only the source `only`): its objects, and its writes still
+ * being recorded (their `record_write_intent` rows, see `bookkeeping-recovery.ts`: few, each
+ * booked or dropped by the workspace's next sweep that can reach its database).
  */
-const countsOf = async (organizationId: string) => {
+const countsOf = async (organizationId: string, only?: string) => {
+  const ofSources = and(
+    eq(crmObject.organizationId, organizationId),
+    only === undefined ? undefined : eq(crmObject.dataSourceId, only),
+  );
   const [objects, pending] = await Promise.all([
     db
       .select({ dataSourceId: crmObject.dataSourceId, total: count() })
       .from(crmObject)
-      .where(eq(crmObject.organizationId, organizationId))
+      .where(ofSources)
       .groupBy(crmObject.dataSourceId),
     db
       .select({ dataSourceId: crmObject.dataSourceId, total: count() })
@@ -63,7 +67,7 @@ const countsOf = async (organizationId: string) => {
           eq(crmObject.id, recordWriteIntent.objectId),
         ),
       )
-      .where(eq(recordWriteIntent.organizationId, organizationId))
+      .where(and(eq(recordWriteIntent.organizationId, organizationId), ofSources))
       .groupBy(crmObject.dataSourceId),
   ]);
   const objectCounts = new Map(objects.map((row) => [row.dataSourceId, row.total]));
@@ -84,7 +88,7 @@ const seesConnection = (workspace: WorkspaceContext) => ({
 });
 
 const dto = async (row: DataSourceRow, workspace: WorkspaceContext): Promise<DataSource> => {
-  const counts = await countsOf(row.organizationId);
+  const counts = await countsOf(row.organizationId, row.id);
   return toDataSource(row, counts(row.id), seesConnection(workspace));
 };
 
@@ -117,10 +121,12 @@ const requireConnected = async (workspace: WorkspaceContext, ref: string) => {
 };
 
 /**
- * Tests connection details on a throwaway pool. The procedures that reach here count it against
- * the person's connection limit (`RATE_LIMITS.connection`).
+ * Tests connection details on a throwaway pool; nothing is stored. The procedures that reach here
+ * count it against the person's connection limit (`RATE_LIMITS.connection`).
  */
-const testDetails = async (connection: Parameters<typeof adapterForConnection>[0]) => {
+export const testConnection = async (
+  connection: ConnectionInput,
+): Promise<TestConnectionResult> => {
   const adapter = adapterForConnection(connection);
   try {
     return await adapter.test();
@@ -174,19 +180,13 @@ const storingName = async <T>(name: string, write: () => Promise<T>) => {
   }
 };
 
-/** Tests connection details before they are saved; nothing is stored. */
-export const testConnection = (
-  workspace: WorkspaceContext,
-  input: ConnectionInput,
-): Promise<TestConnectionResult> => testDetails(input);
-
 /** Connects a Postgres database: test, then store with the password sealed. */
 export const createDataSource = async (
   workspace: WorkspaceContext,
   input: CreateDataSourceInput,
 ) => {
   await assertNameFree(workspace.organizationId, input.name);
-  assertConnects(await testDetails(input));
+  assertConnects(await testConnection(input));
   const id = randomUUID();
   const [row] = await storingName(input.name, () =>
     db
@@ -260,7 +260,7 @@ export const updateConnection = async (
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
   assertConnects(
-    await testDetails({
+    await testConnection({
       accessMode: row.accessMode,
       database: input.database,
       host: input.host,
@@ -318,7 +318,7 @@ const recordCheck = async (row: DataSourceRow, result: TestConnectionResult) => 
 
 /** Tests a stored source's connection; a password that no longer decrypts is a failed test. */
 const testStored = async (row: DataSourceRow): Promise<TestConnectionResult> => {
-  if (row.kind !== "managed" && row.secret !== null && !canOpenSecret(row)) {
+  if (!canOpenSecret(row)) {
     return {
       kind: "auth",
       message: "The stored password can't be read anymore. Enter it again.",

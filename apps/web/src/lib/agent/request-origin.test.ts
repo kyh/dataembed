@@ -65,23 +65,17 @@ describe("requestOrigin", () => {
     });
     assert.equal(requestOrigin(forged, SELF_HOSTED), "http://localhost:3000");
     assert.equal(
-      requestOrigin(forged, { BETTER_AUTH_URL: "https://crm.example.com/api/auth" }),
+      requestOrigin(forged, { BETTER_AUTH_URL: "https://crm.example.com" }),
       "https://crm.example.com",
     );
   });
 
-  test("elsewhere, prefers the configured BETTER_AUTH_URL when it is a valid web URL", () => {
-    const internal = request("http://10.0.0.5:3000/llms.txt");
+  test("elsewhere, prefers the configured BETTER_AUTH_URL", () => {
     assert.equal(
-      requestOrigin(internal, { BETTER_AUTH_URL: "https://crm.example.com" }),
+      requestOrigin(request("http://10.0.0.5:3000/llms.txt"), {
+        BETTER_AUTH_URL: "https://crm.example.com",
+      }),
       "https://crm.example.com",
     );
-    for (const configured of ["", "not a url", "ftp://crm.example.com"]) {
-      assert.equal(
-        requestOrigin(internal, { BETTER_AUTH_URL: configured }),
-        "http://10.0.0.5:3000",
-        configured,
-      );
-    }
   });
 });

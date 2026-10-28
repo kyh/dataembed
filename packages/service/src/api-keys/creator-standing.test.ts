@@ -13,6 +13,7 @@ import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { createORPCContext } from "../orpc-context";
+import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
 import { asPerson, signUp } from "../testing/people";
 import { routerClientFor } from "../testing/router-client";
@@ -27,10 +28,6 @@ import { createApiKey } from "./api-keys";
  * admin's key loses admin power, leaving revokes it for good (also when the person is invited
  * back), and a ban pauses it until it is lifted.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
-const hasCode = (code: string, message?: string) => (error: Error) =>
-  "code" in error && error.code === code && (message === undefined || error.message === message);
 
 /** The principal a request with this key carries. */
 const principalOf = async (token: string) => {
@@ -57,7 +54,7 @@ const resolved = async (token: string) => {
   return { organizationId: workspace.organizationId, role: workspace.role };
 };
 
-describe("API keys and their creator's standing", { skip }, () => {
+describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
   let owner: SignedUpPerson;
   let bob: SignedUpPerson;
   let organizationId = "";
@@ -124,21 +121,19 @@ describe("API keys and their creator's standing", { skip }, () => {
     assert.equal(key.role, "member");
     const client = await clientOf(token);
     const askAdmin = "Only workspace owners and admins can do this. Ask an owner or admin.";
-    await assert.rejects(
-      client.objects.delete({ object: "deals" }),
-      hasCode("FORBIDDEN", askAdmin),
-    );
-    await assert.rejects(
-      client.attributes.delete({ attribute: "amount", object: "deals" }),
-      hasCode("FORBIDDEN", askAdmin),
-    );
-    await assert.rejects(
-      client.objects.update({ object: "companies", primaryKey: ["name"] }),
-      hasCode(
-        "FORBIDDEN",
+    await assert.rejects(client.objects.delete({ object: "deals" }), {
+      code: "FORBIDDEN",
+      message: askAdmin,
+    });
+    await assert.rejects(client.attributes.delete({ attribute: "amount", object: "deals" }), {
+      code: "FORBIDDEN",
+      message: askAdmin,
+    });
+    await assert.rejects(client.objects.update({ object: "companies", primaryKey: ["name"] }), {
+      code: "FORBIDDEN",
+      message:
         "Only workspace owners and admins can change an object's key. Ask an owner or admin.",
-      ),
-    );
+    });
     const page = await client.records.list({ object: "companies" });
     assert.ok(page.rows.length > 0);
     assert.equal(await revokedAt(created.id), null, "a demotion doesn't revoke");
@@ -148,14 +143,27 @@ describe("API keys and their creator's standing", { skip }, () => {
     const { apiKey: created, token } = await bobsKey("Bob's leaving key");
     assert.deepEqual(await asPerson(bob).workspace.leave({}), { left: true });
     assert.ok(await revokedAt(created.id), "leaving revokes the key");
-    await assert.rejects(asKey(token), hasCode("UNAUTHORIZED", "This API key has been revoked."));
+    await assert.rejects(asKey(token), {
+      code: "UNAUTHORIZED",
+      message: "This API key has been revoked.",
+    });
 
-    // A key leaving missed is refused (and revoked) once Bob is back.
+    // A key leaving missed is refused (and revoked) once Bob is back: a new membership.
     await db.update(apiKey).set({ revokedAt: null }).where(eq(apiKey.id, created.id));
     await invite("member");
     assert.equal(await apiKeyStillValid(created.id, organizationId), false);
     assert.ok(await revokedAt(created.id), "a key from before the current membership is revoked");
-    await assert.rejects(asKey(token), hasCode("UNAUTHORIZED", "This API key has been revoked."));
+    await assert.rejects(asKey(token), {
+      code: "UNAUTHORIZED",
+      message: "This API key has been revoked.",
+    });
+    // Presented first, such a key says why.
+    await db.update(apiKey).set({ revokedAt: null }).where(eq(apiKey.id, created.id));
+    await assert.rejects(asKey(token), {
+      code: "UNAUTHORIZED",
+      message: "This API key's creator left the workspace. Create a new key.",
+    });
+    assert.ok(await revokedAt(created.id), "revoked for good on sight");
   });
 
   test("a ban pauses the creator's keys until it is lifted", async () => {
@@ -172,12 +180,12 @@ describe("API keys and their creator's standing", { skip }, () => {
     const suspended = "This API key's creator is suspended.";
 
     await db.update(user).set({ banExpires: null, banned: true }).where(eq(user.id, owner.id));
-    await assert.rejects(asKey(token), hasCode("UNAUTHORIZED", suspended));
+    await assert.rejects(asKey(token), { code: "UNAUTHORIZED", message: suspended });
     assert.equal(await apiKeyStillValid(created.id, organizationId), false);
 
     const tomorrow = new Date(Date.now() + 86_400_000);
     await db.update(user).set({ banExpires: tomorrow }).where(eq(user.id, owner.id));
-    await assert.rejects(asKey(token), hasCode("UNAUTHORIZED", suspended));
+    await assert.rejects(asKey(token), { code: "UNAUTHORIZED", message: suspended });
 
     const yesterday = new Date(Date.now() - 86_400_000);
     await db.update(user).set({ banExpires: yesterday }).where(eq(user.id, owner.id));

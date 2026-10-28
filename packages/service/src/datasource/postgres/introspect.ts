@@ -15,6 +15,7 @@ import { z } from "zod";
 
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../adapter";
 import { queryError, validationError } from "../errors";
+import { rowEstimatesSql } from "./compile";
 import type { TransactionScope } from "./transaction";
 import type { SqlQuery } from "./sql";
 import { arrayLiteral } from "./sql";
@@ -242,22 +243,10 @@ const checksQuery = (relids: readonly number[]): SqlQuery => ({
     ORDER BY con.conname`),
 });
 
-/** Row estimates summed over partitions and inheritance children; -1 when never analyzed. */
+/** The relations' row estimates (`rowEstimatesSql`). */
 const rowEstimatesQuery = (relids: readonly number[]): SqlQuery => ({
   params: [oidList(relids)],
-  text: `WITH RECURSIVE tree AS (
-    SELECT c.oid AS root, c.oid AS relid FROM pg_catalog.pg_class c
-    WHERE c.oid = ANY($1::text::oid[])
-    UNION ALL
-    SELECT t.root, i.inhrelid FROM tree t JOIN pg_catalog.pg_inherits i ON i.inhparent = t.relid
-  )
-  ${jsonRows(`
-    SELECT t.root::int8 AS relid,
-      (CASE WHEN bool_or(c.reltuples >= 0) THEN sum(greatest(c.reltuples, 0)) ELSE -1 END)::float8 AS rows
-    FROM tree t
-    JOIN pg_catalog.pg_class c ON c.oid = t.relid
-    WHERE c.relkind IN ('r', 'm', 'f')
-    GROUP BY t.root`)}`,
+  text: jsonRows(rowEstimatesSql("SELECT unnest($1::text::oid[])")),
 });
 
 // ─── types ──────────────────────────────────────────────────────────────────

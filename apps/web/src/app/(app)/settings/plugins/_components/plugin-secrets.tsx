@@ -13,7 +13,7 @@ import type { PluginInfo, PluginSecretInfo } from "@repo/contract/plugin/plugin-
 import { useSetPluginSecrets } from "./plugin-mutations";
 
 /** Where the value the plugin uses comes from: the workspace, the deployment, or nowhere. */
-export const SecretBadge = ({ secret }: { secret: PluginSecretInfo }) => {
+const SecretBadge = ({ secret }: { secret: PluginSecretInfo }) => {
   if (secret.isSet) {
     return (
       <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400">
@@ -38,24 +38,23 @@ const SecretForm = ({ plugin, secret }: { plugin: PluginInfo; secret: PluginSecr
   const update = useSetPluginSecrets();
   const [value, setValue] = useState("");
 
-  const save = (next: string | null, done: string) =>
-    update.mutateAsync(
-      { pluginId: plugin.id, secrets: { [secret.key]: next } },
-      {
-        onSuccess: () => {
-          setValue("");
-          toast.success(done);
-        },
-      },
-    );
+  const change = (next: string | null) => ({
+    pluginId: plugin.id,
+    secrets: { [secret.key]: next },
+  });
+  const saved = (done: string) => () => {
+    setValue("");
+    toast.success(done);
+  };
 
   const confirmClear = () => {
     alertDialog.open(`Remove the ${secret.label}?`, {
       action: {
         label: "Remove",
         onClick: async () => {
-          await save(null, `${secret.label} removed`);
+          await update.mutateAsync(change(null), { onSuccess: saved(`${secret.label} removed`) });
         },
+        variant: "destructive",
       },
       description: secret.envFallback
         ? "The plugin falls back to the key this deployment provides."
@@ -69,7 +68,7 @@ const SecretForm = ({ plugin, secret }: { plugin: PluginInfo; secret: PluginSecr
       onSubmit={(event) => {
         event.preventDefault();
         if (value.trim().length > 0) {
-          void save(value.trim(), `${secret.label} saved`);
+          update.mutate(change(value.trim()), { onSuccess: saved(`${secret.label} saved`) });
         }
       }}
     >

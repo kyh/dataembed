@@ -4,11 +4,9 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup } from "@repo/contract/crm/filter-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
+import { findWebIdentityAttribute } from "@repo/plugin-sdk/util";
 
 import { hostKey, normalizeUrl, pageKey } from "../search/url";
-
-/** Slugs that name an object's web identity when the attribute is plain text. */
-const WEB_IDENTITY_SLUGS = new Set(["domain", "homepage", "url", "website"]);
 
 /**
  * The attribute holding a record's web identity, and how it's written: a full URL (`website`,
@@ -20,26 +18,15 @@ export interface UrlAttribute {
   format: "domain" | "url";
 }
 
-const isWritable = (attribute: Attribute): boolean =>
-  !attribute.isReadOnly && !attribute.isSystem && !attribute.isArray && attribute.drift === "ok";
-
 const formatOf = (attribute: Attribute): UrlAttribute["format"] =>
   attribute.slug.includes("domain") ? "domain" : "url";
 
 /**
- * Picks the web-identity attribute: a `url` attribute with a website-like slug, else the first
- * `url` attribute, else a text attribute slugged website/domain/url/homepage. Null when the
+ * The writable web-identity attribute (`findWebIdentityAttribute`) and its format. Null when the
  * object has none, in which case records are created without a URL and nothing is deduped.
  */
 export const findUrlAttribute = (attributes: readonly Attribute[]): UrlAttribute | null => {
-  const candidates = attributes.filter(isWritable).toSorted((a, b) => a.position - b.position);
-  const urlTyped = candidates.filter((attribute) => attribute.type === "url");
-  const match =
-    urlTyped.find((attribute) => WEB_IDENTITY_SLUGS.has(attribute.slug)) ??
-    urlTyped[0] ??
-    candidates.find(
-      (attribute) => attribute.type === "text" && WEB_IDENTITY_SLUGS.has(attribute.slug),
-    );
+  const match = findWebIdentityAttribute(attributes, { writableOnly: true });
   return match ? { attribute: match, format: formatOf(match) } : null;
 };
 

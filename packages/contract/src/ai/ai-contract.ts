@@ -1,10 +1,9 @@
-import { type } from "@orpc/contract";
+import { oc, type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import type { PeopleAccess } from "../access";
 import { access } from "../access";
-import { protectedBase } from "../base";
 import type { AgentThread, AgentToken, AiSettings, ApiKey } from "./ai-schema";
 import {
   apiKeyRefInput,
@@ -18,7 +17,7 @@ import {
 } from "./ai-schema";
 
 export const aiContract = {
-  getSettings: protectedBase
+  getSettings: oc
     .meta(
       openapi({
         description:
@@ -30,7 +29,7 @@ export const aiContract = {
     .input(z.object({}))
     .output(type<{ settings: AiSettings }>()),
 
-  setApiKey: protectedBase
+  setApiKey: oc
     .meta(
       openapi({
         description:
@@ -50,7 +49,7 @@ export const aiContract = {
     .input(setAiApiKeyInput)
     .output(type<{ settings: AiSettings }>()),
 
-  testSettings: protectedBase
+  testSettings: oc
     .meta(
       openapi({
         description:
@@ -68,7 +67,7 @@ export const aiContract = {
     .input(testAiSettingsInput)
     .output(type<{ message: string; ok: boolean }>()),
 
-  updateSettings: protectedBase
+  updateSettings: oc
     .meta(
       openapi({
         description:
@@ -89,7 +88,7 @@ export const aiContract = {
 };
 
 export const apiKeyContract = {
-  create: protectedBase
+  create: oc
     .meta(
       openapi({
         description:
@@ -101,7 +100,7 @@ export const apiKeyContract = {
     .input(createApiKeyInput)
     .output(type<{ apiKey: ApiKey; token: string }>()),
 
-  list: protectedBase
+  list: oc
     .meta(
       openapi({
         description:
@@ -119,7 +118,7 @@ export const apiKeyContract = {
     .input(z.object({}))
     .output(type<{ apiKeys: ApiKey[] }>()),
 
-  revoke: protectedBase
+  revoke: oc
     .meta(
       openapi({
         description:
@@ -150,22 +149,22 @@ const threads = (kind: PeopleAccess["kind"]): PeopleAccess => ({
 });
 
 export const agentContract = {
-  deleteThread: protectedBase
+  deleteThread: oc
     .meta(openapi({ summary: "Delete a copilot thread" }), access(threads("write")))
     .input(threadIdInput)
     .output(type<{ deleted: boolean }>()),
 
-  listThreads: protectedBase
+  listThreads: oc
     .meta(openapi({ summary: "List your copilot threads" }), access(threads("read")))
     .input(z.object({}))
     .output(type<{ threads: AgentThread[] }>()),
 
-  renameThread: protectedBase
+  renameThread: oc
     .meta(openapi({ summary: "Rename a copilot thread" }), access(threads("write")))
     .input(renameThreadInput)
     .output(type<{ thread: AgentThread }>()),
 
-  startThread: protectedBase
+  startThread: oc
     .meta(
       openapi({
         description:
@@ -177,7 +176,7 @@ export const agentContract = {
     .input(startThreadInput)
     .output(type<AgentToken>()),
 
-  token: protectedBase
+  token: oc
     .meta(
       openapi({
         description: "Mints a short-lived token for streaming and continuing one of your threads.",

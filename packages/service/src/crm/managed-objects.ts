@@ -5,33 +5,26 @@
  * with the caller's executor, so bootstrap and the API share this code.
  */
 import type { AttributeConfig, CoreAttributeType } from "@repo/contract/crm/attribute-schema";
-import { and, eq } from "@repo/db";
+import { eq } from "@repo/db";
 import { crmObject } from "@repo/db/drizzle-schema";
 
-import {
-  createManagedSchemaManager,
-  MANAGED_COLUMN_TYPES,
-} from "../datasource/managed/schema-manager";
+import { MANAGED_COLUMN_TYPES, managedSchemaManager } from "../datasource/managed/schema-manager";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
-import { badRequest, conflict, isUniqueViolation, toClientError } from "./errors";
+import { badRequest, conflict, isUniqueViolation, withClientErrors } from "./errors";
 import type { FieldTypeDefinition } from "./field-types";
 import { getRegisteredFieldType, parseAttributeConfig } from "./field-types";
 import type { NewAttributeRow } from "./metadata-store";
 import {
-  attributeSlugsOf,
+  attributeNamesOf,
   insertAttributeRow,
   insertAttributeRows,
   insertObjectRow,
-  nextAttributePosition,
-  nextObjectPosition,
-  objectSlugsOf,
+  objectNamesOf,
 } from "./metadata-store";
 import { fieldLabelTaken, NAME_INDEXES, objectNameTaken, violatesIndex } from "./names";
 import { POSTGRES_SYSTEM_COLUMNS, toSlug, uniqueSlug } from "./slugs";
 import { insertDefaultView } from "./views";
-
-export const schemaManager = createManagedSchemaManager();
 
 /** The managed schema of a managed data source row. */
 const managedSchemaOf = (source: DataSourceRow) => {
@@ -39,15 +32,6 @@ const managedSchemaOf = (source: DataSourceRow) => {
     throw badRequest("This is not the workspace's managed data source.");
   }
   return source.managedSchema;
-};
-
-/** Runs DDL, translating data-source failures for clients. */
-const ddl = async <T>(work: () => Promise<T>) => {
-  try {
-    return await work();
-  } catch (error) {
-    throw toClientError(error);
-  }
 };
 
 /**
@@ -93,34 +77,18 @@ const managedColumnOf = (definition: FieldTypeDefinition, column: string) => {
   };
 };
 
-/**
- * For a managed `record_reference`: the target object (a managed object of the same source) and
- * the config pointing this column at its `id`.
- */
-const managedReferenceTarget = async (
-  executor: DbExecutor,
-  source: DataSourceRow,
-  targetObjectId: string | undefined,
-  column: string,
-) => {
-  if (!targetObjectId) {
+/** A managed `record_reference`'s target: given, and a managed object of the same source. */
+const managedReferenceTarget = (source: DataSourceRow, target: ObjectRow | undefined) => {
+  if (!target) {
     throw badRequest("A reference needs a target object (config.reference.targetObject).");
   }
-  const [target] = await executor
-    .select()
-    .from(crmObject)
-    .where(
-      and(eq(crmObject.organizationId, source.organizationId), eq(crmObject.id, targetObjectId)),
-    )
-    .limit(1);
-  if (!target || target.dataSourceId !== source.id) {
+  if (target.dataSourceId !== source.id) {
     throw badRequest("References on managed objects must point at another managed object.");
   }
-  const reference = { columns: [column], targetColumns: ["id"], targetObjectId: target.id };
-  return { config: { reference }, target };
+  return target;
 };
 
-export interface ManagedColumnOptions {
+interface ManagedColumnOptions {
   /**
    * Take over a column that already exists (bootstrap re-running over tables a rolled-back
    * attempt left). Otherwise an existing column means the slug is taken.
@@ -132,8 +100,8 @@ export interface ManagedColumnOptions {
   label: string;
   object: ObjectRow;
   position: number;
-  /** For a `record_reference`: the id of the managed object it points at. */
-  referenceTo?: string;
+  /** For a `record_reference`: the managed object it points at. */
+  referenceTo?: ObjectRow;
   slug: string;
   source: DataSourceRow;
   type: FieldTypeDefinition;
@@ -154,20 +122,17 @@ export const addManagedColumnAttribute = async (
   let config: AttributeConfig;
   let references: { column: string; schema: string; table: string } | null = null;
   if (options.type.type === "record_reference") {
-    const resolved = await managedReferenceTarget(
-      executor,
-      options.source,
-      options.referenceTo,
-      options.slug,
-    );
-    ({ config } = resolved);
-    references = { column: "id", schema, table: resolved.target.sourceTable };
+    const target = managedReferenceTarget(options.source, options.referenceTo);
+    config = {
+      reference: { columns: [options.slug], targetColumns: ["id"], targetObjectId: target.id },
+    };
+    references = { column: "id", schema, table: target.sourceTable };
   } else {
     config = parseAttributeConfig(options.type, options.config);
   }
   const table = options.object.sourceTable;
-  const { created } = await ddl(() =>
-    schemaManager.addColumn({
+  const { created } = await withClientErrors(() =>
+    managedSchemaManager.addColumn({
       column: column.columnName,
       ddlType: column.ddlType,
       references,
@@ -195,7 +160,9 @@ export const addManagedColumnAttribute = async (
     });
   } catch (error) {
     if (created) {
-      await undoDdl(() => schemaManager.dropColumn({ column: column.columnName, schema, table }));
+      await undoDdl(() =>
+        managedSchemaManager.dropColumn({ column: column.columnName, schema, table }),
+      );
     }
     if (violatesIndex(error, NAME_INDEXES.field)) {
       throw fieldLabelTaken(options.object.labelPlural, options.label);
@@ -205,7 +172,7 @@ export const addManagedColumnAttribute = async (
 };
 
 /** A config without a reference: a managed reference names its target (`referenceTo`). */
-export type ColumnConfig = Omit<AttributeConfig, "reference">;
+type ColumnConfig = Omit<AttributeConfig, "reference">;
 
 /** A core attribute to create along with a managed object. */
 export interface ManagedAttributeSpec {
@@ -214,13 +181,13 @@ export interface ManagedAttributeSpec {
   label: string;
   /** Becomes the object's label attribute (the record's name). */
   isLabel?: boolean;
-  /** For a `record_reference`: the id of the managed object it points at. */
-  referenceTo?: string;
+  /** For a `record_reference`: the managed object it points at. */
+  referenceTo?: ObjectRow;
   slug?: string;
   type: CoreAttributeType;
 }
 
-export interface CreateManagedObjectOptions {
+interface CreateManagedObjectOptions {
   /**
    * Take over a table (and columns) that already exist: bootstrap, which holds a workspace lock,
    * re-running over what a rolled-back attempt left. Otherwise an existing table means the slug
@@ -288,7 +255,7 @@ const fieldTypeOf = (type: CoreAttributeType) => {
 const writeManagedObjectRows = async (
   executor: DbExecutor,
   options: CreateManagedObjectOptions,
-  table: { schema: string; slug: string },
+  table: { position: number; schema: string; slug: string },
 ) => {
   const { source } = options;
   const object = await insertObjectRow(executor, {
@@ -302,7 +269,7 @@ const writeManagedObjectRows = async (
     labelSingular: options.labelSingular,
     organizationId: source.organizationId,
     origin: "managed",
-    position: await nextObjectPosition(executor, source.organizationId),
+    position: table.position,
     primaryKey: ["id"],
     relationKind: "table",
     slug: table.slug,
@@ -361,25 +328,31 @@ export const createManagedObject = async (
   options: CreateManagedObjectOptions,
 ) => {
   const schema = managedSchemaOf(options.source);
-  const takenObjectSlugs = await objectSlugsOf(executor, options.source.organizationId);
-  if (options.slug && takenObjectSlugs.has(options.slug)) {
+  const taken = await objectNamesOf(executor, options.source.organizationId);
+  if (options.slug && taken.slugs.has(options.slug)) {
     throw conflict(`Another object already uses the slug "${options.slug}".`);
   }
   const slug =
     options.slug ??
     uniqueSlug(
       toSlug(options.labelPlural, "object"),
-      new Set([...takenObjectSlugs, ...(options.skipSlugs ?? [])]),
+      new Set([...taken.slugs, ...(options.skipSlugs ?? [])]),
     );
-  const { created } = await ddl(() => schemaManager.createTable({ schema, table: slug }));
+  const { created } = await withClientErrors(() =>
+    managedSchemaManager.createTable({ schema, table: slug }),
+  );
   if (!created && !options.adoptExisting) {
     throw new ManagedNameTakenError(slug);
   }
   try {
-    return await writeManagedObjectRows(executor, options, { schema, slug });
+    return await writeManagedObjectRows(executor, options, {
+      position: taken.nextPosition,
+      schema,
+      slug,
+    });
   } catch (error) {
     if (created) {
-      await undoDdl(() => schemaManager.dropTable({ schema, table: slug }));
+      await undoDdl(() => managedSchemaManager.dropTable({ schema, table: slug }));
     }
     if (violatesIndex(error, NAME_INDEXES.object)) {
       throw objectNameTaken(options.labelPlural);
@@ -404,8 +377,8 @@ export const attributeSlotFor = async (
   slug: string | undefined,
   skipSlugs: ReadonlySet<string> = new Set(),
 ) => {
-  const taken = await attributeSlugsOf(executor, object.organizationId, object.id);
-  if (slug && taken.has(slug)) {
+  const taken = await attributeNamesOf(executor, object.organizationId, object.id);
+  if (slug && taken.slugs.has(slug)) {
     throw attributeSlugConflict(object, slug);
   }
   const reserved = object.origin === "managed" ? POSTGRES_SYSTEM_COLUMNS : new Set<string>();
@@ -413,9 +386,10 @@ export const attributeSlotFor = async (
     throw badRequest(`${slug} is reserved by Postgres.`);
   }
   return {
-    position: await nextAttributePosition(executor, object.organizationId, object.id),
+    position: taken.nextPosition,
     slug:
-      slug ?? uniqueSlug(toSlug(label, "field"), new Set([...taken, ...skipSlugs, ...reserved])),
+      slug ??
+      uniqueSlug(toSlug(label, "field"), new Set([...taken.slugs, ...skipSlugs, ...reserved])),
   };
 };
 
@@ -427,8 +401,8 @@ export const dropManagedObject = (
   object: ObjectRow,
   referenceColumns: readonly { column: string; table: string }[],
 ) =>
-  ddl(() =>
-    schemaManager.dropObject({
+  withClientErrors(() =>
+    managedSchemaManager.dropObject({
       referenceColumns,
       schema: object.sourceSchema,
       table: object.sourceTable,
@@ -437,6 +411,14 @@ export const dropManagedObject = (
 
 /** Drops a managed attribute's column. */
 export const dropManagedColumn = (object: ObjectRow, column: string) =>
-  ddl(() =>
-    schemaManager.dropColumn({ column, schema: object.sourceSchema, table: object.sourceTable }),
+  withClientErrors(() =>
+    managedSchemaManager.dropColumn({
+      column,
+      schema: object.sourceSchema,
+      table: object.sourceTable,
+    }),
   );
+
+/** Drops a deleted workspace's managed schema, with every table in it. */
+export const dropManagedSchema = (schema: string) =>
+  withClientErrors(() => managedSchemaManager.dropSchema(schema));

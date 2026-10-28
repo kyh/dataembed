@@ -25,7 +25,7 @@ export const UNTRACKED_FIELDS =
   'input[type="search" i], input[type="hidden" i], input[type="checkbox" i], input[type="radio" i], [role="searchbox"], [role="search"] *';
 
 /** What this module reads of an element; a DOM one has it. */
-export interface PageElement {
+interface PageElement {
   /** `Element.matches`. */
   matches: (selectors: string) => boolean;
 }

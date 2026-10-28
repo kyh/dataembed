@@ -4,7 +4,7 @@ import { after, before, describe, test } from "node:test";
 import type { Scope } from "@repo/contract/access";
 import { db } from "@repo/db/drizzle-client";
 
-import { hasCode } from "../plugins/testing";
+import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { apiKeyWorkspace } from "../workspace/resolve-workspace";
@@ -17,8 +17,6 @@ import { createApiKey, listApiKeys, revokeApiKey } from "./api-keys";
  * Creating, listing and revoking keys, what a created token authenticates as, and that no key is
  * more than what made it (the person's role, the issuing key's scopes, expiry and lifetime).
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const DAY_MS = 86_400_000;
 
 /** The workspace context the key `token` acts with, as a request bearing it would. */
@@ -36,7 +34,7 @@ const revokedAt = async (id: string) => {
   return row?.revokedAt ?? null;
 };
 
-describe("API keys", { skip }, () => {
+describe("API keys", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 
   before(async () => {
@@ -102,10 +100,9 @@ describe("API keys", { skip }, () => {
       message: "This API key has been revoked.",
       ok: false,
     });
-    await assert.rejects(
-      revokeApiKey(fixture.workspace, "00000000-0000-4000-8000-000000000000"),
-      hasCode("NOT_FOUND"),
-    );
+    await assert.rejects(revokeApiKey(fixture.workspace, "00000000-0000-4000-8000-000000000000"), {
+      code: "NOT_FOUND",
+    });
   });
 
   test("a key is named by its name when only one key has it, else by its id", async () => {
@@ -117,8 +114,8 @@ describe("API keys", { skip }, () => {
       name: "zapier",
       scopes: ["records:read"],
     });
-    await assert.rejects(revokeApiKey(fixture.workspace, "ZAPIER"), hasCode("BAD_REQUEST"));
-    await assert.rejects(revokeApiKey(fixture.workspace, "Make.com"), hasCode("NOT_FOUND"));
+    await assert.rejects(revokeApiKey(fixture.workspace, "ZAPIER"), { code: "BAD_REQUEST" });
+    await assert.rejects(revokeApiKey(fixture.workspace, "Make.com"), { code: "NOT_FOUND" });
     const byId = await revokeApiKey(fixture.workspace, first.apiKey.id);
     assert.ok(byId.revokedAt);
     // Revoked keys don't count while an unrevoked one has the name.
@@ -130,17 +127,15 @@ describe("API keys", { skip }, () => {
   test("a scope reaches a key only from a person whose role reaches its grant role", async () => {
     await assert.rejects(
       makeKey(asRole("member"), "Member's", ["records:read", "settings:manage"]),
-      (error: Error) =>
-        hasCode("FORBIDDEN")(error) &&
-        error.message ===
-          "Only owners and admins can grant Admin: manage settings (settings:manage).",
+      {
+        code: "FORBIDDEN",
+        message: "Only owners and admins can grant Admin: manage settings (settings:manage).",
+      },
     );
-    await assert.rejects(
-      makeKey(asRole("admin"), "Admin's", ["workspace:delete"]),
-      (error: Error) =>
-        hasCode("FORBIDDEN")(error) &&
-        error.message === "Only an owner can grant Owner: delete workspace (workspace:delete).",
-    );
+    await assert.rejects(makeKey(asRole("admin"), "Admin's", ["workspace:delete"]), {
+      code: "FORBIDDEN",
+      message: "Only an owner can grant Owner: delete workspace (workspace:delete).",
+    });
     const admins = await makeKey(asRole("admin"), "Admin's", ["settings:manage", "team:manage"]);
     assert.deepEqual(admins.apiKey.scopes, ["settings:manage", "team:manage"]);
     const owners = await makeKey(fixture.workspace, "Owner's", ["workspace:delete"]);
@@ -157,10 +152,11 @@ describe("API keys", { skip }, () => {
     const agent = await keyContext(parent.token);
     await assert.rejects(
       makeKey(agent, "Wider", ["records:read", "schema:write", "settings:manage"]),
-      (error: Error) =>
-        hasCode("FORBIDDEN")(error) &&
-        error.message ===
+      {
+        code: "FORBIDDEN",
+        message:
           "This key doesn't have Change schema (schema:write), Admin: manage settings (settings:manage), so a key it makes can't have them either.",
+      },
     );
 
     const parentExpiry = Date.parse(parent.apiKey.expiresAt ?? "");
@@ -216,7 +212,7 @@ describe("API keys", { skip }, () => {
       });
       const mine = await listApiKeys(fixture.workspace);
       assert.ok(!mine.some((key) => key.id === apiKey.id));
-      await assert.rejects(revokeApiKey(fixture.workspace, apiKey.id), hasCode("NOT_FOUND"));
+      await assert.rejects(revokeApiKey(fixture.workspace, apiKey.id), { code: "NOT_FOUND" });
     } finally {
       await other.remove();
     }

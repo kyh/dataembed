@@ -28,34 +28,36 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
-import { scopeSchema } from "@repo/contract/access";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import { isScope } from "@repo/contract/access";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { Run } from "@repo/contract/plugin/plugin-schema";
 import { and, eq, inArray, isNull, lt, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { crmObject, run } from "@repo/db/drizzle-schema";
+import { run } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { JobStepResult, PluginContext, RunHandle } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
 import { apiKeyStillValid } from "../api-keys/api-key-auth";
 import { badRequest, notFound } from "../crm/errors";
+import { requireObjectRow } from "../crm/metadata";
 import { oauthGrantStillValid } from "../oauth/oauth-auth";
-import type { PluginContextOptions, StartJobRequest } from "../plugins/context";
+import type { PluginContextOptions, RunLogLevel, StartJobRequest } from "../plugins/context";
 import { createPluginContext } from "../plugins/context";
+import type { InstallationState } from "../plugins/installation-store";
 import { loadInstallation } from "../plugins/installation-store";
 import { withDeadline } from "../plugins/deadline";
 import { isPermanentFailure, pluginFailureMessage } from "../plugins/plugin-errors";
 import type { LoadedPlugin, PluginRegistry, RegisteredJob } from "../plugins/registry";
-import { getPluginRegistry } from "../plugins/registry";
+import { registryOf } from "../plugins/registry";
+import { oneLine } from "../text";
 import { personHasStanding } from "../workspace/membership";
-import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { scheduleBackground } from "./background";
+import { scheduleBackground, startBackground } from "./background";
 import { requestContinuation } from "./continuation";
 import type { RunRow } from "./run-dto";
 import { toRun } from "./run-dto";
-import { appendRunEvent, oneLine } from "./run-log";
+import { appendRunEvent } from "./run-log";
 
 const STEP_TIMEOUT_MS = 25_000;
 const INVOCATION_BUDGET_MS = 240_000;
@@ -89,27 +91,7 @@ export interface EngineOptions {
   stepTimeoutMs?: number;
 }
 
-export interface StartRunInput {
-  /** What started it (an action id, `event:record.created`, …). Defaults to the job id. */
-  actionId?: string;
-  input: JsonObject;
-  jobId: string;
-  /**
-   * Idempotency key: when the plugin already started a run with it in the workspace, that run is
-   * returned and nothing starts (`run.key`, unique per plugin and workspace).
-   */
-  key?: string | null;
-  objectId?: string | null;
-  pluginId: string;
-  title: string;
-  /** The starter: its actor is recorded as `startedBy`, its scopes are the run's. */
-  workspace: WorkspaceContext;
-}
-
 const cancelledResult = z.object({ cancelled: z.literal(true) }).loose();
-const isScope = (scope: string): scope is Scope => scopeSchema.safeParse(scope).success;
-
-const registryOf = (options: EngineOptions) => options.registry ?? getPluginRegistry();
 
 const findJob = (registry: PluginRegistry, pluginId: string, jobId: string) => {
   const plugin = registry.plugins.get(pluginId);
@@ -118,19 +100,6 @@ const findJob = (registry: PluginRegistry, pluginId: string, jobId: string) => {
 };
 
 // ─── starting ───────────────────────────────────────────────────────────────
-
-const requireObjectId = async (organizationId: string, objectId: string) => {
-  if (!z.uuid().safeParse(objectId).success) {
-    throw badRequest("A run's object must be an object id.");
-  }
-  const [row] = await db
-    .select({ id: crmObject.id })
-    .from(crmObject)
-    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, objectId)));
-  if (!row) {
-    throw badRequest("The run's object doesn't exist in this workspace.");
-  }
-};
 
 /** The run a plugin already started in a workspace with an idempotency key, if any. */
 const runWithKey = async (organizationId: string, pluginId: string, key: string) => {
@@ -149,7 +118,10 @@ const runWithKey = async (organizationId: string, pluginId: string, key: string)
  * `key` the plugin already started a run with in the workspace, that run is returned instead and
  * nothing starts: the INSERT skips on the key's unique index, so concurrent starts make one run.
  */
-export const startRun = async (request: StartRunInput, options: EngineOptions = {}) => {
+export const startRun = async (
+  request: StartJobRequest,
+  options: EngineOptions = {},
+): Promise<Run> => {
   const { workspace } = request;
   const found = findJob(registryOf(options), request.pluginId, request.jobId);
   if (!found) {
@@ -161,10 +133,9 @@ export const startRun = async (request: StartRunInput, options: EngineOptions = 
       `Invalid input for ${found.plugin.manifest.name}: ${parsed.error.issues[0]?.message ?? "unexpected value"}`,
     );
   }
-  const objectId = request.objectId ?? null;
-  if (objectId) {
-    await requireObjectId(workspace.organizationId, objectId);
-  }
+  const object = request.objectId
+    ? await requireObjectRow(db, workspace.organizationId, request.objectId)
+    : null;
   const key = request.key ?? null;
   if (key !== null && (key.length === 0 || key.length > MAX_KEY_CHARS)) {
     throw badRequest(`A run's key must be 1–${MAX_KEY_CHARS} characters.`);
@@ -172,11 +143,11 @@ export const startRun = async (request: StartRunInput, options: EngineOptions = 
   const [row] = await db
     .insert(run)
     .values({
-      actionId: request.actionId ?? request.jobId,
+      actionId: request.actionId,
       input: request.input,
       jobId: request.jobId,
       key,
-      objectId,
+      objectId: object?.id ?? null,
       organizationId: workspace.organizationId,
       pluginId: request.pluginId,
       scopes: workspace.scopes === "all" ? null : [...workspace.scopes],
@@ -203,16 +174,22 @@ export const startRun = async (request: StartRunInput, options: EngineOptions = 
 
 // ─── leases ─────────────────────────────────────────────────────────────────
 
-const leaseUntil = (leaseMs: number) => sql`now() + make_interval(secs => ${leaseMs / 1000})`;
+/** When a lease taken or extended now runs out. */
+const leaseFor = (options: EngineOptions) =>
+  sql`now() + make_interval(secs => ${(options.leaseMs ?? LEASE_MS) / 1000})`;
+
+/** One step's time budget, from now. */
+const stepSignal = (options: EngineOptions) =>
+  AbortSignal.timeout(options.stepTimeoutMs ?? STEP_TIMEOUT_MS);
 
 /** Takes the run's lease when it is free (never taken, released or expired). */
-const claimRun = async (runId: string, token: string, leaseMs: number) => {
+const claimRun = async (runId: string, token: string, options: EngineOptions) => {
   const [row] = await db
     .update(run)
     .set({
       heartbeatAt: sql`now()`,
       leaseToken: token,
-      leaseUntil: leaseUntil(leaseMs),
+      leaseUntil: leaseFor(options),
       startedAt: sql`coalesce(${run.startedAt}, now())`,
       status: "running",
     })
@@ -277,6 +254,33 @@ const initiatorOf = (row: RunRow) =>
     scopes: runScopes(row),
   });
 
+/**
+ * A context for the run's job (a step, or its `onAbandon`), with the run's starter as initiator,
+ * and the run log it writes to.
+ */
+const runContext = async (
+  row: RunRow,
+  plugin: LoadedPlugin,
+  installation: InstallationState,
+  signal: AbortSignal,
+  options: EngineOptions,
+) => {
+  const log = (level: RunLogLevel, message: string) =>
+    appendRunEvent(row.organizationId, row.id, level, message);
+  const ctx = await createRuntimeContext(
+    {
+      initiator: initiatorOf(row),
+      installation,
+      origin: row.actionId,
+      plugin,
+      run: { id: row.id, log },
+      signal,
+    },
+    options,
+  );
+  return { ctx, log };
+};
+
 /** `run.isCancelled()`: true once a cancel was requested (read at most once a second). */
 const cancelChecker = (runId: string, cancelling: boolean) => {
   let known = cancelling;
@@ -298,6 +302,8 @@ const cancelChecker = (runId: string, cancelling: boolean) => {
 type StepOutcome = { error: unknown; ok: false } | { ok: true; result: JobStepResult<JsonValue> };
 
 interface StepRequest {
+  /** The plugin's state in the run's workspace (its settings and secrets). */
+  installation: InstallationState;
   job: RegisteredJob;
   options: EngineOptions;
   plugin: LoadedPlugin;
@@ -307,30 +313,20 @@ interface StepRequest {
 
 /** Runs one step of the job with a fresh context; never throws. */
 const runStep = async ({
+  installation,
   job,
   options,
   plugin,
   row,
   signal,
 }: StepRequest): Promise<StepOutcome> => {
-  const log = (level: "info" | "warn" | "error", message: string) =>
-    appendRunEvent(row.organizationId, row.id, level, message);
-  const handle: RunHandle = {
-    id: row.id,
-    isCancelled: cancelChecker(row.id, row.cancelRequestedAt !== null),
-    log,
-  };
   try {
-    const ctx = await createRuntimeContext(
-      {
-        initiator: initiatorOf(row),
-        origin: row.actionId,
-        plugin,
-        run: { id: row.id, log },
-        signal,
-      },
-      options,
-    );
+    const { ctx, log } = await runContext(row, plugin, installation, signal, options);
+    const handle: RunHandle = {
+      id: row.id,
+      isCancelled: cancelChecker(row.id, row.cancelRequestedAt !== null),
+      log,
+    };
     const step = job.step({ ctx, input: row.input, run: handle, state: row.state ?? null });
     const result = await withDeadline(step, signal, {
       graceMs: STEP_GRACE_MS,
@@ -366,20 +362,10 @@ const abandonRun = async (request: AbandonRequest) => {
   if (!onAbandon) {
     return;
   }
-  const log = (level: "info" | "warn" | "error", message: string) =>
-    appendRunEvent(row.organizationId, row.id, level, message);
   try {
-    const signal = AbortSignal.timeout(options.stepTimeoutMs ?? STEP_TIMEOUT_MS);
-    const ctx = await createRuntimeContext(
-      {
-        initiator: initiatorOf(row),
-        origin: row.actionId,
-        plugin,
-        run: { id: row.id, log },
-        signal,
-      },
-      options,
-    );
+    const signal = stepSignal(options);
+    const installation = await loadInstallation(row.organizationId, plugin.manifest);
+    const { ctx } = await runContext(row, plugin, installation, signal, options);
     const cleanup = onAbandon({
       ctx,
       error: request.error,
@@ -474,7 +460,7 @@ const recordFailure = async (invocation: Invocation, row: RunRow, cause: unknown
   const failed = await updateLeased(row.id, invocation.token, {
     consecutiveFailures: failures,
     heartbeatAt: sql`now()`,
-    leaseUntil: leaseUntil(invocation.options.leaseMs ?? LEASE_MS),
+    leaseUntil: leaseFor(invocation.options),
   });
   if (!failed) {
     return null;
@@ -482,7 +468,7 @@ const recordFailure = async (invocation: Invocation, row: RunRow, cause: unknown
   await sleep(RETRY_DELAY_MS * failures);
   return updateLeased(row.id, invocation.token, {
     heartbeatAt: sql`now()`,
-    leaseUntil: leaseUntil(invocation.options.leaseMs ?? LEASE_MS),
+    leaseUntil: leaseFor(invocation.options),
   });
 };
 
@@ -524,7 +510,7 @@ const recordStep = async (
   return updateLeased(row.id, invocation.token, {
     ...values,
     heartbeatAt: sql`now()`,
-    leaseUntil: leaseUntil(invocation.options.leaseMs ?? LEASE_MS),
+    leaseUntil: leaseFor(invocation.options),
   });
 };
 
@@ -581,15 +567,19 @@ const starterHasAccess = async (row: RunRow): Promise<boolean> => {
 };
 
 /**
- * Why the run may not take another step, or null: its plugin was turned off (unless the step
- * would only see a cancel), or its starter lost access.
+ * Why the run may not take another step (`refusal`, or null): its plugin was turned off (unless
+ * the step would only see a cancel), or its starter lost access. With the plugin's state in the
+ * workspace, which the step's context is built from.
  */
 const stepRefusal = async (invocation: Invocation, row: RunRow) => {
   const installation = await loadInstallation(row.organizationId, invocation.plugin.manifest);
   if (!installation.enabled && row.cancelRequestedAt === null) {
-    return `${invocation.plugin.manifest.name} was turned off for this workspace.`;
+    return {
+      installation,
+      refusal: `${invocation.plugin.manifest.name} was turned off for this workspace.`,
+    };
   }
-  return (await starterHasAccess(row)) ? null : STARTER_LOST_ACCESS;
+  return { installation, refusal: (await starterHasAccess(row)) ? null : STARTER_LOST_ACCESS };
 };
 
 /** Steps a claimed run until it settles, loses its lease or spends the invocation's budget. */
@@ -604,7 +594,7 @@ const stepUntilSettled = async (invocation: Invocation, claimed: RunRow) => {
       await handOff(invocation, row);
       return;
     }
-    const refusal = await stepRefusal(invocation, row);
+    const { installation, refusal } = await stepRefusal(invocation, row);
     if (refusal) {
       await appendRunEvent(row.organizationId, row.id, "error", refusal);
       const finished = await updateLeased(
@@ -626,7 +616,7 @@ const stepUntilSettled = async (invocation: Invocation, claimed: RunRow) => {
       return;
     }
     const signal = AbortSignal.timeout(Math.max(1000, Math.min(stepTimeoutMs, remaining)));
-    const outcome = await runStep({ ...invocation, row, signal });
+    const outcome = await runStep({ ...invocation, installation, row, signal });
     row = outcome.ok
       ? await recordStep(invocation, row, outcome.result)
       : await recordFailure(invocation, row, outcome.error);
@@ -640,7 +630,7 @@ const stepUntilSettled = async (invocation: Invocation, claimed: RunRow) => {
 export const driveRun = async (runId: string, options: EngineOptions = {}) => {
   const startedAt = Date.now();
   const token = randomUUID();
-  const claimed = await claimRun(runId, token, options.leaseMs ?? LEASE_MS);
+  const claimed = await claimRun(runId, token, options);
   if (!claimed) {
     return;
   }
@@ -664,8 +654,14 @@ export const cleanUpCancelledRun = async (row: RunRow, options: EngineOptions = 
   if (!found) {
     return;
   }
-  const signal = AbortSignal.timeout(options.stepTimeoutMs ?? STEP_TIMEOUT_MS);
-  const outcome = await runStep({ ...found, options, row, signal });
+  const installation = await loadInstallation(row.organizationId, found.plugin.manifest);
+  const outcome = await runStep({
+    ...found,
+    installation,
+    options,
+    row,
+    signal: stepSignal(options),
+  });
   if (!outcome.ok) {
     console.error(`[runs] cleanup of cancelled run ${row.id} failed`, outcome.error);
     await abandonRun({
@@ -680,21 +676,25 @@ export const cleanUpCancelledRun = async (row: RunRow, options: EngineOptions = 
 };
 
 /** Whether nothing is driving an unfinished run: its lease expired, or nobody took it in time. */
-export const isAbandoned = (row: RunRow, now = Date.now()) => {
+const isAbandoned = (row: RunRow) => {
   if (row.status !== "queued" && row.status !== "running") {
     return false;
   }
+  const now = Date.now();
   if (row.leaseUntil) {
     return row.leaseUntil.getTime() < now;
   }
   return (row.heartbeatAt ?? row.createdAt).getTime() < now - UNLEASED_GRACE_MS;
 };
 
-/** Re-kicks the abandoned runs among `rows` (readers call this: runs resume when looked at). */
+/**
+ * Re-kicks the abandoned runs among `rows` (readers call this: runs resume when looked at). They
+ * start at once, not after the response, so a reader waiting on one sees it move.
+ */
 export const recoverStaleRuns = (rows: readonly RunRow[], options: EngineOptions = {}) => {
   for (const row of rows) {
     if (isAbandoned(row)) {
-      scheduleBackground(() => driveRun(row.id, options), `resume run ${row.id}`);
+      startBackground(() => driveRun(row.id, options), `resume run ${row.id}`);
     }
   }
 };

@@ -12,13 +12,18 @@ import { DrizzleQueryError } from "drizzle-orm/errors";
 import postgres from "postgres";
 
 import { DataSourceError } from "../datasource/errors";
+import { causesOf } from "../datasource/postgres/driver-error";
+
+/** How logs name an object: `<label> (<id>)`, e.g. `People (<object id>)`. */
+export const objectLogName = (object: { id: string; labelPlural: string }) =>
+  `${object.labelPlural} (${object.id})`;
 
 /** What a write's log line names. */
 export interface WriteLogEntry {
   /** The write's id: its intent and events carry it. */
   readonly id: string;
   kind: "comment" | "create" | "delete" | "set cells" | "update";
-  /** The object: as the caller named it until it was opened, then `<label> (<id>)`. */
+  /** The object: as the caller named it until it was opened, then `objectLogName`'s. */
   object: string;
 }
 
@@ -55,16 +60,9 @@ const describe = (error: Error) => {
   return `${error.name}: ${error.message}`;
 };
 
-/** A failure and what it wraps (`cause`), described one by one (see `describe`). */
+/** A failure and what it wraps (`causesOf`), described one by one (see `describe`). */
 export const causeOf = (cause: unknown) => {
-  const chain: string[] = [];
-  for (
-    let current = cause;
-    current instanceof Error && chain.length < 10;
-    current = current.cause === current ? undefined : current.cause
-  ) {
-    chain.push(describe(current));
-  }
+  const chain = causesOf(cause).map(describe);
   return chain.length > 0 ? chain.join(" ← ") : "a value that isn't an error";
 };
 

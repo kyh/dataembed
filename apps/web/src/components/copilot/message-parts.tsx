@@ -40,11 +40,12 @@ const textSchema = z.string();
 const displayValue = (value: JsonValue, indent?: number) =>
   textSchema.safeParse(value).data ?? JSON.stringify(value, null, indent);
 
+/** A tool value for the trace, cut when long; "" for nothing to show (none, or `{}`). */
 const formatJson = (value: JsonValue | undefined) => {
-  if (value === undefined) {
+  const text = value === undefined ? "" : displayValue(value, 2);
+  if (text === "{}") {
     return "";
   }
-  const text = displayValue(value, 2);
   return text.length > MAX_DETAIL_CHARS ? `${text.slice(0, MAX_DETAIL_CHARS)}\n…` : text;
 };
 
@@ -81,29 +82,21 @@ const ToolDetail = ({
   return (
     <div className="flex flex-col gap-1.5">
       {part.state === "output-error" ? <p className="text-destructive">{part.errorText}</p> : null}
-      {input && input !== "{}" ? <TraceCode>{input}</TraceCode> : null}
+      {input ? <TraceCode>{input}</TraceCode> : null}
       {output ? <TraceCode>{output}</TraceCode> : null}
     </div>
   );
 };
 
-interface ToolRowProps {
-  part: EveDynamicToolPart;
-  /** The label the server attached to the call, used for tools this client doesn't know. */
-  serverLabel: string | undefined;
-}
-
-const ToolRow = ({ part, serverLabel }: ToolRowProps) => {
+const ToolRow = ({ part }: { part: EveDynamicToolPart }) => {
   const display = describeToolCall(part.toolName, toolInput(part));
   const status = toolStatus(part);
-  // Tools this client has no wording for read better with the server's label.
-  const fallback = display.icon === "tool" ? serverLabel : undefined;
   const labels: Record<TraceStatus, string> = {
     denied: display.denied,
-    done: fallback ?? display.done,
+    done: display.done,
     error: display.failed,
-    pending: fallback ?? display.running,
-    running: fallback ?? display.running,
+    pending: display.running,
+    running: display.running,
   };
   const label = labels[status];
   return (
@@ -139,7 +132,7 @@ const ProposedValues = ({ input }: { input: JsonValue | undefined }) => {
   const records = proposedRecords(input);
   if (!records) {
     const text = formatJson(input);
-    return text && text !== "{}" ? <TraceCode>{text}</TraceCode> : null;
+    return text ? <TraceCode>{text}</TraceCode> : null;
   }
   if (records.every((record) => Object.keys(record.values).length === 0)) {
     return null;
@@ -258,10 +251,9 @@ const partKey = (part: EveMessagePart, index: number) => {
 interface AssistantMessageProps {
   approvals: ApprovalHandlers;
   message: EveMessage;
-  serverLabels: ReadonlyMap<string, string>;
 }
 
-export const AssistantMessage = ({ approvals, message, serverLabels }: AssistantMessageProps) => {
+export const AssistantMessage = ({ approvals, message }: AssistantMessageProps) => {
   const blocks = toBlocks(message.parts);
   if (blocks.length === 0) {
     return null;
@@ -292,11 +284,7 @@ export const AssistantMessage = ({ approvals, message, serverLabels }: Assistant
                 part.type === "reasoning" ? (
                   <ReasoningRow key={partKey(part, partIndex)} part={part} />
                 ) : (
-                  <ToolRow
-                    key={part.toolCallId}
-                    part={part}
-                    serverLabel={serverLabels.get(part.toolCallId)}
-                  />
+                  <ToolRow key={part.toolCallId} part={part} />
                 ),
               )}
             </Trace>

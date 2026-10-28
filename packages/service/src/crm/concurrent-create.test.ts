@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { getManagedPool } from "../datasource/pool-cache";
+import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
@@ -19,7 +20,6 @@ import { listRecords } from "./records";
  * request's rollback drops the table or column another request's metadata uses, and no table or
  * column is left without metadata.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
 const ROUNDS = 4;
 
 const isConflict = (reason: Error) => "code" in reason && reason.code === "CONFLICT";
@@ -97,7 +97,7 @@ const columnDrift = async (workspace: WorkspaceContext, object: string) => {
   };
 };
 
-describe("concurrent creates on the managed source", { skip }, () => {
+describe("concurrent creates on the managed source", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
 
   before(async () => {

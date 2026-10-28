@@ -10,14 +10,11 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 import { member } from "@repo/db/drizzle-schema-auth";
 
-import type { Session } from "../auth/auth";
 import type { ConnectedFixture } from "../testing/connected-source";
-import {
-  connectedSuiteSkip,
-  createConnectedFixture,
-  customerConnection,
-} from "../testing/connected-source";
+import { createConnectedFixture, customerConnection } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
+import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 
@@ -29,34 +26,6 @@ import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixtur
  */
 const FIXTURE = (S: string) => `CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text);`;
 
-/** A signed-in session of `userId`, active in `organizationId`. */
-const sessionOf = (userId: string, organizationId: string): Session => {
-  const now = new Date();
-  const id = randomUUID();
-  // The organization plugin's field isn't in better-auth's inferred session type.
-  const session = {
-    activeOrganizationId: organizationId,
-    createdAt: now,
-    expiresAt: new Date(now.getTime() + 60_000),
-    id,
-    ipAddress: null,
-    token: id,
-    updatedAt: now,
-    userAgent: null,
-    userId,
-  };
-  const user = {
-    createdAt: now,
-    email: `${userId}@example.com`,
-    emailVerified: true,
-    id: userId,
-    image: null,
-    name: "Someone",
-    updatedAt: now,
-  };
-  return { session, user };
-};
-
 /** A data source's connection fields, in one list. */
 const connectionOf = (source: {
   database: string | null;
@@ -66,12 +35,19 @@ const connectionOf = (source: {
   username: string | null;
 }) => [source.host, source.port, source.database, source.username, source.sslMode];
 
-describe("data sources through the router, by role", { skip: connectedSuiteSkip }, () => {
+describe("data sources through the router, by role", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let colleague: TestWorkspace;
 
   const clientOf = (userId: string) =>
-    routerClientFor({ kind: "session", session: sessionOf(userId, fixture.owner.organizationId) });
+    routerClientFor({
+      kind: "session",
+      session: fakeSession({
+        activeOrganizationId: fixture.owner.organizationId,
+        name: "Someone",
+        userId,
+      }),
+    });
 
   /** The API as a key of the fixture's owner, with that creator role now and these scopes. */
   const keyOf = (creatorRole: MemberRole, scopes: Scope[]) =>
@@ -158,7 +134,7 @@ describe("data sources through the router, by role", { skip: connectedSuiteSkip 
     await assert.rejects(
       // @ts-expect-error -- the password is required: this is what a caller without one sends.
       client.dataSources.updateConnection(endpoint),
-      (error: Error) => "code" in error && error.code === "BAD_REQUEST",
+      { code: "BAD_REQUEST" },
     );
     // `update` can't move it: connection fields aren't part of it.
     await client.dataSources.update({
@@ -169,7 +145,7 @@ describe("data sources through the router, by role", { skip: connectedSuiteSkip 
     // A wrong password is a failed test, and nothing changes.
     await assert.rejects(
       client.dataSources.updateConnection({ ...endpoint, password: "not-the-password" }),
-      (error: Error) => "code" in error && error.code === "BAD_REQUEST",
+      { code: "BAD_REQUEST" },
     );
     const unchanged = await db.query.dataSource.findFirst({
       where: { id: fixture.dataSourceId },

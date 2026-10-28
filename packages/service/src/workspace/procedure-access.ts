@@ -5,76 +5,42 @@
  * the real blocker ("ask an owner or admin"), not a scope they could never grant. Each refusal
  * says what fixes it for that kind of principal.
  */
-import type { Access, Scope, ScopeInfo } from "@repo/contract/access";
-import { roleReaches, scopeInfo } from "@repo/contract/access";
+import type { Access, Scope } from "@repo/contract/access";
+import { canGrantScope, roleReaches, scopeInfo } from "@repo/contract/access";
+import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 
 import type { WorkspaceContext } from "./workspace-context";
-import { hasScope } from "./workspace-context";
+import { hasScope, scopeRefusal } from "./workspace-context";
+
+/** Scopes as people read them: "Read records (records:read), Run plugins (plugins:run)". */
+export const scopeList = (scopes: readonly Scope[]) =>
+  scopes.map((scope) => `${scopeInfo(scope).label} (${scope})`).join(", ");
+
+/**
+ * Why a person with `role` may not hand out `scopes` (to a key they create, or an app they
+ * connect: `verb`), or null when they may: their role must reach each scope's grant role.
+ */
+export const grantRefusal = (
+  role: MemberRole | null,
+  scopes: readonly Scope[],
+  verb: "allow" | "grant",
+) => {
+  const above = scopes.filter((scope) => role === null || !canGrantScope(role, scope));
+  if (above.length === 0) {
+    return null;
+  }
+  const ownerOnly = above.every((scope) => scopeInfo(scope).grantRole === "owner");
+  return `${ownerOnly ? "Only an owner" : "Only owners and admins"} can ${verb} ${scopeList(above)}.`;
+};
 
 const roleRefusal = (access: Access) =>
   access.role === "owner"
     ? "Only a workspace owner can do this."
     : "Only workspace owners and admins can do this. Ask an owner or admin.";
 
-/**
- * How a credential gets a scope it lacks. A key: a new one, which only someone whose role reaches
- * the scope's grant role can create. A connected app: its person reconnects it and allows the
- * scope, when their role may grant it; otherwise no connection of theirs can have it.
- */
-export const missingScopeHint = (
-  workspace: Pick<WorkspaceContext, "actor" | "role">,
-  scope: ScopeInfo,
-) => {
-  const ownerOnly = scope.grantRole === "owner";
-  switch (workspace.actor.type) {
-    case "api_key": {
-      return ownerOnly
-        ? "Only an owner can create a key with it."
-        : "An owner or admin can create a key with it.";
-    }
-    case "oauth": {
-      return workspace.role !== null && roleReaches(workspace.role, scope.grantRole)
-        ? "Reconnect the app and allow it."
-        : `Only ${ownerOnly ? "an owner" : "an owner or admin"} can allow it, on an app they connect themselves, so this connection can't get it.`;
-    }
-    case "agent":
-    case "plugin":
-    case "system":
-    case "user": {
-      return "";
-    }
-    default: {
-      throw workspace.actor.type satisfies never;
-    }
-  }
-};
-
-const scopeRefusal = (workspace: WorkspaceContext, scope: Scope) => {
-  const info = scopeInfo(scope);
-  const lacks = `doesn't have ${info.label} (${scope}).`;
-  const hint = missingScopeHint(workspace, info);
-  switch (workspace.actor.type) {
-    case "api_key": {
-      return `This key ${lacks} ${hint}`;
-    }
-    case "oauth": {
-      return `This connection ${lacks} ${hint}`;
-    }
-    case "agent":
-    case "plugin":
-    case "system":
-    case "user": {
-      return `This call ${lacks}`;
-    }
-    default: {
-      throw workspace.actor.type satisfies never;
-    }
-  }
-};
-
 /** Why `workspace` may not call a procedure with `access`, or null when it may. */
-export const accessRefusal = (workspace: WorkspaceContext, access: Access): string | null => {
+const accessRefusal = (workspace: WorkspaceContext, access: Access): string | null => {
   if (access.callers === "people" && workspace.actor.type !== "user") {
     return access.reason;
   }

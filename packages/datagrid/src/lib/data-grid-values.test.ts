@@ -7,6 +7,7 @@ import type { CellOpts } from "./data-grid-types";
 import {
   combineDateAndTime,
   formatDateForDisplay,
+  formatNumberCellValue,
   getEmptyCellValue,
   getIsSameJsonValue,
   getNumberCellValue,
@@ -14,6 +15,7 @@ import {
   getTextCellValue,
   getUrlHref,
   parseLocalDate,
+  parseNumberCellText,
   parsePastedCellValue,
   parseTsv,
   pluralize,
@@ -72,6 +74,27 @@ describe("cell value coercion", () => {
     assert.equal(getNumberCellValue(null), null);
   });
 
+  it("formats numbers grouped, up to 6 decimals, or as the column's currency", () => {
+    assert.equal(formatNumberCellValue(4242, undefined, "en-US"), "4,242");
+    assert.equal(formatNumberCellValue(2 / 3, undefined, "en-US"), "0.666667");
+    assert.equal(
+      formatNumberCellValue(4200, { currency: "EUR", style: "currency" }, "en-US"),
+      "€4,200.00",
+    );
+    assert.equal(formatNumberCellValue(4242, undefined, "de-DE"), "4.242");
+    assert.equal(formatNumberCellValue(null, undefined, "en-US"), "");
+  });
+
+  it("takes only the numbers a number cell allows", () => {
+    const rating = { max: 5, min: 1, step: 1 };
+    assert.equal(parseNumberCellText(" 3 ", rating), 3);
+    for (const refused of ["0", "6", "3.5", "", "x"]) {
+      assert.equal(parseNumberCellText(refused, rating), null, refused);
+    }
+    assert.equal(parseNumberCellText("0.3", { step: 0.1 }), 0.3);
+    assert.equal(parseNumberCellText("-12.5"), -12.5);
+  });
+
   it("keeps only string-like option values", () => {
     assert.deepEqual(getOptionsCellValue(["a", 2, null, { b: 1 }]), ["a", "2"]);
     assert.deepEqual(getOptionsCellValue("a"), []);
@@ -121,6 +144,8 @@ describe("clipboard", () => {
   it("parses pasted values per variant, rejecting what doesn't fit", () => {
     assert.deepEqual(parsePastedCellValue("12.5", { variant: "number" }), { value: 12.5 });
     assert.equal(parsePastedCellValue("12abc", { variant: "number" }), null);
+    assert.equal(parsePastedCellValue("7", { max: 5, min: 1, step: 1, variant: "number" }), null);
+    assert.equal(parsePastedCellValue("  ", { variant: "number" }), null);
     assert.deepEqual(parsePastedCellValue("yes", { variant: "checkbox" }), { value: true });
     assert.equal(parsePastedCellValue("maybe", { variant: "checkbox" }), null);
     assert.deepEqual(parsePastedCellValue("2024-05-01", { variant: "date" }), {

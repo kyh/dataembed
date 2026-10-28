@@ -12,7 +12,9 @@ import { attribute, dataSource, recordEvent } from "@repo/db/drizzle-schema";
 
 import { createSecretBox } from "../crypto/secret-box";
 import type { ConnectedFixture } from "../testing/connected-source";
-import { connectedSuiteSkip, createConnectedFixture } from "../testing/connected-source";
+import { createConnectedFixture } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { dataSourceSecretAad } from "./adapters";
 import { createAttribute, deleteAttribute } from "./attributes";
@@ -61,9 +63,6 @@ INSERT INTO ${S}.deals (id, title, account_code, account_id, amount, score, won)
 INSERT INTO ${S}.notes (id, body) VALUES ('6f1c1a0e-8a8e-4c55-9b55-2a1f3c4d5e6f', 'hello');
 `;
 
-const hasCode = (code: string, message?: RegExp) => (error: Error) =>
-  "code" in error && error.code === code && (!message || message.test(error.message));
-
 const attributeOf = (object: ObjectWithSchema, columnName: string) => {
   const found = object.attributes.find((candidate) => candidate.columnName === columnName);
   assert.ok(found, `attribute for ${columnName}`);
@@ -76,7 +75,7 @@ const todayIn = (timeZone: string) =>
     .format(new Date())
     .slice(0, 10);
 
-describe("records on a connected Postgres", { skip: connectedSuiteSkip }, () => {
+describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
   let accounts: ObjectWithSchema;
   let deals: ObjectWithSchema;

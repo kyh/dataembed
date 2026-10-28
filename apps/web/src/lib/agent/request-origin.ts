@@ -9,7 +9,7 @@ const firstValue = (value: string | null): string | undefined =>
 
 /** What decides which origin to trust; the deployment's in the app, a plain object in tests. */
 interface OriginEnvironment {
-  /** The deployment's configured origin (better-auth's base URL). */
+  /** The deployment's configured origin (better-auth's base URL; `env.ts` keeps only its origin). */
   BETTER_AUTH_URL?: string;
   /** Set on Vercel, whose edge sets the forwarding headers itself. */
   VERCEL?: string;
@@ -29,19 +29,6 @@ const forwardedOrigin = (headers: Headers, url: URL): string => {
   return host && HOST.test(host)
     ? `${protocol}//${host.toLowerCase()}`
     : `${protocol}//${url.host}`;
-};
-
-/** The origin of a configured URL, when it is a valid web URL. */
-const configuredOrigin = (value: string | undefined): string | undefined => {
-  if (!value) {
-    return undefined;
-  }
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.origin : undefined;
-  } catch {
-    return undefined;
-  }
 };
 
 const deploymentEnvironment = (): OriginEnvironment => ({
@@ -64,5 +51,5 @@ export const requestOrigin = (
   if (environment.VERCEL) {
     return forwardedOrigin(headers, parsed);
   }
-  return configuredOrigin(environment.BETTER_AUTH_URL) ?? parsed.origin;
+  return environment.BETTER_AUTH_URL ?? parsed.origin;
 };

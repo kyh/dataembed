@@ -26,7 +26,7 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import type { FetchedPage } from "@repo/plugin-sdk/server";
 
 import { isBlockedAddress } from "../datasource/postgres/ip-address";
-import { normalizeText, readableTextOfHtml, truncateText } from "./readable-text";
+import { normalizeText, readableTextOfHtml, truncateAtWord } from "./readable-text";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
@@ -43,12 +43,10 @@ const HEADER_CHARSET = /charset\s*=\s*["']?(?<charset>[\w-]+)/iu;
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 
-export interface FetchPageOptions {
-  /** Allow private and loopback addresses (tests only); false by default, whatever the env. */
-  allowPrivateHosts?: boolean;
+interface FetchPageOptions {
   /**
-   * Which resolved addresses may be connected to. Defaults to the SSRF blocklist (or everything
-   * when private hosts are allowed). Tests narrow it to exercise per-hop checks.
+   * Which resolved addresses may be connected to: public ones (the SSRF blocklist), whatever the
+   * env. Tests widen it to reach a local server, or narrow it to exercise per-hop checks.
    */
   isAllowedAddress?: (address: string) => boolean;
   /** Body bytes read after decompression (default 2 MB); the rest is ignored. */
@@ -60,14 +58,7 @@ export interface FetchPageOptions {
   timeoutMs?: number;
 }
 
-const addressPolicy = (options: FetchPageOptions) => {
-  if (options.isAllowedAddress) {
-    return options.isAllowedAddress;
-  }
-  return options.allowPrivateHosts === true
-    ? () => true
-    : (address: string) => !isBlockedAddress(address);
-};
+const isPublicAddress = (address: string) => !isBlockedAddress(address);
 
 /** Where to connect for `url`: a vetted IP address, or null when the URL or host is refused. */
 const resolveTarget = async (url: URL, isAllowed: (address: string) => boolean) => {
@@ -189,7 +180,7 @@ const fetchBody = async (
   options: FetchPageOptions,
   signal: AbortSignal,
 ): Promise<FetchedBody | null> => {
-  const isAllowed = addressPolicy(options);
+  const isAllowed = options.isAllowedAddress ?? isPublicAddress;
   let url = start;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     const target = await resolveTarget(url, isAllowed);
@@ -243,7 +234,7 @@ export const fetchPage = async (
     if (text.length === 0) {
       return null;
     }
-    return { text: truncateText(text, maxChars), title, url: fetched.url.toString() };
+    return { text: truncateAtWord(text, maxChars), title, url: fetched.url.toString() };
   } catch {
     return null;
   }

@@ -12,6 +12,7 @@ const setting = (overrides: Partial<PluginSettingInfo> & { integer?: boolean }) 
   key: "queriesPerRun",
   label: "Queries per run",
   max: 8,
+  maxLength: null,
   min: 1,
   options: null,
   placeholder: null,

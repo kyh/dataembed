@@ -47,5 +47,3 @@ export const manifest = definePluginManifest({
     },
   },
 });
-
-export default manifest;

@@ -12,7 +12,7 @@
 import { createHash, randomBytes } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
-import { scopeSchema } from "@repo/contract/access";
+import { isScope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { SQL } from "@repo/db";
 import { and, eq, isNull, lt, or, sql } from "@repo/db";
@@ -24,7 +24,7 @@ import { z } from "zod";
 import { isBanActive } from "../workspace/membership";
 import { strongestRole } from "../workspace/workspace-context";
 
-export const API_KEY_PREFIX = "de_";
+const API_KEY_PREFIX = "de_";
 const TOKEN_BYTES = 32;
 /** Characters of the token shown in lists after the prefix (`de_7f3a…`). */
 const DISPLAY_CHARS = 4;
@@ -45,9 +45,9 @@ export interface ApiKeyPrincipal {
   scopes: Scope[];
 }
 
-export type ApiKeyAuthResult = { key: ApiKeyPrincipal; ok: true } | { message: string; ok: false };
+type ApiKeyAuthResult = { key: ApiKeyPrincipal; ok: true } | { message: string; ok: false };
 
-export interface GeneratedApiKey {
+interface GeneratedApiKey {
   /** sha256 of `token`, hex: what `api_key.hash` stores. */
   hash: string;
   /** Display prefix for `api_key.prefix`. */
@@ -74,8 +74,6 @@ export const bearerToken = (headers: Headers) =>
 
 /** Whether a bearer token is a workspace API key (`de_…`). */
 export const isApiKeyToken = (token: string) => token.startsWith(API_KEY_PREFIX);
-
-const isScope = (scope: string): scope is Scope => scopeSchema.safeParse(scope).success;
 
 const touchLastUsed = async (id: string, now: Date) => {
   const threshold = new Date(now.getTime() - LAST_USED_RESOLUTION_MS);

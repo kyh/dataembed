@@ -7,7 +7,7 @@ import { attributeRefSchema } from "./ref-schema";
  * The one filter vocabulary: tablecn's data-table operators plus startsWith/endsWith. The grid's
  * menus emit it, the Postgres compiler consumes it, agents and MCP send it.
  */
-export const FILTER_OPERATORS = [
+const FILTER_OPERATORS = [
   "iLike",
   "notILike",
   "startsWith",
@@ -26,7 +26,7 @@ export const FILTER_OPERATORS = [
   "isNotEmpty",
 ] as const;
 
-export const filterOperatorSchema = z.enum(FILTER_OPERATORS);
+const filterOperatorSchema = z.enum(FILTER_OPERATORS);
 export type FilterOperator = z.infer<typeof filterOperatorSchema>;
 
 /** Operators offered per variant; the first is the default. */
@@ -87,6 +87,29 @@ export const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
   startsWith: "starts with",
 };
 
+/** The units of an `isRelativeToToday` value (`"-7 days"`), each also read in the singular. */
+export const RELATIVE_DATE_UNITS = ["days", "weeks", "months"] as const;
+export type RelativeDateUnit = (typeof RELATIVE_DATE_UNITS)[number];
+
+const RELATIVE_DATE_PATTERN = /^(?<amount>[+-]?\d{1,4})\s+(?<unit>day|week|month)s?$/u;
+
+/**
+ * An `isRelativeToToday` value as the grid edits it and the compiler reads it: `"-7 days"`,
+ * `"+2 weeks"`, `"1 month"` (a signed count of at most four digits, then a unit, singular or
+ * plural). Null for anything else.
+ */
+export const parseRelativeDate = (
+  text: string,
+): { amount: number; unit: RelativeDateUnit } | null => {
+  const groups = RELATIVE_DATE_PATTERN.exec(text.trim())?.groups;
+  const unit = RELATIVE_DATE_UNITS.find((candidate) => candidate === `${groups?.unit ?? ""}s`);
+  return groups && unit ? { amount: Number(groups.amount), unit } : null;
+};
+
+/** The value `parseRelativeDate` reads back as `amount` `unit`s (`"-7 days"`). */
+export const formatRelativeDate = (amount: number, unit: RelativeDateUnit): string =>
+  `${Math.trunc(amount)} ${unit}`;
+
 /**
  * What `isRelativeToToday` matches, exactly as the compiler does it (`relativeCondition` in the
  * service's `compile-filter.ts`): one window of the unit, starting n units from today.
@@ -98,10 +121,16 @@ export const RELATIVE_DATE_HELP =
 const scalarText = z.union([z.string().max(1000), z.number(), z.boolean()]).transform(String);
 
 /** A condition's value: one scalar, or a list of them; always text once parsed. */
-export const filterValueSchema = z.union([scalarText, z.array(scalarText).max(100)]);
+const filterValueSchema = z.union([scalarText, z.array(scalarText).max(100)]);
 
 const LIST_OPERATORS: ReadonlySet<FilterOperator> = new Set(["inArray", "notInArray"]);
 const VALUELESS_OPERATORS: ReadonlySet<FilterOperator> = new Set(["isEmpty", "isNotEmpty"]);
+
+/** `isEmpty` / `isNotEmpty` take no value. */
+export const isValuelessOperator = (operator: FilterOperator) => VALUELESS_OPERATORS.has(operator);
+
+/** `inArray` / `notInArray` take a list of values. */
+export const isListOperator = (operator: FilterOperator) => LIST_OPERATORS.has(operator);
 
 /**
  * One condition. `value` is text once parsed (numbers and booleans become their text; dates
@@ -121,7 +150,7 @@ export const filterConditionSchema = z
   })
   .superRefine((condition, ctx) => {
     const { operator, value } = condition;
-    if (VALUELESS_OPERATORS.has(operator)) {
+    if (isValuelessOperator(operator)) {
       return;
     }
     if (operator === "isBetween") {
@@ -130,7 +159,7 @@ export const filterConditionSchema = z
       }
       return;
     }
-    if (LIST_OPERATORS.has(operator)) {
+    if (isListOperator(operator)) {
       if (!Array.isArray(value) || value.length === 0) {
         ctx.addIssue({
           code: "custom",
@@ -146,6 +175,14 @@ export const filterConditionSchema = z
         message: `${operator} takes a single value`,
         path: ["value"],
       });
+      return;
+    }
+    if (operator === "isRelativeToToday" && value.trim() !== "" && !parseRelativeDate(value)) {
+      ctx.addIssue({
+        code: "custom",
+        message: 'isRelativeToToday takes "<n> days|weeks|months", e.g. "-7 days"',
+        path: ["value"],
+      });
     }
   });
 export type FilterCondition = z.infer<typeof filterConditionSchema>;
@@ -153,19 +190,25 @@ export type FilterCondition = z.infer<typeof filterConditionSchema>;
 export const filterJoinSchema = z.enum(["and", "or"]);
 export type FilterJoin = z.infer<typeof filterJoinSchema>;
 
+/** At most this many conditions in one filter. */
+export const MAX_FILTER_CONDITIONS = 50;
+
 export const filterGroupSchema = z.object({
-  conditions: z.array(filterConditionSchema).max(50),
+  conditions: z.array(filterConditionSchema).max(MAX_FILTER_CONDITIONS),
   join: filterJoinSchema.default("and"),
 });
 export type FilterGroup = z.infer<typeof filterGroupSchema>;
 
-export const sortDirectionSchema = z.enum(["asc", "desc"]);
+const sortDirectionSchema = z.enum(["asc", "desc"]);
 export type SortDirection = z.infer<typeof sortDirectionSchema>;
 
-export const sortItemSchema = z.object({
+const sortItemSchema = z.object({
   attributeId: attributeRefSchema,
   direction: sortDirectionSchema.default("asc"),
 });
 export type SortItem = z.infer<typeof sortItemSchema>;
 
-export const sortListSchema = z.array(sortItemSchema).max(5);
+/** At most this many sorts at once. */
+export const MAX_SORTS = 5;
+
+export const sortListSchema = z.array(sortItemSchema).max(MAX_SORTS);

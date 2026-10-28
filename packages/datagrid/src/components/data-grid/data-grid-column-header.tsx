@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import * as React from "react";
 
+import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -38,7 +39,6 @@ import { getColumnFitSize, getIsEventOnScrollbar } from "../../lib/data-grid-dom
 import type { DataGridFeatures } from "../../lib/data-grid-features";
 import type { CellVariant, SvgIcon } from "../../lib/data-grid-types";
 import { getOptionsCellValue } from "../../lib/data-grid-values";
-import { MAX_SORTS } from "./data-grid-sort-menu";
 
 /** Extra column-menu items (e.g. "Edit field", plugin actions), rendered below the built-ins. */
 export type ColumnMenuItemsRenderer<TData extends RowData> = (

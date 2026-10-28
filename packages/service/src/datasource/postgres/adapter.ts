@@ -72,6 +72,7 @@ import {
   compileList,
   compileLockRows,
   compileMatchIds,
+  compilePlainDelete,
   compileRowEstimate,
   compileUpdate,
   explicitIdOf,
@@ -108,13 +109,6 @@ interface PostgresAdapterOptions {
   statementTimeoutMs: number;
   /** Time zone for date filters when a query names none (default UTC). */
   timeZoneDefault?: string;
-}
-
-/** Where the adapter's transactions run, and how its server is reached on the side. */
-interface AdapterTarget {
-  side: SideTarget;
-  sql: TransactionTarget["sql"];
-  user: string;
 }
 
 const firstRow = async (scope: TransactionScope, query: SqlQuery) => {
@@ -224,11 +218,17 @@ const matchIn = async (
   });
 };
 
-/** Builds an adapter over a pool the caller owns (`close` ends it). */
+/** `checkCommits` on a dedicated connection to `side`'s server. */
+const checkCommitsOn =
+  (side: SideTarget): DataSourceAdapter["checkCommits"] =>
+  (work) =>
+    withSideConnection(side, (sql) => work((xid) => commitStatus(sql, xid, endpointOf(side))));
+
+/** Builds an adapter over a pool the caller owns and ends. */
 const createPostgresAdapter = (
-  target: AdapterTarget,
+  target: TransactionTarget,
   options: PostgresAdapterOptions,
-): DataSourceAdapter => {
+): Omit<DataSourceAdapter, "close"> => {
   const admit: Admit = options.admit ?? ((run) => run());
   const readWrite = options.accessMode === "read_write";
   const transaction = <T>(
@@ -475,7 +475,7 @@ const createPostgresAdapter = (
               await scope.query(takeObjectKey(objectKey));
             }
             // Throwing inside the transaction rolls the delete back.
-            const removing = compileDelete(object, locked.recordIds).plainRemove;
+            const removing = compilePlainDelete(object, locked.recordIds);
             if ((await scope.execute(removing)) > locked.count) {
               throw keyNotUnique("Deleting");
             }
@@ -545,7 +545,8 @@ const createPostgresAdapter = (
     select: string[],
     atProof: () => Promise<void>,
   ): Promise<MatchedId[]> => {
-    const unique = [...new Set(recordIds)];
+    const wanted = new Set(recordIds);
+    const unique = [...wanted];
     if (unique.length === 0) {
       return [];
     }
@@ -558,7 +559,7 @@ const createPostgresAdapter = (
           const found = new Map<string, AdapterRow>();
           for (const text of await scope.query(canonical)) {
             const row = readRow(canonical.plan, text);
-            if (row.id !== null && unique.includes(row.id)) {
+            if (row.id !== null && wanted.has(row.id)) {
               found.set(row.id, row);
             }
           }
@@ -590,7 +591,7 @@ const createPostgresAdapter = (
     const named = explicitIds.filter((id) => id !== null);
     const repeated = named.find((id, index) => named.indexOf(id) !== index);
     if (repeated !== undefined) {
-      throw conflictError(`Two of the records name id ${repeated}.`);
+      throw conflictError({ id: repeated, repeated: true });
     }
     const existing = named.length > 0 ? compileGetMany(object, named, []) : null;
     return await write(
@@ -607,7 +608,7 @@ const createPostgresAdapter = (
         const [taken] = existing ? await scope.query(existing) : [];
         if (existing && taken) {
           const id = readRow(existing.plan, taken).id ?? named.join(", ");
-          throw conflictError(`A record with id ${id} already exists.`);
+          throw conflictError({ id, repeated: false });
         }
         const inserted: InsertedRow[] = [];
         for (const [index, statement] of compiled.entries()) {
@@ -642,14 +643,8 @@ const createPostgresAdapter = (
   };
 
   return {
-    checkCommits: (work) =>
-      withSideConnection(target.side, (sql) =>
-        work((xid) => commitStatus(sql, xid, endpointOf(target.side))),
-      ),
+    checkCommits: checkCommitsOn(target.side),
     checkKey,
-    close: async () => {
-      await target.sql.end({ timeout: 2 });
-    },
     count,
     delete: deleteRows,
     getMany,
@@ -688,8 +683,9 @@ const createPostgresAdapter = (
 /**
  * An adapter for a customer database. Cheap to create per request: the pool behind it is resolved
  * lazily (DNS, SSRF check, pinning) and shared through the pool cache by `connection.cacheKey`.
- * A connection failure evicts that pool so the next call starts fresh. `close()` also evicts it —
- * call it when the source is deleted or its credentials change, not after each request.
+ * A connection failure, or any failed `test`, evicts that pool so the next call starts fresh.
+ * `close()` also evicts it — call it when the source is deleted or its credentials change, not
+ * after each request.
  */
 export const createExternalAdapter = (
   connection: ExternalConnection,
@@ -705,7 +701,7 @@ export const createExternalAdapter = (
       { side, sql: await getExternalPool(connection, options), user: connection.username },
       adapterOptions,
     );
-  const call = async <T>(operation: (adapter: DataSourceAdapter) => Promise<T>) => {
+  const call = async <T>(operation: (adapter: Omit<DataSourceAdapter, "close">) => Promise<T>) => {
     try {
       return await operation(await adapterOn());
     } catch (error) {
@@ -717,8 +713,7 @@ export const createExternalAdapter = (
     }
   };
   return {
-    checkCommits: (work) =>
-      withSideConnection(side, (sql) => work((xid) => commitStatus(sql, xid, endpointOf(side)))),
+    checkCommits: checkCommitsOn(side),
     checkKey: (object, columns) => call((adapter) => adapter.checkKey(object, columns)),
     close: () => evictExternalPool(connection.cacheKey),
     count: (query, cap) => call((adapter) => adapter.count(query, cap)),
@@ -734,12 +729,14 @@ export const createExternalAdapter = (
       call((adapter) => adapter.matchIds(object, recordIds, select)),
     proveRecords: (object, recordIds, select, atProof) =>
       call((adapter) => adapter.proveRecords(object, recordIds, select, atProof)),
+    // The adapter's test reports a failure instead of throwing it: any failure evicts the pool
+    // (one pinned to an address the host moved from fails every test until it is replaced).
     test: async () => {
-      try {
-        return await call((adapter) => adapter.test());
-      } catch (error) {
-        return failedTest(error);
+      const result = await adapterOn().then((adapter) => adapter.test(), failedTest);
+      if (!result.ok) {
+        void evictExternalPool(connection.cacheKey);
       }
+      return result;
     },
     updateMany: (object, updates, writeOptions) =>
       call((adapter) => adapter.updateMany(object, updates, writeOptions)),
@@ -751,7 +748,7 @@ export const createExternalAdapter = (
  * pool (trusted: no SSRF check), read-write. `admit` gates each transaction (the workspace's
  * share of the pool). `close` is a no-op; `closeManagedPool` ends the pool.
  */
-export const createManagedAdapter = (admit?: Admit): DataSourceAdapter => ({
+export const createManagedAdapter = (admit: Admit): DataSourceAdapter => ({
   ...createPostgresAdapter(managedTarget(), {
     accessMode: "read_write",
     admit,

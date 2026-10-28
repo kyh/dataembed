@@ -5,7 +5,6 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RelatedRecords as RelatedGroup } from "@repo/contract/record/record-schema";
 import { AppIcon } from "@/components/app/app-icon";
@@ -13,6 +12,8 @@ import { isAddressableRecordId, recordHref } from "@/lib/attribute-types";
 import { formatCount } from "@/lib/format";
 import { formatAttributeValue } from "@/lib/format-value";
 import { orpc } from "@/orpc/react";
+
+import { recordTitle } from "./record-title";
 
 /** Columns shown per related record besides its label. */
 const DETAIL_COLUMNS = 3;
@@ -30,14 +31,6 @@ const detailAttributes = (attributes: Attribute[], group: RelatedGroup) =>
         attribute.type !== "long_text",
     )
     .slice(0, DETAIL_COLUMNS);
-
-const rowLabel = (row: RecordRow, object: CrmObject, attributes: Attribute[]) => {
-  const labelAttribute = attributes.find((attribute) => attribute.id === object.labelAttributeId);
-  const text = labelAttribute
-    ? formatAttributeValue(labelAttribute, row.values[labelAttribute.id])
-    : "";
-  return text === "" ? `Untitled ${object.labelSingular.toLowerCase()}` : text;
-};
 
 const RelatedGroupTable = ({
   attributes,
@@ -83,10 +76,10 @@ const RelatedGroupTable = ({
                 <td className="max-w-56 truncate px-3 py-1.5 font-medium">
                   {object.primaryKey !== null && isAddressableRecordId(row.id) ? (
                     <Link href={recordHref(object.slug, row.id)} className="hover:underline">
-                      {rowLabel(row, object, attributes)}
+                      {recordTitle(object, attributes, row.values)}
                     </Link>
                   ) : (
-                    rowLabel(row, object, attributes)
+                    recordTitle(object, attributes, row.values)
                   )}
                 </td>
                 {details.map((attribute) => (
@@ -118,11 +111,13 @@ export const RelatedRecords = ({ object, recordId }: { object: CrmObject; record
     ),
   });
 
-  if (related.isPending) {
-    return <Skeleton className="h-24 w-full" />;
-  }
-  if (related.isError) {
-    return <p className="text-sm text-destructive">{related.error.message}</p>;
+  // A failed refetch keeps the related records loaded before it; only a first load shows its error.
+  if (related.data === undefined) {
+    return related.isError ? (
+      <p className="text-sm text-destructive">{related.error.message}</p>
+    ) : (
+      <Skeleton className="h-24 w-full" />
+    );
   }
   if (groups.length === 0) {
     return null;

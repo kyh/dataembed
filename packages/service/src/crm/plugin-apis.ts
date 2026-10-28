@@ -31,7 +31,7 @@ const orNull = async <T>(work: () => Promise<T>): Promise<T | null> => {
   }
 };
 
-export interface RecordsApiOptions {
+interface RecordsApiOptions {
   /**
    * Called when a write saved its change with a note on its bookkeeping (its activity and some
    * field values still being recorded, or values a delete at the same time dropped): the SDK's

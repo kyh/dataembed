@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { AdapterCondition, ListQuery, ObjectBinding } from "../adapter";
-import { DataSourceError } from "../errors";
 import {
   compileCappedCount,
   compileDelete,
@@ -61,8 +60,7 @@ const notes: ObjectBinding = {
   table: "notes",
 };
 
-const isValidationError = (error: Error) =>
-  error instanceof DataSourceError && error.code === "validation";
+const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
 
 const where = (
   conditions: AdapterCondition[],
@@ -124,8 +122,8 @@ describe("sql helpers", () => {
     assert.equal(quoteIdent("plain"), '"plain"');
     assert.equal(quoteIdent('we"ird'), '"we""ird"');
     assert.equal(quoteIdent("a.b"), '"a.b"');
-    assert.throws(() => quoteIdent(""), isValidationError);
-    assert.throws(() => quoteIdent("a\u0000b"), isValidationError);
+    assert.throws(() => quoteIdent(""), VALIDATION_ERROR);
+    assert.throws(() => quoteIdent("a\u0000b"), VALIDATION_ERROR);
   });
 
   test("escapeLike escapes wildcards and the escape character", () => {
@@ -190,14 +188,14 @@ describe("text operators", () => {
       params: [id],
       text: `"owner_id" = $1::text::uuid`,
     });
-    assert.throws(() => one("owner_id", "eq", "nope"), isValidationError);
-    assert.throws(() => one("owner_id", "inArray", [id, "nope"]), isValidationError);
+    assert.throws(() => one("owner_id", "eq", "nope"), VALIDATION_ERROR);
+    assert.throws(() => one("owner_id", "inArray", [id, "nope"]), VALIDATION_ERROR);
   });
 
   test("operators that do not apply are rejected", () => {
-    assert.throws(() => one("title", "gt", "a"), isValidationError);
-    assert.throws(() => one("meta", "eq", "{}"), isValidationError);
-    assert.throws(() => one("stage", "isRelativeToToday", "1 days"), isValidationError);
+    assert.throws(() => one("title", "gt", "a"), VALIDATION_ERROR);
+    assert.throws(() => one("meta", "eq", "{}"), VALIDATION_ERROR);
+    assert.throws(() => one("stage", "isRelativeToToday", "1 days"), VALIDATION_ERROR);
   });
 });
 
@@ -224,7 +222,7 @@ describe("number operators", () => {
       text: `"amount" <= $1::text::numeric`,
     });
     assert.equal(one("amount", "isBetween", ["", ""]).text, null);
-    assert.throws(() => one("amount", "isBetween", "10"), isValidationError);
+    assert.throws(() => one("amount", "isBetween", "10"), VALIDATION_ERROR);
   });
 
   test("lists validate every value", () => {
@@ -236,7 +234,7 @@ describe("number operators", () => {
 
   test("rejects NaN, text and infinity", () => {
     for (const value of ["NaN", "abc", "Infinity", "1e", "--1"]) {
-      assert.throws(() => one("amount", "eq", value), isValidationError, value);
+      assert.throws(() => one("amount", "eq", value), VALIDATION_ERROR, value);
     }
   });
 });
@@ -247,8 +245,8 @@ describe("boolean operators", () => {
     assert.deepEqual(one("won", "eq", "false"), { params: [], text: `"won" IS NOT TRUE` });
     assert.deepEqual(one("won", "ne", "true"), { params: [], text: `"won" IS NOT TRUE` });
     assert.deepEqual(one("won", "ne", "false"), { params: [], text: `"won" IS TRUE` });
-    assert.throws(() => one("won", "eq", "yes"), isValidationError);
-    assert.throws(() => one("won", "lt", "true"), isValidationError);
+    assert.throws(() => one("won", "eq", "yes"), VALIDATION_ERROR);
+    assert.throws(() => one("won", "lt", "true"), VALIDATION_ERROR);
   });
 });
 
@@ -266,8 +264,8 @@ describe("date operators", () => {
     assert.equal(one("due", "lte", "2024-03-09").text, `"due" < $1::text::date + 1`);
     assert.equal(one("due", "gt", "2024-03-09").text, `"due" >= $1::text::date + 1`);
     assert.equal(one("due", "gte", "2024-03-09").text, `"due" >= $1::text::date`);
-    assert.throws(() => one("due", "eq", "2024-02-30"), isValidationError);
-    assert.throws(() => one("due", "eq", "2024-03-09T10:00:00Z"), isValidationError);
+    assert.throws(() => one("due", "eq", "2024-02-30"), VALIDATION_ERROR);
+    assert.throws(() => one("due", "eq", "2024-03-09T10:00:00Z"), VALIDATION_ERROR);
   });
 
   test("timestamptz day bounds are local midnights in the query's zone", () => {
@@ -317,15 +315,15 @@ describe("date operators", () => {
       /make_interval\(days => \$1::text::int4\)\)::date \+ make_interval\(days => 1\)/u,
     );
     assert.equal(one("due", "isRelativeToToday", "1 month").params[0], "1");
-    assert.throws(() => one("due", "isRelativeToToday", "1 fortnight"), isValidationError);
+    assert.throws(() => one("due", "isRelativeToToday", "1 fortnight"), VALIDATION_ERROR);
   });
 
   test("unknown time zones are rejected", () => {
     assert.throws(
       () => compileList(listQuery({ timeZone: "Mars/Olympus_Mons" })),
-      isValidationError,
+      VALIDATION_ERROR,
     );
-    assert.throws(() => compileList(listQuery({ timeZone: "UTC'; --" })), isValidationError);
+    assert.throws(() => compileList(listQuery({ timeZone: "UTC'; --" })), VALIDATION_ERROR);
   });
 });
 
@@ -346,7 +344,7 @@ describe("array operators", () => {
   });
 
   test("other operators are rejected", () => {
-    assert.throws(() => one("tags", "eq", "a"), isValidationError);
+    assert.throws(() => one("tags", "eq", "a"), VALIDATION_ERROR);
   });
 });
 
@@ -384,8 +382,8 @@ describe("groups", () => {
   });
 
   test("only binding columns may be named", () => {
-    assert.throws(() => one("missing", "eq", "x"), isValidationError);
-    assert.throws(() => one('title"; DROP TABLE x; --', "eq", "x"), isValidationError);
+    assert.throws(() => one("missing", "eq", "x"), VALIDATION_ERROR);
+    assert.throws(() => one('title"; DROP TABLE x; --', "eq", "x"), VALIDATION_ERROR);
   });
 
   test("columns with unexpected casts are rejected", () => {
@@ -395,7 +393,7 @@ describe("groups", () => {
     };
     assert.throws(
       () => where([condition("title", "eq", "x")], { object: tampered }),
-      isValidationError,
+      VALIDATION_ERROR,
     );
   });
 
@@ -426,11 +424,11 @@ describe("records (overlay pushdown)", () => {
   });
 
   test("validates ids and caps their number", () => {
-    assert.throws(() => records(["abc"]), isValidationError);
-    assert.throws(() => records(['["1"]'], false, notes), isValidationError);
+    assert.throws(() => records(["abc"]), VALIDATION_ERROR);
+    assert.throws(() => records(['["1"]'], false, notes), VALIDATION_ERROR);
     const tooMany = Array.from({ length: MAX_RECORD_IDS + 1 }, (_, index) => String(index));
-    assert.throws(() => records(tooMany), isValidationError);
-    assert.throws(() => records(["1"], false, { ...deals, primaryKey: null }), isValidationError);
+    assert.throws(() => records(tooMany), VALIDATION_ERROR);
+    assert.throws(() => records(["1"], false, { ...deals, primaryKey: null }), VALIDATION_ERROR);
   });
 });
 
@@ -479,11 +477,11 @@ describe("list", () => {
   });
 
   test("validates the page size and sorts", () => {
-    assert.throws(() => compileList(listQuery({ limit: 0 })), isValidationError);
-    assert.throws(() => compileList(listQuery({ limit: 201 })), isValidationError);
+    assert.throws(() => compileList(listQuery({ limit: 0 })), VALIDATION_ERROR);
+    assert.throws(() => compileList(listQuery({ limit: 201 })), VALIDATION_ERROR);
     assert.throws(
       () => compileList(listQuery({ sorts: [{ column: "nope", direction: "asc" }] })),
-      isValidationError,
+      VALIDATION_ERROR,
     );
     assert.throws(
       () =>
@@ -495,7 +493,7 @@ describe("list", () => {
             })),
           }),
         ),
-      isValidationError,
+      VALIDATION_ERROR,
     );
   });
 
@@ -552,12 +550,12 @@ describe("keyset paging", () => {
     const cursor = cursorAfter(["10", "b"], ["5"]);
     assert.ok(cursor);
     const otherSorts = listQuery({ cursor, sorts: [{ column: "title", direction: "asc" }] });
-    assert.throws(() => compileList(otherSorts), isValidationError);
-    assert.throws(() => compileList(sorted(`${cursor}x`)), isValidationError);
-    assert.throws(() => compileList(sorted("not a cursor!")), isValidationError);
-    assert.throws(() => compileList(sorted("a".repeat(9000))), isValidationError);
+    assert.throws(() => compileList(otherSorts), VALIDATION_ERROR);
+    assert.throws(() => compileList(sorted(`${cursor}x`)), VALIDATION_ERROR);
+    assert.throws(() => compileList(sorted("not a cursor!")), VALIDATION_ERROR);
+    assert.throws(() => compileList(sorted("a".repeat(9000))), VALIDATION_ERROR);
     const mismatchedCursor = encodeCursor({ key: ["1", "2"], kind: "keyset", sorts: [null] }, "x");
-    assert.throws(() => compileList(sorted(mismatchedCursor)), isValidationError);
+    assert.throws(() => compileList(sorted(mismatchedCursor)), VALIDATION_ERROR);
   });
 
   test("keyless objects page by offset", () => {
@@ -567,7 +565,7 @@ describe("keyset paging", () => {
     const next = compileList(listQuery({ cursor, limit: 1, object: keyless }));
     assert.match(next.text, / LIMIT \$1::text::int8 OFFSET \$2::text::int8$/u);
     assert.deepEqual(next.params.slice(-1), ["1"]);
-    assert.throws(() => compileList(listQuery({ cursor, limit: 1 })), isValidationError);
+    assert.throws(() => compileList(listQuery({ cursor, limit: 1 })), VALIDATION_ERROR);
   });
 });
 
@@ -599,8 +597,8 @@ describe("other statements", () => {
       compileInsert(deals, {}).text,
       /^INSERT INTO "crm"\."deals" DEFAULT VALUES RETURNING /u,
     );
-    assert.throws(() => compileInsert(deals, { nope: 1 }), isValidationError);
-    assert.throws(() => compileInsert(deals, { amount: "lots" }), isValidationError);
+    assert.throws(() => compileInsert(deals, { nope: 1 }), VALIDATION_ERROR);
+    assert.throws(() => compileInsert(deals, { amount: "lots" }), VALIDATION_ERROR);
   });
 
   test("update targets one key", () => {
@@ -609,7 +607,7 @@ describe("other statements", () => {
       compiled.text,
       /^UPDATE "crm"\."notes" SET "body" = \$1::text WHERE \("deal_id", "day"\) IN \(SELECT \* FROM unnest\(\$2::text::int8\[\], \$3::text::date\[\]\)\) RETURNING /u,
     );
-    assert.throws(() => compileUpdate(deals, "1", {}), isValidationError);
+    assert.throws(() => compileUpdate(deals, "1", {}), VALIDATION_ERROR);
   });
 
   test("delete and getMany address records by id", () => {
@@ -645,8 +643,8 @@ describe("other statements", () => {
       compileKeyCheck(deals, ["title"]).text,
       /^SELECT count\(\*\) FILTER \(WHERE "title" IS NULL\)::text AS "nulls",\s+\(count\(\*\) FILTER \(WHERE NOT \("title" IS NULL\)\) - count\(DISTINCT "title"\) FILTER \(WHERE NOT \("title" IS NULL\)\)\)::text AS "duplicates"\s+FROM "crm"\."deals"$/u,
     );
-    assert.throws(() => compileKeyCheck(deals, []), isValidationError);
-    assert.throws(() => compileKeyCheck(deals, ["nope"]), isValidationError);
+    assert.throws(() => compileKeyCheck(deals, []), VALIDATION_ERROR);
+    assert.throws(() => compileKeyCheck(deals, ["nope"]), VALIDATION_ERROR);
     assert.equal(
       compileGetMany(deals, ["1"], ["title"]).text,
       `SELECT "title"::text AS "v0", "id"::text AS "v1", ("id")::text AS "k0" FROM "crm"."deals" WHERE "id" = ANY($1::text::int8[])`,
@@ -691,7 +689,7 @@ describe("other statements", () => {
     ]);
 
     // Ids are validated per key column before anything is cast.
-    assert.throws(() => compileMatchIds(deals, ["abc"], []), isValidationError);
-    assert.throws(() => compileMatchIds(notes, ["1"], []), isValidationError);
+    assert.throws(() => compileMatchIds(deals, ["abc"], []), VALIDATION_ERROR);
+    assert.throws(() => compileMatchIds(notes, ["1"], []), VALIDATION_ERROR);
   });
 });

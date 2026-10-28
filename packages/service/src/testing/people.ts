@@ -23,7 +23,7 @@ export interface SignedUpPerson {
 }
 
 /** The `cookie` header for a response's `set-cookie` headers. */
-const cookieOf = (response: Response) =>
+export const cookieOf = (response: Response) =>
   new Headers({
     cookie: response.headers
       .getSetCookie()
@@ -57,6 +57,18 @@ export const signUp = async (name: string, email = `${randomUUID()}@example.com`
   } satisfies SignedUpPerson;
 };
 
+/** Signs `person` in again: a new session of theirs. */
+export const signIn = async (person: { email: string }) => {
+  const response = await getAuth().api.signInEmail({
+    asResponse: true,
+    body: { email: person.email, password: "password123" },
+  });
+  if (response.status !== 200) {
+    throw new Error(`Signing ${person.email} in failed with ${response.status}.`);
+  }
+  return { headers: cookieOf(response) };
+};
+
 /** The person's session as it is stored now (not a cookie cache). */
 export const sessionOf = async (person: { headers: Headers }) => {
   const session = await getAuth().api.getSession({
@@ -76,7 +88,6 @@ export const sessionOf = async (person: { headers: Headers }) => {
 export const asPerson = (person: { headers: Headers }) =>
   createRouterClient(appRouter, {
     context: async () => ({
-      db,
       headers: new Headers(),
       principal: { kind: "session" as const, session: await sessionOf(person) },
     }),

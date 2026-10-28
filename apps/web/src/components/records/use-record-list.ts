@@ -7,7 +7,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
+import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
@@ -18,9 +18,10 @@ import type {
   ReferenceLabels,
   WriteWarning,
 } from "@repo/contract/record/record-schema";
-import { isOutcomeUnknown, showWriteError, showWriteWarning } from "@/lib/show-error";
+import { showWriteWarning } from "@/lib/show-error";
 import { client, orpc } from "@/orpc/react";
 
+import { invalidateRecordReads, writeFailed } from "./record-queries";
 import type { NewRowsAt } from "./written-records";
 import { createdRow, withCreatedRows, withWrittenRecords } from "./written-records";
 
@@ -28,7 +29,7 @@ const PAGE_SIZE = 100;
 
 type ListData = InfiniteData<RecordPage, string | undefined>;
 
-export interface RecordListParams {
+interface RecordListParams {
   filter: FilterGroup;
   /** Object id. */
   object: string;
@@ -71,22 +72,6 @@ const withTotal = (page: RecordPage, delta: number): RecordPage => ({
   ...page,
   total: { ...page.total, count: Math.max(0, page.total.count + delta) },
 });
-
-/**
- * Marks every record list stale without refetching it now: the rows a person just touched stay
- * where they are (a re-sort would move them away mid-edit) until the next natural refetch.
- */
-const staleLists = (queryClient: QueryClient) =>
-  queryClient.invalidateQueries({ queryKey: orpc.records.list.key(), refetchType: "none" });
-
-/** Record reads that show the touched records elsewhere (record page, timeline, home). */
-const invalidateRecordReads = (queryClient: QueryClient) =>
-  Promise.all([
-    queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
-    queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
-    queryClient.invalidateQueries({ queryKey: orpc.records.events.key() }),
-    queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
-  ]);
 
 const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
   const merged: ReferenceLabels = {};
@@ -141,11 +126,7 @@ export const useRecordList = (params: RecordListParams) => {
     mutationFn: (updates) => client.records.updateMany({ object: params.object, updates }),
     onError: async (failure, _updates, snapshot) => {
       setList(() => snapshot);
-      showWriteError(failure);
-      if (isOutcomeUnknown(failure)) {
-        // It may have been saved: show the rows as the source has them now.
-        await queryClient.invalidateQueries({ queryKey: orpc.records.list.key() });
-      }
+      await writeFailed(queryClient, failure);
     },
     onMutate: async (updates) => {
       await queryClient.cancelQueries({ queryKey });
@@ -156,25 +137,14 @@ export const useRecordList = (params: RecordListParams) => {
     onSuccess: async ({ records, warning }) => {
       setList((data) => replaceRows(data, records));
       showWriteWarning(warning);
-      await Promise.all([staleLists(queryClient), invalidateRecordReads(queryClient)]);
+      await invalidateRecordReads(queryClient, { lists: "stale" });
     },
   });
-
-  /**
-   * A failed create or delete: its message, and, when it may have been saved after all, the
-   * lists refetched (their rows come from the source).
-   */
-  const writeFailed = async (failure: Error) => {
-    showWriteError(failure);
-    if (isOutcomeUnknown(failure)) {
-      await queryClient.invalidateQueries({ queryKey: orpc.records.list.key() });
-    }
-  };
 
   const create = useMutation({
     mutationFn: ({ records }: RecordCreate) =>
       client.records.create({ object: params.object, records }),
-    onError: writeFailed,
+    onError: (failure) => writeFailed(queryClient, failure),
     onSuccess: async ({ records, warning }, { at, records: input }) => {
       showWriteWarning(warning);
       const added = records.map((record, index) => {
@@ -188,13 +158,13 @@ export const useRecordList = (params: RecordListParams) => {
           return index === 0 ? withTotal(next, added.length) : next;
         });
       });
-      await Promise.all([staleLists(queryClient), invalidateRecordReads(queryClient)]);
+      await invalidateRecordReads(queryClient, { lists: "stale" });
     },
   });
 
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
-      onError: writeFailed,
+      onError: (failure) => writeFailed(queryClient, failure),
       onSuccess: async ({ deleted, warning }, { recordIds }) => {
         const gone = new Set(recordIds);
         setList((data) =>
@@ -205,7 +175,7 @@ export const useRecordList = (params: RecordListParams) => {
         );
         toast.success(`Deleted ${deleted} ${deleted === 1 ? "record" : "records"}`);
         showWriteWarning(warning);
-        await Promise.all([staleLists(queryClient), invalidateRecordReads(queryClient)]);
+        await invalidateRecordReads(queryClient, { lists: "stale" });
       },
     }),
   );

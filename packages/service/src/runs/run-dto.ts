@@ -3,7 +3,7 @@ import type { Run, RunEvent } from "@repo/contract/plugin/plugin-schema";
 import type { run, runEvent } from "@repo/db/drizzle-schema";
 
 export type RunRow = typeof run.$inferSelect;
-export type RunEventRow = typeof runEvent.$inferSelect;
+type RunEventRow = typeof runEvent.$inferSelect;
 
 export const toRun = (row: RunRow): Run => ({
   actionId: row.actionId,

@@ -8,7 +8,9 @@ sign in without a browser, and how to verify a change against the real UI. Read
 agents. This file only adds the Claude-specific conventions below.
 
 Gate every change with `pnpm verify` (typecheck · lint · format · test). CI runs the same steps
-plus `pnpm build` (`.github/workflows/ci.yml`, on every PR and every push to main).
+plus a frozen-lockfile install, a schema push that a second push must leave unchanged
+(`pnpm -F db push:check`) and `pnpm build` (`.github/workflows/ci.yml`, on every PR and every push
+to main).
 
 **`pnpm lint` is a clean gate.** `oxlint.config.ts` extends the ultracite presets (core, react,
 next, anti-slop); every rule is an error. Fix the code, don't add config overrides; a
@@ -29,27 +31,30 @@ eve copilot; external agents connect over MCP.
   data sources (`src/datasource`), the record service and metadata (`src/crm`), the plugin runtime
   (`src/plugins`), run engine (`src/runs`), AI model factory (`src/ai`), API keys, agent tools and
   the MCP server
-- `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`
+- `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, plus shared helpers
+  (`./model-error`, `./util`)
 - `plugins/*` - first-party plugins (web-search, ai-enrich, copilot-instructions)
 - `packages/db` - Drizzle schema + client
 - `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner) + `components/ai`
-  - `src/components/*` — primitives, `src/lib/*` — utils, `src/styles/globals.css` — tokens
+  - `src/components/*` — primitives, `src/styles/globals.css` — tokens (`shadcn add` puts any
+    hooks or utils a component brings in `src/hooks`, `src/lib`)
   - Add components: `cd packages/ui && pnpm dlx shadcn@latest add <name>`
 - `packages/datagrid` - vendored tablecn data grid (TanStack Table v9)
 
 ### Contract-first API
 
 `@repo/contract` is the single source of truth: each feature has a `<feature>-schema.ts` (zod
-inputs, DTO interfaces) and a `<feature>-contract.ts` (procedures on `publicBase` /
-`protectedBase` from `base.ts`, both plain `oc`), registered in `src/index.ts`. Outputs are
+inputs, DTO interfaces) and a `<feature>-contract.ts` (procedures on `oc` from `@orpc/contract`,
+each declaring who may call it in its `access` meta), registered in `src/index.ts`. Outputs are
 `.output(type<T>())`: compile-time only, so nothing validates them at runtime — handlers must
 return explicit projections (see `packages/service/src/crm/dto.ts`) so secrets never leak.
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
-through `os.<ns>.use(requireWorkspace(scope))`, which resolves a session or an API key into
-`context.workspace` before input validation. Mount routers in `root-router.ts`; `os.router` fails
-to compile if a procedure is missing or mistyped. Feature routers stay plain objects. Clients type
-against `ContractClient` / `RouterInputs` / `RouterOutputs`; only server code (route handlers,
-RSC, the eve copilot's tools, the MCP route) imports `@repo/service`.
+through `os.<ns>.use(requireWorkspace)`, which resolves a session, API key, connected app (OAuth)
+or copilot token into `context.workspace` and enforces the declared access before input
+validation. Mount routers in `root-router.ts`; `os.router` fails to compile if a procedure is
+missing or mistyped. Feature routers stay plain objects. Clients type against `ContractClient`
+and the schema files' DTOs; only server code (route handlers, RSC, the eve copilot's tools, the
+MCP route) imports `@repo/service`.
 
 ### Mutation path
 

@@ -1,16 +1,18 @@
 /**
- * The people's browsers (Playwright's Chromium), signed in with the cookies their HTTP sign-up got.
+ * The people's browsers (Playwright's Chromium), signed in with the cookies their HTTP sign-up got
+ * and sending from the run's address (`CLIENT_ADDRESS`).
  */
 import type { Browser, BrowserContext } from "playwright";
-import { chromium } from "playwright";
 
+import { CLIENT_ADDRESS } from "./client-address";
 import type { Person } from "./people";
-
-export const launchBrowser = () => chromium.launch();
 
 /** A browser context signed in as `person`. */
 export const browserFor = async (browser: Browser, person: Person): Promise<BrowserContext> => {
-  const context = await browser.newContext({ baseURL: person.origin });
+  const context = await browser.newContext({
+    baseURL: person.origin,
+    extraHTTPHeaders: { "x-forwarded-for": CLIENT_ADDRESS },
+  });
   const { hostname } = new URL(person.origin);
   await context.addCookies(
     [...person.cookies].map(([name, value]) => ({

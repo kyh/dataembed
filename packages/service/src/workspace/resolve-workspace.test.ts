@@ -7,17 +7,17 @@ import { after, before, describe, test } from "node:test";
 import {
   STALE_WORKSPACE_REASON,
   WORKSPACE_HEADER,
-} from "@repo/contract/workspace/workspace-contract";
+} from "@repo/contract/workspace/workspace-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSource } from "@repo/db/drizzle-schema";
 import { member } from "@repo/db/drizzle-schema-auth";
 import { RPCHandler } from "@orpc/server/fetch";
 import { z } from "zod";
 
-import type { Session } from "../auth/auth";
 import { appRouter } from "../root-router";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { resolveWorkspace } from "./resolve-workspace";
@@ -26,56 +26,28 @@ import { resolveWorkspace } from "./resolve-workspace";
  * A request from a tab showing another workspace than the session's is refused (CONFLICT) and
  * never acts there; the message says whether the person still belongs to the tab's workspace.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const STILL_A_MEMBER =
   "This tab shows a different workspace than the one you're signed in to now. Reload the page.";
-const NO_LONGER_A_MEMBER =
-  "This tab is showing a workspace you're no longer a member of. Reload the page.";
 
 /** An error as the RPC protocol serializes it. */
 const rpcErrorSchema = z.object({
   json: z.object({ code: z.string(), data: z.unknown().optional(), message: z.string() }),
 });
 
-const conflict = (message: string) => (error: Error) =>
-  "code" in error && error.code === "CONFLICT" && error.message === message;
-
-/** A session of `person`, active in `activeOrganizationId`. */
-const sessionOf = (person: TestWorkspace, activeOrganizationId: string): Session => {
-  const now = new Date();
-  const id = randomUUID();
-  // The organization plugin's field isn't in better-auth's inferred session type.
-  const session = {
-    activeOrganizationId,
-    createdAt: now,
-    expiresAt: new Date(now.getTime() + 60_000),
-    id,
-    ipAddress: null,
-    token: id,
-    updatedAt: now,
-    userAgent: null,
-    userId: person.userId,
-  };
-  const user = {
-    createdAt: now,
-    email: `${person.userId}@example.com`,
-    emailVerified: true,
-    id: person.userId,
-    image: null,
-    name: "Carol",
-    updatedAt: now,
-  };
-  return { session, user };
-};
-
-describe("a tab showing another workspace", { skip }, () => {
+describe("a tab showing another workspace", { skip: dbSuiteSkip }, () => {
   let carol: TestWorkspace;
   let team: TestWorkspace;
 
   const resolve = (expectedOrganizationId: string | null) =>
     resolveWorkspace(
-      { kind: "session", session: sessionOf(carol, carol.organizationId) },
+      {
+        kind: "session",
+        session: fakeSession({
+          activeOrganizationId: carol.organizationId,
+          name: "Carol",
+          userId: carol.userId,
+        }),
+      },
       expectedOrganizationId,
     );
 
@@ -98,7 +70,10 @@ describe("a tab showing another workspace", { skip }, () => {
   });
 
   test("one the person still belongs to: refused, without saying they left", async () => {
-    await assert.rejects(resolve(team.organizationId), conflict(STILL_A_MEMBER));
+    await assert.rejects(resolve(team.organizationId), {
+      code: "CONFLICT",
+      message: STILL_A_MEMBER,
+    });
   });
 
   test("the browser can tell the stale-tab CONFLICT from other CONFLICTs", async () => {
@@ -121,9 +96,15 @@ describe("a tab showing another workspace", { skip }, () => {
         }),
         {
           context: {
-            db,
             headers,
-            principal: { kind: "session", session: sessionOf(carol, carol.organizationId) },
+            principal: {
+              kind: "session",
+              session: fakeSession({
+                activeOrganizationId: carol.organizationId,
+                name: "Carol",
+                userId: carol.userId,
+              }),
+            },
           },
           prefix: "/api/orpc",
         },
@@ -173,12 +154,5 @@ describe("a tab showing another workspace", { skip }, () => {
     assert.equal(unlabeled.organizationId, carol.organizationId);
     const own = await resolve(carol.organizationId);
     assert.equal(own.organizationId, carol.organizationId);
-  });
-
-  test("one the person was removed from: refused, saying so", async () => {
-    await db
-      .delete(member)
-      .where(and(eq(member.organizationId, team.organizationId), eq(member.userId, carol.userId)));
-    await assert.rejects(resolve(team.organizationId), conflict(NO_LONGER_A_MEMBER));
   });
 });

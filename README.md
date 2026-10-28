@@ -13,9 +13,9 @@ is customizable:
 - **Your agent — or ours.** A built-in copilot works across your records with approval for
   writes. It runs on the deployment's AI Gateway key, or on a workspace's own Anthropic or OpenAI
   key; or connect your own agent (Claude Code, Cursor, anything that speaks MCP) to `/api/mcp`
-  with a workspace API key.
+  by signing in (OAuth) or with a workspace API key.
 - **Your features.** Plugins add field types, actions, background jobs and copilot instructions on
-  the same API core uses. Built in: **AI enrich** (AI columns with evidence and sources),
+  the same API core uses. Built in: **AI attributes** (AI columns with evidence and sources),
   **Web search** (find new records from the web across Exa, Parallel, Firecrawl and the AI
   Gateway) and **Copilot instructions**.
 
@@ -44,10 +44,10 @@ Plugins**, and set up models, API keys and MCP at **Settings → AI & agents**. 
 
 Deploys to Vercel as a single project — the eve copilot ships as a private service alongside the
 Next.js app. Set `DATA_ENCRYPTION_KEY` (32 random bytes, base64) from the first deploy, so stored
-credentials survive an auth-secret rotation, and `RESEND_API_KEY` so password-reset email can be sent. Self-hosting works
-too: set `BETTER_AUTH_URL` to the origin you serve the app from, or sign-up fails with
-`INVALID_ORIGIN`, and behind a proxy set `AUTH_CLIENT_IP_HEADER` or `AUTH_TRUSTED_PROXIES` so the
-sign-in rate limits see real client addresses.
+credentials survive an auth-secret rotation, and `RESEND_API_KEY` so password-reset email can be
+sent. Self-hosting works too: set `BETTER_AUTH_URL` to the origin you serve the app from, or
+sign-up fails with `INVALID_ORIGIN`, and behind a proxy set `AUTH_CLIENT_IP_HEADER` or
+`AUTH_TRUSTED_PROXIES` so the sign-in rate limits see real client addresses.
 
 ## License
 

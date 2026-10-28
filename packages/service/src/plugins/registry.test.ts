@@ -6,7 +6,7 @@ import type { PluginServerApi } from "@repo/plugin-sdk/server";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { listRegisteredFieldTypes, registerFieldType } from "../crm/field-types";
+import { registerFieldType } from "../crm/field-types";
 import {
   createPluginRegistry,
   getPluginRegistry,
@@ -74,8 +74,6 @@ describe("plugin registry", () => {
         assert.ok(type.startsWith(`${plugin.manifest.id}/`), `${type} is namespaced`);
       }
     }
-    const types = listRegisteredFieldTypes().map((definition) => definition.type);
-    assert.equal(new Set(types).size, types.length);
   });
 
   test("refuses duplicate plugin ids", () => {

@@ -1,9 +1,8 @@
-import { type } from "@orpc/contract";
+import { oc, type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import { access } from "../access";
-import { protectedBase } from "../base";
 import type { Attribute } from "../crm/attribute-schema";
 import type { CrmObject, ObjectWithSchema } from "./object-schema";
 import {
@@ -17,7 +16,7 @@ import {
 } from "./object-schema";
 
 export const objectContract = {
-  create: protectedBase
+  create: oc
     .meta(
       openapi({
         description:
@@ -29,7 +28,7 @@ export const objectContract = {
     .input(createObjectInput)
     .output(type<ObjectWithSchema>()),
 
-  delete: protectedBase
+  delete: oc
     .meta(
       openapi({
         description:
@@ -48,7 +47,7 @@ export const objectContract = {
     .input(objectRefInput)
     .output(type<{ deleted: boolean }>()),
 
-  get: protectedBase
+  get: oc
     .meta(
       openapi({
         description:
@@ -66,7 +65,7 @@ export const objectContract = {
     .input(objectRefInput)
     .output(type<ObjectWithSchema>()),
 
-  list: protectedBase
+  list: oc
     .meta(
       openapi({
         description:
@@ -84,7 +83,7 @@ export const objectContract = {
     .input(z.object({}))
     .output(type<{ objects: CrmObject[] }>()),
 
-  update: protectedBase
+  update: oc
     .meta(
       openapi({
         description:
@@ -104,7 +103,7 @@ export const objectContract = {
 };
 
 export const attributeContract = {
-  create: protectedBase
+  create: oc
     .meta(
       openapi({
         description:
@@ -116,7 +115,7 @@ export const attributeContract = {
     .input(createAttributeInput)
     .output(type<{ attribute: Attribute }>()),
 
-  delete: protectedBase
+  delete: oc
     .meta(
       openapi({
         description:
@@ -135,7 +134,7 @@ export const attributeContract = {
     .input(attributeRefInput)
     .output(type<{ deleted: boolean }>()),
 
-  reorder: protectedBase
+  reorder: oc
     .meta(
       openapi({
         description:
@@ -153,7 +152,7 @@ export const attributeContract = {
     .input(reorderAttributesInput)
     .output(type<{ ok: boolean }>()),
 
-  update: protectedBase
+  update: oc
     .meta(
       openapi({
         description:

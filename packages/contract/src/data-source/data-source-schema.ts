@@ -2,22 +2,24 @@ import { z } from "zod";
 
 import type { AttributeType } from "../crm/attribute-schema";
 
-export const dataSourceKindSchema = z.enum(["managed", "postgres"]);
-export type DataSourceKind = z.infer<typeof dataSourceKindSchema>;
+export const DATA_SOURCE_KINDS = ["managed", "postgres"] as const;
+export type DataSourceKind = (typeof DATA_SOURCE_KINDS)[number];
 
 /**
  * TLS mode. `verify-full` checks the certificate chain and host name (system CAs plus an optional
  * CA); `require` encrypts without verifying (MITM-able, warned in the UI); `disable` is refused in
  * production.
  */
-export const sslModeSchema = z.enum(["verify-full", "require", "disable"]);
+export const SSL_MODES = ["verify-full", "require", "disable"] as const;
+const sslModeSchema = z.enum(SSL_MODES);
 export type SslMode = z.infer<typeof sslModeSchema>;
 
-export const accessModeSchema = z.enum(["read_only", "read_write"]);
+export const ACCESS_MODES = ["read_only", "read_write"] as const;
+const accessModeSchema = z.enum(ACCESS_MODES);
 export type AccessMode = z.infer<typeof accessModeSchema>;
 
-export const dataSourceStatusSchema = z.enum(["ok", "error"]);
-export type DataSourceStatus = z.infer<typeof dataSourceStatusSchema>;
+export const DATA_SOURCE_STATUSES = ["ok", "error"] as const;
+export type DataSourceStatus = (typeof DATA_SOURCE_STATUSES)[number];
 
 const hostSchema = z
   .string()
@@ -49,12 +51,7 @@ const schemasSchema = z
  * A data source of the workspace: its id or its name, matched as names compare (case, width and
  * invisible characters aside; names are unique per workspace by that rule).
  */
-export const dataSourceRefSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(100)
-  .describe("Data source id or name");
+const dataSourceRefSchema = z.string().trim().min(1).max(100).describe("Data source id or name");
 
 /** Where a database is and how to sign in to it. */
 const endpointFields = {
@@ -109,7 +106,6 @@ export const updateConnectionInput = z.object({
 export type UpdateConnectionInput = z.infer<typeof updateConnectionInput>;
 
 export const dataSourceRefInput = z.object({ dataSource: dataSourceRefSchema });
-export type DataSourceRefInput = z.infer<typeof dataSourceRefInput>;
 
 const tableRefSchema = z.object({ schema: identifierSchema, table: identifierSchema });
 
@@ -175,8 +171,8 @@ export type ConnectionErrorKind =
 export type TestConnectionResult =
   | {
       /**
-       * Functions record writes need that the role can't run (`pg_advisory_xact_lock(integer,
-       * integer)`, …): writes on a read-write source fail until they are granted.
+       * Functions record writes need that the role can't run (`pg_advisory_xact_lock(bigint)`,
+       * `txid_status(bigint)`, …): writes on a read-write source fail until they are granted.
        */
       missingWriteFunctions: string[];
       ok: true;
@@ -199,13 +195,22 @@ export interface IntrospectedColumn {
   references: { schema: string; table: string; column: string } | null;
 }
 
+/** What a table's relation is (`pg_class.relkind`); foreign tables are read-only. */
+export const RELATION_KINDS = [
+  "table",
+  "partitioned_table",
+  "view",
+  "materialized_view",
+  "foreign_table",
+] as const;
+
 export interface IntrospectedTable {
   approxRows: number | null;
   columns: IntrospectedColumn[];
   comment: string | null;
   /** Object id when this table is already imported. */
   importedObjectId: string | null;
-  kind: "table" | "view" | "materialized_view" | "foreign_table" | "partitioned_table";
+  kind: (typeof RELATION_KINDS)[number];
   name: string;
   primaryKey: string[] | null;
   privileges: { delete: boolean; insert: boolean; select: boolean; update: boolean };

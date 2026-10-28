@@ -10,10 +10,14 @@ import {
 import { toast } from "@repo/ui/components/sonner";
 
 import type { MemberRole, WorkspaceMember } from "@repo/contract/workspace/workspace-schema";
-import { MEMBER_ROLES, memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
+import {
+  MEMBER_ROLES,
+  memberRoleSchema,
+  roleInSentence,
+} from "@repo/contract/workspace/workspace-schema";
 import { showError } from "@/lib/show-error";
 
-import { ROLE_LABELS, roleInSentence } from "./team-labels";
+import { ROLE_LABELS } from "./team-labels";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useUpdateMemberRole } from "./use-team-mutations";
 
@@ -45,7 +49,7 @@ export const RoleSelect = ({
     update.mutate(
       { email: member.email, role },
       {
-        onError: (error) => showError(error),
+        onError: showError,
         onSuccess: () => toast.success(`${member.name} is now ${roleInSentence(role)}`),
       },
     );

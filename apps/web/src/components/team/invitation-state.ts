@@ -7,7 +7,7 @@ import type { InvitationDetails } from "@repo/contract/workspace/workspace-schem
  * - `already-member`: they're in the workspace already (whatever became of the invitation);
  * - `expired`, `accepted`, `revoked`, `declined`: closed; nothing to do but ask for a new one.
  */
-export type InvitationState =
+type InvitationState =
   | "accept"
   | "wrong-account"
   | "already-member"

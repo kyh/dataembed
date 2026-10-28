@@ -307,20 +307,6 @@ const handleContextMenuKeyDown = <TData extends RowData>(
   return true;
 };
 
-const clearSelectedCells = <TData extends RowData>(table: GridTable<TData>) => {
-  const cells = table.getSelectedCells();
-  if (cells.length === 0) {
-    return;
-  }
-  table.clearCells(cells);
-  if (table.getHasCellRangeSelection()) {
-    table.clearSelection();
-  }
-  if (table.getCutCellGrid().length > 0) {
-    table.resetCutCellGrid(true);
-  }
-};
-
 const insertRowBelow = <TData extends RowData>(
   controller: DataGridController<TData>,
   event: KeyboardEvent,
@@ -349,7 +335,7 @@ const handleCommandKeyDown = <TData extends RowData>(
 ): boolean => {
   const canEdit = !table.getIsReadOnly();
   const canCopy = !isUtilityCellFocused || table.getIsSomeRowsSelected();
-  const clear = canEdit && !isUtilityCellFocused ? () => clearSelectedCells(table) : null;
+  const clear = canEdit && !isUtilityCellFocused ? () => table.clearSelectedCells() : null;
   const redo = canEdit ? () => table.redo() : null;
   const commands = new Map<string, (() => void) | null>([
     ["Backspace", clear],

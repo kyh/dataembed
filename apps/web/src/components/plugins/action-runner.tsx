@@ -64,8 +64,11 @@ export const useActionRunner = (object: CrmObject | null) => {
       }
       if (action.destructive) {
         alertDialog.open(`${action.title}?`, {
-          action: { label: action.title, onClick: () => submit(request, {}) },
-          cancel: { label: "Cancel" },
+          action: {
+            label: action.title,
+            onClick: () => submit(request, {}),
+            variant: "destructive",
+          },
           description: action.description,
         });
         return;

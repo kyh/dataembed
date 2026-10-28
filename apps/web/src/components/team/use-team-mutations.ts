@@ -17,10 +17,6 @@ import type { HeadingRef } from "./use-focus-heading-when-controls-go";
  * changes.
  */
 
-const openHome = () => {
-  window.location.assign("/home");
-};
-
 /**
  * Re-reads the team. The members and the viewer's role first: the pending invitations are an
  * admin-only read, which the page stops showing once the viewer is no longer an admin.
@@ -114,6 +110,5 @@ export const useLeaveWorkspace = () => {
   return useMutation({
     mutationFn: () => changingWorkspace((moving) => client.workspace.leave({}, moving)),
     onError: refreshTeamAfterRefusal(queryClient),
-    onSuccess: openHome,
   });
 };

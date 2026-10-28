@@ -2,7 +2,7 @@
 
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 
-import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-contract";
+import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { isAdminRole } from "@/lib/workspace-role";
 import { orpc } from "@/orpc/react";
 

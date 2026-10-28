@@ -33,9 +33,16 @@ export type DataSourceErrorCode =
   /** A value, filter, cursor or record id is not acceptable (`column` names the culprit). */
   | "validation";
 
+/** The id a create named that is taken: by a record (`repeated: false`), or by another of its rows. */
+interface IdConflict {
+  id: string;
+  repeated: boolean;
+}
+
 interface DataSourceErrorDetails {
   cause?: Error;
   column?: string | null;
+  conflict?: IdConflict | null;
   connectionKind?: ConnectionErrorKind | null;
   constraint?: string | null;
 }
@@ -44,6 +51,8 @@ export class DataSourceError extends Error {
   readonly code: DataSourceErrorCode;
   /** The column a validation or constraint error is about, when known. */
   readonly column: string | null;
+  /** Set for `code: "conflict"`. */
+  readonly conflict: IdConflict | null;
   /** Set for `code: "connection"`. */
   readonly connectionKind: ConnectionErrorKind | null;
   /** The violated constraint's name, for `code: "constraint"`. */
@@ -54,6 +63,7 @@ export class DataSourceError extends Error {
     this.name = "DataSourceError";
     this.code = code;
     this.column = details.column ?? null;
+    this.conflict = details.conflict ?? null;
     this.connectionKind = details.connectionKind ?? null;
     this.constraint = details.constraint ?? null;
   }
@@ -68,7 +78,14 @@ export const validationError = (message: string, column: string | null = null, c
 export const notFoundError = (message = "Record not found.") =>
   new DataSourceError("not_found", message);
 
-export const conflictError = (message: string) => new DataSourceError("conflict", message);
+export const conflictError = (conflict: IdConflict) =>
+  new DataSourceError(
+    "conflict",
+    conflict.repeated
+      ? `Two of the records name id ${conflict.id}.`
+      : `A record with id ${conflict.id} already exists.`,
+    { conflict },
+  );
 
 export const timeoutError = (cause?: Error) =>
   new DataSourceError("timeout", "The database took too long to respond.", { cause });

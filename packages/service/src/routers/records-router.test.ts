@@ -2,45 +2,25 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
-import { db } from "@repo/db/drizzle-client";
-import { apiKey } from "@repo/db/drizzle-schema";
-import { createRouterClient } from "@orpc/server";
 
-import { generateApiKey } from "../api-keys/api-key-auth";
 import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
-import { createORPCContext } from "../orpc-context";
-import { appRouter } from "../root-router";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { asKey } from "../testing/people";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace, insertTestKey } from "../testing/workspace-fixture";
 
 /**
  * Record contents need `records:read`: a key that may only write gets back the ids of the records
  * it creates or updates, never their values, so a write (even an empty one) can't read a record.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
-const hasCode = (code: string) => (error: Error) => "code" in error && error.code === code;
-
-describe("record writes through the router, by scope", { skip }, () => {
+describe("record writes through the router, by scope", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let nameId = "";
 
   const clientWithScopes = async (scopes: Scope[]) => {
-    const generated = generateApiKey();
-    await db.insert(apiKey).values({
-      createdBy: fixture.userId,
-      creatorMemberId: fixture.memberId,
-      hash: generated.hash,
-      name: "Importer",
-      organizationId: fixture.organizationId,
-      prefix: generated.prefix,
-      scopes,
-    });
-    const context = await createORPCContext({
-      headers: new Headers({ authorization: `Bearer ${generated.token}` }),
-    });
-    return createRouterClient(appRouter, { context });
+    const { token } = await insertTestKey(fixture, scopes, { name: "Importer" });
+    return asKey(token);
   };
 
   before(async () => {
@@ -83,11 +63,10 @@ describe("record writes through the router, by scope", { skip }, () => {
       { cells: {}, id: created.id, values: {} },
       { cells: {}, id: created.id, values: {} },
     ]);
-    await assert.rejects(client.records.list({ object: "companies" }), hasCode("FORBIDDEN"));
-    await assert.rejects(
-      client.records.get({ object: "companies", recordId: created.id }),
-      hasCode("FORBIDDEN"),
-    );
+    await assert.rejects(client.records.list({ object: "companies" }), { code: "FORBIDDEN" });
+    await assert.rejects(client.records.get({ object: "companies", recordId: created.id }), {
+      code: "FORBIDDEN",
+    });
     // A write still says whether its target exists.
     await assert.rejects(
       client.records.update({
@@ -95,7 +74,7 @@ describe("record writes through the router, by scope", { skip }, () => {
         recordId: "00000000-0000-4000-8000-000000000000",
         values: {},
       }),
-      hasCode("NOT_FOUND"),
+      { code: "NOT_FOUND" },
     );
   });
 

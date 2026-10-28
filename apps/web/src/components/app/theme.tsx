@@ -34,11 +34,18 @@ const subscribe = (onChange: () => void) => {
     }
     onChange();
   };
-  window.addEventListener("storage", onChange);
+  // A choice made in another tab: this page takes it on too.
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === THEME_STORAGE_KEY || event.key === null) {
+      applyTheme(readStoredTheme());
+    }
+    onChange();
+  };
+  window.addEventListener("storage", onStorage);
   window.addEventListener(CHANGE_EVENT, onChange);
   media.addEventListener("change", onSystemChange);
   return () => {
-    window.removeEventListener("storage", onChange);
+    window.removeEventListener("storage", onStorage);
     window.removeEventListener(CHANGE_EVENT, onChange);
     media.removeEventListener("change", onSystemChange);
   };

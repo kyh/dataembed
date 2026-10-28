@@ -43,6 +43,21 @@ const clientIpHeader = z
       .optional(),
   );
 
+/**
+ * A configured origin (`https://crm.example.com`): blank reads as unset, and anything after the
+ * host (a trailing slash, a path) is dropped, so the URLs built on it come out right.
+ */
+const origin = z
+  .string()
+  .optional()
+  .transform((value) => value?.trim() || undefined)
+  .pipe(
+    z
+      .url({ protocol: /^https?$/u })
+      .transform((url) => new URL(url).origin)
+      .optional(),
+  );
+
 const envSchema = z.object({
   // Default gateway model for new workspaces (copilot, enrichment, planning).
   AI_DEFAULT_MODEL: z.string().default("anthropic/claude-sonnet-5"),
@@ -63,8 +78,8 @@ const envSchema = z.object({
   // (deriveSecret("agent-token")), run-engine continuation tokens (deriveSecret("run-engine")),
   // and the data encryption key when DATA_ENCRYPTION_KEY is unset.
   BETTER_AUTH_SECRET: z.string().optional(),
-  // Explicit auth origin. Unset, it's derived from the Vercel/localhost URL.
-  BETTER_AUTH_URL: z.string().optional(),
+  // The app's origin (better-auth's base URL). Unset, it's derived from the Vercel/localhost URL.
+  BETTER_AUTH_URL: origin,
 
   // 32-byte base64 key for AES-256-GCM envelopes (data source passwords, plugin secrets, BYO model
   // keys). Unset, derived from BETTER_AUTH_SECRET — set it explicitly so rotating the auth secret
@@ -83,7 +98,7 @@ const envSchema = z.object({
   // eve. The app proxies /eve/* to the service, so the origin is only needed
   // for split deployments. The channel authenticates every request with an
   // agent token, so there is no shared secret.
-  EVE_ORIGIN: z.string().optional(),
+  EVE_ORIGIN: origin,
 
   // "Continue with GitHub". Either half empty leaves the provider unregistered
   // and the button hidden.

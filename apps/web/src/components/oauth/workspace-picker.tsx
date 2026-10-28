@@ -7,13 +7,13 @@ import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
 
 import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-schema";
+import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connected-apps-schema";
 import { authClient } from "@/auth/auth-client";
 import { ROLE_LABELS } from "@/components/team/team-labels";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { AppIdentity } from "./app-identity";
-import type { ConnectingApp } from "./oauth-steps";
 import { denyConnection, oauthErrorMessage } from "./oauth-steps";
 
 interface WorkspacePickerProps {

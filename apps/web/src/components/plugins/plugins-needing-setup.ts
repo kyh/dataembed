@@ -35,7 +35,7 @@ const offersObjectAction = (
  */
 export const pluginsNeedingSetup = (
   plugins: PluginInfo[],
-  attributes: Attribute[],
+  attributes: readonly Pick<Attribute, "type">[],
   object: ObjectCapabilities,
 ) =>
   plugins.filter(

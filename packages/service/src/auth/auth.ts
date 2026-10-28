@@ -1,13 +1,10 @@
-import type { User } from "better-auth";
 import {
   displayName,
   emailLocalPart,
   hasVisibleText,
   PERSON_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
-import { and, eq, isNull } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { session as sessionSchema, user as userSchema } from "@repo/db/drizzle-schema-auth";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 // The default adapter entry reads `db._.fullSchema`, gone in drizzle 1.0; relations-v2 reads `db._.relations`.
@@ -18,32 +15,24 @@ import { admin, oAuthProxy, organization } from "better-auth/plugins";
 import { createPersonalWorkspace } from "../crm/team";
 import { env } from "../env";
 import { revokePersonGrants } from "../oauth/connected-apps";
-import { APP_URL } from "./app-url";
+import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
 import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";
 import { sendEmail } from "./send-email";
 
 // Only proxy OAuth callbacks on Vercel deployments that know their
 // production URL — never fall back to a foreign domain.
-const oAuthProxyProductionUrl =
-  process.env.VERCEL && process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-    : null;
+const oAuthProxyProductionUrl = process.env.VERCEL ? VERCEL_PRODUCTION_URL : null;
 
-const githubClientId = env.GITHUB_CLIENT_ID;
-const githubClientSecret = env.GITHUB_CLIENT_SECRET;
+/**
+ * Whether "Continue with GitHub" is on: both halves of its credentials are set. Off, the provider
+ * map stays undefined, so better-auth doesn't advertise the provider at all.
+ */
+export const githubSignInEnabled = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
 
-// GitHub sign-in is optional: without credentials the provider map stays
-// undefined so better-auth doesn't advertise the provider at all.
-const socialProviders =
-  githubClientId && githubClientSecret
-    ? {
-        github: {
-          clientId: githubClientId,
-          clientSecret: githubClientSecret,
-        },
-      }
-    : undefined;
+const socialProviders = githubSignInEnabled
+  ? { github: { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } }
+  : undefined;
 
 const clientIp = clientIpConfig({
   header: env.AUTH_CLIENT_IP_HEADER,
@@ -53,52 +42,6 @@ const clientIp = clientIpConfig({
 if (clientIp.spoofable && process.env.NODE_ENV === "production") {
   console.warn(`[auth] ${SPOOFABLE_CLIENT_IP_WARNING}`);
 }
-
-// Origins allowed to drive authenticated requests. Consumed by better-auth's
-// own Origin checks; the RPC route runs the equivalent check itself against its
-// own origin (see `apps/web/src/app/api/orpc/[[...rest]]/route.ts`).
-export const trustedOrigins = [APP_URL];
-
-const setActiveOrganization = async (session: { userId: string }) => {
-  const firstOrg = await db.query.member.findFirst({
-    where: { userId: session.userId },
-  });
-
-  return {
-    data: {
-      ...session,
-      activeOrganizationId: firstOrg?.organizationId,
-    },
-  };
-};
-
-const backfillActiveOrganization = async (userId: string, organizationId: string) => {
-  try {
-    // better-auth defers this hook until the sign-up transaction commits. Email
-    // sign-up creates its session inside that transaction, so
-    // `session.create.before` ran before the organization existed.
-    await db
-      .update(sessionSchema)
-      .set({ activeOrganizationId: organizationId })
-      .where(and(eq(sessionSchema.userId, userId), isNull(sessionSchema.activeOrganizationId)));
-  } catch (error) {
-    // Swallowed so the caller's rollback can't delete a user whose organization
-    // exists: `session.create.before` activates it on the next session.
-    console.error("[auth] active organization backfill failed", error);
-  }
-};
-
-/** Sign-up makes the person their own workspace (`createPersonalWorkspace`), active at once. */
-const createSignUpWorkspace = async (user: User) => {
-  try {
-    const personal = await createPersonalWorkspace(user);
-    await backfillActiveOrganization(user.id, personal.id);
-  } catch (error) {
-    // Keep data consistent: a user with no organization can't use the app.
-    await db.delete(userSchema).where(eq(userSchema.id, user.id));
-    throw error;
-  }
-};
 
 /**
  * The organization plugin keeps the workspace tables (`organization`, `member`, `invitation`) and
@@ -135,19 +78,24 @@ const createAuth = () =>
       provider: "pg",
     }),
     databaseHooks: {
-      session: {
-        create: {
-          before: async (session) => await setActiveOrganization(session),
-        },
-      },
       // Names are one line of at most 80 characters (they appear in invitation emails), with
       // something visible in it. Cut rather than refused on sign-up, and a blank one replaced by the
       // address's local part: GitHub sign-in supplies a name the person can't edit first. A rename
       // to a blank name is refused.
       user: {
         create: {
+          // Sign-up makes the person their own workspace. A session names none until its first
+          // request picks their oldest membership (`resolve-workspace.ts`), which makes them one
+          // when this failed: so the failure doesn't fail the sign-up, whose account stands.
           after: async (user) => {
-            await createSignUpWorkspace(user);
+            try {
+              await createPersonalWorkspace(user);
+            } catch (error) {
+              console.error(
+                "[auth] sign-up's workspace wasn't made; the first request makes it",
+                error,
+              );
+            }
           },
           before: (user) => {
             const name = displayName(user.name, PERSON_NAME_MAX_LENGTH);
@@ -201,7 +149,7 @@ const createAuth = () =>
         : []),
       workspaces,
       admin(),
-      ...oauthPlugins,
+      ...oauthPlugins(),
       nextCookies(),
     ],
     // Counters live in Postgres: the default in-memory store keeps per-instance counters, so on
@@ -210,8 +158,9 @@ const createAuth = () =>
     // 100 requests/60 s; the paths that check credentials or send email get explicit, strict limits
     // against credential stuffing and mail bombing; session reads aren't counted at all (no write
     // per read). Rules resolve by the first matching key, so no broad wildcard sits next to
-    // specific paths. The workspace procedures that send email or create workspaces are limited per
-    // person on the same counters (`rate-limit.ts`).
+    // specific paths. The procedures that send email, create workspaces, mint keys or connect to a
+    // host are limited per person, and each credential's requests per minute, on the same counters
+    // (`rate-limit.ts`).
     rateLimit: {
       customRules: {
         "/change-email": { max: 3, window: 300 },
@@ -243,10 +192,12 @@ const createAuth = () =>
       },
     },
     socialProviders,
-    trustedOrigins,
+    // Origins allowed to drive authenticated requests, for better-auth's own Origin checks; the
+    // RPC route runs the equivalent check itself (`apps/web/src/app/api/orpc/[[...rest]]/route.ts`).
+    trustedOrigins: [APP_URL],
   });
 
-export type Auth = ReturnType<typeof createAuth>;
+type Auth = ReturnType<typeof createAuth>;
 export type Session = Auth["$Infer"]["Session"];
 
 let made: Auth | null = null;

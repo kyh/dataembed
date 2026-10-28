@@ -19,8 +19,9 @@ import { runBookkeeping } from "../crm/bookkeeping";
 import { updatedPlan } from "../crm/bookkeeping-plan";
 import { createObject } from "../crm/objects";
 import { setRecordCells } from "../crm/records";
-import { connectedSuiteSkip, createConnectedFixture } from "../testing/connected-source";
+import { createConnectedFixture } from "../testing/connected-source";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
+import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import type { AgentPrincipal } from "./call";
@@ -37,8 +38,6 @@ import { agentToolErrorMessage } from "./tool-errors";
  * errors with the router's own messages. The test environment has no AI or search keys, so
  * plugin actions report what they need.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const ORIGIN = "https://crm.example.com";
 
 const recordSchema = z.object({
@@ -87,7 +86,7 @@ const refused = async (principal: AgentPrincipal, name: string, args: JsonObject
   return outcome.ok ? "" : outcome.message;
 };
 
-describe("agent tool calls", { skip }, () => {
+describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let copilot: AgentPrincipal;
 
@@ -104,6 +103,19 @@ describe("agent tool calls", { skip }, () => {
     },
     kind: "api_key",
   });
+
+  /** The id of the record of `object` named `name`, as the copilot finds it. */
+  const idOf = async (object: string, name: string) => {
+    const page = pageSchema.parse(
+      await ok(copilot, "records_list", {
+        filter: { conditions: [{ attributeId: "name", operator: "eq", value: name }] },
+        object,
+      }),
+    );
+    const id = page.records[0]?.id;
+    assert.ok(id, `${object}: ${name}`);
+    return id;
+  };
 
   before(async () => {
     for (const key of ["EXA_API_KEY", "PARALLEL_API_KEY", "FIRECRAWL_API_KEY"]) {
@@ -312,13 +324,7 @@ describe("agent tool calls", { skip }, () => {
       'Name can\'t be filtered with "inArray". It takes: iLike, notILike, startsWith, endsWith, eq, ne, isEmpty, isNotEmpty.',
     );
     // A name where a reference's record id belongs: how to find the id.
-    const ava = pageSchema.parse(
-      await ok(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "name", operator: "eq", value: "Ava Patel" }] },
-        object: "people",
-      }),
-    ).records[0]?.id;
-    assert.ok(ava);
+    const ava = await idOf("people", "Ava Patel");
     assert.match(
       await refused(copilot, "records_update", {
         object: "people",
@@ -353,13 +359,7 @@ describe("agent tool calls", { skip }, () => {
   });
 
   test("records are created, read, related, changed and deleted by slug, as the caller", async () => {
-    const initech = pageSchema.parse(
-      await ok(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "name", operator: "eq", value: "Initech" }] },
-        object: "companies",
-      }),
-    ).records[0]?.id;
-    assert.ok(initech);
+    const initech = await idOf("companies", "Initech");
     const created = z.object({ object: z.literal("people"), record: recordSchema }).parse(
       await ok(copilot, "records_create", {
         object: "people",
@@ -556,26 +556,20 @@ describe("agent tool calls", { skip }, () => {
     );
   });
 
-  test("a write that fails on our side is a tool error naming the write the server log names", async () => {
-    const logged: unknown[][] = [];
-    const original = console.error;
-    console.error = (...args: unknown[]) => {
-      logged.push(args);
-    };
+  test("a write that fails on our side is a tool error naming the write the server log names", async (t) => {
+    const logged = t.mock.method(console, "error", () => {});
     // Text our database refuses to compare (a NUL): a failure no code maps.
     const message = await refused(copilot, "records_create", {
       object: "people\u0000",
       records: [{ values: { name: "Nul" } }],
-    }).finally(() => {
-      console.error = original;
     });
-    const [line] = logged;
-    const { writeId } = z.object({ writeId: z.uuid() }).parse(line?.[1]);
+    const [line] = logged.mock.calls;
+    const { writeId } = z.object({ writeId: z.uuid() }).parse(line?.arguments[1]);
     assert.equal(
       message,
       `The write failed unexpectedly. Try again; if it keeps failing, report write ${writeId} (the server log has its details).`,
     );
-    assert.equal(logged.length, 1, "logged once, by the write");
+    assert.equal(logged.mock.callCount(), 1, "logged once, by the write");
   });
 
   test("multi-record writes list at most 100 records, with the rest counted", async () => {
@@ -892,13 +886,7 @@ describe("agent tool calls", { skip }, () => {
   });
 
   test("records filter by the record a reference points at", async () => {
-    const globex = pageSchema.parse(
-      await ok(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "name", operator: "eq", value: "Globex" }] },
-        object: "companies",
-      }),
-    ).records[0]?.id;
-    assert.ok(globex);
+    const globex = await idOf("companies", "Globex");
     const people = pageSchema.parse(
       await ok(copilot, "records_list", {
         filter: { conditions: [{ attributeId: "company", operator: "eq", value: globex }] },
@@ -1049,7 +1037,7 @@ describe("agent tool calls", { skip }, () => {
     }
   });
 
-  test("records_get tells what an AI value is based on: model, sources, evidence and reasoning", async () => {
+  test("records_get tells what an AI value is based on: model, sources, evidence and reasoning, for the fields it shows", async () => {
     const { attribute } = await createAttribute(fixture.workspace, {
       config: { plugin: { prompt: "Which segment?" } },
       label: "Segment",
@@ -1057,13 +1045,7 @@ describe("agent tool calls", { skip }, () => {
       type: "ai-enrich/ai",
     });
     try {
-      const acme = pageSchema.parse(
-        await ok(copilot, "records_list", {
-          filter: { conditions: [{ attributeId: "name", operator: "eq", value: "Acme Corp" }] },
-          object: "companies",
-        }),
-      ).records[0]?.id;
-      assert.ok(acme);
+      const acme = await idOf("companies", "Acme Corp");
       await setRecordCells(fixture.workspace, {
         cells: [
           {
@@ -1084,13 +1066,34 @@ describe("agent tool calls", { skip }, () => {
       const read = z
         .object({ record: recordSchema })
         .parse(await ok(copilot, "records_get", { object: "companies", recordId: acme }));
-      assert.deepEqual(read.record.provenance?.segment, {
+      const told = {
         by: "Dana (user)",
         evidence: "Acme sells developer tools to engineering teams.",
         model: "claude-review",
         reasoning: "The description says developer tools.",
         sources: [{ title: "Acme", url: "https://acme.example" }],
+      };
+      assert.deepEqual(read.record.provenance?.segment, told);
+      // A hidden field is left out, its provenance with it, unless it is asked for.
+      await ok(copilot, "attributes_update", {
+        attribute: attribute.id,
+        isHidden: true,
+        object: "companies",
       });
+      const hidden = z
+        .object({ record: recordSchema })
+        .parse(await ok(copilot, "records_get", { object: "companies", recordId: acme }));
+      assert.equal(hidden.record.values.segment, undefined);
+      assert.equal(hidden.record.provenance, undefined);
+      const asked = z.object({ record: recordSchema }).parse(
+        await ok(copilot, "records_get", {
+          attributeIds: ["segment"],
+          object: "companies",
+          recordId: acme,
+        }),
+      );
+      assert.equal(asked.record.values.segment, "Developer tools");
+      assert.deepEqual(asked.record.provenance?.segment, told);
     } finally {
       await deleteAttribute(fixture.workspace, { attribute: attribute.id, object: "companies" });
     }
@@ -1178,13 +1181,7 @@ describe("agent tool calls", { skip }, () => {
   });
 
   test("records_events pages up to 100 events, as the app's timeline shows", async () => {
-    const acme = pageSchema.parse(
-      await ok(copilot, "records_list", {
-        filter: { conditions: [{ attributeId: "name", operator: "eq", value: "Acme Corp" }] },
-        object: "companies",
-      }),
-    ).records[0]?.id;
-    assert.ok(acme);
+    const acme = await idOf("companies", "Acme Corp");
     await ok(copilot, "records_events", { limit: 100, object: "companies", recordId: acme });
     assert.match(
       await refused(copilot, "records_events", { limit: 101, object: "companies", recordId: acme }),
@@ -1194,7 +1191,7 @@ describe("agent tool calls", { skip }, () => {
 
   test(
     "a source with too many tables to list is listed by name, and each table reads with tables",
-    { skip: connectedSuiteSkip },
+    { skip: dbSuiteSkip },
     async () => {
       const tables = Array.from(
         { length: 600 },

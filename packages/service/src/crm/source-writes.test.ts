@@ -16,13 +16,14 @@ import type { ObjectBinding } from "../datasource/adapter";
 import { objectKeyOf } from "../datasource/postgres/binding";
 import type { ConnectedFixture } from "../testing/connected-source";
 import {
-  connectedSuiteSkip,
   createConnectedFixture,
   customerConnection,
   customerDatabaseUrl,
 } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import type { PgProxy, PgProxyConnection } from "../testing/pg-proxy";
-import { startPgProxy, targetOf } from "../testing/pg-proxy";
+import { COMMIT, startPgProxy, targetOf } from "../testing/pg-proxy";
 import { cellsOf, eventsOf, intentsOf, kindsOf } from "../testing/record-state";
 import { timed, until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -90,8 +91,6 @@ CREATE TABLE ${S}.numbered (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, nam
 const TABLES = ["people", "tags", "loose", "upserting", "lowered", "numbered"];
 const DESIGNATED = new Set(["tags", "loose", "upserting", "lowered"]);
 
-/** A COMMIT (as a word: "read committed" doesn't count). */
-const COMMIT = /\bcommit\b/iu;
 /**
  * A transaction's BEGIN (every one of ours names its access mode; the message's length byte
  * before it may be a letter or digit, so no word boundary).
@@ -99,9 +98,6 @@ const COMMIT = /\bcommit\b/iu;
 const BEGIN = /begin read/iu;
 /** A write transaction's statements, as the proxy sees them. */
 const WRITES = /INSERT INTO|UPDATE "|DELETE FROM/u;
-
-/** Matches an error with this code (an ORPCError's). */
-const hasCode = (code: string) => (error: Error) => "code" in error && error.code === code;
 
 /** The code of a failure, or "ok". */
 const codeOf = (outcome: { error: Error | null }) =>
@@ -120,7 +116,7 @@ const lastClears = async (objectId: string, recordId: string) => {
   return events.at(-1)?.clears;
 };
 
-describe("record writes on a customer's database", { skip: connectedSuiteSkip }, () => {
+describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => {
   let proxy: PgProxy;
   let fixture: ConnectedFixture;
   let sourceName = "";

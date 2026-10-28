@@ -12,5 +12,3 @@ export const manifest = definePluginManifest({
   secrets: {},
   settings: {},
 });
-
-export default manifest;

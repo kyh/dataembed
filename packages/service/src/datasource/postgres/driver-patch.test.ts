@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import postgres from "postgres";
 
+import { dbSuiteSkip } from "../../testing/db-suite";
 import type { PgProxy } from "../../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../../testing/pg-proxy";
 import { until } from "../../testing/timing";
@@ -18,15 +19,14 @@ import { until } from "../../testing/timing";
  * connection the server ended (`pg_terminate_backend`, as `endSession` does) reconnects clean
  * (H2), also when it ended during the connection's own startup query, before the query waiting
  * for it went out (H3: that query fails, once, and nothing is left unhandled). A pool ended while
- * a connect it scheduled waits opens no connection (H4). Each runs against our database and a
- * customer's.
+ * a connect it scheduled waits opens no connection (H4). A query that failed partway through its
+ * rows leaves none of them to the connection's next query (H5). Each runs against our database
+ * and a customer's.
  */
 const databases = [
   ["ours", process.env.TEST_POSTGRES_URL],
   ["a customer's", process.env.TEST_DATASOURCE_URL ?? process.env.TEST_POSTGRES_URL],
 ] as const;
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 /** The protocol's Sync and Flush messages, as the proxy sees them (latin1). */
 const SYNC = "S\0\0\0\u0004";
 const FLUSH = "H\0\0\0\u0004";
@@ -54,7 +54,7 @@ const unhandledDuring = async (work: () => Promise<void>) => {
 };
 
 for (const [whose, url = ""] of databases) {
-  describe(`the driver's two halves, on ${whose} database`, { skip }, () => {
+  describe(`the driver's two halves, on ${whose} database`, { skip: dbSuiteSkip }, () => {
     let proxy: PgProxy;
     let direct: postgres.Sql;
 
@@ -179,7 +179,7 @@ for (const [whose, url = ""] of databases) {
           });
           const first = sql.unsafe("SELECT 1 AS n");
           const failed = assert.rejects(first, { code: "57P01" });
-          await until(() => Promise.resolve(held.at > 0), "the startup query is held");
+          await until(() => held.at > 0, "the startup query is held");
           await direct.unsafe(
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = $1",
             [name],
@@ -236,6 +236,22 @@ for (const [whose, url = ""] of databases) {
         assert.deepEqual(await backends(name), []);
       } finally {
         await sql.end({ timeout: 0 });
+      }
+    });
+
+    test("H5 a query that fails partway through its rows leaves none of them to the connection's next query", async () => {
+      const sql = proxied(sessionName());
+      try {
+        // Two rows arrive before the third fails (division by zero).
+        await assert.rejects(
+          sql.unsafe(
+            "SELECT CASE WHEN i < 3 THEN i ELSE 1 / (i - 3) END AS n FROM generate_series(1, 5) AS i",
+          ),
+          { code: "22012" },
+        );
+        assert.deepEqual([...(await sql.unsafe("SELECT 1 AS n"))], [{ n: 1 }]);
+      } finally {
+        await sql.end({ timeout: 1 });
       }
     });
 

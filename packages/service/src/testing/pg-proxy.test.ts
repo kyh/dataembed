@@ -7,6 +7,7 @@ import postgres from "postgres";
 
 import type { PgProxy } from "./pg-proxy";
 import { startPgProxy, targetOf } from "./pg-proxy";
+import { until } from "./timing";
 
 /**
  * The proxy's two quiet failures: a stall (the server's replies stop being read, so a backend
@@ -82,19 +83,21 @@ describe("pg-proxy stall and blackhole", { skip }, () => {
       const reply = watch(
         client.unsafe(`SELECT 'stall me', repeat('x', 1000) FROM generate_series(1, 200000)`),
       );
-      let blocked = false;
-      for (let wait = 0; wait < 40 && !blocked; wait += 1) {
-        await sleep(100);
-        const backend = await backendOf(name);
-        blocked = backend?.waitEvent === "ClientWrite";
-      }
-      assert.ok(blocked, "the backend blocks writing its reply");
+      await until(
+        async () => {
+          const backend = await backendOf(name);
+          return backend?.waitEvent === "ClientWrite";
+        },
+        "the backend blocks writing its reply",
+        4000,
+      );
       assert.equal(reply.settled, false, "the client is still waiting");
-      while ((await backendOf(name)) !== null && Date.now() - stalledAt < 10_000) {
-        await sleep(100);
-      }
+      await until(
+        async () => (await backendOf(name)) === null,
+        "the server ended the backend",
+        10_000,
+      );
       const ended = Date.now() - stalledAt;
-      assert.equal(await backendOf(name), null, "the server ended the backend");
       assert.ok(ended < 8000, `the backend ended ${ended} ms after the stall`);
     } finally {
       await client.end({ timeout: 1 });
@@ -124,9 +127,7 @@ describe("pg-proxy stall and blackhole", { skip }, () => {
       assert.equal(await backendOf(name), null);
       assert.equal(query.settled, false, "the client still waits");
       proxy.releaseStuck();
-      for (let wait = 0; wait < 20 && !query.settled; wait += 1) {
-        await sleep(50);
-      }
+      await until(() => query.settled, "the client learns the connection is gone", 1000);
       assert.match(String(query.error), /CONNECTION_CLOSED|CONNECTION_DESTROYED|ECONNRESET/u);
     } finally {
       await client.end({ timeout: 1 });

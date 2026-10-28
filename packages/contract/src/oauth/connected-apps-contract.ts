@@ -1,9 +1,8 @@
-import { type } from "@orpc/contract";
+import { oc, type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
 import { access } from "../access";
-import { protectedBase } from "../base";
 import type { ConnectedApps } from "./connected-apps-schema";
 import { connectedAppRefInput, pickOAuthWorkspaceInput } from "./connected-apps-schema";
 
@@ -13,7 +12,7 @@ import { connectedAppRefInput, pickOAuthWorkspaceInput } from "./connected-apps-
  * procedures and the consent page.
  */
 export const connectedAppsContract = {
-  list: protectedBase
+  list: oc
     .meta(
       openapi({
         description:
@@ -31,7 +30,7 @@ export const connectedAppsContract = {
     .input(z.object({}))
     .output(type<ConnectedApps>()),
 
-  pickWorkspace: protectedBase
+  pickWorkspace: oc
     .meta(
       openapi({
         description:
@@ -51,7 +50,7 @@ export const connectedAppsContract = {
     .input(pickOAuthWorkspaceInput)
     .output(type<{ picked: true }>()),
 
-  revoke: protectedBase
+  revoke: oc
     .meta(
       openapi({
         description:

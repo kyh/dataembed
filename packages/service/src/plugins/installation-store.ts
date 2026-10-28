@@ -1,7 +1,7 @@
 /**
  * Reads and writes of `plugin_installation` for the runtime: enablement, settings and the secret
- * envelope of a plugin in a workspace. A workspace without a row for a plugin (one added after
- * bootstrap) behaves as the manifest's defaults until someone changes something.
+ * envelope of a plugin in a workspace. A workspace without a row for a plugin behaves as the
+ * manifest's defaults until someone changes something (which stores its row).
  */
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { and, eq } from "@repo/db";
@@ -10,6 +10,7 @@ import { pluginInstallation } from "@repo/db/drizzle-schema";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
 import type { DbExecutor } from "../crm/db-executor";
+import { getPlugin } from "./registry";
 
 export interface InstallationState {
   enabled: boolean;
@@ -36,16 +37,23 @@ export const loadInstallation = async (
   return stateOf(manifest, row);
 };
 
-/** Every plugin's state in a workspace, in one query. */
+/** Whether `pluginId` is on for the workspace (false for unknown plugins). */
+export const isPluginEnabled = async (organizationId: string, pluginId: string) => {
+  const plugin = getPlugin(pluginId);
+  if (!plugin) {
+    return false;
+  }
+  const installation = await loadInstallation(organizationId, plugin.manifest);
+  return installation.enabled;
+};
+
+/** Every plugin's state in a workspace, read in one query: the state of the plugin given. */
 export const loadInstallations = async (
   organizationId: string,
-  manifests: readonly PluginManifest[],
-): Promise<Map<string, InstallationState>> => {
+): Promise<(manifest: PluginManifest) => InstallationState> => {
   const rows = await db.query.pluginInstallation.findMany({ where: { organizationId } });
   const byPlugin = new Map(rows.map((row) => [row.pluginId, row]));
-  return new Map(
-    manifests.map((manifest) => [manifest.id, stateOf(manifest, byPlugin.get(manifest.id))]),
-  );
+  return (manifest) => stateOf(manifest, byPlugin.get(manifest.id));
 };
 
 /**

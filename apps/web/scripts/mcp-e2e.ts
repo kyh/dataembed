@@ -11,32 +11,29 @@
  *   ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 pnpm -F web mcp:e2e
  *
  * `MCP_E2E_ORIGIN` names the dev server (default http://localhost:3000). The run signs up five
- * people, connects a scratch schema of the dev database (`mcp_e2e`, dropped at the end) and ends
- * by deleting the workspace it built. It fails when any tool went uncalled.
+ * people from an address of its own (`mcp-e2e/client-address.ts`), connects a scratch schema of
+ * the dev database (`mcp_e2e`, dropped at the end) and ends by deleting the workspace it built.
+ * It fails when any tool went uncalled.
  */
 import assert from "node:assert/strict";
 
 import type { Scope } from "@repo/contract/access";
-import { DEFAULT_KEY_SCOPES } from "@repo/contract/access";
+import { DEFAULT_KEY_SCOPES, SCOPE_IDS } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { AGENT_TOOLS } from "@repo/service/agent-tools/registry";
+import { chromium } from "playwright";
 import { z } from "zod";
 
 import { calledTools, connectAgent } from "./mcp-e2e/agents";
-import { launchBrowser } from "./mcp-e2e/browser";
+import { e2eFetch } from "./mcp-e2e/client-address";
 import { runCopilotLeg } from "./mcp-e2e/copilot-leg";
 import type { KeyAgent, McpLeg } from "./mcp-e2e/mcp-leg";
-import {
-  ALL_SCOPES,
-  checkToolLists,
-  leaveAndDelete,
-  runNegatives,
-  runScenario,
-} from "./mcp-e2e/mcp-leg";
+import { checkToolLists, leaveAndDelete, runNegatives, runScenario } from "./mcp-e2e/mcp-leg";
 import { runOAuthLeg } from "./mcp-e2e/oauth-leg";
 import type { Person } from "./mcp-e2e/people";
 import { rpc, rpcOk, signUp } from "./mcp-e2e/people";
 import { createScratchDatabase, dropScratchDatabase } from "./mcp-e2e/scratch-database";
+import { keyTokenOf, workspaceOf } from "./mcp-e2e/shapes";
 import { startStandInModel } from "./mcp-e2e/stand-in-model";
 
 const origin = process.env.MCP_E2E_ORIGIN ?? "http://localhost:3000";
@@ -49,9 +46,7 @@ assert.ok(
 const run = Date.now().toString(36);
 const emailOf = (who: string) => `e2e-${run}-${who}@dataembed.local`;
 
-const workspaceOf = z.object({ workspace: z.object({ id: z.string(), name: z.string() }) });
 const invitationOf = z.object({ invitation: z.object({ id: z.string() }) });
-const keyOf = z.object({ apiKey: z.object({ id: z.string() }), token: z.string() });
 
 const step = (title: string) => console.log(`\n▸ ${title}`);
 
@@ -79,7 +74,7 @@ const makeKey = async (
     creator,
     "apiKeys/create",
     { name, scopes: [...scopes] },
-    keyOf,
+    keyTokenOf,
     workspace,
   );
   return {
@@ -91,12 +86,12 @@ const makeKey = async (
   };
 };
 
-const login = await fetch(`${origin}/auth/login`);
+const login = await e2eFetch(`${origin}/auth/login`);
 assert.equal(login.status, 200, `No dev server answers at ${origin} (MCP_E2E_ORIGIN).`);
 
 const model = await startStandInModel(modelUrl);
 await createScratchDatabase();
-const browser = await launchBrowser();
+const browser = await chromium.launch();
 const keys: KeyAgent[] = [];
 try {
   step("Sign up an owner, an admin, a member and two more, and build the team");
@@ -122,16 +117,16 @@ try {
   await rpcOk(owner, "workspace/switch", { id: workspace.id }, workspaceOf);
 
   step("Make the keys");
-  const ownerKey = await makeKey(owner, "owner", "K_owner", ALL_SCOPES, workspace.id);
+  const ownerKey = await makeKey(owner, "owner", "K_owner", SCOPE_IDS, workspace.id);
   keys.push(ownerKey);
   const tooMuch = await rpc(
     admin,
     "apiKeys/create",
-    { name: "K_admin", scopes: [...ALL_SCOPES] },
+    { name: "K_admin", scopes: [...SCOPE_IDS] },
     workspace.id,
   );
   assert.equal(tooMuch.status, 403, "an admin can't grant workspace:delete");
-  const adminScopes = ALL_SCOPES.filter((scope) => scope !== "workspace:delete");
+  const adminScopes = SCOPE_IDS.filter((scope) => scope !== "workspace:delete");
   const adminKey = await makeKey(admin, "admin", "K_admin", adminScopes, workspace.id);
   const credKey = await makeKey(
     owner,

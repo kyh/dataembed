@@ -8,6 +8,8 @@ import { z } from "zod";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 
+import { humanizeKey } from "@/lib/humanize";
+
 const enumValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 
 const propertySchema = z.object({
@@ -32,6 +34,8 @@ const objectSchema = z.object({
 const TEXTAREA_THRESHOLD = 200;
 
 interface FieldBase {
+  /** The property's `default`, the value the form starts with. */
+  defaultValue: JsonValue | undefined;
   description: string | null;
   key: string;
   label: string;
@@ -54,21 +58,11 @@ export type SchemaField =
   | (FieldBase & { kind: "boolean" })
   | (FieldBase & { kind: "enum"; options: (string | number | boolean)[] });
 
-export interface ParsedSchema {
+interface ParsedSchema {
   fields: SchemaField[];
   /** Property keys the form can't render (nested objects, arrays, …). */
   unsupported: string[];
 }
-
-/** "maxResults" / "max_results" → "Max results". */
-export const humanizeKey = (key: string): string => {
-  const words = key
-    .replaceAll(/[_-]+/gu, " ")
-    .replaceAll(/(?<lower>[a-z0-9])(?<upper>[A-Z])/gu, "$<lower> $<upper>")
-    .trim()
-    .toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
 
 /** `"string"` or `["string", "null"]` → `"string"`. */
 const primaryType = (type: PropertySchema["type"]): string | null => {
@@ -83,6 +77,7 @@ const primaryType = (type: PropertySchema["type"]): string | null => {
 
 const toField = (key: string, property: PropertySchema, required: boolean): SchemaField | null => {
   const base: FieldBase = {
+    defaultValue: property.default,
     description: property.description ?? null,
     key,
     label: property.title ?? humanizeKey(key),
@@ -141,16 +136,12 @@ export const parseObjectSchema = (schema: JsonObject): ParsedSchema => {
 };
 
 /** Starting values: each property's `default`, else nothing (booleans start false). */
-export const defaultValuesOf = (schema: JsonObject, fields: SchemaField[]): JsonObject => {
-  const parsed = objectSchema.safeParse(schema);
-  const properties = parsed.success ? parsed.data.properties : {};
+export const defaultValuesOf = (fields: SchemaField[]): JsonObject => {
   const values: JsonObject = {};
   for (const field of fields) {
-    const fallback = properties[field.key]?.default;
-    if (fallback !== undefined) {
-      values[field.key] = fallback;
-    } else if (field.kind === "boolean") {
-      values[field.key] = false;
+    const value = field.defaultValue ?? (field.kind === "boolean" ? false : undefined);
+    if (value !== undefined) {
+      values[field.key] = value;
     }
   }
   return values;
@@ -178,7 +169,7 @@ export const fieldError = (field: SchemaField, value: JsonValue | undefined): st
   }
   if (field.kind === "number") {
     const number = z.number().safeParse(value);
-    if (!number.success || Number.isNaN(number.data)) {
+    if (!number.success) {
       return `${field.label} must be a number.`;
     }
     if (field.integer && !Number.isInteger(number.data)) {

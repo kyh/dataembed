@@ -9,6 +9,8 @@ import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordValue } from "@repo/db/drizzle-schema";
 
 import { getManagedPool } from "../datasource/pool-cache";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
@@ -34,20 +36,16 @@ import { createRecord } from "../testing/records";
  * schema of the test database): validation, filters, sorting, keyset paging, overlay cells and
  * their filter pushdown, references, the timeline and DDL for custom objects.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const attributeId = (schema: ObjectWithSchema, slug: string) => {
   const found = schema.attributes.find((candidate) => candidate.slug === slug);
   assert.ok(found, `attribute ${slug}`);
   return found.id;
 };
 
-const hasCode = (code: string) => (error: Error) => "code" in error && error.code === code;
-
 /** A cell write as the type checker takes it. */
 const asCellWrite = (cell: CellWrite) => cell;
 
-describe("record service on the managed source", { skip }, () => {
+describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectWithSchema;
   let people: ObjectWithSchema;
@@ -365,8 +363,7 @@ describe("record service on the managed source", { skip }, () => {
         cells: [JSON.parse(statusWithProvenance)],
         object: "companies",
       }),
-      (error: Error) =>
-        hasCode("BAD_REQUEST")(error) && /can't name a provenance/u.test(error.message),
+      hasCode("BAD_REQUEST", /can't name a provenance/u),
     );
     const eventCount = async () => {
       const rows = await db
@@ -430,7 +427,6 @@ describe("record service on the managed source", { skip }, () => {
         join: "and" as const,
       },
       rowHeight: "short" as const,
-      search: "",
       sorts: [
         { attributeId: summary, direction: "asc" as const },
         { attributeId: "name", direction: "desc" as const },

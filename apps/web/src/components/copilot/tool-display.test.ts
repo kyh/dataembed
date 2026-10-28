@@ -9,7 +9,7 @@ import {
   WRITE_ONLY_MASK,
 } from "@repo/contract/agent-catalog";
 
-import { describeToolCall, humanize, proposedRecords } from "./tool-display";
+import { describeToolCall, proposedRecords } from "./tool-display";
 
 describe("describeToolCall", () => {
   test("a call reads as its tool's summary and what it acts on, in each state", () => {
@@ -191,13 +191,5 @@ describe("proposedRecords", () => {
     assert.equal(proposedRecords({ email: "ada@acme.com" }), null);
     assert.equal(proposedRecords({ object: "deals", recordIds: ["7"] }), null);
     assert.equal(proposedRecords(), null);
-  });
-});
-
-describe("humanize", () => {
-  test("turns ids into sentence case", () => {
-    assert.equal(humanize("find-records"), "Find records");
-    assert.equal(humanize("load_skill"), "Load skill");
-    assert.equal(humanize(""), "Tool");
   });
 });

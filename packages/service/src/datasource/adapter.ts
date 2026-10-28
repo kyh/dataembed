@@ -211,10 +211,11 @@ export interface DataSourceAdapter {
    */
   checkCommits: <T>(work: (check: CommitCheck) => Promise<T>) => Promise<T>;
   /**
-   * Deletes by record id; returns how many rows were deleted and their canonical ids. Takes the
-   * object's key exclusively (a read-write source), then locks the rows in key order, so a
-   * delete and an update of overlapping rows can't deadlock. When the key matches more rows than
-   * ids were given (a designated key that isn't unique), nothing is deleted and it throws.
+   * Deletes by record id; returns how many rows were deleted and their canonical ids. Locks the
+   * rows in key order, so a delete and an update of overlapping rows can't deadlock, then takes
+   * the object's key exclusively (a read-write source; a relation that can't lock rows takes it
+   * first). When the key matches more rows than ids were given (a designated key that isn't
+   * unique), nothing is deleted and it throws.
    */
   delete: (
     object: ObjectBinding,

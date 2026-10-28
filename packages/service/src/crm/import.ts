@@ -4,6 +4,8 @@
  * column, typed from introspection, with keys, read-only flags, select options (enum labels,
  * `CHECK … IN` lists) and references (single-column foreign keys between imported tables).
  */
+import { isDeepStrictEqual } from "node:util";
+
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
 import { selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
 import type { ImportTablesInput } from "@repo/contract/data-source/data-source-schema";
@@ -19,15 +21,10 @@ import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toCrmObject } from "./dto";
 import { badRequest, conflict, isUniqueViolation } from "./errors";
-import { loadAttributeRows, requireDataSourceRef } from "./metadata";
+import { DEFAULT_CURRENCY } from "./field-types";
+import { loadAttributeRowsByObject, requireDataSourceRef, sameColumns } from "./metadata";
 import type { NewAttributeRow } from "./metadata-store";
-import {
-  insertAttributeRows,
-  insertObjectRow,
-  nextObjectPosition,
-  objectNameKeysOf,
-  objectSlugsOf,
-} from "./metadata-store";
+import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";
 import { freeName, withSuffix } from "./names";
 import { humanize, singularize, toSlug, uniqueSlug } from "./slugs";
 import { insertDefaultView } from "./views";
@@ -43,7 +40,6 @@ const LABEL_COLUMNS = [
   "subject",
   "email",
 ];
-const DEFAULT_CURRENCY = "USD";
 const OPTION_COLORS = selectOptionColorSchema.options.filter((color) => color !== "gray");
 
 /** A column's type without its reference (references are linked in a second pass). */
@@ -56,12 +52,6 @@ const plainTypeOf = (column: IntrospectedColumnDetail): AttributeType =>
         udt: column.pgType,
       })
     : column.attributeType;
-
-/** Whether `columns` are exactly `target`'s key, in order — the only columns a reference targets. */
-const isKeyOf = (target: Pick<ObjectRow, "primaryKey">, columns: readonly string[]) =>
-  target.primaryKey !== null &&
-  target.primaryKey.length === columns.length &&
-  target.primaryKey.every((column, index) => column === columns[index]);
 
 const configOf = (column: IntrospectedColumnDetail, type: AttributeType): AttributeConfig => {
   if ((type === "select" || type === "multi_select") && column.enumValues) {
@@ -216,6 +206,9 @@ const importedObjectsOf = (executor: DbExecutor, organizationId: string, sourceI
     .from(crmObject)
     .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.dataSourceId, sourceId)));
 
+/** Imported objects' attributes by object id, as `loadAttributeRowsByObject` reads them. */
+type AttributesByObject = ReadonlyMap<string, AttributeRow[]>;
+
 /**
  * Turns single-column foreign keys between imported tables into `record_reference` attributes,
  * when the foreign key targets the referenced object's key (a reference's value is a record id).
@@ -226,6 +219,7 @@ const linkReferences = async (
   tx: DbTransaction,
   objects: readonly ObjectRow[],
   tables: ReadonlyMap<string, IntrospectedTableDetail>,
+  attributesByObject: AttributesByObject,
 ) => {
   const byTable = new Map(
     objects.map((object) => [tableKey(object.sourceSchema, object.sourceTable), object]),
@@ -238,7 +232,7 @@ const linkReferences = async (
     if (references.length === 0) {
       continue;
     }
-    const attributes = await loadAttributeRows(tx, object.organizationId, object.id);
+    const attributes = attributesByObject.get(object.id) ?? [];
     for (const column of references) {
       const target = column.references
         ? byTable.get(tableKey(column.references.schema, column.references.table))
@@ -249,7 +243,7 @@ const linkReferences = async (
         !row ||
         !column.references ||
         row.type !== plainTypeOf(column) ||
-        !isKeyOf(target, [column.references.column])
+        !sameColumns(target.primaryKey, [column.references.column])
       ) {
         continue;
       }
@@ -285,19 +279,21 @@ const stillReferences = (
 /**
  * Turns reference attributes that no longer qualify back into plain columns: their target object
  * is gone, their target columns aren't the target's key, or the foreign key was dropped
- * upstream. Columns missing from the table are left to drift handling.
+ * upstream. Columns missing from the table are left to drift handling. Each row it changes is
+ * replaced in `attributesByObject`, so `linkReferences` sees it.
  */
 const unlinkReferences = async (
   tx: DbTransaction,
   objects: readonly ObjectRow[],
   tables: ReadonlyMap<string, IntrospectedTableDetail>,
+  attributesByObject: AttributesByObject,
 ) => {
   const byId = new Map(objects.map((object) => [object.id, object]));
   for (const object of objects) {
     const table = tables.get(tableKey(object.sourceSchema, object.sourceTable));
     const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
-    const attributes = await loadAttributeRows(tx, object.organizationId, object.id);
-    for (const row of attributes) {
+    const attributes = attributesByObject.get(object.id) ?? [];
+    for (const [index, row] of attributes.entries()) {
       const reference = row.type === "record_reference" ? row.config.reference : undefined;
       const column = row.columnName ? columns.get(row.columnName) : undefined;
       if (!reference || !column || row.storage !== "column") {
@@ -306,18 +302,37 @@ const unlinkReferences = async (
       const target = byId.get(reference.targetObjectId);
       if (
         target &&
-        isKeyOf(target, reference.targetColumns) &&
+        sameColumns(target.primaryKey, reference.targetColumns) &&
         stillReferences(column, target, reference.targetColumns)
       ) {
         continue;
       }
       const type = plainTypeOf(column);
-      await tx
-        .update(attribute)
-        .set({ config: configOf(column, type), type })
-        .where(eq(attribute.id, row.id));
+      const config = configOf(column, type);
+      await tx.update(attribute).set({ config, type }).where(eq(attribute.id, row.id));
+      attributes[index] = { ...row, config, type };
     }
   }
+};
+
+/**
+ * Re-checks the references between a source's imported objects against its tables: unlinks the
+ * ones that no longer qualify, then links the foreign keys that do, reading the objects'
+ * attributes once.
+ */
+const relinkReferences = async (
+  tx: DbTransaction,
+  organizationId: string,
+  objects: readonly ObjectRow[],
+  tables: ReadonlyMap<string, IntrospectedTableDetail>,
+) => {
+  const attributesByObject = await loadAttributeRowsByObject(
+    tx,
+    organizationId,
+    objects.map((object) => object.id),
+  );
+  await unlinkReferences(tx, objects, tables, attributesByObject);
+  await linkReferences(tx, objects, tables, attributesByObject);
 };
 
 /** Tries an import or sync gets in all when concurrent writers keep taking what it picked. */
@@ -377,19 +392,15 @@ export const importTables = async (workspace: WorkspaceContext, input: ImportTab
     const byTable = new Map(
       existing.map((object) => [tableKey(object.sourceSchema, object.sourceTable), object]),
     );
-    const taken = {
-      names: await objectNameKeysOf(tx, workspace.organizationId),
-      position: await nextObjectPosition(tx, workspace.organizationId),
-      slugs: await objectSlugsOf(tx, workspace.organizationId),
-    };
+    const { nameKeys, nextPosition, slugs } = await objectNamesOf(tx, workspace.organizationId);
+    const taken = { names: nameKeys, position: nextPosition, slugs };
     for (const table of requested) {
       const key = tableKey(table.schema, table.name);
       if (!byTable.has(key)) {
         byTable.set(key, await importTable(tx, source, table, taken));
       }
     }
-    await unlinkReferences(tx, [...byTable.values()], tables);
-    await linkReferences(tx, [...byTable.values()], tables);
+    await relinkReferences(tx, workspace.organizationId, [...byTable.values()], tables);
     return requested.flatMap((table) => {
       const object = byTable.get(tableKey(table.schema, table.name));
       return object ? [object] : [];
@@ -448,13 +459,24 @@ const typeChangeOf = (row: AttributeRow, column: IntrospectedColumnDetail) => {
   return plain === row.type ? null : { config: syncedConfig(row, column, plain), type: plain };
 };
 
-/** Brings one imported object's attributes in line with its table; returns what changed. */
+/** Whether a column attribute already says what introspection says of its column. */
+const matchesColumn = (row: AttributeRow, column: IntrospectedColumnDetail) =>
+  row.drift === "ok" &&
+  row.isArray === column.isArray &&
+  row.isNullable === column.isNullable &&
+  row.isReadOnly === !column.isUpdatable &&
+  row.pgType === column.pgType;
+
+/**
+ * Brings one imported object's attributes (`attributes`, in display order) in line with its
+ * table, writing only the rows that change; returns what changed.
+ */
 const syncObject = async (
   tx: DbTransaction,
   object: ObjectRow,
+  attributes: readonly AttributeRow[],
   table: IntrospectedTableDetail | undefined,
 ) => {
-  const attributes = await loadAttributeRows(tx, object.organizationId, object.id);
   const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
   let missing = 0;
   for (const row of attributes) {
@@ -464,22 +486,28 @@ const syncObject = async (
     const column = columns.get(row.columnName);
     if (!column) {
       missing += 1;
+      if (row.drift !== "missing") {
+        await tx.update(attribute).set({ drift: "missing" }).where(eq(attribute.id, row.id));
+      }
+      continue;
     }
-    await tx
-      .update(attribute)
-      .set(
-        column
-          ? {
-              ...typeChangeOf(row, column),
-              drift: "ok",
-              isArray: column.isArray,
-              isNullable: column.isNullable,
-              isReadOnly: !column.isUpdatable,
-              pgType: column.pgType,
-            }
-          : { drift: "missing" },
-      )
-      .where(eq(attribute.id, row.id));
+    const change = typeChangeOf(row, column);
+    const retyped =
+      change !== null &&
+      (change.type !== row.type || !isDeepStrictEqual(change.config, row.config));
+    if (retyped || !matchesColumn(row, column)) {
+      await tx
+        .update(attribute)
+        .set({
+          ...change,
+          drift: "ok",
+          isArray: column.isArray,
+          isNullable: column.isNullable,
+          isReadOnly: !column.isUpdatable,
+          pgType: column.pgType,
+        })
+        .where(eq(attribute.id, row.id));
+    }
   }
   if (!table) {
     return { added: 0, missing };
@@ -518,19 +546,25 @@ export const syncDataSource = async (workspace: WorkspaceContext, ref: string) =
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
   return await inNamingTransaction(async (tx) => {
     const objects = await importedObjectsOf(tx, workspace.organizationId, source.id);
+    const attributesByObject = await loadAttributeRowsByObject(
+      tx,
+      workspace.organizationId,
+      objects.map((object) => object.id),
+    );
     let added = 0;
     let missing = 0;
     for (const object of objects) {
       const result = await syncObject(
         tx,
         object,
+        attributesByObject.get(object.id) ?? [],
         tables.get(tableKey(object.sourceSchema, object.sourceTable)),
       );
       added += result.added;
       missing += result.missing;
     }
-    await unlinkReferences(tx, objects, tables);
-    await linkReferences(tx, objects, tables);
+    // Read again: the sync re-typed attributes and added new columns' ones.
+    await relinkReferences(tx, workspace.organizationId, objects, tables);
     return { added, missing };
   });
 };

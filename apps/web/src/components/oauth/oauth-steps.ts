@@ -2,13 +2,6 @@ import { z } from "zod";
 
 import { authClient } from "@/auth/auth-client";
 
-/** An app as the OAuth pages show it (the service's `AppIdentity`). */
-export interface ConnectingApp {
-  name: string;
-  /** The domain that vouches for it; null for an app that registered itself. */
-  verifiedDomain: string | null;
-}
-
 /** A refused OAuth step, as better-auth's client hands it over (its body's fields included). */
 interface OAuthStepError {
   message?: string | undefined;

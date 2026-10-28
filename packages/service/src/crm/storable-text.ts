@@ -9,21 +9,14 @@ import type { JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value
 
 const NUL = "\u0000";
 
-/**
- * A lone surrogate. In a `u` regex a well-formed pair is one astral code point, so only unpaired
- * halves are in the Surrogate category: `!LONE_SURROGATE.test(text)` is `text.isWellFormed()`.
- */
-const LONE_SURROGATE = /\p{Surrogate}/u;
-const LONE_SURROGATES = /\p{Surrogate}/gu;
-
 /** Why a piece of text can't be stored: a NUL character, or text that isn't well-formed UTF-16. */
-export type UnstorableText = "nul" | "malformed";
+type UnstorableText = "nul" | "malformed";
 
 const textProblem = (text: string): UnstorableText | null => {
   if (text.includes(NUL)) {
     return "nul";
   }
-  return LONE_SURROGATE.test(text) ? "malformed" : null;
+  return text.isWellFormed() ? null : "malformed";
 };
 
 const isText = (value: JsonValue): value is string => typeof value === "string";
@@ -56,9 +49,8 @@ export const findUnstorableText = (value: JsonValue): UnstorableText | null => {
   return null;
 };
 
-/** Text made storable: NUL characters dropped, lone surrogates replaced by U+FFFD (`toWellFormed`). */
-export const toStorableText = (text: string) =>
-  text.replaceAll(NUL, "").replaceAll(LONE_SURROGATES, "�");
+/** Text made storable: NUL characters dropped, lone surrogates replaced by U+FFFD. */
+export const toStorableText = (text: string) => text.replaceAll(NUL, "").toWellFormed();
 
 /**
  * A JSON value made storable: every string in it, object keys included, through `toStorableText`.

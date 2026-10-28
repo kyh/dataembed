@@ -30,14 +30,13 @@ import type { ToolContext } from "eve/tools";
 import { defineDurableCallback, defineDurableSchema, defineTool } from "eve/tools";
 import { always, never } from "eve/tools/approval";
 
-export { NO_LONGER_A_MEMBER_MESSAGE as NOT_A_MEMBER_MESSAGE } from "@repo/service/workspace/resolve-workspace";
 export const ACCESS_CHECK_FAILED_MESSAGE = "The copilot couldn't check your access. Try again.";
 
 /**
  * The workspace the caller's copilot acts in now, with the person's role. Throws, with a message
  * safe to show, for an unverified caller, a person who left, was removed or banned
- * (`NOT_A_MEMBER_MESSAGE`), and when that can't be checked (`ACCESS_CHECK_FAILED_MESSAGE`; the
- * cause is logged, never attached, since it holds the failed query).
+ * (`NO_LONGER_A_MEMBER_MESSAGE`), and when that can't be checked (`ACCESS_CHECK_FAILED_MESSAGE`;
+ * the cause is logged, never attached, since it holds the failed query).
  */
 export const copilotStanding = async (
   caller: CopilotCaller | null,
@@ -72,7 +71,7 @@ const toolAt = (path: ProcedurePath): AgentTool => {
  */
 export const runCopilotCall = async (
   tool: AgentTool,
-  input: Readonly<JsonObject>,
+  input: AgentToolInput,
   caller: CopilotCaller | null,
 ) => {
   const outcome = await callAgentTool(copilotPrincipal(caller), tool, input, APP_URL);
@@ -86,24 +85,24 @@ export const runCopilotCall = async (
 export const copilotLabel = (tool: AgentTool, input: JsonObject | undefined) =>
   callTitle(tool, maskWriteOnly(tool, input));
 
-/** The person approves every write and every call that reaches outside; nothing else. */
-export const copilotApproval = (tool: AgentTool) => (tool.needsApproval ? always() : never());
-
 interface ToolClosure {
   path: ProcedurePath;
 }
 
 const executeCall = ({ path }: ToolClosure, input: AgentToolInput, ctx: ToolContext) =>
-  runCopilotCall(toolAt(path), jsonObjectSchema.parse(input), ctx.session.auth.current);
+  runCopilotCall(toolAt(path), input, ctx.session.auth.current);
 
 const startLabel = ({ path }: ToolClosure, input: AgentToolInput) =>
   copilotLabel(toolAt(path), jsonObjectSchema.safeParse(input).data);
 
-/** The eve tool for an agent tool. */
-export const copilotTool = (tool: AgentTool) => {
+/**
+ * The eve tool for an agent tool. The person approves every write and every call that reaches
+ * outside (`needsApproval`), and nothing else.
+ */
+const copilotTool = (tool: AgentTool) => {
   const closure: ToolClosure = { path: tool.path };
   return defineTool({
-    approval: copilotApproval(tool),
+    approval: tool.needsApproval ? always() : never(),
     description: tool.modelDescription,
     execute: defineDurableCallback({ callback: executeCall, closure }),
     inputSchema: defineDurableSchema({ closure, schema: ({ path }) => toolAt(path).input }),

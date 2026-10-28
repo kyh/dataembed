@@ -7,11 +7,8 @@ import { after, before, describe, test } from "node:test";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
 import type { ConnectedFixture } from "../testing/connected-source";
-import {
-  connectedSuiteSkip,
-  createConnectedFixture,
-  customerConnection,
-} from "../testing/connected-source";
+import { createConnectedFixture, customerConnection } from "../testing/connected-source";
+import { dbSuiteSkip } from "../testing/db-suite";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { createAttribute, updateAttribute } from "./attributes";
 import { ensureWorkspace } from "./bootstrap";
@@ -38,7 +35,7 @@ const ZERO_WIDTH_JOINER = String.fromCodePoint(0x20_0d);
 const conflictSaying = (text: string) => (error: Error) =>
   "code" in error && error.code === "CONFLICT" && error.message.includes(text);
 
-describe("unique object and field names", { skip: connectedSuiteSkip }, () => {
+describe("unique object and field names", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;
 
   before(async () => {

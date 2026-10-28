@@ -12,6 +12,17 @@ const short: ViewConfig = emptyViewConfig();
 const tall: ViewConfig = { ...short, rowHeight: "tall" };
 const medium: ViewConfig = { ...short, rowHeight: "medium" };
 
+/** `config` with a filter row added before its value was typed: the draft keeps it, no save does. */
+const unfinished = (config: ViewConfig): ViewConfig => ({
+  ...config,
+  filter: {
+    conditions: [
+      { attributeId: "00000000-0000-4000-8000-000000000001", operator: "iLike", value: "" },
+    ],
+    join: "and",
+  },
+});
+
 /**
  * A server whose requests stay in flight until the test answers them: `answer(i)` saves request
  * `i`, `refuse(i)` fails it.
@@ -46,11 +57,11 @@ const unexpected = (error: Error) => assert.fail(`unexpected save error: ${error
 
 describe("nextViewSave", () => {
   test("sends the savable form of a change", () => {
-    assert.deepEqual(nextViewSave(short, { ...tall, search: "acme" }), tall);
+    assert.deepEqual(nextViewSave(short, unfinished(tall)), tall);
   });
 
   test("sends nothing for what the view already stores (or is about to)", () => {
-    assert.equal(nextViewSave(short, { ...short, search: "acme" }), null);
+    assert.equal(nextViewSave(short, unfinished(short)), null);
   });
 });
 
@@ -92,7 +103,7 @@ describe("createViewSaves", () => {
     const server = slowServer();
     const save = createViewSaves({ onError: unexpected, saved: short, send: server.send });
     const first = save(tall);
-    const again = save({ ...tall, search: "only the search changed" });
+    const again = save(unfinished(tall));
     await settle();
     server.answer(0);
     await Promise.all([first, again]);

@@ -3,17 +3,21 @@ import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, user } from "@repo/db/drizzle-schema-auth";
 
-/** Whether `userId` currently belongs to the workspace `organizationId`. */
-export const isWorkspaceMember = async (organizationId: string, userId: string) => {
+/** The id of `userId`'s membership of the workspace `organizationId` (`member.id`), or null. */
+export const membershipIdOf = async (organizationId: string, userId: string) => {
   const membership = await db.query.member.findFirst({
     columns: { id: true },
     where: { organizationId, userId },
   });
-  return membership !== undefined;
+  return membership?.id ?? null;
 };
 
+/** Whether `userId` currently belongs to the workspace `organizationId`. */
+export const isWorkspaceMember = async (organizationId: string, userId: string) =>
+  (await membershipIdOf(organizationId, userId)) !== null;
+
 /** A ban as better-auth's admin plugin stores it on the user. */
-export interface BanState {
+interface BanState {
   banExpires: Date | null;
   banned: boolean | null;
 }

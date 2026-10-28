@@ -6,20 +6,19 @@
  * named by id, slug or label, on an object named by id or slug.
  */
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import { attributeConfigSchema } from "@repo/contract/crm/attribute-schema";
 import type {
   AttributeRefInput,
   CreateAttributeInput,
   ReorderAttributesInput,
   UpdateAttributeInput,
 } from "@repo/contract/object/object-schema";
-import { and, eq, ne, sql } from "@repo/db";
+import { and, eq, inArray, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
 import { announceAfterResponse } from "../plugins/events";
-import { isPluginEnabled } from "../plugins/installations";
+import { isPluginEnabled } from "../plugins/installation-store";
 import { getPlugin, resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertScope } from "../workspace/workspace-context";
@@ -42,7 +41,7 @@ import {
   resolveAttribute,
   resolveAttributes,
 } from "./metadata";
-import { attributeLabelKeysOf, insertAttributeRow } from "./metadata-store";
+import { attributeNamesOf, insertAttributeRow } from "./metadata-store";
 import { fieldLabelTaken, NAME_INDEXES, storableLabel, violatesIndex } from "./names";
 import type { SlugAttempt } from "./slugs";
 import { createWithSlug } from "./slugs";
@@ -89,8 +88,8 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
   }
   const label = storableLabel(input.label, "A field's name");
   // Checked before any DDL; the unique index decides a race with another create.
-  const takenLabels = await attributeLabelKeysOf(db, workspace.organizationId, object.id);
-  if (takenLabels.has(nameKey(label))) {
+  const { labelKeys } = await attributeNamesOf(db, workspace.organizationId, object.id);
+  if (labelKeys.has(nameKey(label))) {
     throw fieldLabelTaken(object.labelPlural, label);
   }
   /** One attempt; `taken` when a concurrent create claimed the slug first. */
@@ -104,7 +103,7 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
             label,
             object,
             position,
-            referenceTo: target?.id,
+            referenceTo: target ?? undefined,
             slug,
             source,
             type: definition,
@@ -168,15 +167,11 @@ const nextConfig = (
   object: ObjectRow,
   patch: UpdateAttributeInput["config"],
 ) => {
-  const definition = requireFieldType(row.type);
-  const merged = attributeConfigSchema.safeParse(mergeConfigPatch(row.config, patch));
-  if (!merged.success) {
-    const [issue] = merged.error.issues;
-    const where = issue && issue.path.length > 0 ? `${issue.path.map(String).join(".")}: ` : "";
-    throw badRequest(`Invalid config: ${where}${issue?.message ?? "unexpected value"}`);
-  }
   // The patch can't name a reference (its schema has none), so a reference keeps its target.
-  const parsed = parseAttributeConfig(definition, merged.data);
+  const parsed = parseAttributeConfig(
+    requireFieldType(row.type),
+    mergeConfigPatch(row.config, patch),
+  );
   // Options read from the database (enum labels, CHECK lists); free-form columns have none.
   const fixedOptions =
     row.storage === "column" && !isManagedObject(object) && (row.config.options?.length ?? 0) > 0;
@@ -293,15 +288,18 @@ export const reorderAttributes = async (
       `Name every attribute of ${object.labelPlural} in its new order: ${attributes.length} of them, not ${ordered.length}.`,
     );
   }
-  await db.transaction(async (tx) => {
-    for (const [position, row] of ordered.entries()) {
-      await tx
-        .update(attribute)
-        .set({ position })
-        .where(
-          and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)),
-        );
-    }
-  });
+  const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
+  await db
+    .update(attribute)
+    .set({ position: sql`(CASE ${attribute.id} ${sql.join(positions, sql` `)} END)::integer` })
+    .where(
+      and(
+        eq(attribute.organizationId, workspace.organizationId),
+        inArray(
+          attribute.id,
+          ordered.map((row) => row.id),
+        ),
+      ),
+    );
   return { ok: true };
 };

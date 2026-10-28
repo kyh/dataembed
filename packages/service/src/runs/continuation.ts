@@ -7,11 +7,11 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { bearerToken } from "../api-keys/api-key-auth";
+import { APP_URL, withProtectionBypass } from "../auth/app-url";
 import { deriveSecret } from "../crypto/derive-secret";
-import { appOrigin, selfCallHeaders } from "./app-origin";
 
 const CONTINUE_TIMEOUT_MS = 10_000;
-const BEARER = /^Bearer\s+(?<token>\S+)$/iu;
 
 /** The bearer that authorizes continuing `runId`. */
 export const continuationToken = (runId: string) =>
@@ -19,7 +19,7 @@ export const continuationToken = (runId: string) =>
 
 /** True when the request carries the continuation bearer for `runId`. */
 export const isContinuationAuthorized = (headers: Headers, runId: string) => {
-  const presented = BEARER.exec(headers.get("authorization")?.trim() ?? "")?.groups?.token;
+  const presented = bearerToken(headers);
   if (!presented) {
     return false;
   }
@@ -29,14 +29,15 @@ export const isContinuationAuthorized = (headers: Headers, runId: string) => {
 };
 
 /**
- * Asks the app to continue `runId` in a new invocation. Failures are logged, not thrown: the run's
- * lease is already released, so the next reader of the run re-kicks it.
+ * Asks the app to continue `runId` in a new invocation, at the app's origin (`APP_URL`: background
+ * work has no request to read it from). Failures are logged, not thrown: the run's lease is
+ * already released, so the next reader of the run re-kicks it.
  */
 export const requestContinuation = async (runId: string) => {
-  const url = `${appOrigin()}/api/runs/${encodeURIComponent(runId)}/continue`;
+  const url = `${APP_URL}/api/runs/${encodeURIComponent(runId)}/continue`;
   try {
     const response = await fetch(url, {
-      headers: { authorization: `Bearer ${continuationToken(runId)}`, ...selfCallHeaders() },
+      headers: withProtectionBypass({ authorization: `Bearer ${continuationToken(runId)}` }),
       method: "POST",
       signal: AbortSignal.timeout(CONTINUE_TIMEOUT_MS),
     });

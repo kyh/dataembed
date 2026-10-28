@@ -24,10 +24,10 @@ import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { IconPicker } from "./icon-picker";
+import { refetchNamesOnConflict } from "./refetch-names-on-conflict";
 
 /** "Companies" → "Company", "Deals" → "Deal": a starting point the person can correct. */
 const singularOf = (plural: string): string => {
@@ -74,10 +74,12 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
 
   const create = useMutation(
     orpc.objects.create.mutationOptions({
-      onError: (error) => showError(error),
+      onError: refetchNamesOnConflict(queryClient),
       onSuccess: async ({ object }) => {
-        await queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() });
-        await queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() }),
+          queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
+        ]);
         toast.success(`${object.labelPlural} created`);
         onOpenChange(false);
         reset();

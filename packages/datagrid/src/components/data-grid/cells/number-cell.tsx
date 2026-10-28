@@ -5,18 +5,14 @@ import * as React from "react";
 
 import { getColumnLabel } from "../../../lib/data-grid-columns";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
-import { formatNumberCellValue, getNumberCellValue } from "../../../lib/data-grid-values";
+import {
+  formatNumberCellValue,
+  getNumberCellValue,
+  parseNumberCellText,
+} from "../../../lib/data-grid-values";
 import { DataGridCellWrapper } from "../data-grid-cell-wrapper";
 import { useCellEditorKeys } from "./use-cell-editor-keys";
 import { useEditSessionCommit } from "./use-edit-session-commit";
-
-const parseNumber = (text: string): number | null => {
-  if (text.trim() === "") {
-    return null;
-  }
-  const parsed = Number(text);
-  return Number.isFinite(parsed) ? parsed : null;
-};
 
 export const NumberCell = <TData extends RowData>(props: DataGridCellProps<TData>) => {
   const { cell, isEditing, readOnly } = props;
@@ -29,12 +25,12 @@ export const NumberCell = <TData extends RowData>(props: DataGridCellProps<TData
     isEditing,
     React.useCallback(() => {
       const text = inputRef.current?.value ?? "";
-      const next = parseNumber(text);
-      // An unparseable entry keeps the old value rather than clearing it.
+      const next = parseNumberCellText(text, numberOpts);
+      // An entry that isn't a number the cell takes keeps the old value rather than clearing it.
       if (!readOnly && next !== value && (next !== null || text.trim() === "")) {
         cell.setValue(next);
       }
-    }, [cell, readOnly, value]),
+    }, [cell, numberOpts, readOnly, value]),
   );
 
   const revert = React.useCallback(() => {
@@ -72,7 +68,7 @@ export const NumberCell = <TData extends RowData>(props: DataGridCellProps<TData
     <DataGridCellWrapper<TData> {...props} onKeyDown={onWrapperKeyDown}>
       {isEditing ? (
         // A text input, not type="number": browsers sanitize an invalid number input to "", which
-        // would read as "cleared" on commit. parseNumber rejects junk and keeps the old value.
+        // would read as "cleared" on commit. parseNumberCellText rejects junk (the value stays).
         <input
           aria-label={getColumnLabel(cell.column)}
           type="text"

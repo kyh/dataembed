@@ -29,17 +29,18 @@ export const hkdfSecret = (rootSecret: string, purpose: string, length = DEFAULT
 };
 
 /**
- * Derives a purpose-bound secret from `BETTER_AUTH_SECRET`. Known purposes: `data-encryption`
- * (fallback key for the secret box), `agent-token` (copilot bearer tokens), `eve-channel`.
+ * Derives a purpose-bound 32-byte secret from `BETTER_AUTH_SECRET`. Known purposes:
+ * `data-encryption` (fallback key for the secret box), `agent-token` (copilot bearer tokens),
+ * `run-engine` (run continuation tokens).
  *
  * @example deriveSecret("agent-token") // 32-byte Buffer, stable for a given BETTER_AUTH_SECRET
  */
-export const deriveSecret = (purpose: string, length = DEFAULT_LENGTH) => {
+export const deriveSecret = (purpose: string) => {
   const rootSecret = env.BETTER_AUTH_SECRET;
   if (!rootSecret) {
     throw new MissingSecretError(
       `BETTER_AUTH_SECRET is not set, so no "${purpose}" secret can be derived.`,
     );
   }
-  return hkdfSecret(rootSecret, purpose, length);
+  return hkdfSecret(rootSecret, purpose);
 };

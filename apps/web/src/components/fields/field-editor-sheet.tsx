@@ -35,7 +35,10 @@ import type {
   AttributeConfigInput,
   AttributeConfigPatch,
 } from "@repo/contract/crm/attribute-schema";
-import { isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
+import {
+  attributeConfigPatchSchema,
+  isCoreAttributeType,
+} from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginFieldTypeInfo } from "@repo/contract/plugin/plugin-schema";
@@ -117,11 +120,10 @@ const draftError = (type: string, draft: FieldDraft): string | null => {
   if (isSelectType(type)) {
     return optionsError(draft.options);
   }
-  if (type === "currency" && !/^[A-Za-z]{3}$/u.test(draft.currency.trim())) {
-    return "Use a three-letter currency code like USD.";
-  }
-  if (type === "rating" && !(Number.isInteger(draft.max) && draft.max >= 1 && draft.max <= 10)) {
-    return "The maximum rating is a whole number from 1 to 10.";
+  // The contract's own check of the type's settings (currency code, rating maximum).
+  const parsed = attributeConfigPatchSchema.safeParse(configOf(type, draft) ?? {});
+  if (!parsed.success) {
+    return parsed.error.issues[0]?.message ?? "Check the field's settings.";
   }
   if (type === "record_reference" && !draft.targetObjectId) {
     return "Choose the object this field links to.";
@@ -304,7 +306,7 @@ interface FieldEditorFormProps {
   attribute: Attribute | null;
   attributes: Attribute[];
   object: CrmObject;
-  onDone: (attribute: Attribute) => void;
+  onDone: () => void;
 }
 
 const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorFormProps) => {
@@ -372,7 +374,7 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
           object: object.id,
           type,
         },
-        { onSuccess: ({ attribute: created }) => onDone(created) },
+        { onSuccess: onDone },
       );
     } else {
       save.update.mutate(
@@ -383,7 +385,7 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
           label: draft.label.trim(),
           object: object.id,
         },
-        { onSuccess: ({ attribute: updated }) => onDone(updated) },
+        { onSuccess: onDone },
       );
     }
   };
@@ -463,7 +465,6 @@ interface FieldEditorSheetProps {
   attributes: Attribute[];
   object: CrmObject;
   onOpenChange: (open: boolean) => void;
-  onSaved?: (attribute: Attribute) => void;
   open: boolean;
 }
 
@@ -477,7 +478,6 @@ export const FieldEditorSheet = ({
   attributes,
   object,
   onOpenChange,
-  onSaved,
   open,
 }: FieldEditorSheetProps) => (
   <Sheet open={open} onOpenChange={onOpenChange}>
@@ -488,10 +488,7 @@ export const FieldEditorSheet = ({
           attribute={attribute}
           attributes={attributes}
           object={object}
-          onDone={(saved) => {
-            onOpenChange(false);
-            onSaved?.(saved);
-          }}
+          onDone={() => onOpenChange(false)}
         />
       ) : null}
     </SheetContent>

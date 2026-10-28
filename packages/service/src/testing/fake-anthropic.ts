@@ -1,8 +1,10 @@
 /**
  * Test-only: a local stand-in for Anthropic's Messages API, so AI settings can be tested end to end
- * without a real key. `ANTHROPIC_BASE_URL` points the Anthropic provider at it while it runs; it
- * answers `goodKey` with a one-word reply and any other key with the provider's 401. Not imported
- * by application code.
+ * without a real key. It answers `goodKey` with a one-word reply and any other key with the
+ * provider's 401. By default it listens on a free port and points this process's Anthropic
+ * provider at it (`ANTHROPIC_BASE_URL`) while it runs; given a `baseUrl`, it listens there and
+ * leaves the environment alone (the MCP e2e serves the dev server's `ANTHROPIC_BASE_URL`). Not
+ * imported by application code.
  */
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -14,7 +16,10 @@ export interface FakeAnthropic {
   stop: () => Promise<void>;
 }
 
-export const startFakeAnthropic = async (goodKey: string): Promise<FakeAnthropic> => {
+export const startFakeAnthropic = async (
+  goodKey: string,
+  { baseUrl }: { baseUrl?: string } = {},
+): Promise<FakeAnthropic> => {
   const keys: string[] = [];
   const server = createServer((request, response) => {
     const key = String(request.headers["x-api-key"] ?? "");
@@ -46,6 +51,16 @@ export const startFakeAnthropic = async (goodKey: string): Promise<FakeAnthropic
       );
     });
   });
+  const stopServer = async () => {
+    server.close();
+    await once(server, "close");
+  };
+  if (baseUrl !== undefined) {
+    const { hostname, port } = new URL(baseUrl);
+    server.listen(Number(port), hostname);
+    await once(server, "listening");
+    return { keys, stop: stopServer };
+  }
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   // SAFETY: a TCP server listening on a host and port reports an AddressInfo.
@@ -60,8 +75,7 @@ export const startFakeAnthropic = async (goodKey: string): Promise<FakeAnthropic
       } else {
         process.env.ANTHROPIC_BASE_URL = previous;
       }
-      server.close();
-      await once(server, "close");
+      await stopServer();
     },
   };
 };

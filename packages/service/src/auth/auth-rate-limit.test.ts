@@ -10,7 +10,9 @@ import { db } from "@repo/db/drizzle-client";
 import { member, oauthClient, organization, rateLimit, user } from "@repo/db/drizzle-schema-auth";
 
 import { parseEnv } from "../env";
-import { getAuth, trustedOrigins } from "./auth";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { APP_URL } from "./app-url";
+import { getAuth } from "./auth";
 import { clientIpConfig } from "./client-ip";
 
 /**
@@ -24,9 +26,8 @@ import { clientIpConfig } from "./client-ip";
  * last test shows it). Such a deployment needs a proxy in front and `AUTH_CLIENT_IP_HEADER` or
  * `AUTH_TRUSTED_PROXIES` set.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
 
-const [origin = "http://localhost:3000"] = trustedOrigins;
+const origin = APP_URL;
 
 /** Addresses used in this run, for clean-up (the counters persist across runs). */
 const used = new Set<string>();
@@ -99,7 +100,7 @@ const signUp = async () => {
   return { cookie, email };
 };
 
-describe("auth rate limits", { skip }, () => {
+describe("auth rate limits", { skip: dbSuiteSkip }, () => {
   after(async () => {
     const users = await db.select({ id: user.id }).from(user).where(inArray(user.email, emails));
     const userIds = users.map((row) => row.id);
@@ -267,5 +268,20 @@ describe("client IP settings", () => {
       ipAddress: {},
       spoofable: true,
     });
+  });
+});
+
+describe("configured origins", () => {
+  test("BETTER_AUTH_URL and EVE_ORIGIN: blank is unset, a URL is its origin, anything else is refused", () => {
+    for (const key of ["BETTER_AUTH_URL", "EVE_ORIGIN"] as const) {
+      const parsed = (value: string) => parseEnv({ [key]: value })[key];
+      assert.equal(parseEnv({})[key], undefined);
+      assert.equal(parsed(""), undefined);
+      assert.equal(parsed("  "), undefined);
+      assert.equal(parsed("http://localhost:3300/"), "http://localhost:3300");
+      assert.equal(parsed(" https://CRM.example.com:443/api/auth "), "https://crm.example.com");
+      assert.throws(() => parsed("ftp://crm.example.com"), /Invalid URL/u);
+      assert.throws(() => parsed("crm.example.com"), /Invalid URL/u);
+    }
   });
 });

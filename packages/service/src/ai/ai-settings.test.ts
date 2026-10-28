@@ -6,10 +6,11 @@ import { after, before, describe, test } from "node:test";
 import { db } from "@repo/db/drizzle-client";
 import { aiSettings } from "@repo/db/drizzle-schema";
 import { eq } from "@repo/db";
-import { APICallError } from "ai";
+import { APICallError, LoadAPIKeyError, NoSuchModelError, RetryError } from "ai";
 
 import { openSecret, sealSecret } from "../crypto/secret-box";
-import { hasCode } from "../plugins/testing";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
 import type { FakeAnthropic } from "../testing/fake-anthropic";
 import { startFakeAnthropic } from "../testing/fake-anthropic";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -25,11 +26,9 @@ import { describeModelError } from "./model-errors";
  * per workspace and never returned, readiness, provider switches, validation, and model-error
  * wording.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const KEY = "sk-ant-test-never-returned";
 
-describe("AI settings", { skip }, () => {
+describe("AI settings", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let anthropic: FakeAnthropic;
 
@@ -214,5 +213,44 @@ describe("describeModelError", () => {
     const offline = new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
     assert.equal(describeModelError(offline), "Couldn't reach the model provider.");
     assert.equal(describeModelError("weird"), "The model call failed.");
+  });
+
+  test("explains a failure after retries by its last attempt", () => {
+    const retried = (lastError: Error) =>
+      new RetryError({
+        errors: [apiError(500), lastError],
+        message: "Failed after 2 attempts.",
+        reason: "maxRetriesExceeded",
+      });
+    assert.match(describeModelError(retried(apiError(429))), /rate limiting/u);
+    assert.match(describeModelError(retried(apiError(401))), /rejected the API key/u);
+    const unreachable = new APICallError({
+      cause: { code: "ECONNREFUSED" },
+      message: "Cannot connect to API: connect ECONNREFUSED",
+      requestBodyValues: {},
+      url: "https://api.example.com",
+    });
+    assert.equal(describeModelError(retried(unreachable)), "Couldn't reach the model provider.");
+  });
+
+  test("names the AI Gateway's credentials, a missing key and an unknown model", () => {
+    const gatewayAuth = new Error("Invalid API key");
+    gatewayAuth.name = "GatewayAuthenticationError";
+    const unauthenticated = new Error("Unauthenticated request to AI Gateway.");
+    unauthenticated.name = "GatewayError";
+    for (const error of [gatewayAuth, unauthenticated]) {
+      assert.equal(
+        describeModelError(error),
+        "The AI Gateway rejected this deployment's credentials.",
+      );
+    }
+    assert.equal(
+      describeModelError(new LoadAPIKeyError({ message: "Anthropic API key is missing." })),
+      "No API key is configured for this provider.",
+    );
+    assert.match(
+      describeModelError(new NoSuchModelError({ modelId: "nope", modelType: "languageModel" })),
+      /model isn't available/u,
+    );
   });
 });

@@ -7,24 +7,11 @@ import { Streamdown } from "streamdown";
 import type { Components } from "streamdown";
 import { cn } from "cn";
 
-// Any dummy origin works: only whether the href stays on it matters.
-const SAME_ORIGIN = "http://localhost";
+import { sameOriginPath } from "@/lib/paths";
 
-/**
- * Same-origin paths (`/objects/companies/42`) navigate in the app; anything else opens a tab.
- * Resolving against an origin catches protocol-relative (`//evil.com`) and backslash
- * (`/\evil.com`, which WHATWG normalizes to `//evil.com`) hrefs, as `safeNextPath` does.
- */
-export const isAppPath = (href: string | undefined): href is string => {
-  if (href === undefined || !href.startsWith("/") || href.startsWith("/\\")) {
-    return false;
-  }
-  try {
-    return new URL(href, SAME_ORIGIN).origin === SAME_ORIGIN;
-  } catch {
-    return false;
-  }
-};
+/** Same-origin paths (`/objects/companies/42`) navigate in the app; anything else opens a tab. */
+export const isAppPath = (href: string | undefined): href is string =>
+  href !== undefined && sameOriginPath(href) !== null;
 
 const LINK_CLASSES =
   "font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground";

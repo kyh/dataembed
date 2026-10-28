@@ -6,7 +6,7 @@
 import type { PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
-import { getAiSettings } from "../ai/ai-settings";
+import { aiUnavailableReason, loadAiConfig } from "../ai/ai-config";
 import { withDeadline } from "./deadline";
 import type { LoadedPlugin } from "./registry";
 
@@ -35,9 +35,9 @@ export const pluginReadiness = async (
   const { manifest } = plugin;
   try {
     if (manifest.requiresAi) {
-      const ai = await getAiSettings(ctx.workspace.id);
-      if (!ai.ready) {
-        return needs(ai.statusMessage ?? "AI is not configured for this workspace.");
+      const unavailable = aiUnavailableReason(await loadAiConfig(ctx.workspace.id));
+      if (unavailable) {
+        return needs(unavailable);
       }
     }
     const required = manifest.requiresAnySecret ?? [];

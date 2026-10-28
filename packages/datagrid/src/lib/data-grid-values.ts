@@ -63,6 +63,30 @@ export const getNumberCellValue = (value: CellValue): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+/** Steps this close to a whole number count as whole (`0.3 / 0.1` is `2.9999999999999996`). */
+const STEP_TOLERANCE = 1e-9;
+
+/**
+ * Typed or pasted text as a number cell's value: null for text that isn't a number, or for a
+ * number the cell doesn't take (below its `min`, above its `max`, off its `step` from `min`).
+ */
+export const parseNumberCellText = (
+  text: string,
+  { max, min, step }: { max?: number; min?: number; step?: number } = {},
+): number | null => {
+  const value = getNumberCellValue(text);
+  if (value === null || (min !== undefined && value < min) || (max !== undefined && value > max)) {
+    return null;
+  }
+  if (step !== undefined && step > 0) {
+    const steps = (value - (min ?? 0)) / step;
+    if (Math.abs(steps - Math.round(steps)) > STEP_TOLERANCE) {
+      return null;
+    }
+  }
+  return value;
+};
+
 export const getBooleanCellValue = (value: CellValue): boolean => {
   if (isBooleanValue(value)) {
     return value;
@@ -101,16 +125,31 @@ export const getEmptyCellValue = (variant?: CellVariant): JsonValue => {
   return null;
 };
 
+/** Plain numbers: grouped, up to 6 decimals ("4,242.5"). */
+const NUMBER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 6 };
+
+/** Formatters by locale and options: building one costs far more than formatting with it. */
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+/**
+ * A number cell's text, and the app's one number format: `formatOptions` (a currency, say) or
+ * plain grouped numbers, in `locale` (the viewer's when omitted).
+ */
 export const formatNumberCellValue = (
   value: number | null,
-  formatOptions: Intl.NumberFormatOptions | undefined,
+  formatOptions: Intl.NumberFormatOptions = NUMBER_FORMAT,
+  locale?: string,
 ): string => {
   if (value === null) {
     return "";
   }
-  return formatOptions
-    ? new Intl.NumberFormat(undefined, formatOptions).format(value)
-    : String(value);
+  const key = JSON.stringify([locale, formatOptions]);
+  let format = numberFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, formatOptions);
+    numberFormats.set(key, format);
+  }
+  return format.format(value);
 };
 
 export const formatDateToString = (date: Date): string => {
@@ -281,12 +320,15 @@ const parseTextValue = (text: string): string => {
 
 type PastedValue = { value: JsonValue } | null;
 
-const parsePastedNumber = (text: string): PastedValue => {
+const parsePastedNumber = (
+  text: string,
+  cellOpts: Extract<CellOpts, { variant: "number" }>,
+): PastedValue => {
   if (text === "") {
     return { value: null };
   }
-  const parsed = Number(text.trim());
-  return Number.isFinite(parsed) ? { value: parsed } : null;
+  const parsed = parseNumberCellText(text, cellOpts);
+  return parsed === null ? null : { value: parsed };
 };
 
 const parsePastedBoolean = (text: string): PastedValue => {
@@ -346,7 +388,7 @@ const parsePastedUrl = (text: string): PastedValue => {
 export const parsePastedCellValue = (text: string, cellOpts?: CellOpts): PastedValue => {
   switch (cellOpts?.variant) {
     case "number": {
-      return parsePastedNumber(text);
+      return parsePastedNumber(text, cellOpts);
     }
     case "checkbox": {
       return parsePastedBoolean(text);

@@ -1,27 +1,7 @@
+import { parseWebUrl } from "@repo/plugin-sdk/util";
+
 /** Query parameters that only track the click and never change the page. */
 const TRACKING_PARAMS = new Set(["fbclid", "gclid", "mc_cid", "mc_eid", "msclkid", "ref_src"]);
-
-const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
-
-/**
- * Parses an http(s) URL, accepting a bare domain (`acme.com/about`) as https. Null for anything
- * else (mailto:, javascript:, garbage).
- */
-export const parseWebUrl = (input: string): URL | null => {
-  const trimmed = input.trim();
-  if (trimmed.length === 0) {
-    return null;
-  }
-  const candidate = HAS_SCHEME.test(trimmed) ? trimmed : `https://${trimmed}`;
-  if (!URL.canParse(candidate)) {
-    return null;
-  }
-  const url = new URL(candidate);
-  if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname.includes(".")) {
-    return null;
-  }
-  return url;
-};
 
 /** Hostname without a leading `www.`, lowercased: the identity of a site. */
 export const hostKey = (input: string): string | null => {

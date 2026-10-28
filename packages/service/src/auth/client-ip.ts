@@ -15,7 +15,7 @@ export const SPOOFABLE_CLIENT_IP_WARNING =
 /** Vercel's own client-address header first; its X-Forwarded-For is set by the platform too. */
 const VERCEL_IP_HEADERS = ["x-vercel-forwarded-for", "x-forwarded-for"];
 
-export interface ClientIpSettings {
+interface ClientIpSettings {
   /** `AUTH_CLIENT_IP_HEADER`: one header a proxy sets to the client's address. */
   header: string | undefined;
   /** `AUTH_TRUSTED_PROXIES`: proxy addresses and CIDR ranges. */
@@ -25,12 +25,12 @@ export interface ClientIpSettings {
 }
 
 /** better-auth's `advanced.ipAddress` options (only the ones set here). */
-export interface IpAddressOptions {
+interface IpAddressOptions {
   ipAddressHeaders?: string[];
   trustedProxies?: string[];
 }
 
-export interface ClientIpConfig {
+interface ClientIpConfig {
   ipAddress: IpAddressOptions;
   /** True when nothing was configured: the client IP is whatever X-Forwarded-For claims. */
   spoofable: boolean;

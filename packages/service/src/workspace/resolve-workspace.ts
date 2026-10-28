@@ -7,7 +7,10 @@
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { session as sessionTable } from "@repo/db/drizzle-schema-auth";
-import { STALE_WORKSPACE_REASON } from "@repo/contract/workspace/workspace-contract";
+import {
+  STALE_TAB_MESSAGE,
+  STALE_WORKSPACE_REASON,
+} from "@repo/contract/workspace/workspace-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
@@ -23,27 +26,29 @@ import type { WorkspaceContext } from "./workspace-context";
 import { createWorkspaceContext, strongestRole } from "./workspace-context";
 
 /** A key acts in its own workspace for its creator, with the creator's role now and its scopes. */
-export const apiKeyWorkspace = (key: ApiKeyPrincipal): WorkspaceContext =>
-  createWorkspaceContext({
+export const apiKeyWorkspace = (key: ApiKeyPrincipal): WorkspaceContext & { role: MemberRole } => ({
+  ...createWorkspaceContext({
     actor: { id: key.id, name: key.name, type: "api_key" },
     organizationId: key.organizationId,
-    role: key.creatorRole,
     scopes: key.scopes,
     userId: key.creatorId,
-  });
+  }),
+  role: key.creatorRole,
+});
 
 /**
  * A connected app acts in its grant's workspace for the person who granted it, with their role now
  * and the token's scopes the grant still holds, recorded as "<app> via <person>".
  */
-export const oauthWorkspace = (grant: OAuthPrincipal): WorkspaceContext =>
-  createWorkspaceContext({
+export const oauthWorkspace = (grant: OAuthPrincipal): WorkspaceContext & { role: MemberRole } => ({
+  ...createWorkspaceContext({
     actor: { id: grant.consentId, name: grant.name, type: "oauth" },
     organizationId: grant.organizationId,
-    role: grant.role,
     scopes: grant.scopes,
     userId: grant.userId,
-  });
+  }),
+  role: grant.role,
+});
 
 /** What the copilot says when the person it acts for may no longer act in the workspace. */
 export const NO_LONGER_A_MEMBER_MESSAGE = "You no longer have access to this workspace.";
@@ -77,13 +82,13 @@ const activeOrganizationSchema = z.object({ activeOrganizationId: z.string().min
 
 /**
  * The membership a session acts through: its active organization's; else — no active
- * organization, or the person was removed from it — their oldest membership; else — their last
- * workspace was deleted, or they were removed from every one — a new personal workspace
- * (`ensurePersonalWorkspace`: one even under concurrent requests, and no request waits for it
- * holding a pooled connection; SERVICE_UNAVAILABLE when one waits more than 15 s for another to
- * create it, while the request creating it waits for its own creation however long it takes).
- * A fallback becomes the session's active organization, so this is how a removed member gets
- * back to a workspace.
+ * organization yet (a new session), or the person was removed from it — their oldest membership,
+ * or — their last workspace was deleted, or they were removed from every one — a new personal
+ * workspace (both `ensurePersonalWorkspace`: one even under concurrent requests, and no request
+ * waits for it holding a pooled connection; SERVICE_UNAVAILABLE when one waits more than 15 s for
+ * another to create it, while the request creating it waits for its own creation however long it
+ * takes). A fallback becomes the session's active organization, so this is how a new session
+ * lands in a workspace and a removed member gets back to one.
  */
 const membershipOf = async (
   person: Session["user"],
@@ -99,12 +104,7 @@ const membershipOf = async (
       return active;
     }
   }
-  const fallback =
-    (await db.query.member.findFirst({
-      columns: { organizationId: true, role: true },
-      orderBy: { createdAt: "asc", id: "asc" },
-      where: { userId: person.id },
-    })) ?? (await ensurePersonalWorkspace(person));
+  const fallback = await ensurePersonalWorkspace(person);
   await db
     .update(sessionTable)
     .set({ activeOrganizationId: fallback.organizationId })
@@ -140,7 +140,7 @@ const fromSession = async (
     throw new ORPCError("CONFLICT", {
       data: { reason: STALE_WORKSPACE_REASON },
       message: (await isWorkspaceMember(expectedOrganizationId, session.user.id))
-        ? "This tab shows a different workspace than the one you're signed in to now. Reload the page."
+        ? STALE_TAB_MESSAGE
         : "This tab is showing a workspace you're no longer a member of. Reload the page.",
     });
   }
@@ -151,6 +151,17 @@ const fromSession = async (
     userId: session.user.id,
   });
 };
+
+/** UNAUTHORIZED for a call without a credential, or with one that was refused (saying why). */
+export const unauthenticated = (
+  principal: Extract<RequestPrincipal, { kind: "anonymous" | "rejected" }>,
+) =>
+  new ORPCError("UNAUTHORIZED", {
+    message:
+      principal.kind === "rejected"
+        ? principal.message
+        : "You must be logged in to access this resource",
+  });
 
 /**
  * The caller's workspace. An API key acts in its own workspace for its creator, with their role
@@ -166,13 +177,9 @@ export const resolveWorkspace = async (
   expectedOrganizationId: string | null,
 ): Promise<WorkspaceContext> => {
   switch (principal.kind) {
-    case "anonymous": {
-      throw new ORPCError("UNAUTHORIZED", {
-        message: "You must be logged in to access this resource",
-      });
-    }
+    case "anonymous":
     case "rejected": {
-      throw new ORPCError("UNAUTHORIZED", { message: principal.message });
+      throw unauthenticated(principal);
     }
     case "api_key": {
       return apiKeyWorkspace(principal.key);

@@ -31,7 +31,7 @@ export const agentTokenPayloadSchema = z.object({
 });
 export type AgentTokenPayload = z.infer<typeof agentTokenPayloadSchema>;
 
-export interface AgentTokenClaims {
+interface AgentTokenClaims {
   /** The eve session the token is pinned to; null only before it exists. */
   eveSessionId: string | null;
   organizationId: string;
@@ -39,13 +39,13 @@ export interface AgentTokenClaims {
   userId: string;
 }
 
-export interface MintedAgentToken {
+interface MintedAgentToken {
   expiresAt: Date;
   payload: AgentTokenPayload;
   token: string;
 }
 
-export interface MintOptions {
+interface MintOptions {
   now?: Date;
   /** Seconds until expiry, at most 15 minutes (the default). */
   ttlSeconds?: number;
@@ -65,7 +65,10 @@ const decodePayload = (payloadPart: string) => {
   }
 };
 
-/** Mints and verifies tokens under an explicit key (tests, key rotation). */
+/**
+ * Mints and verifies tokens under an explicit key (the deployment's is
+ * `deriveSecret("agent-token")`; tests pass others).
+ */
 export const createAgentTokenCodec = (key: Buffer) => ({
   mint: (claims: AgentTokenClaims, options: MintOptions = {}): MintedAgentToken => {
     const ttl = Math.min(

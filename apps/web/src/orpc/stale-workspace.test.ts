@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ORPCError } from "@orpc/client";
 
-import { STALE_WORKSPACE_REASON } from "@repo/contract/workspace/workspace-contract";
+import { STALE_WORKSPACE_REASON } from "@repo/contract/workspace/workspace-schema";
 
 import { isStaleWorkspaceError, staleWorkspaceError } from "./stale-workspace";
 

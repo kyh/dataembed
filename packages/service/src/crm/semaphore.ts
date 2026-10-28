@@ -8,14 +8,14 @@
  * that may take it (first come, first served within a key). A waiter whose `signal` aborts leaves
  * the queue, and `use` rejects with the signal's reason; it never takes or keeps a slot.
  */
-export interface SemaphoreUseOptions {
+interface SemaphoreUseOptions {
   /** Whose slot this is: holders of one key count against `perKeyMax`. None: a key of its own. */
   key?: string;
   /** Aborting it while waiting for a slot gives up: `use` rejects with its reason. */
   signal?: AbortSignal;
 }
 
-export interface Semaphore {
+interface Semaphore {
   /** Runs `work` once a slot is free, and frees it when `work` settles. */
   use: <T>(work: () => Promise<T>, options?: SemaphoreUseOptions) => Promise<T>;
 }
@@ -95,26 +95,26 @@ export const createSemaphore = (
       take(key);
       return;
     }
-    // oxlint-disable-next-line promise/avoid-new -- a waiter is resumed by whoever frees a slot, outside this code
-    await new Promise<void>((resolve, reject) => {
-      const waiter: Waiter = { grant: resolve };
-      const giveUp = () => {
-        forget(key, waiter);
-        reject(signal?.reason);
-      };
-      waiter.grant = () => {
-        signal?.removeEventListener("abort", giveUp);
-        resolve();
-      };
-      const queue = waitingByKey.get(key);
-      if (queue) {
-        queue.push(waiter);
-      } else {
-        waitingByKey.set(key, [waiter]);
-        rotation.push(key);
-      }
-      signal?.addEventListener("abort", giveUp, { once: true });
-    });
+    // Resumed by whoever frees a slot (`dispatch`), or given up when `signal` aborts.
+    const { promise, reject, resolve } = Promise.withResolvers<null>();
+    const waiter: Waiter = { grant: () => resolve(null) };
+    const giveUp = () => {
+      forget(key, waiter);
+      reject(signal?.reason);
+    };
+    waiter.grant = () => {
+      signal?.removeEventListener("abort", giveUp);
+      resolve(null);
+    };
+    const queue = waitingByKey.get(key);
+    if (queue) {
+      queue.push(waiter);
+    } else {
+      waitingByKey.set(key, [waiter]);
+      rotation.push(key);
+    }
+    signal?.addEventListener("abort", giveUp, { once: true });
+    await promise;
   };
 
   return {

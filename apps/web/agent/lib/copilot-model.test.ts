@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, mock, test } from "node:test";
 
-import type { CopilotCaller } from "@repo/service/agent-tools/copilot-auth";
+import { assertSafeRejection, callerFor } from "./copilot-test-helpers";
 
 /**
  * The database cases log the copilot's database client in as a throwaway role that may read
@@ -72,17 +72,6 @@ describe("contextWindowFor", () => {
   });
 });
 
-/** The error `work` rejects with; fails the test when it resolves. */
-const rejectionOf = async (work: Promise<unknown>): Promise<Error> => {
-  try {
-    await work;
-  } catch (error) {
-    assert.ok(error instanceof Error);
-    return error;
-  }
-  return assert.fail("the call should have been refused");
-};
-
 describe("AI settings that can't be loaded", { skip }, async () => {
   const { COPILOT_AUTHENTICATOR } = await import("@repo/service/agent-tools/copilot-auth");
   const { db } = await import("@repo/db/drizzle-client");
@@ -90,12 +79,7 @@ describe("AI settings that can't be loaded", { skip }, async () => {
 
   const organizationId = randomUUID();
   const userId = randomUUID();
-  const caller: CopilotCaller = {
-    attributes: { organizationId, threadId: randomUUID() },
-    authenticator: COPILOT_AUTHENTICATOR,
-    principalId: userId,
-    principalType: "user",
-  };
+  const caller = callerFor(COPILOT_AUTHENTICATOR, organizationId, userId);
 
   before(async () => {
     const admin = getManagedPool();
@@ -131,10 +115,7 @@ describe("AI settings that can't be loaded", { skip }, async () => {
     const logged = mock.method(console, "error", () => null);
     try {
       for (const selectModel of [stepModel, sessionModel]) {
-        const rejected = await rejectionOf(selectModel(caller));
-        assert.equal(rejected.message, AI_SETTINGS_FAILED_MESSAGE);
-        assert.equal(rejected.cause, undefined);
-        assert.doesNotMatch(rejected.message, /failed query/iu);
+        await assertSafeRejection(selectModel(caller), AI_SETTINGS_FAILED_MESSAGE);
       }
       // Both got past the membership check and failed on the settings, as a database error.
       assert.equal(logged.mock.callCount(), 2);

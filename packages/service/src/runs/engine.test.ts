@@ -1,4 +1,6 @@
 import "../testing/test-env";
+// What a Next.js server sets up first: the AsyncLocalStorage its request scopes (`after()`) need.
+import "next/dist/server/node-environment-baseline";
 
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -13,6 +15,11 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import type { JobStepResult } from "@repo/plugin-sdk/server";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
+import { AfterContext } from "next/dist/server/after/after-context";
+import type { WorkStore } from "next/dist/server/app-render/work-async-storage.external";
+import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
+import type { RequestStore } from "next/dist/server/app-render/work-unit-async-storage.external";
+import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
 import { z } from "zod";
 
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
@@ -20,15 +27,24 @@ import { ensureWorkspace } from "../crm/bootstrap";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { createPluginRegistry } from "../plugins/registry";
 import { setPluginEnabled } from "../plugins/runtime";
-import { apiKeyWorkspace, hasCode, waitFor, waitForSettledRun } from "../plugins/testing";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
+import { waitForSettledRun } from "../testing/runs";
+import { until, waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { apiKeyWorkspace, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
+import { scheduleBackground, startBackground } from "./background";
 import { continueRunHandler } from "./continue-handler";
 import { continuationToken } from "./continuation";
 import type { EngineOptions } from "./engine";
 import { driveRun, startRun } from "./engine";
 import { cancelRun, getRun, listRuns } from "./runs";
+
+const LOST_ACCESS =
+  "The key, app or person that started this run no longer has access to this workspace.";
+/** Waits for a test-side condition (a step waiting, a callback made) of up to 10 s. */
+const WAIT_MS = 10_000;
 
 /**
  * The run engine on a real database with test-only jobs: multi-step progress, lease exclusivity,
@@ -36,8 +52,6 @@ import { cancelRun, getRun, listRuns } from "./runs";
  * recovery, hand-off between invocations, persisted scopes, starters losing access and the
  * continuation route's authorization.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const countInput = z.object({ delayMs: z.number().int().default(0), to: z.number().int().min(1) });
 const countState = z.object({ n: z.number().int() });
 /** Steps each run took, to prove no step ran twice. */
@@ -69,7 +83,7 @@ const waitForTest = async (tag: string) => {
 
 /** Lets the step waiting under `tag` go on, once it is waiting. */
 const release = async (tag: string) => {
-  await waitFor(() => Promise.resolve(waiting.has(tag) ? true : null));
+  await until(() => waiting.has(tag), `step ${tag} waiting`, WAIT_MS);
   waiting.delete(tag);
   releases.dispatchEvent(new Event(tag));
 };
@@ -84,8 +98,40 @@ const abandonedOf = (tag: string) =>
  * saved the run finished (`waitForSettledRun` can return first).
  */
 const abandonedOnceOf = async (tag: string) => {
-  await waitFor(() => Promise.resolve(abandonedOf(tag).length > 0 ? true : null));
+  await until(() => abandonedOf(tag).length > 0, `${tag} abandoned`, WAIT_MS);
   return abandonedOf(tag);
+};
+
+/**
+ * Runs `work` in a stand-in for a route handler's request scope, where `after()` holds a callback
+ * until the response has closed: here, once `work` settled. Then waits for what the scope kept
+ * alive (`waitUntil`).
+ */
+const inRequestScope = async <T>(work: () => Promise<T>): Promise<T> => {
+  const response = new EventTarget();
+  const keptAlive: Promise<unknown>[] = [];
+  const afterContext = new AfterContext({
+    onClose: (listener) => {
+      response.addEventListener("close", listener, { once: true });
+    },
+    onTaskError: undefined,
+    waitUntil: (promise) => {
+      keptAlive.push(promise);
+    },
+  });
+  // SAFETY: `after()` reads only the work store's `afterContext` (and its revalidation state,
+  // absent here), and the work unit's `type` and `phase`.
+  const workStore = { afterContext } as WorkStore;
+  // SAFETY: as above.
+  const requestStore = { phase: "action", type: "request" } as RequestStore;
+  try {
+    return await workAsyncStorage.run(workStore, () =>
+      workUnitAsyncStorage.run(requestStore, work),
+    );
+  } finally {
+    response.dispatchEvent(new Event("close"));
+    await Promise.all(keptAlive);
+  }
 };
 
 const manifest = definePluginManifest({
@@ -227,13 +273,20 @@ const postContinue = (runId: string, token?: string) =>
     runId,
   );
 
-describe("run engine", { skip }, () => {
+describe("run engine", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   const options: EngineOptions = { registry };
 
   const start = (input: Record<string, number | boolean | string>, jobId = "count") =>
     startRun(
-      { input, jobId, pluginId: "jobs-kit", title: `Job ${jobId}`, workspace: fixture.workspace },
+      {
+        actionId: jobId,
+        input,
+        jobId,
+        pluginId: "jobs-kit",
+        title: `Job ${jobId}`,
+        workspace: fixture.workspace,
+      },
       options,
     );
 
@@ -273,6 +326,7 @@ describe("run engine", { skip }, () => {
     const keyed = (key: string) =>
       startRun(
         {
+          actionId: "count",
           input: { to: 1 },
           jobId: "count",
           key,
@@ -380,9 +434,29 @@ describe("run engine", { skip }, () => {
     );
   });
 
-  test("refuses unknown jobs and invalid input before queueing", async () => {
+  test("refuses unknown jobs, invalid input and unknown objects before queueing", async () => {
     await assert.rejects(start({ to: 1 }, "nope"), hasCode("NOT_FOUND"));
     await assert.rejects(start({ to: 0 }), hasCode("BAD_REQUEST"));
+    const onObject = (objectId: string) =>
+      startRun(
+        {
+          actionId: "count",
+          input: { to: 1 },
+          jobId: "count",
+          objectId,
+          pluginId: "jobs-kit",
+          title: "On an object",
+          workspace: fixture.workspace,
+        },
+        options,
+      );
+    await assert.rejects(onObject("no-such-object"), hasCode("NOT_FOUND"));
+    const bySlug = await onObject("companies");
+    const companies = await db.query.crmObject.findFirst({
+      where: { organizationId: fixture.organizationId, slug: "companies" },
+    });
+    assert.equal(bySlug.objectId, companies?.id, "the run keeps the object's id");
+    await waitForSettledRun(bySlug.id);
   });
 
   test("only one invocation holds a run's lease", async () => {
@@ -435,7 +509,7 @@ describe("run engine", { skip }, () => {
     const { run: cancelled } = await cancelRun(fixture.workspace, row.id, options);
     assert.equal(cancelled.status, "cancelled");
     assert.ok(cancelled.finishedAt);
-    await waitFor(() => Promise.resolve(cleanups.includes(row.id) ? true : null));
+    await until(() => cleanups.includes(row.id), "clean-up step", WAIT_MS);
     await driveRun(row.id, options);
     const after_ = await db.query.run.findFirst({ where: { id: row.id } });
     assert.equal(after_?.status, "cancelled", "a cancelled run is never claimed again");
@@ -462,6 +536,25 @@ describe("run engine", { skip }, () => {
     assert.equal(settled.status, "completed");
     assert.deepEqual(settled.result, { counted: 3 });
     assert.equal(stepsTaken.get(row.id), 2, "it continued from the stored state");
+  });
+
+  test("a wait on a stale run in a request sees it resume before the answer", async () => {
+    const row = await insertQueued(
+      { to: 2 },
+      {
+        heartbeatAt: new Date(Date.now() - 120_000),
+        leaseToken: crypto.randomUUID(),
+        leaseUntil: new Date(Date.now() - 60_000),
+        startedAt: new Date(Date.now() - 180_000),
+        status: "running",
+      },
+    );
+    const begun = Date.now();
+    const { run: read } = await inRequestScope(() =>
+      getRun(fixture.workspace, row.id, { ...options, waitSeconds: 10 }),
+    );
+    assert.equal(read.status, "completed", "the run was driven while the request waited");
+    assert.ok(Date.now() - begun < 10_000, "it answered when the run settled");
   });
 
   test("hands a run to a new invocation when the budget is spent", async () => {
@@ -513,8 +606,6 @@ describe("run engine", { skip }, () => {
   });
 
   test("a run stops once the key or person that started it loses access", async () => {
-    const lostAccess =
-      "The key, app or person that started this run no longer has access to this workspace.";
     const { apiKey: created } = await createApiKey(fixture.workspace, {
       name: "Runner",
       scopes: ["plugins:run"],
@@ -532,14 +623,12 @@ describe("run engine", { skip }, () => {
       await driveRun(row.id, options);
       const settled = await waitForSettledRun(row.id);
       assert.equal(settled.status, "failed");
-      assert.equal(settled.error, lostAccess);
+      assert.equal(settled.error, LOST_ACCESS);
       assert.equal(stepsTaken.get(row.id), undefined, "the job's step never ran");
     }
   });
 
   test("a run ended without a settling step lets its job clean up, once", async () => {
-    const lostAccess =
-      "The key, app or person that started this run no longer has access to this workspace.";
     const { apiKey: created } = await createApiKey(fixture.workspace, {
       name: "Revoked runner",
       scopes: ["plugins:run"],
@@ -556,9 +645,9 @@ describe("run engine", { skip }, () => {
     );
     await driveRun(byKey.id, options);
     const refused = await waitForSettledRun(byKey.id);
-    assert.equal(refused.error, lostAccess);
+    assert.equal(refused.error, LOST_ACCESS);
     assert.deepEqual(await abandonedOnceOf("revoked"), [
-      { error: lostAccess, lastStepFailed: false, outcome: "failed" },
+      { error: LOST_ACCESS, lastStepFailed: false, outcome: "failed" },
     ]);
 
     const exhausted = await start({ tag: "exhausted", waitFirst: false }, "hold");
@@ -571,7 +660,7 @@ describe("run engine", { skip }, () => {
 
     // Cancelled while its step was failing: the cancel wins, and the job still cleans up.
     const cancelled = await start({ tag: "cancelled", waitFirst: true }, "hold");
-    await waitFor(() => Promise.resolve(waiting.has("cancelled") ? true : null));
+    await until(() => waiting.has("cancelled"), "step cancelled waiting", WAIT_MS);
     await cancelRun(fixture.workspace, cancelled.id, options);
     await release("cancelled");
     const cancelledRun = await waitForSettledRun(cancelled.id);
@@ -586,7 +675,7 @@ describe("run engine", { skip }, () => {
 
   test("a cancel during the last retry ends the run cancelled, not failed", async () => {
     const started = await start({ tag: "last-retry" }, "fail-thrice");
-    await waitFor(() => Promise.resolve(waiting.has("last-retry") ? true : null));
+    await until(() => waiting.has("last-retry"), "step last-retry waiting", WAIT_MS);
     await cancelRun(fixture.workspace, started.id, options);
     await release("last-retry");
     const settled = await waitForSettledRun(started.id);
@@ -605,12 +694,13 @@ describe("run engine", { skip }, () => {
     );
     const { run: cancelled } = await cancelRun(fixture.workspace, row.id, options);
     assert.equal(cancelled.status, "cancelled");
-    await waitFor(() => Promise.resolve(abandonedOf("queued-throws").length > 0 ? true : null));
+    // Driving it again afterwards claims nothing, so nothing is abandoned twice.
+    const calls = await abandonedOnceOf("queued-throws");
     await driveRun(row.id, options);
-    await sleep(200);
-    assert.deepEqual(abandonedOf("queued-throws"), [
-      { error: null, lastStepFailed: true, outcome: "cancelled" },
-    ]);
+    assert.deepEqual(abandonedOf("queued-throws"), calls);
+    assert.deepEqual(calls, [{ error: null, lastStepFailed: true, outcome: "cancelled" }]);
+    const after_ = await db.query.run.findFirst({ where: { id: row.id } });
+    assert.equal(after_?.status, "cancelled");
   });
 
   test("a run refused because its plugin was turned off is abandoned without a failed step", async () => {
@@ -637,7 +727,7 @@ describe("run engine", { skip }, () => {
 
   test("a step that threw and whose retry is then refused tells onAbandon its last step failed", async () => {
     const started = await start({ tag: "refused-retry", waitFirst: true }, "hold");
-    await waitFor(() => Promise.resolve(waiting.has("refused-retry") ? true : null));
+    await until(() => waiting.has("refused-retry"), "step refused-retry waiting", WAIT_MS);
     // Turned off while the step is failing: its retry is refused.
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "jobs-kit" }, options);
     try {
@@ -684,7 +774,7 @@ describe("run engine", { skip }, () => {
 
   test("a cancel requested while a step runs wins over the failure that step reports", async () => {
     const started = await start({ tag: "late" }, "fail-late");
-    await waitFor(() => Promise.resolve(waiting.has("late") ? true : null));
+    await until(() => waiting.has("late"), "step late waiting", WAIT_MS);
     await cancelRun(fixture.workspace, started.id, options);
     await release("late");
     const settled = await waitForSettledRun(started.id);
@@ -708,8 +798,6 @@ describe("run engine", { skip }, () => {
   });
 
   test("a ban fails the runs the person or their copilot started; an expired ban doesn't", async () => {
-    const lostAccess =
-      "The key, app or person that started this run no longer has access to this workspace.";
     const person = await createTestWorkspace("Banned");
     try {
       await db.insert(member).values({
@@ -740,7 +828,7 @@ describe("run engine", { skip }, () => {
         await driveRun(row.id, options);
         const settled = await waitForSettledRun(row.id);
         assert.equal(settled.status, "failed");
-        assert.equal(settled.error, lostAccess);
+        assert.equal(settled.error, LOST_ACCESS);
         assert.equal(stepsTaken.get(row.id), undefined, "the job's step never ran");
       }
     } finally {
@@ -760,6 +848,7 @@ describe("run engine", { skip }, () => {
     });
     const started = await startRun(
       {
+        actionId: "write-cells",
         input: { attributeId: crypto.randomUUID(), object: "companies", recordId: "1" },
         jobId: "write-cells",
         pluginId: "jobs-kit",
@@ -775,7 +864,7 @@ describe("run engine", { skip }, () => {
     assert.equal(settled.status, "failed");
     assert.equal(
       settled.error,
-      "This key doesn't have Change records (records:write). An owner or admin can create a key with it.",
+      "This plugin acts with the scopes of the key or connected app that started it, which doesn't have Change records (records:write).",
     );
   });
 
@@ -815,5 +904,32 @@ describe("run engine", { skip }, () => {
     const settled = await waitForSettledRun(row.id);
     assert.equal(settled.error, "This run's plugin or job no longer exists.");
     await db.delete(run).where(eq(run.id, row.id));
+  });
+});
+
+describe("background work in a request", () => {
+  test("work started at once keeps the request alive for what it schedules after the response", async () => {
+    // A stale run a reader resumes goes on past the response: what its later steps schedule
+    // (event deliveries, runs they start) must keep the invocation alive too.
+    const ran = new EventTarget();
+    let lateDone = false;
+    await inRequestScope(() => {
+      startBackground(async () => {
+        const firstRan = once(ran, "first");
+        scheduleBackground(() => {
+          ran.dispatchEvent(new Event("first"));
+          return Promise.resolve();
+        }, "first");
+        await firstRan;
+        // Everything scheduled until now has run: the response's own callbacks are done.
+        await sleep(20);
+        scheduleBackground(async () => {
+          await sleep(50);
+          lateDone = true;
+        }, "late");
+      }, "resumed");
+      return Promise.resolve();
+    });
+    assert.ok(lateDone, "the request was kept alive until the work scheduled late was done");
   });
 });

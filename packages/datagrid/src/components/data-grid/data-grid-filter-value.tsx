@@ -1,6 +1,13 @@
 "use client";
 
-import type { FilterCondition } from "@repo/contract/crm/filter-schema";
+import type { FilterCondition, RelativeDateUnit } from "@repo/contract/crm/filter-schema";
+import {
+  formatRelativeDate,
+  isListOperator,
+  isValuelessOperator,
+  parseRelativeDate,
+  RELATIVE_DATE_UNITS,
+} from "@repo/contract/crm/filter-schema";
 import { CalendarIcon } from "lucide-react";
 import * as React from "react";
 import type { DateRange } from "react-day-picker";
@@ -31,14 +38,7 @@ import {
   formatDateToString,
   parseLocalDate,
 } from "../../lib/data-grid-values";
-import {
-  formatRelativeDateValue,
-  getIsListOperator,
-  getIsValuelessOperator,
-  parseRelativeDateValue,
-  RELATIVE_DATE_UNITS,
-} from "../../lib/filter-utils";
-import type { FilterField, RelativeDateUnit } from "../../lib/filter-utils";
+import type { FilterField } from "../../lib/filter-utils";
 import { ItemSelect } from "./data-grid-menu-parts";
 import { SelectOptionBadge } from "./select-option-badge";
 
@@ -131,7 +131,7 @@ const BooleanValue = ({ condition, field, inputId, onValueChange }: FilterValueP
 /** Options for select / multi-select fields: a single option for `is`, several for `is any of`. */
 const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueProps) => {
   const [open, setOpen] = React.useState(false);
-  const isList = getIsListOperator(condition.operator);
+  const isList = isListOperator(condition.operator);
   const selected = getValueList(condition.value).filter((item) => item !== "");
   const options = field.options ?? [];
   const optionByValue = new Map(options.map((option) => [option.value, option]));
@@ -208,12 +208,12 @@ const OptionsValue = ({ condition, field, inputId, onValueChange }: FilterValueP
 
 /** `"<n> <unit>"` — negative amounts reach into the past (e.g. "-7 days"). */
 const RelativeDateValue = ({ condition, field, inputId, onValueChange }: FilterValueProps) => {
-  const parsed = parseRelativeDateValue(getValueList(condition.value)[0] ?? "");
+  const parsed = parseRelativeDate(getValueList(condition.value)[0] ?? "");
   const [unit, setUnit] = React.useState<RelativeDateUnit>(parsed?.unit ?? "days");
   const [amount, setAmount] = React.useState(parsed ? String(parsed.amount) : "");
   const commit = useDebouncedCallback((nextAmount: string, nextUnit: RelativeDateUnit) => {
     const value = nextAmount.trim() === "" ? Number.NaN : Math.trunc(Number(nextAmount));
-    onValueChange(Number.isFinite(value) ? formatRelativeDateValue(value, nextUnit) : "");
+    onValueChange(Number.isFinite(value) ? formatRelativeDate(value, nextUnit) : "");
   }, INPUT_DEBOUNCE_MS);
 
   return (
@@ -309,7 +309,7 @@ const DateValue = ({ condition, field, inputId, onValueChange }: FilterValueProp
 /** The value editor for a condition, by field variant and operator. */
 export const DataGridFilterValue = (props: FilterValueProps) => {
   const { condition, field, inputId } = props;
-  if (getIsValuelessOperator(condition.operator)) {
+  if (isValuelessOperator(condition.operator)) {
     return (
       <output
         id={inputId}

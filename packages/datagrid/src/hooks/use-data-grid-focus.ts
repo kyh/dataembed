@@ -1,11 +1,9 @@
-import { useIsoLayoutEffect } from "@base-ui/utils/useIsoLayoutEffect";
 import type { RowData } from "@tanstack/react-table";
 import * as React from "react";
 
 import {
   getCellKey,
   getFocusedCellPosition,
-  getIsSameCell,
   getSelectionEdgePosition,
 } from "../lib/data-grid-layout";
 import type { CellPosition } from "../lib/data-grid-types";
@@ -257,26 +255,6 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
   }, [controller]);
 };
 
-/** Finishes a focus request whose cell was not rendered yet (virtualized) once it mounts. */
-const usePendingFocus = <TData extends RowData>(controller: DataGridController<TData>) => {
-  useIsoLayoutEffect(() => {
-    const pending = controller.getPendingFocus();
-    if (!pending) {
-      return;
-    }
-    const isStale =
-      !getIsSameCell(controller.getFocusedCell(), pending.cell) ||
-      Boolean(controller.tableRef.current?.getEditingCell()) ||
-      !controller.dataGridRef.current?.contains(document.activeElement);
-    if (
-      isStale ||
-      controller.revealCell(pending.cell, { shouldFocus: true, shouldScroll: pending.shouldScroll })
-    ) {
-      controller.clearPendingFocus();
-    }
-  });
-};
-
 /** Focuses the first cell (or `autoFocus`'s cell) once rows are available. */
 const useAutoFocus = <TData extends RowData>(
   controller: DataGridController<TData>,
@@ -313,6 +291,5 @@ export const useDataGridFocus = <TData extends RowData>(
   useFocusedHeaderTracking(controller);
   useFocusRecovery(controller);
   useFocusFollowsState(controller);
-  usePendingFocus(controller);
   useAutoFocus(controller, autoFocus, rowCount);
 };

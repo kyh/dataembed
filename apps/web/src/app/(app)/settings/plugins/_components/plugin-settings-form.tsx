@@ -138,6 +138,7 @@ const SettingInput = ({ error, onChange, setting, value }: SettingInputProps) =>
           id={id}
           rows={5}
           className="min-h-28"
+          maxLength={setting.maxLength ?? undefined}
           placeholder={placeholder}
           value={textOf(value)}
           onChange={(event) => onChange(event.target.value)}
@@ -166,6 +167,7 @@ const SettingInput = ({ error, onChange, setting, value }: SettingInputProps) =>
         <Input
           id={id}
           className="w-full sm:w-96"
+          maxLength={setting.maxLength ?? undefined}
           placeholder={placeholder}
           value={textOf(value)}
           onChange={(event) => onChange(event.target.value)}

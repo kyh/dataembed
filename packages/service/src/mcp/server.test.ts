@@ -12,9 +12,9 @@ import { DEFAULT_KEY_SCOPES, SCOPE_IDS } from "@repo/contract/access";
 import type { Scope } from "@repo/contract/access";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { and, eq } from "@repo/db";
+import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member, rateLimit, user } from "@repo/db/drizzle-schema-auth";
+import { rateLimit, user } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
@@ -22,9 +22,15 @@ import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
 import { ensureWorkspace } from "../crm/bootstrap";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../oauth/oauth-auth";
 import { setPluginEnabled, updatePluginSettings } from "../plugins/runtime";
-import { RATE_LIMITS } from "../rate-limit";
+import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
+import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  addMember,
+  closeTestPools,
+  createTestWorkspace,
+  setMemberRole,
+} from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
 
@@ -34,8 +40,6 @@ import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
  * for the key, tools/list filtered by the key's scopes and its creator's role now, tools/call
  * through the app router, and the failures a client sees.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const ENDPOINT = "http://localhost:3000/api/mcp";
 
 const inProcessFetch = (input: string | URL | Request, init?: RequestInit) =>
@@ -91,7 +95,7 @@ const ping = (headers: Record<string, string>) =>
 const bodyless = (method: "DELETE" | "GET", headers: Record<string, string>) =>
   handleMcpRequest(new Request(ENDPOINT, { headers: { ...JSON_RPC_HEADERS, ...headers }, method }));
 
-describe("MCP server", { skip }, () => {
+describe("MCP server", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let adminId = "";
   const clients: Client[] = [];
@@ -114,24 +118,10 @@ describe("MCP server", { skip }, () => {
     return client;
   };
 
-  const setRole = (userId: string, role: MemberRole) =>
-    db
-      .update(member)
-      .set({ role })
-      .where(and(eq(member.organizationId, fixture.organizationId), eq(member.userId, userId)));
-
   before(async () => {
     fixture = await createTestWorkspace("Mira");
     await ensureWorkspace(fixture.organizationId);
-    adminId = randomUUID();
-    await db.insert(user).values({ email: `${adminId}@example.com`, id: adminId, name: "Ari" });
-    await db.insert(member).values({
-      createdAt: new Date(),
-      id: randomUUID(),
-      organizationId: fixture.organizationId,
-      role: "admin",
-      userId: adminId,
-    });
+    adminId = await addMember(fixture.organizationId, "admin", "Ari");
   });
 
   after(async () => {
@@ -172,6 +162,35 @@ describe("MCP server", { skip }, () => {
       instructions,
       /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## AI attributes\n\n[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
     );
+  });
+
+  test("an initialize that carries mcp-protocol-version, as some clients send on every request, gets its instructions too", async () => {
+    const { token } = await keyWith("Spring agent", DEFAULT_KEY_SCOPES);
+    const response = await handleMcpRequest(
+      new Request(ENDPOINT, {
+        body: JSON.stringify({
+          id: 1,
+          jsonrpc: "2.0",
+          method: "initialize",
+          params: {
+            capabilities: {},
+            clientInfo: { name: "java-sdk", version: "1.0.0" },
+            protocolVersion: "2025-06-18",
+          },
+        }),
+        headers: {
+          ...JSON_RPC_HEADERS,
+          authorization: `Bearer ${token}`,
+          "mcp-protocol-version": "2025-06-18",
+        },
+        method: "POST",
+      }),
+    );
+    assert.equal(response.status, 200);
+    const { result } = z
+      .object({ result: z.object({ instructions: z.string().optional() }) })
+      .parse(await response.json());
+    assert.match(result.instructions ?? "", /Start with workspace_describe/u);
   });
 
   test("lists exactly the tools the key's scopes and its creator's role allow, as the registry builds them", async () => {
@@ -255,19 +274,23 @@ describe("MCP server", { skip }, () => {
     );
   });
 
-  test("a key acts with its creator's role now: demoted, its admin tools go; promoted, only what it holds comes back", async () => {
-    const client = await clientWith(
+  test("a key acts with its creator's role now: demoted, its admin tools go, and initialize says why; promoted, only what it holds comes back", async () => {
+    const { token } = await keyWith(
       "Admin's agent",
       ["records:read", "settings:manage"],
       actingAs(adminId, "admin"),
     );
+    const client = await connect(token);
+    clients.push(client);
+    const roleLimited = /^This API key's scopes cover these tools, but they need a higher role/mu;
+    assert.doesNotMatch(client.getInstructions() ?? "", roleLimited);
     const listed = async () => {
       const { tools } = await client.listTools();
       return new Set(tools.map((tool) => tool.name));
     };
     const asAdmin = await listed();
     assert.ok(asAdmin.has("workspace_rename"));
-    await setRole(adminId, "member");
+    await setMemberRole(fixture.organizationId, adminId, "member");
     try {
       const asMember = await listed();
       assert.equal(asMember.has("workspace_rename"), false);
@@ -276,8 +299,18 @@ describe("MCP server", { skip }, () => {
         await callError(client, "workspace_rename", { name: "Taken over" }),
         "Only workspace owners and admins can do this. Ask an owner or admin.",
       );
+      // Connecting again, the agent is told the role holds them back, not the key.
+      const reconnected = await connect(token);
+      clients.push(reconnected);
+      const instructions = reconnected.getInstructions() ?? "";
+      assert.match(
+        instructions,
+        /^This API key's scopes cover these tools, but they need a higher role than its creator has \(a member of this workspace\), so they aren't listed\. A new API key won't add them; only a change of that person's role would:$/mu,
+      );
+      assert.match(instructions, /^- workspace_rename: owners and admins$/mu);
+      assert.doesNotMatch(instructions, /^- records_list:/mu);
     } finally {
-      await setRole(adminId, "admin");
+      await setMemberRole(fixture.organizationId, adminId, "admin");
     }
     const promoted = await listed();
     assert.ok(promoted.has("workspace_rename"));
@@ -316,7 +349,7 @@ describe("MCP server", { skip }, () => {
 
   test("a key past its request limit gets 429 until the minute is over", async () => {
     const { apiKey, token } = await keyWith("Busy script", ["records:read"]);
-    const key = `credential:${apiKey.id}|${RATE_LIMITS.credential.id}`;
+    const key = credentialLimitKey(apiKey.id);
     await db.insert(rateLimit).values({
       count: RATE_LIMITS.credential.max,
       id: randomUUID(),

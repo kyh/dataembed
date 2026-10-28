@@ -9,17 +9,52 @@ import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
 import { useForm } from "@tanstack/react-form";
+import type { AnyFieldApi } from "@tanstack/react-form";
 import { z } from "zod";
 
+import { emailLocalPart } from "@repo/contract/workspace/display-name";
 import { DEFAULT_NEXT_PATH, safeNextPath } from "@/app/(auth)/_components/next-path";
 import { authClient } from "@/auth/auth-client";
 
-// TanStack validators return either a raw string or a `{ message }` issue;
-// FieldError reads `.message`, so normalize both shapes to it.
-const fieldError = z.union([
-  z.string().transform((message) => ({ message })),
-  z.object({ message: z.string() }),
-]);
+interface AuthFieldProps {
+  autoComplete: "current-password" | "email" | "new-password";
+  /** A form field whose validators answer `{ message }` issues, which `FieldError` reads. */
+  field: AnyFieldApi;
+  id: string;
+  /** Read by screen readers; the placeholder shows the field. */
+  label: string;
+  placeholder: string;
+  type: "email" | "password";
+}
+
+/** One of the auth forms' inputs, with its error once it was left invalid. */
+const AuthField = ({ autoComplete, field, id, label, placeholder, type }: AuthFieldProps) => {
+  const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
+  return (
+    <Field data-invalid={isInvalid} className="gap-1">
+      <FieldLabel className="sr-only" htmlFor={id}>
+        {label}
+      </FieldLabel>
+      <FieldContent>
+        <Input
+          id={id}
+          name={field.name}
+          value={field.state.value}
+          onBlur={field.handleBlur}
+          onChange={(event) => field.handleChange(event.target.value)}
+          aria-invalid={isInvalid}
+          required
+          type={type}
+          placeholder={placeholder}
+          autoCapitalize="none"
+          autoComplete={autoComplete}
+          autoCorrect="off"
+        />
+      </FieldContent>
+      {isInvalid && <FieldError errors={field.state.meta.errors} />}
+    </Field>
+  );
+};
 
 /**
  * A sign-in or sign-up that continued an app's OAuth authorization (the page carried its signed
@@ -64,7 +99,6 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
     },
     onSubmit: async ({ value }) => {
       if (type === "register") {
-        const [emailPrefix] = value.email.split("@");
         await authClient.signUp.email({
           email: value.email,
           fetchOptions: {
@@ -73,7 +107,7 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
             },
             onSuccess: handleAuthSuccess,
           },
-          name: emailPrefix ?? "User",
+          name: emailLocalPart(value.email),
           password: value.password,
         });
       }
@@ -143,77 +177,32 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
         }}
       >
         <FieldGroup className="gap-2">
-          <form.Field
-            name="email"
-            validators={{
-              onBlur: z.email("Invalid email address"),
-            }}
-          >
-            {(field) => {
-              const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-              return (
-                <Field data-invalid={isInvalid} className="gap-1">
-                  <FieldLabel className="sr-only" htmlFor="email">
-                    Email
-                  </FieldLabel>
-                  <FieldContent>
-                    <Input
-                      id="email"
-                      data-test="email-input"
-                      name={field.name}
-                      value={field.state.value}
-                      onBlur={field.handleBlur}
-                      onChange={(event) => field.handleChange(event.target.value)}
-                      aria-invalid={isInvalid}
-                      required
-                      type="email"
-                      placeholder="name@example.com"
-                      autoCapitalize="none"
-                      autoComplete="email"
-                      autoCorrect="off"
-                    />
-                  </FieldContent>
-                  {isInvalid && <FieldError errors={field.state.meta.errors} />}
-                </Field>
-              );
-            }}
+          <form.Field name="email" validators={{ onBlur: z.email("Invalid email address") }}>
+            {(field) => (
+              <AuthField
+                field={field}
+                id="email"
+                label="Email"
+                type="email"
+                placeholder="name@example.com"
+                autoComplete="email"
+              />
+            )}
           </form.Field>
           <form.Field
             name="password"
-            validators={{
-              onBlur: z.string().min(1, "Password is required"),
-            }}
+            validators={{ onBlur: z.string().min(1, "Password is required") }}
           >
-            {(field) => {
-              const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-              return (
-                <Field data-invalid={isInvalid} className="gap-1">
-                  <FieldLabel className="sr-only" htmlFor="password">
-                    Password
-                  </FieldLabel>
-                  <FieldContent>
-                    <Input
-                      id="password"
-                      data-test="password-input"
-                      name={field.name}
-                      value={field.state.value}
-                      onBlur={field.handleBlur}
-                      onChange={(event) => field.handleChange(event.target.value)}
-                      aria-invalid={isInvalid}
-                      required
-                      type="password"
-                      placeholder="******"
-                      autoCapitalize="none"
-                      autoComplete="current-password"
-                      autoCorrect="off"
-                    />
-                  </FieldContent>
-                  {isInvalid && <FieldError errors={field.state.meta.errors} />}
-                </Field>
-              );
-            }}
+            {(field) => (
+              <AuthField
+                field={field}
+                id="password"
+                label="Password"
+                type="password"
+                placeholder="******"
+                autoComplete="current-password"
+              />
+            )}
           </form.Field>
         </FieldGroup>
         <Button type="submit" loading={form.state.isSubmitting}>
@@ -255,8 +244,8 @@ export const RequestPasswordResetForm = () => {
   if (emailSent) {
     return (
       <div className="space-y-4 text-center">
-        <div className="rounded-md bg-green-900/20 p-4">
-          <p className="text-sm text-green-200">
+        <div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-4">
+          <p className="text-sm text-emerald-700 dark:text-emerald-300">
             If an account exists for that email, a password reset link is on its way. Check your
             inbox and follow the instructions.
           </p>
@@ -274,40 +263,17 @@ export const RequestPasswordResetForm = () => {
       }}
     >
       <FieldGroup className="gap-4">
-        <form.Field
-          name="email"
-          validators={{
-            onBlur: z.email("Invalid email address"),
-          }}
-        >
-          {(field) => {
-            const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-            return (
-              <Field data-invalid={isInvalid} className="gap-1">
-                <FieldLabel className="sr-only" htmlFor="reset-email">
-                  Email
-                </FieldLabel>
-                <FieldContent>
-                  <Input
-                    id="reset-email"
-                    name={field.name}
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    aria-invalid={isInvalid}
-                    required
-                    type="email"
-                    placeholder="name@example.com"
-                    autoCapitalize="none"
-                    autoComplete="email"
-                    autoCorrect="off"
-                  />
-                </FieldContent>
-                {isInvalid && <FieldError errors={field.state.meta.errors} />}
-              </Field>
-            );
-          }}
+        <form.Field name="email" validators={{ onBlur: z.email("Invalid email address") }}>
+          {(field) => (
+            <AuthField
+              field={field}
+              id="reset-email"
+              label="Email"
+              type="email"
+              placeholder="name@example.com"
+              autoComplete="email"
+            />
+          )}
         </form.Field>
       </FieldGroup>
       <Button type="submit" loading={form.state.isSubmitting}>
@@ -387,89 +353,42 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       <FieldGroup className="gap-4">
         <form.Field
           name="password"
-          validators={{
-            onBlur: z.string().min(8, "Password must be at least 8 characters"),
-          }}
+          validators={{ onBlur: z.string().min(8, "Password must be at least 8 characters") }}
         >
-          {(field) => {
-            const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-            return (
-              <Field data-invalid={isInvalid} className="gap-1">
-                <FieldLabel className="sr-only" htmlFor="new-password">
-                  New Password
-                </FieldLabel>
-                <FieldContent>
-                  <Input
-                    id="new-password"
-                    name={field.name}
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    aria-invalid={isInvalid}
-                    required
-                    type="password"
-                    placeholder="Enter new password"
-                    autoCapitalize="none"
-                    autoComplete="new-password"
-                    autoCorrect="off"
-                  />
-                </FieldContent>
-                {isInvalid && <FieldError errors={field.state.meta.errors} />}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <AuthField
+              field={field}
+              id="new-password"
+              label="New Password"
+              type="password"
+              placeholder="Enter new password"
+              autoComplete="new-password"
+            />
+          )}
         </form.Field>
         <form.Field
           name="confirmPassword"
           validators={{
             onChange: ({ value, fieldApi }) => {
               if (!value) {
-                return "Confirm your new password";
+                return { message: "Confirm your new password" };
               }
-
-              const password = fieldApi.form.getFieldValue("password");
-              if (password !== value) {
-                return "Passwords don't match";
+              if (fieldApi.form.getFieldValue("password") !== value) {
+                return { message: "Passwords don't match" };
               }
             },
           }}
         >
-          {(field) => {
-            const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
-
-            return (
-              <Field data-invalid={isInvalid} className="gap-1">
-                <FieldLabel className="sr-only" htmlFor="confirm-password">
-                  Confirm New Password
-                </FieldLabel>
-                <FieldContent>
-                  <Input
-                    id="confirm-password"
-                    name={field.name}
-                    value={field.state.value}
-                    onBlur={field.handleBlur}
-                    onChange={(event) => field.handleChange(event.target.value)}
-                    aria-invalid={isInvalid}
-                    required
-                    type="password"
-                    placeholder="Confirm new password"
-                    autoCapitalize="none"
-                    autoComplete="new-password"
-                    autoCorrect="off"
-                  />
-                </FieldContent>
-                {isInvalid && (
-                  <FieldError
-                    errors={field.state.meta.errors.map((error) => {
-                      const parsed = fieldError.safeParse(error);
-                      return parsed.success ? parsed.data : {};
-                    })}
-                  />
-                )}
-              </Field>
-            );
-          }}
+          {(field) => (
+            <AuthField
+              field={field}
+              id="confirm-password"
+              label="Confirm New Password"
+              type="password"
+              placeholder="Confirm new password"
+              autoComplete="new-password"
+            />
+          )}
         </form.Field>
       </FieldGroup>
       <Button type="submit" loading={form.state.isSubmitting}>

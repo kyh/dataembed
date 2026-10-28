@@ -1,12 +1,20 @@
 import { z } from "zod";
 
 import type { Scope } from "../access";
+import { workspaceIdSchema } from "../workspace/workspace-schema";
 
 /**
  * An app connected to the workspace over OAuth (an MCP client such as Claude, ChatGPT or Cursor):
  * one person's grant, which the app acts through with that person's role and the scopes they
  * allowed.
  */
+/** An app as people see it: its name, and the domain that vouches for it when one does. */
+export interface AppIdentity {
+  name: string;
+  /** The host of its client id metadata document; null for an app that registered itself. */
+  verifiedDomain: string | null;
+}
+
 export interface ConnectedApp {
   /** The app's name, as it registered itself unless `verifiedDomain` vouches for it. */
   appName: string;
@@ -46,6 +54,4 @@ export const connectedAppRefInput = z.object({
 });
 
 /** The workspace an OAuth authorization in progress connects the app to. */
-export const pickOAuthWorkspaceInput = z.object({
-  workspace: z.string().trim().min(1).max(200).describe("The id of one of the person's workspaces"),
-});
+export const pickOAuthWorkspaceInput = z.object({ workspace: workspaceIdSchema });

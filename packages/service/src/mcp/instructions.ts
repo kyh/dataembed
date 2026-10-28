@@ -1,17 +1,18 @@
 /**
  * What the MCP server tells a client on `initialize`, generated for the credential: how to work
  * with the tools, what agents can't do and where a person does it, the scopes this credential
- * lacks and how to get them, and the notes this workspace's people wrote for agents, framed as
- * context rather than policy.
+ * lacks and how to get them, the tools its person's role holds back, and the notes this
+ * workspace's people wrote for agents, framed as context rather than policy.
  */
 import { excludedOperations } from "@repo/contract/agent-catalog";
 import type { ScopeInfo } from "@repo/contract/access";
-import { SCOPES } from "@repo/contract/access";
+import { roleReaches, SCOPES } from "@repo/contract/access";
 import { RELATIVE_DATE_HELP } from "@repo/contract/crm/filter-schema";
 
+import { AGENT_TOOLS } from "../agent-tools/registry";
 import { workspaceNotes } from "../agent-tools/workspace-notes";
-import { missingScopeHint } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { hasScope, missingScopeHint } from "../workspace/workspace-context";
 
 /** How to work with this server, for every credential. */
 export const MCP_INSTRUCTIONS = [
@@ -34,9 +35,15 @@ const excludedSection = () =>
 
 const described = (scope: ScopeInfo) => `${scope.label} (${scope.id}): ${scope.description}`;
 
+/** How a credential and the person it acts for are named. */
+const credentialOf = ({ actor }: WorkspaceContext) =>
+  actor.type === "oauth"
+    ? { credential: "connection", person: "the person who connected it" }
+    : { credential: "API key", person: "its creator" };
+
 /** The scopes the credential lacks, and how to get each (`missingScopeHint`). */
 const lackedSection = (workspace: WorkspaceContext) => {
-  const { actor, scopes } = workspace;
+  const { scopes } = workspace;
   if (scopes === "all") {
     return null;
   }
@@ -44,10 +51,38 @@ const lackedSection = (workspace: WorkspaceContext) => {
   if (lacked.length === 0) {
     return null;
   }
-  const credential = actor.type === "oauth" ? "connection" : "API key";
   return [
-    `This ${credential} lacks these scopes, so their tools aren't listed:`,
+    `This ${credentialOf(workspace).credential} lacks these scopes, so their tools aren't listed:`,
     ...lacked.map((scope) => `- ${described(scope)} ${missingScopeHint(workspace, scope)}`),
+  ].join("\n");
+};
+
+const ROLE_NAME = { admin: "an admin", member: "a member", owner: "an owner" } as const;
+
+/**
+ * The tools the credential's scopes cover but its person's role doesn't reach: the role, not the
+ * credential, holds them back, so a new credential wouldn't list them either.
+ */
+const roleLimitedSection = (workspace: WorkspaceContext) => {
+  const { role } = workspace;
+  if (role === null) {
+    return null;
+  }
+  const held = AGENT_TOOLS.filter(
+    ({ access }) =>
+      !roleReaches(role, access.role) &&
+      (access.scope === null || hasScope(workspace, access.scope)),
+  );
+  if (held.length === 0) {
+    return null;
+  }
+  const { credential, person } = credentialOf(workspace);
+  return [
+    `This ${credential}'s scopes cover these tools, but they need a higher role than ${person} has (${ROLE_NAME[role]} of this workspace), so they aren't listed. A new ${credential} won't add them; only a change of that person's role would:`,
+    ...held.map(
+      ({ access, name }) =>
+        `- ${name}: ${access.role === "owner" ? "owners" : "owners and admins"}`,
+    ),
   ].join("\n");
 };
 
@@ -57,7 +92,13 @@ const lackedSection = (workspace: WorkspaceContext) => {
  */
 export const mcpInstructions = async (workspace: WorkspaceContext) => {
   const notes = await workspaceNotes(workspace);
-  return [MCP_INSTRUCTIONS, excludedSection(), lackedSection(workspace), notes]
+  return [
+    MCP_INSTRUCTIONS,
+    excludedSection(),
+    lackedSection(workspace),
+    roleLimitedSection(workspace),
+    notes,
+  ]
     .filter((section) => section !== null)
     .join("\n\n");
 };

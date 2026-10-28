@@ -15,7 +15,7 @@ export type ConfigValue =
   | ConfigObject;
 
 /** A config object: its parts by name. */
-export interface ConfigObject {
+interface ConfigObject {
   readonly [part: string]: ConfigValue;
 }
 

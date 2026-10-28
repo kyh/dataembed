@@ -1,8 +1,9 @@
 "use client";
 
-import { createElement, useState } from "react";
+import { createElement, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { ChevronDownIcon, LockIcon } from "lucide-react";
+import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import {
   DropdownMenu,
@@ -28,87 +29,18 @@ import { GenericOverlayValue } from "@/components/records/grid-cells";
 import { RecordPicker } from "@/components/records/record-picker";
 import { ReferenceChip, referenceIdOf } from "@/components/records/reference-chip";
 import { referenceLabelOf } from "@/components/records/records-context";
-import { useHydrated } from "@/hooks/use-hydrated";
 import { canEditAttribute } from "@/lib/attribute-types";
 import { formatAttributeValue, formatAttributeValueForViewer } from "@/lib/format-value";
 import { valueText } from "@/lib/record-values";
 import { getFieldTypeApp } from "@/plugins/registry";
+
+import { inputKindOf, toInputText, valueToCommit } from "./input-text";
 
 const SURFACE =
   "w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:border-ring focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-ring/30";
 const EMPTY = <span className="text-muted-foreground/60">Empty</span>;
 
 const stringListSchema = z.array(z.string());
-
-type InputKind = "text" | "email" | "tel" | "url" | "number" | "date" | "datetime-local";
-
-const inputKindOf = (type: string): InputKind => {
-  switch (type) {
-    case "email": {
-      return "email";
-    }
-    case "phone": {
-      return "tel";
-    }
-    case "url": {
-      return "url";
-    }
-    case "number":
-    case "currency":
-    case "rating": {
-      return "number";
-    }
-    case "date": {
-      return "date";
-    }
-    case "timestamp": {
-      return "datetime-local";
-    }
-    default: {
-      return "text";
-    }
-  }
-};
-
-const pad = (value: number) => String(value).padStart(2, "0");
-
-/** An instant as a `datetime-local` input's text, in the viewer's time zone. */
-const toLocalDateTimeText = (iso: string): string => {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
-
-/** The stored value as an input's text (timestamps as `YYYY-MM-DDTHH:mm` in the viewer's zone). */
-const toInputText = (kind: InputKind, value: JsonValue | undefined): string => {
-  const text = valueText(value);
-  if (kind === "date") {
-    return text.slice(0, 10);
-  }
-  if (kind === "datetime-local") {
-    return text === "" ? "" : toLocalDateTimeText(text);
-  }
-  return text;
-};
-
-/** An input's text as the value to store; null clears the field. */
-const fromInputText = (kind: InputKind, text: string): JsonValue => {
-  const trimmed = text.trim();
-  if (trimmed === "") {
-    return null;
-  }
-  if (kind === "number") {
-    return Number(trimmed);
-  }
-  if (kind === "datetime-local") {
-    // No offset in the text: `Date` reads it as the viewer's local time.
-    const date = new Date(trimmed);
-    return Number.isNaN(date.getTime()) ? null : date.toISOString();
-  }
-  return kind === "text" ? text : trimmed;
-};
 
 /** A borderless input that saves on blur or Enter and reverts on Escape. */
 const InlineInput = ({
@@ -129,7 +61,7 @@ const InlineInput = ({
 }) => {
   const kind = inputKindOf(type);
   // A timestamp's text depends on the viewer's zone: leave it empty until hydrated.
-  const hydrated = useHydrated();
+  const hydrated = useIsHydrated();
   const initial = kind === "datetime-local" && !hydrated ? "" : toInputText(kind, value);
   const [text, setText] = useState(initial);
   const [focused, setFocused] = useState(false);
@@ -140,32 +72,30 @@ const InlineInput = ({
     setText(initial);
   }
 
+  // Escape blurs to leave the field: the blur that follows must not save what was typed.
+  const cancelled = useRef(false);
   const commit = () => {
-    if (text !== initial) {
-      onCommit(fromInputText(kind, text));
+    if (cancelled.current) {
+      cancelled.current = false;
+      setText(initial);
+      return;
+    }
+    const next = valueToCommit(kind, text, initial);
+    if (next === undefined) {
+      setText(initial);
+    } else {
+      onCommit(next);
     }
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (event.key === "Escape") {
-      setText(initial);
+      cancelled.current = true;
       event.currentTarget.blur();
     } else if (event.key === "Enter" && (!multiline || event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       event.currentTarget.blur();
     }
   };
-
-  if (kind === "number" && !focused && display !== "") {
-    return (
-      <input
-        aria-label={label}
-        readOnly
-        className={cn(SURFACE, "h-8 cursor-text")}
-        value={display}
-        onFocus={() => setFocused(true)}
-      />
-    );
-  }
 
   return multiline ? (
     <textarea
@@ -178,15 +108,17 @@ const InlineInput = ({
       onKeyDown={onKeyDown}
     />
   ) : (
+    // Numbers edit as text, not type="number": browsers report invalid number text as "", which
+    // would read as "cleared". Unfocused, they show formatted ("$12,500,000.00").
     <input
       aria-label={label}
-      type={kind}
-      step={kind === "number" ? "any" : undefined}
+      type={kind === "number" ? "text" : kind}
+      inputMode={kind === "number" ? "decimal" : undefined}
       className={cn(SURFACE, "h-8 placeholder:text-muted-foreground/60")}
-      value={text}
+      value={kind === "number" && !focused && display !== "" ? display : text}
       placeholder="Empty"
       onChange={(event) => setText(event.target.value)}
-      autoFocus={kind === "number" && focused}
+      onFocus={() => setFocused(true)}
       onBlur={() => {
         setFocused(false);
         commit();
@@ -365,7 +297,7 @@ const ReferenceEditor = ({
   );
 };
 
-export interface FieldValueEditorProps {
+interface FieldValueEditorProps {
   attribute: Attribute;
   meta: CellMeta | null;
   object: CrmObject;
@@ -397,7 +329,7 @@ export const FieldValueEditor = (props: FieldValueEditorProps) => {
     value,
   } = props;
   const editable = canEditAttribute(attribute, object);
-  const hydrated = useHydrated();
+  const hydrated = useIsHydrated();
 
   if (!isCoreAttributeType(attribute.type)) {
     const plugin = getFieldTypeApp(attribute.type);

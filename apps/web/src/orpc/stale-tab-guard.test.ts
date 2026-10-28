@@ -114,19 +114,8 @@ const refused = () => Promise.reject(staleWorkspaceError());
 
 /** A call whose answer the test gives later. */
 const pendingCall = () => {
-  const resolvers: ((value: string) => void)[] = [];
-  // oxlint-disable-next-line promise/avoid-new -- a deferred: the test decides when the server answers (ES2023 has no Promise.withResolvers)
-  const answered = new Promise<string>((resolve) => {
-    resolvers.push(resolve);
-  });
-  return {
-    answer: (value: string) => {
-      for (const resolve of resolvers) {
-        resolve(value);
-      }
-    },
-    send: () => answered,
-  };
+  const { promise, resolve } = Promise.withResolvers<string>();
+  return { answer: resolve, send: () => promise };
 };
 
 describe("a stale-workspace refusal", () => {

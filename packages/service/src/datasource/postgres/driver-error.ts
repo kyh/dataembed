@@ -85,8 +85,20 @@ const DATA_EXCEPTION_MESSAGES: ReadonlyMap<string, string> = new Map([
   ["22P02", "A value has the wrong format for its column."],
 ]);
 
+/**
+ * SQLSTATEs (beyond classes 08 and 28) of a server that won't serve the session: its database
+ * gone, out of connections, shutting down or starting up.
+ */
+const CONNECTION_REFUSALS: ReadonlySet<string> = new Set([
+  "3D000",
+  "53300",
+  "57P01",
+  "57P02",
+  "57P03",
+]);
+
 const isConnectionState = (code: string) =>
-  code.startsWith("08") || code.startsWith("28") || code === "3D000" || code === "57P01";
+  code.startsWith("08") || code.startsWith("28") || CONNECTION_REFUSALS.has(code);
 
 const fromServerError = (error: postgres.PostgresError) => {
   const rule = SERVER_ERROR_RULES.get(error.code);
@@ -106,6 +118,25 @@ const fromServerError = (error: postgres.PostgresError) => {
   }
   return queryError(undefined, error);
 };
+
+/**
+ * A failure and the errors it wraps (`cause`: a `DataSourceError` wraps the driver's or the
+ * network's, drizzle the driver's), outermost first, at most 10.
+ */
+export const causesOf = (cause: unknown) => {
+  const chain: Error[] = [];
+  for (let current = cause; current instanceof Error && chain.length < 10;) {
+    chain.push(current);
+    current = current.cause === current ? undefined : current.cause;
+  }
+  return chain;
+};
+
+/** The first server error (a postgres.js `PostgresError`) in a failure's chain (`causesOf`). */
+export const postgresErrorIn = (cause: unknown) =>
+  causesOf(cause).find(
+    (error): error is postgres.PostgresError => error instanceof postgres.PostgresError,
+  );
 
 /** Normalizes any failure from a data-source operation. */
 export const toDataSourceError = (cause: unknown) => {

@@ -9,16 +9,16 @@
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import type { Scope } from "@repo/contract/access";
 import { SCOPE_IDS } from "@repo/contract/access";
+import type { AppIdentity } from "@repo/contract/oauth/connected-apps-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 
 import type { Session } from "../auth/auth";
 import { getAuth } from "../auth/auth";
-import type { AppIdentity } from "./oauth-auth";
 import { appIdentity } from "./oauth-auth";
 import { grantWorkspace, oauthWorkspacePickOf } from "./workspace-pick";
 
-export interface AuthorizationRequest {
+interface AuthorizationRequest {
   app: AppIdentity;
   /** Whether the app asked to stay connected (a refresh token, `offline_access`). */
   offlineAccess: boolean;
@@ -73,7 +73,7 @@ export const readAuthorizationRequest = async (
   };
 };
 
-export type ConsentRequest =
+type ConsentRequest =
   | (AuthorizationRequest & {
       ok: true;
       /** The workspace the grant is for, and the person's role there. */

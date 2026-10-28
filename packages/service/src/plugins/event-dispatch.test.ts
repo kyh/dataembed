@@ -15,16 +15,18 @@ import { organization, user } from "@repo/db/drizzle-schema-auth";
 import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
 import { authenticateOAuthToken } from "../oauth/oauth-auth";
+import { dbSuiteSkip } from "../testing/db-suite";
 import { connectApp, resetOAuthRateLimits } from "../testing/oauth";
 import { signUp } from "../testing/people";
 import { createRecord } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
+import { waitForSettledRun } from "../testing/runs";
+import { waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { apiKeyWorkspace, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { startPluginEventDispatch } from "./event-dispatch";
 import { createPluginKv } from "./plugin-kv";
 import { createPluginRegistry } from "./registry";
-import { apiKeyWorkspace, waitFor, waitForSettledRun } from "./testing";
 
 /**
  * Event handlers act with every scope of the workspace: enabling a plugin authorizes its
@@ -32,8 +34,6 @@ import { apiKeyWorkspace, waitFor, waitForSettledRun } from "./testing";
  * handlers' work done (reading schema, starting runs), while the causer stays the run's
  * `startedBy`.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const manifest = definePluginManifest({
   category: "productivity",
   defaultEnabled: true,
@@ -71,7 +71,7 @@ const probe = definePluginServer(manifest, (api) => {
 const registry = createPluginRegistry([probe]);
 const seenSchema = z.object({ actor: z.string(), attributes: z.number(), runId: z.uuid() });
 
-describe("plugin event dispatch", { skip }, () => {
+describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectWithSchema;
   let stop: (() => void) | null = null;

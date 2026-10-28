@@ -1,4 +1,5 @@
 import type { AiSettings } from "@repo/contract/ai/ai-schema";
+import { AI_PROVIDER_LABELS } from "@repo/contract/ai/ai-schema";
 
 /**
  * What a member reads wherever AI can't run: only admins can change the AI settings, so the
@@ -25,8 +26,6 @@ export const pointsToAiSettings = (message: string | null): boolean =>
 export const aiSetupMessageFor = (message: string, admin: boolean): string =>
   admin || !pointsToAiSettings(message) ? message : ASK_ADMIN_FOR_AI;
 
-const PROVIDER_NAMES = { anthropic: "Anthropic", openai: "OpenAI" } as const;
-
 type AiStatus = Pick<AiSettings, "gatewayAvailable" | "hasApiKey" | "provider" | "ready">;
 
 /**
@@ -46,7 +45,7 @@ export const aiSettingsPageStatus = (settings: AiStatus, admin: boolean): string
       ? "AI is not configured."
       : "AI is not configured: this deployment has no AI Gateway key. Add an Anthropic or OpenAI key below.";
   }
-  const name = PROVIDER_NAMES[settings.provider];
+  const name = AI_PROVIDER_LABELS[settings.provider];
   return settings.hasApiKey
     ? `The stored ${name} API key can't be read anymore (the encryption key changed). Enter the key again below.`
     : `AI is not configured: add your ${name} API key below.`;

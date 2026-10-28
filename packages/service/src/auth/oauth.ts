@@ -22,7 +22,7 @@
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { oauthProvider } from "@better-auth/oauth-provider";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -71,48 +71,6 @@ export const DISABLED_OAUTH_PATHS = [
 const DAY_SECONDS = 86_400;
 
 const personSchema = z.object({ id: z.string().min(1), name: z.string() });
-
-const provider = oauthProvider({
-  accessTokenExpiresIn: 3600,
-  allowDynamicClientRegistration: true,
-  allowUnauthenticatedClientRegistration: true,
-  clientRegistrationDefaultApplicationType: "infer",
-  clientRegistrationDefaultResources: [MCP_RESOURCE],
-  clientRegistrationDefaultScopes: [...OAUTH_SCOPES],
-  clientRegistrationRequirePKCE: true,
-  consentPage: OAUTH_PAGES.consent,
-  disableJwtPlugin: true,
-  // People connect apps; no token is issued without one (no client credentials grant).
-  grantTypes: ["authorization_code", "refresh_token"],
-  loginPage: OAUTH_PAGES.login,
-  postLogin: {
-    consentReferenceId: async ({ session, user }) => {
-      const workspace = await grantWorkspace(
-        personSchema.parse(user),
-        oauthWorkspacePickOf(session),
-      );
-      if (workspace === null) {
-        throw new APIError("BAD_REQUEST", {
-          error: "invalid_request",
-          error_description: "Pick the workspace to connect the app to first.",
-        });
-      }
-      return workspace.organizationId;
-    },
-    page: OAUTH_PAGES.workspace,
-    shouldRedirect: ({ isContinuation, session, user }) =>
-      needsWorkspacePick(personSchema.parse(user), oauthWorkspacePickOf(session), isContinuation),
-  },
-  prefix: { opaqueAccessToken: OAUTH_TOKEN_PREFIX },
-  rateLimit: {
-    register: { max: 10, window: 3600 },
-    token: { max: 60, window: 60 },
-  },
-  refreshTokenExpiresIn: 30 * DAY_SECONDS,
-  resources: [MCP_RESOURCE],
-  scopes: [...OAUTH_SCOPES],
-  storeTokens: { hash: (token) => hashOAuthToken(token) },
-});
 
 const consentBodySchema = z.object({ accept: z.boolean(), scope: z.string().optional() });
 /** What the consent and continue endpoints answer a page with: where the browser goes next. */
@@ -174,9 +132,58 @@ const consentGuard = {
   id: "dataembed-oauth-consent",
 } satisfies BetterAuthPlugin;
 
-/** The OAuth provider with client id metadata documents, and the consent guard. */
-export const oauthPlugins = [
-  provider,
-  cimd({ fetchClientMetadataResource }),
-  consentGuard,
-] as const;
+/**
+ * The OAuth provider with client id metadata documents, and the consent guard: made for each auth
+ * instance, since the provider keeps the extensions registered with it (a dev server that
+ * re-evaluates `auth.ts` alone would otherwise register cimd twice).
+ */
+export const oauthPlugins = () =>
+  [
+    oauthProvider({
+      accessTokenExpiresIn: 3600,
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+      clientRegistrationDefaultApplicationType: "infer",
+      clientRegistrationDefaultResources: [MCP_RESOURCE],
+      clientRegistrationDefaultScopes: [...OAUTH_SCOPES],
+      clientRegistrationRequirePKCE: true,
+      consentPage: OAUTH_PAGES.consent,
+      disableJwtPlugin: true,
+      // People connect apps; no token is issued without one (no client credentials grant).
+      grantTypes: ["authorization_code", "refresh_token"],
+      loginPage: OAUTH_PAGES.login,
+      postLogin: {
+        consentReferenceId: async ({ session, user }) => {
+          const workspace = await grantWorkspace(
+            personSchema.parse(user),
+            oauthWorkspacePickOf(session),
+          );
+          if (workspace === null) {
+            throw new APIError("BAD_REQUEST", {
+              error: "invalid_request",
+              error_description: "Pick the workspace to connect the app to first.",
+            });
+          }
+          return workspace.organizationId;
+        },
+        page: OAUTH_PAGES.workspace,
+        shouldRedirect: ({ isContinuation, session, user }) =>
+          needsWorkspacePick(
+            personSchema.parse(user),
+            oauthWorkspacePickOf(session),
+            isContinuation,
+          ),
+      },
+      prefix: { opaqueAccessToken: OAUTH_TOKEN_PREFIX },
+      rateLimit: {
+        register: { max: 10, window: 3600 },
+        token: { max: 60, window: 60 },
+      },
+      refreshTokenExpiresIn: 30 * DAY_SECONDS,
+      resources: [MCP_RESOURCE],
+      scopes: [...OAUTH_SCOPES],
+      storeTokens: { hash: (token) => hashOAuthToken(token) },
+    }),
+    cimd({ fetchClientMetadataResource }),
+    consentGuard,
+  ] as const;

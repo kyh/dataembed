@@ -13,9 +13,9 @@ const COLUMNS: ViewColumn[] = [
 
 describe("view layout", () => {
   it("turns view columns into grid layout state", () => {
-    const layout = getGridColumnLayout(COLUMNS, { trailingColumnIds: ["actions"] });
+    const layout = getGridColumnLayout(COLUMNS);
     assert.deepEqual(layout.columnOrder, ["select", "name", "domain", "arr"]);
-    assert.deepEqual(layout.columnPinning, { end: ["arr", "actions"], start: ["select", "name"] });
+    assert.deepEqual(layout.columnPinning, { end: ["arr"], start: ["select", "name"] });
     assert.deepEqual(layout.columnVisibility, { domain: false });
     assert.deepEqual(layout.columnSizing, { name: 240 });
   });

@@ -4,13 +4,13 @@
  * session cookie is present at all. `proxy.ts`'s matcher names the same paths as literals, since
  * Next reads it statically.
  */
-export const PROTECTED_PATHS = ["/home", "/objects", "/settings"] as const;
+import { isAtOrBelow } from "@/lib/paths";
 
-export type ProtectedPath = (typeof PROTECTED_PATHS)[number];
+export const PROTECTED_PATHS = ["/home", "/objects", "/settings"] as const;
 
 /** True for a protected path itself or any page below it (`/objects/companies/42`). */
 export const isProtectedPath = (pathname: string): pathname is `/${string}` =>
-  PROTECTED_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  PROTECTED_PATHS.some((path) => isAtOrBelow(pathname, path));
 
 /** Where a signed-out visitor goes, carrying the page to return to. */
 export const loginPathFor = (next: `/${string}`) => `/auth/login?next=${encodeURIComponent(next)}`;

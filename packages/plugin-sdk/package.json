@@ -5,20 +5,24 @@
   "type": "module",
   "exports": {
     "./manifest": "./src/manifest.ts",
+    "./model-error": "./src/model-error.ts",
     "./server": "./src/server.ts",
-    "./app": "./src/app.ts"
+    "./app": "./src/app.ts",
+    "./util": "./src/util.ts"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "test": "node --import tsx --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@repo/contract": "workspace:^",
-    "ai": "^7.0.143",
+    "ai": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
+    "@types/node": "catalog:",
     "@types/react": "catalog:",
     "typescript": "catalog:"
   },

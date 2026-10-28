@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./manifest": "./src/manifest.ts",
     "./server": "./src/server.ts",
     "./app": "./src/app.tsx"
   },
@@ -17,7 +16,7 @@
     "@repo/contract": "workspace:^",
     "@repo/plugin-sdk": "workspace:^",
     "@repo/ui": "workspace:*",
-    "ai": "^7.0.143",
+    "ai": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

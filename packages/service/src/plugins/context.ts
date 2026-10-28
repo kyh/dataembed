@@ -12,7 +12,7 @@
  * - `ai`, `web`, `kv`, `runs` and `log` reach the model factory, the guarded page fetch, plugin
  *   storage, the run engine and the run log (or the console outside a run).
  */
-import type { Run } from "@repo/contract/plugin/plugin-schema";
+import type { Run, RunEvent } from "@repo/contract/plugin/plugin-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { WriteWarning } from "@repo/contract/record/record-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -24,36 +24,38 @@ import { createObjectsApi, createRecordsApi } from "../crm/plugin-apis";
 import { fetchPage } from "../web/fetch-page";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { loadInstallation } from "./installation-store";
+import type { InstallationState } from "./installation-store";
 import { createPluginKv } from "./plugin-kv";
 import { openPluginSecrets, resolvePluginSecret } from "./plugin-secrets";
 import { effectiveSettings } from "./plugin-settings";
 import type { LoadedPlugin } from "./registry";
 
-export type RunLogLevel = "info" | "warn" | "error";
+export type RunLogLevel = RunEvent["level"];
 
 /** One line of a run's log. */
-export interface RunLogEntry {
+interface RunLogEntry {
   level: RunLogLevel;
   message: string;
 }
 
-/** What `ctx.runs.start` asks of the run engine. */
+/** A run of a plugin job to start (`ctx.runs.start`, the run engine's `startRun`). */
 export interface StartJobRequest {
   /** What started the run (an action id, `event:record.created`, …), shown on the run. */
   actionId: string;
   input: JsonObject;
   jobId: string;
-  /** Idempotency key: the run this plugin already started with it is returned instead. */
-  key: string | null;
-  objectId: string | null;
+  /**
+   * Idempotency key: when the plugin already started a run with it in the workspace, that run is
+   * returned and nothing starts (`run.key`, unique per plugin and workspace).
+   */
+  key?: string | null;
+  /** The object the run works on (id or slug). */
+  objectId?: string | null;
   pluginId: string;
   title: string;
   /** The initiator: its actor becomes `startedBy` and its scopes the run's. */
   workspace: WorkspaceContext;
 }
-
-export type StartJob = (request: StartJobRequest) => Promise<Run>;
 
 export interface PluginContextOptions {
   /**
@@ -62,6 +64,8 @@ export interface PluginContextOptions {
    * every scope (enabling a plugin authorizes its automations).
    */
   initiator: WorkspaceContext;
+  /** The plugin's state in the workspace (its settings and secrets), as the caller loaded it. */
+  installation: InstallationState;
   /** What started it, recorded on runs it starts (an action id, `event:record.created`, …). */
   origin: string;
   plugin: LoadedPlugin;
@@ -69,7 +73,7 @@ export interface PluginContextOptions {
   run: { id: string; log: (level: RunLogLevel, message: string) => Promise<void> } | null;
   /** The step's or request's time budget. */
   signal: AbortSignal;
-  startJob: StartJob;
+  startJob: (request: StartJobRequest) => Promise<Run>;
 }
 
 /** The workspace context plugin writes run with: the plugin as actor, the initiator's scopes. */
@@ -113,17 +117,17 @@ export const warningLogEntry = (warning: WriteWarning): RunLogEntry => {
   };
 };
 
-/** Builds a plugin's context for one call. Loads the workspace name and the plugin's settings. */
+/** Builds a plugin's context for one call. Loads the workspace name. */
 export const createPluginContext = async (
   options: PluginContextOptions,
 ): Promise<PluginContext> => {
-  const { initiator, plugin, run, signal } = options;
+  const { initiator, installation, plugin, run, signal } = options;
   const { manifest } = plugin;
   const { organizationId } = initiator;
-  const [organization, installation] = await Promise.all([
-    db.query.organization.findFirst({ columns: { name: true }, where: { id: organizationId } }),
-    loadInstallation(organizationId, manifest),
-  ]);
+  const organization = await db.query.organization.findFirst({
+    columns: { name: true },
+    where: { id: organizationId },
+  });
   const writer = pluginWorkspace(initiator, plugin);
   const cache: ContextCache = {};
   const workspaceModel = async () => {
@@ -177,8 +181,8 @@ export const createPluginContext = async (
           actionId: options.origin,
           input,
           jobId,
-          key: key ?? null,
-          objectId: objectId ?? null,
+          key,
+          objectId,
           pluginId: manifest.id,
           title,
           workspace: initiator,

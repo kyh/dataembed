@@ -23,12 +23,12 @@ import type { RecordPage } from "@repo/contract/record/record-schema";
 
 import type { PluginManifest } from "./manifest";
 
-export interface PluginWorkspace {
+interface PluginWorkspace {
   id: string;
   name: string;
 }
 
-export interface ListRecordsOptions {
+interface ListRecordsOptions {
   attributeIds?: string[];
   cursor?: string;
   filter?: FilterGroup;
@@ -45,7 +45,7 @@ export interface ListRecordsOptions {
  */
 export type { CellWrite } from "@repo/contract/crm/value-schema";
 
-export interface SetCellsOptions {
+interface SetCellsOptions {
   /** At most 10,000 per call (more is refused, nothing written). */
   cells: CellWrite[];
   object: string;
@@ -128,6 +128,7 @@ export interface PluginContext {
        * event's `eventId`, so a redelivered event starts nothing twice. At most 200 characters.
        */
       key?: string;
+      /** The object the run works on (id or slug). */
       objectId?: string;
       title: string;
     }) => Promise<Run>;
@@ -140,7 +141,10 @@ export interface PluginContext {
   settings: Readonly<Record<string, JsonValue>>;
   signal: AbortSignal;
   web: {
-    /** SSRF-guarded HTML fetch → readable text. Null on non-HTML, errors and timeouts. */
+    /**
+     * SSRF-guarded page fetch (HTML, XHTML or plain text) → readable text. Null for other content
+     * types, errors and timeouts.
+     */
     fetchPage: (url: string, options?: { maxChars?: number }) => Promise<FetchedPage | null>;
   };
   workspace: PluginWorkspace;
@@ -204,7 +208,7 @@ export interface ActionDefinition<TInput extends z.ZodObject = z.ZodObject> {
   title: string;
 }
 
-export interface JobProgress {
+interface JobProgress {
   done: number;
   label?: string | null;
   total?: number | null;

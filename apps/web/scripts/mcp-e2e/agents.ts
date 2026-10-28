@@ -12,10 +12,12 @@ import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
+import { e2eFetch } from "./client-address";
+
 /** The tools some e2e agent called while they were on its list. */
 export const calledTools = new Set<string>();
 
-export interface ToolOutcome {
+interface ToolOutcome {
   isError: boolean;
   /** The result's JSON, or null when its text isn't JSON (an error message). */
   json: JsonValue;
@@ -25,7 +27,6 @@ export interface ToolOutcome {
 export interface Agent {
   call: (name: string, args?: JsonObject) => Promise<ToolOutcome>;
   close: () => Promise<void>;
-  instructions: () => string;
   label: string;
   toolNames: () => Promise<string[]>;
 }
@@ -55,8 +56,11 @@ export const connectAgent = async (
   const transport = new StreamableHTTPClientTransport(
     mcpUrl(origin),
     "bearer" in credential
-      ? { requestInit: { headers: { authorization: `Bearer ${credential.bearer}` } } }
-      : { authProvider: credential.provider },
+      ? {
+          fetch: e2eFetch,
+          requestInit: { headers: { authorization: `Bearer ${credential.bearer}` } },
+        }
+      : { authProvider: credential.provider, fetch: e2eFetch },
   );
   const client = new Client({ name: `dataembed-e2e (${label})`, version: "1.0.0" });
   await client.connect(transport);
@@ -78,7 +82,6 @@ export const connectAgent = async (
       return { isError: parsed.isError === true, json: parseJson(text), text };
     },
     close: () => client.close(),
-    instructions: () => client.getInstructions() ?? "",
     label,
     toolNames,
   };
@@ -110,7 +113,7 @@ export const callFails = async (
 
 /** The HTTP status `/api/mcp` answers a bearer's `initialize` with (401 once it is revoked). */
 export const mcpStatus = async (origin: string, bearer: string) => {
-  const response = await fetch(mcpUrl(origin), {
+  const response = await e2eFetch(mcpUrl(origin), {
     body: JSON.stringify({
       id: 1,
       jsonrpc: "2.0",
@@ -136,7 +139,7 @@ const v1ErrorSchema = z.object({ code: z.string(), message: z.string() });
 
 /** A `/api/v1` call with a key: its status and, for an error, the code and message. */
 export const v1 = async (origin: string, bearer: string, procedure: string, input: JsonObject) => {
-  const response = await fetch(`${origin}/api/v1/${procedure}`, {
+  const response = await e2eFetch(`${origin}/api/v1/${procedure}`, {
     body: JSON.stringify(input),
     headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
     method: "POST",

@@ -31,7 +31,7 @@ const EXTERNAL_STATEMENT_TIMEOUT_MS = 15_000;
 /** Managed-pool connections one workspace may hold at once (of `MANAGED_POOL_SIZE`). */
 export const MANAGED_SHARE_PER_WORKSPACE = 2;
 /** Longest wait for a workspace's share of the managed pool. */
-export const MANAGED_SHARE_WAIT_MS = 10_000;
+const MANAGED_SHARE_WAIT_MS = 10_000;
 
 const managedShare = createSemaphore(MANAGED_POOL_SIZE, { perKeyMax: MANAGED_SHARE_PER_WORKSPACE });
 

@@ -27,6 +27,3 @@ export const appRouter = os.router({
   views: viewsRouter,
   workspace: workspaceRouter,
 });
-
-// export type definition of API
-export type AppRouter = typeof appRouter;

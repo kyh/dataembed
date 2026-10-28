@@ -15,13 +15,16 @@
  * no server-to-client stream: POST carries JSON-RPC and is answered with JSON; GET and DELETE
  * are 405.
  */
-import type { CallToolResult, ListToolsResult } from "@modelcontextprotocol/sdk/types.js";
-import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import {
+  CallToolRequestSchema,
+  isInitializeRequest,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
 // The low-level server: the tools are listed from definitions built once, not registered per
 // request (`McpServer.registerTool` would convert every schema again on each tools/list).
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type { AccessTokenAuthorization } from "better-auth/oauth2";
 import {
   createDpopReplayStore,
@@ -30,12 +33,11 @@ import {
   isDpopBindingError,
   parseAccessTokenAuthorization,
 } from "better-auth/oauth2";
-import { z } from "zod";
 
 import type { AgentPrincipal } from "../agent-tools/call";
 import { callAgentTool } from "../agent-tools/call";
-import type { AgentTool, AgentToolCaller } from "../agent-tools/registry";
-import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
+import type { AgentTool } from "../agent-tools/registry";
+import { agentToolsFor, findAgentTool, listedTool } from "../agent-tools/registry";
 import { authenticateApiKey, isApiKeyToken } from "../api-keys/api-key-auth";
 import { getAuth } from "../auth/auth";
 import {
@@ -61,44 +63,26 @@ const errorResult = (message: string): CallToolResult => ({
   isError: true,
 });
 
-const listedTool = (tool: AgentTool): ListToolsResult["tools"][number] => ({
-  annotations: tool.annotations,
-  description: tool.modelDescription,
-  inputSchema: tool.inputJsonSchema,
-  name: tool.name,
-  title: tool.summary,
-});
-
 /** The credentials MCP takes: a workspace API key, or an app connected over OAuth. */
-export type McpPrincipal = Extract<AgentPrincipal, { kind: "api_key" | "oauth" }>;
+type McpPrincipal = Extract<AgentPrincipal, { kind: "api_key" | "oauth" }>;
 
-/** Who an MCP request acts as, once its credential is verified. */
-export interface McpCaller {
-  /** The origin the request came in on: record and invitation links point at it. */
-  origin: string;
-  principal: McpPrincipal;
-}
-
-/** The workspace a credential acts in, as the router resolves it. */
+/**
+ * The workspace a credential acts in, as the router resolves it: its person's role now, its
+ * scopes, and the credential itself as the actor (whose id its request limit counts).
+ */
 const workspaceOf = (principal: McpPrincipal): WorkspaceContext =>
   principal.kind === "api_key" ? apiKeyWorkspace(principal.key) : oauthWorkspace(principal.grant);
 
-/** Whom a credential's tool list is for: its person's role now, and its scopes. */
-const toolCallerOf = (principal: McpPrincipal): AgentToolCaller =>
-  principal.kind === "api_key"
-    ? { role: principal.key.creatorRole, scopes: principal.key.scopes }
-    : { role: principal.grant.role, scopes: principal.grant.scopes };
-
-/** The credential's own id: what its request limit counts. */
-const credentialIdOf = (principal: McpPrincipal) =>
-  principal.kind === "api_key" ? principal.key.id : principal.grant.consentId;
-
 /**
- * A server for one request of `caller`: its tools, and — for an `initialize` — the instructions
- * generated for it (`instructions`).
+ * A server for one request of `principal`: the tools it may call, links on `origin` (the origin
+ * the request came in on), and — for an `initialize` — the instructions generated for it.
  */
-export const createMcpServer = ({ origin, principal }: McpCaller, instructions?: string) => {
-  const tools = agentToolsFor(toolCallerOf(principal));
+const createMcpServer = (
+  principal: McpPrincipal,
+  origin: string,
+  tools: readonly AgentTool[],
+  instructions: string | undefined,
+) => {
   const server = new Server(
     { name: MCP_SERVER_NAME, title: "dataembed CRM", version: MCP_SERVER_VERSION },
     { capabilities: { tools: { listChanged: false } }, instructions },
@@ -110,11 +94,7 @@ export const createMcpServer = ({ origin, principal }: McpCaller, instructions?:
     if (!tool) {
       return errorResult(`There is no tool named ${params.name}.`);
     }
-    const args = jsonObjectSchema.safeParse(params.arguments ?? {});
-    if (!args.success) {
-      return errorResult(`The arguments of ${params.name} must be a JSON object.`);
-    }
-    const outcome = await callAgentTool(principal, tool, args.data, origin);
+    const outcome = await callAgentTool(principal, tool, params.arguments ?? {}, origin);
     return outcome.ok ? textResult(JSON.stringify(outcome.value)) : errorResult(outcome.message);
   });
   return server;
@@ -233,14 +213,15 @@ const authenticate = async (
   return invalidToken("That isn't a dataembed access token or API key.", authorization);
 };
 
-const initializeMessage = z.object({ method: z.literal("initialize") });
-
-/** Whether a JSON-RPC body (one message or a batch) initializes the connection. */
+/**
+ * Whether a JSON-RPC body (one message or a batch) initializes the connection, as the transport
+ * tells. Not from `mcp-protocol-version`: the spec requires it after `initialize` without ruling
+ * it out on it, and some clients (the Java SDK) send it on every request.
+ */
 const initializes = async (request: Request) => {
   try {
     const body: unknown = await request.clone().json();
-    const messages = Array.isArray(body) ? body : [body];
-    return messages.some((message) => initializeMessage.safeParse(message).success);
+    return (Array.isArray(body) ? body : [body]).some(isInitializeRequest);
   } catch {
     return false;
   }
@@ -266,13 +247,16 @@ export const handleMcpRequest = async (request: Request): Promise<Response> => {
       allow: "POST",
     });
   }
-  if (!(await countCredentialRequest(credentialIdOf(principal)))) {
+  const workspace = workspaceOf(principal);
+  if (!(await countCredentialRequest(workspace.actor.id))) {
     return jsonRpcError(429, RATE_LIMITS.credential.message, { "retry-after": "60" });
   }
-  const instructions = (await initializes(request))
-    ? await mcpInstructions(workspaceOf(principal))
-    : undefined;
-  const server = createMcpServer({ origin: new URL(request.url).origin, principal }, instructions);
+  const server = createMcpServer(
+    principal,
+    new URL(request.url).origin,
+    agentToolsFor(workspace),
+    (await initializes(request)) ? await mcpInstructions(workspace) : undefined,
+  );
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
     sessionIdGenerator: undefined,

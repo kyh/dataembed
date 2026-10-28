@@ -48,14 +48,13 @@ const UserMenuFallback = () => (
  * would then hydrate with data the server never rendered.
  */
 const SidebarData = async ({ children }: { children: ReactNode }) => {
+  const workspace = orpc.workspace.get.queryOptions({ input: {} });
+  const objects = orpc.objects.list.queryOptions({ input: {} });
   const session = await getSession();
   if (session?.user) {
-    await Promise.all([
-      prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
-      prefetchSettled(orpc.objects.list.queryOptions({ input: {} })),
-    ]);
+    await Promise.all([prefetchSettled(workspace), prefetchSettled(objects)]);
   }
-  return <HydrateClient settledOnly>{children}</HydrateClient>;
+  return <HydrateClient queries={[workspace.queryKey, objects.queryKey]}>{children}</HydrateClient>;
 };
 
 const Layout = (props: LayoutProps) => (

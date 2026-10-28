@@ -151,7 +151,10 @@ export interface AlertState {
   action?: {
     hidden?: boolean;
     label?: React.ReactNode;
+    /** The action reports its own failure: the dialog closes either way. */
     onClick?: () => void | Promise<void>;
+    /** `destructive` for an action that deletes, removes or revokes something. */
+    variant?: "default" | "destructive";
   };
   cancel?: {
     hidden?: boolean;
@@ -202,6 +205,8 @@ const runAndClose = async (
   setPending(true);
   try {
     await onClick?.();
+  } catch {
+    // The action reports its own failure (its mutation's onError); the dialog just closes.
   } finally {
     setPending(false);
     alertDialog.close();
@@ -241,13 +246,17 @@ export const GlobalAlertDialog = () => {
         )}
         <AlertDialogFooter>
           {!alertState.action?.hidden && (
-            <Button onClick={onConfirm} loading={pendingAction}>
+            <Button
+              variant={alertState.action?.variant}
+              onClick={onConfirm}
+              loading={pendingAction}
+            >
               {alertState.action?.label ?? "Confirm"}
             </Button>
           )}
           {!alertState.cancel?.hidden && (
             <Button variant="secondary" onClick={() => onOpenChange(false)} loading={pendingCancel}>
-              {alertState.cancel?.label ?? "Close"}
+              {alertState.cancel?.label ?? "Cancel"}
             </Button>
           )}
         </AlertDialogFooter>

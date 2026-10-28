@@ -24,7 +24,7 @@ import { assertScope } from "../workspace/workspace-context";
 import type { RegisteredAction } from "./registry";
 
 /** For actions declaring attribute types: whether `attribute` is one of them. */
-export const appliesToAttribute = (action: RegisteredAction, attribute: Attribute) =>
+const appliesToAttribute = (action: RegisteredAction, attribute: Attribute) =>
   action.attributeTypes.length === 0 || action.attributeTypes.includes(attribute.type);
 
 type Capabilities = Pick<CrmObject, "canDelete" | "canInsert" | "canUpdate">;

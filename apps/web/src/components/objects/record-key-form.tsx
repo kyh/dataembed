@@ -11,6 +11,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { invalidateObjectSchema } from "@/components/fields/use-attribute-mutations";
 import { orpc } from "@/orpc/react";
 
 /** The columns a key can be made of: real columns of the connected table, not dataembed fields. */
@@ -39,11 +40,8 @@ export const RecordKeyForm = ({
     orpc.objects.update.mutationOptions({
       onSuccess: async () => {
         toast.success("Record key saved");
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
-        ]);
+        // Its records can be opened now: every read of them changes.
+        await invalidateObjectSchema(queryClient);
       },
     }),
   );

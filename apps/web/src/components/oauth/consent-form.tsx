@@ -5,15 +5,15 @@ import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Scope } from "@repo/contract/access";
-import { isAdminScope, roleReaches } from "@repo/contract/access";
+import { canGrantScope, isAdminScope, roleReaches } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
+import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connected-apps-schema";
 import { authClient } from "@/auth/auth-client";
 import { ADMIN_SCOPES, ScopeChoices, STANDARD_SCOPES } from "@/components/scopes/scope-choices";
 import { ROLE_LABELS } from "@/components/team/team-labels";
 
 import { AppIdentity } from "./app-identity";
-import type { ConnectingApp } from "./oauth-steps";
 import { denyConnection, oauthErrorMessage } from "./oauth-steps";
 
 interface ConsentFormProps {
@@ -43,7 +43,7 @@ export const ConsentForm = ({
 }: ConsentFormProps) => {
   const standard = STANDARD_SCOPES.filter((scope) => requested.includes(scope.id));
   const admin = ADMIN_SCOPES.filter(
-    (scope) => requested.includes(scope.id) && roleReaches(workspace.role, scope.grantRole),
+    (scope) => requested.includes(scope.id) && canGrantScope(workspace.role, scope.id),
   );
   const asksForAdmin = requested.some((scope) => isAdminScope(scope));
   const [scopes, setScopes] = useState<Scope[]>(standard.map((scope) => scope.id));

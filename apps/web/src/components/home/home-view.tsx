@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { cn } from "cn";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordEventKind } from "@repo/contract/record/record-schema";
@@ -41,7 +40,7 @@ const objectSubtitle = (object: CrmObject): string => {
 export const HomeViewSkeleton = () => (
   <>
     <PageHeader title="Home" />
-    <div className={cn("mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8")}>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
       <div className="flex flex-col gap-2">
         <Skeleton className="h-6 w-48" />
         <Skeleton className="h-4 w-64" />
@@ -129,10 +128,7 @@ export const HomeView = () => {
                   </>
                 );
                 return (
-                  <li
-                    key={`${event.createdAt}-${event.recordId}-${event.kind}`}
-                    className="flex items-center gap-3 px-3 py-2 text-sm"
-                  >
+                  <li key={event.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                     <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted">
                       <AppIcon name={object?.icon} className="size-3.5" />
                     </span>

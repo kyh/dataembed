@@ -24,7 +24,6 @@ import type {
 } from "@repo/contract/plugin/plugin-schema";
 import { db } from "@repo/db/drizzle-client";
 import { ORPCError } from "@orpc/server";
-import type { z } from "zod";
 
 import { toCrmObject } from "../crm/dto";
 import { forbidden, notFound } from "../crm/errors";
@@ -32,6 +31,7 @@ import { loadObjectSchema } from "../crm/metadata";
 import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { truncate } from "../text";
 import { assertScope } from "../workspace/workspace-context";
 import { missingCapability, resolveActionTarget } from "./action-target";
 import { withDeadline } from "./deadline";
@@ -49,7 +49,7 @@ import { applySettingsUpdate } from "./plugin-settings";
 import type { PluginReadinessState } from "./readiness";
 import { pluginReadiness } from "./readiness";
 import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
-import { getPluginRegistry } from "./registry";
+import { registryOf } from "./registry";
 
 /**
  * Time budgets of plugin code called from a request. A quick action gets 40 s, inside the 60 s an
@@ -64,11 +64,6 @@ const INSTRUCTIONS_TIMEOUT_MS = 5000;
 /** Each plugin's contribution to the copilot's instructions is cut to this length. */
 const MAX_INSTRUCTION_CHARS = 4000;
 
-export type RuntimeOptions = EngineOptions;
-
-const registryOf = (options: RuntimeOptions): PluginRegistry =>
-  options.registry ?? getPluginRegistry();
-
 const requirePlugin = (registry: PluginRegistry, pluginId: string) => {
   const plugin = registry.plugins.get(pluginId);
   if (!plugin) {
@@ -77,40 +72,36 @@ const requirePlugin = (registry: PluginRegistry, pluginId: string) => {
   return plugin;
 };
 
-/** A context for request-time plugin code: the caller is the initiator, no run. */
-const requestContext = (
-  workspace: WorkspaceContext,
-  plugin: LoadedPlugin,
-  origin: string,
-  timeoutMs: number,
-  options: RuntimeOptions,
-) =>
+/** What request-time plugin code runs as: the caller is the initiator, with no run. */
+interface RequestCall {
+  installation: InstallationState;
+  options: EngineOptions;
+  plugin: LoadedPlugin;
+  workspace: WorkspaceContext;
+}
+
+const requestContext = (call: RequestCall, origin: string, timeoutMs: number) =>
   createRuntimeContext(
-    { initiator: workspace, origin, plugin, run: null, signal: AbortSignal.timeout(timeoutMs) },
-    options,
+    {
+      initiator: call.workspace,
+      installation: call.installation,
+      origin,
+      plugin: call.plugin,
+      run: null,
+      signal: AbortSignal.timeout(timeoutMs),
+    },
+    call.options,
   );
 
-const readinessOf = async (
-  workspace: WorkspaceContext,
-  plugin: LoadedPlugin,
-  options: RuntimeOptions,
-) =>
-  pluginReadiness(
-    plugin,
-    await requestContext(workspace, plugin, "status", STATUS_TIMEOUT_MS, options),
-  );
+const readinessOf = async (call: RequestCall) =>
+  pluginReadiness(call.plugin, await requestContext(call, "status", STATUS_TIMEOUT_MS));
 
-const infoOf = async (
-  workspace: WorkspaceContext,
-  plugin: LoadedPlugin,
-  installation: InstallationState,
-  options: RuntimeOptions,
-) =>
+const infoOf = async (call: RequestCall) =>
   toPluginInfo(
-    plugin,
-    workspace.organizationId,
-    installation,
-    await readinessOf(workspace, plugin, options),
+    call.plugin,
+    call.workspace.organizationId,
+    call.installation,
+    await readinessOf(call),
   );
 
 // ─── browsing ───────────────────────────────────────────────────────────────
@@ -118,29 +109,24 @@ const infoOf = async (
 /** Every plugin with the workspace's state (secrets only as set/unset flags). */
 export const listPlugins = async (
   workspace: WorkspaceContext,
-  options: RuntimeOptions = {},
+  options: EngineOptions = {},
 ): Promise<PluginInfo[]> => {
-  const plugins = [...registryOf(options).plugins.values()];
-  const installations = await loadInstallations(
-    workspace.organizationId,
-    plugins.map((plugin) => plugin.manifest),
-  );
+  const installationOf = await loadInstallations(workspace.organizationId);
   return Promise.all(
-    plugins.flatMap((plugin) => {
-      const installation = installations.get(plugin.manifest.id);
-      return installation ? [infoOf(workspace, plugin, installation, options)] : [];
-    }),
+    [...registryOf(options).plugins.values()].map((plugin) =>
+      infoOf({ installation: installationOf(plugin.manifest), options, plugin, workspace }),
+    ),
   );
 };
 
 export const getPluginInfo = async (
   workspace: WorkspaceContext,
   pluginId: string,
-  options: RuntimeOptions = {},
+  options: EngineOptions = {},
 ): Promise<PluginInfo> => {
   const plugin = requirePlugin(registryOf(options), pluginId);
   const installation = await loadInstallation(workspace.organizationId, plugin.manifest);
-  return infoOf(workspace, plugin, installation, options);
+  return infoOf({ installation, options, plugin, workspace });
 };
 
 /** An object as action listing sees it: its attributes' types and what its records allow. */
@@ -188,20 +174,18 @@ const offeredActions = (workspace: WorkspaceContext, plugin: LoadedPlugin, on: O
 export const listPluginActionsByTarget = async (
   workspace: WorkspaceContext,
   input: { targets: readonly (string | null)[] },
-  options: RuntimeOptions = {},
+  options: EngineOptions = {},
 ): Promise<PluginActionInfo[][]> => {
   const plugins = [...registryOf(options).plugins.values()];
-  const installations = await loadInstallations(
-    workspace.organizationId,
-    plugins.map((plugin) => plugin.manifest),
-  );
+  const installationOf = await loadInstallations(workspace.organizationId);
   const readiness = new Map<string, Promise<PluginReadinessState>>();
   const readinessOnce = (plugin: LoadedPlugin) => {
     const known = readiness.get(plugin.manifest.id);
     if (known) {
       return known;
     }
-    const checked = readinessOf(workspace, plugin, options);
+    const installation = installationOf(plugin.manifest);
+    const checked = readinessOf({ installation, options, plugin, workspace });
     readiness.set(plugin.manifest.id, checked);
     return checked;
   };
@@ -215,7 +199,7 @@ export const listPluginActionsByTarget = async (
       const perPlugin = await Promise.all(
         plugins.map(async (plugin) => {
           const actions = offeredActions(workspace, plugin, on);
-          if (actions.length === 0 || !installations.get(plugin.manifest.id)?.enabled) {
+          if (actions.length === 0 || !installationOf(plugin.manifest).enabled) {
             return [];
           }
           const state = await readinessOnce(plugin);
@@ -231,7 +215,7 @@ export const listPluginActionsByTarget = async (
 export const listPluginActions = async (
   workspace: WorkspaceContext,
   input: { object?: string },
-  options: RuntimeOptions = {},
+  options: EngineOptions = {},
 ): Promise<PluginActionInfo[]> => {
   const [actions = []] = await listPluginActionsByTarget(
     workspace,
@@ -243,13 +227,15 @@ export const listPluginActions = async (
 
 // ─── running ────────────────────────────────────────────────────────────────
 
-/** PRECONDITION_FAILED unless the plugin is enabled and ready in the workspace. */
+/**
+ * The plugin's call in the workspace, once it is enabled and ready there (PRECONDITION_FAILED
+ * otherwise).
+ */
 const requireUsable = async (
   workspace: WorkspaceContext,
   plugin: LoadedPlugin,
-  options: RuntimeOptions,
-  { needsReady }: { needsReady: boolean },
-) => {
+  options: EngineOptions,
+): Promise<RequestCall> => {
   const { name } = plugin.manifest;
   const installation = await loadInstallation(workspace.organizationId, plugin.manifest);
   if (!installation.enabled) {
@@ -257,29 +243,14 @@ const requireUsable = async (
       message: `${name} is turned off for this workspace. Turn it on in Settings → Plugins.`,
     });
   }
-  if (needsReady) {
-    const readiness = await readinessOf(workspace, plugin, options);
-    if (readiness.status !== "ready") {
-      throw new ORPCError("PRECONDITION_FAILED", {
-        message: readiness.statusMessage ?? `${name} needs configuration.`,
-      });
-    }
+  const call = { installation, options, plugin, workspace };
+  const readiness = await readinessOf(call);
+  if (readiness.status !== "ready") {
+    throw new ORPCError("PRECONDITION_FAILED", {
+      message: readiness.statusMessage ?? `${name} needs configuration.`,
+    });
   }
-};
-
-const issuesOf = (error: z.ZodError) =>
-  error.issues.map((issue) => ({
-    message: issue.message,
-    path: issue.path.map(String),
-  }));
-
-const invalidInput = (action: RegisteredAction, error: z.ZodError) => {
-  const [first] = error.issues;
-  const where = first && first.path.length > 0 ? `${first.path.map(String).join(".")}: ` : "";
-  return new ORPCError("BAD_REQUEST", {
-    data: { issues: issuesOf(error) },
-    message: `Invalid input for "${action.title}": ${where}${first?.message ?? "unexpected value"}`,
-  });
+  return call;
 };
 
 /**
@@ -289,7 +260,7 @@ const invalidInput = (action: RegisteredAction, error: z.ZodError) => {
 export const runPluginAction = async (
   workspace: WorkspaceContext,
   input: RunActionInput,
-  options: RuntimeOptions = {},
+  options: EngineOptions = {},
 ): Promise<ActionResult> => {
   assertScope(workspace, "plugins:run");
   const plugin = requirePlugin(registryOf(options), input.pluginId);
@@ -300,19 +271,14 @@ export const runPluginAction = async (
   if (!offeredTo(workspace, action)) {
     throw forbidden(`"${action.title}" can only be run from the app, not by an agent.`);
   }
-  await requireUsable(workspace, plugin, options, { needsReady: true });
-  const parsed = action.input.safeParse(input.input);
-  if (!parsed.success) {
-    throw invalidInput(action, parsed.error);
-  }
+  const call = await requireUsable(workspace, plugin, options);
+  const execute = action.prepare(input.input);
   const target = await resolveActionTarget(workspace, action, input.target);
-  const ctx = await requestContext(workspace, plugin, action.id, ACTION_TIMEOUT_MS, options);
+  const ctx = await requestContext(call, action.id, ACTION_TIMEOUT_MS);
   try {
-    const outcome = await withDeadline(
-      action.execute({ ctx, input: input.input, target }),
-      ctx.signal,
-      { message: ACTION_TIMEOUT_MESSAGE },
-    );
+    const outcome = await withDeadline(execute({ ctx, target }), ctx.signal, {
+      message: ACTION_TIMEOUT_MESSAGE,
+    });
     return outcome.kind === "run"
       ? { kind: "run", run: outcome.run }
       : { data: outcome.data ?? null, kind: "result", message: outcome.message ?? null };
@@ -327,34 +293,37 @@ export const runPluginAction = async (
 export const setPluginEnabled = async (
   workspace: WorkspaceContext,
   input: { enabled: boolean; pluginId: string },
-  options: RuntimeOptions = {},
+  options: EngineOptions = {},
 ): Promise<PluginInfo> => {
   const plugin = requirePlugin(registryOf(options), input.pluginId);
-  await db.transaction(async (tx) => {
+  const installation = await db.transaction(async (tx) => {
     const state = await lockInstallation(tx, workspace.organizationId, plugin.manifest);
-    await saveInstallation(tx, workspace.organizationId, plugin.manifest.id, {
-      ...state,
-      enabled: input.enabled,
-    });
+    const next = { ...state, enabled: input.enabled };
+    await saveInstallation(tx, workspace.organizationId, plugin.manifest.id, next);
+    return next;
   });
-  return getPluginInfo(workspace, input.pluginId, options);
+  return infoOf({ installation, options, plugin, workspace });
 };
 
 /** Updates settings (validated against the manifest; `null` resets one, omitted ones are kept). */
 export const updatePluginSettings = async (
   workspace: WorkspaceContext,
   input: UpdatePluginSettingsInput,
-  options: RuntimeOptions = {},
+  options: EngineOptions = {},
 ): Promise<PluginInfo> => {
   const { organizationId } = workspace;
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const { manifest } = plugin;
-  await db.transaction(async (tx) => {
+  const installation = await db.transaction(async (tx) => {
     const state = await lockInstallation(tx, organizationId, manifest);
-    const settings = applySettingsUpdate(manifest, state.settings, input.settings);
-    await saveInstallation(tx, organizationId, manifest.id, { ...state, settings });
+    const next = {
+      ...state,
+      settings: applySettingsUpdate(manifest, state.settings, input.settings),
+    };
+    await saveInstallation(tx, organizationId, manifest.id, next);
+    return next;
   });
-  return getPluginInfo(workspace, input.pluginId, options);
+  return infoOf({ installation, options, plugin, workspace });
 };
 
 /**
@@ -364,12 +333,12 @@ export const updatePluginSettings = async (
 export const setPluginSecrets = async (
   workspace: WorkspaceContext,
   input: SetPluginSecretsInput,
-  options: RuntimeOptions = {},
+  options: EngineOptions = {},
 ): Promise<PluginInfo> => {
   const { organizationId } = workspace;
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const { manifest } = plugin;
-  await db.transaction(async (tx) => {
+  const installation = await db.transaction(async (tx) => {
     const state = await lockInstallation(tx, organizationId, manifest);
     const secrets = sealPluginSecrets(
       applySecretsUpdate(
@@ -380,15 +349,14 @@ export const setPluginSecrets = async (
       organizationId,
       manifest.id,
     );
-    await saveInstallation(tx, organizationId, manifest.id, { ...state, secrets });
+    const next = { ...state, secrets };
+    await saveInstallation(tx, organizationId, manifest.id, next);
+    return next;
   });
-  return getPluginInfo(workspace, input.pluginId, options);
+  return infoOf({ installation, options, plugin, workspace });
 };
 
 // ─── copilot ────────────────────────────────────────────────────────────────
-
-const cut = (text: string) =>
-  text.length > MAX_INSTRUCTION_CHARS ? `${text.slice(0, MAX_INSTRUCTION_CHARS - 1)}…` : text;
 
 /**
  * What enabled plugins add to the built-in copilot's instructions, one section per plugin
@@ -396,34 +364,32 @@ const cut = (text: string) =>
  */
 export const collectPluginInstructions = async (
   workspace: WorkspaceContext,
-  options: RuntimeOptions = {},
+  options: EngineOptions = {},
 ): Promise<string> => {
   const plugins = [...registryOf(options).plugins.values()].filter(
     (plugin) => plugin.instructions.length > 0,
   );
-  const installations = await loadInstallations(
-    workspace.organizationId,
-    plugins.map((plugin) => plugin.manifest),
-  );
+  const installationOf = await loadInstallations(workspace.organizationId);
   const sections = await Promise.all(
     plugins.map(async (plugin) => {
-      if (!installations.get(plugin.manifest.id)?.enabled) {
+      const installation = installationOf(plugin.manifest);
+      if (!installation.enabled) {
         return null;
       }
       try {
         const ctx = await requestContext(
-          workspace,
-          plugin,
+          { installation, options, plugin, workspace },
           "instructions",
           INSTRUCTIONS_TIMEOUT_MS,
-          options,
         );
         const parts = await withDeadline(
           Promise.all(plugin.instructions.map((contribute) => contribute({ ctx }))),
           ctx.signal,
         );
         const text = parts.filter(Boolean).join("\n\n").trim();
-        return text ? `## ${plugin.manifest.name}\n\n${cut(text)}` : null;
+        return text
+          ? `## ${plugin.manifest.name}\n\n${truncate(text, MAX_INSTRUCTION_CHARS)}`
+          : null;
       } catch (error) {
         console.error(
           `[plugins] ${plugin.manifest.id} instructions failed: ${pluginFailureMessage(error)}`,

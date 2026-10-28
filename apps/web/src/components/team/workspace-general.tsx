@@ -14,7 +14,8 @@ import {
 import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 
-import type { Workspace } from "@repo/contract/workspace/workspace-contract";
+import { collapseDisplayText } from "@repo/contract/workspace/display-name";
+import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { showError } from "@/lib/show-error";
@@ -25,11 +26,7 @@ import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
 import { useFocusHeadingWhenControlsGo } from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useRenameWorkspace } from "./use-workspace-mutations";
-import {
-  normalizeWorkspaceName,
-  WORKSPACE_NAME_TOO_LONG,
-  workspaceNameProblem,
-} from "./workspace-name";
+import { WORKSPACE_NAME_TOO_LONG, workspaceNameProblem } from "./workspace-name";
 
 /**
  * Renames the workspace. The field holds the saved name until the person edits it (and again
@@ -49,7 +46,7 @@ const RenameForm = ({
   const rename = useRenameWorkspace(headingRef);
   const name = edited ?? workspace.name;
   // Saved as the server stores it: whitespace runs collapsed, ends trimmed.
-  const normalized = normalizeWorkspaceName(name);
+  const normalized = collapseDisplayText(name);
   const problem = workspaceNameProblem(normalized);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -60,7 +57,7 @@ const RenameForm = ({
     rename.mutate(
       { name: normalized },
       {
-        onError: (error) => showError(error),
+        onError: showError,
         onSettled: () => {
           // Save is disabled while saving, which drops its focus; give it back to the field.
           if (document.activeElement === null || document.activeElement === document.body) {

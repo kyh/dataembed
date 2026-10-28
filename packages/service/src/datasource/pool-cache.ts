@@ -75,6 +75,9 @@ const reconnectBackoff = (attempt: number) =>
 const sharedOptions = {
   connect_timeout: CONNECT_TIMEOUT_S,
   connection: { application_name: APPLICATION_NAME },
+  // The data-source layer selects and binds every value as text, so the driver never needs the
+  // server's array types: skip the catalog query on each new connection.
+  fetch_types: false,
   idle_timeout: IDLE_TIMEOUT_S,
   max_lifetime: MAX_LIFETIME_S,
   onnotice: ignore,
@@ -107,9 +110,6 @@ const createExternalSql = (
     connect_timeout: side ? SIDE_CONNECT_TIMEOUT_S : CONNECT_TIMEOUT_S,
     database: requireText(connection.database, "Database"),
     debug: false,
-    // The adapter selects every value as text and binds every parameter as text, so the driver
-    // never needs the server's array types: skip the catalog query on each new connection.
-    fetch_types: false,
     keep_alive: KEEP_ALIVE_S,
     max: side
       ? 1
@@ -305,19 +305,23 @@ const sideAddressOf = async (connection: ExternalConnection, options: ExternalPo
   });
 };
 
+/** Our database's URL, read when used (tests point `POSTGRES_URL` elsewhere at runtime). */
+const appDatabaseUrl = () => {
+  const url = process.env.POSTGRES_URL;
+  if (!url) {
+    throw connectionError("unknown", "POSTGRES_URL is not set.");
+  }
+  return url;
+};
+
 const openSide = async (target: SideTarget): Promise<DataSourceSql> => {
   if (target.kind === "external") {
     const address = await sideAddressOf(target.connection, target.options);
     return createExternalSql(target.connection, address, "side");
   }
-  const url = process.env.POSTGRES_URL;
-  if (!url) {
-    throw connectionError("unknown", "POSTGRES_URL is not set.");
-  }
-  return postgres(url, {
+  return postgres(appDatabaseUrl(), {
     ...sharedOptions,
     connect_timeout: SIDE_CONNECT_TIMEOUT_S,
-    fetch_types: false,
     max: 1,
   });
 };
@@ -344,13 +348,14 @@ let managedPool: DataSourceSql | null = null;
 
 /** The pool on our own database (`POSTGRES_URL`), for managed sources and their DDL. */
 export const getManagedPool = () => {
-  if (!managedPool) {
-    const url = process.env.POSTGRES_URL;
-    if (!url) {
-      throw connectionError("unknown", "POSTGRES_URL is not set.");
-    }
-    managedPool = postgres(url, { ...sharedOptions, fetch_types: true, max: MANAGED_POOL_SIZE });
-  }
+  managedPool ??= postgres(appDatabaseUrl(), {
+    ...sharedOptions,
+    // postgres.js 3.4.9's `reserve()` never hands over a connection it had to open without the
+    // types fetch (its first ReadyForQuery returns before handing it over), and tests reserve
+    // connections of this pool.
+    fetch_types: true,
+    max: MANAGED_POOL_SIZE,
+  });
   return managedPool;
 };
 

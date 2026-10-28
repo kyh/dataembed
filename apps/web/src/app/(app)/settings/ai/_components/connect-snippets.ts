@@ -1,5 +1,3 @@
-import type { AiProvider } from "@repo/contract/ai/ai-schema";
-
 /**
  * Copy-paste setup for bring-your-own agents and scripts: the MCP endpoint, which clients connect
  * to by signing in (OAuth), and in the shapes header-only clients take with an API key; and the
@@ -47,30 +45,3 @@ export const curlExample = (origin: string, token: string) =>
     `  -H "Content-Type: application/json" \\`,
     `  -d '{"object":"companies","limit":5}'`,
   ].join("\n");
-
-export const PROVIDER_LABELS: Record<AiProvider, string> = {
-  anthropic: "Anthropic",
-  gateway: "AI Gateway",
-  openai: "OpenAI",
-};
-
-/**
- * Models to offer per provider; any other id works too. AI Gateway ids are `vendor/model`, BYO
- * keys take the provider's own id.
- */
-export const MODEL_SUGGESTIONS: Record<AiProvider, readonly string[]> = {
-  anthropic: ["claude-sonnet-5", "claude-haiku-5"],
-  gateway: ["anthropic/claude-sonnet-5", "anthropic/claude-haiku-5", "openai/gpt-5"],
-  openai: ["gpt-5", "gpt-5.4-mini"],
-};
-
-/** Whether a model id has the shape the provider expects (gateway: `vendor/model`). */
-export const modelFitsProvider = (provider: AiProvider, model: string) => {
-  const trimmed = model.trim();
-  if (trimmed.length === 0) {
-    return false;
-  }
-  return provider === "gateway"
-    ? /^[^/\s]+\/[^/\s]+$/u.test(trimmed)
-    : !trimmed.includes("/") || trimmed.startsWith(`${provider}/`);
-};

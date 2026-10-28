@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Trash2Icon } from "lucide-react";
@@ -17,20 +17,22 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { AppIcon } from "@/components/app/app-icon";
 import { ErrorState } from "@/components/app/error-state";
+import { routeErrorKind } from "@/components/app/route-error-kind";
 import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
-import { useActionRunner } from "@/components/plugins/action-runner";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
-import { useObjectActions, usePluginCatalog } from "@/components/plugins/use-plugins";
+import { invalidateRecordReads, writeFailed } from "@/components/records/record-queries";
+import { useReferenceLabels } from "@/components/records/records-context";
+import { usePluginRunner } from "@/components/records/use-plugin-runner";
 import { isReadBack } from "@/components/records/written-records";
 import { isVisibleAttribute, typeIconOf } from "@/lib/attribute-types";
-import { formatAttributeValue } from "@/lib/format-value";
-import { isOutcomeUnknown, showWriteError, showWriteWarning } from "@/lib/show-error";
+import { showWriteError, showWriteWarning } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { ActivityTimeline } from "./activity-timeline";
 import { FieldValueEditor } from "./field-value-editor";
+import { recordTitle } from "./record-title";
 import { RelatedRecords } from "./related-records";
 import { revertFields } from "./revert-fields";
 
@@ -46,37 +48,7 @@ export const RecordViewSkeleton = () => (
   </>
 );
 
-const titleOf = (
-  object: CrmObject,
-  attributes: Attribute[],
-  values: Record<string, JsonValue>,
-): string => {
-  const label = attributes.find((attribute) => attribute.id === object.labelAttributeId);
-  const text = label ? formatAttributeValue(label, values[label.id]) : "";
-  return text === "" ? `Untitled ${object.labelSingular.toLowerCase()}` : text;
-};
-
-/** Plugin cell actions for this record (e.g. "compute this AI field"), keyed by attribute. */
-const useCellRunner = (object: CrmObject, recordId: string) => {
-  const { fieldTypeInfo, plugins } = usePluginCatalog();
-  const actions = useObjectActions(object.id);
-  const runner = useActionRunner(object);
-  const { run } = runner;
-  const runFor = useCallback(
-    (attribute: Attribute) => {
-      const cellAction = fieldTypeInfo(attribute.type)?.cellAction;
-      const [pluginId] = attribute.type.split("/");
-      const action = actions.find(
-        (candidate) => candidate.id === cellAction && candidate.pluginId === pluginId,
-      );
-      return action
-        ? () => run(action, { attributeId: attribute.id, object: object.id, recordIds: [recordId] })
-        : null;
-    },
-    [actions, fieldTypeInfo, object.id, recordId, run],
-  );
-  return { dialog: runner.dialog, plugins, runFor };
-};
+const NO_LABELS: ReferenceLabels = {};
 
 /** What a save changed in `records.get`, to undo if it fails. */
 interface UpdateSnapshot {
@@ -104,21 +76,14 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
   });
   const record = useQuery(recordOptions);
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
-  const [picked, setPicked] = useState<ReferenceLabels>({});
-  const cells = useCellRunner(object, recordId);
+  const references = useReferenceLabels(record.data?.referenceLabels ?? NO_LABELS);
+  const runner = usePluginRunner(object);
   useSetPageContext({ objectId: object.id, objectSlug: object.slug, recordId });
 
   const objectsById = useMemo(
     () => new Map(objects.data.objects.map((candidate) => [candidate.id, candidate])),
     [objects.data],
   );
-  const referenceLabels = useMemo(() => {
-    const merged: ReferenceLabels = { ...record.data?.referenceLabels };
-    for (const [targetId, labels] of Object.entries(picked)) {
-      merged[targetId] = { ...merged[targetId], ...labels };
-    }
-    return merged;
-  }, [picked, record.data]);
 
   const updateKey = orpc.records.update.mutationKey();
   /** Saves still running, this one included (a mutation counts until its callbacks finish). */
@@ -172,13 +137,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
         if (savesInFlight() > 1) {
           return;
         }
-        void Promise.all([
-          queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.records.events.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
-        ]);
+        void invalidateRecordReads(queryClient);
       },
       onSuccess: ({ record: saved, warning }) => {
         showWriteWarning(warning);
@@ -195,16 +154,8 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
   );
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
-      onError: async (failure) => {
-        showWriteError(failure);
-        if (isOutcomeUnknown(failure)) {
-          // It may have been deleted after all: show the record (or its absence) as stored.
-          await Promise.all([
-            queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
-            queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
-          ]);
-        }
-      },
+      // It may have been deleted after all: then the record (or its absence) shows as stored.
+      onError: (failure) => writeFailed(queryClient, failure),
       onSuccess: async ({ warning }) => {
         setDeleted(true);
         // Drop this record's reads before leaving, so nothing refetches (and 404s) on the way out.
@@ -221,23 +172,15 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
         showWriteWarning(warning);
         // Replace: the deleted record's page leaves the history, so Back can't return to it.
         router.replace(`/objects/${object.slug}`);
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
-          // Other records' related lists may still show this one.
-          queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
-        ]);
+        // Lists and other records' related lists may still show this one.
+        await invalidateRecordReads(queryClient);
       },
     }),
   );
 
   const save = (attribute: Attribute, value: JsonValue, label?: string) => {
     if (label !== undefined && attribute.config.reference) {
-      const { targetObjectId } = attribute.config.reference;
-      setPicked((previous) => ({
-        ...previous,
-        [targetObjectId]: { ...previous[targetObjectId], [String(value)]: label },
-      }));
+      references.remember(attribute.config.reference.targetObjectId, String(value), label);
     }
     update.mutate({ object: object.id, recordId, values: { [attribute.id]: value } });
   };
@@ -249,8 +192,8 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
         onClick: async () => {
           await remove.mutateAsync({ object: object.id, recordIds: [recordId] });
         },
+        variant: "destructive",
       },
-      cancel: { label: "Cancel" },
       description: "This can't be undone.",
     });
 
@@ -265,11 +208,12 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
       />
     );
   }
-  if (record.isPending) {
-    return <RecordViewSkeleton />;
-  }
-  if (record.isError) {
-    return (
+  // A refetch that failed for a while (after a save, on refocus) keeps the record loaded before it
+  // on screen. A first load that failed, or an answer that the record is gone or out of reach,
+  // shows the error instead.
+  const failure = record.error === null ? null : routeErrorKind(record.error);
+  if (record.data === undefined || failure === "missing" || failure === "forbidden") {
+    return record.isError ? (
       <>
         <PageHeader
           breadcrumbs={[{ href: `/objects/${object.slug}`, label: object.labelPlural }]}
@@ -277,12 +221,14 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
         />
         <p className="p-8 text-sm text-muted-foreground">{record.error.message}</p>
       </>
+    ) : (
+      <RecordViewSkeleton />
     );
   }
 
   const { record: row } = record.data;
   const visible = attributes.filter(isVisibleAttribute);
-  const title = titleOf(object, attributes, row.values);
+  const title = recordTitle(object, attributes, row.values);
 
   return (
     <>
@@ -302,7 +248,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
         actions={
           <>
             <PluginSetupNotice
-              plugins={pluginsNeedingSetup(cells.plugins, attributes, object).filter((plugin) =>
+              plugins={pluginsNeedingSetup(runner.plugins, attributes, object).filter((plugin) =>
                 attributes.some((attribute) => attribute.type.startsWith(`${plugin.id}/`)),
               )}
             />
@@ -344,8 +290,8 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
                     recordId={recordId}
                     value={row.values[attribute.id]}
                     meta={row.cells[attribute.id] ?? null}
-                    referenceLabels={referenceLabels}
-                    onRun={cells.runFor(attribute)}
+                    referenceLabels={references.labels}
+                    onRun={runner.runCell(attribute, recordId)}
                     onCommit={(value, label) => save(attribute, value, label)}
                   />
                 </dd>
@@ -363,7 +309,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
           <ActivityTimeline object={object} attributes={attributes} recordId={recordId} />
         </div>
       </div>
-      {cells.dialog}
+      {runner.dialog}
     </>
   );
 };

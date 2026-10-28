@@ -1,30 +1,36 @@
 import { contract } from "@repo/contract";
-import type { Access } from "@repo/contract/access";
+import type { Access, PeopleAccess } from "@repo/contract/access";
 import { getAccess } from "@repo/contract/access";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import type { AnyProcedure } from "@orpc/server";
 import { implement, ORPCError, os as builder } from "@orpc/server";
 
 import { scheduleSweep } from "./crm/bookkeeping-recovery";
-import { isUniqueViolation } from "./crm/errors";
+import { databaseUnavailable, isDatabaseUnavailable, isUniqueViolation } from "./crm/errors";
 import type { ORPCContext } from "./orpc-context";
 import { assertProcedureAccess } from "./workspace/procedure-access";
-import { resolveWorkspace } from "./workspace/resolve-workspace";
+import { resolveWorkspace, unauthenticated } from "./workspace/resolve-workspace";
 
 const base = builder.$context<ORPCContext>();
 
 /**
- * Backstop for unique-constraint races the services don't resolve themselves (two requests
- * claiming one name at once): a raw unique violation reaching the API is a CONFLICT the caller can
- * retry, not an internal error. Errors a service already translated (an `ORPCError`, whose cause
- * may be the violation) pass through with their own, more precise message.
+ * Backstop for database failures the services don't translate themselves: a raw unique violation
+ * (two requests claiming one name at once) is a CONFLICT the caller can retry, and our database
+ * unavailable (connections refused or dropped, out of connections, shutting down) is
+ * SERVICE_UNAVAILABLE, an outage, not an internal error (its cause still goes to the server log).
+ * Errors a service already translated (an `ORPCError`, whose cause may be either) pass through
+ * with their own, more precise message.
  */
-const uniqueViolationsAsConflict = base.middleware(async ({ next }) => {
+const databaseFailuresAsClientErrors = base.middleware(async ({ next }) => {
   try {
     return await next();
   } catch (error) {
     if (error instanceof ORPCError) {
       throw error;
+    }
+    if (isDatabaseUnavailable(error)) {
+      console.error("[orpc] database unavailable", error);
+      throw databaseUnavailable(error);
     }
     if (isUniqueViolation(error)) {
       throw new ORPCError("CONFLICT", {
@@ -43,7 +49,7 @@ const uniqueViolationsAsConflict = base.middleware(async ({ next }) => {
  *
  * @see https://orpc.dev/docs/contract/implementation
  */
-export const os = implement(contract).$context<ORPCContext>().use(uniqueViolationsAsConflict);
+export const os = implement(contract).$context<ORPCContext>().use(databaseFailuresAsClientErrors);
 
 /**
  * The procedure's declared access (`@repo/contract/access`). A procedure without one is refused:
@@ -60,7 +66,7 @@ const accessOf = (procedure: AnyProcedure): Access => {
 };
 
 /** Whether a procedure acts outside any one workspace (`requireSession` serves it). */
-const actsOutsideWorkspace = (declared: Access) =>
+const actsOutsideWorkspace = (declared: Access): declared is PeopleAccess =>
   declared.callers === "people" && declared.workspace === false;
 
 /**
@@ -74,7 +80,7 @@ const actsOutsideWorkspace = (declared: Access) =>
  */
 export const requireSession = base.middleware(({ context, next, procedure }) => {
   const declared = accessOf(procedure);
-  if (declared.callers !== "people" || !actsOutsideWorkspace(declared)) {
+  if (!actsOutsideWorkspace(declared)) {
     throw new ORPCError("INTERNAL_SERVER_ERROR", {
       message: "This operation acts in a workspace: it is served with requireWorkspace.",
     });
@@ -89,13 +95,9 @@ export const requireSession = base.middleware(({ context, next, procedure }) => 
     case "oauth": {
       throw new ORPCError("FORBIDDEN", { message: declared.reason });
     }
+    case "anonymous":
     case "rejected": {
-      throw new ORPCError("UNAUTHORIZED", { message: principal.message });
-    }
-    case "anonymous": {
-      throw new ORPCError("UNAUTHORIZED", {
-        message: "You must be logged in to access this resource",
-      });
+      throw unauthenticated(principal);
     }
     default: {
       throw principal satisfies never;

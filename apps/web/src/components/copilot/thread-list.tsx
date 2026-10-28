@@ -25,7 +25,7 @@ const RenameInput = ({ onDone, thread }: { onDone: () => void; thread: AgentThre
   const queryClient = useQueryClient();
   const rename = useMutation(
     orpc.agent.renameThread.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSettled: onDone,
       onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.agent.listThreads.key() }),
     }),
@@ -81,7 +81,7 @@ export const ThreadList = ({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const remove = useMutation(
     orpc.agent.deleteThread.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: async (_result, variables) => {
         onDeleted(variables.threadId);
         await queryClient.invalidateQueries({ queryKey: orpc.agent.listThreads.key() });
@@ -96,6 +96,7 @@ export const ThreadList = ({
         onClick: async () => {
           await remove.mutateAsync({ threadId: thread.id });
         },
+        variant: "destructive",
       },
       description: `“${thread.title}” and its messages will be gone for good. Changes the copilot made to records stay.`,
     });

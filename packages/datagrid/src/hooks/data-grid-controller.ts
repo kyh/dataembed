@@ -53,7 +53,6 @@ export interface DataGridController<TData extends RowData> {
   blurCell: () => void;
   /** Whether `onRowAdd` is set (Shift+Enter inserts a row, the footer shows "Add row"). */
   canAddRow: boolean;
-  clearPendingFocus: () => void;
   columnVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
   dataGridRef: React.RefObject<HTMLDivElement | null>;
   dir: Direction;
@@ -64,8 +63,6 @@ export interface DataGridController<TData extends RowData> {
   getFocusedCell: () => CellPosition | null;
   getIsDataColumnId: (columnId: string) => boolean;
   getNavigableColumnIds: () => string[];
-  /** A focus request waiting for its (virtualized) cell to mount. */
-  getPendingFocus: () => PendingFocus | null;
   getRowIdAt: (rowIndex: number) => string | undefined;
   getRowIndex: (rowId: string) => number;
   headerRef: React.RefObject<HTMLDivElement | null>;

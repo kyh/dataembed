@@ -10,6 +10,9 @@ import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
 import { getRecord, setRecordCells } from "../crm/records";
 import { startRun } from "../runs/engine";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
+import { waitForSettledRun } from "../testing/runs";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import {
@@ -19,7 +22,6 @@ import {
   runPluginAction,
   updatePluginSettings,
 } from "./runtime";
-import { hasCode, waitForSettledRun } from "./testing";
 import { createRecord } from "../testing/records";
 
 /**
@@ -27,14 +29,12 @@ import { createRecord } from "../testing/records";
  * (the test environment has neither): they report what they need, refuse to run with that
  * message, and a fill run that starts anyway fails cleanly instead of crashing.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
 const AI_NOT_CONFIGURED =
   "AI is not configured for this workspace. Choose a model in Settings → AI & agents, then run the cells again.";
 const NO_PROVIDER =
   "Add an Exa, Parallel or Firecrawl API key, or run the workspace model on the AI Gateway, to search the web.";
 
-describe("first-party plugins without AI or search keys", { skip }, () => {
+describe("first-party plugins without AI or search keys", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectWithSchema;
   let aiAttributeId = "";

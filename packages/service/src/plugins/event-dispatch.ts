@@ -8,7 +8,7 @@
  * its own writes caused, so a handler can't loop. Handler failures are logged and never reach
  * the writer.
  */
-import type { PluginEventMap, PluginEventName } from "@repo/plugin-sdk/server";
+import type { PluginEventName } from "@repo/plugin-sdk/server";
 
 import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
@@ -18,13 +18,11 @@ import type { WorkspaceEvent } from "./events";
 import { onWorkspaceEvent } from "./events";
 import { loadInstallations } from "./installation-store";
 import { pluginFailureMessage } from "./plugin-errors";
-import type { PluginEventHandlers, PluginRegistry } from "./registry";
-import { getPluginRegistry } from "./registry";
+import type { PluginRegistry } from "./registry";
+import { registryOf } from "./registry";
 
 /** Time budget of one handler call (an announcement's lease outlasts it: `crm/bookkeeping.ts`). */
 const HANDLER_TIMEOUT_MS = 30_000;
-
-type HandlerEntry<TName extends PluginEventName> = PluginEventHandlers[TName][number];
 
 /**
  * Runs the enabled plugins' handlers for one event. The initiator keeps the causer as actor (so
@@ -35,9 +33,7 @@ type HandlerEntry<TName extends PluginEventName> = PluginEventHandlers[TName][nu
  */
 const deliver = async <TName extends PluginEventName>(
   registry: PluginRegistry,
-  event: WorkspaceEvent,
-  entries: readonly HandlerEntry<TName>[],
-  payload: PluginEventMap[TName],
+  event: WorkspaceEvent<TName>,
   options: EngineOptions,
 ) => {
   const { actor, organizationId } = event.workspace;
@@ -47,26 +43,28 @@ const deliver = async <TName extends PluginEventName>(
     scopes: "all",
     userId: event.workspace.userId,
   });
-  const listening = entries.filter(
+  const listening = registry.eventHandlers[event.name].filter(
     (entry) => !(actor.type === "plugin" && actor.id === entry.pluginId),
   );
   if (listening.length === 0) {
     return;
   }
-  const installations = await loadInstallations(
-    organizationId,
-    listening.flatMap((entry) => registry.plugins.get(entry.pluginId)?.manifest ?? []),
-  );
+  const installationOf = await loadInstallations(organizationId);
   await Promise.all(
     listening.map(async (entry) => {
       const plugin = registry.plugins.get(entry.pluginId);
-      if (!plugin || !installations.get(entry.pluginId)?.enabled) {
+      if (!plugin) {
+        return;
+      }
+      const installation = installationOf(plugin.manifest);
+      if (!installation.enabled) {
         return;
       }
       try {
         const ctx = await createRuntimeContext(
           {
             initiator,
+            installation,
             origin: `event:${event.name}`,
             plugin,
             run: null,
@@ -74,7 +72,7 @@ const deliver = async <TName extends PluginEventName>(
           },
           options,
         );
-        await withDeadline(entry.handler({ ctx, event: payload }), ctx.signal);
+        await withDeadline(entry.handler({ ctx, event: event.payload }), ctx.signal);
       } catch (error) {
         console.error(
           `[plugins] ${entry.pluginId} "${event.name}" handler failed: ${pluginFailureMessage(error)}`,
@@ -83,33 +81,6 @@ const deliver = async <TName extends PluginEventName>(
       }
     }),
   );
-};
-
-/** Delivers one event to the handlers registered for its name. */
-export const dispatchWorkspaceEvent = (
-  registry: PluginRegistry,
-  event: WorkspaceEvent,
-  options: EngineOptions = {},
-) => {
-  const handlers = registry.eventHandlers;
-  switch (event.name) {
-    case "attribute.created": {
-      return deliver(registry, event, handlers[event.name], event.payload, options);
-    }
-    case "record.created": {
-      return deliver(registry, event, handlers[event.name], event.payload, options);
-    }
-    case "record.deleted": {
-      return deliver(registry, event, handlers[event.name], event.payload, options);
-    }
-    case "record.updated": {
-      return deliver(registry, event, handlers[event.name], event.payload, options);
-    }
-    default: {
-      const unknownEvent: never = event;
-      return unknownEvent;
-    }
-  }
 };
 
 let stopDefault: (() => void) | null = null;
@@ -121,8 +92,8 @@ let stopDefault: (() => void) | null = null;
  */
 export const startPluginEventDispatch = (options: EngineOptions = {}) => {
   const subscribe = () => {
-    const registry = options.registry ?? getPluginRegistry();
-    return onWorkspaceEvent((event) => dispatchWorkspaceEvent(registry, event, options));
+    const registry = registryOf(options);
+    return onWorkspaceEvent((event) => deliver(registry, event, options));
   };
   if (options.registry) {
     return subscribe();

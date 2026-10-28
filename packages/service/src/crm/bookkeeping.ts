@@ -60,7 +60,7 @@
  * already taken the rows' data with it), then advisory keys on the object and on every record it
  * books an event for, so two bookings of one record never interleave. Its first statements carry
  * no parameters: the one every transaction of ours opens with (its idle timeout and keepalives,
- * `@repo/db/drizzle-client`), then `ATTEMPT_SETTINGS`, so the timeouts are armed before any
+ * `@repo/db/drizzle-client`), then `attemptSettings`, so the timeouts are armed before any
  * statement postgres.js sends in two halves.
  *
  * Attempts are bounded on both ends. The client stops waiting for one after
@@ -101,6 +101,7 @@ import { ORPCError } from "@orpc/server";
 import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
+import { localSetting } from "@repo/db/session-limits";
 import postgres from "postgres";
 import { z } from "zod";
 
@@ -108,6 +109,7 @@ import type { WriteContext } from "../datasource/adapter";
 import type { SideTarget } from "../datasource/pool-cache";
 import { getManagedPool } from "../datasource/pool-cache";
 import { isConnectionFailure } from "../datasource/postgres/connect";
+import { causesOf } from "../datasource/postgres/driver-error";
 import type {
   ReadableIdentity,
   ServerSession,
@@ -139,6 +141,7 @@ import {
 } from "./bookkeeping-plan";
 import type { DbTransaction } from "./db-executor";
 import type { RecordEventRow } from "./dto";
+import { isDatabaseUnavailable } from "./errors";
 import type { OverlayWrite, RecordValueRow } from "./overlay";
 import {
   clearOverlayRowsBefore,
@@ -200,6 +203,9 @@ const slots = createSemaphore(BOOKKEEPING_MAX_OPEN, {
   perKeyMax: BOOKKEEPING_MAX_OPEN_PER_WORKSPACE,
 });
 
+/** SQL for the time `ms` from now (a lease's or a backoff's end). */
+export const fromNow = (ms: number) => sql`now() + make_interval(secs => ${ms / 1000})`;
+
 /**
  * A bookkeeping failure of our own making: one of our client-side time limits ran out (a write's
  * `seq`, an attempt, a slot wait, the budget), an attempt's COMMIT was sent and its outcome
@@ -219,18 +225,16 @@ class BookkeepingError extends Error {
 
 const timedOut = (message: string) => new BookkeepingError("timeout", message);
 
-/** SQLSTATEs worth another attempt: resources, shutdowns, conflicts, our timeouts. */
+/**
+ * SQLSTATEs worth another attempt besides our database being unavailable
+ * (`isDatabaseUnavailable`): conflicts, and our timeouts (idle ones included).
+ */
 const RETRIED_SQLSTATES: ReadonlySet<string> = new Set([
   "25P03",
   "40001",
   "40P01",
-  "53200",
-  "53300",
   "55P03",
   "57014",
-  "57P01",
-  "57P02",
-  "57P03",
   "57P05",
 ]);
 /** SQLSTATEs of our lock and statement timeouts. */
@@ -238,39 +242,28 @@ const TIMEOUT_SQLSTATES: ReadonlySet<string> = new Set(["55P03", "57014"]);
 /** The unique index a retry of a write that already booked runs into. */
 const WRITE_INDEX = "record_event_write_idx";
 
-/** The error and every error it wraps (drizzle wraps the driver's as `cause`). */
-const causesOf = (cause: unknown) => {
-  const chain: Error[] = [];
-  for (let current = cause; current instanceof Error && chain.length < 10;) {
-    chain.push(current);
-    current = current.cause === current ? undefined : current.cause;
-  }
-  return chain;
-};
-
 /** Whether the connection failed or broke (refused, reset, timed out, its host not found, …). */
 const isLostConnection = (cause: unknown) => causesOf(cause).some(isConnectionFailure);
 
 /**
- * Whether a failed attempt is worth retrying: a lost, refused or unroutable connection (a
- * restart or failover, DNS included), our deadline, a server shutting down or out of resources,
- * a session it ended, a serialization failure or deadlock, our lock or statement timeout, or the
- * write already booked by an attempt we lost track of (the retry then finds it). Anything else
- * (a constraint, a bad value) is a data or code bug no retry fixes; neither an attempt whose
- * COMMIT's outcome couldn't be learned (our database is unreachable) nor a write whose object's
- * key changed is retried.
+ * Whether a failed attempt is worth retrying: our database unavailable (`isDatabaseUnavailable`:
+ * a lost, refused or unroutable connection, a restart or failover, a server shutting down or out
+ * of resources), our deadline, a session our idle timeouts ended, a serialization failure or
+ * deadlock, our lock or statement timeout, or the write already booked by an attempt we lost
+ * track of (the retry then finds it). Anything else (a constraint, a bad value) is a data or code
+ * bug no retry fixes; neither an attempt whose COMMIT's outcome couldn't be learned (our database
+ * is unreachable) nor a write whose object's key changed is retried.
  */
 export const isRetryable = (cause: unknown) =>
   !(cause instanceof BookkeepingError && cause.reason !== "timeout") &&
-  (isLostConnection(cause) ||
+  (isDatabaseUnavailable(cause) ||
     causesOf(cause).some((error) => {
       if (error instanceof BookkeepingError) {
         return error.reason === "timeout";
       }
       return (
         error instanceof postgres.PostgresError &&
-        (error.code.startsWith("08") ||
-          RETRIED_SQLSTATES.has(error.code) ||
+        (RETRIED_SQLSTATES.has(error.code) ||
           (error.code === "23505" && error.constraint_name === WRITE_INDEX))
       );
     }));
@@ -314,11 +307,15 @@ const objectChanged = (cause?: unknown) =>
 
 /**
  * How a write without a source part fails when its bookkeeping didn't land: our timeouts as a
- * timeout, an outcome we couldn't learn as unavailable (saving again is harmless: it re-applies),
- * a key that changed under it as a conflict, the rest as unavailable. Nothing was saved, unless
- * the outcome is unknown.
+ * timeout, an outcome we couldn't learn as unavailable (`unknownMessage`; by default, that saving
+ * again is harmless: it re-applies), a key that changed under it as a conflict, the rest as
+ * unavailable. Nothing was saved, unless the outcome is unknown.
  */
-export const notSaved = (cause: unknown, failure = failureOf(cause)) => {
+export const notSaved = (
+  cause: unknown,
+  failure = failureOf(cause),
+  unknownMessage = "Couldn't confirm the change was saved. Saving it again is safe.",
+) => {
   switch (failure) {
     case "rekeyed": {
       return objectChanged(cause);
@@ -330,10 +327,7 @@ export const notSaved = (cause: unknown, failure = failureOf(cause)) => {
       });
     }
     case "unknown": {
-      return new ORPCError("SERVICE_UNAVAILABLE", {
-        cause,
-        message: "Couldn't confirm the change was saved. Saving it again is safe.",
-      });
+      return new ORPCError("SERVICE_UNAVAILABLE", { cause, message: unknownMessage });
     }
     case "unavailable": {
       return new ORPCError("SERVICE_UNAVAILABLE", {
@@ -401,29 +395,22 @@ export const takeSeq = async () => {
 };
 
 /** What booking a write did: its events, and cells a concurrent delete dropped. */
-export interface Booked {
+interface Booked {
   dropped: DroppedCell[];
+  /**
+   * Of an update without a source part: its records a clearing event with a higher `seq` ended (a
+   * delete, or a re-create, after it proved them). It booked nothing then, as its source part
+   * would have failed.
+   */
+  ended: string[];
   /**
    * The write's events as stored (inserted now, or found booked); those with `announceAt` are
    * still to be announced (`announcements.ts`).
    */
   events: RecordEventRow[];
-  /** Whether this booking inserted the write's events (not one that found it booked). */
-  inserted: boolean;
-  /**
-   * Its records a clearing event with a higher `seq` ended (a delete, or a re-create, after this
-   * write proved them): they aren't announced. An update without a source part books nothing
-   * then, as its source part would have failed.
-   */
-  tombstoned: string[];
 }
 
-const NOTHING_BOOKED: Booked = {
-  dropped: [],
-  events: [],
-  inserted: false,
-  tombstoned: [],
-};
+const NOTHING_BOOKED: Booked = { dropped: [], ended: [], events: [] };
 
 /** Rows per event insert. */
 const EVENT_CHUNK = 1000;
@@ -579,9 +566,9 @@ interface AttemptState<T> {
 const attemptSettings = (readable: ReadableIdentity) =>
   sql.raw(
     [
-      `SELECT set_config('lock_timeout', '${BOOKKEEPING_LOCK_TIMEOUT_MS}', true)`,
-      `set_config('statement_timeout', '${BOOKKEEPING_STATEMENT_TIMEOUT_MS}', true)`,
-      `set_config('idle_in_transaction_session_timeout', '${BOOKKEEPING_IDLE_TIMEOUT_MS}', true)`,
+      `SELECT ${localSetting("lock_timeout", BOOKKEEPING_LOCK_TIMEOUT_MS)}`,
+      localSetting("statement_timeout", BOOKKEEPING_STATEMENT_TIMEOUT_MS),
+      localSetting("idle_in_transaction_session_timeout", BOOKKEEPING_IDLE_TIMEOUT_MS),
       DURABLE_COMMIT_SQL,
       `pg_backend_pid()::text AS "pid"`,
       `${utcMicros("now()")} AS "started"`,
@@ -636,34 +623,6 @@ const inAttempt = <T>(signal: AbortSignal, state: AttemptState<T>, work: Attempt
   );
 };
 
-/** How an attempt ended, once; later calls are ignored. */
-interface Settler<T> {
-  promise: Promise<T>;
-  reject: (cause: unknown) => void;
-  resolve: (value: T) => void;
-}
-
-const settler = <T>(): Settler<T> => {
-  const handlers: { reject: (cause: unknown) => void; resolve: (value: T) => void }[] = [];
-  // oxlint-disable-next-line promise/avoid-new -- a deferred: an attempt ends from a timer or from its transaction, whichever comes first (ES2023 has no Promise.withResolvers)
-  const promise = new Promise<T>((resolve, reject) => {
-    handlers.push({ reject, resolve });
-  });
-  return {
-    promise,
-    reject: (cause) => {
-      for (const handler of handlers) {
-        handler.reject(cause);
-      }
-    },
-    resolve: (value) => {
-      for (const handler of handlers) {
-        handler.resolve(value);
-      }
-    },
-  };
-};
-
 const APP = { kind: "app" } satisfies SideTarget;
 
 /**
@@ -674,7 +633,7 @@ const APP = { kind: "app" } satisfies SideTarget;
  */
 const settleCommitting = async <T>(
   state: AttemptState<T>,
-  outcome: Settler<T>,
+  outcome: PromiseWithResolvers<T>,
   cause: unknown,
   budgetMs: number,
 ) => {
@@ -717,7 +676,7 @@ type CommitUnanswered =
 const runAttempt = <T>(work: AttemptWork<T>, deadlineMs: number, unanswered: CommitUnanswered) => {
   const deadlineAt = Date.now() + deadlineMs;
   const bounded = unanswered === "resolve by the deadline";
-  const outcome = settler<T>();
+  const outcome = Promise.withResolvers<T>();
   const state: AttemptState<T> = {
     committing: false,
     result: null,
@@ -784,7 +743,7 @@ const runAttempt = <T>(work: AttemptWork<T>, deadlineMs: number, unanswered: Com
  * path stay within the cap.
  */
 const attemptInSlot = <T>(organizationId: string, slotWaitMs: number, work: AttemptWork<T>) => {
-  const outcome = settler<T>();
+  const outcome = Promise.withResolvers<T>();
   const slotWait = AbortSignal.timeout(slotWaitMs);
   const holdSlot = async () => {
     try {
@@ -874,7 +833,7 @@ export const recordIntent = async (plan: WritePlan, transaction: WriteContext) =
   (write_id, organization_id, object_id, seq, seq_at, source_xid, source_identity, clears, plan, next_attempt_at)
 SELECT ${plan.writeId}::uuid, object.organization_id, object.id, nextval('public.record_write_seq'),
   clock_timestamp(), ${transaction.xid}::bigint, ${transaction.identity}, ${clearsRecords(plan)},
-  ${stored}::jsonb, now() + make_interval(secs => ${INTENT_LEASE_MS / 1000})
+  ${stored}::jsonb, ${fromNow(INTENT_LEASE_MS)}
 FROM public.object AS object
 WHERE object.organization_id = ${plan.organizationId}
   AND object.id = ${plan.objectId}::uuid
@@ -928,7 +887,7 @@ const bookPlan =
     if (plan.kind === "updated" && !plan.sourcePart && tombstoned.size > 0) {
       // An update of fields we store, of a record a delete ended after it proved it, books
       // nothing (its caller fails it NOT_FOUND, as its source part would have).
-      return { ...NOTHING_BOOKED, tombstoned: [...tombstoned] };
+      return { ...NOTHING_BOOKED, ended: [...tombstoned] };
     }
     const withCells = plan.records.filter((record) => record.cells.length > 0);
     step();
@@ -956,9 +915,7 @@ const bookPlan =
           .values(
             resolved.events.slice(start, start + EVENT_CHUNK).map((event) => ({
               actor: plan.actor,
-              announceAt: event.announce
-                ? sql`now() + make_interval(secs => ${ANNOUNCE_LEASE_MS / 1000})`
-                : null,
+              announceAt: event.announce ? fromNow(ANNOUNCE_LEASE_MS) : null,
               changes: event.changes,
               clears: clearsRecords(plan),
               createdAt: sql`${at}::timestamptz`,
@@ -978,7 +935,7 @@ const bookPlan =
       step();
       await tx.delete(recordWriteIntent).where(eq(recordWriteIntent.writeId, writeId));
     }
-    return { dropped: resolved.dropped, events, inserted: true, tombstoned: [...tombstoned] };
+    return { ...NOTHING_BOOKED, dropped: resolved.dropped, events };
   };
 
 interface BookkeepingOptions {

@@ -1,12 +1,12 @@
 /**
  * Per-person limits on the procedures that send email, create workspaces, mint credentials or
  * open a connection to a host the input names, and a per-credential limit on the requests an API
- * key makes to `/api/mcp` and `/api/v1`. Counted in Postgres, in the table better-auth keeps its
- * own counters in (`rate_limit`, keyed `<ip>|<path>` there and `person:<id>|<limit>` or
- * `credential:<id>|<limit>` here), so every server instance shares them and a deploy doesn't
- * reset them. Each limit is a
- * fixed window from the first call it counts (`last_request` holds when the window started);
- * calls past the limit are refused with TOO_MANY_REQUESTS until the window ends.
+ * key or a connected app makes to `/api/mcp` and `/api/v1`. Counted in Postgres, in the table
+ * better-auth keeps its own counters in (`rate_limit`, keyed `<ip>|<path>` there and
+ * `person:<id>|<limit>` or `credential:<id>|<limit>` here), so every server instance shares them
+ * and a deploy doesn't reset them. Each limit is a fixed window from the first call it counts
+ * (`last_request` holds when the window started); calls past the limit are refused with
+ * TOO_MANY_REQUESTS until the window ends.
  */
 import { randomUUID } from "node:crypto";
 
@@ -45,7 +45,10 @@ export const RATE_LIMITS = {
     message: "Too many connection attempts. Wait a minute and try again.",
     windowMs: MINUTE_MS,
   },
-  /** Requests an API key makes to `/api/mcp` and `/api/v1`. */
+  /**
+   * Requests one credential (an API key, or a connected app's grant) makes to `/api/mcp` and
+   * `/api/v1`.
+   */
   credential: {
     id: "api.requests",
     max: 300,
@@ -99,9 +102,14 @@ export const takeRateLimit = async (limit: RateLimit, personId: string, now = Da
   }
 };
 
+/** The counter of a credential's requests (`rate_limit.key`). */
+export const credentialLimitKey = (credentialId: string) =>
+  `credential:${credentialId}|${RATE_LIMITS.credential.id}`;
+
 /**
- * Counts one request made with the credential `credentialId` (an API key's id): whether it is
- * within `RATE_LIMITS.credential`. The routes answer 429 with its message when it isn't.
+ * Counts one request made with the credential `credentialId` (an API key's id, or a connected
+ * app's consent id): whether it is within `RATE_LIMITS.credential`. The routes answer 429 with its
+ * message when it isn't.
  */
 export const countCredentialRequest = (credentialId: string, now = Date.now()) =>
-  count(RATE_LIMITS.credential, `credential:${credentialId}|${RATE_LIMITS.credential.id}`, now);
+  count(RATE_LIMITS.credential, credentialLimitKey(credentialId), now);

@@ -25,7 +25,7 @@ interface DataGridActionBarProps<TData extends RowData> extends Omit<
 /**
  * Bulk actions for the selected rows: "N selected", a clear button and your `ActionBarItem`s
  * (from `@repo/ui/components/action-bar`). Read the selection with `table.getSelectedRowIds()`.
- * Pass it as `<DataGrid actionBar={…} />`.
+ * Render it next to `<DataGrid>`: it portals to the page and opens itself while rows are selected.
  */
 export const DataGridActionBar = <TData extends RowData>({
   children,

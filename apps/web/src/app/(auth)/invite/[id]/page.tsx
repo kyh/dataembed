@@ -1,15 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
+import { invitationPath } from "@repo/contract/workspace/workspace-schema";
 import { buttonVariants } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
-import { loginPathFor } from "@/auth/protected-routes";
-import {
-  InvitationPanel,
-  invitationPath,
-  registerPathFor,
-} from "@/components/team/invitation-panel";
+import { authPageHref } from "@/app/(auth)/_components/next-path";
+import { HomeButton, InvitationPanel } from "@/components/team/invitation-panel";
 import { InvitationView } from "@/components/team/invitation-view";
 import { getSession } from "@/lib/auth-server";
 import { fetchOrMissing, orpc } from "@/orpc/server";
@@ -33,10 +30,13 @@ const SignedOut = ({ id }: { id: string }) => {
       title="You've been invited to a Dataembed workspace"
       actions={
         <>
-          <Link href={loginPathFor(back)} className={buttonVariants()}>
+          <Link href={authPageHref("/auth/login", back)} className={buttonVariants()}>
             Sign in
           </Link>
-          <Link href={registerPathFor(back)} className={buttonVariants({ variant: "outline" })}>
+          <Link
+            href={authPageHref("/auth/register", back)}
+            className={buttonVariants({ variant: "outline" })}
+          >
             Create account
           </Link>
         </>
@@ -51,14 +51,7 @@ const SignedOut = ({ id }: { id: string }) => {
 };
 
 const Missing = () => (
-  <InvitationPanel
-    title="This invitation doesn't exist"
-    actions={
-      <Link href="/home" className={buttonVariants({ variant: "outline" })}>
-        Go to your workspace
-      </Link>
-    }
-  >
+  <InvitationPanel title="This invitation doesn't exist" actions={<HomeButton />}>
     <p>The link may be incomplete. Ask whoever invited you to send it again.</p>
   </InvitationPanel>
 );

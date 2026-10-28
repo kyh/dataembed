@@ -78,7 +78,7 @@ describe("fetchPage", () => {
   let server: Server;
   let port = 0;
   const url = (path: string, host = "127.0.0.1") => `http://${host}:${port}${path}`;
-  const open = { allowPrivateHosts: true };
+  const open = { isAllowedAddress: () => true };
 
   before(async () => {
     server = createServer((request, response) => {
@@ -132,11 +132,9 @@ describe("fetchPage", () => {
     // The data-source flag is on in this process, yet a fetch without options stays guarded.
     assert.equal(env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS, true);
     assert.equal(await fetchPage(url("/page")), null);
-    const guarded = { allowPrivateHosts: false };
-    assert.equal(await fetchPage(url("/page"), guarded), null);
-    assert.equal(await fetchPage(url("/page", "localhost"), guarded), null);
-    assert.equal(await fetchPage(`http://[::1]:${port}/page`, guarded), null);
-    assert.equal(await fetchPage("http://169.254.169.254/latest/meta-data/", guarded), null);
+    assert.equal(await fetchPage(url("/page", "localhost")), null);
+    assert.equal(await fetchPage(`http://[::1]:${port}/page`), null);
+    assert.equal(await fetchPage("http://169.254.169.254/latest/meta-data/"), null);
   });
 
   test("refuses other protocols and URLs with credentials", async () => {

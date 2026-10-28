@@ -8,8 +8,42 @@ import { jsonObjectSchema } from "../crm/value-schema";
  * Where model calls go. `gateway` is the Vercel AI Gateway (deployment key or OIDC);
  * `anthropic` / `openai` use the workspace's own API key.
  */
-export const aiProviderSchema = z.enum(["gateway", "anthropic", "openai"]);
+export const AI_PROVIDERS = ["gateway", "anthropic", "openai"] as const;
+export const aiProviderSchema = z.enum(AI_PROVIDERS);
 export type AiProvider = z.infer<typeof aiProviderSchema>;
+
+/** Each provider by name, wherever one is shown or named in a message. */
+export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
+  anthropic: "Anthropic",
+  gateway: "AI Gateway",
+  openai: "OpenAI",
+};
+
+const GATEWAY_MODEL_ID = /^[^/\s]+\/[^/\s]+$/u;
+
+/**
+ * The model id as stored for `provider`, or why it can't be: AI Gateway ids are `vendor/model`;
+ * a BYO id is the provider's own, or written in gateway form for that same vendor
+ * (`anthropic/claude-…` with Anthropic), which becomes the native id.
+ */
+export const storedModelId = (
+  provider: AiProvider,
+  model: string,
+): { modelId: string; ok: true } | { message: string; ok: false } => {
+  if (provider === "gateway") {
+    return GATEWAY_MODEL_ID.test(model)
+      ? { modelId: model, ok: true }
+      : {
+          message:
+            'AI Gateway model ids look like "vendor/model", e.g. "anthropic/claude-sonnet-5".',
+          ok: false,
+        };
+  }
+  const native = model.startsWith(`${provider}/`) ? model.slice(provider.length + 1) : model;
+  return native.length === 0 || native.includes("/")
+    ? { message: `Use the ${provider} model id itself, without a vendor prefix.`, ok: false }
+    : { modelId: native, ok: true };
+};
 
 export interface AiSettings {
   /** True when the deployment can reach the AI Gateway (AI_GATEWAY_API_KEY or Vercel OIDC). */

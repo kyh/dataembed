@@ -6,26 +6,26 @@
  * attributes are not sortable). An update's config is a patch merged into the stored one.
  */
 import type { FilterCondition } from "@repo/contract/crm/filter-schema";
-import type { ViewConfig } from "@repo/contract/crm/view-schema";
-import { emptyViewConfig, viewConfigSchema } from "@repo/contract/crm/view-schema";
 import type {
   CreateViewInput,
   UpdateViewInput,
+  View,
+  ViewConfig,
   ViewRefInput,
-} from "@repo/contract/view/view-contract";
-import { and, asc, count, eq, max } from "@repo/db";
+} from "@repo/contract/crm/view-schema";
+import { emptyViewConfig, viewConfigSchema } from "@repo/contract/crm/view-schema";
+import { and, asc, eq, inArray, max } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { view } from "@repo/db/drizzle-schema";
 
 import { resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertScope } from "../workspace/workspace-context";
-import type { ConfigValue } from "./config-patch";
 import { mergeConfigPatch } from "./config-patch";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, ObjectRow, ViewRow } from "./dto";
 import { toView } from "./dto";
-import { badRequest, notFound } from "./errors";
+import { badRequest, notFound, parseOrBadRequest } from "./errors";
 import { keptCondition } from "./filter-operators";
 import {
   isColumnAttribute,
@@ -67,7 +67,6 @@ const sanitizeViewConfig = (
       join: config.filter.join,
     },
     rowHeight: config.rowHeight,
-    search: config.search,
     sorts: config.sorts.filter((sort) => sortable(sort.attributeId)),
   };
 };
@@ -104,21 +103,37 @@ const withAttributeIds = (
   };
 };
 
-/** A full config (or the merge of a patch) parsed with the view schema; BAD_REQUEST otherwise. */
-const parseConfig = (config: ConfigValue): ViewConfig => {
-  const parsed = viewConfigSchema.safeParse(config);
-  if (!parsed.success) {
-    const [issue] = parsed.error.issues;
-    const where = issue && issue.path.length > 0 ? `${issue.path.map(String).join(".")}: ` : "";
-    throw badRequest(`Invalid view config: ${where}${issue?.message ?? "unexpected value"}`);
-  }
-  return parsed.data;
-};
-
 /** A stored config, parsed (an unreadable one falls back to the empty view) and sanitized. */
 const readViewConfig = (row: ViewRow, attributes: readonly AttributeRow[]) => {
   const parsed = viewConfigSchema.safeParse(row.config);
   return sanitizeViewConfig(parsed.success ? parsed.data : emptyViewConfig(), attributes);
+};
+
+/**
+ * Objects' views, each object's in order, as clients see them, by object id (every object of
+ * `attributesByObject`, whose attributes sanitize its views' configs, has an entry).
+ */
+export const listViewsByObject = async (
+  executor: DbExecutor,
+  organizationId: string,
+  attributesByObject: ReadonlyMap<string, readonly AttributeRow[]>,
+) => {
+  const byObject = new Map<string, View[]>([...attributesByObject.keys()].map((id) => [id, []]));
+  if (byObject.size === 0) {
+    return byObject;
+  }
+  const rows = await executor
+    .select()
+    .from(view)
+    .where(
+      and(eq(view.organizationId, organizationId), inArray(view.objectId, [...byObject.keys()])),
+    )
+    .orderBy(asc(view.position), asc(view.createdAt));
+  for (const row of rows) {
+    const attributes = attributesByObject.get(row.objectId) ?? [];
+    byObject.get(row.objectId)?.push(toView(row, readViewConfig(row, attributes)));
+  }
+  return byObject;
 };
 
 /** An object's views in order, as clients see them. */
@@ -128,12 +143,12 @@ export const listViews = async (
   objectId: string,
   attributes: readonly AttributeRow[],
 ) => {
-  const rows = await executor
-    .select()
-    .from(view)
-    .where(and(eq(view.organizationId, organizationId), eq(view.objectId, objectId)))
-    .orderBy(asc(view.position), asc(view.createdAt));
-  return rows.map((row) => toView(row, readViewConfig(row, attributes)));
+  const byObject = await listViewsByObject(
+    executor,
+    organizationId,
+    new Map([[objectId, attributes]]),
+  );
+  return byObject.get(objectId) ?? [];
 };
 
 const nextPosition = async (executor: DbExecutor, organizationId: string, objectId: string) => {
@@ -194,8 +209,8 @@ const requireViewRow = async (organizationId: string, id: string) => {
 
 /**
  * The view an input names on its object: by id, or by name (case-insensitively) when only one of
- * the object's views has it. NOT_FOUND naming the object's views, or BAD_REQUEST with the ids of
- * the views that share the name.
+ * the object's views has it, with how many views the object has. NOT_FOUND naming the object's
+ * views, or BAD_REQUEST with the ids of the views that share the name.
  */
 const resolveViewRow = async (organizationId: string, ref: ViewRefInput) => {
   const object = await requireObjectRow(db, organizationId, ref.object);
@@ -205,13 +220,13 @@ const resolveViewRow = async (organizationId: string, ref: ViewRefInput) => {
   });
   const byId = rows.find((row) => row.id === ref.view);
   if (byId) {
-    return { object, row: byId };
+    return { object, row: byId, siblings: rows.length };
   }
   const name = ref.view.toLowerCase();
   const named = rows.filter((row) => row.name.toLowerCase() === name);
   const [only] = named;
   if (only && named.length === 1) {
-    return { object, row: only };
+    return { object, row: only, siblings: rows.length };
   }
   if (named.length > 1) {
     throw badRequest(
@@ -251,7 +266,11 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
   const attributes = await loadAttributeRows(db, workspace.organizationId, existing.objectId);
   const stored = readViewConfig(existing, attributes);
   const config = sanitizeViewConfig(
-    withAttributeIds(object, attributes, parseConfig(mergeConfigPatch(stored, input.config))),
+    withAttributeIds(
+      object,
+      attributes,
+      parseOrBadRequest(viewConfigSchema, mergeConfigPatch(stored, input.config), "view config"),
+    ),
     attributes,
   );
   const [row] = await db
@@ -267,14 +286,8 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
 
 export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
   assertScope(workspace, "schema:write");
-  const { row: existing } = await resolveViewRow(workspace.organizationId, ref);
-  const [siblings] = await db
-    .select({ total: count() })
-    .from(view)
-    .where(
-      and(eq(view.organizationId, workspace.organizationId), eq(view.objectId, existing.objectId)),
-    );
-  if ((siblings?.total ?? 0) <= 1) {
+  const { row: existing, siblings } = await resolveViewRow(workspace.organizationId, ref);
+  if (siblings <= 1) {
     throw badRequest("An object needs at least one view.");
   }
   await db

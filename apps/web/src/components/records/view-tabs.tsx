@@ -100,7 +100,7 @@ export const ViewTabs = ({
 
   const create = useMutation(
     orpc.views.create.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: async ({ view }) => {
         await invalidateViews();
         onSelect(view.id);
@@ -110,7 +110,7 @@ export const ViewTabs = ({
   );
   const rename = useMutation(
     orpc.views.update.mutationOptions({
-      onError: (error) => showError(error),
+      onError: showError,
       onSuccess: invalidateViews,
     }),
   );
@@ -139,8 +139,8 @@ export const ViewTabs = ({
             onSelect(next.id);
           }
         },
+        variant: "destructive",
       },
-      cancel: { label: "Cancel" },
       description: "Records aren't affected; only this view's columns, filters and sorts go.",
     });
   };

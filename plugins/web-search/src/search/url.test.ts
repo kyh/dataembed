@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { hostKey, normalizeUrl, pageKey, parseWebUrl } from "./url";
+import { hostKey, normalizeUrl, pageKey } from "./url";
 
 describe("normalizeUrl", () => {
   it("drops the fragment, www and a trailing slash", () => {
@@ -52,13 +52,6 @@ describe("hostKey", () => {
 
   it("returns null for non-web input", () => {
     assert.equal(hostKey("mailto:x@acme.com"), null);
-  });
-});
-
-describe("parseWebUrl", () => {
-  it("keeps the scheme it was given", () => {
-    assert.equal(parseWebUrl("http://acme.com")?.protocol, "http:");
-    assert.equal(parseWebUrl("acme.com")?.protocol, "https:");
   });
 });
 

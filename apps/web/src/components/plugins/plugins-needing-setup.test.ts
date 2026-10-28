@@ -1,32 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { PluginActionInfo, PluginInfo } from "@repo/contract/plugin/plugin-schema";
 
 import type { ObjectCapabilities } from "./plugins-needing-setup";
 import { pluginsNeedingSetup } from "./plugins-needing-setup";
-
-const attribute = (id: string, type: string): Attribute => ({
-  columnName: null,
-  config: {},
-  description: null,
-  drift: "ok",
-  id,
-  isArray: false,
-  isHidden: false,
-  isNullable: true,
-  isPrimaryKey: false,
-  isReadOnly: false,
-  isSystem: false,
-  label: id,
-  objectId: "o",
-  pgType: null,
-  position: 0,
-  slug: id,
-  storage: "overlay",
-  type,
-});
 
 const action = (
   pluginId: string,
@@ -94,25 +72,18 @@ describe("pluginsNeedingSetup", () => {
   test("an object action for some attribute types counts only where the object has one", () => {
     // A plugin whose own fields aren't on the object, with an action for another type's fields.
     const fill = plugin("fill", [action("fill", "object", [], ["enrich/ai"])]);
-    assert.deepEqual(ids(pluginsNeedingSetup([fill], [attribute("name", "text")], writable)), []);
+    assert.deepEqual(ids(pluginsNeedingSetup([fill], [{ type: "text" }], writable)), []);
     assert.deepEqual(
-      ids(
-        pluginsNeedingSetup(
-          [fill],
-          [attribute("name", "text"), attribute("summary", "enrich/ai")],
-          writable,
-        ),
-      ),
+      ids(pluginsNeedingSetup([fill], [{ type: "text" }, { type: "enrich/ai" }], writable)),
       ["fill"],
     );
   });
 
   test("a plugin whose fields the object has counts whatever the object allows", () => {
     const enrich = plugin("ai-enrich", [action("ai-enrich", "object", ["update"])]);
-    assert.deepEqual(
-      ids(pluginsNeedingSetup([enrich], [attribute("summary", "ai-enrich/ai")], readOnly)),
-      ["ai-enrich"],
-    );
+    assert.deepEqual(ids(pluginsNeedingSetup([enrich], [{ type: "ai-enrich/ai" }], readOnly)), [
+      "ai-enrich",
+    ]);
   });
 
   test("actions on records or attributes alone don't count", () => {

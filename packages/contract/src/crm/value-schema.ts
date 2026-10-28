@@ -26,8 +26,7 @@ export const jsonObjectSchema: z.ZodType<JsonObject> = z.record(z.string(), json
  * Who did something: a person, the copilot, a plugin, an external agent (its API key, or an app
  * connected over OAuth: `id` is the grant, `name` "Claude via Ada"), or core.
  */
-export const actorTypeSchema = z.enum(["user", "agent", "plugin", "api_key", "oauth", "system"]);
-export type ActorType = z.infer<typeof actorTypeSchema>;
+const actorTypeSchema = z.enum(["user", "agent", "plugin", "api_key", "oauth", "system"]);
 
 export const actorSchema = z.object({
   id: z.string(),
@@ -37,7 +36,8 @@ export const actorSchema = z.object({
 export type Actor = z.infer<typeof actorSchema>;
 
 /** Lifecycle of an overlay (AI / plugin) cell. Column-backed cells have no status. */
-export const cellStatusSchema = z.enum(["idle", "queued", "running", "done", "failed"]);
+export const CELL_STATUSES = ["idle", "queued", "running", "done", "failed"] as const;
+export const cellStatusSchema = z.enum(CELL_STATUSES);
 export type CellStatus = z.infer<typeof cellStatusSchema>;
 
 export const sourceRefSchema = z.object({
@@ -58,25 +58,6 @@ export const provenanceSchema = z.object({
 export type Provenance = z.infer<typeof provenanceSchema>;
 
 /** What every cell write sets: the cell's status, and its error. */
-interface CellWriteStatus {
-  attributeId: string;
-  error?: string | null;
-  recordId: string;
-  status: CellStatus;
-}
-
-/**
- * One overlay cell write (`setCells`). With a `value`, it sets the value and its provenance
- * (what describes the value; `null` stores none, left out it names the writer) along with the
- * status. Without one, it sets only the status (marking a cell `queued`, `running` or `failed`
- * keeps its value), and names no provenance: provenance describes a value.
- */
-export type CellWrite = CellWriteStatus &
-  (
-    | { provenance?: Provenance | null; value: JsonValue }
-    | { provenance?: never; value?: undefined }
-  );
-
 const cellWriteStatusFields = {
   attributeId: z.string(),
   error: z.string().nullable().optional(),
@@ -85,9 +66,11 @@ const cellWriteStatusFields = {
 };
 
 /**
- * A cell write as a caller sends it (see `CellWrite`): a status-only write naming a provenance,
- * `null` included, doesn't parse. A key set to `undefined` (as `CellWrite` lets a write in code
- * spell a left-out value or provenance) counts as left out.
+ * One overlay cell write (`setCells`). With a `value`, it sets the value and its provenance
+ * (what describes the value; `null` stores none, left out it names the writer) along with the
+ * status. Without one, it sets only the status (marking a cell `queued`, `running` or `failed`
+ * keeps its value), and names no provenance: provenance describes a value, so a status-only write
+ * naming one, `null` included, doesn't parse. A key set to `undefined` counts as left out.
  */
 export const cellWriteSchema = z.union([
   z.object({
@@ -101,6 +84,7 @@ export const cellWriteSchema = z.union([
     value: z.undefined().optional(),
   }),
 ]);
+export type CellWrite = z.output<typeof cellWriteSchema>;
 
 export interface CellMeta {
   error: string | null;
@@ -131,4 +115,3 @@ export const recordValuesInput = z
   .describe(
     'Values keyed by attribute slug (or id or label), e.g. { "name": "Acme", "employees": 40 }. null clears a value. Select attributes take an option value; references take the target record\'s id.',
   );
-export type RecordValuesInput = z.infer<typeof recordValuesInput>;

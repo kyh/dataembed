@@ -9,7 +9,7 @@ import { storeReactivityBindings } from "@tanstack/table-core/store-reactivity-b
 import { getColumnMoveTarget, moveColumnBy } from "./data-grid-columns";
 import { dataGridFeatures } from "./data-grid-features";
 import type { DataGridFeatures } from "./data-grid-features";
-import type { CellUpdate } from "./data-grid-types";
+import type { CellUpdate, DataGridNotice } from "./data-grid-types";
 
 interface TestRow {
   id: string;
@@ -63,6 +63,7 @@ interface GridOptions {
 const createGrid = (options: GridOptions = {}) => {
   const writes: CellUpdate[][] = [];
   const deletes: string[][] = [];
+  const notices: DataGridNotice[] = [];
   const table = constructTable({
     columns: COLUMNS,
     data: ROWS,
@@ -79,6 +80,9 @@ const createGrid = (options: GridOptions = {}) => {
         : (updates) => {
             writes.push(updates);
           },
+    onNotice: (notice) => {
+      notices.push(notice);
+    },
     onRowsDelete: (rowIds) => {
       deletes.push(rowIds);
     },
@@ -99,7 +103,7 @@ const createGrid = (options: GridOptions = {}) => {
     };
     table.setOptions((previous) => ({ ...previous, onRowsAdd }));
   }
-  return { deletes, table, writes };
+  return { deletes, notices, table, writes };
 };
 
 describe("data grid writes", () => {
@@ -114,18 +118,30 @@ describe("data grid writes", () => {
     assert.deepEqual(writes, [accepted]);
   });
 
-  it("clears cells to each variant's empty value", () => {
-    const { table, writes } = createGrid();
-    table.clearCells([
-      { columnId: "name", rowId: "r1" },
-      { columnId: "tags", rowId: "r1" },
-    ]);
+  it("clears the selected cells to each variant's empty value, then the range and cut", () => {
+    const { notices, table, writes } = createGrid();
+    table.setFocusedCell("r1", "name");
+    table.extendCellSelectionTo({ columnId: "tags", rowId: "r1" });
+    table.setCutCellGrid([[{ columnId: "name", rowId: "r2" }]]);
+    table.clearSelectedCells();
     assert.deepEqual(writes, [
       [
         { columnId: "name", rowId: "r1", value: null },
+        { columnId: "stage", rowId: "r1", value: null },
         { columnId: "tags", rowId: "r1", value: [] },
       ],
     ]);
+    assert.equal(table.getHasCellRangeSelection(), false);
+    assert.deepEqual(table.getCutCellGrid(), []);
+    assert.deepEqual(notices, [{ message: "3 cells cleared", variant: "success" }]);
+  });
+
+  it("clears nothing in a read-only grid", () => {
+    const { notices, table, writes } = createGrid({ readOnly: true });
+    table.setFocusedCell("r1", "name");
+    table.clearSelectedCells();
+    assert.deepEqual(writes, []);
+    assert.deepEqual(notices, []);
   });
 
   it("keeps custom cells and read-only grids out of writes", () => {

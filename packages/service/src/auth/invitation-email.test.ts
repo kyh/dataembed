@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { displayName } from "@repo/contract/workspace/display-name";
+import { invitationLink } from "@repo/contract/workspace/workspace-schema";
 
 import {
   INVITATION_EMAIL_SUBJECT,
   inertName,
   invitationEmailText,
-  invitationLink,
   sendInvitationEmail,
 } from "./invitation-email";
 
@@ -17,7 +16,7 @@ const invite = {
   inviterEmail: "olive@acme.example",
   inviterEmailVerified: true,
   inviterName: "Olive",
-  role: "admin",
+  role: "admin" as const,
   workspaceName: "Acme",
 };
 
@@ -110,16 +109,6 @@ Invited by: Olive (olive@acme.example)
     for (const name of ["Acme Inc.", "Café Ops", "O'Brien", "Dr. Who & Co."]) {
       assert.equal(inertName(name, 60), name);
     }
-  });
-
-  test("display names: one space per run of breaking characters, cut with an ellipsis", () => {
-    assert.equal(displayName("  Ada\n\n Lovelace\u2029 ", 80), "Ada Lovelace");
-    assert.equal(displayName("a".repeat(61), 60), `${"a".repeat(59)}…`);
-    assert.equal(displayName("a".repeat(60), 60), "a".repeat(60));
-    // An astral character isn't split in half.
-    const cut = displayName(`${"a".repeat(58)}😀😀`, 60);
-    assert.equal(cut, `${"a".repeat(58)}…`);
-    assert.ok(cut.length <= 60);
   });
 
   test("in production without an email key, nothing is sent and the invitation still stands", async (context) => {

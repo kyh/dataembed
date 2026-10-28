@@ -31,6 +31,7 @@ import {
   EMPTY_CONNECTION,
   TestResultPanel,
 } from "./connection-form";
+import { refreshDataSources } from "./refresh-data-sources";
 
 interface ConnectionDialogProps {
   onOpenChange: (open: boolean) => void;
@@ -88,14 +89,6 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
   const [problem, setProblem] = useState<string | null>(null);
   const [result, setResult] = useState<TestConnectionResult | null>(null);
 
-  const invalidate = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.dataSources.list.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.dataSources.get.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
-    ]);
-
   const test = useMutation(
     orpc.dataSources.test.mutationOptions({
       onError: (error) => setProblem(error.message),
@@ -112,7 +105,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
     orpc.dataSources.create.mutationOptions({
       onError: (error) => setProblem(error.message),
       onSuccess: async ({ dataSource }) => {
-        await invalidate();
+        await refreshDataSources(queryClient);
         toast.success(`${dataSource.name} connected`);
         onOpenChange(false);
         router.push(`/settings/data-sources/${dataSource.id}`);
@@ -124,10 +117,10 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
     onError: async (error) => {
       setProblem(error.message);
       // A new endpoint may have been saved before the rest failed.
-      await invalidate();
+      await refreshDataSources(queryClient);
     },
     onSuccess: async () => {
-      await invalidate();
+      await refreshDataSources(queryClient);
       toast.success("Connection saved");
       onOpenChange(false);
     },

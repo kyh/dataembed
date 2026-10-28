@@ -22,6 +22,7 @@ import {
   isSessionCreate,
 } from "@repo/service/agent-tools/copilot-auth";
 import { touchCopilotThread } from "@repo/service/agent/threads";
+import { NO_LONGER_A_MEMBER_MESSAGE } from "@repo/service/workspace/resolve-workspace";
 import type { AuthFn } from "eve/channels/auth";
 import {
   extractBearerToken,
@@ -31,8 +32,6 @@ import {
 } from "eve/channels/auth";
 import { eveChannel } from "eve/channels/eve";
 import { z } from "zod";
-
-import { NOT_A_MEMBER_MESSAGE } from "../lib/copilot-tools";
 
 const createBody = z.object({ operationId: z.string() });
 
@@ -63,7 +62,7 @@ const agentToken: AuthFn<Request> = withAuthChallenges(
     });
     if (decision.ok) {
       if (!(await copilotPrincipalIsMember(decision.principal))) {
-        throw new ForbiddenError({ message: NOT_A_MEMBER_MESSAGE });
+        throw new ForbiddenError({ message: NO_LONGER_A_MEMBER_MESSAGE });
       }
       if (isSessionMessage(request.method, pathname)) {
         await touchCopilotThread(decision.principal);

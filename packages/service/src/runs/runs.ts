@@ -5,7 +5,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
-import type { Run, RunEvent, RunStatus } from "@repo/contract/plugin/plugin-schema";
+import type { ListRunsInput, Run, RunEvent, RunStatus } from "@repo/contract/plugin/plugin-schema";
 import { and, desc, eq, inArray, isNull, lt, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { run, runEvent } from "@repo/db/drizzle-schema";
@@ -18,6 +18,7 @@ import { assertScope } from "../workspace/workspace-context";
 import { scheduleBackground } from "./background";
 import type { EngineOptions } from "./engine";
 import { cleanUpCancelledRun, recoverStaleRuns } from "./engine";
+import type { RunRow } from "./run-dto";
 import { toRun, toRunEvent } from "./run-dto";
 import { appendRunEvent } from "./run-log";
 
@@ -39,14 +40,6 @@ const decodeCursor = (cursor: string) => {
     throw badRequest("Invalid cursor.");
   }
 };
-
-export interface ListRunsInput {
-  cursor?: string;
-  limit: number;
-  /** Object id or slug. */
-  object?: string;
-  status?: RunStatus;
-}
 
 /** The workspace's runs, newest first; `nextCursor` pages further back. */
 export const listRuns = async (
@@ -93,20 +86,17 @@ const requireRunRow = async (organizationId: string, id: string) => {
   return row;
 };
 
-/**
- * A run once it settled (completed, failed or cancelled) or `waitSeconds` passed, whichever is
- * first; the run as it is now without a wait.
- */
-const settledRunRow = async (organizationId: string, id: string, waitSeconds: number) => {
+/** `row` read again until it settles (completed, failed or cancelled) or `waitSeconds` passed. */
+const settledRunRow = async (row: RunRow, waitSeconds: number) => {
   const deadline = Date.now() + waitSeconds * 1000;
-  let row = await requireRunRow(organizationId, id);
+  let current = row;
   let remaining = deadline - Date.now();
-  while (!SETTLED.has(row.status) && remaining > 0) {
+  while (!SETTLED.has(current.status) && remaining > 0) {
     await sleep(Math.min(WAIT_POLL_MS, remaining));
-    row = await requireRunRow(organizationId, id);
+    current = await requireRunRow(row.organizationId, row.id);
     remaining = deadline - Date.now();
   }
-  return row;
+  return current;
 };
 
 /**
@@ -120,17 +110,17 @@ export const getRun = async (
 ): Promise<{ events: RunEvent[]; run: Run }> => {
   assertScope(workspace, "plugins:run");
   const { waitSeconds, ...engine } = options;
+  let row = await requireRunRow(workspace.organizationId, id);
+  recoverStaleRuns([row], engine);
   if (waitSeconds) {
-    recoverStaleRuns([await requireRunRow(workspace.organizationId, id)], engine);
+    row = await settledRunRow(row, waitSeconds);
   }
-  const row = await settledRunRow(workspace.organizationId, id, waitSeconds ?? 0);
   const events = await db
     .select()
     .from(runEvent)
     .where(and(eq(runEvent.organizationId, workspace.organizationId), eq(runEvent.runId, id)))
     .orderBy(desc(runEvent.createdAt), desc(runEvent.id))
     .limit(MAX_EVENTS);
-  recoverStaleRuns([row], engine);
   return { events: events.toReversed().map(toRunEvent), run: toRun(row) };
 };
 

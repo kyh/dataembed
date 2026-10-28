@@ -24,7 +24,6 @@ export default {
     url: withLockTimeout(url),
   },
   dialect: "postgresql",
-  out: "./migrations",
   schema: ["./src/drizzle-schema-auth.ts", "./src/drizzle-schema.ts"],
   schemaFilter: ["public"],
 } satisfies Config;

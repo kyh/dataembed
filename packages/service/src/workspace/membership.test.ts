@@ -4,10 +4,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { apiKey } from "@repo/db/drizzle-schema";
 import {
   member,
   organization,
@@ -15,75 +14,26 @@ import {
   user as userTable,
 } from "@repo/db/drizzle-schema-auth";
 
-import { authenticateApiKey, generateApiKey } from "../api-keys/api-key-auth";
 import { copilotPrincipalIsMember } from "../agent-tools/copilot-auth";
-import { revokeKeysMadeBy } from "../api-keys/api-keys";
-import type { Session } from "../auth/auth";
 import { ensureWorkspace } from "../crm/bootstrap";
 import { listRecords } from "../crm/records";
 import { deleteWorkspace } from "../crm/team";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { getManagedPool } from "../datasource/pool-cache";
+import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
+import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace, membershipOf } from "../testing/workspace-fixture";
 import { resolveWorkspace } from "./resolve-workspace";
 import type { WorkspaceContext } from "./workspace-context";
 
 /**
- * Membership and roles: members read but don't administer; leaving a workspace ends the
- * person's API keys and copilot access; a session whose workspace is gone falls back to the
- * person's own; deleting a workspace drops its managed schema.
+ * Membership and roles: members read but don't administer; leaving a workspace, or a ban, ends
+ * the person's copilot access; a session in a workspace the person left falls back to their own,
+ * and a tab still showing that one can't act in another; deleting a workspace drops its managed
+ * schema.
  */
-const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
-
-const hasCode = (code: string, message?: RegExp) => (error: Error) =>
-  "code" in error && error.code === code && (!message || message.test(error.message));
-
-/** A better-auth session as `getSession` returns it, active in `activeOrganizationId`. */
-const sessionOf = (
-  person: TestWorkspace,
-  sessionId: string,
-  activeOrganizationId: string | null,
-): Session => {
-  const now = new Date();
-  const session = {
-    activeOrganizationId,
-    createdAt: now,
-    expiresAt: new Date(now.getTime() + 60_000),
-    id: sessionId,
-    ipAddress: null,
-    token: sessionId,
-    updatedAt: now,
-    userAgent: null,
-    userId: person.userId,
-  };
-  const user = {
-    createdAt: now,
-    email: `${person.userId}@example.com`,
-    emailVerified: true,
-    id: person.userId,
-    image: null,
-    name: "Bob",
-    updatedAt: now,
-  };
-  return { session, user };
-};
-
-/** Inserts a key `createdBy` made in `organizationId`; returns its token. */
-const insertKey = async (organizationId: string, createdBy: string) => {
-  const generated = generateApiKey();
-  await db.insert(apiKey).values({
-    createdBy,
-    creatorMemberId: await membershipOf(organizationId, createdBy),
-    hash: generated.hash,
-    name: "Bob's script",
-    organizationId,
-    prefix: generated.prefix,
-    scopes: ["records:read"],
-  });
-  return generated.token;
-};
 
 /** How many companies a workspace has (a page holds them all here). */
 const companiesOf = async (workspace: WorkspaceContext) => {
@@ -96,7 +46,7 @@ const schemaExists = async (schema: string) => {
   return row?.oid !== null && row?.oid !== undefined;
 };
 
-describe("workspace membership", { skip }, () => {
+describe("workspace membership", { skip: dbSuiteSkip }, () => {
   let alice: TestWorkspace;
   let bob: TestWorkspace;
 
@@ -121,7 +71,10 @@ describe("workspace membership", { skip }, () => {
 
   test("a session carries the membership's role", async () => {
     const workspace = await resolveWorkspace(
-      { kind: "session", session: sessionOf(bob, randomUUID(), alice.organizationId) },
+      {
+        kind: "session",
+        session: fakeSession({ activeOrganizationId: alice.organizationId, userId: bob.userId }),
+      },
       null,
     );
     assert.equal(workspace.organizationId, alice.organizationId);
@@ -132,7 +85,7 @@ describe("workspace membership", { skip }, () => {
     const bobsTab = () =>
       routerClientFor({
         kind: "session",
-        session: sessionOf(bob, randomUUID(), alice.organizationId),
+        session: fakeSession({ activeOrganizationId: alice.organizationId, userId: bob.userId }),
       });
     const page = await bobsTab().records.list({ object: "companies" });
     assert.ok(page.rows.length > 0);
@@ -155,10 +108,10 @@ describe("workspace membership", { skip }, () => {
     for (const [action, attempt] of refusals) {
       await assert.rejects(
         attempt(),
-        hasCode(
-          "FORBIDDEN",
-          /^Only workspace owners and admins can do this\. Ask an owner or admin\.$/u,
-        ),
+        {
+          code: "FORBIDDEN",
+          message: "Only workspace owners and admins can do this. Ask an owner or admin.",
+        },
         action,
       );
     }
@@ -182,28 +135,13 @@ describe("workspace membership", { skip }, () => {
     }
   });
 
-  test("leaving a workspace ends the person's keys and copilot access", async () => {
-    const revoked = await insertKey(alice.organizationId, bob.userId);
-    const orphaned = await insertKey(alice.organizationId, bob.userId);
-    const authenticated = await authenticateApiKey(revoked);
-    assert.equal(authenticated.ok, true);
+  test("leaving a workspace ends the person's copilot access", async () => {
     const bobPrincipal = {
       attributes: { organizationId: alice.organizationId, threadId: randomUUID() },
       principalId: bob.userId,
     };
     const alicePrincipal = { ...bobPrincipal, principalId: alice.userId };
     assert.equal(await copilotPrincipalIsMember(bobPrincipal), true);
-
-    await revokeKeysMadeBy(db, alice.organizationId, bob.userId);
-    assert.deepEqual(await authenticateApiKey(revoked), {
-      message: "This API key has been revoked.",
-      ok: false,
-    });
-    // A key the revocation didn't reach (or one made after) stops working with the membership.
-    await db
-      .update(apiKey)
-      .set({ revokedAt: null })
-      .where(eq(apiKey.organizationId, alice.organizationId));
     await db.delete(member).where(eq(member.userId, bob.userId));
     await db.insert(member).values({
       createdAt: new Date(),
@@ -211,10 +149,6 @@ describe("workspace membership", { skip }, () => {
       organizationId: bob.organizationId,
       role: "owner",
       userId: bob.userId,
-    });
-    assert.deepEqual(await authenticateApiKey(orphaned), {
-      message: "This API key's creator left the workspace. Create a new key.",
-      ok: false,
     });
     assert.equal(await copilotPrincipalIsMember(bobPrincipal), false);
     assert.equal(await copilotPrincipalIsMember(alicePrincipal), true);
@@ -256,7 +190,14 @@ describe("workspace membership", { skip }, () => {
       userId: bob.userId,
     });
     const workspace = await resolveWorkspace(
-      { kind: "session", session: sessionOf(bob, sessionId, alice.organizationId) },
+      {
+        kind: "session",
+        session: fakeSession({
+          activeOrganizationId: alice.organizationId,
+          id: sessionId,
+          userId: bob.userId,
+        }),
+      },
       null,
     );
     assert.equal(workspace.organizationId, bob.organizationId);
@@ -270,7 +211,7 @@ describe("workspace membership", { skip }, () => {
     try {
       await db.delete(member).where(eq(member.userId, loner.userId));
       const fallback = await resolveWorkspace(
-        { kind: "session", session: sessionOf(loner, randomUUID(), null) },
+        { kind: "session", session: fakeSession({ userId: loner.userId }) },
         null,
       );
       personal = fallback.organizationId;
@@ -285,7 +226,7 @@ describe("workspace membership", { skip }, () => {
   test("a tab still showing a workspace the person left can't act in another one", async () => {
     // Bob is no longer a member of Alice's workspace (see above); his tab still shows it.
     await ensureWorkspace(bob.organizationId);
-    const session = sessionOf(bob, randomUUID(), alice.organizationId);
+    const session = fakeSession({ activeOrganizationId: alice.organizationId, userId: bob.userId });
     const tabShowing = (organizationId: string | null) =>
       routerClientFor(
         { kind: "session", session },
@@ -298,10 +239,10 @@ describe("workspace membership", { skip }, () => {
         object: "companies",
         records: [{ values: {} }],
       }),
-      hasCode(
-        "CONFLICT",
-        /^This tab is showing a workspace you're no longer a member of\. Reload the page\.$/u,
-      ),
+      {
+        code: "CONFLICT",
+        message: "This tab is showing a workspace you're no longer a member of. Reload the page.",
+      },
     );
     assert.equal(await companiesOf(bob.workspace), companies, "nothing was written");
 

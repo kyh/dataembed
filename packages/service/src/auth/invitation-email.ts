@@ -18,14 +18,22 @@ import {
   PERSON_NAME_MAX_LENGTH,
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
+import type { InvitedRole } from "@repo/contract/workspace/workspace-schema";
+import {
+  EMAIL_MAX_LENGTH,
+  invitationLink,
+  roleInSentence,
+} from "@repo/contract/workspace/workspace-schema";
 
 import { env } from "../env";
 import { sendEmail } from "./send-email";
 
-/** How long an invitation can be accepted, in seconds. */
-export const INVITATION_EXPIRES_IN_SECONDS = 7 * 24 * 3600;
+const DAY_SECONDS = 24 * 3600;
 
-export interface WorkspaceInvitation {
+/** How long an invitation can be accepted, in seconds. */
+export const INVITATION_EXPIRES_IN_SECONDS = 7 * DAY_SECONDS;
+
+interface WorkspaceInvitation {
   /** The invited address. */
   email: string;
   /** The invitation id; its link is `/invite/<id>`. */
@@ -35,18 +43,9 @@ export interface WorkspaceInvitation {
   /** Whether the inviter verified their address (an unverified one could be anyone's). */
   inviterEmailVerified: boolean;
   inviterName: string;
-  role: string;
+  role: InvitedRole;
   workspaceName: string;
 }
-
-/** The page that shows and accepts an invitation. */
-export const invitationLink = (baseUrl: string, id: string) =>
-  `${baseUrl}/invite/${encodeURIComponent(id)}`;
-
-/** Longest email address (RFC 5321's path limit). */
-const EMAIL_MAX_LENGTH = 254;
-
-const roleLabel = (role: string) => (role === "admin" ? "an admin" : "a member");
 
 /**
  * Characters that render as nothing (joiners, variation selectors, tag characters, the combining
@@ -88,7 +87,7 @@ const inviterOf = (invite: WorkspaceInvitation) => {
 export const INVITATION_EMAIL_SUBJECT = "You're invited to a workspace on Dataembed";
 
 export const invitationEmailText = (invite: WorkspaceInvitation, link: string) =>
-  `You're invited to join a workspace on Dataembed as ${roleLabel(invite.role)}.
+  `You're invited to join a workspace on Dataembed as ${roleInSentence(invite.role)}.
 
 Workspace name: ${inertName(invite.workspaceName, WORKSPACE_NAME_MAX_LENGTH)}
 Invited by: ${inviterOf(invite)}
@@ -97,7 +96,7 @@ Accept the invitation:
 
 ${link}
 
-The link expires in 7 days. If you weren't expecting this, you can ignore this email.`;
+The link expires in ${INVITATION_EXPIRES_IN_SECONDS / DAY_SECONDS} days. If you weren't expecting this, you can ignore this email.`;
 
 /**
  * Emails the invitation's link. With no email key in production nothing is sent (the link is

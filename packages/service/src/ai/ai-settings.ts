@@ -11,11 +11,13 @@ import type {
   TestAiSettingsInput,
   UpdateAiSettingsInput,
 } from "@repo/contract/ai/ai-schema";
+import { storedModelId } from "@repo/contract/ai/ai-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { aiSettings } from "@repo/db/drizzle-schema";
 import { generateText } from "ai";
 
+import type { DbExecutor } from "../crm/db-executor";
 import { badRequest } from "../crm/errors";
 import { sealSecret } from "../crypto/secret-box";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -33,38 +35,22 @@ const GATEWAY_KEY_REFUSED =
 export const getAiSettings = async (organizationId: string): Promise<AiSettings> =>
   toAiSettings(await loadAiConfig(organizationId));
 
-/** True when the workspace can make model calls. */
-export const isAiReady = async (organizationId: string) => {
-  const settings = await getAiSettings(organizationId);
-  return settings.ready;
-};
-
-/**
- * The model id as stored: gateway ids must be `vendor/model`; a BYO id written in gateway form
- * for its own vendor (`anthropic/claude-…` with Anthropic) is reduced to the provider-native id.
- */
+/** The model id as stored (`storedModelId`); BAD_REQUEST saying why when the provider can't take it. */
 const normalizeModelId = (provider: AiProvider, model: string) => {
-  if (provider === "gateway") {
-    if (!/^[^/\s]+\/[^/\s]+$/u.test(model)) {
-      throw badRequest(
-        'AI Gateway model ids look like "vendor/model", e.g. "anthropic/claude-sonnet-5".',
-      );
-    }
-    return model;
+  const stored = storedModelId(provider, model);
+  if (!stored.ok) {
+    throw badRequest(stored.message);
   }
-  const native = model.startsWith(`${provider}/`) ? model.slice(provider.length + 1) : model;
-  if (native.length === 0 || native.includes("/")) {
-    throw badRequest(`Use the ${provider} model id itself, without a vendor prefix.`);
-  }
-  return native;
+  return stored.modelId;
 };
 
 /** Stores the provider, model and sealed key (null: none) together, replacing what was stored. */
 const saveSettings = async (
+  executor: DbExecutor,
   organizationId: string,
   settings: { model: string; provider: AiProvider; secret: string | null },
 ) => {
-  await db
+  await executor
     .insert(aiSettings)
     .values({ organizationId, ...settings })
     .onConflictDoUpdate({ set: settings, target: aiSettings.organizationId });
@@ -87,13 +73,7 @@ export const updateAiSettings = async (
       .where(eq(aiSettings.organizationId, organizationId))
       .for("update");
     const secret = current && current.provider === input.provider ? current.secret : null;
-    await tx
-      .insert(aiSettings)
-      .values({ model, organizationId, provider: input.provider, secret })
-      .onConflictDoUpdate({
-        set: { model, provider: input.provider, secret },
-        target: aiSettings.organizationId,
-      });
+    await saveSettings(tx, organizationId, { model, provider: input.provider, secret });
   });
   return getAiSettings(organizationId);
 };
@@ -130,7 +110,7 @@ export const setAiApiKey = async (
   const { organizationId } = workspace;
   const model = normalizeModelId(input.provider, input.model);
   if (input.apiKey === null) {
-    await saveSettings(organizationId, { model, provider: input.provider, secret: null });
+    await saveSettings(db, organizationId, { model, provider: input.provider, secret: null });
     return getAiSettings(organizationId);
   }
   if (input.provider === "gateway") {
@@ -147,7 +127,7 @@ export const setAiApiKey = async (
   if (!tested.ok) {
     throw badRequest(`The key wasn't saved: ${tested.message}`);
   }
-  await saveSettings(organizationId, {
+  await saveSettings(db, organizationId, {
     model,
     provider: input.provider,
     secret: sealSecret(input.apiKey, aiKeyAad(organizationId)),
