@@ -3,6 +3,7 @@ import "../testing/test-env";
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, afterEach, before, describe, test } from "node:test";
@@ -12,11 +13,12 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createRouterClient } from "@orpc/server";
-import { and, eq, inArray, sql } from "@repo/db";
+import { and, eq, inArray, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
 
 import { createApiKey } from "../api-keys/api-keys";
+import { getManagedPool } from "../datasource/pool-cache";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { handleMcpRequest } from "../mcp/server";
@@ -126,6 +128,17 @@ const intentCount = async (objectId: string) => {
   return intents.length;
 };
 
+/**
+ * Asserts that `at` is `ms` after a moment from `from` to `to` (epoch ms): `now() + ms`, set by a
+ * statement that ran between the two.
+ */
+const assertAfter = (at: Date, ms: number, from: number, to: number) => {
+  assert.ok(
+    at.getTime() >= from + ms && at.getTime() <= to + ms,
+    `${at.toISOString()} is not ${ms} ms after ${new Date(from).toISOString()}–${new Date(to).toISOString()}`,
+  );
+};
+
 /** The first record an intent's plan writes. */
 const recordIdOf = (intent: typeof recordWriteIntent.$inferSelect) =>
   intentPlanSchema.parse(intent.plan).records[0]?.recordId ?? "";
@@ -133,6 +146,13 @@ const recordIdOf = (intent: typeof recordWriteIntent.$inferSelect) =>
 /** The service's source files, as URLs the child process imports. */
 const serviceUrl = (path: string) =>
   pathToFileURL(fileURLToPath(new URL(`../${path}`, import.meta.url))).href;
+
+/**
+ * How long a child process (G2a, A1, S10) may take to start and do its work: a fresh process
+ * importing the service, slow on a loaded machine. Only a guard: the tests wait for what the
+ * child did, not for a time.
+ */
+const CHILD_WORK_MS = 60_000;
 
 /** What the child process of G2a runs: creates `names` as `actor`, in parallel. */
 const childScript = (input: {
@@ -357,19 +377,26 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
   test("S11 a slow listener holds up neither the sweep's other intents nor its source's connection: what the sweep booked is announced once its intents are settled", async () => {
     const ids = await unbooked(["Slow", "Listener"]);
     await intentsDueNow(objectId);
-    const heard: string[] = [];
+    /** The records announced, each with how many intents were still pending when it was. */
+    const heard: { pending: number; recordId: string }[] = [];
     const stop = onWorkspaceEvent(async (event) => {
       if (event.name === "record.created" && ids.includes(event.payload.recordId)) {
-        heard.push(event.payload.recordId);
-        await sleep(1500);
+        const pending = await intentCount(objectId);
+        heard.push({ pending, recordId: event.payload.recordId });
       }
     });
     try {
-      // One listener outlasts the sweep's deadline: announcing a booked write before the next
-      // intent would leave that one unbooked.
-      const swept = await sweepIntents(organizationId(), { deadlineMs: 1000 });
+      // However long a listener takes, it holds up no intent: it runs once the sweep settled
+      // every intent it claimed. One announced after its own booking would see the other's
+      // intent still pending.
+      const swept = await sweepIntents(organizationId());
       assert.deepEqual([swept.claimed, swept.booked, swept.released], [2, 2, 0]);
-      assert.deepEqual(heard.toSorted(), ids.toSorted());
+      assert.deepEqual(heard.map((entry) => entry.recordId).toSorted(), ids.toSorted());
+      assert.deepEqual(
+        heard.map((entry) => entry.pending),
+        [0, 0],
+        "announced once both intents were settled",
+      );
     } finally {
       stop();
     }
@@ -378,18 +405,19 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
   test("S2 an unreachable source: one connect per sweep, backoff to an hour, released at the deadline, never dropped for its tries", async () => {
     await unbooked(["Five", "Six"]);
     await intentsDueNow(objectId);
+    const firstFrom = Date.now();
     const first = await sourceUnreachable(async (refused) => {
       const swept = await sweepIntents(organizationId());
       return { refused: refused.count, swept };
     });
+    const firstTo = Date.now();
     assert.equal(first.refused, 1, "one connect for both intents");
     assert.equal(first.swept.backedOff, 2);
     const intents = await intentsOf(objectId);
     for (const intent of intents) {
       assert.equal(intent.attempts, 1);
       assert.match(intent.lastError ?? "", /^the source couldn't be reached/u);
-      const waitS = (intent.nextAttemptAt.getTime() - Date.now()) / 1000;
-      assert.ok(waitS > 25 && waitS <= 30, `${waitS} s`);
+      assertAfter(intent.nextAttemptAt, 30_000, firstFrom, firstTo);
     }
     assert.deepEqual(
       [1, 2, 7, 8, 30].map(intentBackoffMs),
@@ -411,16 +439,18 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
     await intentsDueNow(objectId);
     await setIntent(last.writeId, { attempts: 100 });
     await setIntent(other.writeId, { nextAttemptAt: new Date(Date.now() + 60_000) });
+    const lastFrom = Date.now();
     const { logged, value } = await capturing("error", () =>
       sourceUnreachable(() => sweepIntents(organizationId())),
     );
+    const lastTo = Date.now();
     assert.deepEqual([value.dropped, value.backedOff], [0, 1]);
     assert.deepEqual(logged, []);
     const kept = await intentOf(last.writeId);
     assert.ok(kept, "never dropped for its tries");
     assert.equal(kept.attempts, 101);
-    const waitS = (kept.nextAttemptAt.getTime() - Date.now()) / 1000;
-    assert.ok(waitS > 3590 && waitS <= 3600, `${waitS} s: the backoff is capped at an hour`);
+    // The backoff is capped at an hour.
+    assertAfter(kept.nextAttemptAt, 3_600_000, lastFrom, lastTo);
     const { dataSource } = await getDataSource(write(), fixture.dataSourceId);
     assert.equal(dataSource.pendingWrites, 2, "shown on the data source's page");
   });
@@ -474,11 +504,19 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
     const ids = created.map(({ record }) => record.id);
     /** Event ids in the order they were delivered. */
     const heard: string[] = [];
+    /** How many deliveries the test has looked at the marks after. */
+    const looked = { count: 0 };
     const stop = onWorkspaceEvent(async (event) => {
       if (event.name === "record.updated" && ids.includes(event.payload.recordId)) {
         heard.push(event.payload.eventId);
-        // A slow listener: each event's delivery takes this long.
-        await sleep(800);
+        // Slow listeners: each delivery after the first lasts until the test looked at the
+        // marks the one before left.
+        const index = heard.length - 1;
+        await until(
+          () => Promise.resolve(looked.count >= index),
+          `the test looked at the marks after delivery ${index}`,
+          30_000,
+        );
       }
     });
     /** The update's events' marks, by event id. */
@@ -529,6 +567,7 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
             rest.map(([id]) => id),
           ),
         );
+      looked.count = 1;
       const afterSecond = await clearedAt(1);
       const last = [...afterSecond].find(([id]) => id !== heard[0] && id !== heard[1]);
       const lastLease = last?.[1];
@@ -536,6 +575,7 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
         lastLease && lastLease.getTime() > Date.now() + 60_000,
         "the last event's lease was renewed",
       );
+      looked.count = 2;
       await until(async () => {
         const marked = await marks();
         return [...marked.values()].every((announceAt) => announceAt === null);
@@ -544,6 +584,7 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
       assert.equal(swept.announced, 0);
       assert.deepEqual(heard.toSorted(), [...afterSecond.keys()].toSorted(), "each heard once");
     } finally {
+      looked.count = Number.POSITIVE_INFINITY;
       stop();
     }
   });
@@ -576,7 +617,21 @@ describe("the recovery sweep", { skip: connectedSuiteSkip }, () => {
       await intentsDueNow(objectId);
       const swept = await sweepIntents(organizationId());
       assert.equal(swept.booked, 2);
-      await sleep(100);
+      // The sweep announces what it booked before it returns; the writes above announce theirs
+      // after their response: each once its listeners settled, its mark cleared.
+      await until(async () => {
+        const marked = await db
+          .select({ id: recordEvent.id })
+          .from(recordEvent)
+          .where(
+            and(
+              eq(recordEvent.objectId, objectId),
+              inArray(recordEvent.recordId, ["50", "51"]),
+              isNotNull(recordEvent.announceAt),
+            ),
+          );
+        return marked.length === 0;
+      }, "every announcement of records 50 and 51 delivered");
       const kinds = async (recordId: string) => {
         const events = await eventsOf(objectId, recordId);
         return events.map((event) => event.kind);
@@ -632,6 +687,22 @@ describe(
         const people = await getObject(fixture.owner.workspace, "people");
         const nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
         const actor = { id: "key-importer", name: "Importer", type: "api_key" as const };
+        /** The child's people the source committed. */
+        const orphansCommitted = async () => {
+          const rows = await fixture.customer.unsafe(
+            `SELECT id FROM ${fixture.S}.people WHERE name LIKE 'Orphan%'`,
+          );
+          return rows.length;
+        };
+        // The child's sessions on our database (its bookings), by name.
+        const childName = `g2a-child-${randomBytes(4).toString("hex")}`;
+        const childSessions = async () => {
+          const rows = await getManagedPool().unsafe(
+            "SELECT pid FROM pg_stat_activity WHERE application_name = $1",
+            [childName],
+          );
+          return rows.length;
+        };
         await withAppTrigger(
           "record_event",
           fixture.owner.organizationId,
@@ -652,26 +723,42 @@ describe(
                   organizationId: fixture.owner.organizationId,
                 }),
               ],
-              { env: process.env, stdio: "ignore" },
+              {
+                env: { ...process.env, PGAPPNAME: childName },
+                stdio: ["ignore", "ignore", "pipe"],
+              },
             );
+            /** What the child printed on stderr: why it failed, if it did. */
+            let childErrors = "";
+            child.stderr.on("data", (chunk: Buffer) => {
+              childErrors += chunk.toString();
+            });
             try {
+              // Both COMMITs went through on the source. Two intents alone don't say so: a write
+              // records its intent before its COMMIT (in its `beforeCommit`), and a kill between
+              // the two rolls the write back.
               await until(
-                async () => (await intentCount(people.object.id)) === 2,
-                "both writes committed with their intents",
-                20_000,
+                async () => {
+                  assert.equal(child.exitCode, null, `the child exited: ${childErrors}`);
+                  return (
+                    (await intentCount(people.object.id)) === 2 && (await orphansCommitted()) === 2
+                  );
+                },
+                "both writes committed on the source, with their intents",
+                CHILD_WORK_MS,
               );
             } finally {
               child.kill("SIGKILL");
               await once(child, "exit");
             }
             // Its last booking attempt ends with its session (a refused attempt takes 0.2 s).
-            await sleep(1000);
+            await until(
+              async () => (await childSessions()) === 0,
+              "the killed process's sessions on our database ended",
+            );
           },
         );
-        const rows = await fixture.customer.unsafe(
-          `SELECT id::text AS id FROM ${fixture.S}.people WHERE name LIKE 'Orphan%' ORDER BY id`,
-        );
-        assert.equal(rows.length, 2, "the source has both rows");
+        assert.equal(await orphansCommitted(), 2, "the source has both rows");
         const [first, second] = await intentsOf(people.object.id);
         assert.ok(first && second);
         // The first intent's lease ended: the next look at the workspace sweeps it after its
@@ -748,7 +835,7 @@ describe(
           await until(
             () => Promise.resolve(delivering.eventId !== ""),
             "the child is delivering the create's announcement",
-            20_000,
+            CHILD_WORK_MS,
           );
         } finally {
           child.kill("SIGKILL");
@@ -794,6 +881,13 @@ describe(
       try {
         const people = await getObject(fixture.owner.workspace, "people");
         const nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
+        /** Whether the source committed the child's person. */
+        const committed = async () => {
+          const rows = await fixture.customer.unsafe(
+            `SELECT id FROM ${fixture.S}.people WHERE name = 'Delayed'`,
+          );
+          return rows.length === 1;
+        };
         // Another process creates a person while our database refuses its event: the write is
         // saved, its bookkeeping delayed (this process has never swept the workspace).
         await withAppTrigger(
@@ -818,10 +912,12 @@ describe(
               { env: process.env, stdio: "ignore" },
             );
             try {
+              // Its COMMIT went through on the source: its intent alone doesn't say so (it is
+              // recorded before the COMMIT, see G2a), and a kill between the two rolls it back.
               await until(
-                async () => (await intentCount(people.object.id)) === 1,
-                "the write committed with its intent",
-                20_000,
+                async () => (await intentCount(people.object.id)) === 1 && (await committed()),
+                "the write committed on the source, with its intent",
+                CHILD_WORK_MS,
               );
             } finally {
               child.kill("SIGKILL");
@@ -829,6 +925,8 @@ describe(
             }
           },
         );
+        const [intent] = await intentsOf(people.object.id);
+        assert.ok(intent);
         await intentsDueNow(people.object.id);
         // Listing the workspace's plugins (no record read or write) sweeps it after its response.
         const { token } = await createApiKey(fixture.owner.workspace, {
@@ -844,6 +942,12 @@ describe(
         await until(
           async () => (await intentCount(people.object.id)) === 0,
           "the plugin listing's sweep booked the write",
+        );
+        // Booked, not dropped as rolled back: its event is recorded.
+        const events = await eventsOf(people.object.id, recordIdOf(intent));
+        assert.deepEqual(
+          events.map((event) => event.kind),
+          ["created"],
         );
       } finally {
         await fixture.remove();

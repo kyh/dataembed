@@ -21,7 +21,7 @@ import postgres from "postgres";
 import { z } from "zod";
 
 import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { getManagedPool } from "../datasource/pool-cache";
+import { MANAGED_POOL_SIZE, getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { onWorkspaceEvent } from "../plugins/events";
 import type { ConnectedFixture } from "../testing/connected-source";
@@ -39,6 +39,7 @@ import { timed, until } from "../testing/timing";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
+import { MANAGED_SHARE_PER_WORKSPACE } from "./adapters";
 import { createAttribute } from "./attributes";
 import { ensureWorkspace } from "./bootstrap";
 import { BOOKKEEPING_BUDGET_MS, isRetryable, runBookkeeping } from "./bookkeeping";
@@ -1955,13 +1956,15 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
       const name = people.attributes.find((row) => row.slug === "name")?.id ?? "";
       const rows = await app().unsafe(
         `INSERT INTO ${quoteIdent(managedSchemaName(busy.organizationId))}.people (name)
-         SELECT 'Bulk ' || i FROM generate_series(1, 500) AS i RETURNING id::text AS id`,
+         SELECT 'Bulk ' || i FROM generate_series(1, 200) AS i RETURNING id::text AS id`,
       );
       const ids = rows.map((row) => String(row.id));
-      // Columns only: each spends its time in the source (500 UPDATEs on a managed connection),
-      // little in bookkeeping, so without a share they would hold every managed connection.
+      // Columns only: each spends its time in the source (200 UPDATEs on a managed connection),
+      // little in bookkeeping, so without a share twice as many as the pool has connections hold
+      // every one. With it, they take turns in its share: each waits for the ones before it,
+      // within the share's wait (`MANAGED_SHARE_WAIT_MS`).
       const theirs = Promise.all(
-        Array.from({ length: 8 }, (_, round) =>
+        Array.from({ length: 2 * MANAGED_POOL_SIZE }, (_, round) =>
           timed(
             updateRecords(busy.workspace, {
               object: "people",
@@ -1970,7 +1973,17 @@ describe("record bookkeeping", { skip: connectedSuiteSkip }, () => {
           ),
         ),
       );
-      await sleep(500);
+      // The busy workspace holds its whole share: its transactions on the managed pool.
+      const busySchema = managedSchemaName(busy.organizationId);
+      await until(async () => {
+        const [open] = await app().unsafe(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE application_name = 'dataembed' AND xact_start IS NOT NULL
+             AND position($1 in query) > 0`,
+          [busySchema],
+        );
+        return Number(open?.n ?? 0) >= MANAGED_SHARE_PER_WORKSPACE;
+      }, "the busy workspace holds its share of the managed pool");
       const recordId = await newRecord(managed, "Elsewhere");
       const [mine, read] = await Promise.all([
         timed(

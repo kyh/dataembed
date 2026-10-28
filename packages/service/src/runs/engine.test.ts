@@ -79,6 +79,15 @@ const abandonedOf = (tag: string) =>
     .filter((call) => call.tag === tag)
     .map(({ error, lastStepFailed, outcome }) => ({ error, lastStepFailed, outcome }));
 
+/**
+ * `abandonedOf(tag)` once the job's `onAbandon` was called for it: the engine calls it after it
+ * saved the run finished (`waitForSettledRun` can return first).
+ */
+const abandonedOnceOf = async (tag: string) => {
+  await waitFor(() => Promise.resolve(abandonedOf(tag).length > 0 ? true : null));
+  return abandonedOf(tag);
+};
+
 const manifest = definePluginManifest({
   category: "productivity",
   defaultEnabled: true,
@@ -548,7 +557,7 @@ describe("run engine", { skip }, () => {
     await driveRun(byKey.id, options);
     const refused = await waitForSettledRun(byKey.id);
     assert.equal(refused.error, lostAccess);
-    assert.deepEqual(abandonedOf("revoked"), [
+    assert.deepEqual(await abandonedOnceOf("revoked"), [
       { error: lostAccess, lastStepFailed: false, outcome: "failed" },
     ]);
 
@@ -556,7 +565,7 @@ describe("run engine", { skip }, () => {
     const failed = await waitForSettledRun(exhausted.id);
     assert.equal(failed.status, "failed");
     assert.equal(failed.consecutiveFailures, 3);
-    assert.deepEqual(abandonedOf("exhausted"), [
+    assert.deepEqual(await abandonedOnceOf("exhausted"), [
       { error: "The provider is down", lastStepFailed: true, outcome: "failed" },
     ]);
 
@@ -567,7 +576,7 @@ describe("run engine", { skip }, () => {
     await release("cancelled");
     const cancelledRun = await waitForSettledRun(cancelled.id);
     assert.equal(cancelledRun.status, "cancelled");
-    assert.deepEqual(abandonedOf("cancelled"), [
+    assert.deepEqual(await abandonedOnceOf("cancelled"), [
       { error: null, lastStepFailed: true, outcome: "cancelled" },
     ]);
 
@@ -584,7 +593,7 @@ describe("run engine", { skip }, () => {
     assert.equal(settled.status, "cancelled");
     assert.equal(settled.error, null);
     assert.equal(attempts.get("last-retry"), 3);
-    assert.deepEqual(abandonedOf("last-retry"), [
+    assert.deepEqual(await abandonedOnceOf("last-retry"), [
       { error: null, lastStepFailed: true, outcome: "cancelled" },
     ]);
   });
@@ -614,7 +623,7 @@ describe("run engine", { skip }, () => {
       await driveRun(row.id, options);
       const settled = await waitForSettledRun(row.id);
       assert.equal(settled.status, "failed");
-      assert.deepEqual(abandonedOf("turned-off"), [
+      assert.deepEqual(await abandonedOnceOf("turned-off"), [
         {
           error: "Jobs kit was turned off for this workspace.",
           lastStepFailed: false,
@@ -637,8 +646,7 @@ describe("run engine", { skip }, () => {
       assert.equal(settled.status, "failed");
       assert.equal(settled.error, "Jobs kit was turned off for this workspace.");
       assert.equal(settled.consecutiveFailures, 1);
-      await sleep(200);
-      assert.deepEqual(abandonedOf("refused-retry"), [
+      assert.deepEqual(await abandonedOnceOf("refused-retry"), [
         {
           error: "Jobs kit was turned off for this workspace.",
           lastStepFailed: true,
