@@ -10,6 +10,7 @@
  * after commit, once.
  */
 import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { aiSettings, dataSource } from "@repo/db/drizzle-schema";
@@ -71,12 +72,10 @@ const DEAL_STAGES = [
   option("lost", "Lost", "red"),
 ];
 
-/** A reference to Companies; the column mapping is derived when the column is created. */
+/** A reference to Companies; its column mapping is derived when the column is created. */
 const companyReference = (companiesId: string): ManagedAttributeSpec => ({
-  config: {
-    reference: { columns: ["company"], targetColumns: ["id"], targetObjectId: companiesId },
-  },
   label: "Company",
+  referenceTo: companiesId,
   slug: "company",
   type: "record_reference",
 });
@@ -103,6 +102,7 @@ const createManagedSource = async (tx: DbTransaction, organizationId: string) =>
       kind: "managed",
       managedSchema: schema,
       name: MANAGED_SOURCE_NAME,
+      nameKey: nameKey(MANAGED_SOURCE_NAME),
       organizationId,
       schemas: [schema],
     })

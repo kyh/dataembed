@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 
+import { db } from "@repo/db/drizzle-client";
 import * as drizzleSchema from "@repo/db/drizzle-schema-auth";
 import { getAuthTables } from "better-auth/db";
 import { getColumns, is, Table } from "drizzle-orm";
 
-import { auth } from "./auth";
+import { getAuth } from "./auth";
 
 /**
  * better-auth owns the shape of its tables; the Drizzle schema is a hand-written
@@ -19,11 +20,17 @@ import { auth } from "./auth";
  * the physical table/column names, which may differ (`accountId` -> "account_id").
  *
  * Importing `auth` pulls in the Drizzle client, which throws when POSTGRES_URL is
- * unset — hence the placeholder DSN on the `test` script. Nothing here queries,
- * and postgres-js connects lazily, so that address is never dialled.
+ * unset — hence the placeholder DSN on the `test` script. Nothing here queries, but
+ * making the instance (`getAuth`) starts better-auth, which seeds the OAuth provider's
+ * resource (logged and skipped when the placeholder is never reachable), so the pool is
+ * closed afterwards.
  */
 
-const authTables = getAuthTables(auth.options);
+const authTables = getAuthTables(getAuth().options);
+
+after(async () => {
+  await db.$client.end({ timeout: 2 });
+});
 
 const drizzleTables = new Map<string, Table>(
   Object.entries(drizzleSchema).flatMap(([key, value]) =>

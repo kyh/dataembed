@@ -4,7 +4,7 @@ import { after, describe, test } from "node:test";
 
 import { db } from "@repo/db/drizzle-client";
 
-import { auth } from "./auth";
+import { getAuth } from "./auth";
 
 /**
  * The dashboard routes off `session.activeOrganizationId`, so a session without
@@ -35,13 +35,13 @@ describe("active organization", { skip }, () => {
   };
 
   test("is the personal organization on the sign-up session", async () => {
-    const { token } = await auth.api.signUpEmail({ body: { ...credentials, name: "Ada" } });
+    const { token } = await getAuth().api.signUpEmail({ body: { ...credentials, name: "Ada" } });
     const { active, personal } = await organizationsOf(token);
     assert.equal(active, personal);
   });
 
   test("is the personal organization on a sign-in session", async () => {
-    const { token } = await auth.api.signInEmail({ body: credentials });
+    const { token } = await getAuth().api.signInEmail({ body: credentials });
     const { active, personal } = await organizationsOf(token);
     assert.equal(active, personal);
   });

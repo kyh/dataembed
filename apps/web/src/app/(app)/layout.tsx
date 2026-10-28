@@ -51,8 +51,8 @@ const SidebarData = async ({ children }: { children: ReactNode }) => {
   const session = await getSession();
   if (session?.user) {
     await Promise.all([
-      prefetchSettled(orpc.workspace.get.queryOptions()),
-      prefetchSettled(orpc.objects.list.queryOptions()),
+      prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
+      prefetchSettled(orpc.objects.list.queryOptions({ input: {} })),
     ]);
   }
   return <HydrateClient settledOnly>{children}</HydrateClient>;

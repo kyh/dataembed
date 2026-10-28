@@ -19,8 +19,8 @@ import { CreateObjectDialog } from "./create-object-dialog";
  */
 export const ObjectList = () => {
   const [creating, setCreating] = useState(false);
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
-  const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions());
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
+  const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: {} }));
   const list = objects.data.objects;
   const schemas = useQueries({
     queries: list.map((object) => orpc.objects.get.queryOptions({ input: { object: object.id } })),

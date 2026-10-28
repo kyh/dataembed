@@ -146,7 +146,7 @@ describe("a stale-workspace refusal", () => {
   });
 
   test("of a read lost no change, even while a mutation is pending", () => {
-    // A team change already saved by better-auth, whose follow-up re-read is refused.
+    // A team change already saved, whose follow-up re-read is refused.
     const { guard, notices } = onShared();
     guard.onError(staleWorkspaceError(), READ);
     assert.equal(notices[0]?.lostChange, false);

@@ -5,6 +5,7 @@ import { CodeSnippet } from "./code-snippet";
 import {
   apiBaseUrl,
   claudeCodeCommand,
+  claudeCodeSignInCommand,
   curlExample,
   mcpEndpoint,
   mcpServersJson,
@@ -19,31 +20,39 @@ const Step = ({ children, title }: { children: React.ReactNode; title: string })
 );
 
 /**
- * How to point an external agent at the workspace: the MCP endpoint in the shapes common
- * clients take, and the OpenAPI surface for scripts. Replace the placeholder with a key.
+ * How to point an external agent at the workspace: the MCP URL, which clients connect to by
+ * signing in; the same with an API key for clients that only send a header; and the OpenAPI
+ * surface for scripts.
  */
 export const ConnectAgent = ({ origin }: { origin: string }) => (
   <div className="flex flex-col gap-5">
     <div>
       <h3 className="font-medium">Connect an agent</h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        The MCP server exposes the same tools as the built-in copilot, limited to the key&apos;s
-        scopes. Replace <code className="font-mono text-xs">{TOKEN_PLACEHOLDER}</code> with a key
-        from above.
+        The MCP server exposes the same tools as the built-in copilot, limited to what you allow.
       </p>
     </div>
-    <Step title="MCP endpoint (Streamable HTTP)">
-      <CodeSnippet code={mcpEndpoint(origin)} label="Copy the MCP endpoint" />
+    <Step title="Claude, ChatGPT, Claude Code, Cursor: add this URL and sign in">
+      <p className="text-xs text-muted-foreground">
+        Add it as a custom connector or MCP server. Signing in, you pick the workspace and what the
+        app may do; it shows up under Connected apps.
+      </p>
+      <CodeSnippet code={mcpEndpoint(origin)} label="Copy the MCP URL" />
     </Step>
     <Step title="Claude Code">
+      <CodeSnippet code={claudeCodeSignInCommand(origin)} label="Copy the Claude Code command" />
+    </Step>
+    <Step title="With an API key">
+      <p className="text-xs text-muted-foreground">
+        For clients that only send a header, and for scripts. Replace{" "}
+        <code className="font-mono">{TOKEN_PLACEHOLDER}</code> with a key from above.
+      </p>
       <CodeSnippet
         code={claudeCodeCommand(origin, TOKEN_PLACEHOLDER)}
-        label="Copy the Claude Code command"
+        label="Copy the Claude Code command with a key"
       />
-    </Step>
-    <Step title="Cursor and other MCP clients">
       <p className="text-xs text-muted-foreground">
-        Add this to <code className="font-mono">.cursor/mcp.json</code>, or the{" "}
+        Or add this to <code className="font-mono">.cursor/mcp.json</code>, or the{" "}
         <code className="font-mono">mcpServers</code> config of your client.
       </p>
       <CodeSnippet code={mcpServersJson(origin, TOKEN_PLACEHOLDER)} label="Copy the MCP config" />
@@ -51,7 +60,7 @@ export const ConnectAgent = ({ origin }: { origin: string }) => (
     <Step title="REST API (OpenAPI)">
       <p className="text-xs text-muted-foreground">
         Every operation is a JSON POST under <code className="font-mono">{apiBaseUrl(origin)}</code>
-        , with the same keys.
+        , with an API key.
       </p>
       <CodeSnippet code={curlExample(origin, TOKEN_PLACEHOLDER)} label="Copy the curl example" />
       <div className="flex flex-wrap gap-4 text-sm">

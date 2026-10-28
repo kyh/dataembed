@@ -69,6 +69,9 @@ const KeyRow = ({
           {apiKey.createdByName ? (
             <span className="text-xs text-muted-foreground">by {apiKey.createdByName}</span>
           ) : null}
+          {apiKey.issuedByName ? (
+            <span className="text-xs text-muted-foreground">issued by {apiKey.issuedByName}</span>
+          ) : null}
         </div>
       </td>
       <td className="py-3 text-right align-top">
@@ -86,12 +89,11 @@ const KeyRow = ({
 export const ApiKeysPanel = ({ origin }: { origin: string }) => {
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
-  const keys = useSuspenseQuery(orpc.apiKeys.list.queryOptions());
+  const keys = useSuspenseQuery(orpc.apiKeys.list.queryOptions({ input: {} }));
   // Expiry is judged as of when the list was loaded (expiry is in days; this keeps render pure).
   const now = keys.dataUpdatedAt;
   const revoke = useMutation(
     orpc.apiKeys.revoke.mutationOptions({
-      onError: (error) => showError(error),
       onSuccess: async ({ apiKey }) => {
         toast.success(`“${apiKey.name}” revoked`);
         await queryClient.invalidateQueries({ queryKey: orpc.apiKeys.list.key() });
@@ -104,11 +106,15 @@ export const ApiKeysPanel = ({ origin }: { origin: string }) => {
       action: {
         label: "Revoke",
         onClick: async () => {
-          await revoke.mutateAsync({ id: apiKey.id });
+          try {
+            await revoke.mutateAsync({ key: apiKey.id });
+          } catch (error) {
+            showError(error instanceof Error ? error : "Couldn't revoke the key.");
+          }
         },
       },
       description:
-        "Agents and scripts using it stop working at once. Changes it already made are kept.",
+        "Agents and scripts using it, and any keys it made, stop working at once. Changes they already made are kept.",
     });
   };
 

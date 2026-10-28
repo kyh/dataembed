@@ -63,7 +63,7 @@ const RunRow = ({ run }: { run: Run }) => {
           variant="ghost"
           size="xs"
           loading={cancel.isPending}
-          onClick={() => cancel.mutate({ id: run.id })}
+          onClick={() => cancel.mutate({ runId: run.id })}
         >
           Cancel
         </Button>

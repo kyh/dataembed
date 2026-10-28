@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 
 import { manifest } from "./manifest";
 import { parseSettings } from "./settings";
-import { webSearchAction } from "./web-search-action";
 
 describe("parseSettings", () => {
   it("applies the manifest defaults", () => {
@@ -53,9 +52,5 @@ describe("manifest", () => {
   it("declares whole-number limits, so the runtime refuses 2.5 queries", () => {
     assert.equal(manifest.settings.maxQueries.integer, true);
     assert.equal(manifest.settings.maxResults.integer, true);
-  });
-
-  it("marks the web search action read-only: it writes nothing", () => {
-    assert.equal(webSearchAction.readOnly, true);
   });
 });

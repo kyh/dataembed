@@ -41,7 +41,6 @@ const action = (
   id: `${pluginId}-${target}`,
   input: {},
   pluginId,
-  readOnly: false,
   requires,
   target,
   title: "Act",

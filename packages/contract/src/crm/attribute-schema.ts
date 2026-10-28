@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { objectRefSchema } from "./ref-schema";
 import { jsonObjectSchema } from "./value-schema";
 
 /**
@@ -77,11 +78,8 @@ export const referenceConfigSchema = z
   );
 export type ReferenceConfig = z.infer<typeof referenceConfigSchema>;
 
-/**
- * Per-type configuration. One flat object of optional parts keeps it a closed type at the
- * boundary; `plugin` carries a plugin type's own config, validated by that plugin's schema.
- */
-export const attributeConfigSchema = z.object({
+/** The per-type parts every config may carry, besides a reference. */
+const attributeConfigParts = {
   /** ISO 4217 code for `currency`. */
   currency: z
     .string()
@@ -92,10 +90,39 @@ export const attributeConfigSchema = z.object({
   /** Upper bound for `rating` (default 5). */
   max: z.number().int().min(1).max(10).optional(),
   options: z.array(selectOptionSchema).max(200).optional(),
-  plugin: jsonObjectSchema.optional(),
+  plugin: jsonObjectSchema.optional().describe("A plugin type's own config (see its JSON Schema)"),
+};
+
+/**
+ * Per-type configuration as stored and returned. One flat object of optional parts keeps it a
+ * closed type at the boundary; `plugin` carries a plugin type's own config, validated by that
+ * plugin's schema.
+ */
+export const attributeConfigSchema = z.object({
+  ...attributeConfigParts,
   reference: referenceConfigSchema.optional(),
 });
 export type AttributeConfig = z.infer<typeof attributeConfigSchema>;
+
+/**
+ * The config an attribute is created with. A reference names only the object it points at (id or
+ * slug); the server derives its columns.
+ */
+export const attributeConfigInputSchema = z.object({
+  ...attributeConfigParts,
+  reference: z
+    .object({ targetObject: objectRefSchema.describe("The object the reference points at") })
+    .optional(),
+});
+export type AttributeConfigInput = z.infer<typeof attributeConfigInputSchema>;
+
+/**
+ * A change to an attribute's config: the parts given are merged into the stored config (objects
+ * key by key, so `{ plugin: { prompt } }` keeps the rest of a plugin's config; lists and values
+ * replace), then the whole is validated. A reference's target can't change.
+ */
+export const attributeConfigPatchSchema = z.object(attributeConfigParts);
+export type AttributeConfigPatch = z.infer<typeof attributeConfigPatchSchema>;
 
 export const attributeDriftSchema = z.enum(["ok", "missing"]);
 export type AttributeDrift = z.infer<typeof attributeDriftSchema>;

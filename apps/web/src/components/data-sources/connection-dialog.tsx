@@ -17,10 +17,11 @@ import { FieldError } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
 
 import type {
+  ConnectionInput,
   DataSource,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
-import { orpc } from "@/orpc/react";
+import { client, orpc } from "@/orpc/react";
 
 import type { ConnectionDraft } from "./connection-form";
 import {
@@ -41,6 +42,42 @@ interface ConnectionDialogProps {
 const sameConnection = (draft: ConnectionDraft, source: DataSource) =>
   JSON.stringify({ ...draft, name: "", password: "" }) ===
   JSON.stringify({ ...draftOfSource(source), name: "", password: "" });
+
+/** Whether `connection` reaches the database `source` does, as the same user. */
+const sameEndpoint = (connection: ConnectionInput, source: DataSource) =>
+  connection.host === source.host &&
+  connection.port === source.port &&
+  connection.database === source.database &&
+  connection.username === source.username &&
+  connection.sslMode === source.sslMode;
+
+interface SaveInput {
+  /** The new endpoint and password, when they changed; saved (after a test) first. */
+  connection: ConnectionInput | null;
+  name: string;
+  settings: Pick<ConnectionInput, "accessMode" | "schemas">;
+  source: DataSource;
+}
+
+/**
+ * Saves an edited source: a changed endpoint or password through `updateConnection` (it tests
+ * them first, and the saved password never goes to another host), then the name, schemas and
+ * access mode.
+ */
+const saveSource = async ({ connection, name, settings, source }: SaveInput) => {
+  if (connection) {
+    await client.dataSources.updateConnection({
+      dataSource: source.id,
+      database: connection.database,
+      host: connection.host,
+      password: connection.password,
+      port: connection.port,
+      sslMode: connection.sslMode,
+      username: connection.username,
+    });
+  }
+  return client.dataSources.update({ ...settings, dataSource: source.id, name });
+};
 
 const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogProps, "open">) => {
   const router = useRouter();
@@ -65,6 +102,12 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
       onSuccess: setResult,
     }),
   );
+  const testConnection = useMutation(
+    orpc.dataSources.testConnection.mutationOptions({
+      onError: (error) => setProblem(error.message),
+      onSuccess: setResult,
+    }),
+  );
   const create = useMutation(
     orpc.dataSources.create.mutationOptions({
       onError: (error) => setProblem(error.message),
@@ -76,17 +119,21 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
       },
     }),
   );
-  const update = useMutation(
-    orpc.dataSources.update.mutationOptions({
-      onError: (error) => setProblem(error.message),
-      onSuccess: async () => {
-        await invalidate();
-        toast.success("Connection saved");
-        onOpenChange(false);
-      },
-    }),
-  );
-  const busy = test.isPending || create.isPending || update.isPending;
+  const save = useMutation({
+    mutationFn: saveSource,
+    onError: async (error) => {
+      setProblem(error.message);
+      // A new endpoint may have been saved before the rest failed.
+      await invalidate();
+    },
+    onSuccess: async () => {
+      await invalidate();
+      toast.success("Connection saved");
+      onOpenChange(false);
+    },
+  });
+  const testing = test.isPending || testConnection.isPending;
+  const busy = testing || create.isPending || save.isPending;
 
   const change = (patch: Partial<ConnectionDraft>) => {
     setDraft((previous) => ({ ...previous, ...patch }));
@@ -99,7 +146,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
     setResult(null);
     if (source && draft.password === "") {
       if (sameConnection(draft, source)) {
-        test.mutate({ id: source.id });
+        test.mutate({ dataSource: source.id });
       } else {
         setProblem("Enter the password to test the changed details.");
       }
@@ -107,7 +154,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
     }
     const { connection, error } = connectionOf(draft);
     if (connection) {
-      test.mutate(connection);
+      testConnection.mutate(connection);
     } else {
       setProblem(error);
     }
@@ -127,11 +174,16 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
       return;
     }
     if (source) {
-      update.mutate({
-        ...connection,
-        id: source.id,
+      const moved = draft.password !== "" || !sameEndpoint(connection, source);
+      if (moved && draft.password === "") {
+        setProblem("Enter the password to save the changed connection details.");
+        return;
+      }
+      save.mutate({
+        connection: moved ? connection : null,
         name,
-        password: draft.password === "" ? undefined : draft.password,
+        settings: { accessMode: connection.accessMode, schemas: connection.schemas },
+        source,
       });
     } else {
       create.mutate({ ...connection, name });
@@ -158,16 +210,10 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
       {result ? <TestResultPanel accessMode={draft.accessMode} result={result} /> : null}
       {problem ? <FieldError>{problem}</FieldError> : null}
       <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={runTest}
-          loading={test.isPending}
-          disabled={busy}
-        >
+        <Button type="button" variant="outline" onClick={runTest} loading={testing} disabled={busy}>
           Test connection
         </Button>
-        <Button type="submit" loading={create.isPending || update.isPending} disabled={busy}>
+        <Button type="submit" loading={create.isPending || save.isPending} disabled={busy}>
           {source ? "Save" : "Connect"}
         </Button>
       </DialogFooter>

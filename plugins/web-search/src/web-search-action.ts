@@ -64,7 +64,6 @@ export const webSearchAction: ActionDefinition<typeof webSearchActionInput> = {
   icon: "search",
   id: "web-search",
   input: webSearchActionInput,
-  readOnly: true,
   target: "workspace",
   title: "Search the web",
 };

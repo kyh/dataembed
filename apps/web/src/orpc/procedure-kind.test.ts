@@ -1,48 +1,18 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import { walkProcedureContractsSync } from "@orpc/server";
+import { test } from "node:test";
 
-import { contract } from "@repo/contract";
+import { isWriteProcedure } from "./procedure-kind";
 
-import { isWriteProcedure, READ_PROCEDURES, WRITE_PROCEDURES } from "./procedure-kind";
-
-/** Every procedure's dotted path in the contract. */
-const procedurePaths = (): string[] => {
-  const paths: string[] = [];
-  walkProcedureContractsSync(contract, (_procedure, path) => {
-    paths.push(path.join("."));
-  });
-  return paths;
-};
-
-describe("procedure kinds", () => {
-  const paths = procedurePaths();
-
-  test("the contract has procedures to classify", () => {
-    assert.ok(paths.includes("records.list"));
-    assert.ok(paths.includes("records.updateMany"));
-  });
-
-  test("every procedure is either a read or a write, never both", () => {
-    for (const path of paths) {
-      const read = READ_PROCEDURES.has(path);
-      const write = WRITE_PROCEDURES.has(path);
-      assert.ok(read !== write, `classify ${path} in READ_PROCEDURES or WRITE_PROCEDURES`);
-    }
-  });
-
-  test("neither set names a procedure the contract doesn't have", () => {
-    for (const path of [...READ_PROCEDURES, ...WRITE_PROCEDURES]) {
-      assert.ok(paths.includes(path), `${path} isn't in the contract`);
-    }
-  });
-
-  test("isWriteProcedure", () => {
-    assert.equal(isWriteProcedure(["workspace", "get"]), false);
-    assert.equal(isWriteProcedure(["records", "list"]), false);
-    assert.equal(isWriteProcedure(["records", "updateMany"]), true);
-    assert.equal(isWriteProcedure(["attributes", "update"]), true);
-    // Unknown: assumed to change something.
-    assert.equal(isWriteProcedure(["records", "somethingNew"]), true);
-  });
+test("a procedure is a write unless its declared access says it only reads", () => {
+  assert.equal(isWriteProcedure(["workspace", "get"]), false);
+  assert.equal(isWriteProcedure(["records", "list"]), false);
+  // Tries a connection without saving anything.
+  assert.equal(isWriteProcedure(["dataSources", "testConnection"]), false);
+  // Signs a stream token for a thread the person has: the copilot's background refresh.
+  assert.equal(isWriteProcedure(["agent", "token"]), false);
+  assert.equal(isWriteProcedure(["records", "updateMany"]), true);
+  assert.equal(isWriteProcedure(["attributes", "update"]), true);
+  // Unknown: assumed to change something.
+  assert.equal(isWriteProcedure(["records", "somethingNew"]), true);
+  assert.equal(isWriteProcedure(["records"]), true);
 });

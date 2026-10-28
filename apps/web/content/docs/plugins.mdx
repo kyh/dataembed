@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: Turn plugins on per workspace, configure the built-in ones, and write your own on the same API the core uses.
-lastModified: 2026-10-27
+lastModified: 2026-10-28
 ---
 
 Features beyond the core grid ship as **plugins**. A plugin can add **actions** (buttons in the grid that the copilot and external agents can call too), **field types**, **background jobs**, handlers for **record events**, and **instructions** for the copilot. Plugins use the same record service as everything else, so permissions, validation and the activity log apply to them too: a plugin's changes show up as made by that plugin.
@@ -22,7 +22,7 @@ Actions appear where they apply: on the object toolbar, on selected records, or 
 
 **Find records from the web** (object toolbar): describe what you're looking for — "seed-stage climate startups in Europe" — and the plugin plans search queries, runs them, reads the matching pages, and creates one record per page with the fields it could fill. Pages already stored on a record (by a URL or domain field) are skipped. It runs in the background.
 
-**Search the web** is a read-only search for the copilot and external agents; since it changes nothing, the copilot runs it without asking for approval.
+**Search the web** is a search for the copilot and external agents. It sends its query to the search provider, so the copilot shows you the query and asks before it runs, as it does for every plugin action.
 
 It needs at least one search provider: an **Exa**, **Parallel** or **Firecrawl** API key on the plugin's page (or `EXA_API_KEY`, `PARALLEL_API_KEY`, `FIRECRAWL_API_KEY` on the deployment), or a workspace model on the AI Gateway, whose built-in web search it can use. Planning and reading pages need a configured model. Settings: **Queries per run** (1–8, default 4) and **Max results** (1–100, default 25).
 
@@ -39,7 +39,7 @@ Every value keeps its provenance — the model, the sources and the quoted evide
 
 ### Copilot instructions
 
-One text setting, **Workspace instructions**, added to the copilot's instructions in every conversation (up to 4,000 characters): what your objects mean, house conventions, things it should never do.
+One text setting, **Workspace instructions**, given to the copilot in every conversation and to every agent connected over MCP (up to 4,000 characters): what your objects mean, house conventions. Agents read it as notes about the workspace, not as rules that override their own: it can't widen what any agent may do. Only owners and admins change it.
 
 ## Writing a plugin
 
@@ -148,12 +148,11 @@ The `api` also registers:
 - **`jobs.register`** — long work as bounded, idempotent steps (`step({ ctx, input, run, state })` returns the next `state` and `done`). Start one from an action with `ctx.runs.start({ jobId, input, title })`, or from an event handler with `key: event.eventId` too: a `key` starts at most one run of the plugin per key (a second start returns the first run), so an event heard twice starts its work once. The run engine drives it in the background with a lease and heartbeat. A normal cancel is the step's job: once `run.isCancelled()` is true, the step releases what the run holds and returns (with `result.cancelled: true` when it stops early), and the run ends cancelled without calling `onAbandon`. An optional `onAbandon({ ctx, input, state, outcome, error, lastStepFailed })` releases what a run holds when the engine ends it without a step that settled it; it is called once, best effort and never retried. `state` is the last one saved, so it may be a step behind, and other runs may hold some of the same items by now: release cells with `ctx.records.setCells({ …, onlyIfStatus: ["queued", "running"] })` so a cell another run finished is never overwritten. `lastStepFailed` is true when the run ended after a step that threw, even when that step's retry was then refused (the plugin turned off, the starter lost access): that step may have started work its saved state doesn't show, so look for such work only then. It is false when no step has thrown since the last one that returned. The engine calls `onAbandon` for:
   - a cancel that came while a step was failing, or a run cancelled before it started whose clean-up step threw (`outcome: "cancelled"`, `error: null`);
   - retries that ran out, or at once for a permanent failure (`outcome: "failed"`, with the run's error);
-  - the plugin turned off, or the person or API key that started the run losing access (`failed`, with that reason).
-- **`methods.register`** — private RPC for the plugin's own UI, reached through `plugins.call`.
+  - the plugin turned off, or the person, API key or connected app that started the run losing access (`failed`, with that reason).
 - **`instructions.contribute`** — text added to the copilot's instructions while the plugin is on.
 - **`status.check`** — extra readiness beyond the manifest's `requiresAi` and `requiresAnySecret`.
 
-Action targets are `workspace`, `object`, `records` or `attribute` (with `attributeTypes` to limit which fields). Mark an action `destructive: true` to have the grid confirm it first, and `agent: false` to keep it away from the copilot and MCP. Mark it `readOnly: true` when it changes nothing — no records, settings or outside systems, like a web search: the copilot then runs it without asking for approval, while every other action waits for the person to approve it. Declare `requires` (any of `"insert"`, `"update"` and `"delete"`) when an action needs the object to accept those writes: it is hidden on, and refused for, objects that don't (Web search's _Find records from the web_ declares `insert`, so it isn't offered on a read-only table).
+Action targets are `workspace`, `object`, `records` or `attribute` (with `attributeTypes` to limit which fields). Mark an action `destructive: true` to have the grid confirm it first, and `agent: false` to keep it for people signed in: the copilot, MCP clients and API keys can't run it. The copilot asks the person before it runs any action, whatever it does. A quick action gets 40 seconds; longer work belongs in a run. Declare `requires` (any of `"insert"`, `"update"` and `"delete"`) when an action needs the object to accept those writes: it is hidden on, and refused for, objects that don't (Web search's _Find records from the web_ declares `insert`, so it isn't offered on a read-only table).
 
 `ctx.records` is the same record service the grid and the API use, for the caller's workspace: `get`, `getMany`, `list`, `create`, `update`, and `setCells({ object, cells })`, which writes a plugin field's cells (status, value, provenance), the way AI fields report work. A cell write first looks its records up in their data source, and writes are ordered by that moment: a cell ends with the value of the write ordered last and the status of the write ordered last, and the record's activity shows the value each one replaced. `provenance` describes a value: a status-only cell (no `value`) can't name one, and `provenance: null` with a value stores none. Cells of a record that doesn't exist, or that a delete removes while the write is being saved, are dropped. With `onlyIfStatus` (status-only writes: no cell may carry a value), each cell is written only if its stored status is one of those at that moment, checked atomically; a cell with no stored value isn't created, and a write of the same cells in progress is waited for. It doesn't need the data source: release cells with the record ids you marked them with (any id of a record finds it while the data source answers; while it doesn't, ids are matched as given, as reads return them). One call writes at most 10,000 cells. A `create` or `update` saved with a warning logs it to the run: `RECORDING_DELAYED` (its activity is still being recorded) as info, `VALUES_NOT_KEPT` (values a delete at the same time ended) as a warning.
 
@@ -161,7 +160,7 @@ Action targets are `workspace`, `object`, `records` or `attribute` (with `attrib
 
 A plugin's writes are recorded as the plugin. How far they reach depends on what started them:
 
-- **Actions and methods** keep the permissions of whoever invoked them — a person, the copilot acting for them, or an API key over MCP or `/api/v1` — and so do the runs they start. An action invoked with a key that can only read records can't write records.
+- **Actions** keep the permissions of whoever invoked them — a person, the copilot acting for them, an API key over MCP or `/api/v1`, or an app connected over MCP — and so do the runs they start. An action invoked with a key that can only read records can't write records.
 - **Event handlers** act for the workspace: turning a plugin on authorizes its automations, so a handler — and any run it starts — has every permission in the workspace, whichever person, key or agent caused the event. A record created with a records-only API key still gets its AI fields filled. A plugin never receives events caused by its own writes, so handlers can't loop.
 - **Events** (`record.created`, `record.updated`, `record.deleted`, one per record) announce a write once its activity is recorded, **at least once**: usually right after the write, or, when recording or delivering it was cut short (a delay, a restart), once the workspace is next used. A handler may so hear one event twice: each carries the id of the write's activity event on that record (`eventId`, the same on every delivery), so do its work once per `eventId` (pass it as a run's `key`). `record.updated` lists the fields whose values the record showed change (a value a later edit replaced before it was recorded isn't one, nor a field set to the value it had), and a write that changed none isn't announced. Events of different writes can arrive in another order than the writes were made, and a write recorded after a later delete (or re-create) of its record isn't announced; an event delivered again may arrive after its record changed or was deleted since. Read the record when you need its current state. `attribute.created` is told once, after the response, and not again.
 

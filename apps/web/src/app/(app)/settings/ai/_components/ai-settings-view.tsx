@@ -11,6 +11,7 @@ import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 
 import { ApiKeysPanel } from "./api-keys-panel";
 import { ConnectAgent } from "./connect-agent";
+import { ConnectedAppsPanel } from "./connected-apps-panel";
 import { ModelSettings } from "./model-settings";
 
 /** An origin never changes under a page; this only satisfies the store contract. */
@@ -76,8 +77,11 @@ export const AiSettingsView = ({ serverOrigin }: { serverOrigin: string }) => {
       <Panel
         id="byo-agent"
         title="Bring your own agent"
-        description="Claude Code, Cursor, Codex or your own scripts can read and change records with a workspace API key. Each key has its own scopes and shows up by name in record activity."
+        description="Claude, ChatGPT, Claude Code, Cursor or your own scripts can work on the CRM over MCP: connect an app by signing in, or give a script a workspace API key. Each acts with the scopes it was given and shows up by name in record activity."
       >
+        <Suspense fallback={<Skeleton className="h-24" />}>
+          <ConnectedAppsPanel />
+        </Suspense>
         {admin ? (
           <Suspense fallback={<Skeleton className="h-32" />}>
             <ApiKeysPanel origin={origin} />

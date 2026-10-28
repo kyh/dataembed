@@ -1,7 +1,7 @@
 ---
 title: API
 description: The JSON API behind the app — operations, authentication with API keys, scopes and errors.
-lastModified: 2026-10-27
+lastModified: 2026-10-28
 ---
 
 Everything the app does goes through one typed API, and the same API is open to scripts and agents. The machine-readable spec is at [`/openapi.json`](/openapi.json) (OpenAPI 3.1).
@@ -16,11 +16,11 @@ Everything the app does goes through one typed API, and the same API is open to 
 {
   "code": "FORBIDDEN",
   "defined": false,
-  "message": "This API key is missing the \"schema:write\" scope."
+  "message": "This key doesn't have Change schema (schema:write). An owner or admin can create a key with it."
 }
 ```
 
-Common codes: `BAD_REQUEST` (invalid input or a value the field rejects), `UNAUTHORIZED` (no or invalid key), `FORBIDDEN` (missing scope, or a person-only operation), `NOT_FOUND`, `CONFLICT` (a name or slug another object, field or view already uses, or a duplicate key value), `PRECONDITION_FAILED` (for example, a plugin that needs configuration).
+Common codes: `BAD_REQUEST` (invalid input or a value the field rejects), `UNAUTHORIZED` (no or invalid key), `FORBIDDEN` (a missing scope, a role the key's creator doesn't have, or an operation only people signed in can call — the message says which), `NOT_FOUND`, `CONFLICT` (a name or slug another object, field or view already uses, or a duplicate key value), `PRECONDITION_FAILED` (for example, a plugin that needs configuration).
 
 A body that doesn't match the operation's schema fails before it runs, with the message `Input validation failed` and one entry per problem in `data.issues` — its `path` names the field:
 
@@ -49,18 +49,19 @@ Send a workspace API key as a bearer token:
 -H "Authorization: Bearer de_your_api_key"
 ```
 
-Create keys in **Settings → AI & agents** ([how](./agents.mdx#1-create-an-api-key)). A key acts in its own workspace with the scopes it was given, and its changes are recorded under its name. Browser requests from another origin are refused.
+Create keys in **Settings → AI & agents** ([how](./agents.mdx#2-or-create-an-api-key)). The access tokens of apps connected by signing in (`deo_…`) are for the MCP server only: this API refuses them. A key acts in its own workspace for the person who created it — with that person's role **now** and the scopes it was given — and its changes are recorded under its name. Browser requests from another origin are refused.
 
-| Operations                                                                                      | Needs                                                      |
-| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `records.list`, `get`, `search`, `related`, `events`                                            | `records:read`                                             |
-| `records.create`, `update`, `updateMany`, `delete`, `comment`                                   | `records:write`                                            |
-| `objects.list`, `objects.get`                                                                   | `schema:read`                                              |
-| other `objects.*`, `attributes.*`, `views.*`                                                    | `schema:write`                                             |
-| `plugins.runAction`, `plugins.call`, `runs.*`                                                   | `plugins:run`; actions on records also need `records:read` |
-| `workspace.get`, `plugins.list`, `get`, `listActions`                                           | any key                                                    |
-| `dataSources.*`, `plugins.setEnabled`, `plugins.updateSettings`, `ai.*`, `apiKeys.*`, `agent.*` | a signed-in person (not available to keys)                 |
-| `workspace.list`, `members`, `invitations`, `invitation`                                        | a signed-in person (not available to keys)                 |
+Each operation in [`/openapi.json`](/openapi.json) says what it needs in `x-dataembed-access`: `scope` (the scope a key must hold; `null` for none), `role` (the least role of the person the key acts for) and `callers` (`agents` when keys may call it, `people` when only someone signed in may). The [scopes](./agents.mdx#scopes) are the same for keys and connected apps; `settings:manage`, `team:manage`, `credentials:manage` and `workspace:delete` are **admin permissions**, off unless an owner or admin ticks them (`workspace:delete` only an owner), and a key's admin work stops when its creator stops being an owner or admin.
+
+Every operation a key may call, with the scope and role it needs:
+
+<AgentTools naming="operations" />
+
+Secrets — a database password, an AI provider key, plugin secrets — are write-only (`writeOnly` in the spec): they are never returned. A key made with a key (`apiKeys.create`) gets only scopes the making key holds, expires no later than it, and is revoked with it.
+
+These operations are for people signed in; a key gets `FORBIDDEN` with the reason:
+
+<ExcludedOperations />
 
 A key without `records:read` gets back only the ids of the records it creates or updates; a missing id still answers not found.
 
@@ -71,7 +72,7 @@ A create, update or delete that comes back with a `warning` was saved. The warni
 - `RECORDING_DELAYED`: the change reached the table, and its activity and Dataembed field values are still being recorded; they appear once the workspace is next used (any request to it), a minute later at the earliest. The record returned doesn't show those fields yet. Don't retry it — a create would make the record twice.
 - `VALUES_NOT_KEPT`: the listed Dataembed field values weren't kept, because the record was deleted (or created again) at the same time. Set them again if you still want them.
 
-A write that fails with `OUTCOME_UNKNOWN` (HTTP 502) lost its connection to the database while saving, and Dataembed couldn't confirm whether the change was saved: `data.recordIds` names the records it touched. Read them with `records.get` before making the change again; if it was saved, its activity is recorded once the database answers (unless it then answers from another server: after a failover or a restore, whether the change survived can't be known, so check the records yourself). A write that fails with "Couldn't save the change" (`SERVICE_UNAVAILABLE`, or `GATEWAY_TIMEOUT` when it ran out of time) didn't change the table: it is safe to retry.
+A write that fails with `OUTCOME_UNKNOWN` (HTTP 502) lost its connection to the database while saving, and Dataembed couldn't confirm whether the change was saved: `data.recordIds` names the records it touched. Read them with `records.get` before making the change again; if it was saved, its activity is recorded once the database answers (unless it then answers from another server: after a failover or a restore, whether the change survived can't be known, so check the records yourself). A write that fails with "Couldn't save the change" (`SERVICE_UNAVAILABLE`, or `GATEWAY_TIMEOUT` when it ran out of time) didn't change the table: it is safe to retry. A write that fails with `INTERNAL_SERVER_ERROR` hit a fault on Dataembed's side; its message names the write's id, which the server log names too.
 
 `records.events` lists a record's activity, newest first. An `updated` or `enriched` event's `changes` each name a field (`attributeId`) with the value it replaced (`before`) and the value written (`after`), or, for a value a later write replaced before this one was recorded, `superseded: true` and the value written alone: the record never showed it. A field set to the value it held has `before` equal to `after`. The `before` → `after` chain of a field runs unbroken over the changes that aren't superseded.
 
@@ -79,7 +80,7 @@ A write returns its records as stored, or only their ids (empty `values`) when i
 
 ## Examples
 
-Read an object's fields first — records are keyed by **field id**:
+Read an object's fields first. Inputs name objects by id or slug, and fields by id, slug or label; records come back keyed by **field id**:
 
 ```bash
 curl -X POST https://<your-dataembed>/api/v1/objects/get \
@@ -99,7 +100,7 @@ curl -X POST https://<your-dataembed>/api/v1/records/list \
     "object": "companies",
     "limit": 50,
     "filter": { "join": "and", "conditions": [
-      { "attributeId": "<domain field id>", "operator": "isEmpty", "value": "" }
+      { "attributeId": "domain", "operator": "isEmpty" }
     ] }
   }'
 # → { "rows": [{ "id": "…", "values": { "<field id>": … }, "cells": {} }], "nextCursor": "…", ... }
@@ -107,14 +108,16 @@ curl -X POST https://<your-dataembed>/api/v1/records/list \
 
 Pass `nextCursor` back as `cursor` for the next page (up to 200 rows a page). `sorts` takes up to five `{ "attributeId", "direction": "asc" | "desc" }`, and `viewId` starts from a saved view's filter and sorts. Date conditions (`YYYY-MM-DD`, _is relative to today_) are calendar days in `timeZone`, an IANA zone such as `"Europe/Berlin"` (default `UTC`).
 
-Create a record:
+Create records — up to 100 in one call, all or none:
 
 ```bash
 curl -X POST https://<your-dataembed>/api/v1/records/create \
   -H "Authorization: Bearer de_your_api_key" \
   -H "Content-Type: application/json" \
-  -d '{"object":"companies","values":{"<name field id>":"Acme Corp","<domain field id>":"acme.example"}}'
+  -d '{"object":"companies","records":[{"values":{"name":"Acme Corp","domain":"acme.example"}}]}'
 ```
+
+Updates of a view's or a field's `config` are merged into what is stored: `{"filter":{"join":"or"}}` keeps the view's conditions and columns, and `{"plugin":{"prompt":"…"}}` keeps the rest of an AI field's settings. Lists replace as a whole.
 
 Run a plugin action — here the web search plugin's read-only search:
 
@@ -124,11 +127,12 @@ curl -X POST https://<your-dataembed>/api/v1/plugins/runAction \
   -H "Content-Type: application/json" \
   -d '{"pluginId":"web-search","actionId":"web-search","input":{"query":"open-source CRM"}}'
 # → { "kind": "result", "data": [...], "message": "…" }  or, for long actions,
-# → { "kind": "run", "run": { "id": "…", "status": "queued", ... } }  — poll runs.get with { "id" }
+# → { "kind": "run", "run": { "id": "…", "status": "queued", ... } }  — then runs.get with
+#   { "runId": "…", "waitSeconds": 20 } answers once the run settles, or after 20 seconds
 ```
 
 ## Values
 
 Values come back normalized: numbers as numbers (or strings beyond the safe-integer range), dates as `YYYY-MM-DD`, timestamps as ISO 8601, arrays as arrays, JSON as JSON. A record's `id` is its primary key as text (a JSON array for composite keys). Fields stored by Dataembed (AI and other overlay fields) also report a `cells` entry with their status, error and provenance.
 
-Agents that speak MCP can use the same key at `/api/mcp`, whose tools take field **slugs** instead of ids — see [Agents](./agents.mdx).
+Agents that speak MCP can use the same key at `/api/mcp` — see [Agents](./agents.mdx).

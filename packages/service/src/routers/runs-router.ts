@@ -1,11 +1,13 @@
-/** Runs: long plugin work. Reading and cancelling them is plugin work too: `plugins:run`. */
+/** Runs: long plugin work, read and cancelled with `plugins:run`. */
 import { os, requireWorkspace } from "../orpc";
 import { cancelRun, getRun, listRuns } from "../runs/runs";
 
-const runner = os.runs.use(requireWorkspace("plugins:run"));
+const runs = os.runs.use(requireWorkspace);
 
 export const runsRouter = {
-  cancel: runner.cancel.handler(({ context, input }) => cancelRun(context.workspace, input.id)),
-  get: runner.get.handler(({ context, input }) => getRun(context.workspace, input.id)),
-  list: runner.list.handler(({ context, input }) => listRuns(context.workspace, input)),
+  cancel: runs.cancel.handler(({ context, input }) => cancelRun(context.workspace, input.runId)),
+  get: runs.get.handler(({ context, input }) =>
+    getRun(context.workspace, input.runId, { waitSeconds: input.waitSeconds }),
+  ),
+  list: runs.list.handler(({ context, input }) => listRuns(context.workspace, input)),
 };

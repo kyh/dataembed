@@ -27,26 +27,20 @@ import {
   SelectValue,
 } from "@repo/ui/components/select";
 
-import type { InvitedRole } from "@repo/contract/workspace/workspace-schema";
+import type { InvitedRole, PendingInvitation } from "@repo/contract/workspace/workspace-schema";
+import { invitedRoleSchema } from "@repo/contract/workspace/workspace-schema";
 
-import { isStandingRefusal } from "./auth-result";
 import { InvitationLinkBox } from "./invitation-link-box";
 import { LocalDate } from "./local-date";
 import {
   INVITED_ROLES,
   invitationLink,
-  invitedRoleSchema,
   ROLE_DESCRIPTIONS,
   ROLE_LABELS,
   roleInSentence,
 } from "./team-labels";
+import { isStandingRefusal } from "./team-refusals";
 import { useInviteMember } from "./use-team-mutations";
-
-interface SentInvitation {
-  email: string;
-  expiresAt: Date | string;
-  id: string;
-}
 
 /**
  * What replaces the form once the invitation exists: its link to copy. Focus moves to its title,
@@ -60,7 +54,7 @@ const InvitationReady = ({
   role,
   workspaceName,
 }: {
-  invitation: SentInvitation;
+  invitation: PendingInvitation;
   onDone: () => void;
   onInviteAnother: () => void;
   origin: string;
@@ -90,8 +84,7 @@ const InvitationReady = ({
           label={`Copy the invitation link for ${invitation.email}`}
         />
         <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          It works until <LocalDate value={new Date(invitation.expiresAt).toISOString()} />, for{" "}
-          {invitation.email} only.
+          It works until <LocalDate value={invitation.expiresAt} />, for {invitation.email} only.
         </p>
       </div>
       <DialogFooter>
@@ -111,8 +104,6 @@ interface InviteDialogProps {
   finalFocus?: RefObject<HTMLElement | null>;
   onOpenChange: (open: boolean) => void;
   open: boolean;
-  /** The workspace the page shows; the invitation is to it. */
-  organizationId: string;
   /** The app's origin, for the invitation's link. */
   origin: string;
   workspaceName: string;
@@ -128,7 +119,6 @@ export const InviteDialog = ({
   finalFocus,
   onOpenChange,
   open,
-  organizationId,
   origin,
   workspaceName,
 }: InviteDialogProps) => {
@@ -136,7 +126,7 @@ export const InviteDialog = ({
   const roleId = useId();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InvitedRole>("member");
-  const invite = useInviteMember(organizationId);
+  const invite = useInviteMember();
   const refused = invite.error !== null && isStandingRefusal(invite.error);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -160,7 +150,7 @@ export const InviteDialog = ({
     }
   };
 
-  const invitation = invite.data;
+  const invitation = invite.data?.invitation;
 
   return (
     <Dialog open={open} onOpenChange={close}>

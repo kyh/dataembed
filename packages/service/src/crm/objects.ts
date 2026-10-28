@@ -1,7 +1,7 @@
 /**
- * Object metadata: list, read (with attributes and views), create on the managed source,
- * update, delete and reorder. Creating runs DDL (a new table); deleting a managed object drops
- * its table, while deleting an imported one only stops exposing it.
+ * Object metadata: list, read (with attributes and views), create on the managed source, update
+ * and delete. Creating runs DDL (a new table); deleting a managed object drops its table, while
+ * deleting an imported one only stops exposing it.
  */
 import type {
   CreateObjectInput,
@@ -37,7 +37,13 @@ import { createManagedObject, dropManagedObject, ManagedNameTakenError } from ".
 import { objectNameKeysOf } from "./metadata-store";
 import { NAME_INDEXES, objectNameTaken, storableLabel, violatesIndex } from "./names";
 import type { ColumnAttributeRow } from "./metadata";
-import { bindingOf, isColumnAttribute, loadObjectSchema, requireObjectRow } from "./metadata";
+import {
+  bindingOf,
+  isColumnAttribute,
+  loadObjectSchema,
+  requireObjectRow,
+  resolveAttribute,
+} from "./metadata";
 import type { SlugAttempt } from "./slugs";
 import { createWithSlug } from "./slugs";
 import { listViews } from "./views";
@@ -306,14 +312,12 @@ const lockForKeyChange = async (tx: DbTransaction, object: ObjectRow) => {
 
 export const updateObject = async (workspace: WorkspaceContext, input: UpdateObjectInput) => {
   assertScope(workspace, "schema:write");
-  const schema = await loadObjectSchema(db, workspace.organizationId, input.id);
+  const schema = await loadObjectSchema(db, workspace.organizationId, input.object);
   const { attributes, dataSource: source, object } = schema;
-  if (
-    input.labelAttributeId &&
-    !attributes.some((candidate) => candidate.id === input.labelAttributeId)
-  ) {
-    throw badRequest("The label must be one of this object's attributes.");
-  }
+  const labelAttribute =
+    input.labelAttribute === undefined || input.labelAttribute === null
+      ? input.labelAttribute
+      : resolveAttribute(object.labelPlural, attributes, input.labelAttribute);
   const key = await designatedKey(workspace, schema, input.primaryKey);
   const labelPlural =
     input.labelPlural === undefined
@@ -344,7 +348,7 @@ export const updateObject = async (workspace: WorkspaceContext, input: UpdateObj
         description: input.description === undefined ? object.description : input.description,
         icon: input.icon ?? object.icon,
         labelAttributeId:
-          input.labelAttributeId === undefined ? object.labelAttributeId : input.labelAttributeId,
+          labelAttribute === undefined ? object.labelAttributeId : (labelAttribute?.id ?? null),
         labelPlural,
         labelSingular,
         nameKey: nameKey(labelPlural),
@@ -399,10 +403,9 @@ const plainTypeOf = (row: AttributeRow) =>
  * everything as it was. References on connected tables fall back to their plain type (the column
  * is the customer's). Views, overlay values and the timeline go with the object.
  */
-export const deleteObject = async (workspace: WorkspaceContext, id: string) => {
+export const deleteObject = async (workspace: WorkspaceContext, ref: string) => {
   assertScope(workspace, "schema:write");
-  assertAdmin(workspace, "delete objects");
-  const object = await requireObjectRow(db, workspace.organizationId, id);
+  const object = await requireObjectRow(db, workspace.organizationId, ref);
   const references = await referencesTo(db, workspace.organizationId, object.id);
   const referencingObjects = new Map(
     (references.length === 0
@@ -459,24 +462,4 @@ export const deleteObject = async (workspace: WorkspaceContext, id: string) => {
       );
   });
   return { deleted: true };
-};
-
-/** Sets sidebar order: `ids[i]` gets position `i`. Every id must be an object of the workspace. */
-export const reorderObjects = async (workspace: WorkspaceContext, ids: readonly string[]) => {
-  assertScope(workspace, "schema:write");
-  const known = await db
-    .select({ id: crmObject.id })
-    .from(crmObject)
-    .where(
-      and(eq(crmObject.organizationId, workspace.organizationId), inArray(crmObject.id, [...ids])),
-    );
-  if (known.length !== ids.length) {
-    throw badRequest("Some of those objects are not in this workspace.");
-  }
-  await db.transaction(async (tx) => {
-    for (const [position, objectId] of ids.entries()) {
-      await tx.update(crmObject).set({ position }).where(eq(crmObject.id, objectId));
-    }
-  });
-  return { ok: true };
 };

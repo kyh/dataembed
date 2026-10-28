@@ -7,6 +7,7 @@ import {
 } from "@/lib/agent/markdown";
 import { requestOrigin } from "@/lib/agent/request-origin";
 import { findProsePage } from "@/lib/agent/site-pages";
+import { renderCatalogPlaceholders } from "@/lib/docs/catalog-tables";
 import { getDocPages, source } from "@/lib/source";
 
 interface MarkdownParams {
@@ -41,7 +42,7 @@ const buildBody = async (
     return {
       body: renderDocMarkdown(
         { description: doc.data.description, title: doc.data.title, url: doc.url },
-        await doc.data.getText("processed"),
+        await renderCatalogPlaceholders(await doc.data.getText("processed")),
         origin,
       ),
       status: 200,

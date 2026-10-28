@@ -196,11 +196,6 @@ export interface ActionDefinition<TInput extends z.ZodObject = z.ZodObject> {
   id: string;
   input: TInput;
   /**
-   * Changes nothing — no record, setting or external writes (e.g. a web search). Agents may call
-   * read-only actions without asking the user first. Default false.
-   */
-  readOnly?: boolean;
-  /**
    * Capabilities the target object must have (canInsert/canUpdate/canDelete). Actions are not
    * listed for an object without them and are refused before execute.
    */
@@ -304,16 +299,6 @@ export interface PluginEventMap {
 
 export type PluginEventName = keyof PluginEventMap;
 
-export interface MethodDefinition<
-  TInput extends z.ZodType<JsonValue> = z.ZodType<JsonValue>,
-  TOutput extends z.ZodType<JsonValue> = z.ZodType<JsonValue>,
-> {
-  handler: (args: { ctx: PluginContext; input: z.output<TInput> }) => Promise<z.input<TOutput>>;
-  id: string;
-  input: TInput;
-  output: TOutput;
-}
-
 export interface PluginReadiness {
   message?: string;
   ready: boolean;
@@ -356,12 +341,6 @@ export interface PluginServerApi {
     ) => void;
   };
   manifest: PluginManifest;
-  methods: {
-    /** Plugin-private RPC for the plugin's own UI, reached through `plugins.call`. */
-    register: <TInput extends z.ZodType<JsonValue>, TOutput extends z.ZodType<JsonValue>>(
-      definition: MethodDefinition<TInput, TOutput>,
-    ) => void;
-  };
   status: {
     /** Extra readiness beyond declared secrets/AI (e.g. "needs one provider key"). */
     check: (fn: (args: { ctx: PluginContext }) => Promise<PluginReadiness>) => void;

@@ -1,10 +1,8 @@
 import {
   collapseDisplayText,
   hasVisibleText,
-  withoutUnseen,
   WORKSPACE_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
-import type { Workspace } from "@repo/contract/workspace/workspace-contract";
 
 /** The longest workspace name the forms accept, counted after `normalizeWorkspaceName`. */
 export const MAX_WORKSPACE_NAME_LENGTH = WORKSPACE_NAME_MAX_LENGTH;
@@ -30,31 +28,4 @@ export const workspaceNameProblem = (normalized: string): "empty" | "too-long" |
     return "empty";
   }
   return normalized.length > MAX_WORKSPACE_NAME_LENGTH ? "too-long" : null;
-};
-
-/** Whether a workspace's name shows as something on the page, as `normalizeWorkspaceName` has it. */
-export const nameShows = (name: string): boolean => hasVisibleText(normalizeWorkspaceName(name));
-
-/**
- * What deleting a workspace asks the person to type: its name as shown, or its slug when the name
- * can't be typed back from the page: it shows as nothing (saved before such names were refused,
- * made only of joiners or tag characters), or it was cut short with "…" (a name saved before the
- * length limit, or a long slug the server shows in place of a blank name).
- */
-export const deleteConfirmationText = (workspace: Pick<Workspace, "name" | "slug">): string => {
-  const shown = normalizeWorkspaceName(workspace.name);
-  return hasVisibleText(shown) && !shown.endsWith("…") ? shown : workspace.slug;
-};
-
-/** A name as a reader sees it: normalized, without the characters nobody sees or types. */
-const asSeen = (text: string) => withoutUnseen(normalizeWorkspaceName(text));
-
-/**
- * Whether `typed` confirms deleting a workspace whose confirmation is `expected`
- * (`deleteConfirmationText`): the same text as shown, characters nobody sees aside (a name
- * saved with a trailing joiner is confirmed by typing what it shows). Never an empty match.
- */
-export const confirmsDeletion = (typed: string, expected: string): boolean => {
-  const seen = asSeen(typed);
-  return seen.length > 0 && seen === asSeen(expected);
 };

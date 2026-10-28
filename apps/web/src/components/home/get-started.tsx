@@ -95,14 +95,14 @@ const NoteStep = (content: StepProps) => (
  */
 const useAiReady = (): boolean | undefined => {
   const hydrated = useHydrated();
-  const settings = useQuery({ ...orpc.ai.getSettings.queryOptions(), retry: false });
+  const settings = useQuery({ ...orpc.ai.getSettings.queryOptions({ input: {} }), retry: false });
   return hydrated ? settings.data?.settings.ready : undefined;
 };
 
 /** The same kind of probe for "is any plugin on"; false until known. */
 const usePluginsOn = (): boolean => {
   const hydrated = useHydrated();
-  const plugins = useQuery({ ...orpc.plugins.list.queryOptions(), retry: false });
+  const plugins = useQuery({ ...orpc.plugins.list.queryOptions({ input: {} }), retry: false });
   return hydrated && (plugins.data?.plugins ?? []).some((plugin) => plugin.enabled);
 };
 

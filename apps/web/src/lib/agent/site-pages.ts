@@ -179,7 +179,7 @@ export const aboutPage: ProsePage = {
       },
       {
         label: "Your agent or ours",
-        text: "the built-in copilot asks before every write; your own agent connects over MCP or the JSON API with a scoped API key",
+        text: "the built-in copilot asks before every write; your own agent connects over MCP by signing in or with a scoped API key, or calls the JSON API with a key",
       },
       {
         label: "Plugins",

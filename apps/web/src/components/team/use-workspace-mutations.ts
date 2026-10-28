@@ -3,61 +3,39 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { authClient } from "@/auth/auth-client";
-import { orpc } from "@/orpc/react";
+import { client, orpc } from "@/orpc/react";
 
-import { authResult, isSlugTaken, refreshAfterRefusal } from "./auth-result";
 import { changingWorkspace } from "./changing-workspace";
+import { refreshAfterRefusal } from "./team-refusals";
 import { focusHeadingIfDropped } from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
-import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
 /*
- * Workspace changes go through better-auth's organization endpoints. Opening another workspace
- * (switching, creating, deleting this one) ends in a full page load of /home: the tab's queries,
- * router cache and workspace header (`TabWorkspace`) all belong to the workspace it showed.
+ * Workspace changes go through the `workspace.*` procedures. Opening another workspace (switching,
+ * creating, deleting this one) ends in a full page load of /home: the tab's queries, router cache
+ * and workspace header (`TabWorkspace`) all belong to the workspace it showed.
  */
 
 const openHome = () => {
   window.location.assign("/home");
 };
 
-/** Makes another of the person's workspaces the active one, then opens it. */
+/** Makes another of the person's workspaces the session's, then opens it. */
 export const useSwitchWorkspace = () =>
   useMutation({
     mutationFn: (organizationId: string) =>
-      changingWorkspace(async () =>
-        authResult(
-          await authClient.organization.setActive({ organizationId }),
-          "Couldn't open that workspace.",
-        ),
-      ),
+      changingWorkspace((moving) => client.workspace.switch({ id: organizationId }, moving)),
     onSuccess: openHome,
   });
 
-const createOrganization = (name: string) =>
-  authClient.organization.create({ name, slug: workspaceSlug(name, randomSlugSuffix()) });
-
 /**
- * Creates a workspace the person owns and opens it; its first `workspace.get` sets up People,
- * Companies and Deals. A slug collision is retried once with a new random suffix.
+ * Creates a workspace the person owns and opens it (the session moves to it); its first
+ * `workspace.get` sets up People, Companies and Deals.
  */
 export const useCreateWorkspace = () =>
   useMutation({
     mutationFn: (name: string) =>
-      // better-auth makes the new workspace the active one as it creates it.
-      changingWorkspace(async () => {
-        const first = await createOrganization(name);
-        const result =
-          first.error && isSlugTaken(first.error) ? await createOrganization(name) : first;
-        const created = authResult(result, "Couldn't create the workspace.");
-        if (!created) {
-          throw new Error("Couldn't create the workspace.");
-        }
-        // This only makes sure of it.
-        await authClient.organization.setActive({ organizationId: created.id });
-        return created;
-      }),
+      changingWorkspace((moving) => client.workspace.create({ name }, moving)),
     onSuccess: openHome,
   });
 
@@ -77,38 +55,30 @@ const refreshWorkspaceAfterRefusal = (queryClient: QueryClient, headingRef: Head
   });
 
 /** Renames the workspace; the sidebar and the switcher read the new name. */
-export const useRenameWorkspace = (organizationId: string, headingRef: HeadingRef) => {
+export const useRenameWorkspace = (headingRef: HeadingRef) => {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (name: string) =>
-      authResult(
-        await authClient.organization.update({ data: { name }, organizationId }),
-        "Couldn't rename the workspace.",
-      ),
-    onError: refreshWorkspaceAfterRefusal(queryClient, headingRef),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
-        queryClient.invalidateQueries({ queryKey: orpc.workspace.list.key() }),
-      ]);
-    },
-  });
+  return useMutation(
+    orpc.workspace.rename.mutationOptions({
+      onError: refreshWorkspaceAfterRefusal(queryClient, headingRef),
+      onSuccess: () =>
+        Promise.all([
+          queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
+          queryClient.invalidateQueries({ queryKey: orpc.workspace.list.key() }),
+        ]),
+    }),
+  );
 };
 
 /**
- * Deletes the workspace and everything in it, then opens home: the server opens another of the
- * person's workspaces, or a new personal one when this was their last.
+ * Deletes the workspace and everything in it, confirmed with its name as the owner typed it
+ * (`confirmName`), then opens home: the server opens another of the person's workspaces, or a new
+ * personal one when this was their last.
  */
-export const useDeleteWorkspace = (organizationId: string, headingRef: HeadingRef) => {
+export const useDeleteWorkspace = (headingRef: HeadingRef) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () =>
-      changingWorkspace(async () =>
-        authResult(
-          await authClient.organization.delete({ organizationId }),
-          "Couldn't delete the workspace.",
-        ),
-      ),
+    mutationFn: (confirmName: string) =>
+      changingWorkspace((moving) => client.workspace.delete({ confirmName }, moving)),
     onError: refreshWorkspaceAfterRefusal(queryClient, headingRef),
     onSuccess: openHome,
   });

@@ -19,6 +19,7 @@ import { errorToShow, showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { CopilotComposer } from "./copilot-composer";
+import { useWorkspaceChangeFromCopilot } from "./copilot-workspace-change";
 import { AssistantMessage, UserMessage, userMessageText } from "./message-parts";
 import type { ApprovalHandlers } from "./message-parts";
 import type { ThreadTokens } from "./thread-tokens";
@@ -237,6 +238,7 @@ export const ThreadConversation = ({
   const approvals = useApprovals(agent);
 
   const { messages } = agent.data;
+  useWorkspaceChangeFromCopilot(messages, agent.status === "resuming");
   const busy = agent.status === "submitted" || agent.status === "streaming";
   const lastUser = messages.findLast((message) => message.role === "user");
   const lastUserText = lastUser ? userMessageText(lastUser) : (firstMessage ?? "");

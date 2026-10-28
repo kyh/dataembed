@@ -78,7 +78,7 @@ const SOFTWARE_APPLICATION = {
     "Custom objects, fields and saved views over any table",
     "AI attributes that fill a value per record with cited evidence",
     "Built-in copilot that asks before every write",
-    "MCP server and JSON API (OpenAPI at /openapi.json) for your own agents, with scoped API keys",
+    "MCP server for your own agents, connected by signing in (OAuth) or with a scoped API key, and a JSON API (OpenAPI at /openapi.json)",
     "Plugins: web search, AI attributes, copilot instructions",
   ],
   isAccessibleForFree: true,

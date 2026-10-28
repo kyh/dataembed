@@ -10,8 +10,8 @@
  * | -------------------------------------------------- | ---------------------------------- |
  * | `delete`, rows locked                              | exclusive, once its rows are locked |
  * | `delete`, a relation that can't lock rows          | exclusive                          |
- * | `insert` of a generated id                         | shared                             |
- * | `insert` of an explicit id                         | exclusive                          |
+ * | `insert` of generated ids only                     | shared                             |
+ * | `insert` naming an id                              | exclusive                          |
  * | `proveRecords`                                     | shared                             |
  * | `updateMany`, rows locked                          | none                               |
  * | `updateMany`, a relation that can't lock rows      | exclusive                          |
@@ -581,50 +581,61 @@ const createPostgresAdapter = (
 
   const insert = async (
     object: ObjectBinding,
-    values: Record<string, JsonValue>,
-    writeOptions?: WriteOptions<InsertedRow>,
-  ): Promise<InsertedRow> => {
-    const compiled = compileInsert(object, values);
+    rows: readonly Record<string, JsonValue>[],
+    writeOptions?: WriteOptions<InsertedRow[]>,
+  ): Promise<InsertedRow[]> => {
+    const compiled = rows.map((values) => compileInsert(object, values));
     const keyed = keyColumnsOf(object) !== null;
-    const explicitId = keyed ? explicitIdOf(object, values) : null;
-    const existing = explicitId === null ? null : compileGetMany(object, [explicitId], []);
+    const explicitIds = rows.map((values) => (keyed ? explicitIdOf(object, values) : null));
+    const named = explicitIds.filter((id) => id !== null);
+    const repeated = named.find((id, index) => named.indexOf(id) !== index);
+    if (repeated !== undefined) {
+      throw conflictError(`Two of the records name id ${repeated}.`);
+    }
+    const existing = named.length > 0 ? compileGetMany(object, named, []) : null;
     return await write(
       {
         columns: { inserts_new: insertsNewRowSql(object) },
         // An explicit id holds the key exclusively, so two creates naming one id serialize and
         // the second's check below finds the first's row.
-        objectKey: keyOf(object, explicitId === null ? "shared" : "exclusive"),
+        objectKey: keyOf(object, named.length === 0 ? "shared" : "exclusive"),
       },
       async (scope, opened) => {
-        // Under the object's key no delete of the id, and no other create naming it, runs
+        // Under the object's key no delete of these ids, and no other create naming them, runs
         // meanwhile: an id that exists now is a live record, which a create must not upsert (a
         // view's trigger might) or duplicate (a key the source doesn't enforce would let it).
-        const taken = existing ? await scope.query(existing) : [];
-        if (taken.length > 0) {
-          throw conflictError(`A record with id ${explicitId} already exists.`);
+        const [taken] = existing ? await scope.query(existing) : [];
+        if (existing && taken) {
+          const id = readRow(existing.plan, taken).id ?? named.join(", ");
+          throw conflictError(`A record with id ${id} already exists.`);
         }
-        const row = await firstRow(scope, compiled);
-        if (!row) {
-          throw notFoundError("The database did not return the inserted record.");
+        const inserted: InsertedRow[] = [];
+        for (const [index, statement] of compiled.entries()) {
+          const row = await firstRow(scope, statement);
+          if (!row) {
+            throw notFoundError("The database did not return the inserted record.");
+          }
+          const written = readRow(statement.plan, row);
+          // Throwing inside the transaction rolls every insert back: a record nothing can address
+          // (a view whose trigger returns a NULL key), or one whose id is too long to write to,
+          // isn't created, and neither are the others.
+          if (keyed && written.id === null) {
+            throw queryError(
+              "The database returned the new record without its key, so it wasn't saved.",
+            );
+          }
+          if (written.id !== null) {
+            assertWritableRecordId(written.id);
+          }
+          const explicitId = explicitIds[index] ?? null;
+          inserted.push({
+            fresh:
+              opened.row.inserts_new === "true" ||
+              (explicitId !== null && written.id === explicitId),
+            row: written,
+          });
         }
-        const inserted = readRow(compiled.plan, row);
-        // Throwing inside the transaction rolls the insert back: a record nothing can address
-        // (a view whose trigger returns a NULL key), or one whose id is too long to write to,
-        // isn't created.
-        if (keyed && inserted.id === null) {
-          throw queryError(
-            "The database returned the new record without its key, so it wasn't saved.",
-          );
-        }
-        if (inserted.id !== null) {
-          assertWritableRecordId(inserted.id);
-        }
-        return {
-          fresh:
-            opened.row.inserts_new === "true" ||
-            (explicitId !== null && inserted.id === explicitId),
-          row: inserted,
-        };
+        return inserted;
       },
       writeOptions,
     );
@@ -715,8 +726,8 @@ export const createExternalAdapter = (
       call((adapter) => adapter.delete(object, recordIds, writeOptions)),
     getMany: (object, recordIds, select) =>
       call((adapter) => adapter.getMany(object, recordIds, select)),
-    insert: (object, values, writeOptions) =>
-      call((adapter) => adapter.insert(object, values, writeOptions)),
+    insert: (object, rows, writeOptions) =>
+      call((adapter) => adapter.insert(object, rows, writeOptions)),
     introspect: (schemas) => call((adapter) => adapter.introspect(schemas)),
     list: (query) => call((adapter) => adapter.list(query)),
     matchIds: (object, recordIds, select) =>

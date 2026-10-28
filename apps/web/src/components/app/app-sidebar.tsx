@@ -74,7 +74,7 @@ export const WorkspaceNameSkeleton = () => <WorkspaceNameView name={undefined} /
  */
 export const WorkspaceName = () => {
   const onNavigate = use(SidebarNavigate);
-  const workspace = useQuery(orpc.workspace.get.queryOptions());
+  const workspace = useQuery(orpc.workspace.get.queryOptions({ input: {} }));
   const name = workspace.data?.workspace.name;
   return name === undefined ? (
     <WorkspaceNameView name={undefined} />
@@ -95,7 +95,7 @@ export const ObjectLinksSkeleton = () => (
 /** A link per object; hydrated from the layout's snapshot of `objects.list`, like `WorkspaceName`. */
 export const ObjectLinks = () => {
   const onNavigate = use(SidebarNavigate);
-  const objects = useQuery(orpc.objects.list.queryOptions());
+  const objects = useQuery(orpc.objects.list.queryOptions({ input: {} }));
   if (objects.isPending) {
     return <ObjectLinksSkeleton />;
   }

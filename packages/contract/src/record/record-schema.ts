@@ -1,26 +1,48 @@
 import { z } from "zod";
 
 import { filterGroupSchema, sortListSchema } from "../crm/filter-schema";
+import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
 import type { Actor, JsonValue, RecordRow } from "../crm/value-schema";
 import { recordValuesInput } from "../crm/value-schema";
 import type { Attribute } from "../crm/attribute-schema";
 import type { CrmObject } from "../object/object-schema";
 
-const objectRef = z.string().min(1).max(100);
-const recordId = z.string().min(1).max(1000);
+const objectRef = objectRefSchema;
+const recordId = z
+  .string()
+  .min(1)
+  .max(1000)
+  .describe("Record id: its key's value (a JSON array of the values for a composite key)");
+
+/**
+ * Restrict returned values to these attributes (default: all). The object's label attribute is
+ * always returned.
+ */
+const attributeIds = z
+  .array(attributeRefSchema)
+  .max(500)
+  .optional()
+  .describe("Only these attributes (default: all); the label attribute always comes back");
 
 export const listRecordsInput = z.object({
-  /** Restrict returned values to these attributes (default: all). */
-  attributeIds: z.array(z.uuid()).max(500).optional(),
+  attributeIds,
   /** Opaque keyset cursor from a previous page's `nextCursor`. */
-  cursor: z.string().max(4000).optional(),
+  cursor: z
+    .string()
+    .max(4000)
+    .optional()
+    .describe("nextCursor from the previous page, to continue the same query"),
   /** Overrides the view's filter when given. */
   filter: filterGroupSchema.optional(),
   limit: z.number().int().min(1).max(200).default(50),
   /** Object id or slug. */
   object: objectRef,
   /** Free-text search across the object's text attributes. Overrides the view's search. */
-  search: z.string().max(200).optional(),
+  search: z
+    .string()
+    .max(200)
+    .optional()
+    .describe("Free text matched case-insensitively across the object's text attributes"),
   /** Overrides the view's sorts when given. */
   sorts: sortListSchema.optional(),
   /**
@@ -39,7 +61,10 @@ export const listRecordsInput = z.object({
         return false;
       }
     }, "Unknown time zone")
-    .optional(),
+    .optional()
+    .describe(
+      'IANA time zone date filters are read in, e.g. "Europe/Berlin": which day "today" or "2026-10-25" is (default UTC)',
+    ),
   /** Start from a saved view's filter, sorts and search. */
   viewId: z.uuid().optional(),
 });
@@ -48,8 +73,21 @@ export type ListRecordsInput = z.infer<typeof listRecordsInput>;
 export const recordRefInput = z.object({ object: objectRef, recordId });
 export type RecordRefInput = z.infer<typeof recordRefInput>;
 
-export const createRecordInput = z.object({ object: objectRef, values: recordValuesInput });
-export type CreateRecordInput = z.infer<typeof createRecordInput>;
+export const getRecordInput = recordRefInput.extend({ attributeIds });
+export type GetRecordInput = z.infer<typeof getRecordInput>;
+
+/** At most this many records are created by one call. */
+export const MAX_CREATE_RECORDS = 100;
+
+export const createRecordsInput = z.object({
+  object: objectRef,
+  records: z
+    .array(z.object({ values: recordValuesInput }))
+    .min(1)
+    .max(MAX_CREATE_RECORDS)
+    .describe("The records to create, all or none"),
+});
+export type CreateRecordsInput = z.infer<typeof createRecordsInput>;
 
 export const updateRecordInput = z.object({
   object: objectRef,

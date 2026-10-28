@@ -10,7 +10,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { PluginInfo, PluginSecretInfo } from "@repo/contract/plugin/plugin-schema";
 
-import { useUpdatePluginSettings } from "./plugin-mutations";
+import { useSetPluginSecrets } from "./plugin-mutations";
 
 /** Where the value the plugin uses comes from: the workspace, the deployment, or nowhere. */
 export const SecretBadge = ({ secret }: { secret: PluginSecretInfo }) => {
@@ -35,7 +35,7 @@ export const SecretBadge = ({ secret }: { secret: PluginSecretInfo }) => {
 
 /** Changes one secret: replace or remove it. Admins only. */
 const SecretForm = ({ plugin, secret }: { plugin: PluginInfo; secret: PluginSecretInfo }) => {
-  const update = useUpdatePluginSettings();
+  const update = useSetPluginSecrets();
   const [value, setValue] = useState("");
 
   const save = (next: string | null, done: string) =>

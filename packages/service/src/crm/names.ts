@@ -1,13 +1,14 @@
 /**
  * Names people must tell apart: an object's name (its plural label: the sidebar, pickers and the
- * copilot list objects by it) is unique in its workspace, and a field's label in its object. Two
- * names are one when they compare equal as `nameKey` does (case, width and characters nobody sees
- * aside: "Notes", "NOTES" and "Notes" with a zero-width joiner are one). The stored keys
- * (`object.name_key`, `attribute.label_key`) carry unique indexes, so concurrent writers can't
- * both take a name; a create or rename that would is CONFLICT, saying which name is taken. Labels
- * are stored on one line (`collapseDisplayText`), with at least one visible character. Import
- * and sync pick free names themselves (`freeName`), and pick again when a concurrent writer took
- * one first (`import.ts`).
+ * copilot list objects by it) and a data source's name are unique in their workspace, and a
+ * field's label in its object. Two names are one when they compare equal as `nameKey` does (case,
+ * width and characters nobody sees aside: "Notes", "NOTES" and "Notes" with a zero-width joiner
+ * are one), and a reference by name finds a thing by that key too (`metadata.ts`). The stored
+ * keys (`object.name_key`, `data_source.name_key`, `attribute.label_key`) carry unique indexes,
+ * so concurrent writers can't both take a name; a create or rename that would is CONFLICT, saying
+ * which name is taken. Labels are stored on one line (`collapseDisplayText`), with at least one
+ * visible character. Import and sync pick free names themselves (`freeName`), and pick again
+ * when a concurrent writer took one first (`import.ts`).
  */
 import {
   collapseDisplayText,
@@ -23,6 +24,7 @@ const MAX_LABEL_LENGTH = 80;
 
 /** The unique index on each kind of name's key. */
 export const NAME_INDEXES = {
+  dataSource: "data_source_org_name_key_idx",
   field: "attribute_object_label_idx",
   object: "object_org_name_idx",
 } as const;
@@ -57,6 +59,12 @@ export const fieldLabelTaken = (objectLabel: string, label: string) =>
 export const objectNameTaken = (name: string) =>
   conflict(
     `This workspace already has an object called "${name}" (object names can't repeat, whatever their case). Pick another name.`,
+  );
+
+/** The CONFLICT for a data source name another source of the workspace has. */
+export const dataSourceNameTaken = (name: string) =>
+  conflict(
+    `A data source named "${name}" already exists (data source names can't repeat, whatever their case). Pick another name.`,
   );
 
 /** `text` cut to at most `max` code units, between characters, without trailing spaces. */

@@ -35,7 +35,7 @@ const ConnectionSummary = ({ source }: { source: DataSource }) => {
  */
 export const DataSourceList = () => {
   const [connecting, setConnecting] = useState(false);
-  const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions());
+  const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: {} }));
   // Connecting a database is for admins only.
   const admin = useIsWorkspaceAdmin();
 

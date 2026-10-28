@@ -1,36 +1,127 @@
 /**
- * Every agent tool, in the order agents see them. The copilot wraps each typed definition as an
- * eve tool (`apps/web/agent/tools/<name>.ts`); the MCP server serves this list, filtered to what
- * the API key may do.
+ * The agent tools as MCP and the copilot serve them: one per agent-callable procedure of the
+ * contract (`agentCatalog`), with its input schema (the procedure's own, with the agent page size
+ * a presenter sets), that schema as JSON Schema, MCP annotations from its access, and whether the
+ * copilot asks the person first. Built once at module load; a caller gets the tools its role and
+ * scopes allow (`agentToolsFor`), the same set on both surfaces.
  */
-import { hasScope } from "../workspace/workspace-context";
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import type { AgentTool } from "./agent-tool";
-import { toAgentTool } from "./agent-tool";
-import { createRecord } from "./create-record";
-import { deleteRecords } from "./delete-records";
-import { describeWorkspace } from "./describe-workspace";
-import { getRecord } from "./get-record";
-import { getRun } from "./get-run";
-import { listActions } from "./list-actions";
-import { queryRecords } from "./query-records";
-import { runAction } from "./run-action";
-import { updateRecord } from "./update-record";
+import type { AgentToolInfo } from "@repo/contract/agent-catalog";
+import {
+  agentCatalog,
+  inputSchemaOf,
+  procedureAt,
+  toolDescription,
+} from "@repo/contract/agent-catalog";
+import type { AgentAccess, Scope } from "@repo/contract/access";
+import { roleReaches } from "@repo/contract/access";
+import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { ListToolsResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
+import { ToolSchema } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 
-export const AGENT_TOOLS: readonly AgentTool[] = [
-  toAgentTool(describeWorkspace),
-  toAgentTool(queryRecords),
-  toAgentTool(getRecord),
-  toAgentTool(createRecord),
-  toAgentTool(updateRecord),
-  toAgentTool(deleteRecords),
-  toAgentTool(listActions),
-  toAgentTool(runAction),
-  toAgentTool(getRun),
-];
+import type { Presenter } from "./presenters";
+import { PRESENTERS } from "./presenters";
 
-/** The tools a caller may use: those needing no scope, or a scope the caller holds. */
-export const agentToolsFor = (workspace: WorkspaceContext) =>
-  AGENT_TOOLS.filter((tool) => tool.scope === null || hasScope(workspace, tool.scope));
+/** A tool's input as JSON Schema, as MCP `tools/list` sends it. */
+export type ToolInputJsonSchema = ListToolsResult["tools"][number]["inputSchema"];
 
-export const findAgentTool = (name: string) => AGENT_TOOLS.find((tool) => tool.name === name);
+/** A tool's input once its schema validated it. */
+export type AgentToolInput = z.output<z.ZodObject>;
+
+export interface AgentTool extends AgentToolInfo {
+  annotations: ToolAnnotations;
+  /** Validates (and defaults) an agent's input before the router sees it. */
+  input: z.ZodObject;
+  inputJsonSchema: ToolInputJsonSchema;
+  /** The description a model reads: the agent description and the access line. */
+  modelDescription: string;
+  /** The copilot asks the person before every call: writes, and calls that reach outside. */
+  needsApproval: boolean;
+  presenter: Presenter | undefined;
+}
+
+/**
+ * The copilot's approval rule: every write and every open-world call (a typed host, a model or
+ * search provider, an email) waits for the person; reads inside the workspace don't.
+ */
+export const needsApproval = (access: AgentAccess) =>
+  access.kind === "write" || access.openWorld === true;
+
+/**
+ * MCP annotations from the access hints. MCP's defaults assume the worst (destructive, open
+ * world), so every hint is stated, `destructiveHint: false` included on writes that only add.
+ */
+const annotationsOf = (tool: AgentToolInfo): ToolAnnotations => {
+  const { destructive, idempotent, kind, openWorld } = tool.access;
+  const reads = kind === "read";
+  return {
+    destructiveHint: reads ? false : destructive === true,
+    idempotentHint: reads || idempotent === true,
+    openWorldHint: openWorld === true,
+    readOnlyHint: reads,
+    title: tool.summary,
+  };
+};
+
+/** The procedure's input with the tool's agent page size, when its presenter sets one. */
+const agentInput = (tool: AgentToolInfo, presenter: Presenter | undefined): z.ZodObject => {
+  const input = inputSchemaOf(procedureAt(tool.path));
+  if (!presenter?.pageSize) {
+    return input;
+  }
+  const { default: pageDefault, max } = presenter.pageSize;
+  return input.extend({
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(max)
+      .default(pageDefault)
+      .describe(`Page size (at most ${max})`),
+  });
+};
+
+/** The input as JSON Schema, checked against what MCP accepts for a tool's input. */
+const jsonSchemaOf = (input: z.ZodObject): ToolInputJsonSchema => {
+  const { $schema: _dialect, ...schema } = z.toJSONSchema(input, { io: "input" });
+  return ToolSchema.shape.inputSchema.parse(schema);
+};
+
+const buildTool = (tool: AgentToolInfo): AgentTool => {
+  const presenter = PRESENTERS.get(tool.path.join("."));
+  const input = agentInput(tool, presenter);
+  return {
+    ...tool,
+    annotations: annotationsOf(tool),
+    input,
+    inputJsonSchema: jsonSchemaOf(input),
+    modelDescription: toolDescription(tool),
+    needsApproval: needsApproval(tool.access),
+    presenter,
+  };
+};
+
+/** Every agent tool, in contract order. */
+export const AGENT_TOOLS: readonly AgentTool[] = agentCatalog().map(buildTool);
+
+const TOOLS_BY_NAME = new Map(AGENT_TOOLS.map((tool) => [tool.name, tool]));
+
+/** The tool named `name`, if there is one. */
+export const findAgentTool = (name: string) => TOOLS_BY_NAME.get(name);
+
+/** Who a tool list is for: the acted-for person's role now, and the scopes the caller holds. */
+export interface AgentToolCaller {
+  role: MemberRole;
+  scopes: readonly Scope[] | "all";
+}
+
+/** Whether `caller` may call `tool`: its role reaches the tool's, and it holds the tool's scope. */
+const mayCall = (caller: AgentToolCaller, tool: Pick<AgentToolInfo, "access">) =>
+  roleReaches(caller.role, tool.access.role) &&
+  (tool.access.scope === null ||
+    caller.scopes === "all" ||
+    caller.scopes.includes(tool.access.scope));
+
+/** The tools `caller` may call, in contract order. */
+export const agentToolsFor = (caller: AgentToolCaller) =>
+  AGENT_TOOLS.filter((tool) => mayCall(caller, tool));

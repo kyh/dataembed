@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 
 import { mintAgentToken } from "../agent/agent-token";
 import type { CopilotDecision } from "./copilot-auth";
-import { authorizeCopilotRequest, COPILOT_AUTHENTICATOR, copilotWorkspace } from "./copilot-auth";
+import { authorizeCopilotRequest, COPILOT_AUTHENTICATOR, copilotPrincipal } from "./copilot-auth";
 
 /** The eve channel's policy: creation tokens create, session tokens open only their session. */
 
@@ -118,18 +118,28 @@ describe("copilot route auth", () => {
     }
   });
 
-  test("tools act in the caller's workspace as the copilot", () => {
+  test("tools act in the caller's workspace, for the caller's person", () => {
     const decision = authorizeCopilotRequest(
       request({ pathname: "/eve/v1/session/wrun_A", token: sessionToken }),
     );
     assert.ok(decision.ok);
-    const workspace = copilotWorkspace(decision.principal);
-    assert.deepEqual(workspace, {
-      actor: { id: "user-1", name: "Copilot", type: "agent" },
+    assert.deepEqual(copilotPrincipal(decision.principal), {
+      kind: "copilot",
       organizationId: "org-1",
-      role: null,
-      scopes: "all",
       userId: "user-1",
     });
+  });
+
+  test("a caller the copilot channel didn't verify gets no principal", () => {
+    assert.throws(() => copilotPrincipal(null), /no verified dataembed user/u);
+    const verified = {
+      attributes: { organizationId: "org-1", threadId },
+      authenticator: COPILOT_AUTHENTICATOR,
+      principalId: "user-1",
+      principalType: "user",
+    };
+    assert.throws(() => copilotPrincipal({ ...verified, authenticator: "other" }));
+    assert.throws(() => copilotPrincipal({ ...verified, principalType: "service" }));
+    assert.throws(() => copilotPrincipal({ ...verified, attributes: { threadId } }));
   });
 });

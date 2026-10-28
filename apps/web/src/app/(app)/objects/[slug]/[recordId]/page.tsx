@@ -19,7 +19,7 @@ interface PageProps {
 const Gated = async ({ params }: PageProps) => {
   const { recordId, slug } = await params;
   await requireUser(`/objects/${slug}/${encodeURIComponent(recordId)}`);
-  prefetch(orpc.objects.list.queryOptions());
+  prefetch(orpc.objects.list.queryOptions({ input: {} }));
   const schema = await fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } }));
   if (schema.missing !== undefined) {
     return (

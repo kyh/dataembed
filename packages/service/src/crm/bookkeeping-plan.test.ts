@@ -178,9 +178,17 @@ describe("bookkeeping plans", () => {
     const create = at(
       createdPlan(
         base("w-500"),
-        "1",
-        [],
-        [valueCell("1", NAME, "new"), valueCell("1", NOTE, "new"), valueCell("1", SCORE, 9)],
+        [
+          {
+            cells: [
+              valueCell("1", NAME, "new"),
+              valueCell("1", NOTE, "new"),
+              valueCell("1", SCORE, 9),
+            ],
+            columns: [],
+            recordId: "1",
+          },
+        ],
         true,
       ),
       500,
@@ -219,7 +227,14 @@ describe("bookkeeping plans", () => {
       },
     ]);
     const kept = resolvePlan(
-      at(createdPlan(base("w-501"), "1", [], [valueCell("1", NOTE, "new")], false), 500),
+      at(
+        createdPlan(
+          base("w-501"),
+          [{ cells: [valueCell("1", NOTE, "new")], columns: [], recordId: "1" }],
+          false,
+        ),
+        500,
+      ),
       state({ stored: stored({ "1": { [NOTE]: storedCell("old", 400) } }) }),
     );
     assert.deepEqual(kept.cleared, [], "a create that can't be proven new clears nothing");
@@ -430,8 +445,8 @@ describe("bookkeeping plans", () => {
   test("P4 events clear exactly for deletes and creates that made a new row", () => {
     const plans: [WritePlan, boolean][] = [
       [deletedPlan(base("d"), ["1"]), true],
-      [createdPlan(base("c1"), "1", [], [], true), true],
-      [createdPlan(base("c2"), "1", [], [], false), false],
+      [createdPlan(base("c1"), [{ cells: [], columns: [], recordId: "1" }], true), true],
+      [createdPlan(base("c2"), [{ cells: [], columns: [], recordId: "1" }], false), false],
       [updatedPlan(base("u"), [{ cells: [], columns: [], recordId: "1" }], null), false],
       [enrichedPlan(base("e"), [statusCell("1", NOTE, "queued")]), false],
       [commentPlan(base("m"), "1", "Hi"), false],
@@ -471,9 +486,13 @@ describe("bookkeeping plans", () => {
     const create = at(
       createdPlan(
         base("w-301"),
-        "2",
-        [{ after: "Cy", attributeId: NAME }],
-        [valueCell("2", NOTE, "gone too")],
+        [
+          {
+            cells: [valueCell("2", NOTE, "gone too")],
+            columns: [{ after: "Cy", attributeId: NAME }],
+            recordId: "2",
+          },
+        ],
         true,
       ),
       301,
@@ -595,10 +614,13 @@ describe("bookkeeping plans", () => {
       },
     );
     assert.deepEqual(planLocks(small), { object: "shared", recordIds: ["1", "2"] });
-    assert.deepEqual(planLocks(createdPlan(base("c"), "9", [], [], false)), {
-      object: "shared",
-      recordIds: ["9"],
-    });
+    assert.deepEqual(
+      planLocks(createdPlan(base("c"), [{ cells: [], columns: [], recordId: "9" }], false)),
+      {
+        object: "shared",
+        recordIds: ["9"],
+      },
+    );
     assert.deepEqual(planLocks(deletedPlan(base("d"), ["7", "7", "8"])), {
       object: "shared",
       recordIds: ["7", "8"],
@@ -619,9 +641,13 @@ describe("bookkeeping plans", () => {
     const plan = at(
       createdPlan(
         base("w-950"),
-        "1",
-        [{ after: "x", attributeId: NAME }],
-        [valueCell("1", NOTE, "n"), valueCell("1", SCORE, 2)],
+        [
+          {
+            cells: [valueCell("1", NOTE, "n"), valueCell("1", SCORE, 2)],
+            columns: [{ after: "x", attributeId: NAME }],
+            recordId: "1",
+          },
+        ],
         true,
       ),
       950,

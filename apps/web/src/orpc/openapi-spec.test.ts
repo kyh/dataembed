@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { z } from "zod";
 
+import { SCOPE_IDS, scopeSchema } from "@repo/contract/access";
+
 import { siteConfig } from "@/lib/site-config";
 
 import { generateOpenAPISpec } from "./openapi-spec";
@@ -11,6 +13,11 @@ const operationSchema = z.object({
   operationId: z.string().min(1),
   security: z.array(z.record(z.string(), z.array(z.string()))).optional(),
   summary: z.string().min(1),
+  "x-dataembed-access": z.object({
+    callers: z.enum(["agents", "people"]),
+    role: z.enum(["owner", "admin", "member"]),
+    scope: scopeSchema.nullable(),
+  }),
 });
 
 const specSchema = z.object({
@@ -39,6 +46,9 @@ describe("OpenAPI spec", async () => {
   const operations = Object.entries(spec.paths).flatMap(([path, item]) =>
     Object.values(item).map((operation) => ({ operation, path })),
   );
+
+  const accessOf = (path: string) =>
+    operations.find((operation) => operation.path === path)?.operation["x-dataembed-access"];
 
   test("serves every procedure from the /api/v1 server of the deployment serving it", () => {
     assert.deepEqual(
@@ -81,43 +91,58 @@ describe("OpenAPI spec", async () => {
     );
     assert.deepEqual(spec.security, [{ apiKey: [] }, { sessionCookie: [] }]);
     assert.match(spec.info.description, /Authorization: Bearer de_/u);
-    assert.match(spec.info.description, /records:write/u);
+    assert.match(spec.info.description, /x-dataembed-access/u);
+    assert.match(spec.components.securitySchemes.apiKey?.description ?? "", /records:write/u);
     assert.doesNotMatch(spec.info.description, /there are no API keys/u);
   });
 
-  test("marks the operations only a signed-in person may call as needing the cookie", () => {
-    const sessionOnly = operations
+  test("says what each operation needs, and the scopes a key can hold", () => {
+    assert.deepEqual(accessOf("/records/list"), {
+      callers: "agents",
+      role: "member",
+      scope: "records:read",
+    });
+    assert.deepEqual(accessOf("/dataSources/updateConnection"), {
+      callers: "agents",
+      role: "admin",
+      scope: "credentials:manage",
+    });
+    assert.deepEqual(accessOf("/workspace/get"), {
+      callers: "agents",
+      role: "member",
+      scope: null,
+    });
+    const bearer = spec.components.securitySchemes.apiKey?.description ?? "";
+    for (const scope of SCOPE_IDS) {
+      assert.ok(bearer.includes(`\`${scope}\``), scope);
+    }
+  });
+
+  test("only the operations for people signed in need the cookie", () => {
+    const cookieOnly = operations
       .filter(({ operation }) => operation.security !== undefined)
-      .map(({ path }) => path.split("/")[1])
-      .filter((namespace, index, all) => all.indexOf(namespace) === index);
-    assert.deepEqual(sessionOnly.toSorted(), [
-      "agent",
-      "ai",
-      "apiKeys",
-      "dataSources",
-      "plugins",
-      "workspace",
+      .map(({ path }) => path)
+      .toSorted();
+    assert.deepEqual(cookieOnly, [
+      "/agent/deleteThread",
+      "/agent/listThreads",
+      "/agent/renameThread",
+      "/agent/startThread",
+      "/agent/token",
+      "/connectedApps/pickWorkspace",
+      "/workspace/acceptInvitation",
+      "/workspace/create",
+      "/workspace/declineInvitation",
+      "/workspace/invitation",
+      "/workspace/list",
+      "/workspace/switch",
     ]);
     for (const { operation, path } of operations) {
-      if (operation.security) {
+      const people = operation["x-dataembed-access"].callers === "people";
+      assert.equal(operation.security !== undefined, people, path);
+      if (people) {
         assert.deepEqual(operation.security, [{ sessionCookie: [] }], path);
       }
     }
-    const plugins = operations
-      .filter(({ operation, path }) => path.startsWith("/plugins/") && operation.security)
-      .map(({ path }) => path)
-      .toSorted();
-    assert.deepEqual(plugins, ["/plugins/setEnabled", "/plugins/updateSettings"]);
-    // The team is a person's; the workspace itself (`workspace.get`) takes either credential.
-    const team = operations
-      .filter(({ operation, path }) => path.startsWith("/workspace/") && operation.security)
-      .map(({ path }) => path)
-      .toSorted();
-    assert.deepEqual(team, [
-      "/workspace/invitation",
-      "/workspace/invitations",
-      "/workspace/list",
-      "/workspace/members",
-    ]);
   });
 });

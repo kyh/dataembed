@@ -99,13 +99,32 @@ export const rememberTabWorkspace = (workspaceId: string) => {
 };
 
 /**
- * Says this tab is about to open another workspace itself: call it right before the better-auth
- * call that moves the session (switching, creating, deleting or leaving a workspace, accepting an
- * invitation), which then opens /home. Until the page is replaced, the old page's calls are held
- * and their stale refusals ignored, so the tab doesn't reload where it is. Returns `cancel`, for
- * when that call fails: the held calls go out, and the tab carries on.
+ * What a call may tell the link besides its input. `movesWorkspace` marks the call that moves the
+ * session to another workspace (switching, creating, leaving or deleting one, accepting an
+ * invitation), made after `expectWorkspaceChange`: it goes out while the tab holds every other
+ * call.
  */
-export const expectWorkspaceChange = (): (() => void) => staleTabGuard.expectLeave();
+export interface TabCallContext {
+  movesWorkspace?: boolean;
+}
+
+/**
+ * Says this tab is about to open another workspace itself: call it right before the call that
+ * moves the session (sent with `movesWorkspace`), which then opens /home. Until the page is
+ * replaced, the old page's other calls are held and their stale refusals ignored, so the tab
+ * doesn't reload where it is. Returns `cancel`, for when that call fails with `failure`: the held
+ * calls go out, the tab carries on, and a stale refusal of the failed call is handled like any
+ * other (the tab was out of date: it leaves, saying the change was lost).
+ */
+export const expectWorkspaceChange = (): ((failure: Error | null) => void) => {
+  const cancel = staleTabGuard.expectLeave();
+  return (failure) => {
+    cancel();
+    if (failure !== null) {
+      staleTabGuard.onError(failure, { write: true });
+    }
+  };
+};
 
 /**
  * Forgets the tab's workspace once it leaves the app's pages (`TabWorkspaceScope`): the docs
@@ -118,16 +137,20 @@ export const forgetTabWorkspace = () => {
   }
 };
 
-const link = new RPCLink({
+const link = new RPCLink<TabCallContext>({
   // Until the tab knows its workspace, calls go without the header (the server uses the active one).
   headers: () => {
     const workspaceId = staleTabGuard.workspaceId();
     return workspaceId === null ? {} : { [WORKSPACE_HEADER]: workspaceId };
   },
   interceptors: [
-    // A tab that is leaving sends nothing more: the server would refuse each call as stale. An
-    // answer after the tab was found stale means it is current again.
-    (options) => staleTabGuard.hold(() => options.next()),
+    // A tab that is leaving sends nothing more but the call that moves it: the server would
+    // refuse each other one as stale. An answer after the tab was found stale means it is current
+    // again.
+    (options) =>
+      options.context.movesWorkspace === true
+        ? options.next()
+        : staleTabGuard.hold(() => options.next()),
     // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
     onError((error, options) => {
       if (error instanceof Error && typeof window !== "undefined") {
@@ -154,7 +177,7 @@ const link = new RPCLink({
  * react-query. Those calls bypass the cache, so they invalidate the keys they
  * affect by hand.
  */
-export const client: ContractClient = createORPCClient(link);
+export const client: ContractClient<TabCallContext> = createORPCClient(link);
 
 /**
  * Typesafe query/mutation option builders — use with TanStack Query hooks:
@@ -172,7 +195,7 @@ export const orpc = createTanstackQueryUtils(client);
  */
 const checkTabWorkspace = async () => {
   try {
-    await client.workspace.get();
+    await client.workspace.get({});
   } catch {
     // The link's onError has seen a refusal already; any other failure can wait.
   }

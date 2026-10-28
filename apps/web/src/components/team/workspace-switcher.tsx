@@ -62,7 +62,7 @@ const WorkspaceItems = ({
   enabled: boolean;
   onSwitch: (workspace: WorkspaceMembership) => void;
 }) => {
-  const list = useQuery(orpc.workspace.list.queryOptions({ enabled }));
+  const list = useQuery(orpc.workspace.list.queryOptions({ enabled, input: {} }));
   if (list.isPending) {
     return (
       <MenuNote>

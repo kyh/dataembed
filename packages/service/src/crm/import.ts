@@ -14,13 +14,12 @@ import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/adapter";
 import { mapAttributeType } from "../datasource/postgres/type-map";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertAdmin, assertPerson } from "../workspace/workspace-context";
 import { introspectDetail, tableKey } from "./data-sources";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toCrmObject } from "./dto";
 import { badRequest, conflict, isUniqueViolation } from "./errors";
-import { loadAttributeRows, requireDataSourceRow } from "./metadata";
+import { loadAttributeRows, requireDataSourceRef } from "./metadata";
 import type { NewAttributeRow } from "./metadata-store";
 import {
   insertAttributeRows,
@@ -349,8 +348,9 @@ const inNamingTransaction = async <T>(
   }
 };
 
-const requireConnectedSource = async (workspace: WorkspaceContext, id: string) => {
-  const source = await requireDataSourceRow(db, workspace.organizationId, id);
+/** A connected source by id or name; BAD_REQUEST for the managed one. */
+const requireConnectedSource = async (workspace: WorkspaceContext, ref: string) => {
+  const source = await requireDataSourceRef(db, workspace.organizationId, ref);
   if (source.kind !== "postgres") {
     throw badRequest("The workspace database's objects are already in dataembed.");
   }
@@ -359,9 +359,7 @@ const requireConnectedSource = async (workspace: WorkspaceContext, id: string) =
 
 /** Exposes tables of a connected database as objects (already-imported ones are returned as is). */
 export const importTables = async (workspace: WorkspaceContext, input: ImportTablesInput) => {
-  assertPerson(workspace);
-  assertAdmin(workspace, "manage data sources");
-  const source = await requireConnectedSource(workspace, input.id);
+  const source = await requireConnectedSource(workspace, input.dataSource);
   const snapshot = await introspectDetail(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
   const requested = input.tables.map((ref) => {
@@ -514,10 +512,8 @@ const syncObject = async (
  * `drift: missing` (never deleted), changed column types re-type their attributes, and references
  * between imported tables are re-checked and linked.
  */
-export const syncDataSource = async (workspace: WorkspaceContext, id: string) => {
-  assertPerson(workspace);
-  assertAdmin(workspace, "manage data sources");
-  const source = await requireConnectedSource(workspace, id);
+export const syncDataSource = async (workspace: WorkspaceContext, ref: string) => {
+  const source = await requireConnectedSource(workspace, ref);
   const snapshot = await introspectDetail(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
   return await inNamingTransaction(async (tx) => {

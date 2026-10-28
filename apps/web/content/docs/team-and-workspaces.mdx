@@ -1,7 +1,7 @@
 ---
 title: Team and workspaces
 description: Invite people, give them roles, and switch between the workspaces you belong to.
-lastModified: 2026-10-27
+lastModified: 2026-10-28
 ---
 
 A **workspace** is what a team shares: its objects and records, data sources, views, plugins, AI settings and API keys. Signing up creates one, with you as its owner. You can belong to several workspaces, and nothing is shared between them.
@@ -22,7 +22,7 @@ Everyone in a workspace is an **owner**, an **admin** or a **member**.
 | Delete fields and objects                           | ✓     | ✓                     |        |
 | Delete the workspace                                | ✓     |                       |        |
 
-An owner can give any role, owner included; an admin can make people admins or members. A workspace's only owner can't be demoted or removed. Nobody is invited as an owner: invite them as an admin or a member, and make them an owner once they've joined.
+An owner can give any role, owner included; an admin can make people admins or members. A workspace's only owner can't be demoted or removed, and nobody changes their own role or removes themselves: another owner or admin does, and you leave from **Settings → Members**. Nobody is invited as an owner: invite them as an admin or a member, and make them an owner once they've joined. An address that already belongs to a member can't be invited again.
 
 ## Invite people
 
@@ -60,6 +60,15 @@ Owners delete a workspace in **Settings → General**, typing its name to confir
 
 If you leave, or are removed from, your last workspace, or it is deleted, you get a new personal workspace the next time you open the app. Setting it up can take a moment: if the app says your workspace is still being set up, reload the page shortly.
 
-## API keys of people who leave
+## Agents and the team
 
-An API key acts for the person who created it. When someone is removed from a workspace, or leaves it, the keys they made there are revoked for good, so their scripts and agents stop working at once. Records they changed keep their changes.
+Everything on the members page, and renaming or deleting the workspace, is an operation of the [API](./api.mdx) (`workspace.invite`, `workspace.updateMemberRole`, `workspace.removeMember`, …) and a [tool](./agents.mdx#tools) agents can call, as far as the person they act for may:
+
+- **The copilot** can invite people, change roles and remove members when your role allows it, and asks you to approve each change first; the card names the person.
+- **Your own agents** need an admin permission for it, which is off until an owner or admin ticks it on the key or the connected app: `team:manage` to see invitations and invite people, change roles, remove members and leave; `settings:manage` to rename the workspace; `workspace:delete` to delete it, which only an owner can grant, works only while that person is an owner, and takes the workspace's exact name, as in Settings.
+
+The same rules hold for agents: nobody, person or agent, changes their own role or removes themselves, and only an owner makes, changes or removes owners.
+
+## Keys and apps of people who leave
+
+An API key acts for the person who created it, and a connected app for the person who connected it. When someone is removed from a workspace, or leaves it, the keys they made there and the apps they connected to it are revoked for good, with every key issued through them, so their scripts and agents stop working at once. Records they changed keep their changes.

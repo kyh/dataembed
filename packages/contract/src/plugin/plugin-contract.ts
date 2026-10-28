@@ -1,34 +1,42 @@
 import { type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
+import { z } from "zod";
 
+import type { AgentAccess } from "../access";
+import { access } from "../access";
 import { protectedBase } from "../base";
-import type { JsonValue } from "../crm/value-schema";
 import type { ActionResult, PluginActionInfo, PluginInfo, Run, RunEvent } from "./plugin-schema";
 import {
-  callPluginInput,
+  getRunInput,
   listActionsInput,
   listRunsInput,
   pluginRefInput,
   runActionInput,
   runIdInput,
   setPluginEnabledInput,
+  setPluginSecretsInput,
   updatePluginSettingsInput,
 } from "./plugin-schema";
 
+/** What every member sees of plugins: no record data and no credentials. */
+const browse: AgentAccess = {
+  callers: "agents",
+  idempotent: true,
+  kind: "read",
+  role: "member",
+  scope: null,
+};
+
 export const pluginContract = {
-  call: protectedBase
+  get: protectedBase
     .meta(
       openapi({
         description:
-          "Calls a plugin-defined method (the plugin's own UI uses these). Input and output are validated by the plugin.",
-        summary: "Call a plugin method",
+          "One plugin with its state in this workspace: on or off, ready or what it needs, its settings, which secrets are set (never their values), its actions and field types.",
+        summary: "Get a plugin",
       }),
+      access(browse),
     )
-    .input(callPluginInput)
-    .output(type<{ output: JsonValue }>()),
-
-  get: protectedBase
-    .meta(openapi({ summary: "Get a plugin" }))
     .input(pluginRefInput)
     .output(type<{ plugin: PluginInfo }>()),
 
@@ -36,19 +44,22 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Lists every available plugin with the workspace's installation state, settings (secrets are never returned, only whether they are set), actions and field types.",
+          "Every plugin with its state in this workspace (on or off, ready or what it needs), settings, which secrets are set (never their values), actions and field types with their config schemas (what attributes_create takes for a plugin type).",
         summary: "List plugins",
       }),
+      access(browse),
     )
+    .input(z.object({}))
     .output(type<{ plugins: PluginInfo[] }>()),
 
   listActions: protectedBase
     .meta(
       openapi({
         description:
-          "Actions offered by enabled plugins, for an object (object, records and attribute targets) or the workspace.",
+          "The plugin actions you can run with plugins_run_action: for an object (on it, its records or an attribute), or without one the workspace-wide ones (web search). Each comes with its target kind and the JSON Schema of its input. Only on, ready plugins' actions offered to agents are listed.",
         summary: "List plugin actions",
       }),
+      access(browse),
     )
     .input(listActionsInput)
     .output(type<{ actions: PluginActionInfo[] }>()),
@@ -57,35 +68,99 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Runs a plugin action against a target (an object, selected records or an attribute). Quick actions return a result; long ones return a run to poll with runs.get.",
+          "Runs a plugin action on its target: an object (object actions), records of it (records actions, with recordIds), one of its attributes (attribute actions), or nothing (workspace actions). input follows the action's JSON Schema. A quick action answers with its result within 40 seconds; a long one returns a run: wait for it with runs_get rather than running it again. Actions may use paid AI or search services and may change records.",
         summary: "Run a plugin action",
+      }),
+      access({
+        callers: "agents",
+        destructive: true,
+        kind: "write",
+        openWorld: true,
+        role: "member",
+        scope: "plugins:run",
       }),
     )
     .input(runActionInput)
     .output(type<ActionResult>()),
 
   setEnabled: protectedBase
-    .meta(openapi({ summary: "Enable or disable a plugin" }))
+    .meta(
+      openapi({
+        description:
+          "Turns a plugin on or off for the workspace. An enabled plugin's automations act with every scope; turning one off ends its runs and hides its actions and field types.",
+        summary: "Enable or disable a plugin",
+      }),
+      access({
+        callers: "agents",
+        destructive: true,
+        idempotent: true,
+        kind: "write",
+        role: "admin",
+        scope: "settings:manage",
+      }),
+    )
     .input(setPluginEnabledInput)
+    .output(type<{ plugin: PluginInfo }>()),
+
+  setSecrets: protectedBase
+    .meta(
+      openapi({
+        description:
+          "Sets or clears a plugin's secrets (its providers' API keys) for this workspace: a value sets one, null clears it, others are kept. Secrets are never returned. A key typed in a conversation passes through it: offer Settings → Plugins too.",
+        summary: "Set plugin secrets",
+      }),
+      access({
+        callers: "agents",
+        destructive: true,
+        idempotent: true,
+        kind: "write",
+        role: "admin",
+        scope: "credentials:manage",
+      }),
+    )
+    .input(setPluginSecretsInput)
     .output(type<{ plugin: PluginInfo }>()),
 
   updateSettings: protectedBase
     .meta(
       openapi({
-        description: "Updates a plugin's settings and write-only secrets for this workspace.",
+        description:
+          "Updates a plugin's settings for this workspace: the keys given change, null resets one. The copilot instructions plugin's text is read by every agent of the workspace.",
         summary: "Update plugin settings",
+      }),
+      access({
+        callers: "agents",
+        idempotent: true,
+        kind: "write",
+        role: "admin",
+        scope: "settings:manage",
       }),
     )
     .input(updatePluginSettingsInput)
     .output(type<{ plugin: PluginInfo }>()),
 };
 
+const runReads: AgentAccess = {
+  callers: "agents",
+  idempotent: true,
+  kind: "read",
+  role: "member",
+  scope: "plugins:run",
+};
+
 export const runContract = {
   cancel: protectedBase
     .meta(
       openapi({
-        description: "Requests cancellation. Work already written is kept.",
+        description: "Asks a queued or running run to stop. What it already wrote is kept.",
         summary: "Cancel a run",
+      }),
+      access({
+        callers: "agents",
+        idempotent: true,
+        kind: "write",
+        role: "member",
+        scope: "plugins:run",
       }),
     )
     .input(runIdInput)
@@ -94,15 +169,24 @@ export const runContract = {
   get: protectedBase
     .meta(
       openapi({
-        description: "A run with its log. Poll while status is queued or running.",
+        description:
+          "A plugin run with its status, progress, result or error and its latest log lines. With waitSeconds (up to 20) it answers once the run settles or the time is up; ask again while it is queued or running.",
         summary: "Get a run",
       }),
+      access(runReads),
     )
-    .input(runIdInput)
+    .input(getRunInput)
     .output(type<{ events: RunEvent[]; run: Run }>()),
 
   list: protectedBase
-    .meta(openapi({ summary: "List runs" }))
+    .meta(
+      openapi({
+        description:
+          "Plugin runs, newest first, optionally of one object or with one status: what is queued or running, and how finished ones ended.",
+        summary: "List runs",
+      }),
+      access(runReads),
+    )
     .input(listRunsInput)
     .output(type<{ nextCursor: string | null; runs: Run[] }>()),
 };

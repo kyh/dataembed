@@ -81,7 +81,7 @@ export const useDeleteAttribute = (onDeleted?: (attributeId: string) => void) =>
           label: "Delete field",
           onClick: async () => {
             try {
-              await client.attributes.delete({ id: attribute.id });
+              await client.attributes.delete({ attribute: attribute.id, object: object.id });
             } catch (error) {
               showError(error instanceof Error ? error : "Couldn't delete the field.");
               return;

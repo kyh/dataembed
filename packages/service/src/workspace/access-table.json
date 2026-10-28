@@ -1,0 +1,536 @@
+{
+  "agent.deleteThread": {
+    "callers": "people",
+    "kind": "write",
+    "role": "member",
+    "scope": null
+  },
+  "agent.listThreads": {
+    "callers": "people",
+    "kind": "read",
+    "role": "member",
+    "scope": null
+  },
+  "agent.renameThread": {
+    "callers": "people",
+    "kind": "write",
+    "role": "member",
+    "scope": null
+  },
+  "agent.startThread": {
+    "callers": "people",
+    "kind": "write",
+    "role": "member",
+    "scope": null
+  },
+  "agent.token": {
+    "callers": "people",
+    "kind": "read",
+    "role": "member",
+    "scope": null
+  },
+  "ai.getSettings": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": null
+  },
+  "ai.setApiKey": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "openWorld": true,
+    "role": "admin",
+    "scope": "credentials:manage"
+  },
+  "ai.testSettings": {
+    "callers": "agents",
+    "kind": "read",
+    "openWorld": true,
+    "role": "admin",
+    "scope": "settings:manage"
+  },
+  "ai.updateSettings": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "settings:manage"
+  },
+  "apiKeys.create": {
+    "callers": "agents",
+    "kind": "write",
+    "role": "admin",
+    "scope": "credentials:manage"
+  },
+  "apiKeys.list": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "admin",
+    "scope": "credentials:manage"
+  },
+  "apiKeys.revoke": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "credentials:manage"
+  },
+  "attributes.create": {
+    "callers": "agents",
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
+  },
+  "attributes.delete": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "schema:write"
+  },
+  "attributes.reorder": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
+  },
+  "attributes.update": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
+  },
+  "connectedApps.list": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "credentials:manage"
+  },
+  "connectedApps.pickWorkspace": {
+    "callers": "people",
+    "kind": "write",
+    "role": "member",
+    "scope": null,
+    "workspace": false
+  },
+  "connectedApps.revoke": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "credentials:manage"
+  },
+  "dataSources.create": {
+    "callers": "agents",
+    "kind": "write",
+    "openWorld": true,
+    "role": "admin",
+    "scope": "credentials:manage"
+  },
+  "dataSources.delete": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "settings:manage"
+  },
+  "dataSources.get": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "schema:read"
+  },
+  "dataSources.importTables": {
+    "callers": "agents",
+    "kind": "write",
+    "openWorld": true,
+    "role": "admin",
+    "scope": "settings:manage"
+  },
+  "dataSources.introspect": {
+    "callers": "agents",
+    "kind": "read",
+    "openWorld": true,
+    "role": "admin",
+    "scope": "settings:manage"
+  },
+  "dataSources.list": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "schema:read"
+  },
+  "dataSources.sync": {
+    "callers": "agents",
+    "kind": "write",
+    "openWorld": true,
+    "role": "admin",
+    "scope": "settings:manage"
+  },
+  "dataSources.test": {
+    "callers": "agents",
+    "kind": "read",
+    "openWorld": true,
+    "role": "admin",
+    "scope": "settings:manage"
+  },
+  "dataSources.testConnection": {
+    "callers": "agents",
+    "kind": "read",
+    "openWorld": true,
+    "role": "admin",
+    "scope": "credentials:manage"
+  },
+  "dataSources.update": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "settings:manage"
+  },
+  "dataSources.updateConnection": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "openWorld": true,
+    "role": "admin",
+    "scope": "credentials:manage"
+  },
+  "objects.create": {
+    "callers": "agents",
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
+  },
+  "objects.delete": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "schema:write"
+  },
+  "objects.get": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "schema:read"
+  },
+  "objects.list": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "schema:read"
+  },
+  "objects.update": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
+  },
+  "plugins.get": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": null
+  },
+  "plugins.list": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": null
+  },
+  "plugins.listActions": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": null
+  },
+  "plugins.runAction": {
+    "callers": "agents",
+    "destructive": true,
+    "kind": "write",
+    "openWorld": true,
+    "role": "member",
+    "scope": "plugins:run"
+  },
+  "plugins.setEnabled": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "settings:manage"
+  },
+  "plugins.setSecrets": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "credentials:manage"
+  },
+  "plugins.updateSettings": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "settings:manage"
+  },
+  "records.comment": {
+    "callers": "agents",
+    "kind": "write",
+    "role": "member",
+    "scope": "records:write"
+  },
+  "records.create": {
+    "callers": "agents",
+    "kind": "write",
+    "role": "member",
+    "scope": "records:write"
+  },
+  "records.delete": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "records:write"
+  },
+  "records.events": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "records:read"
+  },
+  "records.get": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "records:read"
+  },
+  "records.list": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "records:read"
+  },
+  "records.related": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "records:read"
+  },
+  "records.search": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "records:read"
+  },
+  "records.update": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "records:write"
+  },
+  "records.updateMany": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "records:write"
+  },
+  "runs.cancel": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "plugins:run"
+  },
+  "runs.get": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "plugins:run"
+  },
+  "runs.list": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "plugins:run"
+  },
+  "views.create": {
+    "callers": "agents",
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
+  },
+  "views.delete": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
+  },
+  "views.update": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
+  },
+  "workspace.acceptInvitation": {
+    "callers": "people",
+    "kind": "write",
+    "role": "member",
+    "scope": null,
+    "workspace": false
+  },
+  "workspace.create": {
+    "callers": "people",
+    "kind": "write",
+    "role": "member",
+    "scope": null,
+    "workspace": false
+  },
+  "workspace.declineInvitation": {
+    "callers": "people",
+    "kind": "write",
+    "role": "member",
+    "scope": null,
+    "workspace": false
+  },
+  "workspace.delete": {
+    "callers": "agents",
+    "destructive": true,
+    "kind": "write",
+    "role": "owner",
+    "scope": "workspace:delete"
+  },
+  "workspace.describe": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "schema:read"
+  },
+  "workspace.get": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": null
+  },
+  "workspace.invitation": {
+    "callers": "people",
+    "kind": "read",
+    "role": "member",
+    "scope": null,
+    "workspace": false
+  },
+  "workspace.invitations": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "admin",
+    "scope": "team:manage"
+  },
+  "workspace.invite": {
+    "callers": "agents",
+    "kind": "write",
+    "openWorld": true,
+    "role": "admin",
+    "scope": "team:manage"
+  },
+  "workspace.leave": {
+    "callers": "agents",
+    "destructive": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "team:manage"
+  },
+  "workspace.list": {
+    "callers": "people",
+    "kind": "read",
+    "role": "member",
+    "scope": null,
+    "workspace": false
+  },
+  "workspace.members": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": null
+  },
+  "workspace.removeMember": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "team:manage"
+  },
+  "workspace.rename": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "settings:manage"
+  },
+  "workspace.revokeInvitation": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "team:manage"
+  },
+  "workspace.switch": {
+    "callers": "people",
+    "kind": "write",
+    "role": "member",
+    "scope": null,
+    "workspace": false
+  },
+  "workspace.updateMemberRole": {
+    "callers": "agents",
+    "destructive": true,
+    "idempotent": true,
+    "kind": "write",
+    "role": "admin",
+    "scope": "team:manage"
+  }
+}

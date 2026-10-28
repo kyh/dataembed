@@ -64,7 +64,7 @@ const requireField = <T>(value: T | null, label: string): T => {
 };
 
 /** Decrypts a source's stored password (`""` when none); PRECONDITION_FAILED when it can't. */
-export const storedPassword = (row: DataSourceRow) => {
+const storedPassword = (row: DataSourceRow) => {
   if (row.secret === null) {
     return "";
   }

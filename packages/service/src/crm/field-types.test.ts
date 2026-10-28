@@ -117,7 +117,7 @@ describe("value validation", () => {
         value: `s${index}`,
       })),
     };
-    assert.match(message("select", "nope", many) ?? "", /s9 \(Step 9\), …$/u);
+    assert.match(message("select", "nope", many) ?? "", /s9 \(Step 9\), and 2 more$/u);
     assert.equal(message("number", "12 apples"), "Stage: enter a number like 12000 or 0.5");
     assert.equal(message("number", true), "Stage: enter a number like 12000 or 0.5");
     assert.equal(

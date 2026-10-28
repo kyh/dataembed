@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { Scope } from "../access";
+import { scopeSchema } from "../access";
 import { jsonObjectSchema } from "../crm/value-schema";
 
 /**
@@ -22,34 +24,47 @@ export interface AiSettings {
   statusMessage: string | null;
 }
 
-export const updateAiSettingsInput = z.object({
-  /** Write-only. `null` clears the stored key; omit to keep it. */
-  apiKey: z.string().trim().min(1).max(500).nullable().optional(),
-  model: z.string().trim().min(1).max(200),
-  provider: aiProviderSchema,
-});
+const modelSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .describe('The model id: "vendor/model" for the AI Gateway, the provider\'s own id otherwise');
+
+/**
+ * The provider and model. Switching to another provider drops the stored key (a key belongs to
+ * the provider it was entered for); a key is set with `setApiKey`.
+ */
+export const updateAiSettingsInput = z.object({ model: modelSchema, provider: aiProviderSchema });
 export type UpdateAiSettingsInput = z.infer<typeof updateAiSettingsInput>;
 
 /**
- * Settings to test before saving them. Omit `apiKey` to test with the stored key (only when the
- * provider is the stored one). Nothing is saved.
+ * The workspace's own Anthropic or OpenAI key, with the provider and model it serves: tested with
+ * that model first, then stored together. `null` clears the stored key.
  */
-export const testAiSettingsInput = z.object({
-  apiKey: z.string().trim().min(1).max(500).optional(),
-  model: z.string().trim().min(1).max(200),
+export const setAiApiKeyInput = z.object({
+  apiKey: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .nullable()
+    .meta({ writeOnly: true })
+    .describe("The provider's API key (write-only); null clears the stored key"),
+  model: modelSchema,
   provider: aiProviderSchema,
 });
-export type TestAiSettingsInput = z.infer<typeof testAiSettingsInput>;
+export type SetAiApiKeyInput = z.infer<typeof setAiApiKeyInput>;
 
-export const API_KEY_SCOPES = [
-  "records:read",
-  "records:write",
-  "schema:read",
-  "schema:write",
-  "plugins:run",
-] as const;
-export const apiKeyScopeSchema = z.enum(API_KEY_SCOPES);
-export type ApiKeyScope = z.infer<typeof apiKeyScopeSchema>;
+/**
+ * Tests a model call with the stored key: the stored provider and model unless others are given
+ * (another provider is tested without a key). Nothing is saved.
+ */
+export const testAiSettingsInput = z.object({
+  model: modelSchema.optional(),
+  provider: aiProviderSchema.optional(),
+});
+export type TestAiSettingsInput = z.infer<typeof testAiSettingsInput>;
 
 export interface ApiKey {
   createdAt: string;
@@ -60,19 +75,32 @@ export interface ApiKey {
   name: string;
   /** Display prefix, e.g. `de_7f3a…`. The full token is shown once, at creation. */
   prefix: string;
+  /** The key or connected app that created this key, when an agent made it ("Issued by"). */
+  issuedByName: string | null;
   revokedAt: string | null;
-  scopes: ApiKeyScope[];
+  scopes: Scope[];
 }
 
 export const createApiKeyInput = z.object({
   expiresInDays: z.number().int().min(1).max(365).optional(),
   /** Shown on every write the key makes ("Claude Code updated Acme"). */
-  name: z.string().trim().min(1).max(80),
-  scopes: z.array(apiKeyScopeSchema).min(1),
+  name: z.string().trim().min(1).max(80).describe("Shown on every change the key makes"),
+  scopes: z
+    .array(scopeSchema)
+    .min(1)
+    .describe("What the key may do; never more than you (or this credential) may"),
 });
 export type CreateApiKeyInput = z.infer<typeof createApiKeyInput>;
 
-export const apiKeyIdInput = z.object({ id: z.uuid() });
+/** An API key of the workspace, as `apiKeys.revoke` names it. */
+export const apiKeyRefInput = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .describe("The key's name (or its id, when two of the workspace's keys share a name)"),
+});
 
 export interface AgentThread {
   createdAt: string;

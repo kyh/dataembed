@@ -14,18 +14,17 @@ import { orpc } from "@/orpc/react";
 
 import { LocalDate } from "./local-date";
 import { invitationLink, ROLE_LABELS } from "./team-labels";
-import { useResendInvitation, useRevokeInvitation } from "./use-team-mutations";
+import { useInviteMember, useRevokeInvitation } from "./use-team-mutations";
 
 const InvitationRow = ({
   invitation,
-  organizationId,
   origin,
 }: {
   invitation: PendingInvitation;
-  organizationId: string;
   origin: string;
 }) => {
-  const resend = useResendInvitation(organizationId);
+  // Inviting the address again sends its invitation again, for another full term.
+  const resend = useInviteMember();
   const revoke = useRevokeInvitation();
   const busy = resend.isPending || revoke.isPending;
   return (
@@ -57,13 +56,16 @@ const InvitationRow = ({
             disabled={busy}
             loading={resend.isPending}
             onClick={() =>
-              resend.mutate(invitation, {
-                onError: (error) => showError(error),
-                onSuccess: () =>
-                  toast.success(`Invitation to ${invitation.email} sent again`, {
-                    description: "Its link works for another 7 days.",
-                  }),
-              })
+              resend.mutate(
+                { email: invitation.email, role: invitation.role },
+                {
+                  onError: (error) => showError(error),
+                  onSuccess: () =>
+                    toast.success(`Invitation to ${invitation.email} sent again`, {
+                      description: "Its link works for another 7 days.",
+                    }),
+                },
+              )
             }
           >
             Resend
@@ -75,10 +77,13 @@ const InvitationRow = ({
             disabled={busy}
             loading={revoke.isPending}
             onClick={() =>
-              revoke.mutate(invitation, {
-                onError: (error) => showError(error),
-                onSuccess: () => toast.success(`Invitation to ${invitation.email} revoked`),
-              })
+              revoke.mutate(
+                { email: invitation.email },
+                {
+                  onError: (error) => showError(error),
+                  onSuccess: () => toast.success(`Invitation to ${invitation.email} revoked`),
+                },
+              )
             }
           >
             Revoke
@@ -91,11 +96,9 @@ const InvitationRow = ({
 
 const InvitationsBody = ({
   invitations,
-  organizationId,
   origin,
 }: {
   invitations: PendingInvitation[];
-  organizationId: string;
   origin: string;
 }) => {
   if (invitations.length === 0) {
@@ -130,12 +133,7 @@ const InvitationsBody = ({
         </thead>
         <tbody>
           {invitations.map((invitation) => (
-            <InvitationRow
-              key={invitation.id}
-              invitation={invitation}
-              organizationId={organizationId}
-              origin={origin}
-            />
+            <InvitationRow key={invitation.id} invitation={invitation} origin={origin} />
           ))}
         </tbody>
       </table>
@@ -147,14 +145,8 @@ const InvitationsBody = ({
  * Invitations to the workspace still waiting for an answer, for owners and admins. The page
  * prefetches them for those roles; for anyone promoted while the page is open they load here.
  */
-export const PendingInvitations = ({
-  organizationId,
-  origin,
-}: {
-  organizationId: string;
-  origin: string;
-}) => {
-  const invitations = useQuery(orpc.workspace.invitations.queryOptions());
+export const PendingInvitations = ({ origin }: { origin: string }) => {
+  const invitations = useQuery(orpc.workspace.invitations.queryOptions({ input: {} }));
   return (
     <section aria-labelledby="pending-invitations" className="flex flex-col gap-3">
       <h3 id="pending-invitations" className="font-medium">
@@ -167,11 +159,7 @@ export const PendingInvitations = ({
         </p>
       ) : null}
       {invitations.isSuccess ? (
-        <InvitationsBody
-          invitations={invitations.data.invitations}
-          organizationId={organizationId}
-          origin={origin}
-        />
+        <InvitationsBody invitations={invitations.data.invitations} origin={origin} />
       ) : null}
     </section>
   );

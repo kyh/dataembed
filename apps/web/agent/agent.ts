@@ -4,10 +4,11 @@ import { sessionModel, stepModel } from "./lib/copilot-model";
 
 /**
  * The built-in CRM copilot: a chat over the caller's workspace. Its only capabilities are the
- * shared agent tools in `tools/` (the same ones external agents get over MCP); the default
- * harness — shell, files, web, skills and the `agent` delegation tool — is off, so no sandbox is
- * needed. Who the caller is and which workspace they act in come from the verified agent token
- * (`channels/eve.ts`), never from the conversation.
+ * agent tools of the contract (`tools/crm.ts`: the same ones external agents get over MCP,
+ * filtered by the person's role and resolved every turn); the default harness — shell, files,
+ * web, skills and the `agent` delegation tool — is off, so no sandbox is needed. Who the caller
+ * is and which workspace they act in come from the verified agent token (`channels/eve.ts`),
+ * never from the conversation.
  */
 export default defineAgent({
   build: {

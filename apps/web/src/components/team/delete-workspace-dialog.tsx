@@ -13,18 +13,14 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 
+import { confirmsWorkspaceName } from "@repo/contract/workspace/display-name";
 import type { Workspace } from "@repo/contract/workspace/workspace-contract";
 import { showError } from "@/lib/show-error";
 
-import { isStandingRefusal } from "./auth-result";
+import { isStandingRefusal } from "./team-refusals";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useDeleteWorkspace } from "./use-workspace-mutations";
-import {
-  confirmsDeletion,
-  deleteConfirmationText,
-  nameShows,
-  normalizeWorkspaceName,
-} from "./workspace-name";
+import { normalizeWorkspaceName } from "./workspace-name";
 
 interface DeleteWorkspaceDialogProps {
   /**
@@ -39,10 +35,9 @@ interface DeleteWorkspaceDialogProps {
 
 /**
  * Deleting a workspace can't be undone, so it asks for the workspace's name first: as shown, so
- * spacing a page collapses (a name saved with double spaces) needn't be typed. A name that shows
- * as nothing (saved before names were cleaned up, made of invisible characters only) can't be
- * typed back, so its slug is asked for instead. Once deleted, home opens another of the person's
- * workspaces (or a new personal one).
+ * characters nobody sees needn't be typed (`confirmsWorkspaceName`, which the server checks the
+ * typed text with too). Once deleted, home opens another of the person's workspaces (or a new
+ * personal one).
  */
 export const DeleteWorkspaceDialog = ({
   headingRef,
@@ -52,12 +47,11 @@ export const DeleteWorkspaceDialog = ({
 }: DeleteWorkspaceDialogProps) => {
   const confirmId = useId();
   const [typed, setTyped] = useState("");
-  const remove = useDeleteWorkspace(workspace.id, headingRef);
+  const remove = useDeleteWorkspace(headingRef);
   // Stays busy after success: home is loading.
   const busy = remove.isPending || remove.isSuccess;
   const shownName = normalizeWorkspaceName(workspace.name);
-  const confirmWith = deleteConfirmationText(workspace);
-  const confirmed = confirmsDeletion(typed, confirmWith);
+  const confirmed = confirmsWorkspaceName(typed, workspace.name);
 
   const close = (next: boolean) => {
     if (busy) {
@@ -79,7 +73,7 @@ export const DeleteWorkspaceDialog = ({
           onSubmit={(event) => {
             event.preventDefault();
             if (confirmed) {
-              remove.mutate(undefined, {
+              remove.mutate(typed, {
                 onError: (error) => {
                   // The page re-reads their role and stops offering this dialog: say why there.
                   if (isStandingRefusal(error)) {
@@ -92,9 +86,7 @@ export const DeleteWorkspaceDialog = ({
         >
           <DialogHeader>
             {/* Clear of the close button in the corner when the name wraps. */}
-            <DialogTitle className="pr-6 [overflow-wrap:anywhere]">
-              {nameShows(workspace.name) ? `Delete ${shownName}?` : "Delete this workspace?"}
-            </DialogTitle>
+            <DialogTitle className="pr-6 [overflow-wrap:anywhere]">Delete {shownName}?</DialogTitle>
             <DialogDescription>
               Everyone loses access, and its views, settings, API keys and the records stored in it
               are deleted. This can&apos;t be undone.
@@ -104,7 +96,7 @@ export const DeleteWorkspaceDialog = ({
             <Field>
               {/* A block, not the label's usual flex row, so the name wraps within the sentence. */}
               <FieldLabel htmlFor={confirmId} className="block [overflow-wrap:anywhere]">
-                Type <span className="font-semibold">{confirmWith}</span> to confirm
+                Type <span className="font-semibold">{shownName}</span> to confirm
               </FieldLabel>
               <Input
                 id={confirmId}

@@ -1,61 +1,15 @@
-import { db } from "@repo/db/drizzle-client";
 import { contract } from "@repo/contract";
+import type { Access } from "@repo/contract/access";
+import { getAccess } from "@repo/contract/access";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
+import type { AnyProcedure } from "@orpc/server";
 import { implement, ORPCError, os as builder } from "@orpc/server";
 
-import type { ApiKeyAuthResult } from "./api-keys/api-key-auth";
-import { authenticateApiKey, bearerApiKey } from "./api-keys/api-key-auth";
-import type { Session } from "./auth/auth";
-import { auth } from "./auth/auth";
 import { scheduleSweep } from "./crm/bookkeeping-recovery";
 import { isUniqueViolation } from "./crm/errors";
+import type { ORPCContext } from "./orpc-context";
+import { assertProcedureAccess } from "./workspace/procedure-access";
 import { resolveWorkspace } from "./workspace/resolve-workspace";
-import type { WorkspaceAccess } from "./workspace/workspace-context";
-
-/**
- * Builds the per-request context. Callers supply headers rather than reading
- * them here, so the same code serves the fetch handlers and the in-process RSC
- * router client, which have no shared request object.
- *
- * A request authenticates with either a better-auth session cookie or a
- * workspace API key (`Authorization: Bearer de_…`). A bearer API key wins: the
- * session is not looked up, so a script's key never inherits a browser's
- * cookie. An invalid key is kept as a failed result so `requireWorkspace` can
- * say why it was rejected.
- *
- * @see https://orpc.dev/docs/context
- */
-export const createORPCContext = async (opts: {
-  headers: Headers;
-  /**
-   * Pass an already-resolved session to reuse it. RSC callers have usually
-   * resolved one via the cached `getSession()` before prefetching; without
-   * this they'd pay a second session lookup, because React's cache keys on the
-   * function, so a separate `auth.api.getSession` call never dedupes with it.
-   * `null` means "resolved, and nobody is logged in" — only `undefined` triggers
-   * a lookup here.
-   */
-  session?: Session | null;
-}) => {
-  const token = bearerApiKey(opts.headers);
-  const apiKey: ApiKeyAuthResult | null = token ? await authenticateApiKey(token) : null;
-  let session: Session | null = null;
-  if (!token) {
-    session =
-      opts.session === undefined
-        ? await auth.api.getSession({ headers: opts.headers })
-        : opts.session;
-  }
-
-  return {
-    apiKey,
-    db,
-    headers: opts.headers,
-    session,
-  };
-};
-
-export type ORPCContext = Awaited<ReturnType<typeof createORPCContext>>;
 
 const base = builder.$context<ORPCContext>();
 
@@ -92,48 +46,86 @@ const uniqueViolationsAsConflict = base.middleware(async ({ next }) => {
 export const os = implement(contract).$context<ORPCContext>().use(uniqueViolationsAsConflict);
 
 /**
- * Requires a session, and narrows `context.session.user` to non-nullable for
- * the handler. Apply it on the implementer (`os.<feature>.use(requireSession)`)
- * so an anonymous caller gets UNAUTHORIZED rather than BAD_REQUEST.
+ * The procedure's declared access (`@repo/contract/access`). A procedure without one is refused:
+ * access fails closed.
+ */
+const accessOf = (procedure: AnyProcedure): Access => {
+  const declared = getAccess(procedure);
+  if (!declared) {
+    throw new ORPCError("INTERNAL_SERVER_ERROR", {
+      message: "This operation declares no access, so nobody may call it.",
+    });
+  }
+  return declared;
+};
+
+/** Whether a procedure acts outside any one workspace (`requireSession` serves it). */
+const actsOutsideWorkspace = (declared: Access) =>
+  declared.callers === "people" && declared.workspace === false;
+
+/**
+ * For the procedures that act outside any one workspace (`workspace: false`, people only):
+ * requires a signed-in person and narrows `context.session` for the handler. An API key, a
+ * connected app or the copilot gets FORBIDDEN with the procedure's `reason`; anyone else
+ * UNAUTHORIZED. Apply it on the
+ * implementer (`os.<feature>.use(requireSession)`) so it runs before input validation.
  *
  * @see https://orpc.dev/docs/middleware
  */
-export const requireSession = base.middleware(({ context, next }) => {
-  if (!context.session?.user) {
-    throw new ORPCError("UNAUTHORIZED", {
-      message: "You must be logged in to access this resource",
+export const requireSession = base.middleware(({ context, next, procedure }) => {
+  const declared = accessOf(procedure);
+  if (declared.callers !== "people" || !actsOutsideWorkspace(declared)) {
+    throw new ORPCError("INTERNAL_SERVER_ERROR", {
+      message: "This operation acts in a workspace: it is served with requireWorkspace.",
     });
   }
-  return next({
-    context: {
-      // infers the `session` as non-nullable
-      session: { ...context.session, user: context.session.user },
-    },
-  });
+  const { principal } = context;
+  switch (principal.kind) {
+    case "session": {
+      return next({ context: { session: principal.session } });
+    }
+    case "api_key":
+    case "copilot":
+    case "oauth": {
+      throw new ORPCError("FORBIDDEN", { message: declared.reason });
+    }
+    case "rejected": {
+      throw new ORPCError("UNAUTHORIZED", { message: principal.message });
+    }
+    case "anonymous": {
+      throw new ORPCError("UNAUTHORIZED", {
+        message: "You must be logged in to access this resource",
+      });
+    }
+    default: {
+      throw principal satisfies never;
+    }
+  }
 });
 
 /**
- * Resolves `context.workspace` (organization, actor, scopes) from the session
- * or API key, and enforces `access`: an API-key scope (`records:read`, …),
- * `"any"` authenticated principal, or `"session"` (people only: settings, data
- * sources, API keys, AI). Apply it on the implementer — e.g.
- * `os.records.use(requireWorkspace("records:read")).list` — so it runs before
- * input validation: anonymous callers get UNAUTHORIZED and under-scoped keys
- * FORBIDDEN without learning anything about the input. A browser request names the workspace
- * its page shows (`WORKSPACE_HEADER`); a session now in another one gets CONFLICT. Every request
- * of a workspace also sweeps its record write intents after the response (`scheduleSweep`,
- * throttled), so bookkeeping a write couldn't finish lands while the workspace is in use.
+ * Resolves `context.workspace` (organization, the acted-for person and role, scopes) from the
+ * session, API key, connected app or copilot, and enforces the procedure's declared access
+ * (`procedure-access.ts`): callers, the person's role now, then the scope. Apply it on the implementer — e.g.
+ * `os.records.use(requireWorkspace).list` — so it runs before input validation: anonymous callers
+ * get UNAUTHORIZED and refused ones FORBIDDEN without learning anything about the input. A
+ * browser request names the workspace its page shows (`WORKSPACE_HEADER`); a session now in
+ * another one gets CONFLICT. Every request of a workspace also sweeps its record write intents
+ * after the response (`scheduleSweep`, throttled), so bookkeeping a write couldn't finish lands
+ * while the workspace is in use.
  */
-export const requireWorkspace = (access: WorkspaceAccess) =>
-  base.middleware(async ({ context, next }) => {
-    const workspace = await resolveWorkspace(
-      {
-        apiKey: context.apiKey,
-        expectedOrganizationId: context.headers.get(WORKSPACE_HEADER),
-        session: context.session,
-      },
-      access,
-    );
-    scheduleSweep(workspace.organizationId);
-    return next({ context: { workspace } });
-  });
+export const requireWorkspace = base.middleware(async ({ context, next, procedure }) => {
+  const declared = accessOf(procedure);
+  if (actsOutsideWorkspace(declared)) {
+    throw new ORPCError("INTERNAL_SERVER_ERROR", {
+      message: "This operation acts outside a workspace: it is served with requireSession.",
+    });
+  }
+  const workspace = await resolveWorkspace(
+    context.principal,
+    context.headers.get(WORKSPACE_HEADER),
+  );
+  assertProcedureAccess(workspace, declared);
+  scheduleSweep(workspace.organizationId);
+  return next({ context: { workspace } });
+});

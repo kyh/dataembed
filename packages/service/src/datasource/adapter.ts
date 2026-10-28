@@ -161,7 +161,7 @@ export interface WriteOptions<T> {
   beforeCommit?: (written: T, transaction: WriteContext) => Promise<void>;
 }
 
-/** What `insert` wrote. */
+/** One row `insert` wrote. */
 export interface InsertedRow {
   /**
    * Whether the INSERT provably made a new row: the relation is a base table without rules, or
@@ -223,16 +223,18 @@ export interface DataSourceAdapter {
   ) => Promise<DeletedRows>;
   getMany: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<AdapterRow[]>;
   /**
-   * Inserts the given columns only (defaults and identities apply) and returns the new row,
-   * under the object's key, shared. Values naming every key column (an explicit id) are first
-   * looked up: a row with that id fails it CONFLICT, inserting nothing. A row that comes back
-   * without a usable id (a NULL key part, or an id too long to write to) rolls back and throws.
+   * Inserts rows (each with the given columns only: defaults and identities apply) in one
+   * transaction, all or none, and returns them in order, under the object's key: shared, or
+   * exclusive when a row names its id. Rows naming every key column (an explicit id) are first
+   * looked up: an id that already has a row, or that two rows name, fails it CONFLICT, inserting
+   * nothing. A row that comes back without a usable id (a NULL key part, or an id too long to
+   * write to) rolls every insert back and throws.
    */
   insert: (
     object: ObjectBinding,
-    values: Record<string, JsonValue>,
-    options?: WriteOptions<InsertedRow>,
-  ) => Promise<InsertedRow>;
+    rows: readonly Record<string, JsonValue>[],
+    options?: WriteOptions<InsertedRow[]>,
+  ) => Promise<InsertedRow[]>;
   introspect: (schemas: string[]) => Promise<IntrospectedTableDetail[]>;
   list: (query: ListQuery) => Promise<{ nextCursor: string | null; rows: AdapterRow[] }>;
   /**

@@ -30,7 +30,11 @@ import {
 } from "@repo/ui/components/sheet";
 import { Textarea } from "@repo/ui/components/textarea";
 
-import type { Attribute, AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import type {
+  Attribute,
+  AttributeConfigInput,
+  AttributeConfigPatch,
+} from "@repo/contract/crm/attribute-schema";
 import { isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -76,8 +80,11 @@ const draftOf = (attribute: Attribute | null): FieldDraft => ({
 
 const isSelectType = (type: string) => type === "select" || type === "multi_select";
 
-/** The config an attribute of `type` is saved with; references only when creating. */
-const configOf = (type: string, draft: FieldDraft, creating: boolean): AttributeConfig | null => {
+/**
+ * The config an attribute of `type` is saved with, as a patch of the stored one; null for a
+ * reference, whose target is set only when it is created (`createConfigOf`).
+ */
+const configOf = (type: string, draft: FieldDraft): AttributeConfigPatch | null => {
   if (isSelectType(type)) {
     return { options: toSelectOptions(draft.options) };
   }
@@ -89,22 +96,19 @@ const configOf = (type: string, draft: FieldDraft, creating: boolean): Attribute
       return { max: draft.max };
     }
     case "record_reference": {
-      // The server derives the column mapping on managed objects; the contract still wants one.
-      return creating && draft.targetObjectId
-        ? {
-            reference: {
-              columns: ["reference"],
-              targetColumns: ["id"],
-              targetObjectId: draft.targetObjectId,
-            },
-          }
-        : null;
+      return null;
     }
     default: {
       return isCoreAttributeType(type) ? {} : { plugin: draft.plugin };
     }
   }
 };
+
+/** The config a new attribute is created with: a reference names its target object. */
+const createConfigOf = (type: string, draft: FieldDraft): AttributeConfigInput =>
+  type === "record_reference" && draft.targetObjectId
+    ? { reference: { targetObject: draft.targetObjectId } }
+    : (configOf(type, draft) ?? {});
 
 const draftError = (type: string, draft: FieldDraft): string | null => {
   if (draft.label.trim() === "") {
@@ -153,7 +157,7 @@ const TypeConfig = ({
 }: TypeConfigProps) => {
   const id = useId();
   const objects = useQuery({
-    ...orpc.objects.list.queryOptions(),
+    ...orpc.objects.list.queryOptions({ input: {} }),
     enabled: type === "record_reference",
   });
   const pluginSchema = useMemo(
@@ -358,15 +362,14 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
     if (error !== null || save.isPending) {
       return;
     }
-    const config = configOf(type, draft, creating);
     const description = draft.description.trim();
     if (creating) {
       save.create.mutate(
         {
-          config: config ?? {},
+          config: createConfigOf(type, draft),
           description: description === "" ? undefined : description,
           label: draft.label.trim(),
-          objectId: object.id,
+          object: object.id,
           type,
         },
         { onSuccess: ({ attribute: created }) => onDone(created) },
@@ -374,10 +377,11 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
     } else {
       save.update.mutate(
         {
-          config: config ?? undefined,
+          attribute: attribute.id,
+          config: configOf(type, draft) ?? undefined,
           description: description === "" ? null : description,
-          id: attribute.id,
           label: draft.label.trim(),
+          object: object.id,
         },
         { onSuccess: ({ attribute: updated }) => onDone(updated) },
       );

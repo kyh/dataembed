@@ -140,17 +140,18 @@ const optionValues = (config: AttributeConfig) =>
 const OPTIONS_LISTED = 10;
 
 /**
- * The accepted values, as describe_workspace lists them: `value (Label)`, or the value alone
- * when it is its own label ("lead (Lead), qualified (Qualified), …").
+ * The accepted values, as workspace_describe lists them: `value (Label)`, or the value alone
+ * when it is its own label ("lead (Lead), qualified (Qualified), and 12 more").
  */
-const optionList = (config: AttributeConfig) => {
+export const optionList = (config: AttributeConfig) => {
   const options = config.options ?? [];
   const listed = options
     .slice(0, OPTIONS_LISTED)
     .map((option) =>
       option.label === option.value ? option.value : `${option.value} (${option.label})`,
     );
-  return `${listed.join(", ")}${options.length > OPTIONS_LISTED ? ", …" : ""}`;
+  const more = options.length - listed.length;
+  return `${listed.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
 };
 
 const OPTION_VALUE_MAX = 200;

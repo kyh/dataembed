@@ -13,9 +13,9 @@ export const metadata: Metadata = {
 
 const Gated = async () => {
   await requireUser("/settings/plugins");
-  prefetch(orpc.plugins.list.queryOptions());
+  prefetch(orpc.plugins.list.queryOptions({ input: {} }));
   // Settled before rendering: the admin-only controls render from it (useIsWorkspaceAdmin).
-  await prefetchSettled(orpc.workspace.get.queryOptions());
+  await prefetchSettled(orpc.workspace.get.queryOptions({ input: {} }));
   return (
     <HydrateClient>
       <PluginList />

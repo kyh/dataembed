@@ -1,16 +1,19 @@
 /**
- * Workspace API keys as a credential: `Authorization: Bearer de_…` on `/api/v1`, `/api/orpc` and
- * `/api/mcp`. Only the sha256 of a token is stored; a lookup hashes the presented token and finds
+ * Workspace API keys as a credential: `Authorization: Bearer de_…` on `/api/v1` and `/api/mcp`
+ * (`/api/orpc` is the web app's and refuses every bearer). Only the sha256 of a token is stored; a lookup hashes the presented token and finds
  * the row by that hash. `last_used_at` is refreshed at most once a minute per key.
  *
  * A key acts for the person who created it, with their standing as it is now: it stops working
  * once they leave the workspace (and stays dead if they are invited back), pauses while their
  * account is banned, and carries their current role, so a demoted admin's key loses admin power.
+ * A key an agent made with another key (`issued_by_key_id`) is revoked with it, in the same
+ * transaction (`api-keys.ts`), so authenticating one needs no lookup of its parent.
  */
 import { createHash, randomBytes } from "node:crypto";
 
-import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
-import { apiKeyScopeSchema } from "@repo/contract/ai/ai-schema";
+import type { Scope } from "@repo/contract/access";
+import { scopeSchema } from "@repo/contract/access";
+import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { SQL } from "@repo/db";
 import { and, eq, isNull, lt, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -19,6 +22,7 @@ import { member, user } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { isBanActive } from "../workspace/membership";
+import { strongestRole } from "../workspace/workspace-context";
 
 export const API_KEY_PREFIX = "de_";
 const TOKEN_BYTES = 32;
@@ -27,17 +31,18 @@ const DISPLAY_CHARS = 4;
 const LAST_USED_RESOLUTION_MS = 60_000;
 const BEARER = /^Bearer\s+(?<token>\S+)$/iu;
 
-/** A resolved API key: the workspace it belongs to and what it may do. */
+/** A resolved API key: the workspace it belongs to, whom it acts for, and what it may do. */
 export interface ApiKeyPrincipal {
-  /**
-   * The creator's membership role in the key's workspace as it is now (better-auth's value:
-   * `owner`, `admin`, `member` or a comma-separated list): admin-only operations check it.
-   */
-  creatorRole: string;
+  /** The person who created it: the key acts for them. */
+  creatorId: string;
+  /** The creator's role in the key's workspace as it is now: what their role allows, it allows. */
+  creatorRole: MemberRole;
+  /** When it stops working; null for a key that never expires. */
+  expiresAt: Date | null;
   id: string;
   name: string;
   organizationId: string;
-  scopes: ApiKeyScope[];
+  scopes: Scope[];
 }
 
 export type ApiKeyAuthResult = { key: ApiKeyPrincipal; ok: true } | { message: string; ok: false };
@@ -63,14 +68,14 @@ export const generateApiKey = (): GeneratedApiKey => {
   };
 };
 
-/** The `de_…` bearer token of a request, or null (other bearer tokens are not API keys). */
-export const bearerApiKey = (headers: Headers) => {
-  const token = BEARER.exec(headers.get("authorization")?.trim() ?? "")?.groups?.token;
-  return token?.startsWith(API_KEY_PREFIX) ? token : null;
-};
+/** The bearer token a request carries (`Authorization: Bearer …`), or null. */
+export const bearerToken = (headers: Headers) =>
+  BEARER.exec(headers.get("authorization")?.trim() ?? "")?.groups?.token ?? null;
 
-const isApiKeyScope = (scope: string): scope is ApiKeyScope =>
-  apiKeyScopeSchema.safeParse(scope).success;
+/** Whether a bearer token is a workspace API key (`de_…`). */
+export const isApiKeyToken = (token: string) => token.startsWith(API_KEY_PREFIX);
+
+const isScope = (scope: string): scope is Scope => scopeSchema.safeParse(scope).success;
 
 const touchLastUsed = async (id: string, now: Date) => {
   const threshold = new Date(now.getTime() - LAST_USED_RESOLUTION_MS);
@@ -102,7 +107,9 @@ const loadKey = async (where: SQL) => {
 
 type LoadedKey = NonNullable<Awaited<ReturnType<typeof loadKey>>>;
 
-type KeyStanding = { creatorRole: string; ok: true } | { message: string; ok: false };
+type KeyStanding =
+  | { creatorId: string; creatorRole: MemberRole; ok: true }
+  | { message: string; ok: false };
 
 const refuse = (message: string): KeyStanding => ({ message, ok: false });
 
@@ -129,14 +136,14 @@ const standingOf = async (found: LoadedKey, now: Date): Promise<KeyStanding> => 
   if (key.expiresAt && key.expiresAt <= now) {
     return refuse("This API key has expired.");
   }
-  if (found.creatorRole === null) {
+  if (found.creatorRole === null || key.createdBy === null) {
     await revokeForGood(key.id);
     return refuse("This API key's creator left the workspace. Create a new key.");
   }
   if (isBanActive({ banExpires: found.creatorBanExpires, banned: found.creatorBanned }, now)) {
     return refuse("This API key's creator is suspended.");
   }
-  return { creatorRole: found.creatorRole, ok: true };
+  return { creatorId: key.createdBy, creatorRole: strongestRole(found.creatorRole), ok: true };
 };
 
 /**
@@ -159,11 +166,13 @@ export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResul
   }
   return {
     key: {
+      creatorId: standing.creatorId,
       creatorRole: standing.creatorRole,
+      expiresAt: row.expiresAt,
       id: row.id,
       name: row.name,
       organizationId: row.organizationId,
-      scopes: row.scopes.filter(isApiKeyScope),
+      scopes: row.scopes.filter(isScope),
     },
     ok: true,
   };

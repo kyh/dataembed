@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { NextRequest } from "next/server";
+import type { Scope } from "@repo/contract/access";
+import { SCOPE_IDS } from "@repo/contract/access";
+import { excludedOperations } from "@repo/contract/agent-catalog";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
 /**
  * `/api/v1` with workspace API keys, against a real database: a key reads and writes within its
- * scopes, is refused beyond them, and every operation the spec marks session-only refuses it.
+ * scopes, is refused beyond them, and every operation the spec marks for people refuses it.
  * The app's test script points POSTGRES_URL at a placeholder, so this suite swaps in
  * TEST_POSTGRES_URL before the database client loads (hence the dynamic imports).
  */
@@ -25,7 +28,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
   const { createApiKey, revokeApiKey } = await import("@repo/service/api-keys/api-keys");
   const { ensureWorkspace } = await import("@repo/service/crm/bootstrap");
   const fixtures = await import("@repo/service/testing/workspace-fixture");
-  const { generateOpenAPISpec, isSessionOnlyOperation } = await import("@/orpc/openapi-spec");
+  const { generateOpenAPISpec } = await import("@/orpc/openapi-spec");
 
   let fixture: Awaited<ReturnType<typeof fixtures.createTestWorkspace>>;
 
@@ -38,7 +41,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
       }),
     );
 
-  const keyWith = async (...scopes: ("records:read" | "records:write" | "schema:read")[]) => {
+  const keyWith = async (...scopes: Scope[]) => {
     const { token } = await createApiKey(fixture.workspace, { name: "Sync script", scopes });
     return token;
   };
@@ -69,38 +72,55 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
     const nameId = schema.attributes.find((attribute) => attribute.slug === "name")?.id ?? "";
     const created = await post("/records/create", token, {
       object: "companies",
-      values: { [nameId]: "Hooli" },
+      records: [{ values: { [nameId]: "Hooli" } }, { values: { name: "Pied Piper" } }],
     });
     assert.equal(created.status, 200);
+    const { records } = z
+      .object({ records: z.array(z.object({ id: z.string() })) })
+      .parse(await created.json());
+    assert.equal(records.length, 2);
   });
 
   test("refuses operations beyond the key's scopes", async () => {
     const token = await keyWith("records:read");
-    const refused = await post("/records/create", token, { object: "companies", values: {} });
+    const refused = await post("/records/create", token, {
+      object: "companies",
+      records: [{ values: {} }],
+    });
     assert.equal(refused.status, 403);
-    assert.match(errorSchema.parse(await refused.json()).message, /"records:write" scope/u);
+    assert.equal(
+      errorSchema.parse(await refused.json()).message,
+      "This key doesn't have Change records (records:write). An owner or admin can create a key with it.",
+    );
   });
 
-  test("every operation the spec marks session-only refuses even a full-scope key", async () => {
-    const token = await keyWith("records:read", "records:write", "schema:read");
+  test("every operation the spec marks for people refuses even a key with every scope", async () => {
+    const token = await keyWith(...SCOPE_IDS);
     const spec = await generateOpenAPISpec();
-    const paths = Object.keys(spec.paths ?? {});
-    const sessionOnly = paths.filter(isSessionOnlyOperation);
-    assert.ok(sessionOnly.length > 10);
-    for (const path of sessionOnly) {
+    const operations = Object.entries(spec.paths ?? {}).map(([path, item]) => ({
+      access: z
+        .object({ callers: z.enum(["agents", "people"]) })
+        .parse(item?.post?.["x-dataembed-access"]),
+      path,
+    }));
+    const people = operations.filter(({ access }) => access.callers === "people");
+    const excluded = new Map(
+      excludedOperations().map((operation) => [`/${operation.path.join("/")}`, operation]),
+    );
+    assert.deepEqual(new Set(people.map(({ path }) => path)), new Set(excluded.keys()));
+    for (const { path } of people) {
       const response = await post(path, token);
       assert.equal(response.status, 403, path);
-      assert.match(errorSchema.parse(await response.json()).message, /API keys can't/u, path);
+      assert.deepEqual(errorSchema.parse(await response.json()), {
+        code: "FORBIDDEN",
+        message: excluded.get(path)?.access.reason,
+      });
     }
-    // And the rest are not session-only: the key gets past authentication (to a scope check,
-    // input validation or a result).
-    for (const path of paths.filter((candidate) => !isSessionOnlyOperation(candidate))) {
+    // The rest let the key past access (to input validation or a result). Empty bodies: no
+    // operation runs, beyond reads and a test of the (unconfigured) model.
+    for (const { path } of operations.filter(({ access }) => access.callers === "agents")) {
       const response = await post(path, token);
-      const body = errorSchema.safeParse(await response.json());
-      assert.ok(
-        !(body.success && /API keys can't/u.test(body.data.message)),
-        `${path} refused an API key as session-only`,
-      );
+      assert.ok(![401, 403].includes(response.status), `${path} refused the key`);
     }
   });
 
@@ -116,5 +136,40 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
       errorSchema.parse(await response.json()).message,
       "This API key has been revoked.",
     );
+  });
+
+  test("a key past its request limit gets 429 until the minute is over", async () => {
+    const { randomUUID } = await import("node:crypto");
+    const { eq } = await import("@repo/db");
+    const { db } = await import("@repo/db/drizzle-client");
+    const { rateLimit } = await import("@repo/db/drizzle-schema-auth");
+    const { RATE_LIMITS } = await import("@repo/service/rate-limit");
+    const { apiKey, token } = await createApiKey(fixture.workspace, {
+      name: "Busy script",
+      scopes: ["records:read"],
+    });
+    const key = `credential:${apiKey.id}|${RATE_LIMITS.credential.id}`;
+    await db.insert(rateLimit).values({
+      count: RATE_LIMITS.credential.max,
+      id: randomUUID(),
+      key,
+      lastRequest: Date.now(),
+    });
+    try {
+      const limited = await post("/records/list", token, { object: "companies" });
+      assert.equal(limited.status, 429);
+      assert.deepEqual(errorSchema.parse(await limited.json()), {
+        code: "TOO_MANY_REQUESTS",
+        message: RATE_LIMITS.credential.message,
+      });
+      await db
+        .update(rateLimit)
+        .set({ lastRequest: Date.now() - 61_000 })
+        .where(eq(rateLimit.key, key));
+      const later = await post("/records/list", token, { object: "companies" });
+      assert.equal(later.status, 200);
+    } finally {
+      await db.delete(rateLimit).where(eq(rateLimit.key, key));
+    }
   });
 });

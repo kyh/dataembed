@@ -1,5 +1,6 @@
 /**
- * The email better-auth sends when someone is invited to a workspace (`sendInvitationEmail`).
+ * The email sent when someone is invited to a workspace (`sendInvitationEmail`, by
+ * `workspace.invite`).
  * It never fails the invitation: the team page shows the invitation's link either way, so a
  * missing email key in production, or a provider failure, is logged and the invite stands.
  *

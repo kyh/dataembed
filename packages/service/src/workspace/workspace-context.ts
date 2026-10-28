@@ -1,11 +1,16 @@
 /**
  * The workspace a call acts in, and who acts. Every CRM service takes one as its first argument:
- * oRPC routers build it from the session or API key (`requireWorkspace`), and the plugin runtime,
- * the copilot's tools and the MCP server build it with `createWorkspaceContext`. Services check
- * scopes themselves, so every caller gets the same authorization whatever door it came through.
+ * the router builds it from the call's principal (`requireWorkspace`: a session, an API key, or the
+ * copilot for its person, since MCP and the copilot call through the router), and the plugin
+ * runtime and background work build it with `createWorkspaceContext`. The router checks
+ * each procedure's access before a service runs; services check scopes again (`assertScope`) for
+ * the callers that reach them in-process (plugin code), plus the checks that depend on the input.
  */
-import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
+import type { Scope } from "@repo/contract/access";
+import { roleReaches, scopeInfo } from "@repo/contract/access";
 import type { Actor } from "@repo/contract/crm/value-schema";
+import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import { memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 
 export interface WorkspaceContext {
@@ -13,27 +18,26 @@ export interface WorkspaceContext {
   actor: Actor;
   organizationId: string;
   /**
-   * The membership role as better-auth stores it (`owner`, `admin`, `member`, or a
-   * comma-separated list): the signed-in person's, or for an API key its creator's current one.
-   * Null for plugins and system work, which are governed by scopes, and for the copilot.
+   * The role, now, of the person the call acts for (`userId`). Null for plugins and system work,
+   * which no role governs.
    */
-  role: string | null;
-  /** `"all"` for people signed in to the workspace and for core/plugin work on their behalf. */
-  scopes: readonly ApiKeyScope[] | "all";
-  /** The signed-in user, when there is one (null for API keys, plugins and system work). */
+  role: MemberRole | null;
+  /** `"all"` for people signed in, the copilot, and core or plugin work on their behalf. */
+  scopes: readonly Scope[] | "all";
+  /**
+   * The person the call acts for: the one signed in, the copilot's person, or an API key's
+   * creator. Null only for plugins and system work.
+   */
   userId: string | null;
 }
-
-/** What a procedure needs: an API-key scope, any principal, or a signed-in person. */
-export type WorkspaceAccess = ApiKeyScope | "any" | "session";
 
 export interface CreateWorkspaceContextOptions {
   actor: Actor;
   organizationId: string;
-  /** The person's membership role (see `WorkspaceContext.role`); defaults to null. */
-  role?: string | null;
+  /** The acted-for person's role (see `WorkspaceContext.role`); defaults to null. */
+  role?: MemberRole | null;
   /** Defaults to `"all"`. Pass an API key's scopes to act with exactly its rights. */
-  scopes?: readonly ApiKeyScope[] | "all";
+  scopes?: readonly Scope[] | "all";
   userId?: string | null;
 }
 
@@ -48,45 +52,59 @@ export const createWorkspaceContext = (
   userId: options.userId ?? null,
 });
 
-export const hasScope = (workspace: WorkspaceContext, scope: ApiKeyScope) =>
-  workspace.scopes === "all" || workspace.scopes.includes(scope);
+/**
+ * A better-auth role value (possibly a comma-separated list, or unknown) as its strongest role:
+ * owner > admin > member.
+ */
+export const strongestRole = (role: string | null | undefined): MemberRole => {
+  let strongest: MemberRole = "member";
+  for (const part of (role ?? "").split(",")) {
+    const parsed = memberRoleSchema.safeParse(part.trim());
+    if (parsed.success && roleReaches(parsed.data, strongest)) {
+      strongest = parsed.data;
+    }
+  }
+  return strongest;
+};
 
 /**
- * Throws FORBIDDEN unless a signed-in person is acting: connecting databases, API keys and AI
- * settings handle credentials, so neither API keys, plugins nor the copilot may change them.
+ * The person a call acts for. FORBIDDEN for plugin and system work, which acts for nobody: what
+ * needs a person (a team change, a counted limit) can't be done for them.
  */
-export const assertPerson = (workspace: WorkspaceContext) => {
-  if (workspace.actor.type !== "user" || workspace.userId === null) {
+export const actingPersonId = (workspace: WorkspaceContext): string => {
+  if (workspace.userId === null) {
     throw new ORPCError("FORBIDDEN", {
-      message: "Only people signed in to the workspace can change this.",
+      message: "Only a person, or an agent acting for one, can do this.",
+    });
+  }
+  return workspace.userId;
+};
+
+export const hasScope = (workspace: WorkspaceContext, scope: Scope) =>
+  workspace.scopes === "all" || workspace.scopes.includes(scope);
+
+/** Whether the acted-for person is an owner or an admin of the workspace now. */
+export const isWorkspaceAdmin = (workspace: WorkspaceContext) =>
+  workspace.role !== null && roleReaches(workspace.role, "admin");
+
+/**
+ * Throws FORBIDDEN unless the acted-for person is an owner or admin now: for the checks that
+ * depend on the input (an object's key), on top of what each procedure's access requires.
+ */
+export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
+  if (!isWorkspaceAdmin(workspace)) {
+    throw new ORPCError("FORBIDDEN", {
+      message: `Only workspace owners and admins can ${action}. Ask an owner or admin.`,
     });
   }
 };
 
-const ADMIN_ROLES: ReadonlySet<string> = new Set(["owner", "admin"]);
-
-/** Whether a better-auth role value (possibly a comma-separated list) includes owner or admin. */
-export const isAdminRole = (role: string | null) =>
-  role !== null && role.split(",").some((part) => ADMIN_ROLES.has(part.trim()));
-
-/**
- * Throws FORBIDDEN unless an admin acts: a person (signed in, or through the copilot) must be the
- * workspace's owner or an admin to `action` ("manage API keys", "delete objects", …), and an API
- * key acts with its creator's current role, so a key made by an admin who was since demoted can't.
- * Plugins and system work aren't people: their scopes decide (callers check those separately).
- */
-export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
-  const actsForPerson = workspace.userId !== null || workspace.actor.type === "api_key";
-  if (actsForPerson && !isAdminRole(workspace.role)) {
-    throw new ORPCError("FORBIDDEN", { message: `Only workspace admins can ${action}.` });
-  }
-};
-
 /** Throws FORBIDDEN unless the context carries `scope`. */
-export const assertScope = (workspace: WorkspaceContext, scope: ApiKeyScope) => {
+export const assertScope = (workspace: WorkspaceContext, scope: Scope) => {
   if (!hasScope(workspace, scope)) {
+    const { label } = scopeInfo(scope);
     throw new ORPCError("FORBIDDEN", {
-      message: `This API key is missing the "${scope}" scope.`,
+      message: `This key doesn't have ${label} (${scope}). An owner or admin can create a key with it.`,
     });
   }
 };

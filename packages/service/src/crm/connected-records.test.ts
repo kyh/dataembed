@@ -16,7 +16,7 @@ import { connectedSuiteSkip, createConnectedFixture } from "../testing/connected
 import { closeTestPools } from "../testing/workspace-fixture";
 import { dataSourceSecretAad } from "./adapters";
 import { createAttribute, deleteAttribute } from "./attributes";
-import { testDataSource, updateDataSource } from "./data-sources";
+import { testDataSource, updateConnection } from "./data-sources";
 import { syncDataSource } from "./import";
 import { getObject, updateObject } from "./objects";
 import {
@@ -164,7 +164,7 @@ describe("records on a connected Postgres", { skip: connectedSuiteSkip }, () => 
         })
         .where(eq(attribute.id, accountCode.id));
       await assert.rejects(
-        deleteAttribute(workspace(), attributeOf(accounts, "code").id),
+        deleteAttribute(workspace(), { attribute: "code", object: "accounts" }),
         hasCode("CONFLICT", /Deals › Account code points at Code/u),
       );
       // The referenced column drifts away upstream: related records still load.
@@ -243,7 +243,7 @@ describe("records on a connected Postgres", { skip: connectedSuiteSkip }, () => 
       const { attribute: note } = await createAttribute(workspace(), {
         config: {},
         label: "Owner note",
-        objectId: deals.object.id,
+        object: deals.object.id,
         type: "text",
       });
       const { record } = await updateRecord(workspace(), {
@@ -306,7 +306,7 @@ describe("records on a connected Postgres", { skip: connectedSuiteSkip }, () => 
       const { attribute: followUp } = await createAttribute(workspace(), {
         config: {},
         label: "Follow up",
-        objectId: deals.object.id,
+        object: deals.object.id,
         type: "timestamp",
       });
       await updateRecord(workspace(), {
@@ -338,7 +338,7 @@ describe("records on a connected Postgres", { skip: connectedSuiteSkip }, () => 
       const { attribute: flagged } = await createAttribute(workspace(), {
         config: {},
         label: "Flagged",
-        objectId: deals.object.id,
+        object: deals.object.id,
         type: "checkbox",
       });
       await updateRecords(workspace(), {
@@ -373,8 +373,8 @@ describe("records on a connected Postgres", { skip: connectedSuiteSkip }, () => 
   describe("search", () => {
     test("matches a date label by its text", async () => {
       const { object } = await updateObject(workspace(), {
-        id: accounts.object.id,
-        labelAttributeId: attributeOf(accounts, "founded").id,
+        labelAttribute: attributeOf(accounts, "founded").id,
+        object: accounts.object.id,
       });
       assert.equal(object.labelAttributeId, attributeOf(accounts, "founded").id);
       const { results } = await searchRecords(workspace(), {
@@ -384,8 +384,8 @@ describe("records on a connected Postgres", { skip: connectedSuiteSkip }, () => 
       });
       assert.deepEqual(results, [{ id: "1", label: "2020-03-01" }]);
       const numeric = await updateObject(workspace(), {
-        id: accounts.object.id,
-        labelAttributeId: attributeOf(accounts, "code").id,
+        labelAttribute: attributeOf(accounts, "code").id,
+        object: accounts.object.id,
       });
       assert.equal(numeric.object.labelAttributeId, attributeOf(accounts, "code").id);
       const byCode = await searchRecords(workspace(), {
@@ -410,7 +410,7 @@ describe("records on a connected Postgres", { skip: connectedSuiteSkip }, () => 
           },
         },
         name: "Scored",
-        objectId: deals.object.id,
+        object: deals.object.id,
       });
       await fixture.customer.unsafe(
         `ALTER TABLE ${fixture.S}.deals ALTER COLUMN score TYPE int USING score::int`,
@@ -455,7 +455,7 @@ describe("records on a connected Postgres", { skip: connectedSuiteSkip }, () => 
         .set({ secret: otherKey.seal(password, dataSourceSecretAad(row.organizationId, row.id)) })
         .where(eq(dataSource.id, row.id));
 
-      const failed = await testDataSource(workspace(), { id: row.id });
+      const failed = await testDataSource(workspace(), row.id);
       assert.deepEqual(failed, {
         kind: "auth",
         message: "The stored password can't be read anymore. Enter it again.",
@@ -469,15 +469,20 @@ describe("records on a connected Postgres", { skip: connectedSuiteSkip }, () => 
         hasCode("PRECONDITION_FAILED"),
       );
 
-      const { dataSource: updated } = await updateDataSource(workspace(), {
-        id: row.id,
+      const { dataSource: updated } = await updateConnection(workspace(), {
+        dataSource: row.name,
+        database: row.database ?? "",
+        host: row.host ?? "",
         password: decodeURIComponent(password),
+        port: row.port ?? 5432,
+        sslMode: row.sslMode,
+        username: row.username ?? "",
       });
       assert.equal(updated.status, "ok");
       assert.equal(updated.lastError, null);
       const page = await listRecords(workspace(), { object: "accounts" });
       assert.equal(page.rows.length, 2);
-      const retested = await testDataSource(workspace(), { id: row.id });
+      const retested = await testDataSource(workspace(), row.id);
       assert.equal(retested.ok, true);
     });
   });

@@ -27,7 +27,8 @@ import { timed } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
 import { getObject, updateObject } from "./objects";
-import { createRecord, listRecords, updateRecord } from "./records";
+import { listRecords, updateRecord } from "./records";
+import { createRecord } from "../testing/records";
 
 /**
  * Designating a key for an imported keyless table or view: the columns must be unique and never
@@ -77,19 +78,19 @@ describe("designating a key", { skip: connectedSuiteSkip }, () => {
   test("refuses a column with duplicate values", async () => {
     assert.equal(tickets.object.primaryKey, null);
     await assert.rejects(
-      updateObject(fixture.owner.workspace, { id: tickets.object.id, primaryKey: ["code"] }),
+      updateObject(fixture.owner.workspace, { object: tickets.object.id, primaryKey: ["code"] }),
       hasCode("BAD_REQUEST", /"code" has 2 duplicate values — choose columns that are unique/u),
     );
   });
 
   test("refuses a nullable column holding NULL", async () => {
     await assert.rejects(
-      updateObject(fixture.owner.workspace, { id: tickets.object.id, primaryKey: ["nick"] }),
+      updateObject(fixture.owner.workspace, { object: tickets.object.id, primaryKey: ["nick"] }),
       hasCode("BAD_REQUEST", /"nick" has 1 empty value/u),
     );
     await assert.rejects(
       updateObject(fixture.owner.workspace, {
-        id: tickets.object.id,
+        object: tickets.object.id,
         primaryKey: ["code", "note"],
       }),
       hasCode("BAD_REQUEST", /"code" \+ "note" have 1 empty value/u),
@@ -100,17 +101,17 @@ describe("designating a key", { skip: connectedSuiteSkip }, () => {
 
   test("accepts a unique NOT NULL column on a keyless table and on a view", async () => {
     const { object } = await updateObject(fixture.owner.workspace, {
-      id: tickets.object.id,
+      object: tickets.object.id,
       primaryKey: ["handle"],
     });
     assert.deepEqual(object.primaryKey, ["handle"]);
     const viewKeyed = await updateObject(fixture.owner.workspace, {
-      id: ticketView.object.id,
+      object: ticketView.object.id,
       primaryKey: ["handle"],
     });
     assert.deepEqual(viewKeyed.object.primaryKey, ["handle"]);
     const composite = await updateObject(fixture.owner.workspace, {
-      id: ticketView.object.id,
+      object: ticketView.object.id,
       primaryKey: ["id", "handle"],
     });
     assert.deepEqual(composite.object.primaryKey, ["id", "handle"]);
@@ -122,7 +123,7 @@ describe("designating a key", { skip: connectedSuiteSkip }, () => {
     const { attribute } = await createAttribute(fixture.owner.workspace, {
       config: {},
       label: "Triage note",
-      objectId: tickets.object.id,
+      object: tickets.object.id,
       type: "text",
     });
     await updateRecord(fixture.owner.workspace, {
@@ -131,13 +132,13 @@ describe("designating a key", { skip: connectedSuiteSkip }, () => {
       values: { [attribute.id]: "Call back" },
     });
     await assert.rejects(
-      updateObject(fixture.owner.workspace, { id: tickets.object.id, primaryKey: ["id"] }),
+      updateObject(fixture.owner.workspace, { object: tickets.object.id, primaryKey: ["id"] }),
       hasCode("CONFLICT", /would attach them to other records/u),
     );
     // Re-sending the current key is not a change.
     const same = await updateObject(fixture.owner.workspace, {
-      id: tickets.object.id,
       labelSingular: "Ticket",
+      object: tickets.object.id,
       primaryKey: ["handle"],
     });
     assert.deepEqual(same.object.primaryKey, ["handle"]);
@@ -223,7 +224,7 @@ describe(
       const { attribute } = await createAttribute(fixture.owner.workspace, {
         config: {},
         label: "Note",
-        objectId: loaded.object.id,
+        object: loaded.object.id,
         type: "text",
       });
       const column = (name: string) =>
@@ -241,7 +242,7 @@ describe(
       // The key scan is slow; the object's first write lands meanwhile.
       proxy.addRule({ action: { kind: "delay", ms: 1500 }, match: /AS "duplicates"/u, once: true });
       const changing = timed(
-        updateObject(fixture.owner.workspace, { id: leads.object.id, primaryKey: ["email"] }),
+        updateObject(fixture.owner.workspace, { object: leads.object.id, primaryKey: ["email"] }),
       );
       await sleep(300);
       await createRecord(fixture.owner.workspace, {
@@ -278,7 +279,7 @@ describe(
             );
             await sleep(300);
             const changed = await updateObject(fixture.owner.workspace, {
-              id: prospects.object.id,
+              object: prospects.object.id,
               primaryKey: ["email"],
             });
             assert.deepEqual(changed.object.primaryKey, ["email"]);

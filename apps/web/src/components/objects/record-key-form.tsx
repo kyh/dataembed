@@ -59,7 +59,7 @@ export const RecordKeyForm = ({
   };
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    designate.mutate({ id: object.id, primaryKey: picked });
+    designate.mutate({ object: object.id, primaryKey: picked });
   };
 
   return (

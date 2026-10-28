@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { FilterVariant } from "./attribute-schema";
+import { attributeRefSchema } from "./ref-schema";
 
 /**
  * The one filter vocabulary: tablecn's data-table operators plus startsWith/endsWith. The grid's
@@ -50,6 +51,23 @@ export const OPERATORS_BY_VARIANT: Record<FilterVariant, readonly FilterOperator
   text: ["iLike", "notILike", "startsWith", "endsWith", "eq", "ne", "isEmpty", "isNotEmpty"],
 };
 
+/**
+ * What a reference attribute's filter takes: whether it is empty, and equality with the id of a
+ * record it points at (one, or a list).
+ */
+export const REFERENCE_OPERATORS: readonly FilterOperator[] = [
+  "eq",
+  "ne",
+  "inArray",
+  "notInArray",
+  "isEmpty",
+  "isNotEmpty",
+];
+
+/** The operators an attribute of `type` with filter `variant` takes. */
+export const operatorsFor = (type: string, variant: FilterVariant): readonly FilterOperator[] =>
+  type === "record_reference" ? REFERENCE_OPERATORS : OPERATORS_BY_VARIANT[variant];
+
 export const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
   endsWith: "ends with",
   eq: "is",
@@ -69,19 +87,37 @@ export const FILTER_OPERATOR_LABELS: Record<FilterOperator, string> = {
   startsWith: "starts with",
 };
 
+/**
+ * What `isRelativeToToday` matches, exactly as the compiler does it (`relativeCondition` in the
+ * service's `compile-filter.ts`): one window of the unit, starting n units from today.
+ */
+export const RELATIVE_DATE_HELP =
+  'isRelativeToToday takes "<n> days|weeks|months" (n may be negative) and matches one window of that unit starting n units from today: "-7 days" is the single day 7 days ago (not the last 7 days), "0 days" is today, "1 week" is the 7 days starting a week from today, "-1 month" is the month before today. For a range such as "the last 7 days", use isBetween with explicit dates [from, to].';
+
+/** A filter value as sent: text, or a number or boolean, which is read as its text. */
+const scalarText = z.union([z.string().max(1000), z.number(), z.boolean()]).transform(String);
+
+/** A condition's value: one scalar, or a list of them; always text once parsed. */
+export const filterValueSchema = z.union([scalarText, z.array(scalarText).max(100)]);
+
 const LIST_OPERATORS: ReadonlySet<FilterOperator> = new Set(["inArray", "notInArray"]);
 const VALUELESS_OPERATORS: ReadonlySet<FilterOperator> = new Set(["isEmpty", "isNotEmpty"]);
 
 /**
- * One condition. `value` is always text (dates `YYYY-MM-DD`, booleans `"true"`/`"false"`,
- * relative dates `"<n> days|weeks|months"` with a sign for the past, e.g. `"-7 days"`);
- * `isBetween` takes a two-element array, `inArray`/`notInArray` a list.
+ * One condition. `value` is text once parsed (numbers and booleans become their text; dates
+ * `YYYY-MM-DD`, booleans `"true"`/`"false"`, relative dates `"<n> days|weeks|months"` with a sign
+ * for the past, e.g. `"-7 days"`); `isBetween` takes a two-element array, `inArray`/`notInArray`
+ * a list.
  */
 export const filterConditionSchema = z
   .object({
-    attributeId: z.uuid(),
+    attributeId: attributeRefSchema,
     operator: filterOperatorSchema,
-    value: z.union([z.string().max(1000), z.array(z.string().max(1000)).max(100)]).default(""),
+    value: filterValueSchema
+      .default("")
+      .describe(
+        'Text, a number or a boolean; a list for inArray/notInArray; [from, to] for isBetween (both ends included); none for isEmpty/isNotEmpty. Dates are YYYY-MM-DD; isRelativeToToday takes "<n> days|weeks|months" (workspace_describe\'s dateFilters says what it matches).',
+      ),
   })
   .superRefine((condition, ctx) => {
     const { operator, value } = condition;
@@ -127,7 +163,7 @@ export const sortDirectionSchema = z.enum(["asc", "desc"]);
 export type SortDirection = z.infer<typeof sortDirectionSchema>;
 
 export const sortItemSchema = z.object({
-  attributeId: z.uuid(),
+  attributeId: attributeRefSchema,
   direction: sortDirectionSchema.default("asc"),
 });
 export type SortItem = z.infer<typeof sortItemSchema>;

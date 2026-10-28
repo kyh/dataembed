@@ -18,7 +18,6 @@ import { createObject, deleteObject, getObject } from "./objects";
 import { createView, deleteView, updateView } from "./views";
 import {
   commentOnRecord,
-  createRecord,
   deleteRecords,
   getRecord,
   listRecordEvents,
@@ -28,6 +27,7 @@ import {
   setRecordCells,
   updateRecord,
 } from "./records";
+import { createRecord } from "../testing/records";
 
 /**
  * The record service end to end on a workspace's managed source (real tables in a `ws_…`
@@ -241,7 +241,7 @@ describe("record service on the managed source", { skip }, () => {
     const { attribute } = await createAttribute(fixture.workspace, {
       config: { plugin: { prompt: "Describe the company in three words." } },
       label: "Summary",
-      objectId: companies.object.id,
+      object: companies.object.id,
       type: "ai-enrich/ai",
     });
     assert.equal(attribute.storage, "overlay");
@@ -328,7 +328,7 @@ describe("record service on the managed source", { skip }, () => {
     const { attribute } = await createAttribute(fixture.workspace, {
       config: { plugin: { prompt: "A tagline." } },
       label: "Tagline",
-      objectId: companies.object.id,
+      object: companies.object.id,
       type: "ai-enrich/ai",
     });
     const page = await listRecords(fixture.workspace, { object: "companies" });
@@ -420,32 +420,57 @@ describe("record service on the managed source", { skip }, () => {
     assert.equal(await eventCount(), events, "status-only: no events");
   });
 
-  test("views keep sanitized configs and drive list", async () => {
+  test("views keep sanitized configs, naming attributes by id, and drive list", async () => {
     const current = await getObject(fixture.workspace, "companies");
     const summary = attributeId(current, "summary");
-    const { view } = await createView(fixture.workspace, {
-      config: {
-        columns: [
-          { attributeId: company("name"), hidden: false },
-          { attributeId: "00000000-0000-4000-8000-000000000000", hidden: false },
-        ],
-        filter: {
-          conditions: [{ attributeId: company("industry"), operator: "eq", value: "retail" }],
-          join: "and",
-        },
-        rowHeight: "short",
-        search: "",
-        sorts: [
-          { attributeId: summary, direction: "asc" },
-          { attributeId: company("name"), direction: "desc" },
-        ],
+    const config = (columns: string[]) => ({
+      columns: columns.map((column) => ({ attributeId: column, hidden: false })),
+      filter: {
+        conditions: [{ attributeId: "Industry", operator: "eq" as const, value: "retail" }],
+        join: "and" as const,
       },
+      rowHeight: "short" as const,
+      search: "",
+      sorts: [
+        { attributeId: summary, direction: "asc" as const },
+        { attributeId: "name", direction: "desc" as const },
+      ],
+    });
+    await assert.rejects(
+      createView(fixture.workspace, {
+        config: config(["name", "00000000-0000-4000-8000-000000000000"]),
+        name: "Retail",
+        object: "companies",
+      }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) &&
+        error.message.startsWith(
+          'Companies has no attribute "00000000-0000-4000-8000-000000000000". Its attributes: name,',
+        ),
+    );
+    await assert.rejects(
+      createView(fixture.workspace, {
+        config: config(["name", company("name")]),
+        name: "Retail",
+        object: "companies",
+      }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) &&
+        error.message === "Each attribute can appear in a view once.",
+    );
+    // Slugs and labels are stored as ids; a sort on an unsortable (AI) attribute is dropped.
+    const { view } = await createView(fixture.workspace, {
+      config: config(["name"]),
       name: "Retail",
-      objectId: companies.object.id,
+      object: "companies",
     });
     assert.deepEqual(
       view.config.columns.map((column) => column.attributeId),
       [company("name")],
+    );
+    assert.deepEqual(
+      view.config.filter.conditions.map((condition) => condition.attributeId),
+      [company("industry")],
     );
     assert.deepEqual(view.config.sorts, [{ attributeId: company("name"), direction: "desc" }]);
 
@@ -461,13 +486,39 @@ describe("record service on the managed source", { skip }, () => {
     });
     assert.ok(overridden.rows.length > page.rows.length);
 
-    const { view: renamed } = await updateView(fixture.workspace, { id: view.id, name: "Shops" });
+    // A view is named on its object by id, or by its name when only one view has it.
+    const { view: renamed } = await updateView(fixture.workspace, {
+      name: "Shops",
+      object: "companies",
+      view: view.id,
+    });
     assert.equal(renamed.name, "Shops");
-    assert.deepEqual(await deleteView(fixture.workspace, view.id), { deleted: true });
+    await createView(fixture.workspace, { name: "shops", object: "companies" });
+    await assert.rejects(
+      deleteView(fixture.workspace, { object: "companies", view: "SHOPS" }),
+      hasCode("BAD_REQUEST"),
+    );
+    await assert.rejects(
+      deleteView(fixture.workspace, { object: "companies", view: "Stores" }),
+      hasCode("NOT_FOUND"),
+    );
+    await assert.rejects(
+      deleteView(fixture.workspace, { object: "people", view: view.id }),
+      hasCode("NOT_FOUND"),
+    );
+    assert.deepEqual(await deleteView(fixture.workspace, { object: "companies", view: view.id }), {
+      deleted: true,
+    });
+    assert.deepEqual(await deleteView(fixture.workspace, { object: "companies", view: "Shops" }), {
+      deleted: true,
+    });
     const { views } = await getObject(fixture.workspace, "companies");
     const [defaultView] = views;
     assert.ok(defaultView);
-    await assert.rejects(deleteView(fixture.workspace, defaultView.id), hasCode("BAD_REQUEST"));
+    await assert.rejects(
+      deleteView(fixture.workspace, { object: "companies", view: defaultView.name }),
+      hasCode("BAD_REQUEST"),
+    );
   });
 
   test("searches by label and records comments", async () => {
@@ -523,7 +574,7 @@ describe("record service on the managed source", { skip }, () => {
     const { attribute: budget } = await createAttribute(fixture.workspace, {
       config: { currency: "eur" },
       label: "Budget",
-      objectId: projects.object.id,
+      object: projects.object.id,
       type: "currency",
     });
     assert.deepEqual(
@@ -544,7 +595,7 @@ describe("record service on the managed source", { skip }, () => {
       return rows.map((row) => String(row.column_name));
     };
     assert.deepEqual(await columnsOf(), ["budget", "created_at", "id", "name", "updated_at"]);
-    await deleteAttribute(fixture.workspace, budget.id);
+    await deleteAttribute(fixture.workspace, { attribute: budget.id, object: "projects" });
     assert.deepEqual(await columnsOf(), ["created_at", "id", "name", "updated_at"]);
     await deleteObject(fixture.workspace, projects.object.id);
     assert.deepEqual(await columnsOf(), []);

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { attributeRefSchema } from "./ref-schema";
+
 /** Any JSON value. Record values, plugin config and action results travel as this. */
 export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
 
@@ -20,8 +22,11 @@ export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
 
 export const jsonObjectSchema: z.ZodType<JsonObject> = z.record(z.string(), jsonValueSchema);
 
-/** Who did something: a person, the copilot, a plugin, an external agent's API key, or core. */
-export const actorTypeSchema = z.enum(["user", "agent", "plugin", "api_key", "system"]);
+/**
+ * Who did something: a person, the copilot, a plugin, an external agent (its API key, or an app
+ * connected over OAuth: `id` is the grant, `name` "Claude via Ada"), or core.
+ */
+export const actorTypeSchema = z.enum(["user", "agent", "plugin", "api_key", "oauth", "system"]);
 export type ActorType = z.infer<typeof actorTypeSchema>;
 
 export const actorSchema = z.object({
@@ -116,6 +121,14 @@ export interface RecordRow {
   values: Record<string, JsonValue>;
 }
 
-/** Record values written by a client: attribute id → value. */
-export const recordValuesInput = z.record(z.uuid(), jsonValueSchema);
+/**
+ * Record values written by a client, keyed by attribute (id, slug or label; one attribute named
+ * twice is refused).
+ */
+export const recordValuesInput = z
+  .record(attributeRefSchema, jsonValueSchema)
+  .refine((values) => Object.keys(values).length <= 500, "At most 500 values at once")
+  .describe(
+    'Values keyed by attribute slug (or id or label), e.g. { "name": "Acme", "employees": 40 }. null clears a value. Select attributes take an option value; references take the target record\'s id.',
+  );
 export type RecordValuesInput = z.infer<typeof recordValuesInput>;

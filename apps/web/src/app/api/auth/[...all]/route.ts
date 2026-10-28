@@ -1,4 +1,6 @@
-import { auth } from "@repo/service/auth/auth";
+import { getAuth } from "@repo/service/auth/auth";
 
-export const GET = auth.handler;
-export const POST = auth.handler;
+/** better-auth's endpoints; the instance is made on the first request (`getAuth`). */
+const handle = (request: Request) => getAuth().handler(request);
+
+export { handle as GET, handle as POST };

@@ -43,7 +43,7 @@ const FEATURES: Feature[] = [
   {
     bgClass: "bg-light-horizontal-stripes",
     description:
-      "The built-in copilot reads and changes records, asking before every write. Or connect Claude Code, Cursor or your own agent over MCP with a scoped API key.",
+      "The built-in copilot reads and changes records, asking before every write. Or connect Claude, Cursor or your own agent over MCP: sign in from it, or give it a scoped API key.",
     icon: BotIcon,
     title: "Your agent or ours",
   },

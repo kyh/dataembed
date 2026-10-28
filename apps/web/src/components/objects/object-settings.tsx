@@ -14,6 +14,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from "lucide-react";
+import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
@@ -80,7 +81,7 @@ const candidateLabel = (attribute: Attribute) =>
 
 const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
   const id = useId();
-  const objects = useQuery(orpc.objects.list.queryOptions());
+  const objects = useQuery(orpc.objects.list.queryOptions({ input: {} }));
   const queryClient = useQueryClient();
   const router = useRouter();
   const [plural, setPlural] = useState(object.labelPlural);
@@ -124,10 +125,10 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
     update.mutate({
       description: description.trim() === "" ? null : description.trim(),
       icon,
-      id: object.id,
-      labelAttributeId,
+      labelAttribute: labelAttributeId,
       labelPlural: plural.trim(),
       labelSingular: singular.trim(),
+      object: object.id,
     });
   };
 
@@ -225,7 +226,16 @@ const FieldsTable = ({
 
   const reorder = useMutation(
     orpc.attributes.reorder.mutationOptions({
-      onError: (error) => showError(error),
+      onError: async (error) => {
+        // A move names every field the page shows: refused (BAD_REQUEST) when a field was added
+        // or deleted elsewhere since, so the page re-reads them and the next move works.
+        showError(
+          error instanceof ORPCError && error.code === "BAD_REQUEST"
+            ? "The fields changed in the meantime. Try again."
+            : error,
+        );
+        await invalidateObjectSchema(queryClient);
+      },
       onSuccess: () => invalidateObjectSchema(queryClient),
     }),
   );
@@ -237,11 +247,11 @@ const FieldsTable = ({
       return;
     }
     ids.splice(target, 0, moved);
-    reorder.mutate({ ids });
+    reorder.mutate({ attributes: ids, object: object.id });
   };
   const setHidden = async (attribute: Attribute, isHidden: boolean) => {
     try {
-      await client.attributes.update({ id: attribute.id, isHidden });
+      await client.attributes.update({ attribute: attribute.id, isHidden, object: object.id });
       await invalidateObjectSchema(queryClient);
     } catch (error) {
       showError(error instanceof Error ? error : "Couldn't update the field.");
@@ -485,7 +495,7 @@ const DangerZone = ({
       action: {
         label: "Delete object",
         onClick: async () => {
-          await remove.mutateAsync({ id: object.id });
+          await remove.mutateAsync({ object: object.id });
         },
       },
       cancel: { label: "Cancel" },

@@ -1,4 +1,4 @@
-/** Copilot threads. Threads belong to the person who started them: people only. */
+/** Copilot threads. Threads belong to the person who started them: people only (see the contract). */
 import { resolveEveOrigin } from "../agent/eve-origin";
 import {
   deleteThread,
@@ -9,24 +9,24 @@ import {
 } from "../agent/threads";
 import { os, requireWorkspace } from "../orpc";
 
-const person = os.agent.use(requireWorkspace("session"));
+const agent = os.agent.use(requireWorkspace);
 
 export const agentRouter = {
-  deleteThread: person.deleteThread.handler(async ({ context, input }) => ({
+  deleteThread: agent.deleteThread.handler(async ({ context, input }) => ({
     deleted: await deleteThread(context.workspace, input.threadId, {
       origin: resolveEveOrigin(context.headers),
     }),
   })),
-  listThreads: person.listThreads.handler(async ({ context }) => ({
+  listThreads: agent.listThreads.handler(async ({ context }) => ({
     threads: await listThreads(context.workspace),
   })),
-  renameThread: person.renameThread.handler(async ({ context, input }) => ({
+  renameThread: agent.renameThread.handler(async ({ context, input }) => ({
     thread: await renameThread(context.workspace, input),
   })),
-  startThread: person.startThread.handler(({ context, input }) =>
+  startThread: agent.startThread.handler(({ context, input }) =>
     startThread(context.workspace, input, { origin: resolveEveOrigin(context.headers) }),
   ),
-  token: person.token.handler(({ context, input }) =>
+  token: agent.token.handler(({ context, input }) =>
     threadToken(context.workspace, input.threadId),
   ),
 };

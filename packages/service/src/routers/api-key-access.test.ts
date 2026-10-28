@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { ApiKeyScope } from "@repo/contract/ai/ai-schema";
+import type { Scope } from "@repo/contract/access";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
 import { createRouterClient } from "@orpc/server";
 
 import { generateApiKey } from "../api-keys/api-key-auth";
 import { ensureWorkspace } from "../crm/bootstrap";
-import { createORPCContext } from "../orpc";
+import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
@@ -66,7 +66,7 @@ describe("API keys and sessions through the router", { skip }, () => {
   let fixture: TestWorkspace;
 
   const insertKey = async (
-    scopes: ApiKeyScope[],
+    scopes: Scope[],
     overrides: { expiresAt?: Date; revokedAt?: Date } = {},
   ) => {
     const generated = generateApiKey();
@@ -103,10 +103,10 @@ describe("API keys and sessions through the router", { skip }, () => {
     const page = await client.records.list({ object: "companies" });
     assert.equal(page.rows.length, 3);
     await assert.rejects(
-      client.records.create({ object: "companies", values: {} }),
+      client.records.create({ object: "companies", records: [{ values: {} }] }),
       hasCode("FORBIDDEN"),
     );
-    await assert.rejects(client.objects.list(), hasCode("FORBIDDEN"));
+    await assert.rejects(client.objects.list({}), hasCode("FORBIDDEN"));
     const stored = await db.query.apiKey.findFirst({ where: { id: key.id } });
     assert.ok(stored?.lastUsedAt);
   });
@@ -117,10 +117,13 @@ describe("API keys and sessions through the router", { skip }, () => {
     const { attributes } = await client.objects.get({ object: "companies" });
     const name = attributes.find((candidate) => candidate.slug === "name");
     assert.ok(name);
-    const { record } = await client.records.create({
+    const {
+      records: [record],
+    } = await client.records.create({
       object: "companies",
-      values: { [name.id]: "Keyed Co" },
+      records: [{ values: { [name.id]: "Keyed Co" } }],
     });
+    assert.ok(record);
     const { events } = await client.records.events({ object: "companies", recordId: record.id });
     assert.deepEqual(events[0]?.actor, { id: key.id, name: "Claude Code", type: "api_key" });
   });
@@ -134,15 +137,15 @@ describe("API keys and sessions through the router", { skip }, () => {
     }
   });
 
-  test("a bearer key wins over a session", async () => {
-    const client = await clientFor({
-      headers: bearer("de_not-a-real-key"),
-      session: sessionFor(fixture.userId, fixture.organizationId),
-    });
-    await assert.rejects(client.workspace.get(), hasCode("UNAUTHORIZED"));
+  test("a bearer credential wins over a session, and one that isn't a valid key is refused", async () => {
+    const session = sessionFor(fixture.userId, fixture.organizationId);
+    for (const token of ["de_not-a-real-key", "some-other-token", "deo_an-oauth-like-token"]) {
+      const client = await clientFor({ headers: bearer(token), session });
+      await assert.rejects(client.workspace.get({}), hasCode("UNAUTHORIZED"));
+    }
   });
 
-  test("settings are session-only, and data source DTOs carry no secrets", async () => {
+  test("admin work needs an admin scope, and data source DTOs carry no secrets", async () => {
     const key = await insertKey([
       "records:read",
       "records:write",
@@ -151,21 +154,26 @@ describe("API keys and sessions through the router", { skip }, () => {
       "plugins:run",
     ]);
     const keyed = await clientFor({ headers: bearer(key.token) });
-    await assert.rejects(keyed.dataSources.list(), hasCode("FORBIDDEN"));
-    await assert.rejects(keyed.apiKeys.list(), hasCode("FORBIDDEN"));
-    const summary = await keyed.workspace.get();
-    assert.equal(summary.workspace.role, "api_key");
+    await assert.rejects(keyed.apiKeys.list({}), hasCode("FORBIDDEN"));
+    await assert.rejects(keyed.dataSources.test({ dataSource: "Workspace" }), hasCode("FORBIDDEN"));
+    const sources = await keyed.dataSources.list({});
+    assert.deepEqual(
+      sources.dataSources.map((source) => [source.kind, source.host]),
+      [["managed", null]],
+    );
+    const summary = await keyed.workspace.get({});
+    assert.equal(summary.workspace.role, "owner", "the key acts with its creator's role");
 
     const person = await clientFor({
       headers: new Headers(),
       session: sessionFor(fixture.userId, fixture.organizationId),
     });
-    const { dataSources } = await person.dataSources.list();
+    const { dataSources } = await person.dataSources.list({});
     assert.deepEqual(
       dataSources.map((source) => [source.kind, source.hasPassword, "secret" in source]),
       [["managed", false, false]],
     );
-    const owner = await person.workspace.get();
+    const owner = await person.workspace.get({});
     assert.deepEqual([owner.workspace.role, owner.objectCount], ["owner", 3]);
   });
 
@@ -176,7 +184,7 @@ describe("API keys and sessions through the router", { skip }, () => {
         headers: new Headers(),
         session: sessionFor(stranger.userId, fixture.organizationId),
       });
-      const theirs = await client.objects.list();
+      const theirs = await client.objects.list({});
       const owners = await appRouterObjects(fixture.organizationId);
       assert.ok(theirs.objects.length > 0);
       assert.ok(theirs.objects.every((object) => !owners.has(object.id)));

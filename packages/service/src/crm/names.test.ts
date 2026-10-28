@@ -7,28 +7,34 @@ import { after, before, describe, test } from "node:test";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
 import type { ConnectedFixture } from "../testing/connected-source";
-import { connectedSuiteSkip, createConnectedFixture } from "../testing/connected-source";
+import {
+  connectedSuiteSkip,
+  createConnectedFixture,
+  customerConnection,
+} from "../testing/connected-source";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { createAttribute, updateAttribute } from "./attributes";
 import { ensureWorkspace } from "./bootstrap";
+import { createDataSource, getDataSource, updateDataSource } from "./data-sources";
 import { syncDataSource } from "./import";
 import { createObject, getObject, listObjects, updateObject } from "./objects";
 
 /**
- * Names people tell things apart by (`names.ts`): an object's name is unique in its workspace and
- * a field's label in its object, as names compare (case, width and invisible characters aside),
- * refused with a CONFLICT that names the taken name; a race of two creates makes one; and import
- * picks a free name itself. Real Postgres: our database and a customer's (a throwaway schema).
+ * Names people tell things apart by (`names.ts`): an object's and a data source's name are unique
+ * in their workspace and a field's label in its object, as names compare (case, width and
+ * invisible characters aside), refused with a CONFLICT that names the taken name; a reference by
+ * name finds the one thing so named; a race of two creates makes one; and import picks a free
+ * name itself. Real Postgres: our database and a customer's (a throwaway schema).
  */
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (id int PRIMARY KEY, name text, notes text, "NOTES" text);
 CREATE TABLE ${S}.deals (id int PRIMARY KEY, title text);
 `;
 
-/** Matches a CONFLICT whose message says `text`. */
 /** Joins characters, and is seen by nobody (escaped: a formatter keeps it out of the source). */
 const ZERO_WIDTH_JOINER = String.fromCodePoint(0x20_0d);
 
+/** Matches a CONFLICT whose message says `text`. */
 const conflictSaying = (text: string) => (error: Error) =>
   "code" in error && error.code === "CONFLICT" && error.message.includes(text);
 
@@ -93,7 +99,7 @@ describe("unique object and field names", { skip: connectedSuiteSkip }, () => {
         createAttribute(fixture.owner.workspace, {
           config: {},
           label,
-          objectId: people.object.id,
+          object: people.object.id,
           type: "text",
         }),
         conflictSaying('People already has a field called "'),
@@ -103,25 +109,30 @@ describe("unique object and field names", { skip: connectedSuiteSkip }, () => {
     const { attribute } = await createAttribute(fixture.owner.workspace, {
       config: {},
       label: "  Nick\tname  ",
-      objectId: people.object.id,
+      object: people.object.id,
       type: "text",
     });
     assert.equal(attribute.label, "Nick name", "stored on one line");
     await assert.rejects(
-      updateAttribute(fixture.owner.workspace, { id: attribute.id, label: "EMAIL" }),
+      updateAttribute(fixture.owner.workspace, {
+        attribute: attribute.id,
+        label: "EMAIL",
+        object: "people",
+      }),
       conflictSaying('People already has a field called "EMAIL"'),
     );
     // Its own name, in another case, is a rename, not a conflict.
     const renamed = await updateAttribute(fixture.owner.workspace, {
-      id: attribute.id,
+      attribute: attribute.id,
       label: "NICK NAME",
+      object: "people",
     });
     assert.equal(renamed.attribute.label, "NICK NAME");
     await assert.rejects(
       createAttribute(fixture.owner.workspace, {
         config: {},
         label: ZERO_WIDTH_JOINER,
-        objectId: people.object.id,
+        object: people.object.id,
         type: "text",
       }),
       (error: Error) => "code" in error && error.code === "BAD_REQUEST",
@@ -131,7 +142,7 @@ describe("unique object and field names", { skip: connectedSuiteSkip }, () => {
     await createAttribute(fixture.owner.workspace, {
       config: {},
       label: "Nick name",
-      objectId: deals.object.id,
+      object: deals.object.id,
       type: "text",
     });
   });
@@ -143,7 +154,7 @@ describe("unique object and field names", { skip: connectedSuiteSkip }, () => {
         createAttribute(fixture.owner.workspace, {
           config: { plugin: { prompt: "Where?" } },
           label,
-          objectId: deals.object.id,
+          object: deals.object.id,
           type: "ai-enrich/ai",
         }),
       ),
@@ -171,12 +182,12 @@ describe("unique object and field names", { skip: connectedSuiteSkip }, () => {
       labelSingular: "Project",
     });
     await assert.rejects(
-      updateObject(fixture.owner.workspace, { id: projects.object.id, labelPlural: "DEALS" }),
+      updateObject(fixture.owner.workspace, { labelPlural: "DEALS", object: projects.object.id }),
       conflictSaying('This workspace already has an object called "DEALS"'),
     );
     const renamed = await updateObject(fixture.owner.workspace, {
-      id: projects.object.id,
       labelPlural: "PROJECTS",
+      object: projects.object.id,
     });
     assert.equal(renamed.object.labelPlural, "PROJECTS");
   });
@@ -188,7 +199,7 @@ describe("unique object and field names", { skip: connectedSuiteSkip }, () => {
     await createAttribute(fixture.owner.workspace, {
       config: { plugin: { prompt: "Owner?" } },
       label: "Owner",
-      objectId: imported.id,
+      object: imported.id,
       type: "ai-enrich/ai",
     });
     await fixture.customer.unsafe(`ALTER TABLE ${fixture.S}.deals ADD COLUMN owner text`);
@@ -203,5 +214,39 @@ describe("unique object and field names", { skip: connectedSuiteSkip }, () => {
         ["column", "Owner (owner)"],
       ],
     );
+  });
+
+  test("a data source's name is unique in its workspace, and a reference by name finds it in any case or width", async () => {
+    const { workspace } = fixture.owner;
+    const fixtureName = `Fixture ${fixture.schema}`;
+    const taken = fixtureName.toUpperCase();
+    await assert.rejects(
+      createDataSource(workspace, { ...customerConnection(fixture.schema), name: taken }),
+      conflictSaying(`A data source named "${taken}" already exists`),
+    );
+    const { dataSource: second } = await createDataSource(workspace, {
+      ...customerConnection(fixture.schema),
+      name: "Warehouse",
+    });
+    await assert.rejects(
+      updateDataSource(workspace, { dataSource: second.id, name: "workspace DATABASE" }),
+      conflictSaying('A data source named "workspace DATABASE" already exists'),
+    );
+    const renamed = await updateDataSource(workspace, {
+      dataSource: second.id,
+      name: "WAREHOUSE",
+    });
+    assert.equal(renamed.dataSource.name, "WAREHOUSE");
+    for (const ref of [
+      "warehouse",
+      " Warehouse ",
+      "Ｗａｒｅｈｏｕｓｅ",
+      `Ware${ZERO_WIDTH_JOINER}house`,
+    ]) {
+      const found = await getDataSource(workspace, ref);
+      assert.equal(found.dataSource.id, second.id, ref);
+    }
+    const fixtureSource = await getDataSource(workspace, fixtureName.toLowerCase());
+    assert.equal(fixtureSource.dataSource.id, fixture.dataSourceId);
   });
 });

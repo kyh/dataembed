@@ -73,7 +73,7 @@ describe("record lookups by id", { skip: connectedSuiteSkip }, () => {
       name: "Lookups",
     });
     await importTables(owner.workspace, {
-      id: dataSource.id,
+      dataSource: dataSource.id,
       tables: [{ schema: "public", table: "people" }],
     });
     const people = await getObject(owner.workspace, "people");

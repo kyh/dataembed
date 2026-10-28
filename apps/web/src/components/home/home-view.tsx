@@ -66,8 +66,8 @@ export const HomeViewSkeleton = () => (
  * The page prefetches the summary and objects; its Suspense fallback is the skeleton.
  */
 export const HomeView = () => {
-  const summary = useSuspenseQuery(orpc.workspace.get.queryOptions());
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions());
+  const summary = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} }));
+  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
 
   const objectsById = new Map(objects.data.objects.map((object) => [object.id, object]));
   const { activity, dataSourceCount, workspace } = summary.data;

@@ -75,7 +75,9 @@ export interface PlanBase {
 
 /** What a plan books, by kind. */
 type PlanContent =
-  /** `fresh`: the INSERT provably made a new row, so the create clears (see the module comment). */
+  /**
+   * `fresh`: every INSERT provably made a new row, so the create clears (see the module comment).
+   */
   | { fresh: boolean; kind: "created" }
   /**
    * `sourcePart`: the update wrote columns (its seq taken in its source transaction). One
@@ -177,31 +179,34 @@ const columnChange = (attributeId: string, before: JsonValue, after: JsonValue) 
   return sameValue(change.before, change.after) ? [] : [change];
 };
 
+/** One record a create made: the columns it set (`after`, keyed by attribute id) and its cells. */
+interface PlannedRecordCreate {
+  cells: readonly OverlayWrite[];
+  columns: readonly { after: JsonValue; attributeId: string }[];
+  recordId: string;
+}
+
 /**
- * A create of `recordId`: the columns it set (`after`, keyed by attribute id) and its cells.
- * `fresh` when its INSERT provably made a new row (`InsertedRow.fresh`).
+ * A create of records (one INSERT each, in one source transaction). `fresh` when every INSERT
+ * provably made a new row (`InsertedRow.fresh`).
  */
 export const createdPlan = (
   base: PlanBase,
-  recordId: string,
-  columns: readonly { after: JsonValue; attributeId: string }[],
-  cells: readonly OverlayWrite[],
+  records: readonly PlannedRecordCreate[],
   fresh: boolean,
 ): WritePlan => ({
   ...base,
   fresh,
   kind: "created",
-  records: [
-    {
-      cells: mergeCellWrites(cells),
-      columnChanges: columns.map(({ after, attributeId }) => ({
-        after: toStorableJson(after),
-        attributeId,
-        before: null,
-      })),
-      recordId,
-    },
-  ],
+  records: records.map(({ cells, columns, recordId }) => ({
+    cells: mergeCellWrites(cells),
+    columnChanges: columns.map(({ after, attributeId }) => ({
+      after: toStorableJson(after),
+      attributeId,
+      before: null,
+    })),
+    recordId,
+  })),
 });
 
 /** One validated update of a record, addressed by its canonical id. */

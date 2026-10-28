@@ -1,6 +1,6 @@
 import {
   commentOnRecord,
-  createRecord,
+  createRecords,
   deleteRecords,
   getRecord,
   listRecordEvents,
@@ -12,20 +12,25 @@ import {
 } from "../crm/records";
 import { os, requireWorkspace } from "../orpc";
 
-const read = os.records.use(requireWorkspace("records:read"));
-const write = os.records.use(requireWorkspace("records:write"));
+const records = os.records.use(requireWorkspace);
 
 export const recordsRouter = {
-  comment: write.comment.handler(({ context, input }) => commentOnRecord(context.workspace, input)),
-  create: write.create.handler(({ context, input }) => createRecord(context.workspace, input)),
-  delete: write.delete.handler(({ context, input }) => deleteRecords(context.workspace, input)),
-  events: read.events.handler(({ context, input }) => listRecordEvents(context.workspace, input)),
-  get: read.get.handler(({ context, input }) => getRecord(context.workspace, input)),
-  list: read.list.handler(({ context, input }) => listRecords(context.workspace, input)),
-  related: read.related.handler(({ context, input }) => relatedRecords(context.workspace, input)),
-  search: read.search.handler(({ context, input }) => searchRecords(context.workspace, input)),
-  update: write.update.handler(({ context, input }) => updateRecord(context.workspace, input)),
-  updateMany: write.updateMany.handler(({ context, input }) =>
+  comment: records.comment.handler(({ context, input }) =>
+    commentOnRecord(context.workspace, input),
+  ),
+  create: records.create.handler(({ context, input }) => createRecords(context.workspace, input)),
+  delete: records.delete.handler(({ context, input }) => deleteRecords(context.workspace, input)),
+  events: records.events.handler(({ context, input }) =>
+    listRecordEvents(context.workspace, input),
+  ),
+  get: records.get.handler(({ context, input }) => getRecord(context.workspace, input)),
+  list: records.list.handler(({ context, input }) => listRecords(context.workspace, input)),
+  related: records.related.handler(({ context, input }) =>
+    relatedRecords(context.workspace, input),
+  ),
+  search: records.search.handler(({ context, input }) => searchRecords(context.workspace, input)),
+  update: records.update.handler(({ context, input }) => updateRecord(context.workspace, input)),
+  updateMany: records.updateMany.handler(({ context, input }) =>
     updateRecords(context.workspace, input),
   ),
 };

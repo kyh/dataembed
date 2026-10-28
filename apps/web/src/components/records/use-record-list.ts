@@ -21,7 +21,8 @@ import type {
 import { isOutcomeUnknown, showWriteError, showWriteWarning } from "@/lib/show-error";
 import { client, orpc } from "@/orpc/react";
 
-import { createdRow, withWrittenRecords } from "./written-records";
+import type { NewRowsAt } from "./written-records";
+import { createdRow, withCreatedRows, withWrittenRecords } from "./written-records";
 
 const PAGE_SIZE = 100;
 
@@ -38,6 +39,12 @@ export interface RecordListParams {
 export interface RecordUpdate {
   recordId: string;
   values: Record<string, JsonValue>;
+}
+
+/** New records of the list's object, and where their rows show (`NewRowsAt`). */
+interface RecordCreate {
+  at: NewRowsAt;
+  records: { values: Record<string, JsonValue> }[];
 }
 
 const mapPages = (
@@ -164,23 +171,26 @@ export const useRecordList = (params: RecordListParams) => {
     }
   };
 
-  const create = useMutation(
-    orpc.records.create.mutationOptions({
-      onError: writeFailed,
-      onSuccess: async ({ record, warning }, { values }) => {
-        showWriteWarning(warning);
-        // The new row goes on top of what's loaded, where the person is looking.
-        const written = recordValuesInput.safeParse(values);
-        const row = createdRow(record, written.success ? written.data : {});
-        setList((data) =>
-          mapPages(data, (page, index) =>
-            index === 0 ? withTotal({ ...page, rows: [row, ...page.rows] }, 1) : page,
-          ),
-        );
-        await Promise.all([staleLists(queryClient), invalidateRecordReads(queryClient)]);
-      },
-    }),
-  );
+  const create = useMutation({
+    mutationFn: ({ records }: RecordCreate) =>
+      client.records.create({ object: params.object, records }),
+    onError: writeFailed,
+    onSuccess: async ({ records, warning }, { at, records: input }) => {
+      showWriteWarning(warning);
+      const added = records.map((record, index) => {
+        const written = recordValuesInput.safeParse(input[index]?.values);
+        return createdRow(record, written.success ? written.data : {});
+      });
+      setList((data) => {
+        const placed = withCreatedRows(data?.pages.map((page) => page.rows) ?? [], added, at);
+        return mapPages(data, (page, index) => {
+          const next = { ...page, rows: placed[index] ?? page.rows };
+          return index === 0 ? withTotal(next, added.length) : next;
+        });
+      });
+      await Promise.all([staleLists(queryClient), invalidateRecordReads(queryClient)]);
+    },
+  });
 
   const remove = useMutation(
     orpc.records.delete.mutationOptions({

@@ -1,56 +1,147 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { describeToolCall, humanize } from "./tool-display";
+import {
+  agentCatalog,
+  inputSchemaOf,
+  procedureAt,
+  SUBJECT_FIELDS,
+  WRITE_ONLY_MASK,
+} from "@repo/contract/agent-catalog";
+
+import { describeToolCall, humanize, proposedRecords } from "./tool-display";
 
 describe("describeToolCall", () => {
-  test("names the object a record tool works on, in each tense", () => {
-    assert.deepEqual(describeToolCall("query_records", { object: "companies" }), {
-      approval: "Search companies?",
-      denied: "Didn't search companies",
-      done: "Searched companies",
-      failed: "Couldn't search companies",
-      icon: "database",
-      running: "Searching companies",
+  test("a call reads as its tool's summary and what it acts on, in each state", () => {
+    assert.deepEqual(describeToolCall("records_list", { object: "companies" }), {
+      approval: "List records: companies",
+      denied: "Not done: List records: companies",
+      destructive: false,
+      done: "List records: companies",
+      failed: "Failed: List records: companies",
+      icon: "read",
+      input: { object: "companies" },
+      running: "List records: companies…",
     });
+    assert.equal(
+      describeToolCall("workspace_remove_member", { email: "ada@acme.com" }).approval,
+      "Remove a member: ada@acme.com",
+    );
+    assert.equal(
+      describeToolCall("records_delete", { object: "people", recordIds: ["1", "2", "3"] }).approval,
+      "Delete records: people · 3 records",
+    );
+    assert.equal(
+      describeToolCall("plugins_run_action", {
+        actionId: "find-records",
+        pluginId: "web-search",
+        target: { object: "companies" },
+      }).approval,
+      "Run a plugin action: web-search · find-records · companies",
+    );
+    assert.equal(
+      describeToolCall("plugins_set_enabled", { enabled: false, pluginId: "ai-enrich" }).approval,
+      "Enable or disable a plugin: ai-enrich · off",
+    );
+    // Keys, apps and views are named as the person sees them, not by an id.
+    assert.equal(
+      describeToolCall("api_keys_revoke", { key: "Zapier sync" }).approval,
+      "Revoke an API key: Zapier sync",
+    );
+    assert.equal(
+      describeToolCall("connected_apps_revoke", { app: "Claude" }).approval,
+      "Disconnect an app: Claude",
+    );
+    assert.equal(
+      describeToolCall("views_delete", { object: "companies", view: "Big deals" }).approval,
+      "Delete a view: companies · Big deals",
+    );
   });
 
-  test("asks before writes with the change in words", () => {
-    assert.equal(
-      describeToolCall("update_record", { object: "deals", recordId: "42", values: {} }).approval,
-      "Update a record in deals?",
-    );
-    assert.equal(
-      describeToolCall("delete_records", { object: "people", recordIds: ["1", "2", "3"] }).approval,
-      "Delete 3 records from people?",
-    );
-    assert.equal(
-      describeToolCall("delete_records", { object: "people", recordIds: ["1"] }).running,
-      "Deleting 1 record from people",
-    );
+  test("destructive tools ask with caution, and only they", () => {
+    for (const tool of agentCatalog()) {
+      const display = describeToolCall(tool.name, {});
+      assert.equal(
+        display.destructive,
+        tool.access.kind === "write" && tool.access.destructive === true,
+        tool.name,
+      );
+    }
+    assert.equal(describeToolCall("records_delete", {}).destructive, true);
+    assert.equal(describeToolCall("workspace_remove_member", {}).destructive, true);
+    assert.equal(describeToolCall("records_create", {}).destructive, false);
+    assert.equal(describeToolCall("workspace_members", {}).destructive, false);
   });
 
-  test("reads the workspace without an object, or one object's schema", () => {
-    assert.equal(describeToolCall("describe_workspace", {}).running, "Reading the workspace");
-    assert.equal(
-      describeToolCall("describe_workspace", { object: "deals" }).done,
-      "Read the deals schema",
-    );
+  test("every write can name its subject: its input has a field the title tells", () => {
+    const told = new Set<string>([
+      ...SUBJECT_FIELDS,
+      "records",
+      "recordIds",
+      "updates",
+      "tables",
+      "target",
+    ]);
+    for (const tool of agentCatalog()) {
+      if (tool.access.kind !== "write") {
+        continue;
+      }
+      const fields = Object.keys(inputSchemaOf(procedureAt(tool.path)).shape);
+      if (fields.length === 0) {
+        // workspace_leave: it acts on the caller alone.
+        assert.equal(tool.name, "workspace_leave");
+        continue;
+      }
+      assert.ok(
+        fields.some((field) => told.has(field)),
+        `${tool.name} (${fields.join(", ")}) has no subject the card can show`,
+      );
+    }
   });
 
-  test("names plugin actions by their humanized id", () => {
-    const display = describeToolCall("run_action", {
-      actionId: "find-records",
+  test("secrets show as dots in the input, and never in the title", () => {
+    const display = describeToolCall("data_sources_create", {
+      database: "crm",
+      host: "db.example.com",
+      name: "Production",
+      password: "hunter2",
+      username: "crm",
+    });
+    assert.equal(display.approval, "Connect a data source: Production");
+    assert.deepEqual(display.input, {
+      database: "crm",
+      host: "db.example.com",
+      name: "Production",
+      password: WRITE_ONLY_MASK,
+      username: "crm",
+    });
+    const secrets = describeToolCall("plugins_set_secrets", {
       pluginId: "web-search",
+      secrets: { exaApiKey: "sk-live", parallelApiKey: null },
     });
-    assert.equal(display.running, "Running Find records");
-    assert.equal(display.approval, "Run Find records?");
+    assert.deepEqual(secrets.input, {
+      pluginId: "web-search",
+      secrets: { exaApiKey: WRITE_ONLY_MASK, parallelApiKey: null },
+    });
+    for (const display2 of [display, secrets]) {
+      for (const text of [display2.approval, display2.running, display2.done, display2.failed]) {
+        assert.doesNotMatch(text, /hunter2|sk-live/u);
+      }
+    }
+    assert.deepEqual(
+      describeToolCall("ai_set_api_key", {
+        apiKey: "sk-ant",
+        model: "claude",
+        provider: "anthropic",
+      }).input,
+      { apiKey: WRITE_ONLY_MASK, model: "claude", provider: "anthropic" },
+    );
   });
 
   test("survives input that is still streaming or malformed", () => {
-    assert.equal(describeToolCall("query_records").running, "Searching records");
-    assert.equal(describeToolCall("query_records", '{"obj').running, "Searching records");
-    assert.equal(describeToolCall("query_records", { object: 42 }).running, "Searching records");
+    assert.equal(describeToolCall("records_list").running, "List records…");
+    assert.equal(describeToolCall("records_list", '{"obj').running, "List records…");
+    assert.equal(describeToolCall("records_list", { object: 42 }).running, "List records…");
   });
 
   test("falls back to the humanized tool name for tools it doesn't know", () => {
@@ -61,10 +152,52 @@ describe("describeToolCall", () => {
   });
 });
 
+describe("proposedRecords", () => {
+  test("shows the values of every record a write would save, record by record", () => {
+    assert.deepEqual(
+      proposedRecords({
+        object: "companies",
+        records: [{ values: { name: "Acme" } }, { values: { domain: "b.example", name: "B" } }],
+      }),
+      [
+        { heading: "Record 1 of 2", values: { name: "Acme" } },
+        { heading: "Record 2 of 2", values: { domain: "b.example", name: "B" } },
+      ],
+    );
+    assert.deepEqual(
+      proposedRecords({ object: "companies", records: [{ values: { name: "Acme" } }] }),
+      [{ heading: null, values: { name: "Acme" } }],
+    );
+    assert.deepEqual(
+      proposedRecords({
+        object: "deals",
+        updates: [
+          { recordId: "7", values: { stage: "won" } },
+          { recordId: "8", values: { stage: null } },
+        ],
+      }),
+      [
+        { heading: "7", values: { stage: "won" } },
+        { heading: "8", values: { stage: null } },
+      ],
+    );
+    assert.deepEqual(
+      proposedRecords({ object: "deals", recordId: "7", values: { stage: "won" } }),
+      [{ heading: null, values: { stage: "won" } }],
+    );
+  });
+
+  test("other input proposes no record values", () => {
+    assert.equal(proposedRecords({ email: "ada@acme.com" }), null);
+    assert.equal(proposedRecords({ object: "deals", recordIds: ["7"] }), null);
+    assert.equal(proposedRecords(), null);
+  });
+});
+
 describe("humanize", () => {
   test("turns ids into sentence case", () => {
     assert.equal(humanize("find-records"), "Find records");
-    assert.equal(humanize("describe_workspace"), "Describe workspace");
+    assert.equal(humanize("load_skill"), "Load skill");
     assert.equal(humanize(""), "Tool");
   });
 });

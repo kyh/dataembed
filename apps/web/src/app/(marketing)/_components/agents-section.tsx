@@ -1,26 +1,21 @@
 import Link from "next/link";
 import { Button } from "@repo/ui/components/button";
 
+import { agentCatalog } from "@repo/contract/agent-catalog";
+import { isAdminScope } from "@repo/contract/access";
+
 import { siteConfig } from "@/lib/site-config";
 
 import { MarketingSection } from "./marketing-section";
 import { Text } from "./text";
 
-const TOOLS = [
-  "describe_workspace",
-  "query_records",
-  "get_record",
-  "create_record",
-  "update_record",
-  "delete_records",
-  "list_actions",
-  "run_action",
-  "get_run",
-];
+/** The tools every member's agent can get: the ones behind the standard scopes. */
+const TOOLS = agentCatalog()
+  .filter(({ access }) => access.scope === null || !isAdminScope(access.scope))
+  .map((tool) => tool.name);
 
 const COMMAND = `claude mcp add --transport http dataembed \\
-  ${siteConfig.url}/api/mcp \\
-  --header "Authorization: Bearer de_…"`;
+  ${siteConfig.url}/api/mcp`;
 
 /** Bring-your-own agent: the shared tool list and the one command that connects Claude Code. */
 export const AgentsSection = () => (
@@ -32,8 +27,8 @@ export const AgentsSection = () => (
         </Text>
         <Text tag="p" variant="textBase" className="text-base-500 mt-4">
           Everything you can do in the grid is a tool. The built-in copilot uses them with your
-          approval; your agent uses the same ones over MCP, limited to its key&apos;s scopes. Every
-          change lands in the record&apos;s activity under the key&apos;s name.
+          approval; your agent signs in and uses the same ones over MCP, limited to what you allow.
+          Every change lands in the record&apos;s activity under the agent&apos;s name.
         </Text>
         <ul aria-label="Agent tools" className="mt-6 flex flex-wrap gap-1.5">
           {TOOLS.map((tool) => (
@@ -66,8 +61,8 @@ export const AgentsSection = () => (
         </pre>
         <div className="border-base-800 text-base-400 border-t p-4 font-mono text-xs leading-relaxed">
           <p className="text-white">&gt; Which deals closing this month have no next step?</p>
-          <p className="mt-2">● dataembed - query_records (object: deals)</p>
-          <p>● dataembed - update_record (object: deals, recordId: 18)</p>
+          <p className="mt-2">● dataembed - records_list (object: deals)</p>
+          <p>● dataembed - records_update (object: deals, recordId: 18)</p>
           <p className="text-base-500 mt-2">
             Two deals had no next step; I added one to Globex renewal.
           </p>

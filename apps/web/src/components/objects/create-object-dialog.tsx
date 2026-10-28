@@ -60,7 +60,7 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
   const [icon, setIcon] = useState("box");
   const singularValue = singular ?? singularOf(plural);
   // Object names can't repeat in a workspace (whatever their case): said before the server does.
-  const objects = useQuery({ ...orpc.objects.list.queryOptions(), enabled: open });
+  const objects = useQuery({ ...orpc.objects.list.queryOptions({ input: {} }), enabled: open });
   const taken =
     plural.trim() === ""
       ? undefined

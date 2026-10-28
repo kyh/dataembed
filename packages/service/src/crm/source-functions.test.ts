@@ -17,14 +17,8 @@ import { createAttribute } from "./attributes";
 import { createDataSource, testDataSource } from "./data-sources";
 import { importTables } from "./import";
 import { getObject, updateObject } from "./objects";
-import {
-  createRecord,
-  deleteRecords,
-  getRecord,
-  listRecords,
-  setRecordCells,
-  updateRecord,
-} from "./records";
+import { deleteRecords, getRecord, listRecords, setRecordCells, updateRecord } from "./records";
+import { createRecord } from "../testing/records";
 
 /**
  * What record writes need of a customer's database, in a scratch database of the customer
@@ -70,7 +64,7 @@ const targetOf = async (
   const { attribute } = await createAttribute(owner.workspace, {
     config: {},
     label: "Note",
-    objectId: loaded.object.id,
+    object: loaded.object.id,
     type: "text",
   });
   return {
@@ -105,7 +99,7 @@ describe("what record writes need of a source", { skip: connectedSuiteSkip }, ()
       username: ROLE,
     });
     await importTables(owner.workspace, {
-      id: dataSource.id,
+      dataSource: dataSource.id,
       tables: [{ schema: "app", table: "people" }],
     });
     return await targetOf(owner, dataSource.id, "people");
@@ -159,7 +153,7 @@ describe("what record writes need of a source", { skip: connectedSuiteSkip }, ()
         cells: [{ attributeId: reader.noteId, recordId: "1", status: "done", value: fn }],
         object: "people",
       });
-      const tested = await testDataSource(writer.workspace, { id: writer.dataSourceId });
+      const tested = await testDataSource(writer.workspace, writer.dataSourceId);
       assert.ok(tested.ok);
       assert.deepEqual(tested.missingWriteFunctions, [fn]);
     } finally {
@@ -214,7 +208,7 @@ describe("what record writes need of a source", { skip: connectedSuiteSkip }, ()
         deleted: 1,
       });
       assert.deepEqual(await intentsOf(writer.objectId), [], "every write booked");
-      const tested = await testDataSource(ws, { id: writer.dataSourceId });
+      const tested = await testDataSource(ws, writer.dataSourceId);
       assert.ok(tested.ok);
       assert.deepEqual(tested.missingWriteFunctions, [], "not a function writes need");
       // A status read (as a resolution reads it) names the server as the role can: the
@@ -292,7 +286,7 @@ describe("what record writes need of a source", { skip: connectedSuiteSkip }, ()
     const [owner] = workspaces;
     assert.ok(owner);
     await importTables(owner.workspace, {
-      id: writer.dataSourceId,
+      dataSource: writer.dataSourceId,
       tables: [{ schema: "app", table: "remote_people" }],
     });
     const remote = await getObject(owner.workspace, "remote_people");
@@ -300,7 +294,7 @@ describe("what record writes need of a source", { skip: connectedSuiteSkip }, ()
       [remote.object.canInsert, remote.object.canUpdate, remote.object.canDelete],
       [false, false, false],
     );
-    await updateObject(owner.workspace, { id: remote.object.id, primaryKey: ["id"] });
+    await updateObject(owner.workspace, { object: remote.object.id, primaryKey: ["id"] });
     const target = await targetOf(owner, writer.dataSourceId, "remote_people");
     await assert.rejects(
       createRecord(owner.workspace, { object: "remote_people", values: { [target.nameId]: "X" } }),

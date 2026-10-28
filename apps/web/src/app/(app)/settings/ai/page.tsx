@@ -13,17 +13,18 @@ export const metadata: Metadata = {
   title: "AI & agents",
 };
 
-// Members see the model settings read-only and the MCP setup; only admins get the API keys,
-// which only they may list.
+// Members see the model settings read-only, their connected apps and the MCP setup; only admins
+// get the API keys, which only they may list (and everyone's connected apps).
 const Gated = async () => {
   await requireUser("/settings/ai");
-  prefetch(orpc.ai.getSettings.queryOptions());
+  prefetch(orpc.ai.getSettings.queryOptions({ input: {} }));
+  prefetch(orpc.connectedApps.list.queryOptions({ input: {} }));
   const [{ workspace }, origin] = await Promise.all([
-    fetchQuery(orpc.workspace.get.queryOptions()),
+    fetchQuery(orpc.workspace.get.queryOptions({ input: {} })),
     pageOrigin(),
   ]);
   if (isAdminRole(workspace.role)) {
-    prefetch(orpc.apiKeys.list.queryOptions());
+    prefetch(orpc.apiKeys.list.queryOptions({ input: {} }));
   }
   return (
     <HydrateClient>

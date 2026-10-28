@@ -12,8 +12,8 @@ export const metadata: Metadata = {
 
 const Gated = async () => {
   await requireUser("/settings/objects");
-  prefetch(orpc.objects.list.queryOptions());
-  prefetch(orpc.dataSources.list.queryOptions());
+  prefetch(orpc.objects.list.queryOptions({ input: {} }));
+  prefetch(orpc.dataSources.list.queryOptions({ input: {} }));
   return (
     <HydrateClient>
       <ObjectList />

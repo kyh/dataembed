@@ -1,3 +1,5 @@
+import { SCOPE_IDS } from "@repo/contract/access";
+
 import { siteConfig } from "@/lib/site-config";
 
 import type { ProseListItem } from "./site-pages";
@@ -35,7 +37,7 @@ export const whenToUse = (origin: string): ProseListItem[] => [
   },
   {
     label: "Letting your own agent operate the CRM",
-    text: `create a workspace API key in Settings → AI & agents and point an MCP client at ${origin}/api/mcp, or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json`,
+    text: `point an MCP client at ${origin}/api/mcp and sign in (or give it a workspace API key from Settings → AI & agents), or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json with a key`,
   },
   {
     label: "Not a fit",
@@ -47,21 +49,21 @@ export const whenToUse = (origin: string): ProseListItem[] => [
 export const agentEndpoints: ProseListItem[] = [
   {
     label: "/api/mcp",
-    text: "MCP server (Streamable HTTP, stateless) with the copilot's tools — describe_workspace, query_records, get_record, create_record, update_record, delete_records, list_actions, run_action, get_run — authenticated with `Authorization: Bearer de_…`",
+    text: "MCP server (Streamable HTTP, stateless) with a tool for each operation of the app an agent can do (`workspace_describe`, `records_list`, `records_update`, …), the same tools the copilot uses, limited to the credential's scopes and its person's role — authenticated by signing in (OAuth 2.1, discovered from `/.well-known/oauth-protected-resource/api/mcp`) or with an API key (`Authorization: Bearer de_…`)",
   },
   {
     href: "/openapi.json",
     label: "/openapi.json",
-    text: "OpenAPI 3 spec for the JSON API: objects, attributes, records, views, plugins and runs",
+    text: "OpenAPI 3 spec for the JSON API: objects, attributes, records, views, data sources, plugins and runs, settings, API keys and the team",
   },
   {
     label: "/api/v1/<namespace>/<operation>",
-    text: "the JSON API itself; every operation is a POST with a JSON body, errors are JSON with `code` and `message`, and API keys are scoped (`records:read`, `records:write`, `schema:read`, `schema:write`, `plugins:run`)",
+    text: `the JSON API itself; every operation is a POST with a JSON body, errors are JSON with \`code\` and \`message\`, and API keys are scoped (${SCOPE_IDS.map((scope) => `\`${scope}\``).join(", ")})`,
   },
   {
     href: "/docs/agents",
     label: "Agents guide",
-    text: "MCP setup for Claude Code, Cursor and others",
+    text: "connecting Claude, ChatGPT, Claude Code, Cursor and others; every scope and tool",
   },
   {
     href: "/docs/api",

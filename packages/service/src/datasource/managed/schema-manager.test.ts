@@ -168,26 +168,23 @@ describe("schema manager (integration)", { skip }, () => {
       ["score", "smallint"],
       ["company_id", "uuid"],
     ]);
-    const { row: company } = await adapter.insert(companies, { name: "Acme" });
-    assert.ok(company.id);
-    const { row: person } = await adapter.insert(people, {
-      company_id: company.id,
-      name: "Ada",
-      score: 5,
-      tags: ["vip"],
-    });
-    assert.ok(person.id);
-    assert.match(String(person.values.created_at), /^\d{4}-\d{2}-\d{2}T.+Z$/u);
-    const before = String(person.values.updated_at);
+    const [company] = await adapter.insert(companies, [{ name: "Acme" }]);
+    assert.ok(company?.row.id);
+    const [person] = await adapter.insert(people, [
+      { company_id: company.row.id, name: "Ada", score: 5, tags: ["vip"] },
+    ]);
+    assert.ok(person?.row.id);
+    assert.match(String(person.row.values.created_at), /^\d{4}-\d{2}-\d{2}T.+Z$/u);
+    const before = String(person.row.values.updated_at);
     const {
       rows: [updated],
-    } = await adapter.updateMany(people, [{ recordId: person.id, values: { name: "Ada L." } }]);
+    } = await adapter.updateMany(people, [{ recordId: person.row.id, values: { name: "Ada L." } }]);
     assert.equal(updated?.values.name, "Ada L.");
     assert.ok(String(updated?.values.updated_at) > before, "updated_at is bumped by the trigger");
 
-    const removed = await adapter.delete(companies, [company.id]);
+    const removed = await adapter.delete(companies, [company.row.id]);
     assert.equal(removed.count, 1);
-    const [orphan] = await adapter.getMany(people, [person.id], ["company_id"]);
+    const [orphan] = await adapter.getMany(people, [person.row.id], ["company_id"]);
     assert.equal(orphan?.values.company_id, null, "ON DELETE SET NULL");
     await adapter.close();
     assert.equal(getManagedPool(), getManagedPool());

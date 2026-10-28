@@ -1,7 +1,7 @@
 ---
 title: Data sources
 description: Connect your own Postgres, choose what Dataembed may do with it, and import tables as objects.
-lastModified: 2026-10-27
+lastModified: 2026-10-28
 ---
 
 Every workspace has a **managed** data source: a schema in Dataembed's own Postgres that holds People, Companies, Deals and any object you create from scratch. You can also connect **your own Postgres**. Its tables become objects you work on in the grid, and the rows stay where they are.
@@ -20,7 +20,7 @@ Connecting and managing data sources is for owners and admins. Members see each 
 1. Open **Settings → Data sources** and choose **Connect Postgres**.
 2. Fill in the **host**, **port**, **database**, **user** and **password**, and the **schemas** to look at (default `public`). Put the port in its own field, not in the host.
 3. Choose the **SSL mode** and the **access mode** (below), then **Test**. The test reports whether the server accepts writes at all (a read replica or a read-only default refuses them) and warns when the role is a superuser or bypasses row-level security. What the role may write, table by table, is read at import (below).
-4. Save, then pick the tables to **Import**. Each table becomes an object: its columns become fields, foreign keys become references between objects, and enum columns or `CHECK (column IN (…))` lists become select fields.
+4. Give the connection a name no other data source of the workspace has, whatever its case, width or invisible characters (_Warehouse_ and _WAREHOUSE_ are one name), then save and pick the tables to **Import**. Each table becomes an object: its columns become fields, foreign keys become references between objects, and enum columns or `CHECK (column IN (…))` lists become select fields.
 
 When your schema changes, **Sync** on the source's page adds new columns as fields, flags fields whose column disappeared (it never deletes them) and links references between imported tables. New tables show up in the table picker, ready to import. **Disconnect** removes the source's objects, views and the values Dataembed stored for them; your database isn't touched.
 

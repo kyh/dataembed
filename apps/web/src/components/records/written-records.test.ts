@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 
-import { createdRow, isReadBack, withWrittenRecords } from "./written-records";
+import { createdRow, isReadBack, withCreatedRows, withWrittenRecords } from "./written-records";
 
 const row = (id: string, name: string): RecordRow => ({
   cells: {},
@@ -36,5 +36,19 @@ describe("written records", () => {
       values: { name: "New" },
     });
     assert.deepEqual(createdRow(row("9", "New"), {}), row("9", "New"));
+  });
+
+  test("a row added by hand shows on top; the rows a paste adds follow the last loaded row, below where it started", () => {
+    const pages = [[row("1", "Ada"), row("2", "Bob")], [row("3", "Cy")]];
+    const added = [row("4", ""), row("5", "")];
+    assert.deepEqual(withCreatedRows(pages, added, "top"), [
+      [row("4", ""), row("5", ""), row("1", "Ada"), row("2", "Bob")],
+      [row("3", "Cy")],
+    ]);
+    assert.deepEqual(withCreatedRows(pages, added, "end"), [
+      [row("1", "Ada"), row("2", "Bob")],
+      [row("3", "Cy"), row("4", ""), row("5", "")],
+    ]);
+    assert.deepEqual(withCreatedRows([], added, "end"), []);
   });
 });

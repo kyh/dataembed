@@ -88,25 +88,39 @@ curl -s -i -X POST localhost:3000/api/auth/sign-up/email \
   -d '{"email":"dev@dataembed.local","password":"password123","name":"Dev"}' | grep -i set-cookie
 ```
 
-Sign-up creates the user's workspace (a better-auth organization) through the
+Sign-up creates the user's workspace (a better-auth organization row) through the
 `user.create.after` hook; the first `workspace.get` provisions its managed data source. Hand the
 returned cookie to Playwright or `curl` for authenticated checks. External agents authenticate
-with workspace API keys instead (`Authorization: Bearer de_…`, created at `/settings/ai`).
+over OAuth (an MCP client adds `<origin>/api/mcp` and signs in) or with workspace API keys
+(`Authorization: Bearer de_…`, created at `/settings/ai`).
 
-A second member, without a browser (every call carries the cookie and
-`-H 'content-type: application/json' -H 'origin: http://localhost:3000'`):
+The workspace and its team change through oRPC (`workspace.*`, `packages/service/src/crm/team.ts`);
+better-auth's `/api/auth/organization/*` endpoints are disabled and answer 404. A second member,
+without a browser (every call is a `POST /api/orpc/workspace/<procedure>` with the cookie,
+`-H 'content-type: application/json' -H 'origin: http://localhost:3000'` and a `{"json": …}`
+body, `{"json":{}}` when there is no input):
 
-1. As an owner or admin, `POST /api/auth/organization/invite-member` with
-   `{"email":"…","role":"member"}` (or `"admin"`). The response's `id` is the invitation id; its
-   accept link is `<origin>/invite/<id>` (without `RESEND_API_KEY`, development logs the email).
-2. Sign up the invitee with that address, then, with their cookie,
-   `POST /api/auth/organization/accept-invitation` with `{"invitationId":"<id>"}`. That workspace
-   becomes their session's active one.
-3. Switch workspaces with `POST /api/auth/organization/set-active` and `{"organizationId":"…"}`.
-4. Read the team through oRPC: `POST /api/orpc/workspace/list` (your workspaces, `current` marks
-   the active one), `workspace/members`, `workspace/invitations` (owners and admins) and
-   `workspace/invitation` (`{"id":"<id>"}`, as the invitee sees it). Each takes `{"json": …}`
-   (`{"json":null}` when there is no input).
+1. As an owner or admin, `invite` with `{"json":{"email":"…","role":"member"}}` (or `"admin"`).
+   The answer's `json.invitation.id` is the invitation id; its accept link is
+   `<origin>/invite/<id>` (without `RESEND_API_KEY`, development logs the email).
+2. Sign up the invitee with that address, then, with their cookie, `acceptInvitation` with
+   `{"json":{"id":"<id>"}}`. That workspace becomes their session's.
+3. Switch workspaces with `switch` and `{"json":{"id":"<workspace id>"}}`; `list` names them
+   (`current` marks the session's).
+4. Read the team with `members`, `invitations` (owners and admins) and `invitation`
+   (`{"json":{"id":"<id>"}}`, as the invitee sees it). `updateMemberRole` and `removeMember` name
+   the member by email (`{"json":{"email":"…","role":"admin"}}`); `leave` ends your own
+   membership.
+
+Who may call each procedure is declared on the contract (`access` meta,
+`packages/contract/src/access.ts`) and pinned in
+`packages/service/src/workspace/access-table.json`: a procedure's change of access updates that
+file in the same diff (its test prints the new table). To exercise admin work with a key, create
+one at `/settings/ai` as an owner or admin and tick the admin scopes (`settings:manage`,
+`team:manage`, `credentials:manage`; `workspace:delete` for owners) — they are off by default —
+or, with the cookie, `apiKeys/create` with
+`{"json":{"name":"Local agent","scopes":["records:read","schema:read","settings:manage"]}}`: the
+answer's `json.token` (`de_…`) is shown only there.
 
 ## Environment
 
@@ -146,8 +160,12 @@ must also go in `turbo.json`'s `globalEnv`, or turbo's cache hash ignores it.
   at boot). Don't expose `next start` directly: it can't tell a client's `X-Forwarded-For` from a
   proxy's. Vercel needs neither.
 - **Auth rate limits** are per client IP, counted in Postgres: sign-in 10/min, sign-up 5/min,
-  password-reset requests 3 per 5 min, every other `/api/auth` path 100/min (a few account and
-  invitation paths are stricter; session reads aren't counted).
+  password-reset requests 3 per 5 min, every other `/api/auth` path 100/min (a few account paths
+  are stricter; session reads aren't counted). Per person, on the same counters
+  (`packages/service/src/rate-limit.ts`): invitations 20/min, new workspaces 10/h, new API keys
+  20/h, and database connection tests, connects and reconnects 30/min together. OAuth client
+  registration is limited to 10/h and token requests to 60/min per address; each API key or
+  connected app makes at most 300 requests a minute to `/api/mcp` and `/api/v1`.
 
 ## Verify a change end-to-end
 
@@ -166,8 +184,7 @@ pnpm verify           # typecheck · lint · format · test
   external-source suites at a separate "customer" database. turbo passes both through to `test`. Never module-mock — test against a
   real Postgres.
 - **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets (`core`, `react`,
-  `next`, `anti-slop`); every rule is an error. `no-await-in-loop` is the one deliberate override;
-  `apps/web/agent/tools/**` keeps snake_case filenames because eve derives tool names from them.
+  `next`, `anti-slop`); every rule is an error. `no-await-in-loop` is the one deliberate override.
   Prefer fixing code over `oxlint-disable`; when a rule is genuinely wrong for a line, disable that
   line with a `-- reason`.
 
@@ -182,8 +199,49 @@ Runtime — drive the real UI. Playwright and Chromium are available in most age
    `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`), introspects it and imports tables as objects.
 4. `/settings/plugins` enables plugins and stores their secrets; `/settings/ai` sets the model
    provider, creates API keys and shows the MCP endpoint.
-5. External agents: `POST /api/mcp` (MCP over Streamable HTTP) and `/api/v1` (OpenAPI) with a
-   workspace API key.
+5. External agents: `POST /api/mcp` (MCP over Streamable HTTP) with a workspace API key or an
+   OAuth access token, and `/api/v1` (OpenAPI) with a key.
+
+**OAuth for MCP, without a browser.** Set `BETTER_AUTH_URL` to the dev origin (the MCP resource,
+the issuer and the discovery documents are built from it). An unauthenticated `POST /api/mcp`
+answers 401 with `resource_metadata=…/.well-known/oauth-protected-resource/api/mcp`; from there a
+client registers at `/api/auth/oauth2/register` and authorizes at `/api/auth/oauth2/authorize`
+(PKCE, `resource=<origin>/api/mcp`). The browser steps can be driven with the person's cookie
+and `accept: application/json` (each answers `{"redirect":true,"url":…}`): a person with several
+workspaces lands on `/oauth/workspace?<signed query>` — call oRPC `connectedApps/pickWorkspace`
+with `{"json":{"workspace":"<id>"}}`, then `POST /api/auth/oauth2/continue` with
+`{"postLogin":true,"oauth_query":"<signed query>"}` — and then on `/oauth/consent?<signed query>`:
+`POST /api/auth/oauth2/consent` with `{"accept":true,"scope":"records:read …","oauth_query":…}`
+and the header `x-dataembed-workspace: <the workspace id>`. The answer is the app's callback with
+the code; exchange it at `/api/auth/oauth2/token`. `packages/service/src/testing/oauth.ts` does
+exactly this in-process. Access tokens start with `deo_` and work on `/api/mcp` only, as
+`Authorization: Bearer deo_…` — or, when the exchange carried a `DPoP` proof header (RFC 9449,
+`token_type: DPoP`), as `Authorization: DPoP deo_…` with a fresh proof of the same key on each
+request (`dpopKey()` in that file signs one).
+
+**Every agent tool, end to end.** `apps/web/scripts/mcp-e2e.ts` drives all 63 tools against a
+running dev server the way agents reach it (`@modelcontextprotocol/sdk` over Streamable HTTP, and
+Playwright for the browser steps): keys with every scope, an admin's, a credentials-only and a
+default one; an app connecting over OAuth (registration, the workspace picker, the consent page
+with its admin permissions unticked, PKCE, minting a key, disconnecting); `/api/v1` refusals; and
+the copilot's approvals in the browser. It needs no model key — it serves a stand-in for
+Anthropic's API at `ANTHROPIC_BASE_URL`, and the copilot runs on eve's mock model — but the dev
+server must get both, so start it with `pnpm -F web dev` (turbo's `pnpm dev:web` passes only the
+environment `turbo.json` declares):
+
+```sh
+ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 EVE_MOCK_AUTHORED_MODELS=1 \
+  DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true pnpm -F web dev
+MCP_E2E_ORIGIN=http://localhost:3000 ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 \
+  pnpm -F web mcp:e2e   # ✓ MCP e2e passed: all 63 tools called.
+```
+
+It signs up five people (`e2e-<run>-…@dataembed.local`; sign-ups are limited to 5 a minute per
+address, so a second run within the minute waits once), connects a scratch schema of the dev
+database (`mcp_e2e`, dropped at the end) and ends by deleting the workspace it built; the people
+and the owner's second workspace stay. It fails on any step that doesn't behave, and when a tool
+went uncalled: a new procedure needs a step in `scripts/mcp-e2e/mcp-leg.ts`. A run takes a few
+minutes, most of it the dev server compiling pages the first time.
 
 Don't stop at typecheck — open the flow and look at it.
 
@@ -200,11 +258,11 @@ signed-in app (`(app)`) are `noindex`.
 
 ## Platform matrix
 
-| Surface                               | Dev command                | Agent-verifiable at runtime?                           |
-| ------------------------------------- | -------------------------- | ------------------------------------------------------ |
-| Web (Next.js, :3000)                  | `pnpm dev:web`             | **Yes** — Playwright / agent-browser                   |
-| MCP + OpenAPI (`/api/mcp`, `/api/v1`) | runs inside `pnpm dev:web` | **Yes** — any MCP client or `curl` with an API key     |
-| eve copilot (`apps/web/agent`)        | runs inside `pnpm dev:web` | Only with a model key (gateway or a workspace BYO key) |
+| Surface                               | Dev command                | Agent-verifiable at runtime?                        |
+| ------------------------------------- | -------------------------- | --------------------------------------------------- |
+| Web (Next.js, :3000)                  | `pnpm dev:web`             | **Yes** — Playwright / agent-browser                |
+| MCP + OpenAPI (`/api/mcp`, `/api/v1`) | runs inside `pnpm dev:web` | **Yes** — any MCP client, or `curl` with an API key |
+| eve copilot (`apps/web/agent`)        | runs inside `pnpm dev:web` | With a model key, or eve's mock model (the MCP e2e) |
 
 ## Rules that matter
 
@@ -246,6 +304,8 @@ apps/web/src/app/
   (marketing)/      landing, privacy, terms
   (auth)/auth/      login · register · password-reset · password-update
   (auth)/invite/[id] accept an invitation
+  (auth)/oauth/     an MCP client's sign-in: workspace picker · consent
+  .well-known/      OAuth discovery (protected resource, authorization server)
   (app)/            home · objects/[slug] (grid) · objects/[slug]/[recordId] · settings/*
   (docs)/docs/      fumadocs, content in apps/web/content/docs
   api/              auth · orpc · v1 (OpenAPI) · mcp · runs/[runId]/continue · search (docs)

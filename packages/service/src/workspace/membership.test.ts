@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { createRouterClient } from "@orpc/server";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-contract";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -16,28 +15,20 @@ import {
   user as userTable,
 } from "@repo/db/drizzle-schema-auth";
 
-import { updateAiSettings } from "../ai/ai-settings";
 import { authenticateApiKey, generateApiKey } from "../api-keys/api-key-auth";
-import { createApiKey } from "../api-keys/api-keys";
 import { copilotPrincipalIsMember } from "../agent-tools/copilot-auth";
+import { revokeKeysMadeBy } from "../api-keys/api-keys";
 import type { Session } from "../auth/auth";
-import {
-  prepareWorkspaceTeardown,
-  revokeMemberApiKeys,
-  tearDownWorkspace,
-} from "../auth/organization-hooks";
-import { deleteAttribute } from "../crm/attributes";
 import { ensureWorkspace } from "../crm/bootstrap";
-import { deleteObject, getObject } from "../crm/objects";
 import { listRecords } from "../crm/records";
+import { deleteWorkspace } from "../crm/team";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { appRouter } from "../root-router";
 import { getManagedPool } from "../datasource/pool-cache";
+import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace, membershipOf } from "../testing/workspace-fixture";
 import { resolveWorkspace } from "./resolve-workspace";
 import type { WorkspaceContext } from "./workspace-context";
-import { createWorkspaceContext } from "./workspace-context";
 
 /**
  * Membership and roles: members read but don't administer; leaving a workspace ends the
@@ -109,15 +100,6 @@ describe("workspace membership", { skip }, () => {
   let alice: TestWorkspace;
   let bob: TestWorkspace;
 
-  /** Bob, signed in to Alice's workspace with the `member` role. */
-  const bobInAlice = () =>
-    createWorkspaceContext({
-      actor: { id: bob.userId, name: "Bob", type: "user" },
-      organizationId: alice.organizationId,
-      role: "member",
-      userId: bob.userId,
-    });
-
   before(async () => {
     alice = await createTestWorkspace("Alice");
     bob = await createTestWorkspace("Bob");
@@ -139,57 +121,65 @@ describe("workspace membership", { skip }, () => {
 
   test("a session carries the membership's role", async () => {
     const workspace = await resolveWorkspace(
-      { apiKey: null, session: sessionOf(bob, randomUUID(), alice.organizationId) },
-      "any",
+      { kind: "session", session: sessionOf(bob, randomUUID(), alice.organizationId) },
+      null,
     );
     assert.equal(workspace.organizationId, alice.organizationId);
     assert.equal(workspace.role, "member");
   });
 
   test("members read records but can't administer the workspace", async () => {
-    const page = await listRecords(bobInAlice(), { object: "companies" });
+    const bobsTab = () =>
+      routerClientFor({
+        kind: "session",
+        session: sessionOf(bob, randomUUID(), alice.organizationId),
+      });
+    const page = await bobsTab().records.list({ object: "companies" });
     assert.ok(page.rows.length > 0);
-    const deals = await getObject(alice.workspace, "deals");
-    const amount = deals.attributes.find((row) => row.slug === "amount");
-    assert.ok(amount);
     const refusals: [string, () => Promise<object>][] = [
       [
-        "manage API keys",
-        () => createApiKey(bobInAlice(), { name: "Mine", scopes: ["records:read"] }),
+        "create an API key",
+        () => bobsTab().apiKeys.create({ name: "Mine", scopes: ["records:read"] }),
       ],
       [
         "change AI settings",
         () =>
-          updateAiSettings(bobInAlice(), {
-            model: "anthropic/claude-sonnet-5",
-            provider: "gateway",
-          }),
+          bobsTab().ai.updateSettings({ model: "anthropic/claude-sonnet-5", provider: "gateway" }),
       ],
-      ["delete objects", () => deleteObject(bobInAlice(), deals.object.id)],
-      ["delete fields", () => deleteAttribute(bobInAlice(), amount.id)],
+      ["delete an object", () => bobsTab().objects.delete({ object: "deals" })],
+      [
+        "delete a field",
+        () => bobsTab().attributes.delete({ attribute: "amount", object: "deals" }),
+      ],
     ];
     for (const [action, attempt] of refusals) {
       await assert.rejects(
         attempt(),
-        hasCode("FORBIDDEN", new RegExp(`Only workspace admins can ${action}\\.`, "u")),
+        hasCode(
+          "FORBIDDEN",
+          /^Only workspace owners and admins can do this\. Ask an owner or admin\.$/u,
+        ),
+        action,
       );
     }
-    const admin = createWorkspaceContext({
-      actor: bobInAlice().actor,
-      organizationId: alice.organizationId,
-      role: "member,admin",
-      userId: bob.userId,
-    });
-    const { apiKey: created } = await createApiKey(admin, {
-      name: "Admin's",
-      scopes: ["records:read"],
-    });
-    assert.equal(created.name, "Admin's");
-    await updateAiSettings(alice.workspace, {
-      model: "anthropic/claude-sonnet-5",
-      provider: "gateway",
-    });
-    assert.deepEqual(await deleteObject(alice.workspace, deals.object.id), { deleted: true });
+    // A role stored as a list reads as its strongest.
+    await db
+      .update(member)
+      .set({ role: "member,admin" })
+      .where(eq(member.id, await membershipOf(alice.organizationId, bob.userId)));
+    try {
+      const { apiKey: created } = await bobsTab().apiKeys.create({
+        name: "Admin's",
+        scopes: ["records:read"],
+      });
+      assert.equal(created.name, "Admin's");
+      assert.deepEqual(await bobsTab().objects.delete({ object: "deals" }), { deleted: true });
+    } finally {
+      await db
+        .update(member)
+        .set({ role: "member" })
+        .where(eq(member.id, await membershipOf(alice.organizationId, bob.userId)));
+    }
   });
 
   test("leaving a workspace ends the person's keys and copilot access", async () => {
@@ -204,12 +194,12 @@ describe("workspace membership", { skip }, () => {
     const alicePrincipal = { ...bobPrincipal, principalId: alice.userId };
     assert.equal(await copilotPrincipalIsMember(bobPrincipal), true);
 
-    await revokeMemberApiKeys(alice.organizationId, bob.userId);
+    await revokeKeysMadeBy(db, alice.organizationId, bob.userId);
     assert.deepEqual(await authenticateApiKey(revoked), {
       message: "This API key has been revoked.",
       ok: false,
     });
-    // A key the hook didn't reach (or one made after) stops working with the membership.
+    // A key the revocation didn't reach (or one made after) stops working with the membership.
     await db
       .update(apiKey)
       .set({ revokedAt: null })
@@ -266,8 +256,8 @@ describe("workspace membership", { skip }, () => {
       userId: bob.userId,
     });
     const workspace = await resolveWorkspace(
-      { apiKey: null, session: sessionOf(bob, sessionId, alice.organizationId) },
-      "any",
+      { kind: "session", session: sessionOf(bob, sessionId, alice.organizationId) },
+      null,
     );
     assert.equal(workspace.organizationId, bob.organizationId);
     assert.equal(workspace.role, "owner");
@@ -280,8 +270,8 @@ describe("workspace membership", { skip }, () => {
     try {
       await db.delete(member).where(eq(member.userId, loner.userId));
       const fallback = await resolveWorkspace(
-        { apiKey: null, session: sessionOf(loner, randomUUID(), null) },
-        "any",
+        { kind: "session", session: sessionOf(loner, randomUUID(), null) },
+        null,
       );
       personal = fallback.organizationId;
       assert.notEqual(personal, loner.organizationId);
@@ -297,18 +287,17 @@ describe("workspace membership", { skip }, () => {
     await ensureWorkspace(bob.organizationId);
     const session = sessionOf(bob, randomUUID(), alice.organizationId);
     const tabShowing = (organizationId: string | null) =>
-      createRouterClient(appRouter, {
-        context: {
-          apiKey: null,
-          db,
-          headers: new Headers(organizationId ? { [WORKSPACE_HEADER]: organizationId } : {}),
-          session,
-        },
-      });
+      routerClientFor(
+        { kind: "session", session },
+        new Headers(organizationId ? { [WORKSPACE_HEADER]: organizationId } : {}),
+      );
     const companies = await companiesOf(bob.workspace);
 
     await assert.rejects(
-      tabShowing(alice.organizationId).records.create({ object: "companies", values: {} }),
+      tabShowing(alice.organizationId).records.create({
+        object: "companies",
+        records: [{ values: {} }],
+      }),
       hasCode(
         "CONFLICT",
         /^This tab is showing a workspace you're no longer a member of\. Reload the page\.$/u,
@@ -316,9 +305,9 @@ describe("workspace membership", { skip }, () => {
     );
     assert.equal(await companiesOf(bob.workspace), companies, "nothing was written");
 
-    const own = await tabShowing(bob.organizationId).workspace.get();
+    const own = await tabShowing(bob.organizationId).workspace.get({});
     assert.equal(own.workspace.id, bob.organizationId);
-    const unlabeled = await tabShowing(null).workspace.get();
+    const unlabeled = await tabShowing(null).workspace.get({});
     assert.equal(unlabeled.workspace.id, bob.organizationId, "no header: the fallback applies");
   });
 
@@ -327,10 +316,12 @@ describe("workspace membership", { skip }, () => {
     await ensureWorkspace(doomed.organizationId);
     const schema = managedSchemaName(doomed.organizationId);
     assert.equal(await schemaExists(schema), true);
-    await prepareWorkspaceTeardown(doomed.organizationId);
-    await db.delete(organization).where(eq(organization.id, doomed.organizationId));
-    await tearDownWorkspace(doomed.organizationId);
+    assert.deepEqual(await deleteWorkspace(doomed.workspace, "Doomed's workspace"), {
+      deleted: true,
+    });
     assert.equal(await schemaExists(schema), false);
+    const gone = await db.query.organization.findFirst({ where: { id: doomed.organizationId } });
+    assert.equal(gone, undefined);
     await doomed.remove();
   });
 });

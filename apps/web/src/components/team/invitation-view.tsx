@@ -33,7 +33,7 @@ const AcceptInvitation = ({
   onDeclined: () => void;
 }) => {
   const accept = useAcceptInvitation(invitation.id);
-  const decline = useDeclineInvitation(invitation.id);
+  const decline = useDeclineInvitation();
   // Stays busy after accepting: the workspace is loading.
   const joining = accept.isPending || accept.isSuccess;
   return (
@@ -53,10 +53,10 @@ const AcceptInvitation = ({
             loading={decline.isPending}
             disabled={joining}
             onClick={() =>
-              decline.mutate(undefined, {
-                onError: (error) => showError(error),
-                onSuccess: onDeclined,
-              })
+              decline.mutate(
+                { id: invitation.id },
+                { onError: (error) => showError(error), onSuccess: onDeclined },
+              )
             }
           >
             Decline

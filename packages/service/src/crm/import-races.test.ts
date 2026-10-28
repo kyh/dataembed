@@ -79,7 +79,7 @@ CREATE TABLE ${S}.things (id int PRIMARY KEY, name text);`,
         });
         await sleep(400);
         const importing = importTables(ws, {
-          id: fixture.dataSourceId,
+          dataSource: fixture.dataSourceId,
           tables: [{ schema: fixture.schema, table: "gadgets" }],
         });
         return await Promise.all([creating, importing]);
@@ -103,7 +103,7 @@ CREATE TABLE ${S}.things (id int PRIMARY KEY, name text);`,
         const creating = createAttribute(ws, {
           config: {},
           label: "Notes",
-          objectId: object.id,
+          object: object.id,
           type: "text",
         });
         await sleep(400);

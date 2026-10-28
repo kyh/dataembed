@@ -9,14 +9,7 @@ const nextPackages = ["apps/web/**", "packages/service/**"];
 export default defineConfig({
   extends: [core, react, antiSlop],
   ignorePatterns: [...(core.ignorePatterns ?? []), ".eve", ".workflow-data", ".claude", ".codex"],
-  overrides: [
-    { files: nextPackages, plugins: next.plugins, rules: next.rules },
-    {
-      // eve resolves tool names from these filenames; renaming one renames the tool.
-      files: ["apps/web/agent/tools/**"],
-      rules: { "unicorn/filename-case": ["error", { case: "snakeCase" }] },
-    },
-  ],
+  overrides: [{ files: nextPackages, plugins: next.plugins, rules: next.rules }],
   rules: {
     // Sequential awaits in loops are deliberate here (rate-limited source reads, ordered writes).
     "no-await-in-loop": "off",

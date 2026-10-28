@@ -11,7 +11,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createAttribute } from "./attributes";
 import { getObject, listObjects } from "./objects";
 import {
-  createRecord,
+  createRecords,
   getRecord,
   getRecords,
   listRecords,
@@ -45,9 +45,18 @@ export const createRecordsApi = (
   { onWarning }: RecordsApiOptions = {},
 ): RecordsApi => ({
   create: async (options) => {
-    const { record, warning } = await createRecord(workspace, options);
+    const {
+      records: [record],
+      warning,
+    } = await createRecords(workspace, {
+      object: options.object,
+      records: [{ values: options.values }],
+    });
     if (warning) {
       onWarning?.(warning);
+    }
+    if (!record) {
+      throw new Error("Creating the record returned nothing.");
     }
     return record;
   },

@@ -9,18 +9,21 @@ import { eq } from "@repo/db";
 import { APICallError } from "ai";
 
 import { openSecret, sealSecret } from "../crypto/secret-box";
-import { apiKeyWorkspace, hasCode } from "../plugins/testing";
+import { hasCode } from "../plugins/testing";
+import type { FakeAnthropic } from "../testing/fake-anthropic";
+import { startFakeAnthropic } from "../testing/fake-anthropic";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { aiKeyAad } from "./ai-config";
-import { getAiSettings, testAiSettings, updateAiSettings } from "./ai-settings";
+import { getAiSettings, setAiApiKey, testAiSettings, updateAiSettings } from "./ai-settings";
 import { getWorkspaceModel } from "./model";
 import { describeModelError } from "./model-errors";
 
 /**
- * AI settings on a real workspace (the test environment has no AI Gateway key): defaults for a
- * missing row, BYO keys sealed per workspace and never returned, readiness, provider switches,
- * validation, and model-error wording.
+ * AI settings on a real workspace (the test environment has no AI Gateway key; a local stand-in
+ * for Anthropic's API answers key tests): defaults for a missing row, BYO keys tested, then sealed
+ * per workspace and never returned, readiness, provider switches, validation, and model-error
+ * wording.
  */
 const skip = process.env.TEST_POSTGRES_URL ? false : "TEST_POSTGRES_URL is unset";
 
@@ -28,15 +31,21 @@ const KEY = "sk-ant-test-never-returned";
 
 describe("AI settings", { skip }, () => {
   let fixture: TestWorkspace;
+  let anthropic: FakeAnthropic;
 
   before(async () => {
     fixture = await createTestWorkspace();
+    anthropic = await startFakeAnthropic(KEY);
   });
 
   after(async () => {
+    await anthropic.stop();
     await fixture.remove();
     await closeTestPools();
   });
+
+  const storedRow = () =>
+    db.query.aiSettings.findFirst({ where: { organizationId: fixture.organizationId } });
 
   test("defaults to the gateway, which isn't available without a key", async () => {
     const settings = await getAiSettings(fixture.organizationId);
@@ -50,32 +59,15 @@ describe("AI settings", { skip }, () => {
         "AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in Settings → AI & agents.",
     });
     assert.equal(await getWorkspaceModel(fixture.organizationId), null);
-    assert.deepEqual(await testAiSettings(fixture.workspace), {
+    assert.deepEqual(await testAiSettings(fixture.workspace, {}), {
       message: settings.statusMessage,
       ok: false,
     });
   });
 
-  test("tests unsaved settings without saving them", async () => {
-    const stored = await db.query.aiSettings.findFirst({
-      where: { organizationId: fixture.organizationId },
-    });
-    const result = await testAiSettings(fixture.workspace, {
-      apiKey: "bogus",
-      model: "claude-sonnet-5",
-      provider: "anthropic",
-    });
-    assert.equal(result.ok, false);
-    // The provider answers 401 when it is reachable; offline, the call fails to connect.
-    assert.match(
-      result.message,
-      /^The provider rejected the API key\.|reach|connect|network|didn't answer/iu,
-    );
-    const unchanged = await db.query.aiSettings.findFirst({
-      where: { organizationId: fixture.organizationId },
-    });
-    assert.deepEqual(unchanged, stored);
-    // Without a key and with another provider than the stored one, there's nothing to test with.
+  test("tests another provider or model without saving anything", async () => {
+    const stored = await storedRow();
+    // Another provider than the stored one is tested without a key: nothing to test with.
     assert.deepEqual(
       await testAiSettings(fixture.workspace, { model: "gpt-5", provider: "openai" }),
       {
@@ -84,21 +76,30 @@ describe("AI settings", { skip }, () => {
       },
     );
     await assert.rejects(
-      testAiSettings(fixture.workspace, {
-        apiKey: "x",
-        model: "anthropic/claude-sonnet-5",
-        provider: "gateway",
-      }),
-      hasCode("BAD_REQUEST"),
-    );
-    await assert.rejects(
       testAiSettings(fixture.workspace, { model: "no-vendor", provider: "gateway" }),
       hasCode("BAD_REQUEST"),
     );
+    assert.deepEqual(await storedRow(), stored);
   });
 
-  test("stores a BYO key sealed to the workspace and never returns it", async () => {
-    const settings = await updateAiSettings(fixture.workspace, {
+  test("a key the provider refuses is not stored", async () => {
+    const stored = await storedRow();
+    await assert.rejects(
+      setAiApiKey(fixture.workspace, {
+        apiKey: "sk-ant-bogus",
+        model: "claude-sonnet-5",
+        provider: "anthropic",
+      }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) &&
+        error.message.startsWith("The key wasn't saved: The provider rejected the API key."),
+    );
+    assert.equal(anthropic.keys.at(-1), "sk-ant-bogus", "it was tested with the provider");
+    assert.deepEqual(await storedRow(), stored, "nothing changed");
+  });
+
+  test("stores a tested BYO key with its provider and model, sealed, never returned", async () => {
+    const settings = await setAiApiKey(fixture.workspace, {
       apiKey: KEY,
       model: "anthropic/claude-sonnet-5",
       provider: "anthropic",
@@ -112,18 +113,21 @@ describe("AI settings", { skip }, () => {
       statusMessage: null,
     });
     assert.ok(!JSON.stringify(settings).includes(KEY));
-    const row = await db.query.aiSettings.findFirst({
-      where: { organizationId: fixture.organizationId },
-    });
-    const envelope = row?.secret ?? "";
+    const stored = await storedRow();
+    const envelope = stored?.secret ?? "";
     assert.ok(envelope.startsWith("v1.") && !envelope.includes(KEY));
     assert.equal(openSecret(envelope, aiKeyAad(fixture.organizationId)), KEY);
     const model = await getWorkspaceModel(fixture.organizationId);
     assert.equal(model?.provider, "anthropic");
     assert.equal(model?.modelId, "claude-sonnet-5");
+    // The stored settings and key test fine.
+    assert.deepEqual(await testAiSettings(fixture.workspace, {}), {
+      message: "claude-sonnet-5 answered.",
+      ok: true,
+    });
   });
 
-  test("keeps the key on a model change, drops it on a provider change", async () => {
+  test("keeps the key on a model change, drops it on a provider change, clears it with null", async () => {
     const kept = await updateAiSettings(fixture.workspace, {
       model: "claude-haiku-5",
       provider: "anthropic",
@@ -139,17 +143,18 @@ describe("AI settings", { skip }, () => {
       switched.statusMessage,
       "AI is not configured: add your OpenAI API key in Settings → AI & agents.",
     );
-    await updateAiSettings(fixture.workspace, {
-      apiKey: "sk-openai-test",
-      model: "gpt-5.4-mini",
-      provider: "openai",
+    await setAiApiKey(fixture.workspace, {
+      apiKey: KEY,
+      model: "claude-sonnet-5",
+      provider: "anthropic",
     });
-    const cleared = await updateAiSettings(fixture.workspace, {
+    const cleared = await setAiApiKey(fixture.workspace, {
       apiKey: null,
-      model: "gpt-5.4-mini",
-      provider: "openai",
+      model: "claude-sonnet-5",
+      provider: "anthropic",
     });
     assert.equal(cleared.hasApiKey, false);
+    assert.equal(cleared.provider, "anthropic");
   });
 
   test("validates model ids and refuses a key for the gateway", async () => {
@@ -162,7 +167,7 @@ describe("AI settings", { skip }, () => {
       hasCode("BAD_REQUEST"),
     );
     await assert.rejects(
-      updateAiSettings(fixture.workspace, {
+      setAiApiKey(fixture.workspace, {
         apiKey: "x",
         model: "anthropic/claude-sonnet-5",
         provider: "gateway",
@@ -181,15 +186,6 @@ describe("AI settings", { skip }, () => {
     assert.equal(settings.ready, false);
     assert.match(settings.statusMessage ?? "", /can't be read anymore/u);
     assert.equal(await getWorkspaceModel(fixture.organizationId), null);
-  });
-
-  test("only people change AI settings", async () => {
-    const key = apiKeyWorkspace(fixture.organizationId, ["records:write", "plugins:run"]);
-    await assert.rejects(
-      updateAiSettings(key, { model: "anthropic/claude-sonnet-5", provider: "gateway" }),
-      hasCode("FORBIDDEN"),
-    );
-    await assert.rejects(testAiSettings(key), hasCode("FORBIDDEN"));
   });
 });
 

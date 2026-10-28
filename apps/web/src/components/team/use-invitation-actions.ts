@@ -1,11 +1,11 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { authClient } from "@/auth/auth-client";
 import { loginPathFor } from "@/auth/protected-routes";
+import { client, orpc } from "@/orpc/react";
 
-import { authResult } from "./auth-result";
 import { changingWorkspace } from "./changing-workspace";
 import { invitationPath } from "./invitation-panel";
 
@@ -14,36 +14,27 @@ import { invitationPath } from "./invitation-panel";
  * had cached belongs to the workspace it showed before.
  */
 
-/** Joins the workspace, makes it the active one, and opens it. */
+/** Joins the workspace (the session moves to it), and opens it. */
 export const useAcceptInvitation = (invitationId: string) =>
   useMutation({
     mutationFn: () =>
-      changingWorkspace(async () => {
-        const accepted = authResult(
-          await authClient.organization.acceptInvitation({ invitationId }),
-          "Couldn't accept the invitation.",
-        );
-        const organizationId = accepted?.invitation.organizationId;
-        if (organizationId) {
-          // better-auth already made it the active workspace when accepting; this only makes sure.
-          await authClient.organization.setActive({ organizationId });
-        }
-      }),
+      changingWorkspace((moving) =>
+        client.workspace.acceptInvitation({ id: invitationId }, moving),
+      ),
     onSuccess: () => {
       window.location.assign("/home");
     },
   });
 
 /** Turns the invitation down; its link stops working. */
-export const useDeclineInvitation = (invitationId: string) =>
-  useMutation({
-    mutationFn: async () => {
-      authResult(
-        await authClient.organization.rejectInvitation({ invitationId }),
-        "Couldn't decline the invitation.",
-      );
-    },
-  });
+export const useDeclineInvitation = () => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    orpc.workspace.declineInvitation.mutationOptions({
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.workspace.invitation.key() }),
+    }),
+  );
+};
 
 /** Signs out, then signs in again (as the invited address) and comes back to the invitation. */
 export const useSignInAsInvitee = (invitationId: string) =>

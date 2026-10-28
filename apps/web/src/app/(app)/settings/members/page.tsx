@@ -17,7 +17,7 @@ export const metadata: Metadata = {
  */
 const managesTeam = async () => {
   try {
-    const team = await fetchQuery(orpc.workspace.members.queryOptions());
+    const team = await fetchQuery(orpc.workspace.members.queryOptions({ input: {} }));
     return team.canInvite;
   } catch {
     return false;
@@ -30,11 +30,11 @@ const Gated = async () => {
   await requireUser("/settings/members");
   const [origin] = await Promise.all([
     pageOrigin(),
-    prefetchSettled(orpc.workspace.get.queryOptions()),
-    prefetchSettled(orpc.workspace.members.queryOptions()),
+    prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
+    prefetchSettled(orpc.workspace.members.queryOptions({ input: {} })),
   ]);
   if (await managesTeam()) {
-    await prefetchSettled(orpc.workspace.invitations.queryOptions());
+    await prefetchSettled(orpc.workspace.invitations.queryOptions({ input: {} }));
   }
   return (
     <HydrateClient>

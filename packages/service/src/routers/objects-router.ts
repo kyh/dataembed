@@ -1,23 +1,14 @@
-import {
-  createObject,
-  deleteObject,
-  getObject,
-  listObjects,
-  reorderObjects,
-  updateObject,
-} from "../crm/objects";
+import { createObject, deleteObject, getObject, listObjects, updateObject } from "../crm/objects";
 import { os, requireWorkspace } from "../orpc";
 
-const read = os.objects.use(requireWorkspace("schema:read"));
-const write = os.objects.use(requireWorkspace("schema:write"));
+const objects = os.objects.use(requireWorkspace);
 
 export const objectsRouter = {
-  create: write.create.handler(({ context, input }) => createObject(context.workspace, input)),
-  delete: write.delete.handler(({ context, input }) => deleteObject(context.workspace, input.id)),
-  get: read.get.handler(({ context, input }) => getObject(context.workspace, input.object)),
-  list: read.list.handler(({ context }) => listObjects(context.workspace)),
-  reorder: write.reorder.handler(({ context, input }) =>
-    reorderObjects(context.workspace, input.ids),
+  create: objects.create.handler(({ context, input }) => createObject(context.workspace, input)),
+  delete: objects.delete.handler(({ context, input }) =>
+    deleteObject(context.workspace, input.object),
   ),
-  update: write.update.handler(({ context, input }) => updateObject(context.workspace, input)),
+  get: objects.get.handler(({ context, input }) => getObject(context.workspace, input.object)),
+  list: objects.list.handler(({ context }) => listObjects(context.workspace)),
+  update: objects.update.handler(({ context, input }) => updateObject(context.workspace, input)),
 };

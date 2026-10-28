@@ -15,7 +15,7 @@ import { z } from "zod";
 import { createAttribute } from "../crm/attributes";
 import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
-import { createRecord, getRecord } from "../crm/records";
+import { getRecord } from "../crm/records";
 import { openSecret } from "../crypto/secret-box";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -27,16 +27,17 @@ import { createPluginKv } from "./plugin-kv";
 import { pluginSecretsAad } from "./plugin-secrets";
 import { createPluginRegistry } from "./registry";
 import {
-  callPluginMethod,
   collectPluginInstructions,
   getPluginInfo,
   listPluginActions,
   listPlugins,
   runPluginAction,
   setPluginEnabled,
+  setPluginSecrets,
   updatePluginSettings,
 } from "./runtime";
 import { apiKeyWorkspace, hasCode, waitFor } from "./testing";
+import { createRecord } from "../testing/records";
 
 /**
  * The plugin runtime against a real workspace, with a test-only plugin: registry projection
@@ -173,18 +174,6 @@ const testKit = definePluginServer(manifest, (api) => {
     target: "workspace",
     title: "Explode",
   });
-  api.methods.register({
-    handler: ({ input }) => Promise.resolve({ pong: input.n + 1 }),
-    id: "ping",
-    input: z.object({ n: z.number() }),
-    output: z.object({ pong: z.number() }),
-  });
-  api.methods.register({
-    handler: () => Promise.resolve({ pong: -1 }),
-    id: "broken",
-    input: z.null(),
-    output: z.object({ pong: z.number().min(0) }),
-  });
   api.instructions.contribute(({ ctx }) =>
     Promise.resolve(`Greet with ${String(ctx.settings.greeting)}. ${"x".repeat(5000)}`),
   );
@@ -236,8 +225,6 @@ describe("plugin runtime", { skip }, () => {
 
   const update = (settings: Record<string, string | number | boolean | null>) =>
     updatePluginSettings(fixture.workspace, { pluginId: "test-kit", settings }, options);
-  const call = (method: string, input: Parameters<typeof callPluginMethod>[1]["input"]) =>
-    callPluginMethod(fixture.workspace, { input, method, pluginId: "test-kit" }, options);
   const nameId = () => companies.attributes.find((attribute) => attribute.slug === "name")?.id;
   const firstCompanyId = async () => {
     const { record } = await createRecord(fixture.workspace, {
@@ -255,7 +242,7 @@ describe("plugin runtime", { skip }, () => {
     const attribute = await createAttribute(fixture.workspace, {
       config: { plugin: { prompt: "Score it" } },
       label: "AI score",
-      objectId: companies.object.id,
+      object: companies.object.id,
       type: AI_TYPE,
     });
     aiAttributeId = attribute.attribute.id;
@@ -347,7 +334,7 @@ describe("plugin runtime", { skip }, () => {
   });
 
   test("stores secrets encrypted per workspace and plugin, write-only", async () => {
-    const info = await updatePluginSettings(
+    const info = await setPluginSecrets(
       fixture.workspace,
       { pluginId: "test-kit", secrets: { apiKey: `  ${SECRET}  ` } },
       options,
@@ -367,7 +354,7 @@ describe("plugin runtime", { skip }, () => {
     );
     assert.throws(() => openSecret(envelope, pluginSecretsAad("other-org", "test-kit")));
     await assert.rejects(
-      updatePluginSettings(
+      setPluginSecrets(
         fixture.workspace,
         { pluginId: "test-kit", secrets: { nope: "x" } },
         options,
@@ -473,7 +460,7 @@ describe("plugin runtime", { skip }, () => {
         input,
         options,
       ),
-      /missing the "records:write" scope/u,
+      /doesn't have Change records \(records:write\)/u,
     );
     const result = await runPluginAction(
       apiKeyWorkspace(fixture.organizationId, ["plugins:run", "records:write"]),
@@ -505,7 +492,8 @@ describe("plugin runtime", { skip }, () => {
         ),
         (error: Error) =>
           hasCode("FORBIDDEN")(error) &&
-          error.message === 'This API key is missing the "records:read" scope.',
+          error.message ===
+            "This key doesn't have Read records (records:read). An owner or admin can create a key with it.",
       );
     }
   });
@@ -553,12 +541,14 @@ describe("plugin runtime", { skip }, () => {
   });
 
   test("lists actions per object or workspace, for enabled and ready plugins", async () => {
-    const ids = async (object?: string, forAgents = false) => {
-      const actions = await listPluginActions(fixture.workspace, { forAgents, object }, options);
+    const ids = async (object?: string, workspace = fixture.workspace) => {
+      const actions = await listPluginActions(workspace, { object }, options);
       return actions.map((action) => action.id);
     };
     assert.deepEqual(await ids(), ["echo", "explode"]);
-    assert.deepEqual(await ids(undefined, true), ["echo"]);
+    // Anyone but a person signed in sees only the actions offered to agents.
+    const key = apiKeyWorkspace(fixture.organizationId, ["plugins:run"]);
+    assert.deepEqual(await ids(undefined, key), ["echo"]);
     assert.deepEqual(await ids("companies"), ["rename", "score", "column-tool"]);
     assert.deepEqual(await ids("people"), ["rename"]);
     await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "test-kit" }, options);
@@ -605,7 +595,7 @@ describe("plugin runtime", { skip }, () => {
   });
 
   test("refuses actions of a plugin that isn't ready", async () => {
-    await updatePluginSettings(
+    await setPluginSecrets(
       fixture.workspace,
       { pluginId: "test-kit", secrets: { apiKey: null } },
       options,
@@ -621,30 +611,25 @@ describe("plugin runtime", { skip }, () => {
         hasCode("PRECONDITION_FAILED")(error) &&
         error.message === "Add Test kit key to use Test kit.",
     );
-    await updatePluginSettings(
+    await setPluginSecrets(
       fixture.workspace,
       { pluginId: "test-kit", secrets: { apiKey: SECRET } },
       options,
     );
   });
 
-  test("only people configure plugins", async () => {
+  test("an action kept from agents is refused to them, whatever their scopes", async () => {
     const key = apiKeyWorkspace(fixture.organizationId, ["plugins:run"]);
     await assert.rejects(
-      setPluginEnabled(key, { enabled: false, pluginId: "test-kit" }, options),
-      hasCode("FORBIDDEN"),
+      runPluginAction(
+        key,
+        { actionId: "explode", input: {}, pluginId: "test-kit", target: {} },
+        options,
+      ),
+      (error: Error) =>
+        hasCode("FORBIDDEN")(error) &&
+        error.message === '"Explode" can only be run from the app, not by an agent.',
     );
-    await assert.rejects(
-      updatePluginSettings(key, { pluginId: "test-kit", settings: {} }, options),
-      hasCode("FORBIDDEN"),
-    );
-  });
-
-  test("calls methods with validated input and output", async () => {
-    assert.deepEqual(await call("ping", { n: 1 }), { output: { pong: 2 } });
-    await assert.rejects(call("ping", { n: "one" }), hasCode("BAD_REQUEST"));
-    await assert.rejects(call("broken", null), /Test kit: The plugin produced invalid data/u);
-    await assert.rejects(call("missing", null), hasCode("NOT_FOUND"));
   });
 
   test("collects copilot instructions from enabled plugins, cut to 4,000 characters", async () => {

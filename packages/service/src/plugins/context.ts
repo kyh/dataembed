@@ -1,6 +1,6 @@
 /**
  * The `PluginContext` every plugin entry point receives (action `execute`, job `step`, event
- * handlers, methods, status checks, instructions), built per call and scoped to one workspace.
+ * handlers, status checks, instructions), built per call and scoped to one workspace.
  *
  * - Writes act as the plugin (`actor: { type: "plugin" }`) with the scopes of whoever started
  *   the work, so an API key without `records:write` can't write through a plugin's action either.
@@ -58,8 +58,8 @@ export type StartJob = (request: StartJobRequest) => Promise<Run>;
 export interface PluginContextOptions {
   /**
    * Who started the work: the workspace, the scopes the plugin acts with, the run's starter. For
-   * actions and methods it is the caller, scopes included; for event handlers it is the event's
-   * causer with every scope (enabling a plugin authorizes its automations).
+   * actions it is the caller, scopes included; for event handlers it is the event's causer with
+   * every scope (enabling a plugin authorizes its automations).
    */
   initiator: WorkspaceContext;
   /** What started it, recorded on runs it starts (an action id, `event:record.created`, …). */

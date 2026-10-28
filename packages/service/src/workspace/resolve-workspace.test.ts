@@ -8,6 +8,7 @@ import {
   STALE_WORKSPACE_REASON,
   WORKSPACE_HEADER,
 } from "@repo/contract/workspace/workspace-contract";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSource } from "@repo/db/drizzle-schema";
@@ -74,8 +75,8 @@ describe("a tab showing another workspace", { skip }, () => {
 
   const resolve = (expectedOrganizationId: string | null) =>
     resolveWorkspace(
-      { apiKey: null, expectedOrganizationId, session: sessionOf(carol, carol.organizationId) },
-      "any",
+      { kind: "session", session: sessionOf(carol, carol.organizationId) },
+      expectedOrganizationId,
     );
 
   before(async () => {
@@ -105,7 +106,7 @@ describe("a tab showing another workspace", { skip }, () => {
     /** Calls `procedure` over RPC as Carol, from a tab showing `tabOrganizationId`. */
     const call = async (
       procedure: string,
-      json: Readonly<Record<string, string>> | null,
+      json: Readonly<Record<string, string>>,
       tabOrganizationId: string,
     ) => {
       const headers = new Headers({
@@ -120,10 +121,9 @@ describe("a tab showing another workspace", { skip }, () => {
         }),
         {
           context: {
-            apiKey: null,
             db,
             headers,
-            session: sessionOf(carol, carol.organizationId),
+            principal: { kind: "session", session: sessionOf(carol, carol.organizationId) },
           },
           prefix: "/api/orpc",
         },
@@ -133,7 +133,7 @@ describe("a tab showing another workspace", { skip }, () => {
       return { body, status: response.status };
     };
 
-    const stale = await call("workspace/list", null, team.organizationId);
+    const stale = await call("workspace/members", {}, team.organizationId);
     assert.equal(stale.status, 409);
     assert.deepEqual(stale.body, {
       json: {
@@ -148,6 +148,7 @@ describe("a tab showing another workspace", { skip }, () => {
     await db.insert(dataSource).values({
       kind: "postgres",
       name: "Warehouse",
+      nameKey: nameKey("Warehouse"),
       organizationId: carol.organizationId,
     });
     const taken = await call(

@@ -3,6 +3,7 @@
  * the data-source layer: `bindingOf` turns an object's column attributes into the
  * `ObjectBinding` the adapter checks every identifier against.
  */
+import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { z } from "zod";
@@ -11,7 +12,7 @@ import type { ObjectBinding } from "../datasource/adapter";
 import { bindColumn } from "../datasource/postgres/type-map";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
-import { notFound } from "./errors";
+import { badRequest, notFound } from "./errors";
 
 const uuidSchema = z.uuid();
 
@@ -23,22 +24,27 @@ export type ColumnAttributeRow = AttributeRow & { columnName: string; pgType: st
 export const isColumnAttribute = (row: AttributeRow): row is ColumnAttributeRow =>
   row.storage === "column" && row.columnName !== null && row.pgType !== null && row.drift === "ok";
 
-/** An object by id or slug, in this workspace. */
+/** An object by id or slug (slugs are lowercase: any case finds one), in this workspace. */
 const findObjectRow = async (executor: DbExecutor, organizationId: string, ref: string) => {
-  const byId = isUuid(ref);
+  const name = ref.trim();
+  const byId = isUuid(name);
   const [row] = await executor
     .select()
     .from(crmObject)
     .where(
       and(
         eq(crmObject.organizationId, organizationId),
-        byId ? eq(crmObject.id, ref) : eq(crmObject.slug, ref),
+        byId ? eq(crmObject.id, name) : eq(crmObject.slug, name.toLowerCase()),
       ),
     )
     .limit(1);
   return row ?? null;
 };
 
+/** At most this many slugs are named when an object reference matches none. */
+const SLUGS_LISTED = 30;
+
+/** An object by id or slug; NOT_FOUND naming the workspace's object slugs otherwise. */
 export const requireObjectRow = async (
   executor: DbExecutor,
   organizationId: string,
@@ -46,7 +52,16 @@ export const requireObjectRow = async (
 ) => {
   const row = await findObjectRow(executor, organizationId, ref);
   if (!row) {
-    throw notFound(`No object "${ref}" in this workspace.`);
+    const slugs = await executor
+      .select({ slug: crmObject.slug })
+      .from(crmObject)
+      .where(eq(crmObject.organizationId, organizationId))
+      .orderBy(asc(crmObject.slug));
+    const listed = slugs.slice(0, SLUGS_LISTED).map((object) => object.slug);
+    const more = slugs.length - listed.length;
+    throw notFound(
+      `No object "${ref}" in this workspace. Its objects' slugs: ${listed.join(", ")}${more > 0 ? `, and ${more} more` : ""}.`,
+    );
   }
   return row;
 };
@@ -69,6 +84,106 @@ export const requireDataSourceRow = async (
     throw notFound("No such data source in this workspace.");
   }
   return row;
+};
+
+/**
+ * A data source of the workspace by id or by name as names compare (`nameKey`: case, width and
+ * characters nobody sees aside; names are unique by it, `names.ts`). NOT_FOUND otherwise.
+ */
+export const requireDataSourceRef = async (
+  executor: DbExecutor,
+  organizationId: string,
+  ref: string,
+): Promise<DataSourceRow> => {
+  const name = ref.trim();
+  const found =
+    (isUuid(name)
+      ? await executor.query.dataSource.findFirst({ where: { id: name, organizationId } })
+      : undefined) ??
+    (await executor.query.dataSource.findFirst({
+      where: { nameKey: nameKey(name), organizationId },
+    }));
+  if (!found) {
+    throw notFound(`No data source "${name}" in this workspace.`);
+  }
+  return found;
+};
+
+/** What attribute references are resolved against. */
+export interface NamedAttribute {
+  id: string;
+  isHidden: boolean;
+  label: string;
+  slug: string;
+}
+
+/** How many attribute slugs an "unknown attribute" error lists. */
+const LISTED_SLUGS = 40;
+
+const slugList = (attributes: readonly NamedAttribute[]) => {
+  const slugs = attributes.filter((row) => !row.isHidden).map((row) => row.slug);
+  const listed = slugs.slice(0, LISTED_SLUGS).join(", ");
+  return slugs.length > LISTED_SLUGS ? `${listed}, … (${slugs.length} in all)` : listed;
+};
+
+/**
+ * The attribute a reference names among an object's attributes: by id, by slug (any case), or by
+ * label as names compare (`nameKey`: case, width and characters nobody sees aside; an object's
+ * labels are unique by it, `names.ts`). BAD_REQUEST listing the object's slugs otherwise.
+ */
+export const resolveAttribute = <TAttribute extends NamedAttribute>(
+  objectLabel: string,
+  attributes: readonly TAttribute[],
+  ref: string,
+): TAttribute => {
+  const name = ref.trim();
+  const key = nameKey(name);
+  const found =
+    attributes.find((row) => row.id === name) ??
+    attributes.find((row) => row.slug === name.toLowerCase()) ??
+    attributes.find((row) => nameKey(row.label) === key);
+  if (!found) {
+    throw badRequest(
+      `${objectLabel} has no attribute "${name}". Its attributes: ${slugList(attributes)}.`,
+    );
+  }
+  return found;
+};
+
+/** Resolves references one at a time, refusing a second reference to an attribute. */
+const onceEach = <TAttribute extends NamedAttribute>(
+  objectLabel: string,
+  attributes: readonly TAttribute[],
+) => {
+  const seen = new Set<string>();
+  return (ref: string) => {
+    const found = resolveAttribute(objectLabel, attributes, ref);
+    if (seen.has(found.id)) {
+      throw badRequest(`${found.label} is given more than once.`);
+    }
+    seen.add(found.id);
+    return found;
+  };
+};
+
+/**
+ * Several references, resolved in order (see `resolveAttribute`). BAD_REQUEST when two of them
+ * name one attribute (its id and its slug, say).
+ */
+export const resolveAttributes = <TAttribute extends NamedAttribute>(
+  objectLabel: string,
+  attributes: readonly TAttribute[],
+  refs: readonly string[],
+): TAttribute[] => refs.map(onceEach(objectLabel, attributes));
+
+/** Values keyed by attribute references, as attribute–value pairs (see `resolveAttributes`). */
+export const resolveKeyedAttributes = <TAttribute extends NamedAttribute, TValue>(
+  objectLabel: string,
+  attributes: readonly TAttribute[],
+  values: Readonly<Record<string, TValue>>,
+): { attribute: TAttribute; value: TValue }[] => {
+  const resolve = onceEach(objectLabel, attributes);
+  return Object.entries(values).map(([ref, value]) => ({ attribute: resolve(ref), value }));
 };
 
 export interface ObjectSchemaRows {

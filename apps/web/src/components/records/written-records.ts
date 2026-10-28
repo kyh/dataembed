@@ -22,3 +22,26 @@ export const createdRow = (
   record: RecordRow,
   values: Readonly<Record<string, JsonValue>>,
 ): RecordRow => (isReadBack(record) ? record : { ...record, values: { ...values } });
+
+/**
+ * Where a create's new rows show: on top of the loaded rows (a row added by hand, where the
+ * person is looking), or after the last loaded one (the rows a paste adds: it fills the rows
+ * below where it started).
+ */
+export type NewRowsAt = "end" | "top";
+
+/** Each loaded page's rows, with `added` on top of the first page or after the last one. */
+export const withCreatedRows = (
+  pages: readonly (readonly RecordRow[])[],
+  added: readonly RecordRow[],
+  at: NewRowsAt,
+): RecordRow[][] =>
+  pages.map((rows, index) => {
+    if (at === "top" && index === 0) {
+      return [...added, ...rows];
+    }
+    if (at === "end" && index === pages.length - 1) {
+      return [...rows, ...added];
+    }
+    return [...rows];
+  });
