@@ -130,6 +130,7 @@ answer's `json.token` (`de_…`) is shown only there.
 | Key                                                      | Needed for                                                                        |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `POSTGRES_URL`                                           | **Required.** Our database: metadata, overlay, and every managed workspace.       |
+| `POSTGRES_URL_NON_POOLING`                               | Optional: a direct connection drizzle-kit uses instead (behind a pooler).         |
 | `BETTER_AUTH_SECRET`                                     | **Required.** Sessions; root for derived keys (agent tokens, run engine).         |
 | `BETTER_AUTH_URL`                                        | **Required** off `localhost:$PORT` and Vercel: the auth origin (see below).       |
 | `DATA_ENCRYPTION_KEY`                                    | Encrypts stored credentials. Set it in production (see below).                    |

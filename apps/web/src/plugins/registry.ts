@@ -26,7 +26,7 @@ const appsById = new Map(PLUGIN_APPS.map((app) => [app.id, app]));
 export const getPluginApp = (pluginId: string): PluginAppDefinition | null =>
   appsById.get(pluginId) ?? null;
 
-export interface PluginFieldTypeRef {
+interface PluginFieldTypeRef {
   /** The type's id inside its plugin, e.g. `ai`. */
   localType: string;
   pluginId: string;

@@ -7,7 +7,7 @@ import { siteConfig } from "@/lib/site-config";
 export const OG_IMAGE_SIZE = { height: 630, width: 1200 };
 
 /** A page's own 1200×630 card: where it is served and what it shows. */
-export interface PageCard {
+interface PageCard {
   url: string;
   alt: string;
 }

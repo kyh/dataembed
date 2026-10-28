@@ -4,7 +4,7 @@ import { getNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { valueText } from "@/lib/record-values";
 
-export type InputKind = "text" | "email" | "tel" | "url" | "number" | "date" | "datetime-local";
+type InputKind = "text" | "email" | "tel" | "url" | "number" | "date" | "datetime-local";
 
 /** The input a core attribute type edits in. */
 export const inputKindOf = (type: string): InputKind => {

@@ -10,7 +10,7 @@ import { parseSettings } from "./settings";
 
 const DEFAULT_LIMIT = 10;
 
-export const webSearchActionInput = z.object({
+const webSearchActionInput = z.object({
   limit: z
     .number()
     .int()

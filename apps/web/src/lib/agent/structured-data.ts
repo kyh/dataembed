@@ -120,7 +120,7 @@ export const buildProsePageGraph = (page: ProsePage) => {
   } satisfies JsonLdNode;
 };
 
-export interface DocPageInput {
+interface DocPageInput {
   title: string;
   description?: string;
   /** Route path, e.g. `/docs/api`. */

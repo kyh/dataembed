@@ -5,7 +5,7 @@ import { db } from "@repo/db/drizzle-client";
 
 import { getAiSettings } from "../ai/ai-settings";
 import { isPluginEnabled } from "../plugins/installation-store";
-import { listPluginManifests } from "../plugins/registry";
+import { getPluginRegistry } from "../plugins/registry";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
@@ -69,7 +69,7 @@ describe("workspace bootstrap", { skip: dbSuiteSkip }, () => {
   });
 
   test("has each plugin on as its manifest says, and the AI Gateway as its model provider", async () => {
-    for (const manifest of listPluginManifests()) {
+    for (const { manifest } of getPluginRegistry().plugins.values()) {
       assert.equal(
         await isPluginEnabled(fixture.organizationId, manifest.id),
         manifest.defaultEnabled,

@@ -21,7 +21,7 @@ import { asPerson } from "./people";
 export const REDIRECT_URI = "http://127.0.0.1:53682/callback";
 
 /** Every scope the MCP server's challenge lists: what an MCP client asks for. */
-export const EVERY_SCOPE =
+const EVERY_SCOPE =
   "records:read records:write schema:read schema:write plugins:run settings:manage team:manage credentials:manage workspace:delete offline_access";
 
 /**
@@ -99,7 +99,7 @@ export const nextUrl = async (response: Response) => {
 };
 
 /** The signed query of a page the flow redirected to (`/oauth/consent?…`). */
-export const queryOf = (url: string) => url.slice(url.indexOf("?") + 1);
+const queryOf = (url: string) => url.slice(url.indexOf("?") + 1);
 
 /** An authorization in progress: its PKCE verifier and the client it is for. */
 export interface Authorization {

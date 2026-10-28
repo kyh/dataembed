@@ -268,7 +268,7 @@ export const evictExternalPool = async (cacheKey: string) => {
   }
 };
 
-/** Closes every external pool (tests, shutdown). */
+/** Closes every external pool (tests). */
 export const closeExternalPools = async () => {
   const entries = [...pools.entries()];
   pools.clear();

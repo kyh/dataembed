@@ -289,9 +289,6 @@ importers:
       cn:
         specifier: 'catalog:'
         version: 0.4.0
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.4(postgres@3.4.9(patch_hash=32e4a9af3f5dc43e6095026a740c09c12b31bc94e22b7d1c0f7b9f62af0e8954))(zod@4.6.7)
       eve:
         specifier: 0.71.0
         version: 0.71.0(ai@7.0.152(zod@4.6.7))
@@ -319,9 +316,6 @@ importers:
       streamdown:
         specifier: ^2.7.1
         version: 2.7.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      tw-animate-css:
-        specifier: ^1.4.0
-        version: 1.4.0
       zod:
         specifier: 'catalog:'
         version: 4.6.7

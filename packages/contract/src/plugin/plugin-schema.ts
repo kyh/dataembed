@@ -133,7 +133,7 @@ export interface PluginFieldTypeInfo {
 }
 
 /** Where a plugin is listed. */
-export const PLUGIN_CATEGORIES = ["agents", "ai", "data", "integrations", "productivity"] as const;
+const PLUGIN_CATEGORIES = ["agents", "ai", "data", "integrations", "productivity"] as const;
 export type PluginCategory = (typeof PLUGIN_CATEGORIES)[number];
 
 export interface PluginInfo {

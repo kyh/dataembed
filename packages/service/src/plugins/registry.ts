@@ -104,7 +104,7 @@ export interface LoadedPlugin {
 }
 
 /** Event handlers by event name, each tagged with its plugin (dispatch checks enablement). */
-export type PluginEventHandlers = {
+type PluginEventHandlers = {
   [TName in PluginEventName]: {
     handler: (args: { ctx: PluginContext; event: PluginEventMap[TName] }) => Promise<void>;
     pluginId: string;
@@ -299,10 +299,6 @@ export const getPluginRegistry = () => {
 /** The registry a caller passed (tests run their own plugins), else the app's. */
 export const registryOf = (options: { registry?: PluginRegistry }) =>
   options.registry ?? getPluginRegistry();
-
-/** Every plugin's manifest, in display order. */
-export const listPluginManifests = () =>
-  [...getPluginRegistry().plugins.values()].map((plugin) => plugin.manifest);
 
 export const getPlugin = (pluginId: string) => getPluginRegistry().plugins.get(pluginId) ?? null;
 

@@ -91,8 +91,22 @@ export const humanize = (name: string) => {
   return words === "" ? name : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 };
 
-/** A naive English singular for table-derived labels ("Companies" → "Company"). */
+/** Plurals the suffix rules below get wrong. */
+const IRREGULAR_PLURALS = new Map([
+  ["children", "child"],
+  ["men", "man"],
+  ["people", "person"],
+  ["women", "woman"],
+]);
+
+/** A naive English singular for table-derived labels ("Companies" → "Company", "People" → "Person"). */
 export const singularize = (plural: string) => {
+  const irregular = IRREGULAR_PLURALS.get(plural.toLowerCase());
+  if (irregular !== undefined) {
+    return plural.charAt(0) === plural.charAt(0).toUpperCase()
+      ? `${irregular.charAt(0).toUpperCase()}${irregular.slice(1)}`
+      : irregular;
+  }
   if (/ies$/iu.test(plural)) {
     return `${plural.slice(0, -3)}y`;
   }

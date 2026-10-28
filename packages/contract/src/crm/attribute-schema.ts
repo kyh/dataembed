@@ -44,7 +44,7 @@ export const isCoreAttributeType = (type: string): type is CoreAttributeType =>
 
 /** Where an attribute's values live: a real column in the source table, or our overlay. */
 export const ATTRIBUTE_STORAGES = ["column", "overlay"] as const;
-export type AttributeStorage = (typeof ATTRIBUTE_STORAGES)[number];
+type AttributeStorage = (typeof ATTRIBUTE_STORAGES)[number];
 
 export const selectOptionColorSchema = z.enum([
   "gray",
@@ -131,7 +131,7 @@ export type AttributeConfigPatch = z.infer<typeof attributeConfigPatchSchema>;
 
 /** Whether an attribute's column is still in its table (`missing` once a sync finds it gone). */
 export const ATTRIBUTE_DRIFTS = ["ok", "missing"] as const;
-export type AttributeDrift = (typeof ATTRIBUTE_DRIFTS)[number];
+type AttributeDrift = (typeof ATTRIBUTE_DRIFTS)[number];
 
 export interface Attribute {
   config: AttributeConfig;
