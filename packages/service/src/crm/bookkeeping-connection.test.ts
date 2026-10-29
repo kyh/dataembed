@@ -57,7 +57,7 @@ const { deleteRecords, READ_BACK_DEADLINE_MS, setRecordCells, updateRecord, upda
   await import("./records");
 const { createRecord, overlayAttribute } = await import("../testing/records");
 const { managedSchemaName } = await import("../datasource/managed/schema-manager");
-const { alterSharedTable, REFUSE, withAppTrigger } = await import("../testing/app-trigger");
+const { REFUSE, withAppTrigger } = await import("../testing/app-trigger");
 const { createSwitch, dropIntents, intentsDueNow, intentsOf } =
   await import("../testing/record-state");
 const { quoteIdent } = await import("../datasource/postgres/sql");
@@ -650,40 +650,32 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
 
   test("C7 a lost transaction's ROLLBACK never undoes another write's bookkeeping", async () => {
     // The other write's bookkeeping is slow, so it is open when our ROLLBACK would go out.
-    const slow = `bk_slow_${randomBytes(4).toString("hex")}`;
-    const direct = postgres(appUrl ?? "", { max: 1, onnotice: () => null });
-    await direct.unsafe(
-      `CREATE FUNCTION public.${slow}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(1); RETURN NEW; END $$`,
+    await withAppTrigger(
+      "record_event",
+      fixture.owner.organizationId,
+      "PERFORM pg_sleep(1);",
+      async () => {
+        await warmPool();
+        let busy: Promise<unknown> = Promise.resolve();
+        let victim = timed(Promise.resolve({}));
+        await lostTransaction("stale-victim-lost", async () => {
+          await sleep(100);
+          busy = occupyNine();
+          await sleep(50);
+          // Another write books on the reconnected connection while ours fails.
+          victim = timed(write("23", "victim"));
+          await sleep(500);
+          return "rollback";
+        });
+        const outcome = await victim;
+        await busy;
+        assert.equal(outcome.error, null, String(outcome.error));
+        assert.equal(outcome.value && "warning" in outcome.value, false);
+        assert.deepEqual(await bookkeepingOf("23"), { events: 1, notes: ["victim"] });
+        assert.deepEqual(await bookkeepingOf("stale-victim-lost"), { events: 0, notes: [] });
+      },
+      { when: "NEW.record_id = '23'" },
     );
-    await alterSharedTable(
-      `CREATE TRIGGER ${slow} BEFORE INSERT ON record_event FOR EACH ROW
-         WHEN (NEW.organization_id = '${fixture.owner.organizationId}' AND NEW.record_id = '23')
-         EXECUTE FUNCTION public.${slow}()`,
-    );
-    try {
-      await warmPool();
-      let busy: Promise<unknown> = Promise.resolve();
-      let victim = timed(Promise.resolve({}));
-      await lostTransaction("stale-victim-lost", async () => {
-        await sleep(100);
-        busy = occupyNine();
-        await sleep(50);
-        // Another write books on the reconnected connection while ours fails.
-        victim = timed(write("23", "victim"));
-        await sleep(500);
-        return "rollback";
-      });
-      const outcome = await victim;
-      await busy;
-      assert.equal(outcome.error, null, String(outcome.error));
-      assert.equal(outcome.value && "warning" in outcome.value, false);
-      assert.deepEqual(await bookkeepingOf("23"), { events: 1, notes: ["victim"] });
-      assert.deepEqual(await bookkeepingOf("stale-victim-lost"), { events: 0, notes: [] });
-    } finally {
-      await alterSharedTable(`DROP TRIGGER IF EXISTS ${slow} ON record_event`);
-      await direct.unsafe(`DROP FUNCTION IF EXISTS public.${slow}()`);
-      await direct.end({ timeout: 1 });
-    }
   });
 
   test("C13 a query sent between a connection's error and its close fails at once, never waits forever", async () => {

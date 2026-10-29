@@ -1,8 +1,8 @@
 /**
  * Faults in our database for tests: a trigger on one of our tables that runs some plpgsql when
- * one workspace's rows are inserted (an upsert's included), so it can refuse, sleep or wait.
- * Other suites share the tables, so it only fires for that workspace. Only for `*.test.ts` files
- * that run against a real Postgres.
+ * one workspace's rows are inserted (an upsert's included), or the rows a condition of the
+ * suite's picks out, so it can refuse, sleep or wait. Other suites share the tables, so it only
+ * fires for those. Only for `*.test.ts` files that run against a real Postgres.
  */
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -50,17 +50,17 @@ export const alterSharedTable = async (statements: string): Promise<void> => {
   }
 };
 
+type TriggerTiming = "AFTER" | "BEFORE";
+
 /**
  * Runs `work` while our database runs `body` (plpgsql, which may read the row as `NEW`) before
- * (or, with `timing: "AFTER"`, after) each of the workspace's rows is inserted into `table`, or
- * only those `when` (SQL on `NEW`) holds for.
+ * (or, with `timing: "AFTER"`, after) each row inserted into `table` that `when` (SQL on `NEW`)
+ * holds for: what keeps it to the suite's own rows. Most suites want `withAppTrigger`.
  */
-export const withAppTrigger = async <T>(
-  table: "attribute" | "object" | "record_event" | "record_value",
-  organizationId: string,
-  body: string,
+export const withTrigger = async <T>(
+  table: "attribute" | "object" | "organization" | "record_event" | "record_value",
+  { body, timing = "BEFORE", when }: { body: string; timing?: TriggerTiming; when: string },
   work: () => Promise<T>,
-  { timing = "BEFORE", when }: { timing?: "AFTER" | "BEFORE"; when?: string } = {},
 ): Promise<T> => {
   const name = quoteIdent(`test_trigger_${randomBytes(4).toString("hex")}`);
   try {
@@ -68,15 +68,35 @@ export const withAppTrigger = async <T>(
     await alterSharedTable(
       `CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} RETURN NEW; END $$;
        CREATE TRIGGER ${name} ${timing} INSERT ON public.${table} FOR EACH ROW
-       WHEN (NEW.organization_id = '${organizationId}'${when ? ` AND (${when})` : ""})
-       EXECUTE FUNCTION public.${name}()`,
+       WHEN (${when}) EXECUTE FUNCTION public.${name}()`,
     );
     return await work();
   } finally {
     // Whatever failed above, the trigger never outlives the call: it could hold up (or refuse)
-    // every later write of the workspace.
+    // every later write it matches.
     await alterSharedTable(
       `DROP TRIGGER IF EXISTS ${name} ON public.${table}; DROP FUNCTION IF EXISTS public.${name}()`,
     );
   }
 };
+
+/**
+ * `withTrigger` on the workspace's rows of `table`, or only those `when` (SQL on `NEW`) holds
+ * for.
+ */
+export const withAppTrigger = <T>(
+  table: "attribute" | "object" | "record_event" | "record_value",
+  organizationId: string,
+  body: string,
+  work: () => Promise<T>,
+  { timing, when }: { timing?: TriggerTiming; when?: string } = {},
+): Promise<T> =>
+  withTrigger(
+    table,
+    {
+      body,
+      timing,
+      when: `NEW.organization_id = '${organizationId}'${when ? ` AND (${when})` : ""}`,
+    },
+    work,
+  );

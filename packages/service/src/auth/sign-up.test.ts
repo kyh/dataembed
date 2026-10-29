@@ -10,8 +10,7 @@ import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { user } from "@repo/db/drizzle-schema-auth";
 
-import { getManagedPool } from "../datasource/pool-cache";
-import { alterSharedTable, REFUSE_FOR_GOOD } from "../testing/app-trigger";
+import { REFUSE_FOR_GOOD, withTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
 import { asPerson, cookieOf, removePeople, sessionOf, signIn, signUp } from "../testing/people";
@@ -30,22 +29,8 @@ import { getAuth } from "./auth";
  * Runs `work` while our database refuses to make workspaces whose name starts with `prefix`
  * (other suites' are made as usual).
  */
-const refusingWorkspaces = async <T>(prefix: string, work: () => Promise<T>) => {
-  const name = `test_refuse_${randomBytes(4).toString("hex")}`;
-  const app = getManagedPool();
-  await app.unsafe(
-    `CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${REFUSE_FOR_GOOD} RETURN NEW; END $$`,
-  );
-  await alterSharedTable(
-    `CREATE TRIGGER ${name} BEFORE INSERT ON public.organization FOR EACH ROW WHEN (NEW.name LIKE '${prefix}%') EXECUTE FUNCTION public.${name}()`,
-  );
-  try {
-    return await work();
-  } finally {
-    await alterSharedTable(`DROP TRIGGER IF EXISTS ${name} ON public.organization`);
-    await app.unsafe(`DROP FUNCTION IF EXISTS public.${name}()`);
-  }
-};
+const refusingWorkspaces = <T>(prefix: string, work: () => Promise<T>) =>
+  withTrigger("organization", { body: REFUSE_FOR_GOOD, when: `NEW.name LIKE '${prefix}%'` }, work);
 
 describe("sign-up", { skip: dbSuiteSkip }, () => {
   const people: SignedUpPerson[] = [];

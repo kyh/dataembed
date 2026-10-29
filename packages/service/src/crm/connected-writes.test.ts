@@ -2,16 +2,14 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { dataSource, recordEvent, recordValue, recordWriteIntent } from "@repo/db/drizzle-schema";
 
-import { getManagedPool } from "../datasource/pool-cache";
-import { quoteIdent } from "../datasource/postgres/sql";
-import { alterSharedTable } from "../testing/app-trigger";
+import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -244,74 +242,68 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
     // Our database refuses this object's events with an error no retry fixes: the source has
     // committed by then, so the write succeeds with a note, keeps its intent, and nothing of ours
     // is half-saved. Once our database takes events again, a sweep books it.
-    const name = quoteIdent(`refuse_events_${randomBytes(4).toString("hex")}`);
-    const app = getManagedPool();
-    await app.unsafe(
-      `CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$
-       BEGIN RAISE EXCEPTION 'refused for the test'; END $$`,
-    );
-    await alterSharedTable(
-      `CREATE TRIGGER ${name} BEFORE INSERT ON record_event FOR EACH ROW
-       WHEN (NEW.object_id = '${objectId}'::uuid) EXECUTE FUNCTION public.${name}()`,
-    );
-    const dropTrigger = async () => {
-      await alterSharedTable(`DROP TRIGGER IF EXISTS ${name} ON record_event`);
-      await app.unsafe(`DROP FUNCTION IF EXISTS public.${name}()`);
-    };
     try {
       const events = await eventCount();
-      const { records, warning } = await updateRecords(fixture.owner.workspace, {
-        object: "people",
-        updates: [
-          { recordId: "1", values: { [nameId]: "Annie", [noteId]: "first" } },
-          { recordId: "2", values: { [nameId]: "Bobby" } },
-          { recordId: "2", values: { [emailId]: "robert@x.io" } },
-        ],
-      });
-      assert.deepEqual(
-        records.map((record) => [record.id, readBackOf(record).values[nameId]]),
-        [
-          ["1", "Annie"],
-          ["2", "Bobby"],
-          ["2", "Bobby"],
-        ],
-      );
-      assert.equal(warning?.code, "RECORDING_DELAYED");
-      assert.deepEqual(warning?.recordIds, ["1", "2"]);
-      assert.deepEqual(warning?.attributeIds, [noteId]);
-      assert.match(
-        warning?.message ?? "",
-        /^Saved to Fixture crm_it_\w+\. Its activity and field values are still being recorded: they appear once this workspace is next used, a minute from now at the earliest\. The record returned here doesn't show them yet\.$/u,
-      );
-      assert.equal(await nameOf(1), "Annie");
-      assert.equal(await nameOf(2), "Bobby");
-      const [bob] = await fixture.customer.unsafe(
-        `SELECT email FROM ${fixture.S}.people WHERE id = 2`,
-      );
-      assert.equal(bob?.email, "robert@x.io");
-      const notes = await db
-        .select()
-        .from(recordValue)
-        .where(and(eq(recordValue.attributeId, noteId), eq(recordValue.recordId, "1")));
-      assert.deepEqual(notes, [], "the overlay value rolled back with the event");
+      await withAppTrigger(
+        "record_event",
+        fixture.owner.organizationId,
+        REFUSE_FOR_GOOD,
+        async () => {
+          const { records, warning } = await updateRecords(fixture.owner.workspace, {
+            object: "people",
+            updates: [
+              { recordId: "1", values: { [nameId]: "Annie", [noteId]: "first" } },
+              { recordId: "2", values: { [nameId]: "Bobby" } },
+              { recordId: "2", values: { [emailId]: "robert@x.io" } },
+            ],
+          });
+          assert.deepEqual(
+            records.map((record) => [record.id, readBackOf(record).values[nameId]]),
+            [
+              ["1", "Annie"],
+              ["2", "Bobby"],
+              ["2", "Bobby"],
+            ],
+          );
+          assert.equal(warning?.code, "RECORDING_DELAYED");
+          assert.deepEqual(warning?.recordIds, ["1", "2"]);
+          assert.deepEqual(warning?.attributeIds, [noteId]);
+          assert.match(
+            warning?.message ?? "",
+            /^Saved to Fixture crm_it_\w+\. Its activity and field values are still being recorded: they appear once this workspace is next used, a minute from now at the earliest\. The record returned here doesn't show them yet\.$/u,
+          );
+          assert.equal(await nameOf(1), "Annie");
+          assert.equal(await nameOf(2), "Bobby");
+          const [bob] = await fixture.customer.unsafe(
+            `SELECT email FROM ${fixture.S}.people WHERE id = 2`,
+          );
+          assert.equal(bob?.email, "robert@x.io");
+          const notes = await db
+            .select()
+            .from(recordValue)
+            .where(and(eq(recordValue.attributeId, noteId), eq(recordValue.recordId, "1")));
+          assert.deepEqual(notes, [], "the overlay value rolled back with the event");
 
-      const created = await createRecord(fixture.owner.workspace, {
-        object: "people",
-        values: { [nameId]: "Cara" },
-      });
-      assert.equal(created.warning?.code, "RECORDING_DELAYED");
-      assert.deepEqual(created.warning?.recordIds, [created.record.id]);
-      assert.deepEqual(created.warning?.attributeIds, []);
-      assert.match(
-        created.warning?.message ?? "",
-        /\. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest\.$/u,
+          const created = await createRecord(fixture.owner.workspace, {
+            object: "people",
+            values: { [nameId]: "Cara" },
+          });
+          assert.equal(created.warning?.code, "RECORDING_DELAYED");
+          assert.deepEqual(created.warning?.recordIds, [created.record.id]);
+          assert.deepEqual(created.warning?.attributeIds, []);
+          assert.match(
+            created.warning?.message ?? "",
+            /\. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest\.$/u,
+          );
+          assert.equal(await rowCount(), 3, "the insert stands");
+          assert.equal(await eventCount(), events);
+          const intents = await intentsOf();
+          assert.equal(intents.length, 2, "both writes keep their intent");
+        },
+        { when: `NEW.object_id = '${objectId}'` },
       );
-      assert.equal(await rowCount(), 3, "the insert stands");
-      assert.equal(await eventCount(), events);
-      const intents = await intentsOf();
-      assert.equal(intents.length, 2, "both writes keep their intent");
 
-      await dropTrigger();
+      // The trigger is gone: our database takes events again.
       await db
         .update(recordWriteIntent)
         .set({ nextAttemptAt: sql`now()` })
@@ -326,7 +318,6 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         .where(and(eq(recordValue.attributeId, noteId), eq(recordValue.recordId, "1")));
       assert.equal(note?.value, "first");
     } finally {
-      await dropTrigger();
       await db.delete(recordWriteIntent).where(eq(recordWriteIntent.objectId, objectId));
       await fixture.customer.unsafe(
         `UPDATE ${fixture.S}.people SET name = CASE id WHEN 1 THEN 'Ann' ELSE 'Bob' END, email = CASE id WHEN 1 THEN 'ann@x.io' ELSE 'bob@x.io' END WHERE id IN (1, 2);
