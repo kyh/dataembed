@@ -2,30 +2,18 @@ import "server-only";
 
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { ORPCError } from "@orpc/client";
+import { membershipBySlug } from "@repo/service/workspace/resolve-workspace";
 
-import { notAMemberData } from "@repo/contract/error-data";
 import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
-import { fetchQuery, orpcIn } from "@/orpc/server";
+import { orpcIn } from "@/orpc/server";
 
 import { requireUser } from "./require-user";
 
 /**
- * Whether the viewer is a member of the workspace with this slug: `workspace.get` in it, which
- * resolves the workspace the way every call does. Once per request, and in the request's cache,
- * where the pages' own reads of `workspace.get` find it.
+ * The person's membership of the workspace with this slug (null: none), as every call in it
+ * checks it (`membershipBySlug`). Once per request: the layout and the page both gate.
  */
-const isMember = cache(async (workspace: string) => {
-  try {
-    await fetchQuery(orpcIn(workspace).workspace.get.queryOptions({ input: {} }));
-    return true;
-  } catch (error) {
-    if (error instanceof ORPCError && notAMemberData.safeParse(error.data).success) {
-      return false;
-    }
-    throw error;
-  }
-});
+const membershipOf = cache(membershipBySlug);
 
 /**
  * The gate of a workspace's pages, which each page and the workspace's layout call (a layout
@@ -38,8 +26,8 @@ export const requireMember = async (workspace: string, next: `/${string}`) => {
   if (!isWorkspaceSlug(workspace)) {
     notFound();
   }
-  await requireUser(next);
-  if (!(await isMember(workspace))) {
+  const session = await requireUser(next);
+  if ((await membershipOf(session.user.id, workspace)) === null) {
     notFound();
   }
   return orpcIn(workspace);

@@ -720,11 +720,15 @@ workspace; everyone works with records, views and the copilot.
   workspaces (a join on `member`, every request): otherwise FORBIDDEN with
   `data.reason: "not-a-member"`, the same for a workspace that doesn't exist. A call that names
   none is BAD_REQUEST. API keys, connected apps and the copilot are bound to their own workspace
-  and ignore the header. The pages gate themselves the same way (`auth/require-member.ts`): a
-  workspace the viewer isn't in is not found (`app/not-found.tsx`, with a link to their
-  workspaces), and a call refused as not a member while a page is open (the person was removed)
-  re-renders the page from the server, which then shows that. Two tabs can show two workspaces
-  at once; nothing of one leaks into the other.
+  and ignore the header. The pages gate themselves with the same check
+  (`auth/require-member.ts`, `membershipBySlug`): a workspace the viewer isn't in is not found
+  (`app/not-found.tsx`, with a link to their workspaces), and a call refused as not a member
+  while a page is open (the person was removed) re-renders the page from the server, which then
+  shows that. The gate runs behind Suspense, after the response has started streaming, so that
+  page answers 200, marked `noindex`, rather than 404 (a real 404 would need a database check in
+  `proxy.ts`, which only looks for the session cookie). The layout gates only someone signed in:
+  signed out, the page's own gate sends them to sign in and back to that page. Two tabs can show
+  two workspaces at once; nothing of one leaks into the other.
 - **The session's active organization only picks where the app opens.** It is the workspace the
   person used last, written when a request acts in another one (`rememberLastUsed`, only on a
   change); `/workspaces`, where signing in lands, opens it while they still belong to it, else

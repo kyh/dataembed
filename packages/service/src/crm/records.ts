@@ -141,9 +141,9 @@ interface RecordScope {
 }
 
 /**
- * Every record read and write starts here; a workspace's first one bootstraps it. Bookkeeping a
- * write couldn't finish is swept by the workspace's maintenance tick, which every request and
- * every plugin context fires (`maintainWorkspace`).
+ * Every record read and write starts here. Bookkeeping a write couldn't finish is swept by the
+ * workspace's maintenance tick, which every request and every plugin context fires
+ * (`maintainWorkspace`).
  */
 const openScope = async (
   workspace: WorkspaceContext,

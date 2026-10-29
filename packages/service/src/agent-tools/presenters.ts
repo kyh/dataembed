@@ -434,8 +434,7 @@ const listedAttributes = (index: ObjectIndex, refs: readonly string[] | undefine
 /**
  * The procedure's answer with the index of the object it is about, read alongside the call
  * instead of after it. The index is only used once the call answered: a refused call reports its
- * own error, never the index's, and an index read that missed (a workspace's first call
- * bootstraps its objects) is read again now that the call answered, so the object exists.
+ * own error, never the index's.
  */
 const answerWithIndex = async <TResult>(
   answer: Promise<TResult>,
@@ -449,9 +448,10 @@ const answerWithIndex = async <TResult>(
   if (result.status === "rejected") {
     throw result.reason;
   }
-  const index =
-    read.status === "fulfilled" ? read.value : await openObjectIndex(organizationId, object);
-  return { index, result: result.value };
+  if (read.status === "rejected") {
+    throw read.reason;
+  }
+  return { index: read.value, result: result.value };
 };
 
 const presentRecordList = async (

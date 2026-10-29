@@ -12,7 +12,7 @@ export const fakeSession = ({
   name = "Test User",
   userId,
 }: {
-  /** The session's workspace (the organization plugin's field); null for none yet. */
+  /** The workspace the session used last (the organization plugin's field); null for none yet. */
   activeOrganizationId?: string | null;
   id?: string;
   name?: string;

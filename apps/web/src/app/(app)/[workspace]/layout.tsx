@@ -23,15 +23,20 @@ interface LayoutProps {
 
 /**
  * The workspace's frame, for a member of the workspace the URL names (`requireMember`: anyone
- * else finds no such page). The sidebar hydrates from the server's own snapshot of
+ * else finds no such page). Signed out, it frames nothing: the page below sends the viewer to
+ * sign in and back to that page (a layout can't know its path, so its own redirect would land
+ * them on the workspace's home instead). The sidebar hydrates from the server's own snapshot of
  * `workspace.get` and `objects.list`: a client fetch could answer before the page's boundary
  * hydrates, and the page (which prefetches the same queries in this request's cache) would then
  * hydrate with data the server never rendered.
  */
 const WorkspaceFrame = async ({ children, params }: LayoutProps) => {
   const { workspace } = await params;
-  const orpc = await requireMember(workspace, workspacePath(workspace));
   const session = await getSession();
+  if (!session?.user) {
+    return <WorkspaceProvider slug={workspace}>{children}</WorkspaceProvider>;
+  }
+  const orpc = await requireMember(workspace, workspacePath(workspace));
   const summary = orpc.workspace.get.queryOptions({ input: {} });
   const objects = orpc.objects.list.queryOptions({ input: {} });
   await Promise.all([prefetchSettled(summary), prefetchSettled(objects)]);
@@ -46,9 +51,7 @@ const WorkspaceFrame = async ({ children, params }: LayoutProps) => {
                 <ObjectLinks />
               </HydrateClient>
             ),
-            user: session?.user ? (
-              <UserMenu email={session.user.email} name={session.user.name} />
-            ) : null,
+            user: <UserMenu email={session.user.email} name={session.user.name} />,
             workspace: (
               <HydrateClient queries={snapshot}>
                 <WorkspaceName />
