@@ -9,9 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { after, afterEach, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createRouterClient } from "@orpc/server";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { and, eq, inArray, isNotNull, sql } from "@repo/db";
@@ -95,8 +93,8 @@ const mcpClient = async (fixture: ConnectedFixture) => {
   const client = new Client({ name: "dataembed-test", version: "1.0.0" });
   await client.connect(
     new StreamableHTTPClientTransport(new URL(MCP_ENDPOINT), {
+      authProvider: { token: () => Promise.resolve(token) },
       fetch: (input, init) => handleMcpRequest(new Request(input, init)),
-      requestInit: { headers: { authorization: `Bearer ${token}` } },
     }),
   );
   return client;
@@ -315,9 +313,8 @@ describe("the recovery sweep", { skip: dbSuiteSkip }, () => {
           "u",
         ),
       );
-      const mcp = CallToolResultSchema.parse(updated);
-      assert.equal(mcp.isError, true);
-      const [content] = mcp.content;
+      assert.equal(updated.isError, true);
+      const [content] = updated.content;
       assert.equal(content?.type, "text");
       assert.match(
         content?.type === "text" ? content.text : "",

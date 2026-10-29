@@ -254,14 +254,16 @@ or, when the exchange carried a `DPoP` proof header (RFC 9449, `token_type: DPoP
 that file signs one).
 
 **Every agent tool, end to end.** `apps/web/scripts/mcp-e2e.ts` drives all 64 tools against a
-running dev server the way agents reach it (`@modelcontextprotocol/sdk` over Streamable HTTP, and
-Playwright for the browser steps): keys with every scope, an admin's, a credentials-only and a
+running dev server the way agents reach it (`@modelcontextprotocol/client` over Streamable HTTP,
+and Playwright for the browser steps): keys with every scope, an admin's, a credentials-only and a
 default one; an app connecting over OAuth (registration, the workspace picker, the consent page
-with its admin permissions unticked, PKCE, minting a key, disconnecting); `/api/v1` refusals; and
-the copilot's approvals in the browser. It needs no model key — it serves a stand-in for
-Anthropic's API at `ANTHROPIC_BASE_URL`, and the copilot runs on eve's mock model — but the dev
-server must get both, so start it with `pnpm -F web dev` (turbo's `pnpm dev:web` passes only the
-environment `turbo.json` declares):
+with its admin permissions unticked, PKCE, a Bearer token, then a token bound to the app's DPoP
+key, minting a key, disconnecting); `/api/v1` refusals; and the copilot's approvals in the
+browser. Its clients speak both protocol eras: the default key and the app's first sign-in run the
+2025 `initialize` handshake, the others negotiate the 2026-07-28 revision. It needs no model key —
+it serves a stand-in for Anthropic's API at `ANTHROPIC_BASE_URL`, and the copilot runs on eve's
+mock model — but the dev server must get both, so start it with `pnpm -F web dev` (turbo's
+`pnpm dev:web` passes only the environment `turbo.json` declares):
 
 ```sh
 ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 EVE_MOCK_AUTHORED_MODELS=1 \

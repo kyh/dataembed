@@ -53,7 +53,7 @@
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
-    "@modelcontextprotocol/sdk": "catalog:",
+    "@modelcontextprotocol/client": "catalog:",
     "@tailwindcss/postcss": "catalog:",
     "@types/mdx": "^2.0.14",
     "@types/node": "catalog:",

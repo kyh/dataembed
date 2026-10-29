@@ -11,22 +11,28 @@
  * metadata, which is how an MCP client finds where to sign in (a DPoP challenge when the request
  * or its token is DPoP's). Tool definitions are built once at module load; a call goes through
  * the app router as the credential (`callAgentTool`), so it is authorized, validated and
- * recorded under the credential's name exactly as on `/api/v1`. There are no MCP sessions and
- * no server-to-client stream: POST carries JSON-RPC and is answered with JSON; GET and DELETE
+ * recorded under the credential's name exactly as on `/api/v1`.
+ *
+ * Both protocol eras are served, each answered with JSON. The 2026-07-28 revision (each request
+ * carries its own `_meta` envelope; `server/discover` opens a connection) goes through the SDK's
+ * entry, `createMcpHandler`. A 2025-era request (the `initialize` handshake, what most clients
+ * speak today) goes to a stateless transport of our own: the entry's fallback for them answers
+ * with event streams. There are no MCP sessions and no server-to-client stream: GET and DELETE
  * are 405.
  */
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, JSONValue } from "@modelcontextprotocol/server";
 import {
-  CallToolRequestSchema,
-  isInitializeRequest,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
-// The low-level server: the tools are listed from definitions built once, not registered per
-// request (`McpServer.registerTool` would convert every schema again on each tools/list).
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { readRequestBody } from "@modelcontextprotocol/sdk/server/requestBody.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+  createMcpHandler,
+  DEFAULT_MAX_REQUEST_BODY_SIZE,
+  isJSONRPCRequest,
+  isJsonContentType,
+  isLegacyRequest,
+  PARSE_ERROR,
+  readRequestBody,
+  Server,
+  WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import type { AccessTokenAuthorization } from "better-auth/oauth2";
 import {
   createDpopReplayStore,
@@ -75,23 +81,31 @@ type McpPrincipal = Extract<AgentPrincipal, { kind: "api_key" | "oauth" }>;
 const workspaceOf = (principal: McpPrincipal): WorkspaceContext =>
   principal.kind === "api_key" ? apiKeyWorkspace(principal.key) : oauthWorkspace(principal.grant);
 
+/** What a request's server is built from. */
+interface Serving {
+  /** For a request that opens a connection: the instructions generated for the credential. */
+  instructions: string | undefined;
+  /** The origin the request came in on, for links. */
+  origin: string;
+  principal: McpPrincipal;
+  /** The tools the credential may call. */
+  tools: readonly AgentTool[];
+}
+
 /**
- * A server for one request of `principal`: the tools it may call, links on `origin` (the origin
- * the request came in on), and — for an `initialize` — the instructions generated for it.
+ * A server for one request. The SDK's low-level `Server`, on purpose: the high-level `McpServer`
+ * registers every tool on each instance and converts each input schema again on every
+ * `tools/list`, validates input with its own messages, and refuses a tool it doesn't list. Here
+ * the definitions are built once, the list is the credential's, and a call to a tool it isn't
+ * listed still reaches the router, which says what the credential lacks.
  */
-const createMcpServer = (
-  principal: McpPrincipal,
-  origin: string,
-  tools: readonly AgentTool[],
-  instructions: string | undefined,
-) => {
+const createMcpServer = ({ instructions, origin, principal, tools }: Serving) => {
   const server = new Server(
     { name: MCP_SERVER_NAME, title: "dataembed CRM", version: MCP_SERVER_VERSION },
     { capabilities: { tools: { listChanged: false } }, instructions },
   );
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: tools.map(listedTool) }));
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-    // A tool this caller isn't listed goes to the router all the same, which says what it lacks.
+  server.setRequestHandler("tools/list", () => ({ tools: tools.map(listedTool) }));
+  server.setRequestHandler("tools/call", async ({ params }) => {
     const tool = findAgentTool(params.name);
     if (!tool) {
       return errorResult(`There is no tool named ${params.name}.`);
@@ -102,13 +116,51 @@ const createMcpServer = (
   return server;
 };
 
+/** Each request handed to `modernEntry` with what its server is built from, for the factory. */
+const servings = new WeakMap<Request, Serving>();
+
+/**
+ * The 2026-07-28 revision, through the SDK's entry, strict: no 2025-era request reaches it. Its
+ * default response mode answers with one JSON body unless a handler sends something before its
+ * result, which none here does (`responseMode: "json"` would say so too, and warn at every boot).
+ */
+const modernEntry = createMcpHandler(
+  ({ requestInfo }) => {
+    const serving = requestInfo && servings.get(requestInfo);
+    if (!serving) {
+      throw new Error("An MCP request reached the server without its credential.");
+    }
+    return createMcpServer(serving);
+  },
+  { legacy: "reject" },
+);
+
+/** A 2025-era request, on a fresh stateless transport that answers with JSON. */
+const serveLegacy = async (request: Request, body: JSONValue, serving: Serving) => {
+  const server = createMcpServer(serving);
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    enableJsonResponse: true,
+    sessionIdGenerator: undefined,
+  });
+  await server.connect(transport);
+  try {
+    return await transport.handleRequest(request, { parsedBody: body });
+  } finally {
+    // JSON responses are complete once returned; nothing outlives the request.
+    await server.close();
+  }
+};
+
 const jsonRpcError = (
   status: number,
   message: string,
-  headers: Readonly<Record<string, string>> = {},
+  {
+    code = -32_000,
+    headers = {},
+  }: { code?: number; headers?: Readonly<Record<string, string>> } = {},
 ) =>
   Response.json(
-    { error: { code: -32_000, message }, id: null, jsonrpc: "2.0" },
+    { error: { code, message }, id: null, jsonrpc: "2.0" },
     { headers: { "cache-control": "no-store", ...headers }, status },
   );
 
@@ -142,7 +194,7 @@ const unauthorized = (message: string, refusal: Refusal | null) => {
           `scope="${OAUTH_SCOPES.join(" ")}"`,
           ...error,
         ].join(", ")}`;
-  return jsonRpcError(401, message, { "www-authenticate": challenge });
+  return jsonRpcError(401, message, { headers: { "www-authenticate": challenge } });
 };
 
 const NO_CREDENTIAL = `Sign in: add this server's URL to your MCP client and connect it (OAuth), or send a dataembed API key: Authorization: Bearer de_… (${AI_SETTINGS_LOCATION}).`;
@@ -214,42 +266,51 @@ const authenticate = async (
   return invalidToken("That isn't a dataembed access token or API key.", authorization);
 };
 
-/** A POST's JSON-RPC body (one message or a batch), read and parsed once. */
-interface JsonRpcBody {
-  /**
-   * Whether it initializes the connection, as the transport tells. Not from
-   * `mcp-protocol-version`: the spec requires it after `initialize` without ruling it out on it,
-   * and some clients (the Java SDK) send it on every request.
-   */
-  initializes: boolean;
-  /**
-   * The body for the transport (`parsedBody`): undefined when it is too large (the transport's
-   * own limit) or not JSON, so the transport reads the request itself and refuses it (413, or a
-   * JSON-RPC parse error).
-   */
-  parsed: unknown;
-}
-
-const NO_JSON_BODY: JsonRpcBody = { initializes: false, parsed: undefined };
-
-const readJsonRpcBody = async (request: Request): Promise<JsonRpcBody> => {
+/**
+ * A POST's JSON-RPC body (one message or a batch), read once under the SDK's bound (4 MiB) and
+ * parsed once: both eras' servers take it parsed, so nothing reads the request again. Otherwise
+ * the refusal the SDK's transports give.
+ */
+const readJsonRpcBody = async (
+  request: Request,
+): Promise<{ body: JSONValue } | { refusal: Response }> => {
   try {
-    const body = await readRequestBody(request.clone());
-    if (body.tooLarge) {
-      return NO_JSON_BODY;
+    const read = await readRequestBody(request, DEFAULT_MAX_REQUEST_BODY_SIZE);
+    if (read.tooLarge) {
+      return {
+        refusal: jsonRpcError(
+          413,
+          `Payload Too Large: Request body must not exceed ${DEFAULT_MAX_REQUEST_BODY_SIZE} bytes`,
+        ),
+      };
     }
-    const parsed: unknown = JSON.parse(body.text);
-    const messages: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
-    return { initializes: messages.some(isInitializeRequest), parsed };
+    const body: JSONValue = JSON.parse(read.text);
+    return { body };
   } catch {
-    return NO_JSON_BODY;
+    // Not JSON, or a body its client stopped sending.
+    return { refusal: jsonRpcError(400, "Parse error: Invalid JSON", { code: PARSE_ERROR }) };
   }
 };
 
 /**
+ * Whether a body opens a connection, so its answer carries the instructions: `initialize`
+ * (2025-era) or `server/discover` (2026-07-28). Not from `mcp-protocol-version`: the 2025 spec
+ * requires it after `initialize` without ruling it out on it, and some clients (the Java SDK)
+ * send it on every request.
+ */
+const opensConnection = (body: JSONValue) =>
+  [body]
+    .flat()
+    .some(
+      (message) =>
+        isJSONRPCRequest(message) &&
+        (message.method === "initialize" || message.method === "server/discover"),
+    );
+
+/**
  * Serves one `/api/mcp` request: authenticate the credential (an OAuth access token or an API
- * key), count it against the credential's limit, then hand POSTs to a fresh stateless server.
- * Failures inside a tool are tool errors, not HTTP errors.
+ * key), count it against the credential's limit, read the body, then hand the POST to a fresh
+ * stateless server of its protocol era. Failures inside a tool are tool errors, not HTTP errors.
  */
 export const handleMcpRequest = async (request: Request): Promise<Response> => {
   const authorization = parseAccessTokenAuthorization(request.headers.get("authorization"));
@@ -263,29 +324,30 @@ export const handleMcpRequest = async (request: Request): Promise<Response> => {
   const { principal } = authenticated;
   if (request.method !== "POST") {
     return jsonRpcError(405, "This MCP server is stateless: send JSON-RPC requests with POST.", {
-      allow: "POST",
+      headers: { allow: "POST" },
     });
   }
   const workspace = workspaceOf(principal);
   if (!(await countCredentialRequest(workspace.actor.id))) {
-    return jsonRpcError(429, RATE_LIMITS.credential.message, { "retry-after": "60" });
+    return jsonRpcError(429, RATE_LIMITS.credential.message, { headers: { "retry-after": "60" } });
   }
-  const body = await readJsonRpcBody(request);
-  const server = createMcpServer(
+  if (!isJsonContentType(request.headers.get("content-type"))) {
+    return jsonRpcError(415, "Unsupported Media Type: Content-Type must be application/json");
+  }
+  const read = await readJsonRpcBody(request);
+  if ("refusal" in read) {
+    return read.refusal;
+  }
+  const { body } = read;
+  const serving: Serving = {
+    instructions: opensConnection(body) ? await mcpInstructions(workspace) : undefined,
+    origin: new URL(request.url).origin,
     principal,
-    new URL(request.url).origin,
-    agentToolsFor(workspace),
-    body.initializes ? await mcpInstructions(workspace) : undefined,
-  );
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    enableJsonResponse: true,
-    sessionIdGenerator: undefined,
-  });
-  await server.connect(transport);
-  try {
-    return await transport.handleRequest(request, { parsedBody: body.parsed });
-  } finally {
-    // JSON responses are complete once returned; nothing outlives the request.
-    await server.close();
+    tools: agentToolsFor(workspace),
+  };
+  if (await isLegacyRequest(request, body)) {
+    return serveLegacy(request, body, serving);
   }
+  servings.set(request, serving);
+  return modernEntry.fetch(request, { parsedBody: body });
 };

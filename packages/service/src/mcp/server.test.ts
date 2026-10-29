@@ -4,10 +4,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/client";
+import {
+  Client,
+  LATEST_PROTOCOL_VERSION,
+  StreamableHTTPClientTransport,
+  UnauthorizedError,
+} from "@modelcontextprotocol/client";
 import { DEFAULT_KEY_SCOPES, SCOPE_IDS } from "@repo/contract/access";
 import type { Scope } from "@repo/contract/access";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -36,25 +39,48 @@ import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
 
 /**
  * The MCP server through the SDK's own client, over Streamable HTTP served by the route handler
- * in-process (a fetch that calls `handleMcpRequest`): initialize with the instructions generated
- * for the key, tools/list filtered by the key's scopes and its creator's role now, tools/call
- * through the app router, and the failures a client sees.
+ * in-process (a fetch that calls `handleMcpRequest`), in both protocol eras: the 2026-07-28
+ * revision, which a client negotiates with `server/discover`, and the 2025 `initialize`
+ * handshake. Instructions generated for the key, tools/list filtered by the key's scopes and its
+ * creator's role now, tools/call through the app router, and the failures a client sees.
  */
 const ENDPOINT = "http://localhost:3000/api/mcp";
+
+/** The 2026-07-28 revision a client negotiates by probing (`server/discover`). */
+const MODERN_REVISION = "2026-07-28";
+
+type Era = "legacy" | "modern";
+const ERAS: readonly Era[] = ["modern", "legacy"];
 
 /** An API key, as the tool lists the registry builds for one see it. */
 const KEY = { id: "key", name: "Key", type: "api_key" } as const;
 
-const inProcessFetch = (input: string | URL | Request, init?: RequestInit) =>
-  handleMcpRequest(new Request(input, init));
+/** The route handler in-process. Every answer, in either era, is JSON: never an event stream. */
+const inProcessFetch = async (input: string | URL, init?: RequestInit) => {
+  const response = await handleMcpRequest(new Request(input, init));
+  assert.doesNotMatch(response.headers.get("content-type") ?? "", /event-stream/u);
+  return response;
+};
 
-const connect = async (token: string) => {
-  const client = new Client({ name: "dataembed-test", version: "1.0.0" });
+/**
+ * A client with the key `token`: a modern one probes for the 2026-07-28 revision, as a client that
+ * opts in does; a legacy one, the SDK's default, runs the 2025 `initialize` handshake.
+ */
+const connect = async (token: string, era: Era = "modern") => {
+  const client = new Client(
+    { name: "dataembed-test", version: "1.0.0" },
+    era === "modern" ? { versionNegotiation: { mode: "auto" } } : {},
+  );
   const transport = new StreamableHTTPClientTransport(new URL(ENDPOINT), {
+    authProvider: { token: () => Promise.resolve(token) },
     fetch: inProcessFetch,
-    requestInit: { headers: { authorization: `Bearer ${token}` } },
   });
   await client.connect(transport);
+  assert.equal(client.getProtocolEra(), era);
+  assert.equal(
+    client.getNegotiatedProtocolVersion(),
+    era === "modern" ? MODERN_REVISION : LATEST_PROTOCOL_VERSION,
+  );
   return client;
 };
 
@@ -64,17 +90,14 @@ const textOf = (result: CallToolResult) => {
   return first.type === "text" ? first.text : "";
 };
 
-const callTool = async (client: Client, name: string, args: JsonObject) =>
-  CallToolResultSchema.parse(await client.callTool({ arguments: args, name }));
-
 const callJson = async (client: Client, name: string, args: JsonObject) => {
-  const result = await callTool(client, name, args);
+  const result = await client.callTool({ arguments: args, name });
   assert.ok(!result.isError, textOf(result));
   return z.record(z.string(), z.json()).parse(JSON.parse(textOf(result)));
 };
 
 const callError = async (client: Client, name: string, args: JsonObject) => {
-  const result = await callTool(client, name, args);
+  const result = await client.callTool({ arguments: args, name });
   assert.equal(result.isError, true, `${name} should fail`);
   return textOf(result);
 };
@@ -122,9 +145,13 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   const keyWith = (name: string, scopes: readonly Scope[], by = fixture.workspace) =>
     createApiKey(by, { name, scopes: [...scopes] });
 
-  const clientWith = async (name: string, scopes: readonly Scope[], by = fixture.workspace) => {
+  const clientWith = async (
+    name: string,
+    scopes: readonly Scope[],
+    { by = fixture.workspace, era = "modern" }: { by?: typeof fixture.workspace; era?: Era } = {},
+  ) => {
     const { token } = await keyWith(name, scopes, by);
-    const client = await connect(token);
+    const client = await connect(token, era);
     clients.push(client);
     return client;
   };
@@ -142,37 +169,39 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("initializes with instructions for the key: the tools, what agents can't do, its missing scopes, the workspace's notes", async () => {
+  test("connects in either era with instructions for the key: the tools, what agents can't do, its missing scopes, the workspace's notes", async () => {
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot-instructions" });
     await updatePluginSettings(fixture.workspace, {
       pluginId: "copilot-instructions",
       settings: { instructions: "Deals are in EUR." },
     });
-    const client = await clientWith("Claude Code", DEFAULT_KEY_SCOPES);
-    assert.equal(client.getServerVersion()?.name, MCP_SERVER_NAME);
-    const instructions = client.getInstructions() ?? "";
-    assert.match(instructions, /Start with workspace_describe/u);
-    assert.match(instructions, /isRelativeToToday takes/u);
-    assert.match(
-      instructions,
-      /- Create a workspace: It creates another workspace, which a credential bound to this one could never act in\./u,
-    );
-    assert.match(instructions, /- Get a thread token: It mints the copilot's stream token/u);
-    assert.match(instructions, /- Admin: manage team \(team:manage\): /u);
-    assert.match(instructions, /- Change schema \(schema:write\): /u);
-    assert.doesNotMatch(instructions, /\(records:read\):/u);
-    // Every tool they name (plugins' notes included) is one the server has.
-    const named = instructions.match(
-      /\b(?:records|objects|attributes|views|data_sources|plugins|runs|workspace|ai|api_keys)_[a-z_]+\b/gu,
-    );
-    assert.ok(named && named.length > 3);
-    for (const name of named) {
-      assert.ok(findAgentTool(name), `the instructions name ${name}, which isn't a tool`);
+    for (const era of ERAS) {
+      const client = await clientWith(`Claude Code (${era})`, DEFAULT_KEY_SCOPES, { era });
+      assert.equal(client.getServerVersion()?.name, MCP_SERVER_NAME, era);
+      const instructions = client.getInstructions() ?? "";
+      assert.match(instructions, /Start with workspace_describe/u);
+      assert.match(instructions, /isRelativeToToday takes/u);
+      assert.match(
+        instructions,
+        /- Create a workspace: It creates another workspace, which a credential bound to this one could never act in\./u,
+      );
+      assert.match(instructions, /- Get a thread token: It mints the copilot's stream token/u);
+      assert.match(instructions, /- Admin: manage team \(team:manage\): /u);
+      assert.match(instructions, /- Change schema \(schema:write\): /u);
+      assert.doesNotMatch(instructions, /\(records:read\):/u);
+      // Every tool they name (plugins' notes included) is one the server has.
+      const named = instructions.match(
+        /\b(?:records|objects|attributes|views|data_sources|plugins|runs|workspace|ai|api_keys)_[a-z_]+\b/gu,
+      );
+      assert.ok(named && named.length > 3);
+      for (const name of named) {
+        assert.ok(findAgentTool(name), `the instructions name ${name}, which isn't a tool`);
+      }
+      assert.match(
+        instructions,
+        /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## AI attributes\n\n[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
+      );
     }
-    assert.match(
-      instructions,
-      /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## AI attributes\n\n[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
-    );
   });
 
   test("an initialize that carries mcp-protocol-version, as some clients send on every request, gets its instructions too", async () => {
@@ -198,19 +227,27 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       }),
     );
     assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "application/json");
     const { result } = z
-      .object({ result: z.object({ instructions: z.string().optional() }) })
+      .object({
+        result: z.object({ instructions: z.string().optional(), protocolVersion: z.string() }),
+      })
       .parse(await response.json());
+    assert.equal(result.protocolVersion, "2025-06-18");
     assert.match(result.instructions ?? "", /Start with workspace_describe/u);
   });
 
-  test("a body the transport can't take gets its refusal: not JSON, or over its 4 MiB", async () => {
+  test("a body the server can't take is refused before any server reads it: not JSON, not sent as JSON, or over 4 MiB", async () => {
     const { token } = await keyWith("Body agent", DEFAULT_KEY_SCOPES);
-    const post = (body: string) =>
+    const post = (body: string, contentType = "application/json") =>
       handleMcpRequest(
         new Request(ENDPOINT, {
           body,
-          headers: { ...JSON_RPC_HEADERS, authorization: `Bearer ${token}` },
+          headers: {
+            ...JSON_RPC_HEADERS,
+            authorization: `Bearer ${token}`,
+            "content-type": contentType,
+          },
           method: "POST",
         }),
       );
@@ -220,6 +257,11 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       code: -32_700,
       message: "Parse error: Invalid JSON",
     });
+    const asText = await post(
+      JSON.stringify({ id: 1, jsonrpc: "2.0", method: "ping" }),
+      "text/plain",
+    );
+    assert.equal(asText.status, 415);
     const tooLarge = await post(
       JSON.stringify({
         id: 1,
@@ -233,33 +275,35 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.equal(code, -32_000);
   });
 
-  test("lists exactly the tools the key's scopes and its creator's role allow, as the registry builds them", async () => {
-    const defaults = await clientWith("Cursor", DEFAULT_KEY_SCOPES);
-    const { tools } = await defaults.listTools();
+  test("lists exactly the tools the key's scopes and its creator's role allow, as the registry builds them, in either era", async () => {
     const expected = agentToolsFor({ actor: KEY, role: "owner", scopes: DEFAULT_KEY_SCOPES });
-    assert.equal(tools.length, 22);
-    assert.deepEqual(
-      tools.map((tool) => tool.name),
-      expected.map((tool) => tool.name),
-    );
-    for (const [index, tool] of tools.entries()) {
-      const built = expected[index];
-      assert.ok(built);
-      assert.deepEqual(tool.annotations, built.annotations, tool.name);
-      assert.equal(tool.description, built.modelDescription, tool.name);
-      assert.equal(tool.title, built.summary, tool.name);
-      assert.deepEqual(tool.inputSchema, built.inputJsonSchema, tool.name);
+    for (const era of ERAS) {
+      const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPES, { era });
+      const { tools } = await defaults.listTools();
+      assert.equal(tools.length, 22, era);
+      assert.deepEqual(
+        tools.map((tool) => tool.name),
+        expected.map((tool) => tool.name),
+      );
+      for (const [index, tool] of tools.entries()) {
+        const built = expected[index];
+        assert.ok(built);
+        assert.deepEqual(tool.annotations, built.annotations, tool.name);
+        assert.equal(tool.description, built.modelDescription, tool.name);
+        assert.equal(tool.title, built.summary, tool.name);
+        assert.deepEqual(tool.inputSchema, built.inputJsonSchema, tool.name);
+      }
+      const byName = new Map(tools.map((tool) => [tool.name, tool]));
+      assert.deepEqual(byName.get("records_list")?.annotations, {
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+        readOnlyHint: true,
+        title: "List records",
+      });
+      assert.equal(byName.get("records_create")?.annotations?.destructiveHint, false);
+      assert.equal(byName.get("records_delete")?.annotations?.destructiveHint, true);
     }
-    const byName = new Map(tools.map((tool) => [tool.name, tool]));
-    assert.deepEqual(byName.get("records_list")?.annotations, {
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-      readOnlyHint: true,
-      title: "List records",
-    });
-    assert.equal(byName.get("records_create")?.annotations?.destructiveHint, false);
-    assert.equal(byName.get("records_delete")?.annotations?.destructiveHint, true);
 
     const everything = await clientWith("Owner's agent", SCOPE_IDS);
     const listed = await everything.listTools();
@@ -304,22 +348,24 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.equal(await callError(client, "nope", {}), "There is no tool named nope.");
   });
 
-  test("invalid input and service refusals are tool errors with the service's words", async () => {
-    const client = await clientWith("Scripts", ["records:read"]);
-    assert.match(
-      await callError(client, "records_list", {
-        filter: { conditions: [{ attributeId: "shoe_size", operator: "eq", value: "9" }] },
-        object: "people",
-      }),
-      /^People has no attribute "shoe_size"/u,
-    );
-    assert.match(
-      await callError(client, "records_list", { limit: 1000, object: "people" }),
-      /^Invalid input for records_list: limit: /u,
-    );
+  test("invalid input and service refusals are tool errors with the service's words, in either era", async () => {
+    for (const era of ERAS) {
+      const client = await clientWith(`Scripts (${era})`, ["records:read"], { era });
+      assert.match(
+        await callError(client, "records_list", {
+          filter: { conditions: [{ attributeId: "shoe_size", operator: "eq", value: "9" }] },
+          object: "people",
+        }),
+        /^People has no attribute "shoe_size"/u,
+      );
+      assert.match(
+        await callError(client, "records_list", { limit: 1000, object: "people" }),
+        /^Invalid input for records_list: limit: /u,
+      );
+    }
   });
 
-  test("a key acts with its creator's role now: demoted, its admin tools go, and initialize says why; promoted, only what it holds comes back", async () => {
+  test("a key acts with its creator's role now: demoted, its admin tools go, and its instructions say why; promoted, only what it holds comes back", async () => {
     const { token } = await keyWith(
       "Admin's agent",
       ["records:read", "settings:manage"],
@@ -380,7 +426,9 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.equal(revoked.status, 401);
     const body = z.object({ error: z.object({ message: z.string() }) }).parse(await revoked.json());
     assert.equal(body.error.message, "This API key has been revoked.");
-    await assert.rejects(connect(token));
+    for (const era of ERAS) {
+      await assert.rejects(connect(token, era), UnauthorizedError, era);
+    }
   });
 
   test("is stateless: GET and DELETE are 405 for an authenticated caller", async () => {

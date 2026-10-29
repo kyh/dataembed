@@ -1,13 +1,12 @@
 /**
- * The e2e's agents: MCP clients (`@modelcontextprotocol/sdk`, Streamable HTTP) connected with an
- * API key or an OAuth access token, plain HTTP for `/api/v1`, and a record of every tool any of
- * them called, so the run can prove it called every tool there is.
+ * The e2e's agents: MCP clients (`@modelcontextprotocol/client`, Streamable HTTP) connected with
+ * an API key or an OAuth access token, in either protocol era, plain HTTP for `/api/v1`, and a
+ * record of every tool any of them called, so the run can prove it called every tool there is.
  */
 import assert from "node:assert/strict";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { DpopSession, OAuthClientProvider } from "@modelcontextprotocol/client";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
@@ -16,6 +15,13 @@ import { e2eFetch } from "./client-address";
 
 /** The tools some e2e agent called while they were on its list. */
 export const calledTools = new Set<string>();
+
+/**
+ * The protocol era an agent connects in: `modern` probes for the 2026-07-28 revision
+ * (`server/discover`), as a client that opts in does; `legacy` runs the 2025 `initialize`
+ * handshake, as most clients do today and the SDK's client does by default.
+ */
+export type Era = "legacy" | "modern";
 
 interface ToolOutcome {
   isError: boolean;
@@ -47,23 +53,26 @@ const parseJson = (text: string) => {
 
 const mcpUrl = (origin: string) => new URL(`${origin}/api/mcp`);
 
-/** Connects an MCP client with a bearer (`de_…` key) or an OAuth provider. */
+/** Connects an MCP client in `era` with a bearer (`de_…` key) or an OAuth provider. */
 export const connectAgent = async (
   origin: string,
   label: string,
   credential: { bearer: string } | { provider: OAuthClientProvider },
+  era: Era = "modern",
 ): Promise<Agent> => {
-  const transport = new StreamableHTTPClientTransport(
-    mcpUrl(origin),
-    "bearer" in credential
-      ? {
-          fetch: e2eFetch,
-          requestInit: { headers: { authorization: `Bearer ${credential.bearer}` } },
-        }
-      : { authProvider: credential.provider, fetch: e2eFetch },
+  const transport = new StreamableHTTPClientTransport(mcpUrl(origin), {
+    authProvider:
+      "bearer" in credential
+        ? { token: () => Promise.resolve(credential.bearer) }
+        : credential.provider,
+    fetch: e2eFetch,
+  });
+  const client = new Client(
+    { name: `dataembed-e2e (${label})`, version: "1.0.0" },
+    era === "modern" ? { versionNegotiation: { mode: "auto" } } : {},
   );
-  const client = new Client({ name: `dataembed-e2e (${label})`, version: "1.0.0" });
   await client.connect(transport);
+  assert.equal(client.getProtocolEra(), era, `${label} connects in the ${era} era`);
   let listed: Set<string> | null = null;
   const toolNames = async () => {
     const { tools } = await client.listTools();
@@ -111,9 +120,21 @@ export const callFails = async (
   return outcome.text;
 };
 
-/** The HTTP status `/api/mcp` answers a bearer's `initialize` with (401 once it is revoked). */
-export const mcpStatus = async (origin: string, bearer: string) => {
-  const response = await e2eFetch(mcpUrl(origin), {
+/**
+ * The HTTP status `/api/mcp` answers a 2025-era `initialize` with (401 once the credential is
+ * revoked): a bearer's, or a DPoP-bound token's with a fresh proof of `dpop`'s key.
+ */
+export const mcpStatus = async (origin: string, token: string, dpop?: DpopSession) => {
+  const url = mcpUrl(origin);
+  const headers = new Headers({
+    accept: "application/json, text/event-stream",
+    authorization: `${dpop ? "DPoP" : "Bearer"} ${token}`,
+    "content-type": "application/json",
+  });
+  if (dpop) {
+    headers.set("dpop", await dpop.buildProof({ accessToken: token, htm: "POST", htu: url }));
+  }
+  const response = await e2eFetch(url, {
     body: JSON.stringify({
       id: 1,
       jsonrpc: "2.0",
@@ -124,11 +145,7 @@ export const mcpStatus = async (origin: string, bearer: string) => {
         protocolVersion: "2025-06-18",
       },
     }),
-    headers: {
-      accept: "application/json, text/event-stream",
-      authorization: `Bearer ${bearer}`,
-      "content-type": "application/json",
-    },
+    headers,
     method: "POST",
   });
   await response.body?.cancel();

@@ -3,20 +3,23 @@
  * the owner's browser to authorize, the owner picks the workspace on `/oauth/workspace` (which
  * starts the authorization again naming it) and ticks scopes on `/oauth/consent` (the admin
  * permissions start unticked), and the client exchanges the code (PKCE) for a token that lists
- * only what was allowed. A second sign-in adds two admin
- * permissions; the grant then mints a key. A member can't grant an admin permission, the
- * provider's own consent endpoints are gone, and revoking the grant from Settings' tools (a key's
+ * only what was allowed: a Bearer token, used as a 2025-era client. A second sign-in, as a
+ * 2026-07-28 client holding a DPoP key (RFC 9449), adds two admin permissions and gets a token
+ * bound to that key, taken only with a fresh proof of it; the grant then mints a key. A member
+ * can't grant an admin permission, the provider's own consent endpoints are gone, and revoking the
+ * grant from Settings' tools (a key's
  * `connected_apps_revoke`) ends both the token and the key it minted.
  */
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 
-import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
-import { auth, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import type {
-  OAuthClientInformationMixed,
-  OAuthTokens,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+  OAuthClientProvider,
+  OAuthDiscoveryState,
+  StoredOAuthClientInformation,
+  StoredOAuthTokens,
+} from "@modelcontextprotocol/client";
+import { auth, DpopSession, UnauthorizedError } from "@modelcontextprotocol/client";
 import type { Scope } from "@repo/contract/access";
 import { isAdminScope, SCOPES } from "@repo/contract/access";
 import { agentToolsFor } from "@repo/service/agent-tools/registry";
@@ -24,7 +27,7 @@ import { WORKSPACE_PARAM } from "@repo/service/oauth/workspace-pick";
 import type { Browser } from "playwright";
 import { z } from "zod";
 
-import type { Agent } from "./agents";
+import type { Agent, Era } from "./agents";
 import { callOk, connectAgent, mcpStatus } from "./agents";
 import { browserFor } from "./browser";
 import { e2eFetch } from "./client-address";
@@ -41,8 +44,12 @@ const STANDARD_SCOPES = SCOPES.filter((scope) => !isAdminScope(scope.id)).map(({
 interface OAuthClientState {
   /** Where the client last sent the person's browser. */
   authorizationUrl: URL | null;
-  client: OAuthClientInformationMixed | undefined;
-  tokens: OAuthTokens | undefined;
+  client: StoredOAuthClientInformation | undefined;
+  /** Where it found the authorization server, kept across the browser's round trip. */
+  discovery: OAuthDiscoveryState | undefined;
+  /** The key it proves when it asks for tokens and uses them, once it holds one (RFC 9449). */
+  dpop: DpopSession | undefined;
+  tokens: StoredOAuthTokens | undefined;
   verifier: string;
 }
 
@@ -51,6 +58,8 @@ const memoryOAuthClient = () => {
   const state: OAuthClientState = {
     authorizationUrl: null,
     client: undefined,
+    discovery: undefined,
+    dpop: undefined,
     tokens: undefined,
     verifier: "",
   };
@@ -64,6 +73,8 @@ const memoryOAuthClient = () => {
       token_endpoint_auth_method: "none",
     },
     codeVerifier: () => state.verifier,
+    discoveryState: () => state.discovery,
+    dpop: () => state.dpop,
     redirectToAuthorization: (url) => {
       state.authorizationUrl = url;
     },
@@ -73,6 +84,9 @@ const memoryOAuthClient = () => {
     },
     saveCodeVerifier: (verifier) => {
       state.verifier = verifier;
+    },
+    saveDiscoveryState: (discovery) => {
+      state.discovery = discovery;
     },
     saveTokens: (tokens) => {
       state.tokens = tokens;
@@ -89,11 +103,21 @@ const memoryOAuthClient = () => {
       assert.ok(state.client, "the app isn't registered");
       return state.client.client_id;
     },
+    /** The app's DPoP key. */
+    dpopKey: () => {
+      assert.ok(state.dpop, "the app holds no DPoP key");
+      return state.dpop;
+    },
     /** Forgets the tokens, so the next connection signs in again. */
     forgetTokens: () => {
       state.tokens = undefined;
     },
+    /** From now on the app asks for tokens bound to a key of its own, and proves it on each use. */
+    holdDpopKey: async () => {
+      state.dpop = await DpopSession.create();
+    },
     provider,
+    tokenType: () => state.tokens?.token_type,
   };
 };
 
@@ -102,7 +126,8 @@ type MemoryOAuthClient = ReturnType<typeof memoryOAuthClient>;
 /**
  * The owner's browser through the sign-in: the picker (pick `workspaceName`), then the consent
  * page, which must show the standard scopes ticked and the admin permissions unticked; `tick`
- * adds admin permissions before Allow. Returns the code the app's callback receives.
+ * adds admin permissions before Allow. Returns what the app's callback receives: the code, and the
+ * issuer when the authorization server names it (RFC 9207).
  */
 const authorizeInBrowser = async (
   browser: Browser,
@@ -137,23 +162,25 @@ const authorizeInBrowser = async (
       page.waitForRequest(`${REDIRECT_URI}**`),
       page.getByRole("button", { name: "Allow" }).click(),
     ]);
-    const code = new URL(callback.url()).searchParams.get("code");
+    const { searchParams } = new URL(callback.url());
+    const code = searchParams.get("code");
     assert.ok(code, "the callback carries a code");
-    return code;
+    return { code, iss: searchParams.get("iss") ?? undefined };
   } finally {
     await context.close();
   }
 };
 
-/** Connects the app, signing the owner in through the browser when it has no valid token. */
+/** Connects the app in `era`; with no valid token, the owner signs it in through the browser. */
 const signIn = async (
   origin: string,
   app: MemoryOAuthClient,
-  sign: (url: URL) => Promise<string>,
+  sign: (url: URL) => Promise<{ code: string; iss: string | undefined }>,
+  era: Era,
 ): Promise<Agent> => {
   const { provider } = app;
   try {
-    return await connectAgent(origin, "OAuth app", { provider });
+    return await connectAgent(origin, "OAuth app", { provider }, era);
   } catch (error) {
     if (!(error instanceof UnauthorizedError)) {
       throw error;
@@ -161,14 +188,15 @@ const signIn = async (
   }
   const authorizationUrl = app.authorizationUrl();
   assert.ok(authorizationUrl, "the client was sent to authorize");
-  const code = await sign(authorizationUrl);
+  const { code, iss } = await sign(authorizationUrl);
   const result = await auth(provider, {
     authorizationCode: code,
     fetchFn: e2eFetch,
+    iss,
     serverUrl: new URL(`${origin}/api/mcp`),
   });
   assert.equal(result, "AUTHORIZED");
-  return connectAgent(origin, "OAuth app", { provider });
+  return connectAgent(origin, "OAuth app", { provider }, era);
 };
 
 const toolSet = (scopes: readonly Scope[]) =>
@@ -250,19 +278,32 @@ export const runOAuthLeg = async ({
   const sign = (tick: readonly Scope[]) => (url: URL) =>
     authorizeInBrowser(browser, owner, url, { tick, workspaceName: workspace.name });
 
-  console.log("  sign in, allowing the standard scopes");
-  let app = await signIn(origin, client, sign([]));
+  console.log("  sign in as a 2025-era client, allowing the standard scopes: a Bearer token");
+  let app = await signIn(origin, client, sign([]), "legacy");
   assert.ok(client.accessToken().startsWith("deo_"), "OAuth access tokens start with deo_");
+  assert.match(client.tokenType() ?? "", /^bearer$/iu, "a token bound to no key");
   assert.deepEqual(await app.toolNames(), toolSet(STANDARD_SCOPES), "the standard tools");
   const summary = workspaceOf.parse(await callOk(app, "workspace_get"));
   assert.equal(summary.workspace.id, workspace.id, "the grant is for the picked workspace");
   await callOk(app, "records_list", { limit: 5, object: "companies" });
   await app.close();
 
-  console.log("  sign in again, adding team:manage and credentials:manage");
+  console.log(
+    "  sign in again as a 2026-07-28 client holding a DPoP key, adding team:manage and credentials:manage",
+  );
   client.forgetTokens();
+  await client.holdDpopKey();
   const widened: Scope[] = ["team:manage", "credentials:manage"];
-  app = await signIn(origin, client, sign(widened));
+  app = await signIn(origin, client, sign(widened), "modern");
+  const appToken = client.accessToken();
+  const dpop = client.dpopKey();
+  assert.equal(client.tokenType(), "DPoP", "the token is bound to the app's key");
+  assert.equal(await mcpStatus(origin, appToken), 401, "a DPoP-bound token sent as Bearer stops");
+  assert.equal(
+    await mcpStatus(origin, appToken, dpop),
+    200,
+    "with a fresh proof of its key, it works",
+  );
   assert.deepEqual(
     await app.toolNames(),
     toolSet([...STANDARD_SCOPES, ...widened]),
@@ -277,7 +318,6 @@ export const runOAuthLeg = async ({
   const child = await connectAgent(origin, "key minted by the app", { bearer: minted.token });
   await callOk(child, "records_list", { limit: 1, object: "companies" });
   await child.close();
-  const appToken = client.accessToken();
   await app.close();
 
   console.log("  a member can't allow an admin permission; the provider's consent API is gone");
@@ -295,6 +335,6 @@ export const runOAuthLeg = async ({
   assert.ok(grant, "connected_apps_list shows the app");
   assert.deepEqual(grant.scopes.toSorted(), [...STANDARD_SCOPES, ...widened].toSorted());
   await callOk(ownerKey, "connected_apps_revoke", { app: APP_NAME });
-  assert.equal(await mcpStatus(origin, appToken), 401, "the app's token stops at once");
+  assert.equal(await mcpStatus(origin, appToken, dpop), 401, "the app's token stops at once");
   assert.equal(await mcpStatus(origin, minted.token), 401, "and so does the key it minted");
 };

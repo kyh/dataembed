@@ -1,7 +1,10 @@
 /**
  * The agent-parity end-to-end run: every agent tool, driven against a running dev server the way
  * agents reach it, by an owner's key holding every scope, an admin's key, a credentials-only key, a
- * key with the default scopes, an app connected over OAuth and the copilot in the browser.
+ * key with the default scopes, an app connected over OAuth and the copilot in the browser. The
+ * agents speak both protocol eras: the default key and the app's first sign-in run the 2025
+ * `initialize` handshake, the rest negotiate the 2026-07-28 revision, and the app's second
+ * sign-in holds a DPoP key.
  *
  * Start the dev server with the e2e's stand-in model and eve's mock model, then run this (`pnpm -F
  * web dev` rather than `pnpm dev:web`: turbo passes a task only the environment it declares):
@@ -24,6 +27,7 @@ import { AGENT_TOOLS } from "@repo/service/agent-tools/registry";
 import { chromium } from "playwright";
 import { z } from "zod";
 
+import type { Era } from "./mcp-e2e/agents";
 import { calledTools, connectAgent } from "./mcp-e2e/agents";
 import { e2eFetch } from "./mcp-e2e/client-address";
 import { runCopilotLeg } from "./mcp-e2e/copilot-leg";
@@ -65,13 +69,14 @@ const join = async (owner: Person, person: Person, role: "admin" | "member", wor
   await rpcOk(person, "workspace/acceptInvitation", { id: invitation.id }, membershipOf);
 };
 
-/** An API key made in the browser by `creator`, connected over MCP. */
+/** An API key made in the browser by `creator`, connected over MCP in `era`. */
 const makeKey = async (
   creator: Person,
   role: MemberRole,
   name: string,
   scopes: readonly Scope[],
   workspace: string,
+  era: Era = "modern",
 ): Promise<KeyAgent> => {
   const made = await rpcOk(
     creator,
@@ -81,7 +86,7 @@ const makeKey = async (
     workspace,
   );
   return {
-    agent: await connectAgent(origin, name, { bearer: made.token }),
+    agent: await connectAgent(origin, name, { bearer: made.token }, era),
     id: made.apiKey.id,
     role,
     scopes,
@@ -141,7 +146,14 @@ try {
     ["records:read", "credentials:manage"],
     workspace.slug,
   );
-  const defaultKey = await makeKey(owner, "owner", "K_default", DEFAULT_KEY_SCOPES, workspace.slug);
+  const defaultKey = await makeKey(
+    owner,
+    "owner",
+    "K_default",
+    DEFAULT_KEY_SCOPES,
+    workspace.slug,
+    "legacy",
+  );
   keys.push(adminKey, credKey, defaultKey);
 
   step("OAuth: sign in, pick the workspace, consent, mint, disconnect");

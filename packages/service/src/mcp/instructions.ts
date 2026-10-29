@@ -1,8 +1,9 @@
 /**
- * What the MCP server tells a client on `initialize`, generated for the credential: how to work
- * with the tools, what agents can't do and where a person does it, the scopes this credential
- * lacks and how to get them, the tools its person's role holds back, and the notes this
- * workspace's people wrote for agents, framed as context rather than policy.
+ * What the MCP server tells a client as it connects (`initialize`, or `server/discover` on the
+ * 2026-07-28 revision), generated for the credential: how to work with the tools, what agents
+ * can't do and where a person does it, the scopes this credential lacks and how to get them, the
+ * tools its person's role holds back, and the notes this workspace's people wrote for agents,
+ * framed as context rather than policy.
  */
 import { excludedOperations } from "@repo/contract/agent-catalog";
 import type { ScopeInfo } from "@repo/contract/access";
@@ -87,7 +88,7 @@ const roleLimitedSection = (workspace: WorkspaceContext) => {
 };
 
 /**
- * Everything a client is told on `initialize` for a credential (an API key or a connected app)
+ * Everything a client is told as it connects for a credential (an API key or a connected app)
  * acting as `workspace`.
  */
 export const mcpInstructions = async (workspace: WorkspaceContext) => {

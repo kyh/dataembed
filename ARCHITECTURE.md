@@ -620,10 +620,16 @@ the CRM:
   bound to the app's key) or a workspace API key (`Bearer de_…`). Without one it answers 401
   with a Bearer challenge naming its protected resource metadata
   (`/.well-known/oauth-protected-resource/api/mcp`) and every scope; a refused DPoP request gets
-  a DPoP challenge. Each POST gets a fresh server
-  listing the tools the credential may call; `initialize` answers with instructions generated for
-  it: what agents can't do and where a person does it, the scopes it lacks and how to get them,
-  the tools its person's current role holds back, and the workspace's notes.
+  a DPoP challenge. Built on the MCP SDK v2 (`@modelcontextprotocol/server`), it speaks both
+  protocol eras and answers each with JSON: the 2026-07-28 revision (a `_meta` envelope on every
+  request) through the SDK's `createMcpHandler`, and the 2025 `initialize` handshake most clients
+  use today through a stateless transport. The body is read once, under a 4 MiB bound (413), and
+  parsed once; both take it parsed. Each POST gets a fresh low-level `Server` (the tool
+  definitions are built once; `McpServer` would convert every schema again on each list)
+  listing the tools the credential may call; the request that opens a connection (`initialize`,
+  or `server/discover`) is answered with instructions generated for it: what agents can't do and
+  where a person does it, the scopes it lacks and how to get them, the tools its person's current
+  role holds back, and the workspace's notes.
 - **OAuth for MCP** (`@better-auth/oauth-provider` + `@better-auth/cimd`, configured in
   `packages/service/src/auth/oauth.ts`): clients register themselves (RFC 7591, PKCE; loopback
   and custom-scheme callbacks are native apps) or identify with a client id metadata document,

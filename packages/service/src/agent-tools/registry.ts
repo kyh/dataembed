@@ -8,8 +8,8 @@
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, toolDescription } from "@repo/contract/agent-catalog";
 import type { AgentAccess } from "@repo/contract/access";
-import type { ListToolsResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { ToolSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { Tool, ToolAnnotations } from "@modelcontextprotocol/server";
+import { specTypeSchemas } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import type { ProcedureCaller } from "../workspace/procedure-access";
@@ -18,7 +18,7 @@ import type { Presenter } from "./presenters";
 import { presenterOf } from "./presenters";
 
 /** A tool's input as JSON Schema, as MCP `tools/list` sends it. */
-type ToolInputJsonSchema = ListToolsResult["tools"][number]["inputSchema"];
+type ToolInputJsonSchema = Tool["inputSchema"];
 
 /** A tool's input as an agent sends it, or once its schema validated it. */
 export type AgentToolInput = z.output<z.ZodObject>;
@@ -57,10 +57,16 @@ const annotationsOf = (tool: AgentToolInfo): ToolAnnotations => {
   };
 };
 
-/** The input as JSON Schema, checked against what MCP accepts for a tool's input. */
-const jsonSchemaOf = (input: z.ZodObject): ToolInputJsonSchema => {
-  const { $schema: _dialect, ...schema } = z.toJSONSchema(input, { io: "input" });
-  return ToolSchema.shape.inputSchema.parse(schema);
+/** The input as JSON Schema, checked against what MCP accepts as a tool's (the spec's `Tool`). */
+const jsonSchemaOf = (name: string, input: z.ZodObject): ToolInputJsonSchema => {
+  const { $schema: _dialect, ...inputSchema } = z.toJSONSchema(input, { io: "input" });
+  const checked = specTypeSchemas.Tool["~standard"].validate({ inputSchema, name });
+  if (checked.issues) {
+    throw new Error(
+      `${name}'s input isn't an MCP tool input: ${checked.issues.map((issue) => issue.message).join("; ")}`,
+    );
+  }
+  return checked.value.inputSchema;
 };
 
 const buildTool = (tool: AgentToolInfo): AgentTool => {
@@ -69,7 +75,7 @@ const buildTool = (tool: AgentToolInfo): AgentTool => {
     ...tool,
     annotations: annotationsOf(tool),
     input,
-    inputJsonSchema: jsonSchemaOf(input),
+    inputJsonSchema: jsonSchemaOf(tool.name, input),
     modelDescription: toolDescription(tool),
     needsApproval: needsApproval(tool.access),
     present,
@@ -85,7 +91,7 @@ const TOOLS_BY_NAME = new Map(AGENT_TOOLS.map((tool) => [tool.name, tool]));
 export const findAgentTool = (name: string) => TOOLS_BY_NAME.get(name);
 
 /** A tool as MCP `tools/list` sends it. */
-export const listedTool = (tool: AgentTool): ListToolsResult["tools"][number] => ({
+export const listedTool = (tool: AgentTool): Tool => ({
   annotations: tool.annotations,
   description: tool.modelDescription,
   inputSchema: tool.inputJsonSchema,
