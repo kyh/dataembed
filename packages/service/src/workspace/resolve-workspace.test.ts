@@ -146,10 +146,7 @@ describe("the workspace a session used last", { skip: dbSuiteSkip }, () => {
     const fresh = await versionOf();
     await resolveAs();
     const recorded = await sessionOf(person);
-    assert.equal(
-      "activeOrganizationId" in recorded.session ? recorded.session.activeOrganizationId : null,
-      person.organizationId,
-    );
+    assert.equal(recorded.session.activeOrganizationId, person.organizationId);
     const written = await versionOf();
     assert.notEqual(written, fresh, "the first request records it");
     await resolveAs();

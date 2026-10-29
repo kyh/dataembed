@@ -4,6 +4,7 @@ import {
   hasVisibleText,
   PERSON_NAME_MAX_LENGTH,
 } from "@repo/contract/workspace/display-name";
+import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
 import { db } from "@repo/db/drizzle-client";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
@@ -15,6 +16,7 @@ import { admin, oAuthProxy, organization } from "better-auth/plugins";
 import { createPersonalWorkspace } from "../crm/team";
 import { env } from "../env";
 import { revokePersonGrants } from "../oauth/connected-apps";
+import { startBackground } from "../runs/background";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
 import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";
@@ -61,6 +63,15 @@ export const DISABLED_ORGANIZATION_PATHS = Object.values(workspaces.endpoints).m
 const createAuth = () =>
   betterAuth({
     advanced: {
+      // What better-auth defers (the reset email, pruning the rate-limit table) runs after the
+      // response (`after()`), so a reset request's time doesn't tell whether the account exists.
+      backgroundTasks: {
+        handler: (task) => {
+          startBackground(async () => {
+            await task;
+          }, "auth");
+        },
+      },
       defaultCookieAttributes: {
         // Stated rather than left to better-auth's default because it is half of
         // the RPC endpoint's cross-site defense: a forged cross-SITE POST arrives
@@ -129,6 +140,7 @@ const createAuth = () =>
     disabledPaths: [...DISABLED_ORGANIZATION_PATHS, ...DISABLED_OAUTH_PATHS],
     emailAndPassword: {
       enabled: true,
+      minPasswordLength: PASSWORD_MIN_LENGTH,
       // Whoever reset the password shouldn't inherit what the account had connected: its sessions
       // end, and so do its apps' grants (with the keys made through them). Its other API keys stay:
       // they are the workspace's credentials, which an admin manages in Settings.
@@ -144,10 +156,12 @@ const createAuth = () =>
         });
       },
     },
+    // A tuple on both branches: an array spread here widens the list, and `Session` then loses the
+    // fields the plugins add (`activeOrganizationId`, the admin plugin's `role` and `banned`).
     plugins: [
       ...(oAuthProxyProductionUrl
-        ? [oAuthProxy({ currentURL: APP_URL, productionURL: oAuthProxyProductionUrl })]
-        : []),
+        ? ([oAuthProxy({ currentURL: APP_URL, productionURL: oAuthProxyProductionUrl })] as const)
+        : ([] as const)),
       workspaces,
       admin(),
       ...oauthPlugins(),
@@ -181,9 +195,6 @@ const createAuth = () =>
       window: 60,
     },
     socialProviders,
-    // Origins allowed to drive authenticated requests, for better-auth's own Origin checks; the
-    // RPC route runs the equivalent check itself (`apps/web/src/app/api/orpc/[[...rest]]/route.ts`).
-    trustedOrigins: [APP_URL],
   });
 
 type Auth = ReturnType<typeof createAuth>;

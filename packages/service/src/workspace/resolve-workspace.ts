@@ -17,7 +17,6 @@ import { NOT_A_MEMBER_REASON } from "@repo/contract/error-data";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
-import { z } from "zod";
 
 import { COPILOT_ACTOR_NAME } from "../agent-tools/copilot-auth";
 import type { ApiKeyPrincipal } from "../api-keys/api-key-auth";
@@ -97,12 +96,8 @@ export const membershipBySlug = async (userId: string, slug: string) => {
   return row ?? null;
 };
 
-/** The organization plugin's session field (absent from better-auth's inferred session type). */
-const activeOrganizationSchema = z.object({ activeOrganizationId: z.string().min(1).nullish() });
-
 /** The workspace the session used last (its active organization), if any. */
-const lastUsedOf = (session: Session) =>
-  activeOrganizationSchema.safeParse(session.session).data?.activeOrganizationId ?? null;
+const lastUsedOf = (session: Session) => session.session.activeOrganizationId ?? null;
 
 /**
  * Records `organizationId` as the workspace the session used last, for the app's entry to open

@@ -19,7 +19,6 @@ export const fakeSession = ({
   userId: string;
 }): Session => {
   const now = new Date();
-  // The organization plugin's field isn't in better-auth's inferred session type.
   const session = {
     activeOrganizationId,
     createdAt: now,
@@ -32,6 +31,7 @@ export const fakeSession = ({
     userId,
   };
   const user = {
+    banned: false,
     createdAt: now,
     email: `${userId}@example.com`,
     emailVerified: true,

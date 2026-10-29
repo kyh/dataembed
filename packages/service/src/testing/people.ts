@@ -81,12 +81,9 @@ export const signIn = async (person: { email: string }) => {
   return { headers: cookieOf(response) };
 };
 
-/** The person's session as it is stored now (not a cookie cache). */
+/** The person's session as it is stored now. */
 export const sessionOf = async (person: { headers: Headers }) => {
-  const session = await getAuth().api.getSession({
-    headers: person.headers,
-    query: { disableCookieCache: true },
-  });
+  const session = await getAuth().api.getSession({ headers: person.headers });
   if (!session) {
     throw new Error("The person has no session.");
   }

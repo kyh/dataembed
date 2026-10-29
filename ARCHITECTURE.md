@@ -661,7 +661,9 @@ the CRM:
   the workspace the query names, or is for a workspace they aren't a member of. A token acts
   for its grantor with their role now and the token's scopes the grant still holds
   (`oauth/oauth-auth.ts`); its changes are recorded as "<app> via <person>" ("(unverified)" for
-  an app that registered itself). The provider's own consent and client endpoints are disabled:
+  an app that registered itself). The provider's own consent and client endpoints are disabled
+  (`OAUTH_PROVIDER_PATHS` classifies each of its endpoints, checked against its types, so an
+  upgrade that adds or renames one fails typecheck until it is classified):
   `connectedApps.list/revoke` (Settings → AI & agents) is the one path, and revoking a grant
   deletes its tokens and revokes the keys made through it. Narrowing a grant on the consent page
   revokes the keys made through it that hold a scope it no longer has, and stops its runs that

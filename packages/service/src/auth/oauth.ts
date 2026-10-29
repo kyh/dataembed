@@ -49,23 +49,56 @@ const OAUTH_PAGES = {
   workspace: "/oauth/workspace",
 } as const;
 
+type OAuthProviderEndpoints = ReturnType<typeof oauthProvider>["endpoints"];
+/** The path of each of the provider's endpoints, as its own types declare them. */
+type OAuthProviderPath = OAuthProviderEndpoints[keyof OAuthProviderEndpoints]["path"];
+
 /**
- * The provider's endpoints that are disabled (they answer 404): reading, changing and deleting
- * consents and clients with a session. `connectedApps` lists and revokes grants; `update-consent`
- * would widen a grant past the consent page's checks.
+ * Each of the provider's endpoints and what becomes of it: served over HTTP, server-only (the
+ * provider refuses it over HTTP; `auth.api` calls it, as the discovery routes do), or disabled
+ * (404). Disabled are reading, changing and deleting consents and clients with a session:
+ * `connectedApps` lists and revokes grants, and `update-consent` would widen a grant past the
+ * consent page's checks. The keys are checked against the provider's types, so an upgrade that
+ * adds, renames or drops an endpoint fails typecheck here until it is classified.
  */
-export const DISABLED_OAUTH_PATHS = [
-  "/oauth2/get-consent",
-  "/oauth2/get-consents",
-  "/oauth2/update-consent",
-  "/oauth2/delete-consent",
-  "/oauth2/create-client",
-  "/oauth2/get-client",
-  "/oauth2/get-clients",
-  "/oauth2/update-client",
-  "/oauth2/delete-client",
-  "/oauth2/client/rotate-secret",
-];
+const OAUTH_PROVIDER_PATHS = {
+  "/.well-known/oauth-authorization-server": "server-only",
+  "/.well-known/openid-configuration": "server-only",
+  "/admin/oauth2/create-client": "server-only",
+  "/admin/oauth2/resources": "server-only",
+  "/admin/oauth2/resources/:identifier": "server-only",
+  "/admin/oauth2/resources/:identifier/clients/:client_id": "server-only",
+  "/admin/oauth2/update-client": "server-only",
+  "/oauth2/authorize": "served",
+  // Authenticated by the client's own assertion, not a session.
+  "/oauth2/client/rotate-keys": "served",
+  "/oauth2/client/rotate-secret": "disabled",
+  "/oauth2/consent": "served",
+  "/oauth2/continue": "served",
+  "/oauth2/create-client": "disabled",
+  "/oauth2/delete-client": "disabled",
+  "/oauth2/delete-consent": "disabled",
+  "/oauth2/end-session": "served",
+  "/oauth2/end-session/confirm": "served",
+  "/oauth2/get-client": "disabled",
+  "/oauth2/get-clients": "disabled",
+  "/oauth2/get-consent": "disabled",
+  "/oauth2/get-consents": "disabled",
+  "/oauth2/introspect": "served",
+  "/oauth2/public-client": "served",
+  "/oauth2/public-client-prelogin": "served",
+  "/oauth2/register": "served",
+  "/oauth2/revoke": "served",
+  "/oauth2/token": "served",
+  "/oauth2/update-client": "disabled",
+  "/oauth2/update-consent": "disabled",
+  "/oauth2/userinfo": "served",
+} satisfies Record<OAuthProviderPath, "disabled" | "served" | "server-only">;
+
+/** The provider's endpoints that are disabled (they answer 404; see `OAUTH_PROVIDER_PATHS`). */
+export const DISABLED_OAUTH_PATHS = Object.entries(OAUTH_PROVIDER_PATHS).flatMap(([path, use]) =>
+  use === "disabled" ? [path] : [],
+);
 
 const DAY_SECONDS = 86_400;
 
@@ -136,7 +169,6 @@ export const oauthPlugins = () =>
       allowUnauthenticatedClientRegistration: true,
       clientRegistrationDefaultApplicationType: "infer",
       clientRegistrationDefaultResources: [MCP_RESOURCE],
-      clientRegistrationDefaultScopes: [...OAUTH_SCOPES],
       clientRegistrationRequirePKCE: true,
       consentPage: OAUTH_PAGES.consent,
       disableJwtPlugin: true,
