@@ -272,8 +272,7 @@ describe("client IP settings", () => {
 });
 
 describe("configured origins", () => {
-  test("BETTER_AUTH_URL and EVE_ORIGIN: blank is unset, a URL is its origin, a bare host is https", (t) => {
-    const warn = t.mock.method(console, "warn", () => null);
+  test("BETTER_AUTH_URL and EVE_ORIGIN: blank is unset, a URL is its origin, anything else is refused", () => {
     for (const key of ["BETTER_AUTH_URL", "EVE_ORIGIN"] as const) {
       const parsed = (value: string) => parseEnv({ [key]: value })[key];
       assert.equal(parseEnv({})[key], undefined);
@@ -281,18 +280,8 @@ describe("configured origins", () => {
       assert.equal(parsed("  "), undefined);
       assert.equal(parsed("http://localhost:3300/"), "http://localhost:3300");
       assert.equal(parsed(" https://CRM.example.com:443/api/auth "), "https://crm.example.com");
-      assert.equal(parsed("crm.example.com"), "https://crm.example.com");
-      assert.equal(parsed("crm.example.com:8443/"), "https://crm.example.com:8443");
-      assert.equal(warn.mock.callCount(), 0);
+      assert.throws(() => parsed("ftp://crm.example.com"), /Invalid URL/u);
+      assert.throws(() => parsed("crm.example.com"), /Invalid URL/u);
     }
-  });
-
-  test("an origin that isn't an http(s) URL reads as unset and warns, never failing a build or boot", (t) => {
-    const warn = t.mock.method(console, "warn", () => null);
-    for (const value of ["ftp://crm.example.com", "https://", "crm example.com"]) {
-      assert.equal(parseEnv({ BETTER_AUTH_URL: value }).BETTER_AUTH_URL, undefined);
-    }
-    assert.equal(warn.mock.callCount(), 3);
-    assert.match(String(warn.mock.calls[0]?.arguments[0]), /ignoring BETTER_AUTH_URL/u);
   });
 });
