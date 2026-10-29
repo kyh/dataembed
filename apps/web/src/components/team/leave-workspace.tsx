@@ -4,8 +4,6 @@ import { LogOutIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 
-import { showError } from "@/lib/show-error";
-
 import { useLeaveWorkspace } from "./use-team-mutations";
 
 /**
@@ -28,11 +26,7 @@ export const LeaveWorkspace = ({
       action: {
         label: "Leave workspace",
         onClick: async () => {
-          try {
-            await leave.mutateAsync({});
-          } catch (error) {
-            showError(error instanceof Error ? error : "Couldn't leave the workspace.");
-          }
+          await leave.mutateAsync({});
         },
         variant: "destructive",
       },

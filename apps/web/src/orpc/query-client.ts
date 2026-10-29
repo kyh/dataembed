@@ -1,5 +1,9 @@
 import { ORPCError, RPCSerializer } from "@orpc/client";
-import { defaultShouldDehydrateQuery, QueryClient } from "@tanstack/react-query";
+import { defaultShouldDehydrateQuery, MutationCache, QueryClient } from "@tanstack/react-query";
+
+import { answerWithWarning, showError, showWriteWarning } from "@/lib/show-error";
+
+import { createMutationEffects } from "./mutation-effects";
 
 // oRPC's own serializer, so dehydrated data round-trips every type the RPC
 // protocol supports (Date, Map, Set, BigInt, URL, NaN, Infinity) — plain JSON would
@@ -30,7 +34,34 @@ export const shouldRetryQuery = (failureCount: number, error: Error): boolean =>
  */
 type QueryClientEnvironment = "browser" | "server";
 
-// No global mutation onSuccess — each mutation invalidates the keys it affects.
+/**
+ * Every mutation's effects, applied once, here: the reads its procedure changes
+ * (`mutation-effects.ts`, by the mutation key oRPC gives it), its failure as an error toast unless
+ * it shows that itself (`meta.errorToast: false`), and a write's warning. A mutation's own
+ * callbacks only add what is its own.
+ */
+const createMutationCache = () => {
+  const effects = createMutationEffects();
+  return new MutationCache({
+    onError: (error, _variables, _onMutateResult, mutation) => {
+      if (mutation.meta?.errorToast !== false) {
+        showError(error);
+      }
+    },
+    onMutate: (_variables, mutation) => {
+      effects.started(mutation);
+    },
+    onSettled: (data, error, variables, _onMutateResult, mutation, { client }) =>
+      effects.settled(client, { data, error, mutation, variables }),
+    onSuccess: (data) => {
+      const answer = answerWithWarning.safeParse(data);
+      if (answer.success) {
+        showWriteWarning(answer.data.warning);
+      }
+    },
+  });
+};
+
 export const createQueryClient = (environment: QueryClientEnvironment = "browser") =>
   new QueryClient({
     defaultOptions: {
@@ -58,4 +89,5 @@ export const createQueryClient = (environment: QueryClientEnvironment = "browser
         staleTime: 30 * 1000,
       },
     },
+    mutationCache: createMutationCache(),
   });

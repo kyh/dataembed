@@ -63,7 +63,7 @@ import {
   updateRecord,
   updateRecords,
 } from "./records";
-import { getWorkspaceSummary } from "./workspace";
+import { recentActivity } from "./activity";
 import { createRecord, overlayAttribute, readBackOf } from "../testing/records";
 
 /**
@@ -1763,7 +1763,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
       const next = events[index + 1];
       assert.ok(!next || next.createdAt <= event.createdAt, "times never run backwards");
     }
-    const { activity } = await getWorkspaceSummary(managed.workspace);
+    const { activity } = await recentActivity(managed.workspace);
     const mine = activity.filter((item) => item.recordId === recordId);
     assert.deepEqual(
       mine.map((item) => item.kind),

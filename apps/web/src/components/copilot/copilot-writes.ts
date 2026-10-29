@@ -1,47 +1,17 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import type { EveMessage } from "eve/react";
 
-import type { ContractClient } from "@repo/contract";
 import { agentToolNamed } from "@repo/contract/agent-catalog";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
-import { orpc } from "@/orpc/react";
-
-/** A namespace of the app's procedures (`records`, `workspace`, …). */
-type Namespace = keyof ContractClient;
-
-/**
- * The tools whose success takes the person out of this workspace: the page then opens the app's
- * entry (another of their workspaces, or the page that makes one), as the Settings buttons do.
- */
-const WORKSPACE_CHANGES: ReadonlySet<string> = new Set(["workspace_delete", "workspace_leave"]);
-
-/**
- * What a write in each namespace may change, as the namespaces of the reads to refresh: what the
- * app's own mutations of that namespace refresh. (Agents call nothing in `agent`.)
- */
-const READS_CHANGED = {
-  ai: ["ai", "plugins"],
-  apiKeys: ["apiKeys"],
-  attributes: ["objects", "records"],
-  // Revoking an app revokes the keys it minted.
-  connectedApps: ["connectedApps", "apiKeys"],
-  dataSources: ["dataSources", "objects", "records", "workspace"],
-  objects: ["objects", "records", "dataSources", "workspace"],
-  // An action may change records, or start a run.
-  plugins: ["plugins", "records", "runs"],
-  // The workspace summary counts records and shows their activity.
-  records: ["records", "workspace"],
-  runs: ["runs"],
-  views: ["objects"],
-  workspace: ["workspace"],
-} satisfies Record<Exclude<Namespace, "agent">, readonly Namespace[]>;
-
-const READS_BY_NAMESPACE = new Map<string, readonly Namespace[]>(Object.entries(READS_CHANGED));
+import { applyToolCallEffects, effectsOf } from "@/orpc/mutation-effects";
 
 interface FinishedCall {
   callId: string;
+  /** What the tool was called with, as the model wrote it. */
+  input: unknown;
   toolName: string;
 }
 
@@ -51,7 +21,7 @@ export const finishedCallsIn = (messages: readonly EveMessage[]): FinishedCall[]
     message.role === "assistant"
       ? message.parts.flatMap((part) =>
           part.type === "dynamic-tool" && part.state === "output-available" && part.partial !== true
-            ? [{ callId: part.toolCallId, toolName: part.toolName }]
+            ? [{ callId: part.toolCallId, input: part.input, toolName: part.toolName }]
             : [],
         )
       : [],
@@ -79,18 +49,37 @@ export const createFinishedCallTracker = () => {
   };
 };
 
-/** The namespaces of the reads a finished call of `toolName` may have changed: none for a read. */
-export const readsChangedBy = (toolName: string): readonly Namespace[] => {
+/** Whether a finished call of `toolName` took the person out of the workspace (left or deleted it). */
+export const leavesWorkspace = (toolName: string): boolean => {
   const tool = agentToolNamed(toolName);
-  return tool?.access.kind === "write" ? (READS_BY_NAMESPACE.get(tool.path[0]) ?? []) : [];
+  return tool !== undefined && effectsOf(tool.path.join("."))?.leavesWorkspace === true;
+};
+
+/**
+ * Applies the effects of the copilot's finished calls to the page's reads, the way the app's own
+ * mutations of the same procedures do (`mutation-effects.ts`). A read, or a tool the catalog
+ * doesn't know, changes nothing.
+ */
+export const applyCopilotWrites = async (
+  queryClient: QueryClient,
+  calls: readonly FinishedCall[],
+) => {
+  await Promise.all(
+    calls.flatMap((call) => {
+      const tool = agentToolNamed(call.toolName);
+      return tool === undefined
+        ? []
+        : [applyToolCallEffects(queryClient, { input: call.input, path: tool.path })];
+    }),
+  );
 };
 
 /**
  * Keeps the page beside the copilot up to date with its writes: the copilot calls the app's
- * procedures on the server, so nothing on the page knows of them otherwise. A call that left or
- * deleted the workspace opens the app's entry; any other write refreshes the reads it may have changed
- * (partial-match `key()`s). The calls already done when the conversation finished loading (its
- * history) are skipped: only what the copilot does while it is open counts.
+ * procedures on the server, so nothing on the page knows of them otherwise. Each finished write
+ * applies its procedure's effects; one that left or deleted the workspace opens the app's entry.
+ * The calls already done when the conversation finished loading (its history) are skipped: only
+ * what the copilot does while it is open counts.
  */
 export const useCopilotWrites = (messages: readonly EveMessage[], loading: boolean) => {
   const queryClient = useQueryClient();
@@ -107,12 +96,10 @@ export const useCopilotWrites = (messages: readonly EveMessage[], loading: boole
       return;
     }
     const fresh = tracker.current(messages);
-    if (fresh.some((call) => WORKSPACE_CHANGES.has(call.toolName))) {
+    if (fresh.some((call) => leavesWorkspace(call.toolName))) {
       router.replace(APP_ENTRY_PATH);
       return;
     }
-    for (const namespace of new Set(fresh.flatMap((call) => readsChangedBy(call.toolName)))) {
-      void queryClient.invalidateQueries({ queryKey: orpc[namespace].key() });
-    }
+    void applyCopilotWrites(queryClient, fresh);
   }, [loading, messages, queryClient, router]);
 };

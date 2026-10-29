@@ -15,7 +15,7 @@ import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { useMayCall } from "@/hooks/use-may-call";
 import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { CATEGORY_LABELS, PluginStatusBadge } from "./plugin-badges";
 import { usePluginToggle } from "./plugin-mutations";

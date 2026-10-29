@@ -10,11 +10,13 @@ import {
   updateRecord,
   updateRecords,
 } from "../crm/records";
+import { recentActivity } from "../crm/activity";
 import { os, requireWorkspace } from "../orpc";
 
 const records = os.records.use(requireWorkspace);
 
 export const recordsRouter = {
+  activity: records.activity.handler(({ context }) => recentActivity(context.workspace)),
   comment: records.comment.handler(({ context, input }) =>
     commentOnRecord(context.workspace, input),
   ),

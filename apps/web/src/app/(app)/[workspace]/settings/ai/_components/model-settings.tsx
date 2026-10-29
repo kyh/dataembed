@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { CircleCheckIcon, CircleXIcon, TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
@@ -14,8 +14,7 @@ import type { AiProvider, AiSettings } from "@repo/contract/ai/ai-schema";
 import { AI_PROVIDER_LABELS, aiProviderSchema } from "@repo/contract/ai/ai-schema";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { aiSettingsPageStatus } from "@/lib/ai-setup-copy";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { MODEL_SUGGESTIONS, modelFitsProvider } from "./model-options";
 
@@ -139,39 +138,23 @@ interface ModelFormProps {
 }
 
 const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
-  const queryClient = useQueryClient();
   const modelId = useId();
   const keyId = useId();
   const [provider, setProvider] = useState<AiProvider>(settings.provider);
   const [model, setModel] = useState(settings.model);
   const [apiKey, setApiKey] = useState("");
 
-  const saved = async () => {
+  // Its effects read the settings again, and the AI plugins whose readiness follows them.
+  const saved = () => {
     setApiKey("");
     toast.success("AI settings saved");
-    // Readiness of AI plugins and the copilot follows these settings.
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.ai.getSettings.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.plugins.list.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.plugins.get.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.plugins.listActions.key() }),
-    ]);
   };
-  const update = useMutation(
-    orpc.ai.updateSettings.mutationOptions({
-      onError: showError,
-      onSuccess: saved,
-    }),
-  );
+  const update = useMutation(orpc.ai.updateSettings.mutationOptions({ onSuccess: saved }));
   // A new key is tried with one model call first, and stored only when that works.
-  const setKey = useMutation(
-    orpc.ai.setApiKey.mutationOptions({
-      onError: showError,
-      onSuccess: saved,
-    }),
-  );
+  const setKey = useMutation(orpc.ai.setApiKey.mutationOptions({ onSuccess: saved }));
   // Tests the provider and model the form shows with the stored key; saving stays its own step.
-  const test = useMutation(orpc.ai.testSettings.mutationOptions());
+  // Its result, a failure included, shows under the form.
+  const test = useMutation(orpc.ai.testSettings.mutationOptions({ meta: { errorToast: false } }));
 
   const ownKey = provider !== "gateway";
   const typedKey = ownKey ? apiKey.trim() : "";

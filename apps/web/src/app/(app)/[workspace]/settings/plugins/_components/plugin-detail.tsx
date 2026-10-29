@@ -13,7 +13,7 @@ import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
 import { useMayCall } from "@/hooks/use-may-call";
 import { aiSetupMessageFor, pointsToAiSettings } from "@/lib/ai-setup-copy";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 import { getPluginApp } from "@/plugins/registry";
 
 import { CATEGORY_LABELS, PluginStatusBadge } from "./plugin-badges";

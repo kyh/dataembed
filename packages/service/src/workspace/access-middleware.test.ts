@@ -473,16 +473,15 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("the workspace summary's activity needs records:read", async () => {
+  test("the workspace's activity needs records:read; its summary any scope", async () => {
     await createRecord(fixture.workspace, { object: "companies", values: { name: "Busy Co" } });
-    const without = await routerClientFor(keyOf("owner", ["schema:read"]).principal).workspace.get(
-      {},
-    );
-    assert.deepEqual(without.activity, []);
-    const reader = await routerClientFor(keyOf("owner", ["records:read"]).principal).workspace.get(
-      {},
-    );
-    assert.ok(reader.activity.length > 0);
+    const without = routerClientFor(keyOf("owner", ["schema:read"]).principal);
+    await assert.rejects(without.records.activity({}), { code: "FORBIDDEN" });
+    const summary = await without.workspace.get({});
+    assert.equal(summary.workspace.role, "owner");
+    const reader = routerClientFor(keyOf("owner", ["records:read"]).principal);
+    const { activity } = await reader.records.activity({});
+    assert.ok(activity.length > 0);
   });
 });
 

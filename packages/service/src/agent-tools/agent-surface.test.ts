@@ -150,7 +150,7 @@ describe("the agent surface", () => {
       assert.ok(excluded.has(path), path);
     }
     assert.equal(excluded.size, 10);
-    assert.equal(AGENT_TOOLS.length, 63);
+    assert.equal(AGENT_TOOLS.length, 64);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.scope, null, operation.path.join("."));
     }
@@ -321,7 +321,7 @@ describe("the agent surface", () => {
     const everything = agentToolsFor(caller("owner", "all"));
     assert.ok(tokensOf(everything) <= 22_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPES));
-    assert.equal(defaults.length, 21);
+    assert.equal(defaults.length, 22);
     assert.ok(tokensOf(defaults) <= 7000, `default key: ${tokensOf(defaults)} tokens`);
   });
 
@@ -337,7 +337,7 @@ describe("the agent surface", () => {
     assert.ok(owner.has("workspace_delete"));
     assert.equal(owner.size, AGENT_TOOLS.length);
     assert.equal(admin.size, AGENT_TOOLS.length - 1);
-    assert.equal(member.size, 36);
+    assert.equal(member.size, 37);
     assert.ok(member.has("connected_apps_list") && member.has("connected_apps_revoke"));
     // A member's key holding admin scopes still lists no admin tool.
     const memberKey = toolNames("member", ["records:read", "team:manage", "settings:manage"]);

@@ -6,7 +6,7 @@ import { AtSignIcon } from "lucide-react";
 import { PromptInput } from "@repo/ui/components/ai/prompt-input";
 
 import { usePageContext } from "@/components/app/page-context";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { describeTurnContext } from "./turn-context";
 

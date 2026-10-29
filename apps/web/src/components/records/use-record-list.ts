@@ -16,17 +16,13 @@ import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type {
   RecordPage,
   ReferenceLabels,
-  WriteWarning,
   WrittenRecord,
 } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { showWriteWarning } from "@/lib/show-error";
-import { client, inWorkspace, orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import type { OptimisticWrite } from "./optimistic-writes";
 import { withoutWrite, withWrite, writesOver } from "./optimistic-writes";
-import { invalidateRecordReads, writeFailed } from "./record-queries";
 import type { NewRowsAt } from "./written-records";
 import { createdRow, withCreatedRows, withWrittenRecords } from "./written-records";
 
@@ -87,9 +83,13 @@ const viewerTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().tim
 /**
  * One object's records for the grid: keyset pages loaded as the grid scrolls, with the view's
  * filter, sorts and search applied server-side, plus optimistic writes against the loaded pages.
+ *
+ * Its writes put their answers into the loaded rows, and their effects (`mutation-effects.ts`)
+ * refresh every other read of records. The list itself is only marked stale (`meta.updated`): the
+ * rows a person just touched stay where they are (a re-sort would move them away mid-edit) until
+ * the next natural refetch.
  */
 export const useRecordList = (params: RecordListParams) => {
-  const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const options = orpc.records.list.infiniteOptions({
     getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
@@ -106,6 +106,7 @@ export const useRecordList = (params: RecordListParams) => {
   });
   const queryKey: QueryKey = options.queryKey;
   const query = useInfiniteQuery({ ...options, placeholderData: keepPreviousData });
+  const meta = { updated: [queryKey] };
 
   const pages = useMemo(() => query.data?.pages ?? [], [query.data]);
   const rows = useMemo(() => pages.flatMap((page) => page.rows), [pages]);
@@ -117,61 +118,58 @@ export const useRecordList = (params: RecordListParams) => {
 
   // The context is what this save wrote to each loaded record, undone field by field when it
   // fails: other edits made while it was in flight stay (`revertWrite`).
-  const updateMany = useMutation<
-    { records: WrittenRecord[]; warning?: WriteWarning },
-    Error,
-    RecordUpdate[],
-    ReadonlyMap<string, OptimisticWrite>
-  >({
-    mutationFn: (updates) =>
-      client.records.updateMany({ object: params.object, updates }, inWorkspace(workspace)),
-    onError: async (failure, _updates, writes) => {
-      if (writes) {
-        setList((data) => mapRows(data, (row) => withoutWrite(row, writes)));
-      }
-      await writeFailed(queryClient, failure);
-    },
-    onMutate: async (updates) => {
-      await queryClient.cancelQueries({ queryKey });
-      const loaded = queryClient
-        .getQueryData<ListData>(queryKey)
-        ?.pages.flatMap((page) => page.rows);
-      const writes = writesOver(loaded ?? [], updates);
-      setList((data) => mapRows(data, (row) => withWrite(row, writes)));
-      return writes;
-    },
-    onSuccess: async ({ records, warning }) => {
-      setList((data) => replaceRows(data, records));
-      showWriteWarning(warning);
-      await invalidateRecordReads(queryClient, { lists: "stale" });
-    },
-  });
+  const save = useMutation(
+    orpc.records.updateMany.mutationOptions<ReadonlyMap<string, OptimisticWrite>>({
+      meta,
+      onError: (_failure, _input, writes) => {
+        if (writes) {
+          setList((data) => mapRows(data, (row) => withoutWrite(row, writes)));
+        }
+      },
+      onMutate: async ({ updates }) => {
+        await queryClient.cancelQueries({ queryKey });
+        const loaded = queryClient
+          .getQueryData<ListData>(queryKey)
+          ?.pages.flatMap((page) => page.rows);
+        const writes = writesOver(
+          loaded ?? [],
+          updates.map(({ recordId, values }) => {
+            const parsed = recordValuesInput.safeParse(values);
+            return { recordId, values: parsed.success ? parsed.data : {} };
+          }),
+        );
+        setList((data) => mapRows(data, (row) => withWrite(row, writes)));
+        return writes;
+      },
+      onSuccess: ({ records }) => {
+        setList((data) => replaceRows(data, records));
+      },
+    }),
+  );
+  const updateMany = (updates: RecordUpdate[]) => save.mutate({ object: params.object, updates });
 
-  const create = useMutation({
-    mutationFn: ({ records }: RecordCreate) =>
-      client.records.create({ object: params.object, records }, inWorkspace(workspace)),
-    onError: (failure) => writeFailed(queryClient, failure),
-    onSuccess: async ({ records, warning }, { at, records: input }) => {
-      showWriteWarning(warning);
-      const added = records.map((record, index) => {
-        const written = recordValuesInput.safeParse(input[index]?.values);
-        return createdRow(record, written.success ? written.data : {});
+  const insert = useMutation(orpc.records.create.mutationOptions({ meta }));
+  /** Creates records, their rows shown `at` the top or the end of the loaded ones. */
+  const create = async ({ at, records }: RecordCreate) => {
+    const answer = await insert.mutateAsync({ object: params.object, records });
+    const added = answer.records.map((record, index) => {
+      const written = recordValuesInput.safeParse(records[index]?.values);
+      return createdRow(record, written.success ? written.data : {});
+    });
+    setList((data) => {
+      const placed = withCreatedRows(data?.pages.map((page) => page.rows) ?? [], added, at);
+      return mapPages(data, (page, index) => {
+        const next = { ...page, rows: placed[index] ?? page.rows };
+        return index === 0 ? withTotal(next, added.length) : next;
       });
-      setList((data) => {
-        const placed = withCreatedRows(data?.pages.map((page) => page.rows) ?? [], added, at);
-        return mapPages(data, (page, index) => {
-          const next = { ...page, rows: placed[index] ?? page.rows };
-          return index === 0 ? withTotal(next, added.length) : next;
-        });
-      });
-      await invalidateRecordReads(queryClient, { lists: "stale" });
-    },
-  });
+    });
+    return answer;
+  };
 
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
-      onError: (failure) => writeFailed(queryClient, failure),
-      onSuccess: async ({ deleted, warning }, { recordIds }) => {
+      meta,
+      onSuccess: ({ deleted }, { recordIds }) => {
         const gone = new Set(recordIds);
         setList((data) =>
           mapPages(data, (page, index) => {
@@ -180,11 +178,18 @@ export const useRecordList = (params: RecordListParams) => {
           }),
         );
         toast.success(`Deleted ${pluralize(deleted, "record")}`);
-        showWriteWarning(warning);
-        await invalidateRecordReads(queryClient, { lists: "stale" });
       },
     }),
   );
 
-  return { create, query, referenceLabels, remove, rows, total, updateMany };
+  return {
+    create,
+    creating: insert.isPending,
+    query,
+    referenceLabels,
+    remove,
+    rows,
+    total,
+    updateMany,
+  };
 };

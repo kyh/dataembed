@@ -20,7 +20,7 @@ import { cn } from "cn";
 import { settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { initialOf } from "@/lib/initial";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 import { ROLE_LABELS } from "./team-labels";

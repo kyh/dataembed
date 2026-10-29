@@ -10,7 +10,7 @@ import {
   TableIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -23,8 +23,7 @@ import {
 import { cn } from "cn";
 
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { savableConfig } from "./view-config";
 
@@ -95,45 +94,29 @@ export const ViewTabs = ({
   renamingId,
   views,
 }: ViewTabsProps) => {
-  const queryClient = useQueryClient();
-  const invalidateViews = () => queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() });
+  const create = useMutation(orpc.views.create.mutationOptions());
+  const rename = useMutation(orpc.views.update.mutationOptions());
+  const remove = useMutation(orpc.views.delete.mutationOptions());
 
-  const create = useMutation(
-    orpc.views.create.mutationOptions({
-      onError: showError,
-      onSuccess: async ({ view }) => {
-        await invalidateViews();
-        onSelect(view.id);
-        setRenamingId(view.id);
-      },
-    }),
-  );
-  const rename = useMutation(
-    orpc.views.update.mutationOptions({
-      onError: showError,
-      onSuccess: invalidateViews,
-    }),
-  );
-  const remove = useMutation(orpc.views.delete.mutationOptions({ onSuccess: invalidateViews }));
-
+  // The new view opens, ready to name, once it settled: its effects have read the object's
+  // views again by then, so the tab is there.
   const addView = (name: string) =>
-    create.mutate({
-      config: savableConfig(currentConfig),
-      name,
-      object: objectId,
-    });
+    create.mutate(
+      { config: savableConfig(currentConfig), name, object: objectId },
+      {
+        onSuccess: ({ view }) => {
+          onSelect(view.id);
+          setRenamingId(view.id);
+        },
+      },
+    );
 
   const confirmDelete = (view: View) => {
     alertDialog.open(`Delete the “${view.name}” view?`, {
       action: {
         label: "Delete view",
         onClick: async () => {
-          try {
-            await remove.mutateAsync({ object: objectId, view: view.id });
-          } catch (error) {
-            showError(error instanceof Error ? error : "Couldn't delete the view.");
-            return;
-          }
+          await remove.mutateAsync({ object: objectId, view: view.id });
           const next = views.find((candidate) => candidate.id !== view.id);
           if (next && view.id === activeViewId) {
             onSelect(next.id);

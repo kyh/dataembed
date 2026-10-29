@@ -13,7 +13,7 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { useMayCall } from "@/hooks/use-may-call";
 import { formatCount } from "@/lib/format";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { ConnectionDialog } from "./connection-dialog";
 import {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { TriangleAlertIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -25,7 +25,7 @@ import {
 import type { Scope } from "@repo/contract/access";
 import { canGrantScope, DEFAULT_KEY_SCOPES } from "@repo/contract/access";
 import { ADMIN_SCOPES, ScopeChoices, STANDARD_SCOPES } from "@/components/scopes/scope-choices";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { CodeSnippet } from "@/components/app/code-snippet";
 import { claudeCodeCommand } from "./connect-snippets";
@@ -66,7 +66,6 @@ interface CreateApiKeyDialogProps {
 
 /** Name a key, pick its scopes and expiry; then show its token once. */
 export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyDialogProps) => {
-  const queryClient = useQueryClient();
   const nameId = useId();
   const expiryId = useId();
   const [name, setName] = useState("");
@@ -78,11 +77,8 @@ export const CreateApiKeyDialog = ({ onOpenChange, open, origin }: CreateApiKeyD
   }).data;
   const adminScopes = ADMIN_SCOPES.filter((scope) => canGrantScope(role, scope.id));
   const [expiry, setExpiry] = useState<ExpiryLabel>("Never");
-  const create = useMutation(
-    orpc.apiKeys.create.mutationOptions({
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.apiKeys.list.key() }),
-    }),
-  );
+  // The dialog shows a failure next to its button.
+  const create = useMutation(orpc.apiKeys.create.mutationOptions({ meta: { errorToast: false } }));
 
   const close = (next: boolean) => {
     onOpenChange(next);

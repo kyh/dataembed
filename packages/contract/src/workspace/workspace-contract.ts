@@ -116,7 +116,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Call this first. Describes the workspace as agents use it: every object with its attributes (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), its saved views and the data source it lives in; the data sources; the plugin actions you can run; and the filter operators each attribute's filter takes, with what relative dates match. Name objects and attributes by these slugs everywhere. This overview shortens long descriptions, configs and option lists (each attribute names what in truncated): pass object for one object told in full, with all of its attributes. Not the workspace's name, members or activity: that is workspace_get.",
+          "Call this first. Describes the workspace as agents use it: every object with its attributes (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), its saved views and the data source it lives in; the data sources; the plugin actions you can run; and the filter operators each attribute's filter takes, with what relative dates match. Name objects and attributes by these slugs everywhere. This overview shortens long descriptions, configs and option lists (each attribute names what in truncated): pass object for one object told in full, with all of its attributes. Not the workspace's name or members (workspace_get, workspace_members), nor its activity (records_activity).",
         summary: "Describe the workspace",
       }),
       access({
@@ -134,7 +134,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Returns the workspace: its name, your role, how many objects and data sources it has, and recent record activity (not the schema).",
+          "Returns the workspace: its name, your role and how many objects and data sources it has (not the schema: workspace_describe; not its activity: records_activity).",
         summary: "Get the workspace",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", role: "member", scope: null }),

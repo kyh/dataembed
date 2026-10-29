@@ -1,0 +1,559 @@
+/*
+ * What each write does to the reads the app has cached: one table, from every write procedure of
+ * the contract to its effects, applied in one place. The query client's MutationCache
+ * (`query-client.ts`) applies a mutation's effects when it settles, found by the mutation key oRPC
+ * gives it (`[["records", "update"], { type: "mutation" }]`); the copilot applies a finished tool
+ * call's by the tool's procedure (`copilot-writes.ts`). A mutation hook declares only what is its
+ * own: where to go after it, what it says, what its rows look like meanwhile.
+ *
+ * Every key is oRPC's partial-match `.key()`: a family (`orpc.records.list.key()`), or the reads
+ * of one entity (`orpc.dataSources.get.key({ input: { dataSource } })`). Nothing refreshes
+ * everything.
+ */
+import type { InferClientInputs, InferClientOutputs } from "@orpc/client";
+import { ORPCError } from "@orpc/client";
+import { hashKey } from "@tanstack/react-query";
+import type { Mutation, Query, QueryClient, QueryKey } from "@tanstack/react-query";
+import { z } from "zod";
+
+import type { ContractClient } from "@repo/contract";
+import { inputSchemaOf, procedureAt } from "@repo/contract/agent-catalog";
+import type { ProcedurePath } from "@repo/contract/agent-catalog";
+import type { View } from "@repo/contract/crm/view-schema";
+import { attributesChangedData } from "@repo/contract/error-data";
+import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import { isOutcomeUnknown } from "@/lib/show-error";
+
+import { orpc } from "./client";
+
+/** What a mutation may say about itself (`meta`), on top of its procedure's effects. */
+// oxlint-disable-next-line typescript/consistent-type-definitions -- TanStack's `Register` takes a meta type assignable to Record<string, unknown>, which an interface isn't
+type MutationMeta = {
+  /** The caller shows the failure itself (next to a form's button, in a dialog): no error toast. */
+  errorToast?: false;
+  /**
+   * Queries the caller already wrote the answer into (a grid's own rows): marked stale but not
+   * refetched when their family refreshes, so the rows a person just touched stay where they are.
+   */
+  updated?: readonly QueryKey[];
+};
+
+declare module "@tanstack/react-query" {
+  interface Register {
+    mutationMeta: MutationMeta;
+  }
+}
+
+type Inputs = InferClientInputs<ContractClient>;
+type Outputs = InferClientOutputs<ContractClient>;
+
+/** A procedure of the contract, as `namespace.procedure`: `"records.update"`. */
+export type ProcedureKey = {
+  [Namespace in keyof Inputs & string]: `${Namespace}.${keyof Inputs[Namespace] & string}`;
+}[keyof Inputs & string];
+
+type InputOf<Key extends ProcedureKey> =
+  Key extends `${infer Namespace extends keyof Inputs & string}.${infer Name}`
+    ? Name extends keyof Inputs[Namespace]
+      ? Inputs[Namespace][Name]
+      : never
+    : never;
+
+type OutputOf<Key extends ProcedureKey> =
+  Key extends `${infer Namespace extends keyof Outputs & string}.${infer Name}`
+    ? Name extends keyof Outputs[Namespace]
+      ? Outputs[Namespace][Name]
+      : never
+    : never;
+
+/**
+ * The procedures that change nothing (their access declares `kind: "read"`): they have no
+ * effects. Every other procedure must have an entry in `MUTATION_EFFECTS`, and the test holds
+ * this list to the contract's access meta.
+ */
+export const READ_PROCEDURES = [
+  "agent.listThreads",
+  "agent.token",
+  "ai.getSettings",
+  "ai.testSettings",
+  "apiKeys.list",
+  "connectedApps.list",
+  "dataSources.get",
+  "dataSources.introspect",
+  "dataSources.list",
+  "dataSources.test",
+  "dataSources.testConnection",
+  "objects.get",
+  "objects.list",
+  "plugins.get",
+  "plugins.list",
+  "plugins.listActions",
+  "records.activity",
+  "records.events",
+  "records.get",
+  "records.list",
+  "records.related",
+  "records.search",
+  "runs.get",
+  "runs.list",
+  "workspace.describe",
+  "workspace.get",
+  "workspace.invitation",
+  "workspace.invitations",
+  "workspace.list",
+  "workspace.members",
+] as const satisfies readonly ProcedureKey[];
+
+/** A procedure that may change something: it has its effects in `MUTATION_EFFECTS`. */
+export type WriteProcedure = Exclude<ProcedureKey, (typeof READ_PROCEDURES)[number]>;
+
+/**
+ * A read family to refresh: refetched where a page shows it (`.key()`), or only marked stale, to
+ * be read again when a page next needs it (`{ stale: key }`).
+ */
+export type Refresh = QueryKey | { stale: QueryKey };
+
+/**
+ * What a finished write's effects are worked out from: its input, and its answer when there is
+ * one (a copilot's tool call, a refused write and one whose outcome is unknown have none).
+ */
+interface Call<TInput, TOutput> {
+  input: TInput;
+  output: TOutput | undefined;
+}
+
+/** A write's effects, given what it takes (`TInput`) and answers (`TOutput`). */
+interface Effects<TInput, TOutput> {
+  /** The reads the write may have changed. */
+  invalidate: (call: Call<TInput, TOutput>) => readonly Refresh[];
+  /** Takes the person out of the workspace: the page then opens the app's entry. */
+  leavesWorkspace?: true;
+  /**
+   * The reads to refresh when the write was refused because what the caller read changed under
+   * it (`isRefusal`): the page then stops offering what fails.
+   */
+  refused?: (call: Call<TInput, TOutput>) => readonly Refresh[];
+  /**
+   * Reads of what the write ended (a deleted entity's, a cached "not found" of what it made):
+   * any request for them is cancelled, a read no page shows is removed, and one a page still
+   * shows (it is leaving) is marked stale without being refetched. The families refreshed with
+   * them leave them out.
+   */
+  retire?: (call: Call<TInput, TOutput>) => readonly QueryKey[];
+  /**
+   * Writes the answer into cached reads instead of refetching them. Without an answer, `reads`
+   * are refreshed instead.
+   */
+  update?: {
+    reads: readonly Refresh[];
+    write: (queryClient: QueryClient, call: { input: TInput; output: TOutput }) => void;
+  };
+}
+
+/** The effects of the write procedure at `Key`. */
+export type MutationEffects<Key extends WriteProcedure> = Effects<InputOf<Key>, OutputOf<Key>>;
+
+/** Every read that shows records, or what was done to them. */
+const RECORD_READS: readonly Refresh[] = [
+  orpc.records.list.key(),
+  orpc.records.get.key(),
+  orpc.records.related.key(),
+  orpc.records.events.key(),
+  orpc.records.search.key(),
+  orpc.records.activity.key(),
+];
+
+/**
+ * An object's schema: its definition, and every read that shows its records by it. `lists:
+ * "stale"` only marks record lists stale: after a field is deleted, an open grid may still filter
+ * or sort by it until the refetched schema drops it from the grid's query, and its list,
+ * refetched before that, would be refused.
+ */
+const schemaReads = (lists: "refetch" | "stale" = "refetch"): readonly Refresh[] => [
+  orpc.objects.get.key(),
+  orpc.objects.list.key(),
+  lists === "stale" ? { stale: orpc.records.list.key() } : orpc.records.list.key(),
+  orpc.records.get.key(),
+  orpc.records.related.key(),
+];
+
+/** The connected databases, and the objects made from them. */
+const DATA_SOURCE_READS: readonly Refresh[] = [
+  orpc.dataSources.list.key(),
+  orpc.dataSources.get.key(),
+  orpc.dataSources.introspect.key(),
+  ...schemaReads(),
+];
+
+/** Plugins as the catalog, a plugin's page and the grids' actions show them. */
+const PLUGIN_READS: readonly Refresh[] = [
+  orpc.plugins.list.key(),
+  orpc.plugins.get.key(),
+  orpc.plugins.listActions.key(),
+];
+
+/**
+ * The team as its pages show it, and the viewer's role in it: after a refusal of the viewer's
+ * standing (they were demoted or removed meanwhile), so the page stops offering what they can't
+ * do. A read they lost (the admin-only invitations) fails quietly, behind the page that stops
+ * showing it.
+ */
+const TEAM_READS: readonly Refresh[] = [
+  orpc.workspace.get.key(),
+  orpc.workspace.members.key(),
+  orpc.workspace.invitations.key(),
+  orpc.workspace.list.key(),
+];
+
+/** A record's own reads: the record, what points at it, its timeline. */
+const readsOfRecord = (object: string, recordId: string): readonly QueryKey[] => [
+  orpc.records.get.key({ input: { object, recordId } }),
+  orpc.records.related.key({ input: { object, recordId } }),
+  orpc.records.events.key({ input: { object, recordId } }),
+];
+
+/** An object's cached schema with `view` in place of the view it saved. */
+const withView = (data: ObjectWithSchema, view: View): ObjectWithSchema =>
+  data.views.some((candidate) => candidate.id === view.id)
+    ? {
+        ...data,
+        views: data.views.map((candidate) => (candidate.id === view.id ? view : candidate)),
+      }
+    : data;
+
+/** A record write: what shows records, after it and after a refusal (a record gone meanwhile). */
+const recordWrite = { invalidate: () => RECORD_READS, refused: () => RECORD_READS };
+
+/** A change of the team, refused when the viewer's standing changed under the page. */
+const teamChange = (invalidate: readonly Refresh[]) => ({
+  invalidate: () => invalidate,
+  refused: () => TEAM_READS,
+});
+
+/**
+ * Every write procedure's effects. TypeScript holds it to the contract: a write without an entry
+ * doesn't compile.
+ */
+export const MUTATION_EFFECTS = {
+  "agent.deleteThread": { invalidate: () => [orpc.agent.listThreads.key()] },
+  "agent.renameThread": { invalidate: () => [orpc.agent.listThreads.key()] },
+  "agent.startThread": { invalidate: () => [orpc.agent.listThreads.key()] },
+  // Whether AI plugins and the copilot are ready follows the model settings.
+  "ai.setApiKey": { invalidate: () => [orpc.ai.getSettings.key(), ...PLUGIN_READS] },
+  "ai.updateSettings": { invalidate: () => [orpc.ai.getSettings.key(), ...PLUGIN_READS] },
+  "apiKeys.create": { invalidate: () => [orpc.apiKeys.list.key()] },
+  "apiKeys.revoke": { invalidate: () => [orpc.apiKeys.list.key()] },
+  "attributes.create": { invalidate: () => schemaReads() },
+  "attributes.delete": { invalidate: () => schemaReads("stale") },
+  // A move names every field the page shows: refused when one was added or deleted meanwhile.
+  "attributes.reorder": {
+    invalidate: () => [orpc.objects.get.key()],
+    refused: () => [orpc.objects.get.key()],
+  },
+  "attributes.update": { invalidate: () => schemaReads() },
+  // An app's keys are revoked with it.
+  "connectedApps.revoke": {
+    invalidate: () => [orpc.connectedApps.list.key(), orpc.apiKeys.list.key()],
+    refused: () => [orpc.connectedApps.list.key()],
+  },
+  "dataSources.create": {
+    invalidate: () => [orpc.dataSources.list.key(), orpc.workspace.get.key()],
+  },
+  "dataSources.delete": {
+    invalidate: () => [...DATA_SOURCE_READS, orpc.workspace.get.key()],
+    retire: ({ input }) => [
+      orpc.dataSources.get.key({ input: { dataSource: input.dataSource } }),
+      orpc.dataSources.introspect.key({ input: { dataSource: input.dataSource } }),
+    ],
+  },
+  "dataSources.importTables": {
+    invalidate: () => [...DATA_SOURCE_READS, orpc.workspace.get.key()],
+  },
+  "dataSources.sync": { invalidate: () => DATA_SOURCE_READS },
+  "dataSources.update": { invalidate: () => DATA_SOURCE_READS },
+  "dataSources.updateConnection": { invalidate: () => DATA_SOURCE_READS },
+  // A visit to the new slug before it existed cached "Not found": it goes, so the object's page
+  // reads it rather than throwing that error again.
+  "objects.create": {
+    invalidate: () => [orpc.objects.list.key(), orpc.workspace.get.key()],
+    refused: () => [orpc.objects.list.key()],
+    retire: ({ output }) =>
+      output === undefined ? [] : [orpc.objects.get.key({ input: { object: output.object.slug } })],
+  },
+  "objects.delete": {
+    invalidate: () => [...schemaReads(), orpc.dataSources.list.key(), orpc.workspace.get.key()],
+    retire: ({ input }) => [orpc.objects.get.key({ input: { object: input.object } })],
+  },
+  // Names taken meanwhile are read again, so the form says so next to the name.
+  "objects.update": { invalidate: () => schemaReads(), refused: () => [orpc.objects.list.key()] },
+  // An action may change records, or start a run.
+  "plugins.runAction": { invalidate: () => [orpc.runs.list.key(), ...RECORD_READS] },
+  "plugins.setEnabled": { invalidate: () => PLUGIN_READS },
+  "plugins.setSecrets": { invalidate: () => PLUGIN_READS },
+  "plugins.updateSettings": { invalidate: () => PLUGIN_READS },
+  "records.comment": {
+    invalidate: () => [orpc.records.events.key(), orpc.records.activity.key()],
+  },
+  "records.create": recordWrite,
+  "records.delete": {
+    ...recordWrite,
+    retire: ({ input }) =>
+      input.recordIds.flatMap((recordId) => readsOfRecord(input.object, recordId)),
+  },
+  "records.update": recordWrite,
+  "records.updateMany": recordWrite,
+  "runs.cancel": { invalidate: () => [orpc.runs.list.key(), orpc.runs.get.key()] },
+  "views.create": { invalidate: () => [orpc.objects.get.key()] },
+  "views.delete": { invalidate: () => [orpc.objects.get.key()] },
+  // A view's config saves as the grid edits it: the saved view goes into the object's cached
+  // schema, which isn't read again for it.
+  "views.update": {
+    invalidate: () => [],
+    update: {
+      reads: [orpc.objects.get.key()],
+      write: (queryClient, { output: { view } }) => {
+        queryClient.setQueriesData<ObjectWithSchema>(
+          { queryKey: orpc.objects.get.key() },
+          (data) => data && withView(data, view),
+        );
+      },
+    },
+  },
+  "workspace.acceptInvitation": { invalidate: () => [orpc.workspace.list.key()] },
+  "workspace.create": { invalidate: () => [orpc.workspace.list.key()] },
+  "workspace.declineInvitation": {
+    invalidate: ({ input }) => [orpc.workspace.invitation.key({ input: { id: input.id } })],
+  },
+  "workspace.delete": { ...teamChange([]), leavesWorkspace: true },
+  "workspace.invite": teamChange([orpc.workspace.invitations.key()]),
+  "workspace.leave": { ...teamChange([]), leavesWorkspace: true },
+  // Invitations to a removed member are revoked with them.
+  "workspace.removeMember": teamChange([
+    orpc.workspace.members.key(),
+    orpc.workspace.invitations.key(),
+  ]),
+  "workspace.rename": teamChange([orpc.workspace.get.key(), orpc.workspace.list.key()]),
+  "workspace.revokeInvitation": teamChange([orpc.workspace.invitations.key()]),
+  // The viewer's own role may be the one that changed.
+  "workspace.updateMemberRole": teamChange([
+    orpc.workspace.members.key(),
+    orpc.workspace.get.key(),
+  ]),
+} satisfies { readonly [Key in WriteProcedure]: MutationEffects<Key> };
+
+/** A write's effects with their types erased: the cache holds a mutation's input and answer as `unknown`. */
+type AnyEffects = Effects<unknown, unknown>;
+
+const EFFECTS: ReadonlyMap<string, AnyEffects> = new Map(
+  // SAFETY: an entry is only called with what its own procedure took and answered: a mutation's
+  // variables and data, which oRPC types by the procedure its key names, or a copilot call's
+  // input parsed by that procedure's input schema (`applyToolCallEffects`), without an answer.
+  Object.entries(MUTATION_EFFECTS) as [string, AnyEffects][],
+);
+
+/** The effects of the write procedure at `key` (`"records.update"`); none for a read. */
+export const effectsOf = (key: string): AnyEffects | undefined => EFFECTS.get(key);
+
+const orpcMutationKey = z.tuple([z.array(z.string()), z.object({ type: z.literal("mutation") })]);
+
+/** The procedure a mutation runs, by the key oRPC gives it; undefined for any other mutation. */
+export const procedureOfMutation = (mutationKey: QueryKey | undefined): string | undefined => {
+  const parsed = orpcMutationKey.safeParse(mutationKey);
+  return parsed.success ? parsed.data[0].join(".") : undefined;
+};
+
+/** Refusals that won't change on another try and say the caller's read is out of date. */
+const REFUSAL_CODES: ReadonlySet<string> = new Set(["CONFLICT", "FORBIDDEN", "NOT_FOUND"]);
+
+/**
+ * Whether a write was refused because what the caller read changed under it: what it acts on is
+ * gone (NOT_FOUND), taken (CONFLICT), out of the viewer's reach now (FORBIDDEN), or, for a field
+ * order, no longer the object's fields.
+ */
+export const isRefusal = (error: Error): boolean =>
+  error instanceof ORPCError &&
+  (REFUSAL_CODES.has(error.code) || attributesChangedData.safeParse(error.data).success);
+
+/** What settled writes leave to refresh: the families, and the queries they leave alone. */
+interface Pending {
+  /** Queries a write ended (`retire`), never refetched with their family. */
+  ended: Set<Query>;
+  /** Queries a caller wrote the answer into (`meta.updated`): marked stale, not refetched. */
+  kept: QueryKey[];
+  refreshes: Refresh[];
+}
+
+const isStaleOnly = (refresh: Refresh): refresh is { stale: QueryKey } => !Array.isArray(refresh);
+
+/** The cached reads under `keys`. */
+const queriesUnder = (queryClient: QueryClient, keys: readonly QueryKey[]): Set<Query> => {
+  const cache = queryClient.getQueryCache();
+  return new Set(keys.flatMap((queryKey) => cache.findAll({ queryKey })));
+};
+
+/** Cancels the requests for `ended` reads; removes those no page shows, marks the rest stale. */
+const retire = async (queryClient: QueryClient, ended: ReadonlySet<Query>) => {
+  if (ended.size === 0) {
+    return;
+  }
+  await queryClient.cancelQueries({ predicate: (query) => ended.has(query) });
+  await queryClient.invalidateQueries({
+    predicate: (query) => ended.has(query) && query.getObserversCount() > 0,
+    refetchType: "none",
+  });
+  queryClient.removeQueries({
+    predicate: (query) => ended.has(query) && query.getObserversCount() === 0,
+  });
+};
+
+/**
+ * Refreshes what settled writes changed: each family once (refetched, unless every write only
+ * marks it stale), leaving out the queries they ended and marking the ones a caller updated stale.
+ */
+const refresh = async (queryClient: QueryClient, { ended, kept, refreshes }: Pending) => {
+  const cache = queryClient.getQueryCache();
+  const updated = new Set(kept.flatMap((queryKey) => cache.findAll({ queryKey })));
+  const families = new Map<string, { queryKey: QueryKey; refetch: boolean }>();
+  for (const entry of refreshes) {
+    const queryKey = isStaleOnly(entry) ? entry.stale : entry;
+    const hash = hashKey(queryKey);
+    families.set(hash, {
+      queryKey,
+      refetch: !isStaleOnly(entry) || (families.get(hash)?.refetch ?? false),
+    });
+  }
+  const left = (query: Query) => !ended.has(query) && !updated.has(query);
+  await Promise.all([
+    queryClient.invalidateQueries({
+      predicate: (query) => updated.has(query) && !ended.has(query),
+      refetchType: "none",
+    }),
+    ...[...families.values()].map(({ queryKey, refetch }) =>
+      queryClient.invalidateQueries({
+        predicate: left,
+        queryKey,
+        refetchType: refetch ? "active" : "none",
+      }),
+    ),
+  ]);
+};
+
+/** A settled mutation, as the MutationCache hands it over. */
+interface Settled {
+  data: unknown;
+  error: Error | null;
+  mutation: Mutation<unknown, unknown, unknown>;
+  variables: unknown;
+}
+
+/**
+ * Records in `batch` what a settled write leaves to refresh, after writing its answer into the
+ * cache (`update`). Returns the reads it ended, to retire.
+ */
+const record = (
+  queryClient: QueryClient,
+  batch: Pending,
+  effects: AnyEffects,
+  { data, error, mutation, variables }: Settled,
+): Set<Query> => {
+  if (error === null) {
+    const call = { input: variables, output: data };
+    effects.update?.write(queryClient, call);
+    const ended = queriesUnder(queryClient, effects.retire?.(call) ?? []);
+    for (const query of ended) {
+      batch.ended.add(query);
+    }
+    batch.refreshes.push(...effects.invalidate(call));
+    batch.kept.push(...(mutation.meta?.updated ?? []));
+    return ended;
+  }
+  const call = { input: variables, output: undefined };
+  if (isOutcomeUnknown(error)) {
+    // It may have been saved after all: what it may have changed shows as stored.
+    batch.refreshes.push(...effects.invalidate(call), ...(effects.update?.reads ?? []));
+  } else if (isRefusal(error)) {
+    batch.refreshes.push(...(effects.refused?.(call) ?? []));
+  }
+  return new Set();
+};
+
+/**
+ * The effects of the mutations of one query client (its MutationCache's callbacks). Writes of one
+ * procedure that overlap refresh once, after the last of them settles: a refetch while another
+ * is in flight would show the values from before it.
+ */
+export const createMutationEffects = () => {
+  const inFlight = new Map<string, number>();
+  const pending = new Map<string, Pending>();
+
+  return {
+    /**
+     * A mutation settled: its effects apply, and the last of overlapping ones refreshes. All of
+     * it is recorded before the first await, so a write settling meanwhile finds it.
+     */
+    settled: async (queryClient: QueryClient, { data, error, mutation, variables }: Settled) => {
+      const key = procedureOfMutation(mutation.options.mutationKey);
+      if (key === undefined) {
+        return;
+      }
+      const running = (inFlight.get(key) ?? 1) - 1;
+      const batch = pending.get(key) ?? { ended: new Set(), kept: [], refreshes: [] };
+      if (running > 0) {
+        inFlight.set(key, running);
+        pending.set(key, batch);
+      } else {
+        inFlight.delete(key);
+        pending.delete(key);
+      }
+      const effects = effectsOf(key);
+      const ended =
+        effects === undefined
+          ? new Set<Query>()
+          : record(queryClient, batch, effects, { data, error, mutation, variables });
+      await retire(queryClient, ended);
+      if (running === 0) {
+        await refresh(queryClient, batch);
+      }
+    },
+
+    /** A mutation started. */
+    started: (mutation: Mutation<unknown, unknown, unknown>) => {
+      const key = procedureOfMutation(mutation.options.mutationKey);
+      if (key !== undefined) {
+        inFlight.set(key, (inFlight.get(key) ?? 0) + 1);
+      }
+    },
+  };
+};
+
+/** A tool call of the copilot's that finished: the procedure it called, with the input it took. */
+export interface ToolCall {
+  input: unknown;
+  path: ProcedurePath;
+}
+
+/**
+ * Applies the effects of a write the copilot made, so the page beside it shows the change. Its
+ * answer is the tool's presentation, not the procedure's, so the effects that need the answer
+ * refresh their reads instead. Returns the effects: none for a read, or for an input the
+ * procedure's schema doesn't take.
+ */
+export const applyToolCallEffects = async (
+  queryClient: QueryClient,
+  { input, path }: ToolCall,
+): Promise<AnyEffects | undefined> => {
+  const effects = effectsOf(path.join("."));
+  const parsed = inputSchemaOf(procedureAt(path)).safeParse(input);
+  if (effects === undefined || !parsed.success) {
+    return undefined;
+  }
+  const call = { input: parsed.data, output: undefined };
+  const ended = queriesUnder(queryClient, effects.retire?.(call) ?? []);
+  await retire(queryClient, ended);
+  await refresh(queryClient, {
+    ended,
+    kept: [],
+    refreshes: [...effects.invalidate(call), ...(effects.update?.reads ?? [])],
+  });
+  return effects;
+};

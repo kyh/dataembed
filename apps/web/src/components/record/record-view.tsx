@@ -24,15 +24,13 @@ import { useSetPageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
-import { invalidateRecordReads, writeFailed } from "@/components/records/record-queries";
 import { useReferenceLabels } from "@/components/records/records-context";
 import type { OptimisticWrite } from "@/components/records/optimistic-writes";
 import { applyWrite, revertWrite } from "@/components/records/optimistic-writes";
 import { usePluginRunner } from "@/components/records/use-plugin-runner";
 import { readBackRow } from "@/components/records/written-records";
 import { isVisibleAttribute, typeIconOf } from "@/lib/attribute-types";
-import { showWriteError, showWriteWarning } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { ActivityTimeline } from "./activity-timeline";
 import { FieldValueEditor } from "./field-value-editor";
@@ -65,10 +63,9 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
   const queryClient = useQueryClient();
   // Set once the record is deleted: its reads stop (they'd 404) while the page navigates away.
   const [deleted, setDeleted] = useState(false);
-  const recordInput = { object: object.id, recordId };
   const recordOptions = orpc.records.get.queryOptions({
     enabled: !deleted,
-    input: recordInput,
+    input: { object: object.id, recordId },
   });
   const record = useQuery(recordOptions);
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
@@ -89,7 +86,8 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
       // Undo only this save's fields, and only where they still show its value: another save
       // may have written other fields (or this one) since, and restoring the whole snapshot
       // taken when this save started would wipe those edits.
-      onError: (error, _variables, write) => {
+      // A save whose outcome is unknown refetches the record as stored (its effects).
+      onError: (_error, _variables, write) => {
         if (write) {
           queryClient.setQueryData(recordOptions.queryKey, (current) =>
             current
@@ -100,8 +98,6 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
               : current,
           );
         }
-        // An outcome we couldn't confirm: `onSettled` refetches the record as stored.
-        showWriteError(error);
       },
       // Show the edit at once, so the next edit (another field, or the same one) builds on it.
       onMutate: async (variables) => {
@@ -119,19 +115,11 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
         );
         return { before, written };
       },
-      // Only the last save to settle refreshes (one settling while another runs would put back
-      // the other's old value). Not awaited: a save waiting on its refetches would still count
-      // as running, and the next one to settle would skip its refresh.
-      onSettled: () => {
-        if (savesInFlight() > 1) {
-          return;
-        }
-        void invalidateRecordReads(queryClient);
-      },
-      onSuccess: ({ record: saved, warning }) => {
-        showWriteWarning(warning);
+      // Only the last save to settle shows its answer (one settling while another runs would put
+      // back the other's old value); its effects refresh the record once that last one settles.
+      onSuccess: ({ record: saved }) => {
         // A record returned with its id alone (not read back) would blank every field: the
-        // edit stays as shown, and `onSettled`'s refetch brings the stored values.
+        // edit stays as shown, and the refresh brings the stored values.
         const stored = readBackRow(saved);
         if (savesInFlight() > 1 || !stored) {
           return;
@@ -142,28 +130,15 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
       },
     }),
   );
+  // Its effects retire this record's reads (nothing refetches them, and 404s, on the way out) and
+  // refresh the lists and other records' related lists that may still show it.
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
-      // It may have been deleted after all: then the record (or its absence) shows as stored.
-      onError: (failure) => writeFailed(queryClient, failure),
-      onSuccess: async ({ warning }) => {
+      onSuccess: () => {
         setDeleted(true);
-        // Drop this record's reads before leaving, so nothing refetches (and 404s) on the way out.
-        const own = [
-          orpc.records.get.key({ input: recordInput }),
-          orpc.records.related.key({ input: recordInput }),
-          orpc.records.events.key({ input: recordInput }),
-        ];
-        await Promise.all(own.map((queryKey) => queryClient.cancelQueries({ queryKey })));
-        for (const queryKey of own) {
-          queryClient.removeQueries({ queryKey });
-        }
         toast.success(`${object.labelSingular} deleted`);
-        showWriteWarning(warning);
         // Replace: the deleted record's page leaves the history, so Back can't return to it.
         router.replace(objectHref(workspace, object.slug));
-        // Lists and other records' related lists may still show this one.
-        await invalidateRecordReads(queryClient);
       },
     }),
   );

@@ -11,7 +11,7 @@ import { SettingsSection } from "@/components/settings/settings-nav";
 import { formatCount } from "@/lib/format";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { CreateObjectDialog } from "./create-object-dialog";
 

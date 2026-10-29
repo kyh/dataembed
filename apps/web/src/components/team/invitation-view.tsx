@@ -7,7 +7,6 @@ import { Button, buttonVariants } from "@repo/ui/components/button";
 import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import type { InvitationDetails } from "@repo/contract/workspace/workspace-schema";
 import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
-import { showError } from "@/lib/show-error";
 
 import { invitationState } from "./invitation-state";
 import { HomeButton, InvitationPanel } from "./invitation-panel";
@@ -37,7 +36,7 @@ const AcceptInvitation = ({
           <Button
             loading={joining}
             disabled={decline.isPending}
-            onClick={() => accept.mutate({ id: invitation.id }, { onError: showError })}
+            onClick={() => accept.mutate({ id: invitation.id })}
           >
             Accept and join
           </Button>
@@ -45,9 +44,7 @@ const AcceptInvitation = ({
             variant="ghost"
             loading={decline.isPending}
             disabled={joining}
-            onClick={() =>
-              decline.mutate({ id: invitation.id }, { onError: showError, onSuccess: onDeclined })
-            }
+            onClick={() => decline.mutate({ id: invitation.id }, { onSuccess: onDeclined })}
           >
             Decline
           </Button>

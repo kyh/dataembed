@@ -10,7 +10,7 @@ import {
   SparklesIcon,
   Trash2Icon,
 } from "lucide-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -27,8 +27,7 @@ import type {
 import { TimeAgo } from "@/components/app/time-ago";
 import { formatAttributeValueForViewer } from "@/lib/format-value";
 import { valueText } from "@/lib/record-values";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 const KIND_ICONS: Record<RecordEventKind, ReactNode> = {
   comment: <MessageSquareIcon />,
@@ -154,17 +153,11 @@ const EventItem = ({
 );
 
 const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
-  const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
   const comment = useMutation(
     orpc.records.comment.mutationOptions({
-      onError: showError,
-      onSuccess: async () => {
+      onSuccess: () => {
         setMessage("");
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: orpc.records.events.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
-        ]);
       },
     }),
   );

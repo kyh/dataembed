@@ -215,7 +215,7 @@ export const ObjectRecords = ({
   const addRecord = async () => {
     const {
       records: [record],
-    } = await createRecord.mutateAsync({ at: "top", records: [{ values: {} }] });
+    } = await createRecord({ at: "top", records: [{ values: {} }] });
     return record ? { columnId: focusColumnId, rowId: record.id } : null;
   };
 
@@ -251,7 +251,7 @@ export const ObjectRecords = ({
         );
       }
       if (updates.length > 0) {
-        list.updateMany.mutate(updates);
+        list.updateMany(updates);
       }
     },
     onColumnOrderChange: (updater) =>
@@ -271,7 +271,7 @@ export const ObjectRecords = ({
     onRowSelectionChange: setRowSelection,
     onRowsAdd: canInsert
       ? async (count) => {
-          await createRecord.mutateAsync({
+          await createRecord({
             at: "end",
             records: Array.from({ length: Math.min(count, MAX_PASTE_ROWS) }, () => ({
               values: {},
@@ -308,7 +308,7 @@ export const ObjectRecords = ({
         objectActions={actions.filter((action) => action.target === "object")}
         onRunAction={(action) => runAction(action, { object: object.id })}
         onAddRecord={canInsert ? () => grid.onRowAdd?.() : null}
-        adding={createRecord.isPending}
+        adding={list.creating}
       />
       <div className="flex shrink-0 items-center border-b px-4 py-1.5">
         <ViewTabs

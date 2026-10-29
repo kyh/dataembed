@@ -78,6 +78,7 @@ const relatedOf = z.object({
   related: z.array(z.object({ object: z.string(), records: z.array(recordRef), via: z.string() })),
 });
 const eventsOf = z.object({ events: z.array(z.record(z.string(), z.unknown())).min(1) });
+const activityOf = z.object({ activity: z.array(z.object({ recordId: z.string() }).loose()) });
 const connectionTestOf = z.object({ ok: z.literal(true) });
 const dataSourceOf = z.object({
   dataSource: z.object({ host: z.string().nullable(), id: z.string(), name: z.string() }),
@@ -330,6 +331,11 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
     `the link opens the record in its workspace: ${read.record.url}`,
   );
   eventsOf.parse(await callOk(owner, "records_events", { object, recordId: alpha.id }));
+  const recent = activityOf.parse(await callOk(owner, "records_activity"));
+  assert.ok(
+    recent.activity.some((entry) => entry.recordId === alpha.id),
+    `the workspace's activity lists Alpha's changes: ${JSON.stringify(recent)}`,
+  );
   const related = relatedOf.parse(
     await callOk(owner, "records_related", { object: "companies", recordId: company.id }),
   );

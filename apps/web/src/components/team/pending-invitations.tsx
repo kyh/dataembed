@@ -11,12 +11,11 @@ import type { PendingInvitation } from "@repo/contract/workspace/workspace-schem
 import { invitationLink } from "@repo/contract/workspace/workspace-schema";
 import { CopyButton } from "@/components/app/code-snippet";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { LocalDate } from "./local-date";
 import { ROLE_LABELS } from "./team-labels";
-import { useInviteMember, useRevokeInvitation } from "./use-team-mutations";
+import { useResendInvitation, useRevokeInvitation } from "./use-team-mutations";
 
 const InvitationRow = ({
   invitation,
@@ -26,7 +25,7 @@ const InvitationRow = ({
   origin: string;
 }) => {
   // Inviting the address again sends its invitation again, for another full term.
-  const resend = useInviteMember();
+  const resend = useResendInvitation();
   const revoke = useRevokeInvitation();
   const busy = resend.isPending || revoke.isPending;
   return (
@@ -61,7 +60,6 @@ const InvitationRow = ({
               resend.mutate(
                 { email: invitation.email, role: invitation.role },
                 {
-                  onError: showError,
                   onSuccess: () =>
                     toast.success(`Invitation to ${invitation.email} sent again`, {
                       description: "Its link works for another 7 days.",
@@ -82,7 +80,6 @@ const InvitationRow = ({
               revoke.mutate(
                 { email: invitation.email },
                 {
-                  onError: showError,
                   onSuccess: () => toast.success(`Invitation to ${invitation.email} revoked`),
                 },
               )

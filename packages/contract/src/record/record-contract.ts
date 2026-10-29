@@ -1,10 +1,12 @@
 import { oc, type } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
+import { z } from "zod";
 
 import type { AgentAccess } from "../access";
 import { access } from "../access";
 import type { RecordRow } from "../crm/value-schema";
 import type {
+  ActivityEntry,
   RecordEvent,
   RecordPage,
   RecordSearchResult,
@@ -48,6 +50,18 @@ const changes: AgentAccess = {
 };
 
 export const recordContract = {
+  activity: oc
+    .meta(
+      openapi({
+        description:
+          "The workspace's recent activity, newest first: the last 20 records created, changed, deleted, enriched or noted, across every object, each with who did it and when. records_events lists one record's activity in full.",
+        summary: "Recent activity",
+      }),
+      access(reads),
+    )
+    .input(z.object({}))
+    .output(type<{ activity: ActivityEntry[] }>()),
+
   comment: oc
     .meta(
       openapi({

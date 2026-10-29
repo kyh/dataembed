@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { KeyRoundIcon, PlusIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
@@ -13,8 +13,7 @@ import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import { TimeAgo } from "@/components/app/time-ago";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
 import { formatDate } from "@/lib/format";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { CreateApiKeyDialog } from "./create-api-key-dialog";
 
@@ -96,16 +95,14 @@ const KEY_COLUMNS = [
 
 /** The workspace's API keys: who made them, what they may do, when they were last used. */
 export const ApiKeysPanel = ({ origin }: { origin: string }) => {
-  const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const keys = useSuspenseQuery(orpc.apiKeys.list.queryOptions({ input: {} }));
   // Expiry is judged as of when the list was loaded (expiry is in days; this keeps render pure).
   const now = keys.dataUpdatedAt;
   const revoke = useMutation(
     orpc.apiKeys.revoke.mutationOptions({
-      onSuccess: async ({ apiKey }) => {
+      onSuccess: ({ apiKey }) => {
         toast.success(`“${apiKey.name}” revoked`);
-        await queryClient.invalidateQueries({ queryKey: orpc.apiKeys.list.key() });
       },
     }),
   );
@@ -115,11 +112,7 @@ export const ApiKeysPanel = ({ origin }: { origin: string }) => {
       action: {
         label: "Revoke",
         onClick: async () => {
-          try {
-            await revoke.mutateAsync({ key: apiKey.id });
-          } catch (error) {
-            showError(error instanceof Error ? error : "Couldn't revoke the key.");
-          }
+          await revoke.mutateAsync({ key: apiKey.id });
         },
         variant: "destructive",
       },

@@ -14,7 +14,7 @@ import {
 import { Spinner } from "@repo/ui/components/spinner";
 
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 interface RecordPickerProps {
   /** Clears the reference; omit when the value can't be cleared. */

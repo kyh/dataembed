@@ -15,7 +15,6 @@ import {
   memberRoleSchema,
   roleInSentence,
 } from "@repo/contract/workspace/workspace-schema";
-import { showError } from "@/lib/show-error";
 
 import { ROLE_LABELS } from "./team-labels";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
@@ -49,7 +48,6 @@ export const RoleSelect = ({
     update.mutate(
       { email: member.email, role },
       {
-        onError: showError,
         onSuccess: () => toast.success(`${member.name} is now ${roleInSentence(role)}`),
       },
     );

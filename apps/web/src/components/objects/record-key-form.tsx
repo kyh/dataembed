@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { KeyRoundIcon } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { FieldError } from "@repo/ui/components/field";
@@ -11,8 +11,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { invalidateObjectSchema } from "@/components/fields/use-attribute-mutations";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 /** The columns a key can be made of: real columns of the connected table, not dataembed fields. */
 const keyColumnsOf = (attributes: Attribute[]) =>
@@ -33,15 +32,15 @@ export const RecordKeyForm = ({
   object: CrmObject;
 }) => {
   const id = useId();
-  const queryClient = useQueryClient();
   // Column names, in the order they were picked (a composite key's order).
   const [picked, setPicked] = useState<string[]>([]);
+  // Its records can be opened now: its effects read every read of them again. The form shows a
+  // failure (which check the data failed) next to its button.
   const designate = useMutation(
     orpc.objects.update.mutationOptions({
-      onSuccess: async () => {
+      meta: { errorToast: false },
+      onSuccess: () => {
         toast.success("Record key saved");
-        // Its records can be opened now: every read of them changes.
-        await invalidateObjectSchema(queryClient);
       },
     }),
   );

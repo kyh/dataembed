@@ -13,7 +13,7 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { isAddressableRecordId } from "@/lib/attribute-types";
 import { formatCount } from "@/lib/format";
 import { formatAttributeValue } from "@/lib/format-value";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { recordTitle } from "./record-title";
 

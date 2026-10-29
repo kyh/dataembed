@@ -20,6 +20,7 @@ const Gated = async ({ params }: PageProps) => {
   const { workspace } = await params;
   const orpc = await requireMember(workspace, workspacePath(workspace));
   prefetch(orpc.objects.list.queryOptions({ input: {} }));
+  prefetch(orpc.records.activity.queryOptions({ input: {} }));
   // Settled before rendering: the "Get started" steps depend on the viewer's role
   // (useMayCall).
   await prefetchSettled(orpc.workspace.get.queryOptions({ input: {} }));

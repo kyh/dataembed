@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { BadgeCheckIcon, PlugIcon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
@@ -10,9 +10,7 @@ import { toast } from "@repo/ui/components/sonner";
 import type { ConnectedApp } from "@repo/contract/oauth/connected-apps-schema";
 import { TimeAgo } from "@/components/app/time-ago";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
-import { refreshAfterRefusal } from "@/components/team/team-refusals";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 const AppName = ({ app }: { app: ConnectedApp }) => (
   <div className="flex flex-col gap-1">
@@ -81,22 +79,14 @@ const APP_COLUMNS = [
  * API keys it made.
  */
 export const ConnectedAppsPanel = () => {
-  const queryClient = useQueryClient();
   const { data } = useSuspenseQuery(orpc.connectedApps.list.queryOptions({ input: {} }));
   const { apps } = data;
+  // Its effects re-read the apps, and the keys an agent made through the app (revoked with it);
+  // refused (disconnected meanwhile, or the viewer's role changed), they re-read the list.
   const revoke = useMutation(
     orpc.connectedApps.revoke.mutationOptions({
-      // Disconnected meanwhile (another tab), or the viewer's role changed: re-read the list.
-      onError: refreshAfterRefusal(() =>
-        queryClient.invalidateQueries({ queryKey: orpc.connectedApps.list.key() }),
-      ),
-      onSuccess: async () => {
+      onSuccess: () => {
         toast.success("App disconnected");
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: orpc.connectedApps.list.key() }),
-          // The keys an agent made through the app are revoked with it.
-          queryClient.invalidateQueries({ queryKey: orpc.apiKeys.list.key() }),
-        ]);
       },
     }),
   );
@@ -106,11 +96,7 @@ export const ConnectedAppsPanel = () => {
       action: {
         label: "Disconnect",
         onClick: async () => {
-          try {
-            await revoke.mutateAsync({ app: app.id });
-          } catch (error) {
-            showError(error instanceof Error ? error : "Couldn't disconnect the app.");
-          }
+          await revoke.mutateAsync({ app: app.id });
         },
         variant: "destructive",
       },

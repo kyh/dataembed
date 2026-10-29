@@ -291,6 +291,13 @@
     "role": "admin",
     "scope": "settings:manage"
   },
+  "records.activity": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "records:read"
+  },
   "records.comment": {
     "callers": "agents",
     "kind": "write",

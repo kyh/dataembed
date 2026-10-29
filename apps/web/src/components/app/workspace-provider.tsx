@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { QueryClientProvider } from "@tanstack/react-query";
 
-import { onNotAMember, useQueryClientFor } from "@/orpc/react";
+import { onNotAMember } from "@/orpc/client";
+import { useQueryClientFor } from "@/orpc/react";
 
 const WorkspaceSlug = createContext<string | null>(null);
 

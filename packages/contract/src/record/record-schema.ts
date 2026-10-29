@@ -216,6 +216,18 @@ export interface RecordEvent {
   recordId: string;
 }
 
+/** One entry of the workspace's activity feed (`records.activity`): a write or a note on a record. */
+export interface ActivityEntry {
+  actorName: string;
+  createdAt: string;
+  /** The activity event's id. */
+  id: string;
+  kind: RecordEventKind;
+  objectId: string;
+  objectLabel: string;
+  recordId: string;
+}
+
 /** Records on other objects that reference this one (the inverse side of a reference). */
 export interface RelatedRecords {
   /** The reference attribute that points at the record. */

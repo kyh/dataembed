@@ -1,58 +1,29 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
-/**
- * Plugin state shows up in the catalog, each plugin's page and the actions grids offer, so a
- * change refreshes all three.
+/*
+ * Plugin state shows up in the catalog, each plugin's page and the actions grids offer: each
+ * change's effects refresh all three (`mutation-effects.ts`).
  */
-const usePluginInvalidation = () => {
-  const queryClient = useQueryClient();
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: orpc.plugins.list.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.plugins.get.key() }),
-      queryClient.invalidateQueries({ queryKey: orpc.plugins.listActions.key() }),
-    ]);
-};
 
-const useSetPluginEnabled = () => {
-  const invalidate = usePluginInvalidation();
-  return useMutation(
+const useSetPluginEnabled = () =>
+  useMutation(
     orpc.plugins.setEnabled.mutationOptions({
-      onError: showError,
-      onSuccess: async ({ plugin }) => {
+      onSuccess: ({ plugin }) => {
         toast.success(`${plugin.name} ${plugin.enabled ? "turned on" : "turned off"}`);
-        await invalidate();
       },
     }),
   );
-};
 
-export const useUpdatePluginSettings = () => {
-  const invalidate = usePluginInvalidation();
-  return useMutation(
-    orpc.plugins.updateSettings.mutationOptions({
-      onError: showError,
-      onSuccess: invalidate,
-    }),
-  );
-};
+export const useUpdatePluginSettings = () =>
+  useMutation(orpc.plugins.updateSettings.mutationOptions());
 
-export const useSetPluginSecrets = () => {
-  const invalidate = usePluginInvalidation();
-  return useMutation(
-    orpc.plugins.setSecrets.mutationOptions({
-      onError: showError,
-      onSuccess: invalidate,
-    }),
-  );
-};
+export const useSetPluginSecrets = () => useMutation(orpc.plugins.setSecrets.mutationOptions());
 
 /** A plugin's on/off state as the page shows it: the requested state while a change is on its way. */
 export interface PluginToggle {

@@ -1,13 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { PluginActionInfo, PluginFieldTypeInfo } from "@repo/contract/plugin/plugin-schema";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 /**
  * The workspace's plugins as the app needs them. A page doesn't depend on them: while the read
@@ -55,23 +54,15 @@ export const attributeActionsFor = (actions: PluginActionInfo[], attribute: Attr
  * Runs a plugin action. A quick action toasts its message; a long one starts a run, which the
  * object's run indicator picks up.
  */
-export const useRunAction = () => {
-  const queryClient = useQueryClient();
-  return useMutation(
+export const useRunAction = () =>
+  useMutation(
     orpc.plugins.runAction.mutationOptions({
-      onError: showError,
-      onSuccess: async (result) => {
+      onSuccess: (result) => {
         if (result.kind === "run") {
           toast.success(`${result.run.title} started`);
         } else {
           toast.success(result.message ?? "Done");
         }
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: orpc.runs.list.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.records.list.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
-        ]);
       },
     }),
   );
-};

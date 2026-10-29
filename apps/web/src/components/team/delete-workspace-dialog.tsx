@@ -15,9 +15,7 @@ import { Input } from "@repo/ui/components/input";
 
 import { confirmsWorkspaceName } from "@repo/contract/workspace/display-name";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
-import { showError } from "@/lib/show-error";
 
-import { isStandingRefusal } from "./team-refusals";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useDeleteWorkspace } from "./use-workspace-mutations";
 
@@ -71,17 +69,7 @@ export const DeleteWorkspaceDialog = ({
           onSubmit={(event) => {
             event.preventDefault();
             if (confirmed) {
-              remove.mutate(
-                { confirmName: typed },
-                {
-                  onError: (error) => {
-                    // The page re-reads their role and stops offering this dialog: say why there.
-                    if (isStandingRefusal(error)) {
-                      showError(error);
-                    }
-                  },
-                },
-              );
+              remove.mutate({ confirmName: typed });
             }
           }}
         >

@@ -11,8 +11,7 @@ import type { WorkspaceMember, WorkspaceMembers } from "@repo/contract/workspace
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { SettingsTable } from "@/components/settings/settings-table";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { InviteDialog } from "./invite-dialog";
 import { LeaveWorkspace } from "./leave-workspace";
@@ -39,12 +38,8 @@ const RemoveButton = ({
       action: {
         label: "Remove",
         onClick: async () => {
-          try {
-            await remove.mutateAsync({ email: member.email });
-            toast.success(`${member.name} removed`);
-          } catch (error) {
-            showError(error instanceof Error ? error : "Couldn't remove them.");
-          }
+          await remove.mutateAsync({ email: member.email });
+          toast.success(`${member.name} removed`);
         },
         variant: "destructive",
       },

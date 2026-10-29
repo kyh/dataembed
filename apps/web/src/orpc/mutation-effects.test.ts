@@ -1,0 +1,418 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { setImmediate as settle } from "node:timers/promises";
+
+import { ORPCError } from "@orpc/client";
+import { MutationObserver, QueryObserver } from "@tanstack/react-query";
+import type { MutationOptions, QueryClient, QueryKey } from "@tanstack/react-query";
+import { toast } from "@repo/ui/components/sonner";
+
+import { accessAt, contract } from "@repo/contract";
+import type { View } from "@repo/contract/crm/view-schema";
+import { emptyViewConfig } from "@repo/contract/crm/view-schema";
+import type { CrmObject } from "@repo/contract/object/object-schema";
+
+import { orpc } from "./client";
+import {
+  applyToolCallEffects,
+  isRefusal,
+  MUTATION_EFFECTS,
+  procedureOfMutation,
+  READ_PROCEDURES,
+} from "./mutation-effects";
+import { createQueryClient } from "./query-client";
+
+/** Every procedure of the contract of one access kind, read from its access meta. */
+const proceduresOfKind = (kind: "read" | "write") =>
+  Object.entries(contract)
+    .flatMap(([namespace, router]) => Object.keys(router).map((name) => [namespace, name]))
+    .filter((path) => accessAt(path)?.kind === kind)
+    .map((path) => path.join("."))
+    .toSorted();
+
+/**
+ * A read a page shows: an observer keeps it active, and `fetches` counts its requests after the
+ * page's own load.
+ */
+const showRead = async <TData>(queryClient: QueryClient, queryKey: QueryKey, data?: TData) => {
+  let fetches = 0;
+  const observer = new QueryObserver(queryClient, {
+    queryFn: () => {
+      fetches += 1;
+      return data ?? {};
+    },
+    queryKey,
+  });
+  const unsubscribe = observer.subscribe(() => null);
+  await settle();
+  return {
+    fetches: () => fetches - 1,
+    query: () => queryClient.getQueryCache().find({ exact: true, queryKey }),
+    unsubscribe,
+  };
+};
+
+/** Runs a mutation through the query client's cache, as `useMutation` does. */
+const run = <TData, TVariables>(
+  queryClient: QueryClient,
+  options: MutationOptions<TData, Error, TVariables, unknown>,
+  variables: TVariables,
+) => new MutationObserver(queryClient, options).mutate(variables);
+
+/** A mutation's answer, as its procedure's client returns it. */
+const answer =
+  <TData>(data: TData) =>
+  () =>
+    Promise.resolve(data);
+
+/** A mutation that fails with `cause`. */
+const refusal = (cause: Error) => () => Promise.reject(cause);
+
+/** The toasts shown since there were `before` of them (sonner keeps every toast it was asked for). */
+const toastsSince = (before: number) =>
+  toast
+    .getHistory()
+    .slice(before)
+    .flatMap((shown) => ("type" in shown ? [{ title: shown.title, type: shown.type }] : []));
+
+const recordInput = { object: "companies", recordId: "7" };
+
+const deals: CrmObject = {
+  approxRows: null,
+  canDelete: true,
+  canInsert: true,
+  canUpdate: true,
+  color: null,
+  dataSourceId: "s1",
+  description: null,
+  icon: "box",
+  id: "o1",
+  labelAttributeId: null,
+  labelPlural: "Deals",
+  labelSingular: "Deal",
+  origin: "managed",
+  position: 0,
+  primaryKey: ["id"],
+  slug: "deals",
+  sourceSchema: "public",
+  sourceTable: "deals",
+};
+
+const allDeals: View = {
+  config: emptyViewConfig(),
+  id: "v1",
+  name: "All",
+  objectId: deals.id,
+  position: 0,
+};
+
+describe("the effects table", () => {
+  test("has an entry for every write procedure, and lists every read as one", () => {
+    assert.deepEqual(Object.keys(MUTATION_EFFECTS).toSorted(), proceduresOfKind("write"));
+    assert.deepEqual([...READ_PROCEDURES].toSorted(), proceduresOfKind("read"));
+  });
+
+  test("names a mutation's procedure by the key oRPC gives it", () => {
+    assert.equal(procedureOfMutation(orpc.records.updateMany.mutationKey()), "records.updateMany");
+    assert.equal(
+      procedureOfMutation(orpc.records.list.queryKey({ input: { object: "x" } })),
+      undefined,
+    );
+    assert.equal(procedureOfMutation(["sign-out"]), undefined);
+    assert.equal(procedureOfMutation(orpc.records.key()), undefined);
+  });
+
+  test("a refusal is an answer that says the caller's read is out of date", () => {
+    for (const code of ["CONFLICT", "FORBIDDEN", "NOT_FOUND"]) {
+      assert.equal(isRefusal(new ORPCError(code)), true, code);
+    }
+    const changed = new ORPCError("BAD_REQUEST", { data: { reason: "attributes-changed" } });
+    assert.equal(isRefusal(changed), true);
+    for (const error of [
+      new ORPCError("BAD_REQUEST"),
+      new ORPCError("UNAUTHORIZED"),
+      new Error("Failed to fetch"),
+    ]) {
+      assert.equal(isRefusal(error), false, error.message);
+    }
+  });
+});
+
+describe("a mutation's effects", () => {
+  test("a grid's cell edit refreshes record reads, keeps its own rows, and leaves the workspace alone", async () => {
+    const queryClient = createQueryClient();
+    const gridKey = orpc.records.list.queryKey({ input: { object: "companies" } });
+    const grid = await showRead(queryClient, gridKey);
+    const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
+    const activity = await showRead(queryClient, orpc.records.activity.queryKey({ input: {} }));
+    const summary = await showRead(queryClient, orpc.workspace.get.queryKey({ input: {} }));
+    const objects = await showRead(queryClient, orpc.objects.list.queryKey({ input: {} }));
+
+    await run(
+      queryClient,
+      orpc.records.updateMany.mutationOptions({
+        meta: { updated: [gridKey] },
+        mutationFn: answer({ records: [] }),
+      }),
+      { object: "companies", updates: [{ recordId: "7", values: { name: "Acme" } }] },
+    );
+
+    assert.equal(grid.fetches(), 0, "the grid keeps the rows it wrote");
+    assert.equal(grid.query()?.state.isInvalidated, true, "until its next natural refetch");
+    assert.equal(record.fetches(), 1);
+    assert.equal(activity.fetches(), 1, "the home feed shows the change");
+    assert.equal(summary.fetches(), 0, "the workspace summary didn't change");
+    assert.equal(objects.fetches(), 0);
+  });
+
+  test("a view's save writes the saved view into the cached schema instead of reading it again", async () => {
+    const queryClient = createQueryClient();
+    const mine = { ...allDeals, id: "v2", name: "Mine" };
+    const schema = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+      { attributes: [], object: deals, views: [allDeals, mine] },
+    );
+    const saved = { ...allDeals, config: { ...allDeals.config, rowHeight: "tall" as const } };
+
+    await run(
+      queryClient,
+      orpc.views.update.mutationOptions({ mutationFn: answer({ view: saved }) }),
+      { object: deals.id, view: allDeals.id },
+    );
+
+    assert.equal(schema.fetches(), 0);
+    assert.deepEqual(schema.query()?.state.data, {
+      attributes: [],
+      object: deals,
+      views: [saved, mine],
+    });
+  });
+
+  test("deleting an object retires its reads: the page's is kept stale, a cached one dropped", async () => {
+    const queryClient = createQueryClient();
+    const shown = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+    );
+    // A page of another object that was open earlier: its read stays cached, unobserved.
+    const closed = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "projects" } }),
+    );
+    closed.unsubscribe();
+    const other = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "people" } }),
+    );
+    const list = await showRead(queryClient, orpc.objects.list.queryKey({ input: {} }));
+
+    const remove = (object: string) =>
+      run(
+        queryClient,
+        orpc.objects.delete.mutationOptions({ mutationFn: answer({ deleted: true }) }),
+        { object },
+      );
+    await remove("deals");
+    assert.equal(shown.fetches(), 0, "the deleted object's page doesn't ask for it again");
+    assert.equal(shown.query()?.state.isInvalidated, true, "it is read again if ever shown again");
+    assert.equal(other.fetches(), 1, "other objects' schemas may have changed (references)");
+    assert.equal(list.fetches(), 1);
+
+    // The page leaves; a later delete refreshes the family without reading the dead object.
+    shown.unsubscribe();
+    await remove("projects");
+    assert.equal(closed.query(), undefined, "a read no page shows goes");
+    assert.equal(shown.fetches(), 0);
+    assert.equal(other.fetches(), 2);
+  });
+
+  test("creating an object drops a cached 'not found' of its slug", async () => {
+    const queryClient = createQueryClient();
+    const missing = orpc.objects.get.queryKey({ input: { object: "deals" } });
+    await assert.rejects(
+      queryClient.fetchQuery({ queryFn: refusal(new ORPCError("NOT_FOUND")), queryKey: missing }),
+    );
+    await run(
+      queryClient,
+      orpc.objects.create.mutationOptions({
+        mutationFn: answer({ attributes: [], object: deals, views: [allDeals] }),
+      }),
+      { labelPlural: "Deals", labelSingular: "Deal" },
+    );
+    assert.equal(queryClient.getQueryCache().find({ queryKey: missing }), undefined);
+  });
+
+  test("deleting a record retires that record's reads and refreshes the lists", async () => {
+    const queryClient = createQueryClient();
+    const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
+    const events = await showRead(
+      queryClient,
+      orpc.records.events.queryKey({ input: recordInput }),
+    );
+    const another = await showRead(
+      queryClient,
+      orpc.records.get.queryKey({ input: { ...recordInput, recordId: "8" } }),
+    );
+    const list = await showRead(
+      queryClient,
+      orpc.records.list.queryKey({ input: { object: "companies" } }),
+    );
+
+    await run(
+      queryClient,
+      orpc.records.delete.mutationOptions({ mutationFn: answer({ deleted: 1 }) }),
+      { object: "companies", recordIds: ["7"] },
+    );
+
+    assert.deepEqual([record.fetches(), events.fetches()], [0, 0]);
+    assert.deepEqual([another.fetches(), list.fetches()], [1, 1]);
+  });
+
+  test("overlapping saves of one procedure refresh once, after the last settles", async () => {
+    const queryClient = createQueryClient();
+    const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
+    const answers: (() => void)[] = [];
+    const save = () =>
+      run(
+        queryClient,
+        orpc.records.update.mutationOptions({
+          mutationFn: () =>
+            // oxlint-disable-next-line promise/avoid-new -- a save the test answers when it chooses
+            new Promise((resolve) => {
+              answers.push(() => resolve({ record: { id: "7", readBack: false } }));
+            }),
+        }),
+        { ...recordInput, values: { name: "Acme" } },
+      );
+    const first = save();
+    const second = save();
+    await settle();
+    answers[0]?.();
+    await first;
+    assert.equal(record.fetches(), 0, "a refetch now would show the second save's old value");
+    answers[1]?.();
+    await second;
+    assert.equal(record.fetches(), 1);
+  });
+
+  test("a failure is a toast, unless the caller shows it; a write's warning is a note", async () => {
+    const queryClient = createQueryClient();
+    const before = toast.getHistory().length;
+    const refused = refusal(new ORPCError("BAD_REQUEST", { message: "Names can't be empty." }));
+    await assert.rejects(
+      run(queryClient, orpc.views.create.mutationOptions({ mutationFn: refused }), {
+        name: "x",
+        object: deals.id,
+      }),
+    );
+    await assert.rejects(
+      run(
+        queryClient,
+        orpc.views.create.mutationOptions({ meta: { errorToast: false }, mutationFn: refused }),
+        { name: "x", object: deals.id },
+      ),
+    );
+    await run(
+      queryClient,
+      orpc.records.create.mutationOptions({
+        mutationFn: answer({
+          records: [],
+          warning: {
+            attributeIds: [],
+            code: "RECORDING_DELAYED" as const,
+            message: "Saved; its activity is still being recorded.",
+            recordIds: [],
+          },
+        }),
+      }),
+      { object: "companies", records: [{ values: {} }] },
+    );
+    assert.deepEqual(toastsSince(before), [
+      { title: "Names can't be empty.", type: "error" },
+      { title: "Saved; its activity is still being recorded.", type: "info" },
+    ]);
+  });
+
+  test("a refusal of the viewer's standing re-reads the team; another failure doesn't", async () => {
+    const queryClient = createQueryClient();
+    const members = await showRead(queryClient, orpc.workspace.members.queryKey({ input: {} }));
+    const summary = await showRead(queryClient, orpc.workspace.get.queryKey({ input: {} }));
+    const changeRole = (error: Error) =>
+      run(
+        queryClient,
+        orpc.workspace.updateMemberRole.mutationOptions({ mutationFn: refusal(error) }),
+        { email: "ada@acme.com", role: "admin" },
+      );
+
+    await assert.rejects(changeRole(new ORPCError("BAD_REQUEST")));
+    assert.deepEqual([members.fetches(), summary.fetches()], [0, 0]);
+    await assert.rejects(changeRole(new ORPCError("FORBIDDEN")));
+    assert.deepEqual([members.fetches(), summary.fetches()], [1, 1]);
+  });
+
+  test("a record write whose outcome is unknown refreshes what it may have changed", async () => {
+    const queryClient = createQueryClient();
+    const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
+    const lost = new ORPCError("OUTCOME_UNKNOWN", { data: { recordIds: ["7"] } });
+    await assert.rejects(
+      run(queryClient, orpc.records.update.mutationOptions({ mutationFn: refusal(lost) }), {
+        ...recordInput,
+        values: { name: "Acme" },
+      }),
+    );
+    assert.equal(record.fetches(), 1);
+  });
+});
+
+describe("a copilot tool call's effects", () => {
+  test("a write refreshes what the procedure's mutation would, without its answer", async () => {
+    const queryClient = createQueryClient();
+    const schema = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+    );
+    const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
+
+    // The tool's answer is its presentation: the saved view is read instead of written in.
+    const effects = await applyToolCallEffects(queryClient, {
+      input: { config: { rowHeight: "tall" }, object: "deals", view: "All" },
+      path: ["views", "update"],
+    });
+    assert.ok(effects);
+    assert.deepEqual([schema.fetches(), record.fetches()], [1, 0]);
+
+    await applyToolCallEffects(queryClient, {
+      input: { object: "companies", recordId: "7", values: { name: "Acme" } },
+      path: ["records", "update"],
+    });
+    assert.equal(record.fetches(), 1);
+  });
+
+  test("a deletion retires what it ended; a read and a malformed input change nothing", async () => {
+    const queryClient = createQueryClient();
+    const source = await showRead(
+      queryClient,
+      orpc.dataSources.get.queryKey({ input: { dataSource: "Warehouse" } }),
+    );
+    const sources = await showRead(queryClient, orpc.dataSources.list.queryKey({ input: {} }));
+
+    const read = await applyToolCallEffects(queryClient, {
+      input: {},
+      path: ["dataSources", "list"],
+    });
+    const malformed = await applyToolCallEffects(queryClient, {
+      input: { name: 7 },
+      path: ["dataSources", "delete"],
+    });
+    assert.deepEqual([read, malformed], [undefined, undefined]);
+    assert.equal(sources.fetches(), 0);
+
+    await applyToolCallEffects(queryClient, {
+      input: { dataSource: "Warehouse" },
+      path: ["dataSources", "delete"],
+    });
+    assert.deepEqual([source.fetches(), sources.fetches()], [0, 1]);
+    assert.equal(source.query()?.state.isInvalidated, true);
+  });
+});

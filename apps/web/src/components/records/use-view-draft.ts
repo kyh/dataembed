@@ -1,14 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
-import { showError } from "@/lib/show-error";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { client, inWorkspace, orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { sanitizeDraft } from "./view-config";
 import { createViewSaves } from "./view-saves";
@@ -27,8 +25,9 @@ const SAVE_DELAY_MS = 600;
  * sorts the grid shows, queries with and saves.
  */
 export const useViewDraft = (view: View | null, attributes: readonly Attribute[]) => {
-  const workspace = useWorkspaceSlug();
-  const queryClient = useQueryClient();
+  // A mutation, so its effects apply (the saved view goes into the cached schema). Its
+  // `mutateAsync` still sends after the grid unmounts, as the flush below does.
+  const { mutateAsync: saveView } = useMutation(orpc.views.update.mutationOptions());
   const [draft, setDraft] = useState<ViewConfig>(() => view?.config ?? emptyViewConfig());
   const config = useMemo(() => sanitizeDraft(draft, attributes), [attributes, draft]);
   // The attributes the latest render saw, for saves that run after it (on a timer, on unmount).
@@ -55,20 +54,14 @@ export const useViewDraft = (view: View | null, attributes: readonly Attribute[]
     }
     if (savesRef.current === null) {
       savesRef.current = createViewSaves({
-        onError: showError,
         saved: savedRef.current,
         send: async (savable) => {
-          // The raw client, not a mutation hook: this also runs while the grid unmounts.
-          await client.views.update(
-            { config: savable, object: objectId, view: viewId },
-            inWorkspace(workspace),
-          );
-          void queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() });
+          await saveView({ config: savable, object: objectId, view: viewId });
         },
       });
     }
     void savesRef.current(sanitizeDraft(pending, attributesRef.current));
-  }, [objectId, queryClient, viewId, workspace]);
+  }, [objectId, saveView, viewId]);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

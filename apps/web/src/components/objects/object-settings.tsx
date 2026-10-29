@@ -14,8 +14,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import {
@@ -46,21 +45,18 @@ import { AppIcon } from "@/components/app/app-icon";
 import { ErrorState } from "@/components/app/error-state";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
-import {
-  invalidateObjectSchema,
-  useDeleteAttribute,
-} from "@/components/fields/use-attribute-mutations";
+import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import { usePluginCatalog } from "@/components/plugins/use-plugins";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin, useMayCall } from "@/hooks/use-may-call";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { IconPicker } from "./icon-picker";
+import { NAME_TAKEN_IN_FORM } from "./name-taken-in-form";
 import { RecordKeyForm } from "./record-key-form";
-import { refetchNamesOnConflict } from "./refetch-names-on-conflict";
 
 /** Types whose value can name a record (the label field). */
 const LABEL_TYPES = new Set(["text", "email", "url", "phone", "number"]);
@@ -85,7 +81,6 @@ const candidateLabel = (attribute: Attribute) =>
 const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: CrmObject }) => {
   const id = useId();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: {} }));
-  const queryClient = useQueryClient();
   const router = useRouter();
   const workspace = useWorkspaceSlug();
   const [plural, setPlural] = useState(object.labelPlural);
@@ -95,10 +90,9 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   const [labelAttributeId, setLabelAttributeId] = useState(object.labelAttributeId);
   const update = useMutation(
     orpc.objects.update.mutationOptions({
-      onError: refetchNamesOnConflict(queryClient),
-      onSuccess: async ({ object: saved }) => {
+      ...NAME_TAKEN_IN_FORM,
+      onSuccess: ({ object: saved }) => {
         toast.success("Object saved");
-        await invalidateObjectSchema(queryClient);
         if (saved.slug !== object.slug) {
           router.replace(settingsHref(workspace, `objects/${saved.slug}`));
         }
@@ -222,7 +216,6 @@ const FieldsTable = ({
   mayDelete: boolean;
   object: CrmObject;
 }) => {
-  const queryClient = useQueryClient();
   const catalog = usePluginCatalog();
   const deleteAttribute = useDeleteAttribute();
   const [editing, setEditing] = useState<{ attribute: Attribute | null } | null>(null);
@@ -230,17 +223,16 @@ const FieldsTable = ({
 
   const reorder = useMutation(
     orpc.attributes.reorder.mutationOptions({
-      onError: async (error) => {
-        // A move names every field the page shows: refused (`attributesChangedData`) when a field
-        // was added or deleted elsewhere since, so the page re-reads them and the next move works.
+      meta: { errorToast: false },
+      // A move names every field the page shows: refused (`attributesChangedData`) when a field
+      // was added or deleted elsewhere since; its effects re-read them, so the next move works.
+      onError: (error) => {
         showError(
           error instanceof ORPCError && attributesChangedData.safeParse(error.data).success
             ? "The fields changed in the meantime. Try again."
             : error,
         );
-        await invalidateObjectSchema(queryClient);
       },
-      onSuccess: () => invalidateObjectSchema(queryClient),
     }),
   );
   const move = (index: number, delta: number) => {
@@ -253,12 +245,7 @@ const FieldsTable = ({
     ids.splice(target, 0, moved);
     reorder.mutate({ attributes: ids, object: object.id });
   };
-  const updateAttribute = useMutation(
-    orpc.attributes.update.mutationOptions({
-      onError: showError,
-      onSuccess: () => invalidateObjectSchema(queryClient),
-    }),
-  );
+  const updateAttribute = useMutation(orpc.attributes.update.mutationOptions());
   const setHidden = (attribute: Attribute, isHidden: boolean) =>
     updateAttribute.mutate({ attribute: attribute.id, isHidden, object: object.id });
   const toggleHidden = (attribute: Attribute) => {
@@ -449,22 +436,6 @@ const FieldsTable = ({
   );
 };
 
-/**
- * After an object is deleted. Its own schema query (`deletedSchema`, the one this page reads)
- * would only answer NOT_FOUND now: a read in flight is cancelled, and the query is marked stale
- * but not refetched. It isn't removed: the page still reads it, and a suspense query left with no
- * data would fetch again and throw.
- */
-const refreshAfterObjectDelete = async (queryClient: QueryClient, deletedSchema: QueryKey) => {
-  await queryClient.cancelQueries({ exact: true, queryKey: deletedSchema });
-  await Promise.all([
-    queryClient.invalidateQueries({ exact: true, queryKey: deletedSchema, refetchType: "none" }),
-    invalidateObjectSchema(queryClient, { except: deletedSchema }),
-    queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
-    queryClient.invalidateQueries({ queryKey: orpc.dataSources.list.key() }),
-  ]);
-};
-
 const DangerZone = ({
   object,
   onDeleted,
@@ -472,24 +443,20 @@ const DangerZone = ({
 }: {
   object: CrmObject;
   onDeleted: () => void;
-  /** The slug this page reads the object by: the key of its `objects.get` query. */
+  /** The slug this page reads the object by: the input of its `objects.get` query. */
   slug: string;
 }) => {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const workspace = useWorkspaceSlug();
+  // Its effects retire the object's schema read: it would only answer NOT_FOUND now, and this
+  // page still shows it until the list opens (it is marked stale, not refetched).
   const remove = useMutation(
     orpc.objects.delete.mutationOptions({
-      onError: showError,
-      onSuccess: async () => {
+      onSuccess: () => {
         onDeleted();
         toast.success(`${object.labelPlural} deleted`);
         // Replace: the deleted object's settings leave the history, so Back can't return to them.
         router.replace(settingsHref(workspace, "objects"));
-        await refreshAfterObjectDelete(
-          queryClient,
-          orpc.objects.get.queryKey({ input: { object: slug } }),
-        );
       },
     }),
   );
@@ -498,8 +465,9 @@ const DangerZone = ({
     alertDialog.open(`Delete ${object.labelPlural}?`, {
       action: {
         label: "Delete object",
+        // Named by the slug the page reads it by, so its read is the one retired.
         onClick: async () => {
-          await remove.mutateAsync({ object: object.id });
+          await remove.mutateAsync({ object: slug });
         },
         variant: "destructive",
       },

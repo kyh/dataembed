@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -26,10 +26,10 @@ import { toast } from "@repo/ui/components/sonner";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { IconPicker } from "./icon-picker";
-import { refetchNamesOnConflict } from "./refetch-names-on-conflict";
+import { NAME_TAKEN_IN_FORM } from "./name-taken-in-form";
 
 /** "Companies" → "Company", "Deals" → "Deal": a starting point the person can correct. */
 const singularOf = (plural: string): string => {
@@ -55,7 +55,6 @@ interface CreateObjectDialogProps {
 export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogProps) => {
   const router = useRouter();
   const workspace = useWorkspaceSlug();
-  const queryClient = useQueryClient();
   const pluralId = useId();
   const singularId = useId();
   const [plural, setPlural] = useState("");
@@ -75,22 +74,14 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
     setIcon("box");
   };
 
+  // Its effects read the objects again and drop a "Not found" cached for its slug.
   const create = useMutation(
     orpc.objects.create.mutationOptions({
-      onError: refetchNamesOnConflict(queryClient),
-      onSuccess: async ({ object }) => {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() }),
-          queryClient.invalidateQueries({ queryKey: orpc.workspace.get.key() }),
-        ]);
+      ...NAME_TAKEN_IN_FORM,
+      onSuccess: ({ object }) => {
         toast.success(`${object.labelPlural} created`);
         onOpenChange(false);
         reset();
-        // A visit to this slug before it existed cached "Not found": drop it, so the page reads
-        // the new object rather than throwing the old error.
-        queryClient.removeQueries({
-          queryKey: orpc.objects.get.key({ input: { object: object.slug } }),
-        });
         router.push(objectHref(workspace, object.slug));
       },
     }),

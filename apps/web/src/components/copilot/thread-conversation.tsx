@@ -18,7 +18,7 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useMayCallOnceKnown } from "@/hooks/use-may-call";
 import { ASK_ADMIN_FOR_AI_CREDENTIALS } from "@/lib/ai-setup-copy";
 import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { CopilotComposer } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";

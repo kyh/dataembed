@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { MessageSquareIcon, MoreHorizontalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import {
@@ -16,18 +16,10 @@ import { cn } from "cn";
 
 import type { AgentThread } from "@repo/contract/ai/ai-schema";
 import { TimeAgo } from "@/components/app/time-ago";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 const RenameInput = ({ onDone, thread }: { onDone: () => void; thread: AgentThread }) => {
-  const queryClient = useQueryClient();
-  const rename = useMutation(
-    orpc.agent.renameThread.mutationOptions({
-      onError: showError,
-      onSettled: onDone,
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.agent.listThreads.key() }),
-    }),
-  );
+  const rename = useMutation(orpc.agent.renameThread.mutationOptions({ onSettled: onDone }));
   const save = (title: string) => {
     const trimmed = title.trim();
     if (trimmed.length === 0 || trimmed === thread.title) {
@@ -75,14 +67,11 @@ export const ThreadList = ({
   onOpen,
   threads,
 }: ThreadListProps) => {
-  const queryClient = useQueryClient();
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const remove = useMutation(
     orpc.agent.deleteThread.mutationOptions({
-      onError: showError,
-      onSuccess: async (_result, variables) => {
+      onSuccess: (_result, variables) => {
         onDeleted(variables.threadId);
-        await queryClient.invalidateQueries({ queryKey: orpc.agent.listThreads.key() });
       },
     }),
   );

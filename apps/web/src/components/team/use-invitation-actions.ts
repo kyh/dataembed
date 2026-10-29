@@ -7,7 +7,7 @@ import { useMutation } from "@tanstack/react-query";
 
 import { authClient } from "@/auth/auth-client";
 import { loginPathFor } from "@/auth/protected-routes";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 /* What the invitation page does. */
 

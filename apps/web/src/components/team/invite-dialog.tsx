@@ -33,11 +33,11 @@ import {
   invitedRoleSchema,
   roleInSentence,
 } from "@repo/contract/workspace/workspace-schema";
+import { isRefusal } from "@/orpc/mutation-effects";
 
 import { InvitationLinkBox } from "./invitation-link-box";
 import { LocalDate } from "./local-date";
 import { INVITED_ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS } from "./team-labels";
-import { isStandingRefusal } from "./team-refusals";
 import { useInviteMember } from "./use-team-mutations";
 
 /**
@@ -108,7 +108,7 @@ interface InviteDialogProps {
 /**
  * Invite someone by email as a member or an admin, then show the invitation's link to copy. The
  * link is shown whether or not an email went out: this page can't know that delivery worked. A
- * refusal because the viewer may no longer invite (`isStandingRefusal`) keeps its message and
+ * refusal because the viewer may no longer invite (`isRefusal`) keeps its message and
  * leaves only Close: sending again would be refused again.
  */
 export const InviteDialog = ({
@@ -123,7 +123,7 @@ export const InviteDialog = ({
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InvitedRole>("member");
   const invite = useInviteMember();
-  const refused = invite.error !== null && isStandingRefusal(invite.error);
+  const refused = invite.error !== null && isRefusal(invite.error);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   // Send held focus, and is gone: Close takes it.

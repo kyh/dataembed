@@ -237,7 +237,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     const defaults = await clientWith("Cursor", DEFAULT_KEY_SCOPES);
     const { tools } = await defaults.listTools();
     const expected = agentToolsFor({ actor: KEY, role: "owner", scopes: DEFAULT_KEY_SCOPES });
-    assert.equal(tools.length, 21);
+    assert.equal(tools.length, 22);
     assert.deepEqual(
       tools.map((tool) => tool.name),
       expected.map((tool) => tool.name),

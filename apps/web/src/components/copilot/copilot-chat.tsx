@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { ORPCError } from "@orpc/client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { HistoryIcon, PlusIcon, XIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
 import { Message, MessageContent } from "@repo/ui/components/ai/message";
@@ -14,7 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import type { AgentThread } from "@repo/contract/ai/ai-schema";
 import { usePageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { client, inWorkspace, orpc } from "@/orpc/react";
+import { client, inWorkspace, orpc } from "@/orpc/client";
 
 import { CopilotComposer } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
@@ -115,14 +115,14 @@ const useStartThread = (
   threadTokens: ThreadTokens,
   onStarted: (thread: AgentThread, firstMessage: string) => void,
 ) => {
-  const queryClient = useQueryClient();
   const pageContext = usePageContext();
+  // A failure shows in the conversation (`StartFailure`), with a retry.
   const mutation = useMutation(
     orpc.agent.startThread.mutationOptions({
-      onSuccess: async (token, variables) => {
+      meta: { errorToast: false },
+      onSuccess: (token, variables) => {
         threadTokens.seed(token);
         onStarted(token.thread, variables.message);
-        await queryClient.invalidateQueries({ queryKey: orpc.agent.listThreads.key() });
       },
     }),
   );

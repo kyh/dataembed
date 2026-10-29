@@ -48,7 +48,7 @@ import { parseObjectSchema } from "@/components/forms/json-schema";
 import { SchemaFields } from "@/components/forms/json-schema-form";
 import { usePluginCatalog } from "@/components/plugins/use-plugins";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 import { getFieldTypeApp } from "@/plugins/registry";
 
 import { FieldTypePicker } from "./field-type-picker";

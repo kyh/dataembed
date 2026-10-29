@@ -7,7 +7,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { PageHeader } from "@/components/app/page-header";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { ObjectRecords } from "./object-records";
 

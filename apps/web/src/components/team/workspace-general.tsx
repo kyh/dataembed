@@ -18,9 +18,8 @@ import { collapseDisplayText, workspaceNameProblem } from "@repo/contract/worksp
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
-import { showError } from "@/lib/show-error";
 import { mayCall } from "@/orpc/procedure-access";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
 import { useFocusHeadingWhenControlsGo } from "./use-focus-heading-when-controls-go";
@@ -57,7 +56,6 @@ const RenameForm = ({
     rename.mutate(
       { name: normalized },
       {
-        onError: showError,
         onSettled: () => {
           // Save is disabled while saving, which drops its focus; give it back to the field.
           if (document.activeElement === null || document.activeElement === document.body) {

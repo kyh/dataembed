@@ -9,8 +9,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { Run } from "@repo/contract/plugin/plugin-schema";
 import { formatCount } from "@/lib/format";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 const ACTIVE_POLL_MS = 2000;
 /** Runs started elsewhere (the copilot, an agent, a teammate) are noticed this often. */
@@ -44,13 +43,7 @@ const announceEnd = (run: Run) => {
 };
 
 const RunRow = ({ run }: { run: Run }) => {
-  const queryClient = useQueryClient();
-  const cancel = useMutation(
-    orpc.runs.cancel.mutationOptions({
-      onError: showError,
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: orpc.runs.list.key() }),
-    }),
-  );
+  const cancel = useMutation(orpc.runs.cancel.mutationOptions());
   const percent =
     run.progress.total && run.progress.total > 0
       ? Math.min(100, Math.round((run.progress.done / run.progress.total) * 100))

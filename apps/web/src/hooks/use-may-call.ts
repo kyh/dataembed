@@ -6,7 +6,7 @@ import type { ContractPath } from "@repo/contract";
 import { roleReaches } from "@repo/contract/access";
 import type { WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 import { mayCall } from "@/orpc/procedure-access";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 const selectRole = (summary: WorkspaceSummary) => summary.workspace.role;
 

@@ -9,7 +9,7 @@ import {
   RefreshCwIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -24,10 +24,7 @@ import { AppIcon } from "@/components/app/app-icon";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { formatCount } from "@/lib/format";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
-
-import { refreshDataSources } from "./refresh-data-sources";
+import { orpc } from "@/orpc/client";
 
 const KIND_LABELS: Record<IntrospectedTable["kind"], string> = {
   foreign_table: "Foreign table",
@@ -177,7 +174,6 @@ export const TablePicker = ({
   dataSourceId: string;
   objects: CrmObject[];
 }) => {
-  const queryClient = useQueryClient();
   const workspace = useWorkspaceSlug();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -194,12 +190,10 @@ export const TablePicker = ({
 
   const importTables = useMutation(
     orpc.dataSources.importTables.mutationOptions({
-      onError: showError,
-      onSuccess: async ({ objects: imported }) => {
+      onSuccess: ({ objects: imported }) => {
         setCreated(imported);
         setSelected(new Set());
         toast.success(`Imported ${pluralize(imported.length, "table")}`);
-        await refreshDataSources(queryClient);
       },
     }),
   );

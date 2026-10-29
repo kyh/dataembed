@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import type { RecordEventKind } from "../record/record-schema";
-
 /**
  * A person's role in a workspace. A stored role that lists several reads as its strongest
  * (owner > admin > member).
@@ -42,18 +40,8 @@ export interface Workspace {
   slug: string;
 }
 
+/** The workspace a call acts in, and how much it holds (its activity is `records.activity`). */
 export interface WorkspaceSummary {
-  /** Recent record activity across the workspace, newest first; empty without `records:read`. */
-  activity: {
-    actorName: string;
-    createdAt: string;
-    /** The activity event's id. */
-    id: string;
-    kind: RecordEventKind;
-    objectId: string;
-    objectLabel: string;
-    recordId: string;
-  }[];
   dataSourceCount: number;
   objectCount: number;
   workspace: Workspace;

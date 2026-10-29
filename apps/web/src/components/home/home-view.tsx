@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ import { AppIcon } from "@/components/app/app-icon";
 import { PageHeader } from "@/components/app/page-header";
 import { TimeAgo } from "@/components/app/time-ago";
 import { formatCount } from "@/lib/format";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { GetStarted } from "./get-started";
 
@@ -64,15 +65,66 @@ export const HomeViewSkeleton = () => (
 );
 
 /**
+ * The workspace's latest record activity (`records.activity`, its own read: record writes refresh
+ * it, not the workspace summary). The page prefetches it.
+ */
+const RecentActivity = ({ objects, workspace }: { objects: CrmObject[]; workspace: string }) => {
+  const { activity } = useSuspenseQuery(orpc.records.activity.queryOptions({ input: {} })).data;
+  const objectsById = new Map(objects.map((object) => [object.id, object]));
+  if (activity.length === 0) {
+    return (
+      <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+        Edits, new records and notes show up here.
+      </p>
+    );
+  }
+  return (
+    <ul className="divide-y rounded-lg border">
+      {activity.map((event) => {
+        const object = objectsById.get(event.objectId);
+        const canOpen =
+          object !== undefined && object.primaryKey !== null && event.kind !== "deleted";
+        const label = (
+          <>
+            <span className="font-medium">{event.actorName}</span>{" "}
+            <span className="text-muted-foreground">{EVENT_VERBS[event.kind]}</span>{" "}
+            <span className="font-medium">a {event.objectLabel.toLowerCase()}</span>
+          </>
+        );
+        return (
+          <li key={event.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted">
+              <AppIcon name={object?.icon} className="size-3.5" />
+            </span>
+            <span className="min-w-0 flex-1 truncate">
+              {canOpen ? (
+                <Link
+                  href={recordHref(workspace, object.slug, event.recordId)}
+                  className="outline-none hover:underline focus-visible:underline"
+                >
+                  {label}
+                </Link>
+              ) : (
+                label
+              )}
+            </span>
+            <TimeAgo value={event.createdAt} className="shrink-0 text-xs text-muted-foreground" />
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
+
+/**
  * The workspace home: objects at a glance, getting-started steps and recent record activity.
- * The page prefetches the summary and objects; its Suspense fallback is the skeleton.
+ * The page prefetches the summary, the objects and the activity; its Suspense fallback is the
+ * skeleton.
  */
 export const HomeView = () => {
   const summary = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} }));
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
-
-  const objectsById = new Map(objects.data.objects.map((object) => [object.id, object]));
-  const { activity, dataSourceCount, workspace } = summary.data;
+  const { dataSourceCount, workspace } = summary.data;
 
   return (
     <>
@@ -113,49 +165,9 @@ export const HomeView = () => {
         </Section>
 
         <Section title="Recent activity">
-          {activity.length === 0 ? (
-            <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-              Edits, new records and notes show up here.
-            </p>
-          ) : (
-            <ul className="divide-y rounded-lg border">
-              {activity.map((event) => {
-                const object = objectsById.get(event.objectId);
-                const canOpen =
-                  object !== undefined && object.primaryKey !== null && event.kind !== "deleted";
-                const label = (
-                  <>
-                    <span className="font-medium">{event.actorName}</span>{" "}
-                    <span className="text-muted-foreground">{EVENT_VERBS[event.kind]}</span>{" "}
-                    <span className="font-medium">a {event.objectLabel.toLowerCase()}</span>
-                  </>
-                );
-                return (
-                  <li key={event.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted">
-                      <AppIcon name={object?.icon} className="size-3.5" />
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">
-                      {canOpen ? (
-                        <Link
-                          href={recordHref(workspace.slug, object.slug, event.recordId)}
-                          className="outline-none hover:underline focus-visible:underline"
-                        >
-                          {label}
-                        </Link>
-                      ) : (
-                        label
-                      )}
-                    </span>
-                    <TimeAgo
-                      value={event.createdAt}
-                      className="shrink-0 text-xs text-muted-foreground"
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <Suspense fallback={<Skeleton className="h-28" />}>
+            <RecentActivity objects={objects.data.objects} workspace={workspace.slug} />
+          </Suspense>
         </Section>
       </div>
     </>

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PencilIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
-import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
@@ -20,8 +20,7 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { useMayCall } from "@/hooks/use-may-call";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { ConnectionDialog } from "./connection-dialog";
 import {
@@ -31,7 +30,6 @@ import {
   PendingWritesPill,
   StatusPill,
 } from "./data-source-badges";
-import { refreshDataSources } from "./refresh-data-sources";
 import { TablePicker } from "./table-picker";
 
 const SSL_LABELS = { disable: "Off", require: "Encrypt only", "verify-full": "Verify" } as const;
@@ -119,29 +117,26 @@ const usePostgresActionAccess = (): PostgresActionAccess => ({
 /** Edit, sync and disconnect a connected database: each as the viewer may. */
 const PostgresActions = ({ may, source }: { may: PostgresActionAccess; source: DataSource }) => {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState(false);
   const sync = useMutation(
     orpc.dataSources.sync.mutationOptions({
-      onError: showError,
-      onSuccess: async ({ added, missing }) => {
+      onSuccess: ({ added, missing }) => {
         toast.success(
           added === 0 && missing === 0
             ? "Already up to date"
             : `${pluralize(added, "new column")}, ${missing} missing`,
         );
-        await refreshDataSources(queryClient);
       },
     }),
   );
+  // Its effects retire the source's own reads: they would only answer NOT_FOUND now, and this
+  // page still shows them until the list opens (they are marked stale, not refetched).
   const disconnect = useMutation(
     orpc.dataSources.delete.mutationOptions({
-      onError: showError,
-      onSuccess: async () => {
+      onSuccess: () => {
         toast.success(`${source.name} disconnected`);
         router.push(settingsHref(workspace, "data-sources"));
-        await refreshDataSources(queryClient, { deleted: source.id });
       },
     }),
   );

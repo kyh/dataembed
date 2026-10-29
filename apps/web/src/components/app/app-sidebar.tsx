@@ -13,7 +13,7 @@ import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspac
 import { CreateObjectDialog } from "@/components/objects/create-object-dialog";
 import { SETTINGS_SECTIONS } from "@/components/settings/settings-nav";
 import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import { AppIcon } from "./app-icon";
 import { NavLink } from "./nav-link";

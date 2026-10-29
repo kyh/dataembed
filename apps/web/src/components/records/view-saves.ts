@@ -10,11 +10,9 @@ export const nextViewSave = (lastSent: ViewConfig, draft: ViewConfig): ViewConfi
   changesSavedView(lastSent, draft) ? savableConfig(draft) : null;
 
 interface ViewSavesOptions {
-  /** A save failed; the view keeps what it had. */
-  onError: (error: Error) => void;
   /** What the view stores when the draft starts. */
   saved: ViewConfig;
-  /** Sends one config to the server; rejects when it isn't saved. */
+  /** Sends one config to the server; rejects when it isn't saved (and says why itself). */
   send: (config: ViewConfig) => Promise<void>;
 }
 
@@ -26,7 +24,7 @@ interface ViewSavesOptions {
  *
  * Returns `save(draft)`, which resolves once that draft (and every one before it) has settled.
  */
-export const createViewSaves = ({ onError, saved, send }: ViewSavesOptions) => {
+export const createViewSaves = ({ saved, send }: ViewSavesOptions) => {
   let lastSent = saved;
   let queue: Promise<void> = Promise.resolve();
 
@@ -39,9 +37,9 @@ export const createViewSaves = ({ onError, saved, send }: ViewSavesOptions) => {
     lastSent = config;
     try {
       await send(config);
-    } catch (error) {
+    } catch {
+      // The view keeps what it had; the save's mutation showed why.
       lastSent = previous;
-      onError(error instanceof Error ? error : new Error("Couldn't save the view."));
     }
   };
 

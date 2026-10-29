@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import {
   Dialog,
@@ -23,7 +23,7 @@ import type {
 } from "@repo/contract/data-source/data-source-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { client, inWorkspace, orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 import type { ConnectionDraft, ConnectionErrors } from "./connection-draft";
 import {
@@ -33,7 +33,6 @@ import {
   namedConnectionOf,
 } from "./connection-draft";
 import { ConnectionFields, TestResultPanel } from "./connection-form";
-import { refreshDataSources } from "./refresh-data-sources";
 
 interface ConnectionDialogProps {
   onOpenChange: (open: boolean) => void;
@@ -54,43 +53,8 @@ const sameEndpoint = (connection: ConnectionInput, source: DataSource) =>
   connection.username === source.username &&
   connection.sslMode === source.sslMode;
 
-interface SaveInput {
-  /** The new endpoint and password, when they changed: tested, then saved with the rest. */
-  connection: ConnectionInput | null;
-  name: string;
-  settings: Pick<ConnectionInput, "accessMode" | "schemas">;
-  source: DataSource;
-}
-
-/**
- * Saves an edited source in one call, all of it or nothing: with a changed endpoint or password
- * through `updateConnection` (it tests them first, and the saved password never goes to another
- * host), which saves the name, schemas and access mode with them; else through `update`. In
- * `workspace`, the page's.
- */
-const saveSource =
-  (workspace: string) =>
-  ({ connection, name, settings, source }: SaveInput) => {
-    const changes = { ...settings, dataSource: source.id, name };
-    return connection
-      ? client.dataSources.updateConnection(
-          {
-            ...changes,
-            database: connection.database,
-            host: connection.host,
-            password: connection.password,
-            port: connection.port,
-            sslMode: connection.sslMode,
-            username: connection.username,
-          },
-          inWorkspace(workspace),
-        )
-      : client.dataSources.update(changes, inWorkspace(workspace));
-  };
-
 const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogProps, "open">) => {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const workspace = useWorkspaceSlug();
   const [draft, setDraft] = useState<ConnectionDraft>(() =>
     source ? draftOfSource(source) : EMPTY_CONNECTION,
@@ -99,40 +63,42 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
   const [problem, setProblem] = useState<string | null>(null);
   const [result, setResult] = useState<TestConnectionResult | null>(null);
 
+  // The dialog says what failed itself, under its fields.
+  const inDialog = {
+    meta: { errorToast: false },
+    onError: (error: Error) => setProblem(error.message),
+  } as const;
+  const saved = () => {
+    toast.success("Connection saved");
+    onOpenChange(false);
+  };
   const test = useMutation(
-    orpc.dataSources.test.mutationOptions({
-      onError: (error) => setProblem(error.message),
-      onSuccess: setResult,
-    }),
+    orpc.dataSources.test.mutationOptions({ ...inDialog, onSuccess: setResult }),
   );
   const testConnection = useMutation(
-    orpc.dataSources.testConnection.mutationOptions({
-      onError: (error) => setProblem(error.message),
-      onSuccess: setResult,
-    }),
+    orpc.dataSources.testConnection.mutationOptions({ ...inDialog, onSuccess: setResult }),
   );
   const create = useMutation(
     orpc.dataSources.create.mutationOptions({
-      onError: (error) => setProblem(error.message),
-      onSuccess: async ({ dataSource }) => {
-        await refreshDataSources(queryClient);
+      ...inDialog,
+      onSuccess: ({ dataSource }) => {
         toast.success(`${dataSource.name} connected`);
         onOpenChange(false);
         router.push(settingsHref(workspace, `data-sources/${encodeURIComponent(dataSource.id)}`));
       },
     }),
   );
-  const save = useMutation({
-    mutationFn: saveSource(workspace),
-    onError: (error) => setProblem(error.message),
-    onSuccess: async () => {
-      await refreshDataSources(queryClient);
-      toast.success("Connection saved");
-      onOpenChange(false);
-    },
-  });
+  // An edited source saves in one call, all of it or nothing: with a changed endpoint or password
+  // through `updateConnection` (it tests them first, and the saved password never goes to another
+  // host), which saves the name, schemas and access mode with them; else through `update`.
+  const update = useMutation(
+    orpc.dataSources.update.mutationOptions({ ...inDialog, onSuccess: saved }),
+  );
+  const updateConnection = useMutation(
+    orpc.dataSources.updateConnection.mutationOptions({ ...inDialog, onSuccess: saved }),
+  );
   const testing = test.isPending || testConnection.isPending;
-  const busy = testing || create.isPending || save.isPending;
+  const busy = testing || create.isPending || update.isPending || updateConnection.isPending;
 
   const change = (patch: Partial<ConnectionDraft>) => {
     setDraft((previous) => ({ ...previous, ...patch }));
@@ -174,12 +140,25 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
         setProblem("Enter the password to save the changed connection details.");
         return;
       }
-      save.mutate({
-        connection: moved ? connection : null,
+      const changes = {
+        accessMode: connection.accessMode,
+        dataSource: source.id,
         name,
-        settings: { accessMode: connection.accessMode, schemas: connection.schemas },
-        source,
-      });
+        schemas: connection.schemas,
+      };
+      if (moved) {
+        updateConnection.mutate({
+          ...changes,
+          database: connection.database,
+          host: connection.host,
+          password: connection.password,
+          port: connection.port,
+          sslMode: connection.sslMode,
+          username: connection.username,
+        });
+      } else {
+        update.mutate(changes);
+      }
     } else {
       create.mutate(checked.connection);
     }
@@ -209,7 +188,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
         <Button type="button" variant="outline" onClick={runTest} loading={testing} disabled={busy}>
           Test connection
         </Button>
-        <Button type="submit" loading={create.isPending || save.isPending} disabled={busy}>
+        <Button type="submit" loading={busy && !testing} disabled={busy}>
           {source ? "Save" : "Connect"}
         </Button>
       </DialogFooter>

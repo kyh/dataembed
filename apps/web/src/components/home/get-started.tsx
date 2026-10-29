@@ -21,7 +21,7 @@ import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-pat
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { setCopilotOpen } from "@/components/copilot/copilot-store";
 import { useMayCall } from "@/hooks/use-may-call";
-import { orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
 const CARD_CLASS =
   "group flex flex-col gap-2 rounded-lg border bg-card p-4 text-left text-card-foreground";

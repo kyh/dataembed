@@ -52,9 +52,6 @@ const slowServer = () => {
   };
 };
 
-/** No save in these tests is meant to fail. */
-const unexpected = (error: Error) => assert.fail(`unexpected save error: ${error.message}`);
-
 describe("nextViewSave", () => {
   test("sends the savable form of a change", () => {
     assert.deepEqual(nextViewSave(short, unfinished(tall)), tall);
@@ -68,7 +65,7 @@ describe("nextViewSave", () => {
 describe("createViewSaves", () => {
   test("a change undone while its save is in flight is saved too, after it", async () => {
     const server = slowServer();
-    const save = createViewSaves({ onError: unexpected, saved: short, send: server.send });
+    const save = createViewSaves({ saved: short, send: server.send });
 
     const first = save(tall);
     await settle();
@@ -89,7 +86,7 @@ describe("createViewSaves", () => {
 
   test("saves go out in the order they were made", async () => {
     const server = slowServer();
-    const save = createViewSaves({ onError: unexpected, saved: short, send: server.send });
+    const save = createViewSaves({ saved: short, send: server.send });
     const saves = [save(tall), save(medium), save(short)];
     for (const index of [0, 1, 2]) {
       await settle();
@@ -101,7 +98,7 @@ describe("createViewSaves", () => {
 
   test("a draft that stores the same as the last one sent is skipped", async () => {
     const server = slowServer();
-    const save = createViewSaves({ onError: unexpected, saved: short, send: server.send });
+    const save = createViewSaves({ saved: short, send: server.send });
     const first = save(tall);
     const again = save(unfinished(tall));
     await settle();
@@ -112,17 +109,12 @@ describe("createViewSaves", () => {
 
   test("a failed save is forgotten: the next draft is compared with what the view stores", async () => {
     const server = slowServer();
-    const errors: string[] = [];
-    const save = createViewSaves({
-      onError: (error) => errors.push(error.message),
-      saved: short,
-      send: server.send,
-    });
+    const save = createViewSaves({ saved: short, send: server.send });
     const failed = save(tall);
     await settle();
     server.refuse(0);
+    // The queue goes on: the save's mutation shows its failure.
     await failed;
-    assert.deepEqual(errors, ["offline"]);
 
     // The view still stores "short", so going back to it sends nothing; "tall" again does.
     await save(short);

@@ -1,53 +1,27 @@
 "use client";
 
 import { useCallback } from "react";
-import { matchQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { showError } from "@/lib/show-error";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { client, inWorkspace, orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/client";
 
-/**
- * An object's schema changed: its definition and every record read that carries its values.
- * `except` names one `objects.get` query to leave alone: a deleted object's own, which would only
- * answer NOT_FOUND now (see the object settings' delete). `lists: "stale"` only marks record
- * lists stale, after a field is deleted: an open grid's list may still filter or sort by the
- * field until the refetched schema drops it from the grid's query (`useViewDraft`), and
- * refetching that list now would be rejected; the grid fetches its sanitized list on its own.
+/*
+ * A field's change reaches every read of its object's schema, and every record read that carries
+ * its values: the writes' effects refresh them (`mutation-effects.ts`).
  */
-export const invalidateObjectSchema = (
-  queryClient: QueryClient,
-  { except, lists = "refetch" }: { except?: QueryKey; lists?: "refetch" | "stale" } = {},
-) =>
-  Promise.all([
-    queryClient.invalidateQueries({
-      predicate: (query) =>
-        except === undefined || !matchQuery({ exact: true, queryKey: except }, query),
-      queryKey: orpc.objects.get.key(),
-    }),
-    queryClient.invalidateQueries({ queryKey: orpc.objects.list.key() }),
-    queryClient.invalidateQueries({
-      queryKey: orpc.records.list.key(),
-      refetchType: lists === "stale" ? "none" : "active",
-    }),
-    queryClient.invalidateQueries({ queryKey: orpc.records.get.key() }),
-    queryClient.invalidateQueries({ queryKey: orpc.records.related.key() }),
-  ]);
 
 /**
- * Creating and updating attributes, with the schema caches refreshed on success. Errors stay on
- * the mutations (`error`) for the form to show next to its button.
+ * Creating and updating attributes. Errors stay on the mutations (`error`) for the form to show
+ * next to its button.
  */
 export const useSaveAttribute = () => {
-  const queryClient = useQueryClient();
-  const onSuccess = () => invalidateObjectSchema(queryClient);
-  const create = useMutation(orpc.attributes.create.mutationOptions({ onSuccess }));
-  const update = useMutation(orpc.attributes.update.mutationOptions({ onSuccess }));
+  const meta = { errorToast: false } as const;
+  const create = useMutation(orpc.attributes.create.mutationOptions({ meta }));
+  const update = useMutation(orpc.attributes.update.mutationOptions({ meta }));
   return {
     create,
     error: create.error ?? update.error,
@@ -62,11 +36,11 @@ export const useSaveAttribute = () => {
 
 /**
  * Asks, then deletes a field. Managed columns are dropped; connected ones are only hidden. An
- * open grid stops showing, filtering and sorting by it once the schema refetches.
+ * open grid stops showing, filtering and sorting by it once the schema refetches: its record
+ * lists are only marked stale until then (they may still name the field).
  */
 export const useDeleteAttribute = () => {
-  const workspace = useWorkspaceSlug();
-  const queryClient = useQueryClient();
+  const { mutateAsync: remove } = useMutation(orpc.attributes.delete.mutationOptions());
   return useCallback(
     (attribute: Attribute, object: CrmObject) => {
       const managed = object.origin === "managed" || attribute.storage === "overlay";
@@ -74,18 +48,8 @@ export const useDeleteAttribute = () => {
         action: {
           label: "Delete field",
           onClick: async () => {
-            try {
-              await client.attributes.delete(
-                { attribute: attribute.id, object: object.id },
-                inWorkspace(workspace),
-              );
-            } catch (error) {
-              showError(error instanceof Error ? error : "Couldn't delete the field.");
-              return;
-            }
+            await remove({ attribute: attribute.id, object: object.id });
             toast.success(`Deleted ${attribute.label}`);
-            // Not awaited: the dialog closes as soon as the field is gone.
-            void invalidateObjectSchema(queryClient, { lists: "stale" });
           },
           variant: "destructive",
         },
@@ -94,6 +58,6 @@ export const useDeleteAttribute = () => {
           : "The column stays in your database; dataembed stops showing it.",
       });
     },
-    [queryClient, workspace],
+    [remove],
   );
 };
