@@ -23,6 +23,7 @@ import type {
   ReferenceLabels,
   RelatedRecords,
   WriteWarning,
+  WrittenRecord,
 } from "@repo/contract/record/record-schema";
 import { pluralNoun } from "@repo/contract/text";
 import { and, desc, eq, sql } from "@repo/db";
@@ -84,9 +85,10 @@ import type { WriteMode } from "./capabilities";
 import { isLive, isSortable, valueWriteRefusal } from "./capabilities";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject, toRecordEvent } from "./dto";
-import type { ColumnLabeler } from "./errors";
+import type { ColumnAttribute } from "./errors";
 import {
   badRequest,
+  badValue,
   databaseUnavailable,
   forbidden,
   isDatabaseUnavailable,
@@ -126,13 +128,13 @@ const SEARCHABLE_VARIANTS: ReadonlySet<FilterVariant> = new Set(["select", "text
 /** An object opened for record work: metadata, binding and adapter. */
 interface RecordScope {
   adapter: DataSourceAdapter;
+  attributeOf: ColumnAttribute;
   attributes: AttributeRow[];
   binding: ObjectBinding;
   byId: ReadonlyMap<string, AttributeRow>;
   dto: CrmObject;
   /** The object's label attribute, if it has one. */
   label: AttributeRow | null;
-  labelOf: ColumnLabeler;
   object: ObjectRow;
   source: DataSourceRow;
   workspace: WorkspaceContext;
@@ -156,17 +158,17 @@ const openScope = async (
   } = await (load ? load(ref) : loadWorkspaceObject(workspace.organizationId, ref));
   scheduleSweep(workspace.organizationId);
   const byColumn = new Map(
-    attributes.flatMap((row) => (row.columnName ? [[row.columnName, row.label]] : [])),
+    attributes.flatMap((row) => (row.columnName ? [[row.columnName, row]] : [])),
   );
   const byId = new Map(attributes.map((row) => [row.id, row]));
   return {
     adapter: adapterForDataSource(source),
+    attributeOf: (columnName) => byColumn.get(columnName) ?? null,
     attributes,
     binding: bindingOf(object, attributes),
     byId,
     dto: toCrmObject(object, source),
     label: object.labelAttributeId ? (byId.get(object.labelAttributeId) ?? null) : null,
-    labelOf: (columnName) => byColumn.get(columnName) ?? null,
     object,
     source,
     workspace,
@@ -243,7 +245,7 @@ const selectColumns = (scope: RecordScope, rows: readonly AttributeRow[]) => [
 const clientErrorOf = (scope: RecordScope, cause: unknown) =>
   scope.source.kind === "managed" && !(cause instanceof ORPCError) && isDatabaseUnavailable(cause)
     ? databaseUnavailable(cause)
-    : toClientError(cause, scope.labelOf);
+    : toClientError(cause, scope.attributeOf);
 
 /** Runs data-source work, its failures mapped by `clientErrorOf`. */
 const run = async <T>(scope: RecordScope, work: () => Promise<T>) => {
@@ -475,30 +477,30 @@ const searchColumnsOf = (scope: RecordScope) =>
     .slice(0, SEARCH_COLUMN_LIMIT)
     .map((row) => row.columnName);
 
+type RowsQuery = Pick<ListQuery, "filter" | "search" | "timeZone">;
+type PageQuery = Pick<ListQuery, "cursor" | "limit" | "select" | "sorts">;
+
+/** A page of the rows `query` matches, as `page` asks for it. */
+const pageOf = (scope: RecordScope, query: RowsQuery, page: PageQuery) =>
+  run(scope, () => scope.adapter.list({ ...query, ...page, object: scope.binding }));
+
 /**
- * A page of the rows `query` matches (as `page` asks for it) and their total, capped at
- * `RECORD_COUNT_CAP`, read in parallel.
+ * A page of the rows `query` matches (`pageOf`) and their total, capped at `RECORD_COUNT_CAP`,
+ * read in parallel.
  */
-const pageAndCount = (
-  scope: RecordScope,
-  query: Pick<ListQuery, "filter" | "search" | "timeZone">,
-  page: Pick<ListQuery, "cursor" | "limit" | "select" | "sorts">,
-) => {
-  const rows = { ...query, object: scope.binding };
-  return run(scope, () =>
-    Promise.all([
-      scope.adapter.list({ ...rows, ...page }),
-      scope.adapter.count(rows, RECORD_COUNT_CAP),
-    ]),
-  );
-};
+const pageAndCount = (scope: RecordScope, query: RowsQuery, page: PageQuery) =>
+  Promise.all([
+    pageOf(scope, query, page),
+    run(scope, () => scope.adapter.count({ ...query, object: scope.binding }, RECORD_COUNT_CAP)),
+  ]);
 
 type ListRecordsOptions = Omit<ListRecordsInput, "limit"> & { limit?: number };
 
 /**
  * A page of records: a saved view's filter and sorts unless the input overrides them,
- * keyset-paged, with a capped total and the labels of referenced records. Date filters (column
- * and overlay alike, and the count) mean calendar days in `input.timeZone` (default UTC).
+ * keyset-paged, with the labels of referenced records. The first page (no cursor) carries the
+ * query's capped total; the pages a cursor continues don't count again (null). Date filters
+ * (column and overlay alike, and the count) mean calendar days in `input.timeZone` (default UTC).
  */
 export const listRecords = async (
   workspace: WorkspaceContext,
@@ -516,16 +518,18 @@ export const listRecords = async (
   const filter = await adapterFilterOf(scope, input.filter ?? view?.filter ?? null, timeZone);
   const searchText = (input.search ?? "").trim();
   const search = searchText ? { columns: searchColumnsOf(scope), text: searchText } : null;
-  const [page, total] = await pageAndCount(
-    scope,
-    { filter, search, timeZone },
-    {
-      cursor: input.cursor ?? null,
-      limit: input.limit ?? DEFAULT_LIMIT,
-      select: selectColumns(scope, requested),
-      sorts: adapterSortsOf(scope, input.sorts ?? view?.sorts ?? []),
-    },
-  );
+  const query = { filter, search, timeZone };
+  const pageQuery = {
+    cursor: input.cursor ?? null,
+    limit: input.limit ?? DEFAULT_LIMIT,
+    select: selectColumns(scope, requested),
+    sorts: adapterSortsOf(scope, input.sorts ?? view?.sorts ?? []),
+  };
+  // Only the first page is counted: the pages a cursor continues return a null total.
+  const [page, total] =
+    input.cursor === undefined
+      ? await pageAndCount(scope, query, pageQuery)
+      : [await pageOf(scope, query, pageQuery), null];
   const rows = await toRecordRows(scope, page.rows, requested);
   return {
     nextCursor: page.nextCursor,
@@ -612,8 +616,8 @@ const fetchRecords = async (
   });
 };
 
-/** A record reduced to its id: what a write returns to a caller that can't read records. */
-const idOnly = (recordId: string): RecordRow => ({ cells: {}, id: recordId, values: {} });
+/** A written record not read back: its id alone (`WrittenRecord`). */
+const idOnly = (recordId: string): WrittenRecord => ({ id: recordId, readBack: false });
 
 /** How long a write waits to read its records back before returning their ids only. */
 export const READ_BACK_DEADLINE_MS = 5000;
@@ -624,8 +628,12 @@ export const READ_BACK_DEADLINE_MS = 5000;
  * writes. The write committed before this runs, so it never fails or holds up the write: a
  * record it can't read back (deleted meanwhile, the read failed, or it took longer than
  * `READ_BACK_DEADLINE_MS`, as when our database stopped answering) comes back as its id alone.
+ * Each says which it is (`WrittenRecord.readBack`).
  */
-const writtenRecords = async (scope: RecordScope, recordIds: readonly string[]) => {
+const writtenRecords = async (
+  scope: RecordScope,
+  recordIds: readonly string[],
+): Promise<WrittenRecord[]> => {
   if (!hasScope(scope.workspace, "records:read")) {
     return recordIds.map(idOnly);
   }
@@ -636,7 +644,10 @@ const writtenRecords = async (scope: RecordScope, recordIds: readonly string[]) 
       "Reading the written records back",
     );
     const byId = new Map(records.map((record) => [record.id, record]));
-    return recordIds.map((recordId) => byId.get(recordId) ?? idOnly(recordId));
+    return recordIds.map((recordId) => {
+      const record = byId.get(recordId);
+      return record ? { ...record, readBack: true } : idOnly(recordId);
+    });
   } catch (error) {
     console.warn(
       `[records] ${objectLogName(scope.object)}: couldn't read written records back`,
@@ -703,11 +714,16 @@ const splitValues = (
   for (const { attribute: target, value: raw } of named) {
     const refusal = valueWriteRefusal(target, mode);
     if (refusal !== null) {
-      throw badRequest(refusal);
+      throw badValue(target, refusal);
     }
     const value = parseFieldValue(
       fieldTypeOf(target),
-      { config: target.config, isNullable: target.isNullable, label: target.label },
+      {
+        config: target.config,
+        id: target.id,
+        isNullable: target.isNullable,
+        label: target.label,
+      },
       raw,
     );
     if (isColumnAttribute(target)) {
@@ -1361,7 +1377,7 @@ const toOverlayWrite = (
     status: cell.status,
     value: parseFieldValue(
       fieldTypeOf(target),
-      { config: target.config, isNullable: true, label: target.label },
+      { config: target.config, id: target.id, isNullable: true, label: target.label },
       cell.value,
     ),
   };

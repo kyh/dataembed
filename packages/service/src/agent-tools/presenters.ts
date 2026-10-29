@@ -15,6 +15,7 @@ import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
 import { importTablesInput, introspectInput } from "@repo/contract/data-source/data-source-schema";
+import { attributeErrorData } from "@repo/contract/error-data";
 import type {
   IntrospectedColumn,
   IntrospectedTable,
@@ -41,6 +42,7 @@ import type {
   RecordEvent,
   RecordEventKind,
   WriteWarning,
+  WrittenRecord,
 } from "@repo/contract/record/record-schema";
 import { invitationLink, inviteInput } from "@repo/contract/workspace/workspace-schema";
 import { call, ORPCError } from "@orpc/server";
@@ -146,7 +148,7 @@ const provenanceOf = (attributes: readonly Attribute[], record: RecordRow): Json
  */
 const writtenRecords = (
   index: ObjectIndex,
-  records: readonly RecordRow[],
+  records: readonly WrittenRecord[],
   warning: WriteWarning | undefined,
   { origin, readsRecords }: PresentView,
 ): JsonObject => {
@@ -166,14 +168,14 @@ const writtenRecords = (
       readsRecords
         ? {
             id: record.id,
-            label: recordLabel(index.labelAttribute?.id ?? null, record),
+            label: record.readBack ? recordLabel(index.labelAttribute?.id ?? null, record) : null,
             url: recordUrl(origin, index.object, record.id),
           }
         : { id: record.id },
     ),
     ...compactWarning(index, warning),
   };
-  if (readsRecords && records.some((record) => Object.keys(record.values).length === 0)) {
+  if (readsRecords && records.some((record) => !record.readBack)) {
     presented.note = NOT_READ_BACK_NOTE;
   }
   if (records.length > listed.length) {
@@ -371,7 +373,7 @@ const presentRecordList: Present = async (raw, { context, view }) => {
         textLimit: LIST_TEXT_LIMIT,
       }),
     ),
-    total: { ...page.total },
+    total: page.total === null ? null : { ...page.total },
   };
 };
 
@@ -434,10 +436,14 @@ const writeRecords = async <TResult>(
     if (!(error instanceof ORPCError) || error.code !== "BAD_REQUEST") {
       throw error;
     }
+    const refused = attributeErrorData.safeParse(error.data);
+    if (!refused.success) {
+      throw error;
+    }
     const index = await openObjectIndex(organizationId, object);
     const reference = index.attributes.find(
       (attribute) =>
-        attribute.type === "record_reference" && error.message.startsWith(`${attribute.label}: `),
+        attribute.id === refused.data.attributeId && attribute.type === "record_reference",
     );
     const targetId = reference?.config.reference?.targetObjectId;
     if (!reference || !targetId) {
@@ -447,6 +453,7 @@ const writeRecords = async <TResult>(
     const target = slugs.get(targetId) ?? targetId;
     throw new ORPCError("BAD_REQUEST", {
       cause: error,
+      data: refused.data,
       message: `${error.message} ${reference.label} takes the id of a record of ${target}: records_search with object "${target}" finds it by name.`,
     });
   }
@@ -458,7 +465,7 @@ const presentWrite = async (
   { context, view }: PresenterCall,
   write: (
     context: ORPCContext,
-  ) => Promise<{ records: readonly RecordRow[]; warning?: WriteWarning }>,
+  ) => Promise<{ records: readonly WrittenRecord[]; warning?: WriteWarning }>,
 ) => {
   const { records, warning } = await writeRecords(
     { object, organizationId: view.organizationId },

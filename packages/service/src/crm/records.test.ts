@@ -29,7 +29,7 @@ import {
   setRecordCells,
   updateRecord,
 } from "./records";
-import { createRecord } from "../testing/records";
+import { createRecord, readBackOf } from "../testing/records";
 
 /**
  * The record service end to end on a workspace's managed source (real tables in a `ws_…`
@@ -79,10 +79,11 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       }),
     });
     zetaId = record.id;
-    assert.equal(record.values[company("name")], "Zeta Labs");
-    assert.equal(record.values[company("employees")], 42);
-    assert.equal(record.values[company("annual_revenue")], 1000.5);
-    assert.match(String(record.values[company("created_at")]), /^\d{4}-\d{2}-\d{2}T/u);
+    const { values } = readBackOf(record);
+    assert.equal(values[company("name")], "Zeta Labs");
+    assert.equal(values[company("employees")], 42);
+    assert.equal(values[company("annual_revenue")], 1000.5);
+    assert.match(String(values[company("created_at")]), /^\d{4}-\d{2}-\d{2}T/u);
 
     const { events } = await listRecordEvents(fixture.workspace, {
       limit: 10,
@@ -148,6 +149,8 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       sorts,
     });
     assert.equal(second.nextCursor, null);
+    // Only the first page counts: the pages a cursor continues don't count again.
+    assert.equal(second.total, null);
     assert.deepEqual(
       [...first.rows, ...second.rows].map((row) => row.values[company("name")]),
       ["Gamma Co", "Beta Co", "Alpha Co"],
@@ -187,7 +190,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       recordId: zetaId,
       values: companyValues({ employees: 50, name: "Zeta Labs" }),
     });
-    assert.equal(record.values[company("employees")], 50);
+    assert.equal(readBackOf(record).values[company("employees")], 50);
     await updateRecord(fixture.workspace, {
       object: "companies",
       recordId: zetaId,
@@ -581,7 +584,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       object: "projects",
       values: { [attributeId(projects, "name")]: "Rollout", [budget.id]: 1200 },
     });
-    assert.equal(record.values[budget.id], 1200);
+    assert.equal(readBackOf(record).values[budget.id], 1200);
 
     const columnsOf = async () => {
       const rows = await getManagedPool().unsafe(

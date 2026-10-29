@@ -10,6 +10,7 @@ import {
   databaseUnavailable,
   isDatabaseUnavailable,
   isUniqueViolation,
+  nameTaken,
   toClientError,
 } from "./crm/errors";
 import { DataSourceError } from "./datasource/errors";
@@ -22,11 +23,11 @@ const base = builder.$context<ORPCContext>();
 /**
  * Backstop for database failures the services don't translate themselves: a data-source failure
  * as `toClientError` maps it (its message is user-safe), a raw unique violation (two requests
- * claiming one name at once) as a CONFLICT the caller can retry, and our database unavailable
- * (connections refused or dropped, out of connections, shutting down) as SERVICE_UNAVAILABLE, an
- * outage, not an internal error (its cause still goes to the server log). Errors a service
- * already translated (an `ORPCError`, whose cause may be any of these) pass through with their
- * own, more precise message.
+ * claiming one name at once) as a name-taken CONFLICT (`nameTaken`) the caller can retry, and our
+ * database unavailable (connections refused or dropped, out of connections, shutting down) as
+ * SERVICE_UNAVAILABLE, an outage, not an internal error (its cause still goes to the server log).
+ * Errors a service already translated (an `ORPCError`, whose cause may be any of these) pass
+ * through with their own, more precise message.
  */
 const databaseFailuresAsClientErrors = base.middleware(async ({ next }) => {
   try {
@@ -43,10 +44,7 @@ const databaseFailuresAsClientErrors = base.middleware(async ({ next }) => {
       throw databaseUnavailable(error);
     }
     if (isUniqueViolation(error)) {
-      throw new ORPCError("CONFLICT", {
-        cause: error,
-        message: "That name is already taken. Try again.",
-      });
+      throw nameTaken("That name is already taken. Try again.", error);
     }
     throw error;
   }

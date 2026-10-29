@@ -1,7 +1,7 @@
 ---
 title: API
 description: The JSON API behind the app — operations, authentication with API keys, scopes and errors.
-lastModified: 2026-10-28
+lastModified: 2026-10-29
 ---
 
 Everything the app does goes through one typed API, and the same API is open to scripts and agents. The machine-readable spec is at [`/openapi.json`](/openapi.json) (OpenAPI 3.1).
@@ -76,7 +76,7 @@ A write that fails with `OUTCOME_UNKNOWN` (HTTP 502) lost its connection to the 
 
 `records.events` lists a record's activity, newest first. An `updated` or `enriched` event's `changes` each name a field (`attributeId`) with the value it replaced (`before`) and the value written (`after`), or, for a value a later write replaced before this one was recorded, `superseded: true` and the value written alone: the record never showed it. A Dataembed field set to the value it held has `before` equal to `after`; a table column set to its own value isn't listed. The `before` → `after` chain of a field runs unbroken over the changes that aren't superseded.
 
-A write returns its records as stored, or only their ids (empty `values`) when it couldn't read them back: the key can't read records, or reading failed or took too long — read them again with `records.get`. A create whose values name an id that already exists fails with `CONFLICT`, as does one whose records name the same id twice, or a second create of the same new id at the same moment. An update or delete of an id that names more than one row (a key the table doesn't enforce, duplicated by another writer) fails with `BAD_REQUEST` and changes nothing. One write can set at most 10,000 values of fields stored by Dataembed (AI and other overlay fields); a larger one is refused with `BAD_REQUEST`. On a connected database whose role may not run the functions record writes need, writes fail with `FORBIDDEN` naming the function ([Data sources](./data-sources.mdx#what-record-writes-need)).
+A write returns its records as stored (`readBack: true`), or only their ids (`readBack: false`) when it couldn't read them back: the key can't read records, or reading failed or took too long — read them again with `records.get`. A create whose values name an id that already exists fails with `CONFLICT`, as does one whose records name the same id twice, or a second create of the same new id at the same moment. An update or delete of an id that names more than one row (a key the table doesn't enforce, duplicated by another writer) fails with `BAD_REQUEST` and changes nothing. One write can set at most 10,000 values of fields stored by Dataembed (AI and other overlay fields); a larger one is refused with `BAD_REQUEST`. On a connected database whose role may not run the functions record writes need, writes fail with `FORBIDDEN` naming the function ([Data sources](./data-sources.mdx#what-record-writes-need)).
 
 ## Examples
 

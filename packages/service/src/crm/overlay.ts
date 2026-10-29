@@ -199,7 +199,7 @@ export const overlayCondition = async (
       join: "and",
     });
   } catch (error) {
-    throw toClientError(error, () => target.label);
+    throw toClientError(error, () => ({ id: target.attributeId, label: target.label }));
   }
   if (predicate === null) {
     return null;

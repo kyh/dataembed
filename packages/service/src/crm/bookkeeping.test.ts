@@ -61,7 +61,7 @@ import {
   updateRecords,
 } from "./records";
 import { getWorkspaceSummary } from "./workspace";
-import { createRecord, overlayAttribute } from "../testing/records";
+import { createRecord, overlayAttribute, readBackOf } from "../testing/records";
 
 /**
  * Record writes and their bookkeeping (`bookkeeping.ts`), through the record service, against
@@ -481,7 +481,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
       object: "contacts",
       values: { [contacts.email]: "new@x.io", [contacts.id]: 500, [contacts.name]: "New" },
     });
-    assert.equal(record.values[contacts.note], null);
+    assert.equal(readBackOf(record).values[contacts.note], null);
     assert.deepEqual(await kindsOf(contacts.objectId, "500"), ["created"]);
   });
 
@@ -1232,7 +1232,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
       values: { [connected.nameId]: "Reborn", [id]: 204 },
     });
     assert.equal(reborn.record.id, "204");
-    assert.equal(reborn.record.values[connected.noteId], null);
+    assert.equal(readBackOf(reborn.record).values[connected.noteId], null);
     assert.deepEqual(await cellsOf(connected.objectId, "204"), []);
     await dropIntents(connected.objectId);
   });
@@ -1719,7 +1719,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
           values: { [managed.nameId]: "Secret name", [managed.noteId]: "secret note" },
         }),
     );
-    assert.deepEqual(result.record, { cells: {}, id: result.record.id, values: {} });
+    assert.deepEqual(result.record, { id: result.record.id, readBack: false });
     assert.deepEqual(result.warning, recordedLater(managed, [result.record.id], [managed.noteId]));
     assert.doesNotMatch(JSON.stringify(result.warning), /secret/iu);
   });
@@ -1775,7 +1775,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
       object: "people",
       values: { [connected.nameId]: "Cut off", [connected.noteId]: "booked" },
     });
-    assert.deepEqual(created.record, { cells: {}, id: created.record.id, values: {} });
+    assert.deepEqual(created.record, { id: created.record.id, readBack: false });
     assert.equal(created.warning, undefined);
     assert.equal(await nameIn(connected, created.record.id), "Cut off");
     assert.deepEqual(await valuesOf(connected.objectId, created.record.id), ["booked"]);
@@ -1798,7 +1798,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
         return await write;
       },
     );
-    assert.deepEqual(updated, { record: { cells: {}, id: "209", values: {} } });
+    assert.deepEqual(updated, { record: { id: "209", readBack: false } });
   });
 
   test("B27 one workspace's 40 bulk updates don't hold up another workspace's writes", async () => {

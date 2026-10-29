@@ -6,6 +6,7 @@
  * named by id, slug or label, on an object named by id or slug.
  */
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
+import { ATTRIBUTES_CHANGED_REASON } from "@repo/contract/error-data";
 import type {
   AttributeRefInput,
   CreateAttributeInput,
@@ -16,6 +17,7 @@ import { and, eq, inArray, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
+import { ORPCError } from "@orpc/server";
 
 import { announceAfterResponse } from "../plugins/events";
 import { isPluginEnabled } from "../plugins/installation-store";
@@ -36,7 +38,9 @@ import {
   isSlugTaken,
 } from "./managed-objects";
 import {
+  findAttribute,
   loadObjectSchema,
+  noSuchAttribute,
   requireObjectRow,
   resolveAttribute,
   resolveAttributes,
@@ -283,7 +287,9 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
 
 /**
  * Sets an object's attribute order: the `i`-th attribute named gets position `i`. Every attribute
- * of the object must be named, each once (a subset is BAD_REQUEST).
+ * of the object must be named, each once. A list that names one the object doesn't have, or not
+ * as many as it has (one was deleted or added since the caller read them), is BAD_REQUEST with
+ * `data.reason` `ATTRIBUTES_CHANGED_REASON`; one that names an attribute twice, BAD_REQUEST.
  */
 export const reorderAttributes = async (
   workspace: WorkspaceContext,
@@ -291,12 +297,17 @@ export const reorderAttributes = async (
 ) => {
   assertScope(workspace, "schema:write");
   const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, input.object);
-  const ordered = resolveAttributes(object.labelPlural, attributes, input.attributes);
-  if (ordered.length !== attributes.length) {
-    throw badRequest(
-      `Name every attribute of ${object.labelPlural} in its new order: ${attributes.length} of them, not ${ordered.length}.`,
-    );
+  const unknown = input.attributes.find((ref) => findAttribute(attributes, ref) === undefined);
+  if (unknown !== undefined || input.attributes.length !== attributes.length) {
+    throw new ORPCError("BAD_REQUEST", {
+      data: { reason: ATTRIBUTES_CHANGED_REASON },
+      message:
+        unknown === undefined
+          ? `Name every attribute of ${object.labelPlural} in its new order: ${attributes.length} of them, not ${input.attributes.length}.`
+          : noSuchAttribute(object.labelPlural, attributes, unknown),
+    });
   }
+  const ordered = resolveAttributes(object.labelPlural, attributes, input.attributes);
   const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
   await db
     .update(attribute)

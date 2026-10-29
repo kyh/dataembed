@@ -38,6 +38,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { cn } from "cn";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { attributesChangedData } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { AppIcon } from "@/components/app/app-icon";
@@ -227,10 +228,10 @@ const FieldsTable = ({
   const reorder = useMutation(
     orpc.attributes.reorder.mutationOptions({
       onError: async (error) => {
-        // A move names every field the page shows: refused (BAD_REQUEST) when a field was added
-        // or deleted elsewhere since, so the page re-reads them and the next move works.
+        // A move names every field the page shows: refused (`attributesChangedData`) when a field
+        // was added or deleted elsewhere since, so the page re-reads them and the next move works.
         showError(
-          error instanceof ORPCError && error.code === "BAD_REQUEST"
+          error instanceof ORPCError && attributesChangedData.safeParse(error.data).success
             ? "The fields changed in the meantime. Try again."
             : error,
         );

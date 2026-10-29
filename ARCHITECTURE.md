@@ -232,13 +232,13 @@ bookkeeping is booked in ours.
   (`PlanBase.key`), so a write either landed before the check (and is seen by it) or finds the
   key changed and saves nothing (CONFLICT).
 - **The result is read back, within 5 s.** A write returns its records as stored, or only their
-  ids (empty `values`) when it can't: the key lacks `records:read`, or the read failed or ran
-  out of time (as when our database stopped answering). So a committed write always answers,
-  within about 39 s at worst: its COMMIT's resolution (7 s), the 15 s budget (whose last attempt
-  may run its 5 s deadline and a 7 s resolution) and the read-back. The oRPC, `/api/v1` and
-  `/api/mcp` routes declare `maxDuration = 90`, room for the write and the sweep after it. The
-  web never puts an ids-only record on screen (it would blank every field): it keeps what it
-  shows and refetches.
+  ids (`readBack: false`, `WrittenRecord`) when it can't: the key lacks `records:read`, or the
+  read failed or ran out of time (as when our database stopped answering). So a committed write
+  always answers, within about 39 s at worst: its COMMIT's resolution (7 s), the 15 s budget
+  (whose last attempt may run its 5 s deadline and a 7 s resolution) and the read-back. The oRPC,
+  `/api/v1` and `/api/mcp` routes declare `maxDuration = 90`, room for the write and the sweep
+  after it. The web never puts an ids-only record on screen (it would blank every field): it
+  keeps what it shows and refetches.
 - **Nothing of ours is open while a source runs** but the intent (one INSERT, 2 s at most), so a
   slow or hostile source can't hold our connections or locks. A source failure (COMMIT included)
   books nothing.

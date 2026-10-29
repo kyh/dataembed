@@ -22,7 +22,7 @@ import { createAttribute } from "./attributes";
 import { sweepIntents } from "./bookkeeping-recovery";
 import { getObject } from "./objects";
 import { getRecords, setRecordCells, updateRecord, updateRecords } from "./records";
-import { createRecord } from "../testing/records";
+import { createRecord, readBackOf } from "../testing/records";
 
 /**
  * Writes to a connected Postgres that touch both the customer's row and our database: a unique
@@ -254,7 +254,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         ],
       });
       assert.deepEqual(
-        records.map((record) => [record.id, record.values[nameId]]),
+        records.map((record) => [record.id, readBackOf(record).values[nameId]]),
         [
           ["1", "Annie"],
           ["2", "Bobby"],

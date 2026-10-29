@@ -7,6 +7,7 @@ import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { asKey } from "../testing/people";
+import { readBackOf } from "../testing/records";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace, insertTestKey } from "../testing/workspace-fixture";
 
@@ -44,14 +45,14 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
       records: [{ values: { [nameId]: "Write-only Co" } }],
     });
     assert.ok(created);
-    assert.deepEqual(created, { cells: {}, id: created.id, values: {} });
+    assert.deepEqual(created, { id: created.id, readBack: false });
 
     const { record } = await client.records.update({
       object: "companies",
       recordId: created.id,
       values: {},
     });
-    assert.deepEqual(record, { cells: {}, id: created.id, values: {} });
+    assert.deepEqual(record, { id: created.id, readBack: false });
     const { records } = await client.records.updateMany({
       object: "companies",
       updates: [
@@ -60,8 +61,8 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
       ],
     });
     assert.deepEqual(records, [
-      { cells: {}, id: created.id, values: {} },
-      { cells: {}, id: created.id, values: {} },
+      { id: created.id, readBack: false },
+      { id: created.id, readBack: false },
     ]);
     await assert.rejects(client.records.list({ object: "companies" }), { code: "FORBIDDEN" });
     await assert.rejects(client.records.get({ object: "companies", recordId: created.id }), {
@@ -87,17 +88,17 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
       records: [{ values: { [nameId]: "Readable Co" } }],
     });
     assert.ok(created);
-    assert.equal(created.values[nameId], "Readable Co");
+    assert.equal(readBackOf(created).values[nameId], "Readable Co");
     const { record } = await client.records.update({
       object: "companies",
       recordId: created.id,
       values: {},
     });
-    assert.equal(record.values[nameId], "Readable Co");
+    assert.equal(readBackOf(record).values[nameId], "Readable Co");
     const { records } = await client.records.updateMany({
       object: "companies",
       updates: [{ recordId: created.id, values: { [nameId]: "Read Co" } }],
     });
-    assert.equal(records[0]?.values[nameId], "Read Co");
+    assert.equal(readBackOf(records[0]).values[nameId], "Read Co");
   });
 });

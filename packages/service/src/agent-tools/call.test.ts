@@ -53,7 +53,8 @@ const pageSchema = z.object({
   nextCursor: z.string().nullable(),
   object: z.string(),
   records: z.array(recordSchema),
-  total: z.object({ count: z.number(), exact: z.boolean() }),
+  /** Null on the pages a cursor continues: the first page's total stands. */
+  total: z.object({ count: z.number(), exact: z.boolean() }).nullable(),
 });
 const labels = (page: z.infer<typeof pageSchema>) => page.records.map((record) => record.label);
 
@@ -275,6 +276,8 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       }),
     );
     assert.deepEqual(labels(second), ["Maya Rossi", "Noah Kim"]);
+    assert.ok(first.total);
+    assert.equal(second.total, null);
 
     const searched = pageSchema.parse(
       await ok(copilot, "records_list", { object: "people", search: "rossi" }),
@@ -529,7 +532,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
 
   test("a write saved but not read back is an id with a note, never an empty record", async () => {
     const index = await openObjectIndex(fixture.organizationId, "deals");
-    const notReadBack = { cells: {}, id: "deal-1", values: {} };
+    const notReadBack = { id: "deal-1", readBack: false } as const;
     assert.deepEqual(compactWritten(index, notReadBack, { canRead: true, origin: ORIGIN }), {
       id: "deal-1",
       note: NOT_READ_BACK_NOTE,

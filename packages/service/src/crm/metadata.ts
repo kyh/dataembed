@@ -154,23 +154,37 @@ const slugList = (attributes: readonly NamedAttribute[]) =>
 /**
  * The attribute a reference names among an object's attributes: by id, by slug (any case), or by
  * label as names compare (`nameKey`: case, width and characters nobody sees aside; an object's
- * labels are unique by it, `names.ts`). BAD_REQUEST listing the object's slugs otherwise.
+ * labels are unique by it, `names.ts`). Undefined when it names none.
  */
+export const findAttribute = <TAttribute extends NamedAttribute>(
+  attributes: readonly TAttribute[],
+  ref: string,
+): TAttribute | undefined => {
+  const name = ref.trim();
+  const key = nameKey(name);
+  return (
+    attributes.find((row) => row.id === name) ??
+    attributes.find((row) => row.slug === name.toLowerCase()) ??
+    attributes.find((row) => nameKey(row.label) === key)
+  );
+};
+
+/** The refusal of a reference that names none of an object's attributes, listing their slugs. */
+export const noSuchAttribute = (
+  objectLabel: string,
+  attributes: readonly NamedAttribute[],
+  ref: string,
+) => `${objectLabel} has no attribute "${ref.trim()}". Its attributes: ${slugList(attributes)}.`;
+
+/** The attribute a reference names (`findAttribute`); BAD_REQUEST listing the slugs otherwise. */
 export const resolveAttribute = <TAttribute extends NamedAttribute>(
   objectLabel: string,
   attributes: readonly TAttribute[],
   ref: string,
 ): TAttribute => {
-  const name = ref.trim();
-  const key = nameKey(name);
-  const found =
-    attributes.find((row) => row.id === name) ??
-    attributes.find((row) => row.slug === name.toLowerCase()) ??
-    attributes.find((row) => nameKey(row.label) === key);
+  const found = findAttribute(attributes, ref);
   if (!found) {
-    throw badRequest(
-      `${objectLabel} has no attribute "${name}". Its attributes: ${slugList(attributes)}.`,
-    );
+    throw badRequest(noSuchAttribute(objectLabel, attributes, ref));
   }
   return found;
 };

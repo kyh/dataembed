@@ -7,6 +7,7 @@
  * plugins call the services directly. A stored data-source password that no longer decrypts is
  * translated where it is opened (`adapterForDataSource`).
  */
+import { NAME_TAKEN_REASON } from "@repo/contract/error-data";
 import { ORPCError } from "@orpc/server";
 import postgres from "postgres";
 import type { z } from "zod";
@@ -27,6 +28,26 @@ export const notFound = (message: string) => new ORPCError("NOT_FOUND", { messag
 export const forbidden = (message: string) => new ORPCError("FORBIDDEN", { message });
 
 export const conflict = (message: string) => new ORPCError("CONFLICT", { message });
+
+/**
+ * The CONFLICT of a name or slug already taken (`data.reason`: `NAME_TAKEN_REASON`), which tells
+ * a client to read the names again.
+ */
+export const nameTaken = (message: string, cause?: unknown) =>
+  new ORPCError("CONFLICT", { cause, data: { reason: NAME_TAKEN_REASON }, message });
+
+/** What an attribute refusal names: the attribute, by id (in `data`) and label (in the message). */
+export interface RefusedAttribute {
+  id: string;
+  label: string;
+}
+
+/**
+ * A BAD_REQUEST about one attribute's written value, naming it in `data.attributeId`
+ * (`attributeErrorData`).
+ */
+export const badValue = (attribute: RefusedAttribute, message: string) =>
+  new ORPCError("BAD_REQUEST", { data: { attributeId: attribute.id }, message });
 
 /**
  * A validation failure's first issue, for messages: its path (unless it is the value itself) and
@@ -126,24 +147,26 @@ export const databaseUnavailable = (cause: unknown) =>
     message: "The database isn't available right now. Try again in a moment.",
   });
 
-/** Names the attribute behind a column, for messages ("Amount: …"). */
-export type ColumnLabeler = (column: string) => string | null;
+/** The attribute behind a column, for refusals ("Amount: …", `data.attributeId`). */
+export type ColumnAttribute = (column: string) => RefusedAttribute | null;
 
 /**
  * The client-facing form of a failure: data-source errors become the matching ORPC code with
- * their (safe) message, prefixed by the attribute label when the column is known; a secret that
- * no longer decrypts asks for the password again. Anything else is returned unchanged.
+ * their (safe) message; when the column is known, prefixed by its attribute's label, with the
+ * attribute's id in `data.attributeId` (`attributeErrorData`). A secret that no longer decrypts
+ * asks for the password again. Anything else is returned unchanged.
  */
-export const toClientError = (cause: unknown, labelOf?: ColumnLabeler) => {
+export const toClientError = (cause: unknown, attributeOf?: ColumnAttribute) => {
   if (cause instanceof DataSourceError) {
     const code =
       cause.code === "constraint" && isUniqueViolation(cause.cause)
         ? "CONFLICT"
         : CODE_BY_DATA_SOURCE_ERROR[cause.code];
-    const label = cause.column && labelOf ? labelOf(cause.column) : null;
+    const attribute = cause.column && attributeOf ? attributeOf(cause.column) : null;
     return new ORPCError(code, {
       cause,
-      message: label ? `${label}: ${cause.message}` : cause.message,
+      data: attribute ? { attributeId: attribute.id } : undefined,
+      message: attribute ? `${attribute.label}: ${cause.message}` : cause.message,
     });
   }
   if (cause instanceof SecretBoxError) {
@@ -158,11 +181,11 @@ export const toClientError = (cause: unknown, labelOf?: ColumnLabeler) => {
 /** Runs data-source work, translating its failures with `toClientError`. */
 export const withClientErrors = async <T>(
   work: () => Promise<T>,
-  labelOf?: ColumnLabeler,
+  attributeOf?: ColumnAttribute,
 ): Promise<T> => {
   try {
     return await work();
   } catch (error) {
-    throw toClientError(error, labelOf);
+    throw toClientError(error, attributeOf);
   }
 };

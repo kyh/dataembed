@@ -5,7 +5,8 @@ const unavailable = () => Promise.reject(new Error("Not available in this test")
 
 /**
  * Records and overlay cell writes kept in memory: `list` pages through the rows two at a time
- * (so tests cross page boundaries), `setCells` records every write in order and applies its
+ * (so tests cross page boundaries), counting them on the first page only as the record service
+ * does; `setCells` records every write in order and applies its
  * value and status (read back through `cells`, like the record service's rows). With
  * `onlyIfStatus` it behaves like the record service: status-only writes (a value is refused),
  * and a cell is written only if it is stored with one of those statuses; skipped cells aren't
@@ -30,7 +31,7 @@ export const makeCellStore = (initial: RecordRow[]) => {
         nextCursor: end < rows.length ? String(end) : null,
         referenceLabels: {},
         rows: rows.slice(start, end),
-        total: { count: rows.length, exact: true },
+        total: cursor ? null : { count: rows.length, exact: true },
       });
     },
     setCells: ({ cells, onlyIfStatus }) => {

@@ -6,11 +6,14 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { SCOPE_IDS } from "@repo/contract/access";
+import { ATTRIBUTES_CHANGED_REASON } from "@repo/contract/error-data";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
+import { ORPCError } from "@orpc/server";
 
 import { ensureWorkspace } from "../crm/bootstrap";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { readBackOf } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
@@ -128,7 +131,8 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
         object: "companies",
         records: [{ values: { name: "Kept?" } }, { values: { employees: "lots", name: "Bad" } }],
       }),
-      { code: "BAD_REQUEST" },
+      // The refused value's attribute, by id: what a client tells the field by.
+      { code: "BAD_REQUEST", data: { attributeId: idOf(ids, "employees") } },
     );
     assert.deepEqual(await companyNames(), existing, "neither record was created");
     await assert.rejects(
@@ -143,7 +147,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       records: [{ values: { name: "First" } }, { values: { name: "Second" } }],
     });
     assert.deepEqual(
-      records.map((record) => nameOf(record, ids)),
+      records.map((record) => nameOf(readBackOf(record), ids)),
       ["First", "Second"],
     );
     assert.deepEqual(await companyNames(), [...existing, "First", "Second"].toSorted());
@@ -202,11 +206,35 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
 
   test("reordering names every attribute; a reference names its target object", async () => {
     const { attributes } = await client.objects.get({ object: "people" });
+    const changed = { reason: ATTRIBUTES_CHANGED_REASON };
+    // Not every attribute (one added since the list was read), or one the object doesn't have
+    // (deleted since): the list is out of date.
     await assert.rejects(
       client.attributes.reorder({ attributes: ["name", "email"], object: "people" }),
-      { code: "BAD_REQUEST", message: /^Name every attribute of People in its new order:/u },
+      {
+        code: "BAD_REQUEST",
+        data: changed,
+        message: /^Name every attribute of People in its new order:/u,
+      },
     );
-    const reversed = attributes.map((attribute) => attribute.slug).toReversed();
+    const slugs = attributes.map((attribute) => attribute.slug);
+    await assert.rejects(
+      client.attributes.reorder({ attributes: [...slugs.slice(1), "gone"], object: "people" }),
+      { code: "BAD_REQUEST", data: changed, message: /^People has no attribute "gone"\./u },
+    );
+    // One named twice is a mistake of the list's own, not a change.
+    await assert.rejects(
+      client.attributes.reorder({
+        attributes: [...slugs.slice(1), ...slugs.slice(1, 2)],
+        object: "people",
+      }),
+      (error: Error) =>
+        error instanceof ORPCError &&
+        error.code === "BAD_REQUEST" &&
+        error.data === undefined &&
+        /given more than once/u.test(error.message),
+    );
+    const reversed = slugs.toReversed();
     await client.attributes.reorder({ attributes: reversed, object: "people" });
     const reordered = await client.objects.get({ object: "people" });
     assert.deepEqual(

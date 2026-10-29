@@ -53,7 +53,7 @@ const sameEndpoint = (connection: ConnectionInput, source: DataSource) =>
   connection.sslMode === source.sslMode;
 
 interface SaveInput {
-  /** The new endpoint and password, when they changed; saved (after a test) first. */
+  /** The new endpoint and password, when they changed: tested, then saved with the rest. */
   connection: ConnectionInput | null;
   name: string;
   settings: Pick<ConnectionInput, "accessMode" | "schemas">;
@@ -61,23 +61,23 @@ interface SaveInput {
 }
 
 /**
- * Saves an edited source: a changed endpoint or password through `updateConnection` (it tests
- * them first, and the saved password never goes to another host), then the name, schemas and
- * access mode.
+ * Saves an edited source in one call, all of it or nothing: with a changed endpoint or password
+ * through `updateConnection` (it tests them first, and the saved password never goes to another
+ * host), which saves the name, schemas and access mode with them; else through `update`.
  */
-const saveSource = async ({ connection, name, settings, source }: SaveInput) => {
-  if (connection) {
-    await client.dataSources.updateConnection({
-      dataSource: source.id,
-      database: connection.database,
-      host: connection.host,
-      password: connection.password,
-      port: connection.port,
-      sslMode: connection.sslMode,
-      username: connection.username,
-    });
-  }
-  return client.dataSources.update({ ...settings, dataSource: source.id, name });
+const saveSource = ({ connection, name, settings, source }: SaveInput) => {
+  const changes = { ...settings, dataSource: source.id, name };
+  return connection
+    ? client.dataSources.updateConnection({
+        ...changes,
+        database: connection.database,
+        host: connection.host,
+        password: connection.password,
+        port: connection.port,
+        sslMode: connection.sslMode,
+        username: connection.username,
+      })
+    : client.dataSources.update(changes);
 };
 
 const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogProps, "open">) => {
@@ -115,11 +115,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
   );
   const save = useMutation({
     mutationFn: saveSource,
-    onError: async (error) => {
-      setProblem(error.message);
-      // A new endpoint may have been saved before the rest failed.
-      await refreshDataSources(queryClient);
-    },
+    onError: (error) => setProblem(error.message),
     onSuccess: async () => {
       await refreshDataSources(queryClient);
       toast.success("Connection saved");

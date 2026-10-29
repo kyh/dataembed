@@ -11,6 +11,7 @@ import type {
   ReferenceLabels,
   RelatedRecords,
   WriteWarning,
+  WrittenRecord,
 } from "./record-schema";
 import {
   commentInput,
@@ -68,7 +69,7 @@ export const recordContract = {
       access({ callers: "agents", kind: "write", role: "member", scope: "records:write" }),
     )
     .input(createRecordsInput)
-    .output(type<{ records: RecordRow[]; warning?: WriteWarning }>()),
+    .output(type<{ records: WrittenRecord[]; warning?: WriteWarning }>()),
 
   delete: oc
     .errors(recordWriteErrors)
@@ -110,7 +111,7 @@ export const recordContract = {
     .meta(
       openapi({
         description:
-          'Lists an object\'s records a page at a time, filtered, sorted and searched (search: free text across its text attributes; records_search finds a record by its label instead). Filter conditions name an attribute by slug with an operator from workspace_describe\'s filterOperators, e.g. { attributeId: "industry", operator: "inArray", value: ["software"] }: a select by its option values, a reference by the ids of records it points at (a company\'s people: { attributeId: "company", operator: "eq", value: "<the company\'s id>" }). viewId starts from a saved view. Returns each record\'s id, label, url and non-empty values by slug (text over 300 characters shortened, and named with its full length in truncated: records_get reads it whole), the total (an estimate when exact is false) and nextCursor for the next page. Prefer a precise filter over paging through everything.',
+          'Lists an object\'s records a page at a time, filtered, sorted and searched (search: free text across its text attributes; records_search finds a record by its label instead). Filter conditions name an attribute by slug with an operator from workspace_describe\'s filterOperators, e.g. { attributeId: "industry", operator: "inArray", value: ["software"] }: a select by its option values, a reference by the ids of records it points at (a company\'s people: { attributeId: "company", operator: "eq", value: "<the company\'s id>" }). viewId starts from a saved view. Returns each record\'s id, label, url and non-empty values by slug (text over 300 characters shortened, and named with its full length in truncated: records_get reads it whole), the total on the first page (an estimate when exact is false; null on the pages a cursor continues) and nextCursor for the next page. Prefer a precise filter over paging through everything.',
         summary: "List records",
       }),
       access(reads),
@@ -153,7 +154,7 @@ export const recordContract = {
       access(changes),
     )
     .input(updateRecordInput)
-    .output(type<{ record: RecordRow; warning?: WriteWarning }>()),
+    .output(type<{ record: WrittenRecord; warning?: WriteWarning }>()),
 
   updateMany: oc
     .errors(recordWriteErrors)
@@ -165,5 +166,5 @@ export const recordContract = {
       access(changes),
     )
     .input(updateRecordsInput)
-    .output(type<{ records: RecordRow[]; warning?: WriteWarning }>()),
+    .output(type<{ records: WrittenRecord[]; warning?: WriteWarning }>()),
 };

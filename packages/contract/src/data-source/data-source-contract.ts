@@ -197,7 +197,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Points a connected data source at another host, database or user. The password is always required, and the new connection is tested before it is saved.",
+          "Points a connected data source at another host, database or user, and renames it or changes its schemas or access mode in the same save when given those too (they also need settings:manage). The password is always required, and the new connection is tested before anything is saved.",
         summary: "Change a data source's connection",
       }),
       access({

@@ -142,11 +142,9 @@ export const listMembers = async (workspace: WorkspaceContext): Promise<Workspac
   const members = rows.map((row): WorkspaceMember => {
     const role = strongestRole(row.role);
     const isYou = row.userId === viewerId;
-    const manageable =
-      roleReaches(viewerRole, "admin") && !isYou && (role !== "owner" || viewerRole === "owner");
     return {
-      canChangeRole: manageable,
-      canRemove: manageable,
+      canManage:
+        roleReaches(viewerRole, "admin") && !isYou && (role !== "owner" || viewerRole === "owner"),
       email: row.email,
       id: row.id,
       isYou,

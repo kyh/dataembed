@@ -25,7 +25,7 @@ import {
 import { importTables, syncDataSource } from "./import";
 import { getObject, listObjects, updateObject } from "./objects";
 import { getRecord, listRecordEvents, listRecords, updateRecord } from "./records";
-import { createRecord } from "../testing/records";
+import { createRecord, readBackOf } from "../testing/records";
 
 /**
  * A connected ("bring your own") Postgres end to end: connect, introspect, import, read and
@@ -326,7 +326,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       recordId: first.id,
       values: { [note.id]: "Still editable" },
     });
-    assert.equal(record.values[note.id], "Still editable");
+    assert.equal(readBackOf(record).values[note.id], "Still editable");
   });
 
   test("lists keyless tables without making their rows addressable", async () => {
@@ -389,7 +389,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       recordId: first.id,
       values: { [status.id]: "waiting" },
     });
-    assert.equal(record.values[status.id], "waiting");
+    assert.equal(readBackOf(record).values[status.id], "waiting");
   });
 
   test("sync adds new columns and flags vanished ones", async () => {

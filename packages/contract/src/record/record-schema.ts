@@ -28,7 +28,10 @@ export const isKnownTimeZone = (timeZone: string) => {
 
 export const listRecordsInput = z.object({
   attributeIds,
-  /** Opaque keyset cursor from a previous page's `nextCursor`. */
+  /**
+   * Opaque keyset cursor from a previous page's `nextCursor`. A page it continues has no total
+   * (`RecordPage.total`): the first page's stands.
+   */
   cursor: z
     .string()
     .max(4000)
@@ -130,9 +133,21 @@ export interface RecordPage {
   nextCursor: string | null;
   referenceLabels: ReferenceLabels;
   rows: RecordRow[];
-  /** `exact: false` means an estimate (no filter) or a capped count (`count` is the cap). */
-  total: { count: number; exact: boolean };
+  /**
+   * How many records the query matches, counted for the first page only (a call without a
+   * cursor); null on the pages a cursor continues. `exact: false` means an estimate (no filter)
+   * or a capped count (`count` is the cap).
+   */
+  total: { count: number; exact: boolean } | null;
 }
+
+/**
+ * A record a write saved: as stored (`readBack: true`, as `records.get` returns it), or only its
+ * canonical id (`readBack: false`) when the write read nothing back: the caller can't read records
+ * (no `records:read`), or reading it failed or took too long (deleted meanwhile, our database
+ * slow or down). Either way it was saved: read it with `records.get`, never write it again.
+ */
+export type WrittenRecord = (RecordRow & { readBack: true }) | { id: string; readBack: false };
 
 /**
  * A write that saved its change to the record's data source, with a note on its bookkeeping in

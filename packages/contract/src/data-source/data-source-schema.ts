@@ -78,7 +78,8 @@ export type CreateDataSourceInput = z.infer<typeof createDataSourceInput>;
 
 /**
  * What a connected source is called and what of it the workspace may use. Omitted fields keep
- * their stored value. The connection itself changes with `updateConnection`.
+ * their stored value. The connection itself changes with `updateConnection`, which takes these
+ * too.
  */
 export const updateDataSourceInput = z.object({
   accessMode: accessModeSchema
@@ -92,10 +93,11 @@ export type UpdateDataSourceInput = z.infer<typeof updateDataSourceInput>;
 
 /**
  * A connected source's new endpoint, with its password (always required: the stored one is never
- * sent to a host other than the one it was entered for). Tested before it is saved.
+ * sent to a host other than the one it was entered for), and any of `updateDataSourceInput`'s
+ * settings, saved with it in one go. The new connection is tested, with those settings, before
+ * anything is saved.
  */
-export const updateConnectionInput = z.object({
-  dataSource: dataSourceRefSchema,
+export const updateConnectionInput = updateDataSourceInput.extend({
   database: identifierSchema,
   host: hostSchema,
   password: passwordSchema,

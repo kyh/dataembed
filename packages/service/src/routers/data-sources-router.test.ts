@@ -167,6 +167,59 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
     assert.equal(updated?.host, connection.host);
   });
 
+  test("a new endpoint saves the name, schemas and access mode with it, all or nothing", async () => {
+    const owner = clientOf(fixture.owner.userId);
+    const connection = customerConnection(fixture.schema);
+    const endpoint = {
+      dataSource: fixture.dataSourceId,
+      database: connection.database,
+      host: connection.host,
+      password: connection.password,
+      port: connection.port,
+      sslMode: connection.sslMode,
+      username: connection.username,
+    };
+    const stored = await owner.dataSources.get({ dataSource: fixture.dataSourceId });
+    const renamed = `Renamed ${fixture.schema}`;
+    // A failed test saves none of it: not the name either.
+    await assert.rejects(
+      owner.dataSources.updateConnection({
+        ...endpoint,
+        name: renamed,
+        password: "not-the-password",
+      }),
+      { code: "BAD_REQUEST" },
+    );
+    const unchanged = await owner.dataSources.get({ dataSource: fixture.dataSourceId });
+    assert.equal(unchanged.dataSource.name, stored.dataSource.name);
+    // The settings need what `update` needs: a key that may change only credentials can move the
+    // source, but not rename it.
+    const credentialsOnly = keyOf("admin", ["credentials:manage"]);
+    await assert.rejects(
+      credentialsOnly.dataSources.updateConnection({ ...endpoint, name: renamed }),
+      {
+        code: "FORBIDDEN",
+        message: /settings:manage/u,
+      },
+    );
+    await credentialsOnly.dataSources.updateConnection(endpoint);
+    // Both in one save.
+    const { dataSource } = await owner.dataSources.updateConnection({
+      ...endpoint,
+      accessMode: "read_write",
+      name: renamed,
+    });
+    assert.deepEqual(
+      [dataSource.name, dataSource.accessMode, dataSource.status],
+      [renamed, "read_write", "ok"],
+    );
+    await owner.dataSources.update({
+      accessMode: stored.dataSource.accessMode,
+      dataSource: fixture.dataSourceId,
+      name: stored.dataSource.name,
+    });
+  });
+
   test("an owner gets them", async () => {
     const client = clientOf(fixture.owner.userId);
     const { dataSources } = await client.dataSources.list({});

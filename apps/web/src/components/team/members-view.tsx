@@ -106,7 +106,7 @@ const MemberRow = ({
     </td>
     {manages ? (
       <td className="py-3 text-right align-middle">
-        {member.canRemove ? (
+        {member.canManage ? (
           <RemoveButton headingRef={headingRef} member={member} workspaceName={workspaceName} />
         ) : null}
       </td>

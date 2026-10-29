@@ -9,7 +9,8 @@ const textOf = (value: JsonValue | undefined): string =>
 
 /**
  * Records kept in memory, answering the `iLike` lookups the plugin makes a page at a time
- * (`limit`, default 50; `cursor` is the next offset), like the record service.
+ * (`limit`, default 50; `cursor` is the next offset; the first page counts them), like the
+ * record service.
  */
 export const makeRecordStore = (initial: RecordRow[] = []) => {
   const rows = [...initial];
@@ -17,7 +18,7 @@ export const makeRecordStore = (initial: RecordRow[] = []) => {
     create: ({ values }) => {
       const row: RecordRow = { cells: {}, id: String(rows.length + 1), values };
       rows.push(row);
-      return Promise.resolve(row);
+      return Promise.resolve({ ...row, readBack: true });
     },
     get: unavailable,
     getMany: unavailable,
@@ -37,7 +38,7 @@ export const makeRecordStore = (initial: RecordRow[] = []) => {
         nextCursor: end < matches.length ? String(end) : null,
         referenceLabels: {},
         rows: matches.slice(start, end),
-        total: { count: matches.length, exact: true },
+        total: cursor ? null : { count: matches.length, exact: true },
       });
     },
     setCells: unavailable,

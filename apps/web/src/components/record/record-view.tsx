@@ -25,7 +25,7 @@ import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup"
 import { invalidateRecordReads, writeFailed } from "@/components/records/record-queries";
 import { useReferenceLabels } from "@/components/records/records-context";
 import { usePluginRunner } from "@/components/records/use-plugin-runner";
-import { isReadBack } from "@/components/records/written-records";
+import { readBackRow } from "@/components/records/written-records";
 import { isVisibleAttribute, typeIconOf } from "@/lib/attribute-types";
 import { showWriteError, showWriteWarning } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
@@ -141,13 +141,14 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
       },
       onSuccess: ({ record: saved, warning }) => {
         showWriteWarning(warning);
-        // A record returned with its id only (not read back) would blank every field: the edit
-        // stays as shown, and `onSettled`'s refetch brings the stored values.
-        if (savesInFlight() > 1 || !isReadBack(saved)) {
+        // A record returned with its id alone (not read back) would blank every field: the
+        // edit stays as shown, and `onSettled`'s refetch brings the stored values.
+        const stored = readBackRow(saved);
+        if (savesInFlight() > 1 || !stored) {
           return;
         }
         queryClient.setQueryData(recordOptions.queryKey, (previous) =>
-          previous ? { ...previous, record: saved } : previous,
+          previous ? { ...previous, record: stored } : previous,
         );
       },
     }),

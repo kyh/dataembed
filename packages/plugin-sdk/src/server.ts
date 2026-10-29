@@ -19,7 +19,7 @@ import type {
 } from "@repo/contract/crm/value-schema";
 import type { CreateAttributeInput, CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTargetKind, ObjectCapability, Run } from "@repo/contract/plugin/plugin-schema";
-import type { RecordPage } from "@repo/contract/record/record-schema";
+import type { RecordPage, WrittenRecord } from "@repo/contract/record/record-schema";
 
 import type { PluginManifest } from "./manifest";
 
@@ -61,9 +61,16 @@ interface SetCellsOptions {
   onlyIfStatus?: readonly CellStatus[];
 }
 
-/** The record service, scoped to the caller's workspace and actor. Same code path as the API. */
+/**
+ * The record service, scoped to the caller's workspace and actor. Same code path as the API. A
+ * create or update returns its record as stored, or its id alone when it couldn't read it back
+ * (`WrittenRecord.readBack`); either way it was saved.
+ */
 export interface RecordsApi {
-  create: (options: { object: string; values: Record<string, JsonValue> }) => Promise<RecordRow>;
+  create: (options: {
+    object: string;
+    values: Record<string, JsonValue>;
+  }) => Promise<WrittenRecord>;
   get: (options: { object: string; recordId: string }) => Promise<RecordRow | null>;
   getMany: (options: { object: string; recordIds: string[] }) => Promise<RecordRow[]>;
   list: (options: ListRecordsOptions) => Promise<RecordPage>;
@@ -73,7 +80,7 @@ export interface RecordsApi {
     object: string;
     recordId: string;
     values: Record<string, JsonValue>;
-  }) => Promise<RecordRow>;
+  }) => Promise<WrittenRecord>;
 }
 
 export interface ObjectSchema {

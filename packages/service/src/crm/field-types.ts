@@ -25,7 +25,7 @@ import { z } from "zod";
 import type { ManagedDdlType } from "../datasource/adapter";
 import { isIsoTimestamp, isNumericText } from "../datasource/postgres/normalize";
 import type { ConfigValue } from "./config-patch";
-import { badRequest, listSome, parseOrBadRequest } from "./errors";
+import { badRequest, badValue, listSome, parseOrBadRequest } from "./errors";
 import { findUnstorableText } from "./storable-text";
 
 export interface FieldTypeDefinition {
@@ -299,9 +299,13 @@ for (const [type, spec] of Object.entries(CORE_TYPES)) {
 export const parseAttributeConfig = (definition: FieldTypeDefinition, config: ConfigValue) =>
   definition.parseConfig(parseOrBadRequest(attributeConfigSchema, config, "config"));
 
-/** What a value is validated against: the attribute's type, config, label and nullability. */
+/**
+ * What a value is validated against: the attribute's type, config and nullability, and its id and
+ * label, which a refusal names.
+ */
 interface ValueTarget {
   config: AttributeConfig;
+  id: string;
   isNullable: boolean;
   label: string;
 }
@@ -310,7 +314,8 @@ const TEXT_TYPES: ReadonlySet<string> = new Set(["text", "long_text"]);
 
 /**
  * Validates one written value for an attribute and returns what to store. `""` clears non-text
- * fields (the grid sends it when a cell is emptied). Throws BAD_REQUEST naming the attribute.
+ * fields (the grid sends it when a cell is emptied). Throws BAD_REQUEST naming the attribute
+ * (`badValue`).
  */
 export const parseFieldValue = (
   definition: FieldTypeDefinition,
@@ -320,22 +325,25 @@ export const parseFieldValue = (
   const cleared = value === null || (value === "" && !TEXT_TYPES.has(definition.type));
   if (cleared) {
     if (!target.isNullable) {
-      throw badRequest(`${target.label} is required.`);
+      throw badValue(target, `${target.label} is required.`);
     }
     return null;
   }
   const parsed = definition.valueSchema(target.config).safeParse(value);
   if (!parsed.success) {
-    throw badRequest(`${target.label}: ${parsed.error.issues[0]?.message ?? "Invalid value"}`);
+    throw badValue(
+      target,
+      `${target.label}: ${parsed.error.issues[0]?.message ?? "Invalid value"}`,
+    );
   }
   // Checked for every type, so a value our database can't store fails here, before anything is
   // written, instead of half-way through.
   const problem = findUnstorableText(parsed.data);
   if (problem === "nul") {
-    throw badRequest(`${target.label}: text can't contain a NUL character.`);
+    throw badValue(target, `${target.label}: text can't contain a NUL character.`);
   }
   if (problem === "malformed") {
-    throw badRequest(`${target.label}: text contains an invalid character.`);
+    throw badValue(target, `${target.label}: text contains an invalid character.`);
   }
   return parsed.data;
 };

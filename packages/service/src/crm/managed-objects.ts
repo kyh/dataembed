@@ -11,7 +11,7 @@ import { crmObject } from "@repo/db/drizzle-schema";
 import { MANAGED_COLUMN_TYPES, managedSchemaManager } from "../datasource/managed/schema-manager";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
-import { badRequest, conflict, isUniqueViolation, withClientErrors } from "./errors";
+import { badRequest, isUniqueViolation, nameTaken, withClientErrors } from "./errors";
 import type { FieldTypeDefinition } from "./field-types";
 import { getRegisteredFieldType, parseAttributeConfig } from "./field-types";
 import type { NewAttributeRow } from "./metadata-store";
@@ -330,7 +330,7 @@ export const createManagedObject = async (
   const schema = managedSchemaOf(options.source);
   const taken = await objectNamesOf(executor, options.source.organizationId);
   if (options.slug && taken.slugs.has(options.slug)) {
-    throw conflict(`Another object already uses the slug "${options.slug}".`);
+    throw nameTaken(`Another object already uses the slug "${options.slug}".`);
   }
   const slug =
     options.slug ??
@@ -364,7 +364,7 @@ export const createManagedObject = async (
 
 /** The CONFLICT for an attribute slug another field of the object already uses. */
 export const attributeSlugConflict = (object: ObjectRow, slug: string) =>
-  conflict(`Another field on ${object.labelPlural} already uses "${slug}".`);
+  nameTaken(`Another field on ${object.labelPlural} already uses "${slug}".`);
 
 /**
  * Next free attribute slug and position for an object. A derived slug also avoids `skipSlugs`

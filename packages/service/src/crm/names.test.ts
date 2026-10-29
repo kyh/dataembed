@@ -4,7 +4,9 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import { nameTakenData } from "@repo/contract/error-data";
 import { nameKey } from "@repo/contract/workspace/display-name";
+import { ORPCError } from "@orpc/server";
 
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture, customerConnection } from "../testing/connected-source";
@@ -31,9 +33,12 @@ CREATE TABLE ${S}.deals (id int PRIMARY KEY, title text);
 /** Joins characters, and is seen by nobody (escaped: a formatter keeps it out of the source). */
 const ZERO_WIDTH_JOINER = String.fromCodePoint(0x20_0d);
 
-/** Matches a CONFLICT whose message says `text`. */
+/** Matches a name-taken CONFLICT (`nameTakenData`) whose message says `text`. */
 const conflictSaying = (text: string) => (error: Error) =>
-  "code" in error && error.code === "CONFLICT" && error.message.includes(text);
+  error instanceof ORPCError &&
+  error.code === "CONFLICT" &&
+  nameTakenData.safeParse(error.data).success &&
+  error.message.includes(text);
 
 describe("unique object and field names", { skip: dbSuiteSkip }, () => {
   let fixture: ConnectedFixture;

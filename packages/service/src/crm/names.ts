@@ -6,7 +6,7 @@
  * are one), and a reference by name finds a thing by that key too (`metadata.ts`). The stored
  * keys (`object.name_key`, `data_source.name_key`, `attribute.label_key`) carry unique indexes,
  * so concurrent writers can't both take a name; a create or rename that would is CONFLICT, saying
- * which name is taken. Labels are stored on one line (`collapseDisplayText`), with at least one
+ * which name is taken (`nameTaken`). Labels are stored on one line (`collapseDisplayText`), with at least one
  * visible character. Import and sync pick free names themselves (`freeName`), and pick again
  * when a concurrent writer took one first (`import.ts`).
  */
@@ -16,7 +16,7 @@ import {
   nameKey,
 } from "@repo/contract/workspace/display-name";
 
-import { badRequest, conflict, uniqueViolationOf } from "./errors";
+import { badRequest, nameTaken, uniqueViolationOf } from "./errors";
 
 /** The longest label (as the contract's inputs allow). */
 const MAX_LABEL_LENGTH = 80;
@@ -43,19 +43,19 @@ export const violatesIndex = (cause: unknown, index: string) =>
 
 /** The CONFLICT for a field label another field of the object has. */
 export const fieldLabelTaken = (objectLabel: string, label: string) =>
-  conflict(
+  nameTaken(
     `${objectLabel} already has a field called "${label}" (field names can't repeat, whatever their case). Pick another name.`,
   );
 
 /** The CONFLICT for an object name another object of the workspace has. */
 export const objectNameTaken = (name: string) =>
-  conflict(
+  nameTaken(
     `This workspace already has an object called "${name}" (object names can't repeat, whatever their case). Pick another name.`,
   );
 
 /** The CONFLICT for a data source name another source of the workspace has. */
 export const dataSourceNameTaken = (name: string) =>
-  conflict(
+  nameTaken(
     `A data source named "${name}" already exists (data source names can't repeat, whatever their case). Pick another name.`,
   );
 

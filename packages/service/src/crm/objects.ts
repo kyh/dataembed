@@ -33,7 +33,7 @@ import { ensureWorkspace, findManagedSource, requireWorkspaceObjectRow } from ".
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, conflict, notFound } from "./errors";
+import { badRequest, conflict, nameTaken, notFound } from "./errors";
 import { createManagedObject, dropManagedObject, ManagedNameTakenError } from "./managed-objects";
 import { objectNamesOf } from "./metadata-store";
 import { NAME_INDEXES, objectNameTaken, storableLabel, violatesIndex } from "./names";
@@ -147,7 +147,7 @@ export const createObject = async (
   const outcome = await createWithSlug(input.slug !== undefined, attempt);
   const created = outcome.result;
   if (!created) {
-    throw conflict(`Another object already uses the slug "${outcome.taken ?? input.slug ?? ""}".`);
+    throw nameTaken(`Another object already uses the slug "${outcome.taken ?? input.slug ?? ""}".`);
   }
   const projected = toCrmObject(created.object, source);
   return {

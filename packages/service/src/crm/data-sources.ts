@@ -27,7 +27,7 @@ import { ORPCError } from "@orpc/server";
 import { sealSecret } from "../crypto/secret-box";
 import type { IntrospectedTableDetail } from "../datasource/adapter";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { hasScope, isWorkspaceAdmin } from "../workspace/workspace-context";
+import { assertScope, hasScope, isWorkspaceAdmin } from "../workspace/workspace-context";
 import {
   adapterForConnection,
   adapterForDataSource,
@@ -217,27 +217,32 @@ export const createDataSource = async (
 };
 
 /**
- * Renames a connected source or changes its schemas or access mode (each call's adapter reads it
- * from the row). The connection itself changes with `updateConnection`.
+ * The name, schemas and access mode an update leaves a source with: each one `input` gives, else
+ * the stored one. A new name another source has is CONFLICT (`assertNameFree`).
  */
-export const updateDataSource = async (
-  workspace: WorkspaceContext,
-  input: UpdateDataSourceInput,
-) => {
-  const row = await requireConnected(workspace, input.dataSource);
+const settingsAfter = async (row: DataSourceRow, input: UpdateDataSourceInput) => {
   const name = input.name ?? row.name;
   if (name !== row.name) {
-    await assertNameFree(workspace.organizationId, name, row.id);
+    await assertNameFree(row.organizationId, name, row.id);
   }
-  const [updated] = await storingName(name, () =>
+  return {
+    accessMode: input.accessMode ?? row.accessMode,
+    name,
+    nameKey: nameKey(name),
+    schemas: input.schemas ?? row.schemas,
+  };
+};
+
+/** Saves `changes` on a connected source, a concurrent writer taking its name being CONFLICT. */
+const saveSource = async (
+  workspace: WorkspaceContext,
+  row: DataSourceRow,
+  changes: Partial<typeof dataSource.$inferInsert> & { name: string },
+) => {
+  const [updated] = await storingName(changes.name, () =>
     db
       .update(dataSource)
-      .set({
-        accessMode: input.accessMode ?? row.accessMode,
-        name,
-        nameKey: nameKey(name),
-        schemas: input.schemas ?? row.schemas,
-      })
+      .set(changes)
       .where(
         and(eq(dataSource.organizationId, workspace.organizationId), eq(dataSource.id, row.id)),
       )
@@ -246,50 +251,63 @@ export const updateDataSource = async (
   if (!updated) {
     throw new Error("Updating the data source returned no row.");
   }
+  return updated;
+};
+
+/**
+ * Renames a connected source or changes its schemas or access mode (each call's adapter reads it
+ * from the row). The connection itself changes with `updateConnection`.
+ */
+export const updateDataSource = async (
+  workspace: WorkspaceContext,
+  input: UpdateDataSourceInput,
+) => {
+  const row = await requireConnected(workspace, input.dataSource);
+  const updated = await saveSource(workspace, row, await settingsAfter(row, input));
   return { dataSource: await dto(updated, workspace) };
 };
 
 /**
- * Points a connected source at a new endpoint or user. The password always comes with it — the
- * stored one is never sent to another host — and the new connection is tested before anything is
- * saved; then the password is sealed, the secret version bumped and the old pool closed.
+ * Points a connected source at a new endpoint or user, with any of `updateDataSource`'s settings
+ * (which need `settings:manage` too, as there) in the same save: all of it or nothing. The
+ * password always comes with it — the stored one is never sent to another host — and the new
+ * connection is tested, with the settings it will have, before anything is saved; then the
+ * password is sealed, the secret version bumped and the old pool closed.
  */
 export const updateConnection = async (
   workspace: WorkspaceContext,
   input: UpdateConnectionInput,
 ) => {
   const row = await requireConnected(workspace, input.dataSource);
+  if (input.accessMode !== undefined || input.name !== undefined || input.schemas !== undefined) {
+    assertScope(workspace, "settings:manage");
+  }
+  const settings = await settingsAfter(row, input);
   assertConnects(
     await testConnection({
-      accessMode: row.accessMode,
+      accessMode: settings.accessMode,
       database: input.database,
       host: input.host,
       password: input.password,
       port: input.port,
-      schemas: row.schemas,
+      schemas: settings.schemas,
       sslMode: input.sslMode,
       username: input.username,
     }),
   );
-  const [updated] = await db
-    .update(dataSource)
-    .set({
-      checkedAt: new Date(),
-      database: input.database,
-      host: input.host,
-      lastError: null,
-      port: input.port,
-      secret: seal(input.password, workspace.organizationId, row.id),
-      secretVersion: row.secretVersion + 1,
-      sslMode: input.sslMode,
-      status: "ok",
-      username: input.username,
-    })
-    .where(and(eq(dataSource.organizationId, workspace.organizationId), eq(dataSource.id, row.id)))
-    .returning();
-  if (!updated) {
-    throw new Error("Updating the data source returned no row.");
-  }
+  const updated = await saveSource(workspace, row, {
+    ...settings,
+    checkedAt: new Date(),
+    database: input.database,
+    host: input.host,
+    lastError: null,
+    port: input.port,
+    secret: seal(input.password, workspace.organizationId, row.id),
+    secretVersion: row.secretVersion + 1,
+    sslMode: input.sslMode,
+    status: "ok",
+    username: input.username,
+  });
   // The old settings' pool; the next call opens one under the new secret version.
   closeDataSourcePool(row);
   return { dataSource: await dto(updated, workspace) };

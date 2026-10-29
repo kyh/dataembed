@@ -9,7 +9,11 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { isJsonObject, isText } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ReferenceLabels, WriteWarning } from "@repo/contract/record/record-schema";
+import type {
+  ReferenceLabels,
+  WriteWarning,
+  WrittenRecord,
+} from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { truncate } from "@repo/contract/text";
 
@@ -178,19 +182,19 @@ export const NOT_READ_BACK_NOTE =
 
 /**
  * The record a write returned, for a model. A caller without `records:read` gets only its id (the
- * write reads nothing for it). A record without values is one the write saved but couldn't read
- * back (the read failed or took too long: `writtenRecords`): its id and link with a note, never
- * what looks like an empty record a model might create again.
+ * write reads nothing for it). One the write saved but couldn't read back (`readBack: false`: the
+ * read failed or took too long) is its id and link with a note, never what looks like an empty
+ * record a model might create again.
  */
 export const compactWritten = (
   index: ObjectIndex,
-  record: RecordRow,
+  record: WrittenRecord,
   { canRead, origin }: { canRead: boolean; origin: string },
 ): JsonObject => {
   if (!canRead) {
     return { id: record.id };
   }
-  if (Object.keys(record.values).length === 0) {
+  if (!record.readBack) {
     return {
       id: record.id,
       note: NOT_READ_BACK_NOTE,

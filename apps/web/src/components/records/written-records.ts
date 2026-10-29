@@ -1,16 +1,27 @@
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { WrittenRecord } from "@repo/contract/record/record-schema";
 
 /**
- * Whether a write returned its record as stored. A write returns only the record's id (no
- * values) when it couldn't read the record back: the read failed or took too long (our database
- * slow or down after the change was saved). Such a record replaces nothing on screen (it would
- * blank every field); the caller keeps what it shows and lets a refetch bring the stored values.
+ * The row a written record shows as: the record as stored, or null when the write returned its id
+ * alone (`readBack: false`: it couldn't read the record back, the read failing or taking too
+ * long, our database slow or down after the change was saved). Such a record replaces nothing on
+ * screen (it would blank every field); the caller keeps what it shows and lets a refetch bring
+ * the stored values.
  */
-export const isReadBack = (record: RecordRow) => Object.keys(record.values).length > 0;
+export const readBackRow = (record: WrittenRecord): RecordRow | null =>
+  record.readBack ? { cells: record.cells, id: record.id, values: record.values } : null;
 
 /** `rows` with each record a write read back put in place of its row; the others as they are. */
-export const withWrittenRecords = (rows: readonly RecordRow[], written: readonly RecordRow[]) => {
-  const byId = new Map(written.filter(isReadBack).map((record) => [record.id, record]));
+export const withWrittenRecords = (
+  rows: readonly RecordRow[],
+  written: readonly WrittenRecord[],
+) => {
+  const byId = new Map(
+    written.flatMap((record) => {
+      const row = readBackRow(record);
+      return row ? [[row.id, row] as const] : [];
+    }),
+  );
   return rows.map((row) => byId.get(row.id) ?? row);
 };
 
@@ -19,9 +30,9 @@ export const withWrittenRecords = (rows: readonly RecordRow[], written: readonly
  * create wrote, until a refetch brings the rest.
  */
 export const createdRow = (
-  record: RecordRow,
+  record: WrittenRecord,
   values: Readonly<Record<string, JsonValue>>,
-): RecordRow => (isReadBack(record) ? record : { ...record, values: { ...values } });
+): RecordRow => readBackRow(record) ?? { cells: {}, id: record.id, values: { ...values } };
 
 /**
  * Where a create's new rows show: on top of the loaded rows (a row added by hand, where the

@@ -22,7 +22,7 @@ const fieldType = (type: string) => {
 };
 
 const parse = (type: string, value: JsonValue, config: AttributeConfig = {}, isNullable = true) =>
-  parseFieldValue(fieldType(type), { config, isNullable, label: "Field" }, value);
+  parseFieldValue(fieldType(type), { config, id: "field", isNullable, label: "Field" }, value);
 
 const rejects = (type: string, value: JsonValue, config: AttributeConfig = {}) =>
   assert.throws(() => parse(type, value, config), { code: "BAD_REQUEST" });
@@ -34,7 +34,11 @@ const options = (...values: string[]): AttributeConfig => ({
 /** The BAD_REQUEST message a value gets, or null when it is accepted. */
 const message = (type: string, value: JsonValue, config: AttributeConfig = {}) => {
   try {
-    parseFieldValue(fieldType(type), { config, isNullable: true, label: "Stage" }, value);
+    parseFieldValue(
+      fieldType(type),
+      { config, id: "stage", isNullable: true, label: "Stage" },
+      value,
+    );
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }

@@ -1,11 +1,13 @@
 /**
  * Test-only helpers for record-service suites: one record through `createRecords` (which takes
- * 1–100) in the shape most record tests write, an overlay attribute to write values of, and a
- * matcher for the errors writes fail with. Not imported by application code.
+ * 1–100) in the shape most record tests write, a written record as stored, an overlay attribute
+ * to write values of, and a matcher for the errors writes fail with. Not imported by application
+ * code.
  */
 import assert from "node:assert/strict";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { WrittenRecord } from "@repo/contract/record/record-schema";
 
 import { createAttribute } from "../crm/attributes";
 import { createRecords } from "../crm/records";
@@ -24,6 +26,12 @@ export const createRecord = async (
   });
   assert.ok(record, "the created record");
   return { record, ...rest };
+};
+
+/** A written record as stored; fails the test when the write returned its id alone. */
+export const readBackOf = (record: WrittenRecord | undefined) => {
+  assert.ok(record?.readBack, `record ${record?.id ?? "(none)"} was read back`);
+  return record;
 };
 
 /**

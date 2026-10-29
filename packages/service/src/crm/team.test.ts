@@ -123,11 +123,11 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     assert.equal(view.canInvite, true);
     assert.equal(view.canLeave, true);
     assert.deepEqual(
-      view.members.map((row) => [row.name, row.role, row.isYou, row.canChangeRole, row.canRemove]),
+      view.members.map((row) => [row.name, row.role, row.isYou, row.canManage]),
       [
-        ["Olive Owner", "owner", false, false, false],
-        ["Ada Admin", "admin", true, false, false],
-        ["Max Member", "member", false, true, true],
+        ["Olive Owner", "owner", false, false],
+        ["Ada Admin", "admin", true, false],
+        ["Max Member", "member", false, true],
       ],
     );
     const [first] = view.members;
@@ -143,14 +143,14 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(asOwner.assignableRoles, ["owner", "admin", "member"]);
     assert.equal(asOwner.canLeave, false);
     const self = asOwner.members.find((row) => row.isYou);
-    assert.deepEqual([self?.canChangeRole, self?.canRemove], [false, false]);
-    assert.ok(asOwner.members.filter((row) => !row.isYou).every((row) => row.canRemove));
+    assert.equal(self?.canManage, false);
+    assert.ok(asOwner.members.filter((row) => !row.isYou).every((row) => row.canManage));
 
     const asMember = await listMembers(contextOf(plain, "member"));
     assert.equal(asMember.canInvite, false);
     assert.equal(asMember.canLeave, true);
     assert.deepEqual(asMember.assignableRoles, []);
-    assert.ok(asMember.members.every((row) => !row.canChangeRole && !row.canRemove));
+    assert.ok(asMember.members.every((row) => !row.canManage));
   });
 
   test("a role list reads as its strongest role; a second owner can be managed by an owner", async () => {
@@ -161,14 +161,14 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       );
       assert.equal(asOwner.canLeave, true, "another owner remains");
       const both = asOwner.members.find((row) => row.userId === coOwner.userId);
-      assert.deepEqual([both?.role, both?.canChangeRole, both?.canRemove], ["owner", true, true]);
+      assert.deepEqual([both?.role, both?.canManage], ["owner", true]);
       assert.deepEqual(
         asOwner.members.map((row) => row.name),
         ["Bea Both", "Olive Owner", "Ada Admin", "Max Member"],
       );
       const asAdmin = await listMembers(contextOf(admin, "admin"));
       assert.ok(
-        asAdmin.members.filter((row) => row.role === "owner").every((row) => !row.canRemove),
+        asAdmin.members.filter((row) => row.role === "owner").every((row) => !row.canManage),
       );
     } finally {
       await db.delete(member).where(eq(member.id, coOwner.memberId));

@@ -523,7 +523,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     assert.equal(outcome.error, null, String(outcome.error));
     assert.equal(attempts.attempts, 0, "resolved committed: no retry");
     assert.deepEqual(outcome.value, {
-      record: { cells: {}, id: "29", values: {} },
+      record: { id: "29", readBack: false },
       warning: {
         attributeIds: [noteId],
         code: "VALUES_NOT_KEPT",
@@ -722,7 +722,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       assert.equal(outcome.error, null, String(outcome.error));
       assert.ok(outcome.ms >= BOOKKEEPING_BUDGET_MS - 3000, `warned after ${outcome.ms} ms`);
       assert.deepEqual(outcome.value, {
-        record: { cells: {}, id: "24", values: {} },
+        record: { id: "24", readBack: false },
         warning: {
           attributeIds: [noteId],
           code: "RECORDING_DELAYED",
@@ -911,7 +911,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       `resolved after ${outcome.ms} ms`,
     );
     assert.deepEqual(outcome.value, {
-      record: { cells: {}, id: "28", values: {} },
+      record: { id: "28", readBack: false },
       warning: {
         attributeIds: [noteId],
         code: "RECORDING_DELAYED",

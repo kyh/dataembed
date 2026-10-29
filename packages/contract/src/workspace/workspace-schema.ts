@@ -85,10 +85,11 @@ export interface WorkspaceList {
 
 /** A member as the team page shows them, with what the viewer may do to them. */
 export interface WorkspaceMember {
-  /** The viewer may change this member's role (`workspace.updateMemberRole` allows it). */
-  canChangeRole: boolean;
-  /** The viewer may remove this member (`workspace.removeMember` allows it). */
-  canRemove: boolean;
+  /**
+   * The viewer may change this member's role and remove them (`workspace.updateMemberRole` and
+   * `workspace.removeMember` allow it).
+   */
+  canManage: boolean;
   /** How the team procedures name the member. */
   email: string;
   /** The membership id. */

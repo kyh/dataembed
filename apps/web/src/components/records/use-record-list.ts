@@ -11,12 +11,13 @@ import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type {
   RecordPage,
   ReferenceLabels,
   WriteWarning,
+  WrittenRecord,
 } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
 import { showWriteWarning } from "@/lib/show-error";
@@ -66,12 +67,13 @@ const applyValues = (data: ListData | undefined, updates: RecordUpdate[]) => {
 };
 
 /** The written records in place of their rows (those not read back leave their row as is). */
-const replaceRows = (data: ListData | undefined, written: RecordRow[]) =>
+const replaceRows = (data: ListData | undefined, written: WrittenRecord[]) =>
   mapPages(data, (page) => ({ ...page, rows: withWrittenRecords(page.rows, written) }));
 
 const withTotal = (page: RecordPage, delta: number): RecordPage => ({
   ...page,
-  total: { ...page.total, count: Math.max(0, page.total.count + delta) },
+  total:
+    page.total === null ? null : { ...page.total, count: Math.max(0, page.total.count + delta) },
 });
 
 const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
@@ -119,7 +121,7 @@ export const useRecordList = (params: RecordListParams) => {
 
   // The context is the list as it was, restored when the write fails.
   const updateMany = useMutation<
-    { records: RecordRow[]; warning?: WriteWarning },
+    { records: WrittenRecord[]; warning?: WriteWarning },
     Error,
     RecordUpdate[],
     ListData | undefined

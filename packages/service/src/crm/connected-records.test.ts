@@ -15,6 +15,7 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { readBackOf } from "../testing/records";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { dataSourceSecretAad } from "./adapters";
 import { createAttribute, deleteAttribute } from "./attributes";
@@ -230,7 +231,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         ],
       });
       assert.deepEqual(
-        records.map((record) => [record.id, record.values[amount]]),
+        records.map((record) => [record.id, readBackOf(record).values[amount]]),
         [
           ["1", 5],
           ["2", 6],
@@ -251,7 +252,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         values: { [note.id]: "Call Monday" },
       });
       assert.equal(record.id, "1");
-      assert.equal(record.values[note.id], "Call Monday");
+      assert.equal(readBackOf(record).values[note.id], "Call Monday");
       const stored = await getRecord(workspace(), { object: "deals", recordId: "1" });
       assert.equal(stored.record.values[note.id], "Call Monday");
       const events = await db.query.recordEvent.findMany({
@@ -282,11 +283,11 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       const kiritimati = todayIn("Pacific/Kiritimati");
       const page = await createdOn(kiritimati, "Pacific/Kiritimati");
       assert.ok(page.rows.length >= 3);
-      assert.equal(page.total.count, page.rows.length);
+      assert.equal(page.total?.count, page.rows.length);
       if (kiritimati !== todayIn("UTC")) {
         const utc = await createdOn(kiritimati, "UTC");
         assert.deepEqual(utc.rows, []);
-        assert.equal(utc.total.count, 0);
+        assert.equal(utc.total?.count, 0);
       }
     });
 

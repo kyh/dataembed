@@ -175,7 +175,7 @@ const loadMore = async (
     exhausted: page.nextCursor === null,
     pending: [...state.pending, ...cells],
     processed: state.processed + skipped,
-    total: state.total ?? page.total.count * attributeIds.length,
+    total: state.total ?? (page.total === null ? null : page.total.count * attributeIds.length),
   };
 };
 

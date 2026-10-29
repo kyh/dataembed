@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import { NAME_TAKEN_REASON } from "@repo/contract/error-data";
 import {
   STALE_WORKSPACE_REASON,
   WORKSPACE_HEADER,
@@ -146,7 +147,7 @@ describe("a tab showing another workspace", { skip: dbSuiteSkip }, () => {
     assert.equal(taken.status, 409);
     const { json: error } = rpcErrorSchema.parse(taken.body);
     assert.equal(error.code, "CONFLICT");
-    assert.equal(error.data, undefined, "no reason on an unrelated CONFLICT");
+    assert.deepEqual(error.data, { reason: NAME_TAKEN_REASON }, "a taken name, not a stale tab");
   });
 
   test("no header, or the session's own workspace: acts there", async () => {

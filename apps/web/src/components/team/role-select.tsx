@@ -23,7 +23,7 @@ import { useUpdateMemberRole } from "./use-team-mutations";
 
 /**
  * A member's role as a picker, for owners and admins. Enabled only where the server would allow
- * the change (`canChangeRole`); it offers the roles the viewer may give, and always the member's
+ * the change (`canManage`); it offers the roles the viewer may give, and always the member's
  * own, so the current value has an option. While saving it shows the chosen role.
  */
 export const RoleSelect = ({
@@ -58,7 +58,7 @@ export const RoleSelect = ({
   return (
     <Select
       value={shown}
-      disabled={!member.canChangeRole || update.isPending}
+      disabled={!member.canManage || update.isPending}
       onValueChange={(next) => {
         const role = memberRoleSchema.safeParse(next);
         if (role.success) {
