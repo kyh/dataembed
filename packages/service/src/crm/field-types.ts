@@ -131,7 +131,7 @@ const ratingValue = (config: AttributeConfig) =>
 
 const booleanValue = z.union([
   z.boolean(),
-  z.enum(["true", "false"]).transform((text) => text === "true"),
+  z.stringbool({ case: "sensitive", falsy: ["false"], truthy: ["true"] }),
 ]);
 
 const optionValues = (config: AttributeConfig) =>

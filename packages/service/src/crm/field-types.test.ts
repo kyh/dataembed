@@ -140,7 +140,9 @@ describe("value validation", () => {
     assert.equal(parse("rating", 7, { max: 10 }), 7);
     rejects("rating", 1.5);
     assert.equal(parse("checkbox", "true"), true);
+    assert.equal(parse("checkbox", "false"), false);
     rejects("checkbox", "yes");
+    rejects("checkbox", "TRUE");
   });
 
   test("emails, URLs, dates and timestamps are checked for shape", () => {
