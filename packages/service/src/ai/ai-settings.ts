@@ -101,11 +101,11 @@ const tryModel = async (config: AiConfig): Promise<{ message: string; ok: boolea
   }
   try {
     await generateText({
-      abortSignal: AbortSignal.timeout(TEST_TIMEOUT_MS),
       maxOutputTokens: TEST_MAX_OUTPUT_TOKENS,
       maxRetries: 0,
       model: resolved.model,
       prompt: "Reply with the single word OK.",
+      timeout: TEST_TIMEOUT_MS,
     });
     return { message: `${resolved.modelId} answered.`, ok: true };
   } catch (error) {
