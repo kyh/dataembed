@@ -23,6 +23,8 @@ import { pluralize } from "@repo/contract/text";
 import { showWriteWarning } from "@/lib/show-error";
 import { client, orpc } from "@/orpc/react";
 
+import type { OptimisticWrite } from "./optimistic-writes";
+import { withoutWrite, withWrite, writesOver } from "./optimistic-writes";
 import { invalidateRecordReads, writeFailed } from "./record-queries";
 import type { NewRowsAt } from "./written-records";
 import { createdRow, withCreatedRows, withWrittenRecords } from "./written-records";
@@ -55,16 +57,8 @@ const mapPages = (
   mapPage: (page: RecordPage, index: number) => RecordPage,
 ): ListData | undefined => (data ? { ...data, pages: data.pages.map(mapPage) } : data);
 
-const applyValues = (data: ListData | undefined, updates: RecordUpdate[]) => {
-  const byId = new Map(updates.map((update) => [update.recordId, update.values]));
-  return mapPages(data, (page) => ({
-    ...page,
-    rows: page.rows.map((row) => {
-      const values = byId.get(row.id);
-      return values ? { ...row, values: { ...row.values, ...values } } : row;
-    }),
-  }));
-};
+const mapRows = (data: ListData | undefined, mapRow: (row: RecordRow) => RecordRow) =>
+  mapPages(data, (page) => ({ ...page, rows: page.rows.map(mapRow) }));
 
 /** The written records in place of their rows (those not read back leave their row as is). */
 const replaceRows = (data: ListData | undefined, written: WrittenRecord[]) =>
@@ -119,23 +113,29 @@ export const useRecordList = (params: RecordListParams) => {
   const setList = (update: (data: ListData | undefined) => ListData | undefined) =>
     queryClient.setQueryData<ListData>(queryKey, update);
 
-  // The context is the list as it was, restored when the write fails.
+  // The context is what this save wrote to each loaded record, undone field by field when it
+  // fails: other edits made while it was in flight stay (`revertWrite`).
   const updateMany = useMutation<
     { records: WrittenRecord[]; warning?: WriteWarning },
     Error,
     RecordUpdate[],
-    ListData | undefined
+    ReadonlyMap<string, OptimisticWrite>
   >({
     mutationFn: (updates) => client.records.updateMany({ object: params.object, updates }),
-    onError: async (failure, _updates, snapshot) => {
-      setList(() => snapshot);
+    onError: async (failure, _updates, writes) => {
+      if (writes) {
+        setList((data) => mapRows(data, (row) => withoutWrite(row, writes)));
+      }
       await writeFailed(queryClient, failure);
     },
     onMutate: async (updates) => {
       await queryClient.cancelQueries({ queryKey });
-      const snapshot = queryClient.getQueryData<ListData>(queryKey);
-      setList((data) => applyValues(data, updates));
-      return snapshot;
+      const loaded = queryClient
+        .getQueryData<ListData>(queryKey)
+        ?.pages.flatMap((page) => page.rows);
+      const writes = writesOver(loaded ?? [], updates);
+      setList((data) => mapRows(data, (row) => withWrite(row, writes)));
+      return writes;
     },
     onSuccess: async ({ records, warning }) => {
       setList((data) => replaceRows(data, records));

@@ -41,6 +41,12 @@ export const recordCount = (
   count: number,
 ) => `${count} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
 
+/** An object as `objects.list` lists it: with how many of its fields show. */
+export interface ListedObject extends CrmObject {
+  /** Its attributes that aren't hidden. */
+  visibleFieldCount: number;
+}
+
 export interface ObjectWithSchema {
   attributes: Attribute[];
   object: CrmObject;

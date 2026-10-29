@@ -121,7 +121,8 @@ export const ObjectRecords = ({
     [attributes],
   );
   const attributeIds = useMemo(() => attributes.map((attribute) => attribute.id), [attributes]);
-  const { config, pruneAttribute, update } = useViewDraft(view);
+  // Sanitized against every attribute (hidden ones too), as the server reads a view.
+  const { config, update } = useViewDraft(view, schema.attributes);
   // Search is this viewer's lookup: sent with the list, never saved into the shared view.
   const [searchText, setSearchText] = useState("");
   // Bumped to clear the search box (it keeps its own text while typing).
@@ -193,7 +194,6 @@ export const ObjectRecords = ({
     attributesById,
     object,
     onEditField: openFieldEditor,
-    onFieldDeleted: pruneAttribute,
     onRunAction: runColumnAction,
   });
 

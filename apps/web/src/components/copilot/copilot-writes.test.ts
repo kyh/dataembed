@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import type { EveMessage } from "eve/react";
 
-import { finishedCallsIn, readsChangedBy } from "./copilot-writes";
+import { createFinishedCallTracker, finishedCallsIn, readsChangedBy } from "./copilot-writes";
 
 const assistant = (parts: EveMessage["parts"]): EveMessage => ({
   id: crypto.randomUUID(),
@@ -47,6 +47,38 @@ describe("finishedCallsIn", () => {
       { callId: "create-1", toolName: "records_create" },
     ]);
     assert.deepEqual(finishedCallsIn([]), []);
+  });
+});
+
+describe("createFinishedCallTracker", () => {
+  test("returns each finished call once, reading only the messages eve changed", () => {
+    const track = createFinishedCallTracker();
+    const firstParts = [toolPart("records_create", "create-1", "output-available")];
+    const first = assistant(firstParts);
+    const streaming = assistant([toolPart("records_update", "update-1", "input-available")]);
+    assert.deepEqual(track([first, streaming]), [
+      { callId: "create-1", toolName: "records_create" },
+    ]);
+
+    // The same objects again (a chunk that changed nothing here): nothing new, nothing re-read —
+    // even a part pushed into an unchanged message in place goes unread.
+    firstParts.push(toolPart("records_delete", "delete-1", "output-available"));
+    assert.deepEqual(track([first, streaming]), []);
+
+    // eve replaces the message it changed: its call finished.
+    const finished: EveMessage = {
+      ...streaming,
+      parts: [toolPart("records_update", "update-1", "output-available")],
+    };
+    assert.deepEqual(track([first, finished]), [
+      { callId: "update-1", toolName: "records_update" },
+    ]);
+
+    // Rebuilt messages (a replayed projection) are read again; only the call not yet reported
+    // (the one pushed in place above) comes back.
+    assert.deepEqual(track([{ ...first }, { ...finished }]), [
+      { callId: "delete-1", toolName: "records_delete" },
+    ]);
   });
 });
 

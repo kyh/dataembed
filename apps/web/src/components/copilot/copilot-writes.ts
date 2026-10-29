@@ -56,6 +56,28 @@ export const finishedCallsIn = (messages: readonly EveMessage[]): FinishedCall[]
       : [],
   );
 
+/**
+ * Follows a conversation's finished tool calls from render to render, returning each call once:
+ * the first time it is seen finished. eve hands back the messages it didn't change as the same
+ * objects, and those aren't read again — so a streamed chunk costs a look at the message it
+ * changed, not the whole thread.
+ */
+export const createFinishedCallTracker = () => {
+  const read = new WeakSet<EveMessage>();
+  const seen = new Set<string>();
+  return (messages: readonly EveMessage[]): FinishedCall[] => {
+    const changed = messages.filter((message) => !read.has(message));
+    for (const message of changed) {
+      read.add(message);
+    }
+    const fresh = finishedCallsIn(changed).filter((call) => !seen.has(call.callId));
+    for (const call of fresh) {
+      seen.add(call.callId);
+    }
+    return fresh;
+  };
+};
+
 /** The namespaces of the reads a finished call of `toolName` may have changed: none for a read. */
 export const readsChangedBy = (toolName: string): readonly Namespace[] => {
   const tool = agentToolNamed(toolName);
@@ -71,21 +93,18 @@ export const readsChangedBy = (toolName: string): readonly Namespace[] => {
  */
 export const useCopilotWrites = (messages: readonly EveMessage[], loading: boolean) => {
   const queryClient = useQueryClient();
-  const seen = useRef<ReadonlySet<string> | null>(null);
+  const tracker = useRef<ReturnType<typeof createFinishedCallTracker> | null>(null);
   useEffect(() => {
     if (loading) {
       return;
     }
-    const finished = finishedCallsIn(messages);
-    const known = seen.current;
-    if (known !== null && finished.every((call) => known.has(call.callId))) {
+    if (tracker.current === null) {
+      // The history: its calls count as seen, and change nothing now.
+      tracker.current = createFinishedCallTracker();
+      tracker.current(messages);
       return;
     }
-    seen.current = new Set(finished.map((call) => call.callId));
-    if (known === null) {
-      return;
-    }
-    const fresh = finished.filter((call) => !known.has(call.callId));
+    const fresh = tracker.current(messages);
     if (fresh.some((call) => WORKSPACE_CHANGES.has(call.toolName))) {
       openHomeAfterWorkspaceChange();
       return;

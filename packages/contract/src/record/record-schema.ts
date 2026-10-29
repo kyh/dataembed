@@ -216,7 +216,10 @@ export interface RecordEvent {
 
 /** Records on other objects that reference this one (the inverse side of a reference). */
 export interface RelatedRecords {
+  /** The reference attribute that points at the record. */
   attribute: Attribute;
+  /** Every attribute of `object` (as `objects.get` has them), to show its rows by. */
+  attributes: Attribute[];
   object: CrmObject;
   rows: RecordRow[];
   total: number;

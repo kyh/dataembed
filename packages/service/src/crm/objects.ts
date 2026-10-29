@@ -3,12 +3,14 @@
  * and delete. Creating runs DDL (a new table); deleting a managed object drops its table, while
  * deleting an imported one only stops exposing it.
  */
+import { isColumnAttribute } from "@repo/contract/crm/attribute-schema";
 import type {
   CreateObjectInput,
+  ListedObject,
   ObjectWithSchema,
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
-import { and, asc, eq, exists, inArray, ne, sql } from "@repo/db";
+import { and, asc, count, eq, exists, inArray, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
   attribute,
@@ -39,7 +41,6 @@ import { NAME_INDEXES, objectNameTaken, storableLabel, violatesIndex } from "./n
 import type { ColumnAttributeRow } from "./metadata";
 import {
   bindingOf,
-  isColumnAttribute,
   loadObjectSchema,
   loadSchemaOf,
   requireObjectRow,
@@ -50,10 +51,13 @@ import type { SlugAttempt } from "./slugs";
 import { createWithSlug } from "./slugs";
 import { listViews, loadViewRows, toViews } from "./views";
 
-/** Every object of the workspace, in sidebar order (bootstrapping a brand-new workspace). */
+/**
+ * Every object of the workspace, in sidebar order, with how many fields it shows (bootstrapping
+ * a brand-new workspace).
+ */
 export const listObjects = async (workspace: WorkspaceContext) => {
   await ensureWorkspace(workspace.organizationId);
-  const [rows, sources] = await Promise.all([
+  const [rows, sources, fieldCounts] = await Promise.all([
     db
       .select()
       .from(crmObject)
@@ -63,12 +67,27 @@ export const listObjects = async (workspace: WorkspaceContext) => {
       .select({ accessMode: dataSource.accessMode, id: dataSource.id })
       .from(dataSource)
       .where(eq(dataSource.organizationId, workspace.organizationId)),
+    db
+      .select({ count: count(), objectId: attribute.objectId })
+      .from(attribute)
+      .where(
+        and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.isHidden, false)),
+      )
+      .groupBy(attribute.objectId),
   ]);
   const accessModes = new Map(sources.map((source) => [source.id, source]));
+  const visibleFields = new Map(fieldCounts.map((row) => [row.objectId, row.count]));
   return {
     objects: rows.flatMap((row) => {
       const source = accessModes.get(row.dataSourceId);
-      return source ? [toCrmObject(row, source)] : [];
+      if (!source) {
+        return [];
+      }
+      const listed: ListedObject = {
+        ...toCrmObject(row, source),
+        visibleFieldCount: visibleFields.get(row.id) ?? 0,
+      };
+      return [listed];
     }),
   };
 };

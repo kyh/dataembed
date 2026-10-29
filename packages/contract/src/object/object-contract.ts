@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { access } from "../access";
 import type { Attribute } from "../crm/attribute-schema";
-import type { CrmObject, ObjectWithSchema } from "./object-schema";
+import type { CrmObject, ListedObject, ObjectWithSchema } from "./object-schema";
 import {
   attributeRefInput,
   createAttributeInput,
@@ -69,7 +69,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "The workspace's objects in sidebar order, with their labels, data source, row estimate and what their records allow (create, update, delete); for an agent each object's slug, name and data source. workspace_describe (object) and objects_get have their attributes.",
+          "The workspace's objects in sidebar order, with their labels, data source, row estimate, how many fields show (visibleFieldCount) and what their records allow (create, update, delete); for an agent each object's slug, name and data source. workspace_describe (object) and objects_get have their attributes.",
         summary: "List objects",
       }),
       access({
@@ -81,7 +81,7 @@ export const objectContract = {
       }),
     )
     .input(z.object({}))
-    .output(type<{ objects: CrmObject[] }>()),
+    .output(type<{ objects: ListedObject[] }>()),
 
   update: oc
     .meta(

@@ -15,9 +15,9 @@ import { client, orpc } from "@/orpc/react";
  * An object's schema changed: its definition and every record read that carries its values.
  * `except` names one `objects.get` query to leave alone: a deleted object's own, which would only
  * answer NOT_FOUND now (see the object settings' delete). `lists: "stale"` only marks record
- * lists stale, after a field is deleted: the open grid's list may still filter or sort by the
- * field until its view drops it, and refetching that list now would be rejected; the grid
- * fetches its pruned list on its own.
+ * lists stale, after a field is deleted: an open grid's list may still filter or sort by the
+ * field until the refetched schema drops it from the grid's query (`useViewDraft`), and
+ * refetching that list now would be rejected; the grid fetches its sanitized list on its own.
  */
 export const invalidateObjectSchema = (
   queryClient: QueryClient,
@@ -60,10 +60,10 @@ export const useSaveAttribute = () => {
 };
 
 /**
- * Asks, then deletes a field. Managed columns are dropped; connected ones are only hidden.
- * `onDeleted` lets an open view forget the field (its column, filters and sorts) at once.
+ * Asks, then deletes a field. Managed columns are dropped; connected ones are only hidden. An
+ * open grid stops showing, filtering and sorting by it once the schema refetches.
  */
-export const useDeleteAttribute = (onDeleted?: (attributeId: string) => void) => {
+export const useDeleteAttribute = () => {
   const queryClient = useQueryClient();
   return useCallback(
     (attribute: Attribute, object: CrmObject) => {
@@ -78,7 +78,6 @@ export const useDeleteAttribute = (onDeleted?: (attributeId: string) => void) =>
               showError(error instanceof Error ? error : "Couldn't delete the field.");
               return;
             }
-            onDeleted?.(attribute.id);
             toast.success(`Deleted ${attribute.label}`);
             // Not awaited: the dialog closes as soon as the field is gone.
             void invalidateObjectSchema(queryClient, { lists: "stale" });
@@ -90,6 +89,6 @@ export const useDeleteAttribute = (onDeleted?: (attributeId: string) => void) =>
           : "The column stays in your database; dataembed stops showing it.",
       });
     },
-    [onDeleted, queryClient],
+    [queryClient],
   );
 };

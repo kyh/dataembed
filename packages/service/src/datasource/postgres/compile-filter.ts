@@ -24,6 +24,7 @@
 import type { FilterOperator } from "@repo/contract/crm/filter-schema";
 import { parseRelativeDate } from "@repo/contract/crm/filter-schema";
 import { isCalendarDate } from "@repo/contract/crm/value-schema";
+import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
 import { isKnownTimeZone } from "@repo/contract/record/record-schema";
 
 import type {
@@ -38,7 +39,7 @@ import { validationError } from "../errors";
 import { decodeRecordId } from "../record-id";
 import type { Comparable } from "./binding";
 import { columnOf, keyColumnsOf, keyComparableOf } from "./binding";
-import { isIsoTimestamp, isNumericText, isUuidText } from "./normalize";
+import { isUuidText } from "./normalize";
 import type { ParamList } from "./sql";
 import { escapeLike, LIKE_ESCAPE, quoteIdent } from "./sql";
 

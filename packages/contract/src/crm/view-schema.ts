@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+import type { Attribute, FilterVariant } from "./attribute-schema";
+import { isColumnAttribute } from "./attribute-schema";
+import { keptCondition } from "./filter-conditions";
+import type { FilterCondition } from "./filter-schema";
 import { filterGroupSchema, filterJoinSchema, sortListSchema } from "./filter-schema";
 import { attributeRefSchema, objectRefSchema } from "./ref-schema";
 
@@ -59,6 +63,52 @@ export const emptyViewConfig = (): ViewConfig => ({
   rowHeight: "short",
   sorts: [],
 });
+
+/** What sanitizing a view reads of an attribute (the attribute DTO and the service's row fit). */
+export type ViewAttribute = Pick<
+  Attribute,
+  "columnName" | "config" | "drift" | "id" | "pgType" | "storage" | "type"
+>;
+
+/**
+ * A view's config as the object's attributes now stand: references to attributes it no longer
+ * has dropped, filters that can no longer run dropped (on vanished columns, or with an operator
+ * or value the attribute's current type doesn't take — its column type changed upstream), the
+ * values of select options since removed dropped (`keptCondition`), and sorts on anything but
+ * live columns dropped (overlay attributes are not sortable). What the service stores and reads
+ * back, and what the grid queries with, so a view keeps loading whatever happened to its fields.
+ * `filterVariantOf` is an attribute's filter variant; undefined for a type no longer known.
+ */
+export const sanitizeViewConfig = <T extends ViewAttribute>(
+  config: ViewConfig,
+  attributes: readonly T[],
+  filterVariantOf: (attribute: T) => FilterVariant | undefined,
+): ViewConfig => {
+  const byId = new Map(attributes.map((attribute) => [attribute.id, attribute]));
+  const sortable = (attributeId: string) => {
+    const attribute = byId.get(attributeId);
+    return attribute !== undefined && isColumnAttribute(attribute);
+  };
+  const kept = (condition: FilterCondition): FilterCondition[] => {
+    const attribute = byId.get(condition.attributeId);
+    const variant = attribute ? filterVariantOf(attribute) : undefined;
+    if (attribute === undefined || variant === undefined) {
+      return [];
+    }
+    const filterable = attribute.storage === "overlay" || isColumnAttribute(attribute);
+    const still = filterable ? keptCondition(attribute, variant, condition) : null;
+    return still ? [still] : [];
+  };
+  return {
+    columns: config.columns.filter((column) => byId.has(column.attributeId)),
+    filter: {
+      conditions: config.filter.conditions.flatMap(kept),
+      join: config.filter.join,
+    },
+    rowHeight: config.rowHeight,
+    sorts: config.sorts.filter((sort) => sortable(sort.attributeId)),
+  };
+};
 
 export interface View {
   config: ViewConfig;

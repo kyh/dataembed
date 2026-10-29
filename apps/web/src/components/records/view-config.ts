@@ -1,24 +1,21 @@
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
-import { viewConfigSchema } from "@repo/contract/crm/view-schema";
+import { sanitizeViewConfig, viewConfigSchema } from "@repo/contract/crm/view-schema";
 import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
+import { filterVariantOf } from "@/lib/attribute-types";
+
+/**
+ * A draft as the object's attributes now stand, as the server reads a view: what names a field
+ * since deleted, filters its current type doesn't take and the values of options since removed
+ * are gone (`sanitizeViewConfig`; plugin types filter as text, as the grid's menus offer them).
+ */
+export const sanitizeDraft = (draft: ViewConfig, attributes: readonly Attribute[]) =>
+  sanitizeViewConfig(draft, attributes, filterVariantOf);
 
 /** What a view stores. Incomplete filter conditions stay in the draft only. */
 export const savableConfig = (config: ViewConfig): ViewConfig => ({
   ...config,
   filter: getActiveFilterGroup(config.filter),
-});
-
-/** The config with every reference to a deleted field gone: its column, conditions and sorts. */
-export const withoutAttribute = (config: ViewConfig, attributeId: string): ViewConfig => ({
-  ...config,
-  columns: config.columns.filter((column) => column.attributeId !== attributeId),
-  filter: {
-    ...config.filter,
-    conditions: config.filter.conditions.filter(
-      (condition) => condition.attributeId !== attributeId,
-    ),
-  },
-  sorts: config.sorts.filter((sort) => sort.attributeId !== attributeId),
 });
 
 /**

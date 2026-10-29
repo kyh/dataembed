@@ -11,6 +11,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { ORPCError } from "@orpc/server";
 import type { FilterVariant } from "@repo/contract/crm/attribute-schema";
+import { isColumnAttribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { CellStatus, CellWrite, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { cellWriteSchema } from "@repo/contract/crm/value-schema";
@@ -101,7 +102,6 @@ import { assertConditionAllowed } from "./filter-operators";
 import type { ColumnAttributeRow, LoadObjectRows } from "./metadata";
 import {
   bindingOf,
-  isColumnAttribute,
   resolveAttribute,
   resolveAttributes,
   resolveKeyedAttributes,
@@ -1617,6 +1617,7 @@ export const relatedRecords = async (
       );
       return {
         attribute: toAttribute(owning, owner.dto),
+        attributes: owner.attributes.map((row) => toAttribute(row, owner.dto)),
         object: owner.dto,
         rows: await toRecordRows(owner, page.rows, requested),
         total: total.count,

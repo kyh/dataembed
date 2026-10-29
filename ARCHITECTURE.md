@@ -396,9 +396,10 @@ UTC, as for agents that send none). `isRelativeToToday` matches one unit window 
 that single day; "the last 7 days" is `isBetween`).
 Which operators an attribute takes is its field type's filter variant (`OPERATORS_BY_VARIANT`); a
 reference takes equality with the ids of records it points at (`REFERENCE_OPERATORS`), and a
-select with options only their values (`crm/filter-operators.ts`). Anything else is a BAD_REQUEST
-saying what it takes; a saved view drops what its attribute no longer takes (an option removed,
-a type changed upstream) instead of failing.
+select with options only their values (the contract's `crm/filter-conditions.ts`). Anything else
+is a BAD_REQUEST saying what it takes; a saved view drops what its attribute no longer takes (an
+option removed, a type changed upstream) instead of failing (`sanitizeViewConfig`, which the
+grid's unsaved draft goes through too).
 Overlay conditions are evaluated in our database first and pushed down as `pk = ANY($n)` (capped
 at 5,000 keys). Overlay attributes are not sortable in v1. Paging is keyset (`(sort cols…, pk)`,
 opaque base64url cursor; an offset for objects without a key), limit ≤ 200; counts are

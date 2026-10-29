@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { openConversationInputs, useEveAgent } from "eve/react";
@@ -43,37 +43,43 @@ const isVisiblyWorking = (message: EveMessage | undefined) => {
   return last.type === "dynamic-tool" && last.state.startsWith("input");
 };
 
-/** Approve/deny buttons for the conversation's pending approvals, with per-request progress. */
+/**
+ * Approve/deny buttons for the conversation's pending approvals, with per-request progress. The
+ * same object from render to render until one of its parts changes, so the memoized messages
+ * don't re-render with every streamed chunk.
+ */
 const useApprovals = (agent: EveAgent): ApprovalHandlers => {
+  const { respond } = agent;
   const [responding, setResponding] = useState<ReadonlyMap<string, "approve" | "deny">>(
     () => new Map(),
   );
-  const onRespond = async (requestId: string, optionId: string) => {
-    setResponding((previous) =>
-      new Map(previous).set(requestId, optionId === "approve" ? "approve" : "deny"),
-    );
-    try {
-      await agent.respond([{ optionId, requestId }]);
-    } catch (error) {
-      // Nothing for a stale-workspace refusal (its token): the stale-tab toast covers it.
-      const reason = error instanceof Error ? errorToShow(error) : "";
-      if (reason !== null) {
-        toast.error(`Couldn't send your answer${reason === "" ? "." : `: ${reason}`}`);
-      }
-    }
-    setResponding((previous) => {
-      const next = new Map(previous);
-      next.delete(requestId);
-      return next;
-    });
-  };
-  return {
-    disabled: agent.status === "resuming",
-    onRespond: (requestId, optionId) => {
-      void onRespond(requestId, optionId);
+  const onRespond = useCallback(
+    (requestId: string, optionId: string) => {
+      const answer = async () => {
+        setResponding((previous) =>
+          new Map(previous).set(requestId, optionId === "approve" ? "approve" : "deny"),
+        );
+        try {
+          await respond([{ optionId, requestId }]);
+        } catch (error) {
+          // Nothing for a stale-workspace refusal (its token): the stale-tab toast covers it.
+          const reason = error instanceof Error ? errorToShow(error) : "";
+          if (reason !== null) {
+            toast.error(`Couldn't send your answer${reason === "" ? "." : `: ${reason}`}`);
+          }
+        }
+        setResponding((previous) => {
+          const next = new Map(previous);
+          next.delete(requestId);
+          return next;
+        });
+      };
+      void answer();
     },
-    responding,
-  };
+    [respond],
+  );
+  const disabled = agent.status === "resuming";
+  return useMemo(() => ({ disabled, onRespond, responding }), [disabled, onRespond, responding]);
 };
 
 const ConversationError = ({

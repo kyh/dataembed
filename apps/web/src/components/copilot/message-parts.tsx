@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import type { ReactNode } from "react";
 import type { EveDynamicToolPart, EveMessage, EveMessagePart } from "eve/react";
 import { BrainIcon, DatabaseIcon, GlobeIcon, PencilIcon, PlusIcon, WrenchIcon } from "lucide-react";
@@ -88,7 +89,7 @@ const ToolDetail = ({
   );
 };
 
-const ToolRow = ({ part }: { part: EveDynamicToolPart }) => {
+const ToolRowImpl = ({ part }: { part: EveDynamicToolPart }) => {
   const display = describeToolCall(part.toolName, toolInput(part));
   const status = toolStatus(part);
   const labels: Record<TraceStatus, string> = {
@@ -105,6 +106,9 @@ const ToolRow = ({ part }: { part: EveDynamicToolPart }) => {
     </TraceItem>
   );
 };
+
+/** Memoized: eve hands back a part it didn't change as the same object, so it isn't re-read. */
+const ToolRow = memo(ToolRowImpl);
 
 /** One record's proposed values as `slug: value` rows. */
 const ValueRows = ({ values }: { values: JsonObject }) => (
@@ -253,7 +257,7 @@ interface AssistantMessageProps {
   message: EveMessage;
 }
 
-export const AssistantMessage = ({ approvals, message }: AssistantMessageProps) => {
+const AssistantMessageImpl = ({ approvals, message }: AssistantMessageProps) => {
   const blocks = toBlocks(message.parts);
   if (blocks.length === 0) {
     return null;
@@ -295,6 +299,12 @@ export const AssistantMessage = ({ approvals, message }: AssistantMessageProps) 
   );
 };
 
+/**
+ * One reply. Memoized: eve hands back the messages a streamed chunk didn't change as the same
+ * objects, so only the message being written re-renders.
+ */
+export const AssistantMessage = memo(AssistantMessageImpl);
+
 /** The text of a person's message (eve may split it into several text parts). */
 export const userMessageText = (message: EveMessage) =>
   message.parts
@@ -302,7 +312,7 @@ export const userMessageText = (message: EveMessage) =>
     .join("\n")
     .trim();
 
-export const UserMessage = ({ message }: { message: EveMessage }) => (
+const UserMessageImpl = ({ message }: { message: EveMessage }) => (
   <Message from="user">
     <MessageContent>{userMessageText(message)}</MessageContent>
     {message.metadata?.status === "failed" ? (
@@ -310,3 +320,6 @@ export const UserMessage = ({ message }: { message: EveMessage }) => (
     ) : null}
   </Message>
 );
+
+/** A person's message; memoized like `AssistantMessage`. */
+export const UserMessage = memo(UserMessageImpl);

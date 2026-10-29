@@ -2,13 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { ColumnBinding, ColumnKind } from "../adapter";
-import {
-  isIsoTimestamp,
-  numberFromText,
-  timestampFromText,
-  valueFromText,
-  valueToParam,
-} from "./normalize";
+import { numberFromText, timestampFromText, valueFromText, valueToParam } from "./normalize";
 
 const column = (kind: ColumnKind, cast: string, isArray = false): ColumnBinding => ({
   cast,
@@ -125,33 +119,10 @@ describe("writing values", () => {
   });
 });
 
-describe("date and time validation", () => {
+describe("date validation", () => {
   test("dates are checked against the calendar, early years included", () => {
     // Years before 100 once failed: Date.UTC reads a two-digit year as 19xx.
     assert.equal(valueToParam(column("date", "date"), "0050-01-01"), "0050-01-01");
-    assert.equal(isIsoTimestamp("0050-01-01T00:00:00Z"), true);
     assert.throws(() => valueToParam(column("date", "date"), "2023-02-29"));
-  });
-
-  test("isIsoTimestamp accepts ISO forms and the Postgres text form", () => {
-    for (const text of [
-      "2024-03-09",
-      "2024-03-09T10:00",
-      "2024-03-09T10:00:00Z",
-      "2024-03-09T10:00:00.123456789+05:30",
-      "2024-03-09 10:00:00+00",
-      "2024-03-09T10:00:00-0800",
-    ]) {
-      assert.equal(isIsoTimestamp(text), true, text);
-    }
-    for (const text of [
-      "2024-03-09T24:01",
-      "2024-03-09T10:60",
-      "2024-02-30T00:00",
-      "now",
-      "2024-03-09T10:00:00+16",
-    ]) {
-      assert.equal(isIsoTimestamp(text), false, text);
-    }
   });
 });

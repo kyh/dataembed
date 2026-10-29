@@ -199,6 +199,20 @@ export interface Attribute extends AttributeCapabilities {
   type: string;
 }
 
+/**
+ * Whether an attribute's values are a column its table still has: what a query can sort by and
+ * filter in the source (the attribute DTO and the service's row both fit).
+ */
+export const isColumnAttribute = <
+  T extends Pick<Attribute, "columnName" | "drift" | "pgType" | "storage">,
+>(
+  attribute: T,
+): attribute is T & { columnName: string; pgType: string } =>
+  attribute.storage === "column" &&
+  attribute.columnName !== null &&
+  attribute.pgType !== null &&
+  attribute.drift === "ok";
+
 /** Filter variant per attribute type, shared by the grid's filter menus and the compiler. */
 const FILTER_VARIANTS = [
   "text",

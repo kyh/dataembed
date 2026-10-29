@@ -20,10 +20,10 @@ import {
 } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
 import { z } from "zod";
 
 import type { ManagedDdlType } from "../datasource/adapter";
-import { isIsoTimestamp, isNumericText } from "../datasource/postgres/normalize";
 import type { ConfigValue } from "./config-patch";
 import { badRequest, badValue, listSome, parseOrBadRequest } from "./errors";
 import { findUnstorableText } from "./storable-text";

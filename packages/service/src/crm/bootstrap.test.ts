@@ -60,6 +60,12 @@ describe("workspace bootstrap", { skip: dbSuiteSkip }, () => {
       assert.deepEqual(object.primaryKey, ["id"]);
       assert.ok(object.canInsert && object.canUpdate && object.canDelete);
       assert.ok(object.labelAttributeId, `${object.slug} has a label attribute`);
+      const { attributes } = await getObject(fixture.workspace, object.id);
+      assert.equal(
+        object.visibleFieldCount,
+        attributes.filter((attribute) => !attribute.isHidden).length,
+        `${object.slug} counts the fields it shows`,
+      );
       const views = await db.query.view.findMany({ where: { objectId: object.id } });
       assert.deepEqual(
         views.map((view) => view.name),

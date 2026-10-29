@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronRightIcon, PlusIcon } from "lucide-react";
-import { useQueries, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
 import { AppIcon } from "@/components/app/app-icon";
@@ -22,9 +22,6 @@ export const ObjectList = () => {
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: {} }));
   const list = objects.data.objects;
-  const schemas = useQueries({
-    queries: list.map((object) => orpc.objects.get.queryOptions({ input: { object: object.id } })),
-  });
   const sourceNames = new Map(sources.data.dataSources.map((source) => [source.id, source.name]));
 
   return (
@@ -53,41 +50,36 @@ export const ObjectList = () => {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {list.map((object, index) => {
-                const fieldCount = schemas[index]?.data?.attributes.filter(
-                  (attribute) => !attribute.isHidden,
-                ).length;
-                return (
-                  <tr key={object.id} className="group hover:bg-accent/30">
-                    <td className="px-4 py-2">
-                      <Link
-                        href={`/settings/objects/${object.slug}`}
-                        className="flex items-center gap-2 font-medium outline-none focus-visible:underline"
-                      >
-                        <AppIcon name={object.icon} className="size-4 text-muted-foreground" />
-                        {object.labelPlural}
-                        <span className="font-mono text-xs font-normal text-muted-foreground">
-                          {object.slug}
-                        </span>
-                      </Link>
-                    </td>
-                    <td className="px-4 py-2 text-muted-foreground">
-                      {sourceNames.get(object.dataSourceId) ?? "—"}
-                    </td>
-                    <td className="px-4 py-2 text-muted-foreground">
-                      {object.origin === "managed"
-                        ? "Created here"
-                        : `Imported ${object.sourceSchema}.${object.sourceTable}`}
-                    </td>
-                    <td className="px-4 py-2 text-right text-muted-foreground tabular-nums">
-                      {fieldCount === undefined ? "…" : formatCount(fieldCount)}
-                    </td>
-                    <td className="pr-3">
-                      <ChevronRightIcon className="size-4 text-muted-foreground" />
-                    </td>
-                  </tr>
-                );
-              })}
+              {list.map((object) => (
+                <tr key={object.id} className="group hover:bg-accent/30">
+                  <td className="px-4 py-2">
+                    <Link
+                      href={`/settings/objects/${object.slug}`}
+                      className="flex items-center gap-2 font-medium outline-none focus-visible:underline"
+                    >
+                      <AppIcon name={object.icon} className="size-4 text-muted-foreground" />
+                      {object.labelPlural}
+                      <span className="font-mono text-xs font-normal text-muted-foreground">
+                        {object.slug}
+                      </span>
+                    </Link>
+                  </td>
+                  <td className="px-4 py-2 text-muted-foreground">
+                    {sourceNames.get(object.dataSourceId) ?? "—"}
+                  </td>
+                  <td className="px-4 py-2 text-muted-foreground">
+                    {object.origin === "managed"
+                      ? "Created here"
+                      : `Imported ${object.sourceSchema}.${object.sourceTable}`}
+                  </td>
+                  <td className="px-4 py-2 text-right text-muted-foreground tabular-nums">
+                    {formatCount(object.visibleFieldCount)}
+                  </td>
+                  <td className="pr-3">
+                    <ChevronRightIcon className="size-4 text-muted-foreground" />
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

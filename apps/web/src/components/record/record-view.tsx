@@ -11,7 +11,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
@@ -24,6 +24,8 @@ import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 import { invalidateRecordReads, writeFailed } from "@/components/records/record-queries";
 import { useReferenceLabels } from "@/components/records/records-context";
+import type { OptimisticWrite } from "@/components/records/optimistic-writes";
+import { applyWrite, revertWrite } from "@/components/records/optimistic-writes";
 import { usePluginRunner } from "@/components/records/use-plugin-runner";
 import { readBackRow } from "@/components/records/written-records";
 import { isVisibleAttribute, typeIconOf } from "@/lib/attribute-types";
@@ -34,7 +36,6 @@ import { ActivityTimeline } from "./activity-timeline";
 import { FieldValueEditor } from "./field-value-editor";
 import { recordTitle } from "./record-title";
 import { RelatedRecords } from "./related-records";
-import { revertFields } from "./revert-fields";
 
 export const RecordViewSkeleton = () => (
   <>
@@ -49,14 +50,6 @@ export const RecordViewSkeleton = () => (
 );
 
 const NO_LABELS: ReferenceLabels = {};
-
-/** What a save changed in `records.get`, to undo if it fails. */
-interface UpdateSnapshot {
-  /** What `records.get` held when the save started. */
-  previous: { record: RecordRow; referenceLabels: ReferenceLabels } | undefined;
-  /** The values the save wrote into it (shown at once, before the server answers). */
-  written: Record<string, JsonValue>;
-}
 
 interface RecordPageProps {
   attributes: Attribute[];
@@ -89,24 +82,17 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
   /** Saves still running, this one included (a mutation counts until its callbacks finish). */
   const savesInFlight = () => queryClient.isMutating({ mutationKey: updateKey });
   const update = useMutation(
-    orpc.records.update.mutationOptions<UpdateSnapshot>({
+    orpc.records.update.mutationOptions<OptimisticWrite>({
       // Undo only this save's fields, and only where they still show its value: another save
       // may have written other fields (or this one) since, and restoring the whole snapshot
       // taken when this save started would wipe those edits.
-      onError: (error, _variables, context) => {
-        if (context) {
+      onError: (error, _variables, write) => {
+        if (write) {
           queryClient.setQueryData(recordOptions.queryKey, (current) =>
             current
               ? {
                   ...current,
-                  record: {
-                    ...current.record,
-                    values: revertFields(
-                      current.record.values,
-                      context.previous?.record.values,
-                      context.written,
-                    ),
-                  },
+                  record: { ...current.record, values: revertWrite(current.record.values, write) },
                 }
               : current,
           );
@@ -117,18 +103,18 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
       // Show the edit at once, so the next edit (another field, or the same one) builds on it.
       onMutate: async (variables) => {
         await queryClient.cancelQueries({ queryKey: recordOptions.queryKey });
-        const previous = queryClient.getQueryData(recordOptions.queryKey);
+        const before = queryClient.getQueryData(recordOptions.queryKey)?.record.values;
         const parsed = recordValuesInput.safeParse(variables.values);
         const written = parsed.success ? parsed.data : {};
         queryClient.setQueryData(recordOptions.queryKey, (current) =>
           current
             ? {
                 ...current,
-                record: { ...current.record, values: { ...current.record.values, ...written } },
+                record: { ...current.record, values: applyWrite(current.record.values, written) },
               }
             : current,
         );
-        return { previous, written };
+        return { before, written };
       },
       // Only the last save to settle refreshes (one settling while another runs would put back
       // the other's old value). Not awaited: a save waiting on its refetches would still count

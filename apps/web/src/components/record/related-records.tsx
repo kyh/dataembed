@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RelatedRecords as RelatedGroup } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
@@ -19,8 +18,8 @@ import { recordTitle } from "./record-title";
 /** Columns shown per related record besides its label. */
 const DETAIL_COLUMNS = 3;
 
-const detailAttributes = (attributes: Attribute[], group: RelatedGroup) =>
-  attributes
+const detailAttributes = (group: RelatedGroup) =>
+  group.attributes
     .filter(
       (attribute) =>
         !attribute.isHidden &&
@@ -33,15 +32,9 @@ const detailAttributes = (attributes: Attribute[], group: RelatedGroup) =>
     )
     .slice(0, DETAIL_COLUMNS);
 
-const RelatedGroupTable = ({
-  attributes,
-  group,
-}: {
-  attributes: Attribute[];
-  group: RelatedGroup;
-}) => {
-  const details = detailAttributes(attributes, group);
-  const { object } = group;
+const RelatedGroupTable = ({ group }: { group: RelatedGroup }) => {
+  const details = detailAttributes(group);
+  const { attributes, object } = group;
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-center gap-2 text-sm">
@@ -106,11 +99,6 @@ export const RelatedRecords = ({ object, recordId }: { object: CrmObject; record
     orpc.records.related.queryOptions({ input: { object: object.id, recordId } }),
   );
   const groups = related.data?.related ?? [];
-  const schemas = useQueries({
-    queries: groups.map((group) =>
-      orpc.objects.get.queryOptions({ input: { object: group.object.id } }),
-    ),
-  });
 
   // A failed refetch keeps the related records loaded before it; only a first load shows its error.
   if (related.data === undefined) {
@@ -125,12 +113,8 @@ export const RelatedRecords = ({ object, recordId }: { object: CrmObject; record
   }
   return (
     <div className="flex flex-col gap-6">
-      {groups.map((group, index) => (
-        <RelatedGroupTable
-          key={group.attribute.id}
-          group={group}
-          attributes={schemas[index]?.data?.attributes ?? []}
-        />
+      {groups.map((group) => (
+        <RelatedGroupTable key={group.attribute.id} group={group} />
       ))}
     </div>
   );

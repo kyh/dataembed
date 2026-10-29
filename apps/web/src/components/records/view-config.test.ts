@@ -1,52 +1,32 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 
-import { changesSavedView, savableConfig, withoutAttribute } from "./view-config";
+import { changesSavedView, sanitizeDraft, savableConfig } from "./view-config";
 
 const KEEP = "00000000-0000-4000-8000-000000000001";
-const GONE = "00000000-0000-4000-8000-000000000002";
+const OTHER = "00000000-0000-4000-8000-000000000002";
 
 const config: ViewConfig = {
   columns: [
     { attributeId: KEEP, hidden: false },
-    { attributeId: GONE, hidden: false, width: 200 },
+    { attributeId: OTHER, hidden: false, width: 200 },
   ],
   filter: {
     conditions: [
-      { attributeId: GONE, operator: "iLike", value: "x" },
+      { attributeId: OTHER, operator: "iLike", value: "x" },
       { attributeId: KEEP, operator: "isNotEmpty", value: "" },
     ],
     join: "and",
   },
   rowHeight: "short",
   sorts: [
-    { attributeId: GONE, direction: "desc" },
+    { attributeId: OTHER, direction: "desc" },
     { attributeId: KEEP, direction: "asc" },
   ],
 };
-
-describe("withoutAttribute", () => {
-  test("drops a deleted field's column, conditions and sorts", () => {
-    assert.deepEqual(withoutAttribute(config, GONE), {
-      ...config,
-      columns: [{ attributeId: KEEP, hidden: false }],
-      filter: {
-        conditions: [{ attributeId: KEEP, operator: "isNotEmpty", value: "" }],
-        join: "and",
-      },
-      sorts: [{ attributeId: KEEP, direction: "asc" }],
-    });
-  });
-
-  test("leaves a config that never mentions the field as it was", () => {
-    assert.deepEqual(
-      withoutAttribute(withoutAttribute(config, GONE), GONE),
-      withoutAttribute(config, GONE),
-    );
-  });
-});
 
 describe("savableConfig", () => {
   test("keeps only complete filter conditions", () => {
@@ -94,5 +74,73 @@ describe("changesSavedView", () => {
   test("sees a real change", () => {
     assert.equal(changesSavedView(config, { ...config, sorts: [] }), true);
     assert.equal(changesSavedView(config, { ...config, rowHeight: "tall" }), true);
+  });
+});
+
+const attribute = (id: string, type: string, extra: Partial<Attribute> = {}): Attribute => ({
+  columnName: id,
+  config: {},
+  description: null,
+  drift: "ok",
+  id,
+  isArray: false,
+  isHidden: false,
+  isNullable: true,
+  isPrimaryKey: false,
+  isReadOnly: false,
+  isSystem: false,
+  label: id,
+  objectId: "object",
+  pgType: "text",
+  position: 0,
+  slug: id,
+  storage: "column",
+  type,
+  ...extra,
+});
+
+describe("sanitizeDraft", () => {
+  test("drops what names a field deleted elsewhere, so the grid's query stays valid", () => {
+    // OTHER was deleted from its settings (or by the copilot): only KEEP is left.
+    assert.deepEqual(sanitizeDraft(config, [attribute(KEEP, "text")]), {
+      columns: [{ attributeId: KEEP, hidden: false }],
+      filter: {
+        conditions: [{ attributeId: KEEP, operator: "isNotEmpty", value: "" }],
+        join: "and",
+      },
+      rowHeight: "short",
+      sorts: [{ attributeId: KEEP, direction: "asc" }],
+    });
+  });
+
+  test("drops a removed option's value and a filter the field's new type doesn't take", () => {
+    const draft: ViewConfig = {
+      ...config,
+      filter: {
+        conditions: [
+          { attributeId: KEEP, operator: "inArray", value: ["won", "lost"] },
+          { attributeId: OTHER, operator: "iLike", value: "acme" },
+        ],
+        join: "and",
+      },
+    };
+    const attributes = [
+      attribute(KEEP, "select", {
+        config: { options: [{ color: "green", label: "Won", value: "won" }] },
+      }),
+      // A text column whose type changed upstream to a number.
+      attribute(OTHER, "number"),
+    ];
+    assert.deepEqual(sanitizeDraft(draft, attributes).filter.conditions, [
+      { attributeId: KEEP, operator: "inArray", value: ["won"] },
+    ]);
+  });
+
+  test("keeps a condition still being filled in", () => {
+    const draft: ViewConfig = {
+      ...config,
+      filter: { conditions: [{ attributeId: KEEP, operator: "iLike", value: "" }], join: "and" },
+    };
+    assert.deepEqual(sanitizeDraft(draft, [attribute(KEEP, "text")]).filter, draft.filter);
   });
 });

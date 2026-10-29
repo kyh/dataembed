@@ -1,11 +1,11 @@
 /**
  * Saved table views. A view's config is stored whole as jsonb, its attributes by id (an input may
  * name them by id, slug or label), and sanitized against the object's attributes on every read
- * and write: references to deleted attributes are dropped, filters keep only conditions the
- * attribute's current type takes, and sorts keep only column-stored attributes (overlay
- * attributes are not sortable). An update's config is a patch merged into the stored one.
+ * and write (`sanitizeViewConfig`): references to deleted attributes are dropped, filters keep
+ * only conditions the attribute's current type takes, and sorts keep only column-stored
+ * attributes (overlay attributes are not sortable). An update's config is a patch merged into
+ * the stored one.
  */
-import type { FilterCondition } from "@repo/contract/crm/filter-schema";
 import type {
   CreateViewInput,
   UpdateViewInput,
@@ -13,57 +13,27 @@ import type {
   ViewConfig,
   ViewRefInput,
 } from "@repo/contract/crm/view-schema";
-import { emptyViewConfig, viewConfigSchema } from "@repo/contract/crm/view-schema";
+import {
+  emptyViewConfig,
+  sanitizeViewConfig,
+  viewConfigSchema,
+} from "@repo/contract/crm/view-schema";
 import { and, asc, eq, inArray, max } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { view } from "@repo/db/drizzle-schema";
 
 import { resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { isLive, isSortable } from "./capabilities";
 import { mergeConfigPatch } from "./config-patch";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, ObjectRow, ViewRow } from "./dto";
 import { toView } from "./dto";
 import { badRequest, notFound, parseOrBadRequest } from "./errors";
-import { keptCondition } from "./filter-operators";
 import { loadAttributeRows, requireObjectRow, resolveAttribute } from "./metadata";
 
-/**
- * Drops references to attributes the object no longer has, filters that can no longer run (on
- * vanished columns, or with an operator or value the attribute's current type doesn't take —
- * its column type changed upstream), the values of select options since removed (`keptCondition`),
- * and sorts on anything but live columns (overlay attributes are not sortable). Saved views keep
- * loading whatever happened to their attributes.
- */
-const sanitizeViewConfig = (
-  config: ViewConfig,
-  attributes: readonly AttributeRow[],
-): ViewConfig => {
-  const byId = new Map(attributes.map((row) => [row.id, row]));
-  const sortable = (attributeId: string) => {
-    const row = byId.get(attributeId);
-    return row !== undefined && isSortable(row);
-  };
-  const kept = (condition: FilterCondition): FilterCondition[] => {
-    const row = byId.get(condition.attributeId);
-    const variant = row ? resolveFieldType(row.type)?.filterVariant : undefined;
-    if (row === undefined || variant === undefined) {
-      return [];
-    }
-    const still = isLive(row) ? keptCondition(row, variant, condition) : null;
-    return still ? [still] : [];
-  };
-  return {
-    columns: config.columns.filter((column) => byId.has(column.attributeId)),
-    filter: {
-      conditions: config.filter.conditions.flatMap(kept),
-      join: config.filter.join,
-    },
-    rowHeight: config.rowHeight,
-    sorts: config.sorts.filter((sort) => sortable(sort.attributeId)),
-  };
-};
+/** The config as the object's attributes now stand (a plugin type no longer loaded filters none). */
+const sanitized = (config: ViewConfig, attributes: readonly AttributeRow[]) =>
+  sanitizeViewConfig(config, attributes, (row) => resolveFieldType(row.type)?.filterVariant);
 
 /**
  * A config as given, its attributes named by id: BAD_REQUEST for a reference that names none of
@@ -100,7 +70,7 @@ const withAttributeIds = (
 /** A stored config, parsed (an unreadable one falls back to the empty view) and sanitized. */
 const readViewConfig = (row: ViewRow, attributes: readonly AttributeRow[]) => {
   const parsed = viewConfigSchema.safeParse(row.config);
-  return sanitizeViewConfig(parsed.success ? parsed.data : emptyViewConfig(), attributes);
+  return sanitized(parsed.success ? parsed.data : emptyViewConfig(), attributes);
 };
 
 /** Objects' view rows, each object's in order (`toViews` turns them into what clients see). */
@@ -238,7 +208,7 @@ const resolveViewRow = async (organizationId: string, ref: ViewRefInput) => {
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
   const attributes = await loadAttributeRows(db, workspace.organizationId, object.id);
-  const config = sanitizeViewConfig(
+  const config = sanitized(
     withAttributeIds(object, attributes, input.config ?? emptyViewConfig()),
     attributes,
   );
@@ -260,7 +230,7 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
   const { object, row: existing } = await resolveViewRow(workspace.organizationId, input);
   const attributes = await loadAttributeRows(db, workspace.organizationId, existing.objectId);
   const stored = readViewConfig(existing, attributes);
-  const config = sanitizeViewConfig(
+  const config = sanitized(
     withAttributeIds(
       object,
       attributes,

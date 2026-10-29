@@ -244,6 +244,9 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     const peopleAtZeta = related.find((group) => group.object.slug === "people");
     assert.equal(peopleAtZeta?.total, 1);
     assert.equal(peopleAtZeta?.rows[0]?.id, person.id);
+    // The group carries its object's attributes, as objects.get has them.
+    const { attributes: peopleAttributes } = await getObject(fixture.workspace, "people");
+    assert.deepEqual(peopleAtZeta?.attributes, peopleAttributes);
   });
 
   test("stores overlay cells, filters on them and logs enrichment", async () => {

@@ -3,6 +3,7 @@
  * the data-source layer: `bindingOf` turns an object's column attributes into the
  * `ObjectBinding` the adapter checks every identifier against.
  */
+import { isColumnAttribute } from "@repo/contract/crm/attribute-schema";
 import { isUuid } from "@repo/contract/crm/ref-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
@@ -16,9 +17,6 @@ import { badRequest, listSome, notFound } from "./errors";
 
 /** An attribute stored in a real column that still exists in the source table. */
 export type ColumnAttributeRow = AttributeRow & { columnName: string; pgType: string };
-
-export const isColumnAttribute = (row: AttributeRow): row is ColumnAttributeRow =>
-  row.storage === "column" && row.columnName !== null && row.pgType !== null && row.drift === "ok";
 
 /** An object by id or slug (slugs are lowercase: any case finds one), in this workspace. */
 const findObjectRow = async (executor: DbExecutor, organizationId: string, ref: string) => {
