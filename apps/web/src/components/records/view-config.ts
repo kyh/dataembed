@@ -2,15 +2,15 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { sanitizeViewConfig, viewConfigSchema } from "@repo/contract/crm/view-schema";
 import { getActiveFilterGroup } from "@repo/datagrid/lib/filter-utils";
-import { filterVariantOf } from "@/lib/attribute-types";
 
 /**
  * A draft as the object's attributes now stand, as the server reads a view: what names a field
  * since deleted, filters its current type doesn't take and the values of options since removed
- * are gone (`sanitizeViewConfig`; plugin types filter as text, as the grid's menus offer them).
+ * are gone (`sanitizeViewConfig`, with the filter variant the server gives each attribute, as the
+ * grid's menus offer them; a field it can't filter by keeps no filter).
  */
 export const sanitizeDraft = (draft: ViewConfig, attributes: readonly Attribute[]) =>
-  sanitizeViewConfig(draft, attributes, filterVariantOf);
+  sanitizeViewConfig(draft, attributes, (attribute) => attribute.filterVariant ?? undefined);
 
 /** What a view stores. Incomplete filter conditions stay in the draft only. */
 export const savableConfig = (config: ViewConfig): ViewConfig => ({

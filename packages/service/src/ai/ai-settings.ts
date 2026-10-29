@@ -12,6 +12,7 @@ import type {
   UpdateAiSettingsInput,
 } from "@repo/contract/ai/ai-schema";
 import { storedModelId } from "@repo/contract/ai/ai-schema";
+import { firstLine } from "@repo/contract/text";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { aiSettings } from "@repo/db/drizzle-schema";
@@ -21,7 +22,6 @@ import { generateText } from "ai";
 import type { DbExecutor } from "../crm/db-executor";
 import { badRequest } from "../crm/errors";
 import { sealSecret } from "../crypto/secret-box";
-import { firstLine } from "../text";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { AiConfig } from "./ai-config";
 import { aiKeyAad, loadAiConfig, toAiSettings } from "./ai-config";

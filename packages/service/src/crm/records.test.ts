@@ -17,7 +17,7 @@ import { createWorkspaceContext } from "../workspace/workspace-context";
 import { createAttribute, deleteAttribute } from "./attributes";
 import { ensureWorkspace } from "./bootstrap";
 import { createObject, deleteObject, getObject } from "./objects";
-import { createObjectsApi, createRecordsApi } from "./plugin-apis";
+import { createPluginApis } from "./plugin-apis";
 import { createView, deleteView, updateView } from "./views";
 import {
   commentOnRecord,
@@ -45,6 +45,9 @@ const attributeId = (schema: ObjectWithSchema, slug: string) => {
 
 /** A cell write as the type checker takes it. */
 const asCellWrite = (cell: CellWrite) => cell;
+
+/** A plugin context's write warnings, which these tests don't look at. */
+const ignoreWarning = () => null;
 
 /** The refusal of plugin code whose starter lacks `scope` (labelled `label`). */
 const pluginLacks = (scope: string, label: string) =>
@@ -617,7 +620,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       organizationId: fixture.organizationId,
       scopes: ["records:read"],
     });
-    const records = createRecordsApi(reader);
+    const { objects, records } = createPluginApis(reader, ignoreWarning);
     const page = await records.list({ limit: 1, object: "companies" });
     const [first] = page.rows;
     assert.ok(first);
@@ -631,14 +634,14 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     for (const write of writes) {
       await assert.rejects(write, pluginLacks("records:write", "Change records"));
     }
-    const objects = createObjectsApi(reader);
     await assert.rejects(objects.list(), pluginLacks("schema:read", "Read schema"));
     await assert.rejects(objects.get("companies"), pluginLacks("schema:read", "Read schema"));
     await assert.rejects(
       objects.createAttribute({ config: {}, label: "Score", object: "companies", type: "number" }),
       pluginLacks("schema:write", "Change schema"),
     );
-    const schema = await createObjectsApi({ ...reader, scopes: ["schema:read"] }).get("companies");
+    const schemaReader = createPluginApis({ ...reader, scopes: ["schema:read"] }, ignoreWarning);
+    const schema = await schemaReader.objects.get("companies");
     assert.equal(schema?.object.slug, "companies");
   });
 });

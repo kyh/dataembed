@@ -11,7 +11,7 @@ import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type {
   RecordPage,

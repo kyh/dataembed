@@ -1,22 +1,26 @@
 /**
  * What an attribute's values allow — written, sorted, filtered — decided once. The record service
  * enforces these rules (`splitValues`, `adapterSortsOf`, `adapterFilterOf`), saved views keep only
- * what they allow, and `toAttribute` hands them to every client (`writable`, `sortable`,
+ * what they allow (the contract's `sanitizeViewConfig`, on the same `isColumnAttribute` and
+ * `isFilterableAttribute`), and `toAttribute` hands them to every client (`writable`, `sortable`,
  * `filterVariant`), so the grid, record pages and agents offer exactly what a call would take.
  */
 import type { AttributeCapabilities } from "@repo/contract/crm/attribute-schema";
+import { isColumnAttribute, isFilterableAttribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
 import { resolveFieldType } from "../plugins/registry";
 import type { AttributeRow } from "./dto";
 import type { ColumnAttributeRow } from "./metadata";
-import { isColumnAttribute } from "./metadata";
 
 /** A record write: of a new record, or of an existing one. */
 export type WriteMode = "create" | "update";
 
-/** Live attributes: overlay ones, and column ones whose column still exists. */
-export const isLive = (row: AttributeRow) => row.storage === "overlay" || isColumnAttribute(row);
+/**
+ * Live attributes: overlay ones, and column ones whose column still exists (what a query can
+ * filter by: `isFilterableAttribute`).
+ */
+export const isLive = (row: AttributeRow) => isFilterableAttribute(row);
 
 /** Records sort by an attribute only when its values are in a column of the table, still there. */
 export const isSortable = (row: AttributeRow): row is ColumnAttributeRow => isColumnAttribute(row);

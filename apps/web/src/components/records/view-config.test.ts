@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { CORE_TYPE_META, isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 
 import { changesSavedView, sanitizeDraft, savableConfig } from "./view-config";
@@ -82,6 +83,7 @@ const attribute = (id: string, type: string, extra: Partial<Attribute> = {}): At
   config: {},
   description: null,
   drift: "ok",
+  filterVariant: isCoreAttributeType(type) ? CORE_TYPE_META[type].filterVariant : "text",
   id,
   isArray: false,
   isHidden: false,
@@ -94,8 +96,10 @@ const attribute = (id: string, type: string, extra: Partial<Attribute> = {}): At
   pgType: "text",
   position: 0,
   slug: id,
+  sortable: true,
   storage: "column",
   type,
+  writable: { create: true, update: true },
   ...extra,
 });
 
