@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { TriangleAlertIcon } from "lucide-react";
-import { Button } from "@repo/ui/components/button";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
@@ -54,23 +54,19 @@ export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
         ))}
         <div className="flex justify-end gap-2">
           {mayChangeAi ? (
-            <Button
-              variant="outline"
-              size="xs"
-              render={<Link href={settingsHref(workspace, "ai")} />}
-              nativeButton={false}
+            <Link
+              href={settingsHref(workspace, "ai")}
+              className={buttonVariants({ size: "xs", variant: "outline" })}
             >
               Set up AI
-            </Button>
+            </Link>
           ) : null}
-          <Button
-            variant="outline"
-            size="xs"
-            render={<Link href={settingsHref(workspace, "plugins")} />}
-            nativeButton={false}
+          <Link
+            href={settingsHref(workspace, "plugins")}
+            className={buttonVariants({ size: "xs", variant: "outline" })}
           >
             Plugin settings
-          </Button>
+          </Link>
         </div>
       </PopoverContent>
     </Popover>

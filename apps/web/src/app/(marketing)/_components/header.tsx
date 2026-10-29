@@ -87,7 +87,7 @@ export const Header = () => {
                   <Link
                     key={link.href}
                     href={link.href}
-                    onClick={() => setMenuOpen(false)}
+                    onNavigate={() => setMenuOpen(false)}
                     className="hover:text-base-600 text-2xl text-white"
                   >
                     {link.title}
@@ -96,7 +96,7 @@ export const Header = () => {
               </nav>
               <div>
                 {/* Closed before it navigates: the route is kept for Back, menu state included. */}
-                <SessionCta variant="muted" {...APP_CTA} onClick={() => setMenuOpen(false)} />
+                <SessionCta variant="muted" {...APP_CTA} onNavigate={() => setMenuOpen(false)} />
               </div>
             </SheetContent>
           </Sheet>

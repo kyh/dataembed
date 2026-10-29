@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Button } from "@repo/ui/components/button";
+import { buttonVariants } from "@repo/ui/components/button";
 
 import { agentCatalog } from "@repo/contract/agent-catalog";
 import { isAdminScope } from "@repo/contract/access";
@@ -41,12 +41,12 @@ export const AgentsSection = () => (
           ))}
         </ul>
         <div className="mt-8 flex flex-wrap gap-2">
-          <Button variant="muted" render={<Link href="/docs/agents" />} nativeButton={false}>
+          <Link href="/docs/agents" className={buttonVariants({ variant: "muted" })}>
             Connect an agent
-          </Button>
-          <Button variant="muted" render={<Link href="/docs/api" />} nativeButton={false}>
+          </Link>
+          <Link href="/docs/api" className={buttonVariants({ variant: "muted" })}>
             The REST API
-          </Button>
+          </Link>
         </div>
       </div>
       <div className="bg-base-900 border-base-800 relative overflow-hidden rounded-xl border">

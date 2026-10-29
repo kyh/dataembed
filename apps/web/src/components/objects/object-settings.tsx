@@ -16,7 +16,7 @@ import {
 import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
-import { Button } from "@repo/ui/components/button";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 import {
   Field,
   FieldDescription,
@@ -543,14 +543,12 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
           : `Imported from ${object.sourceSchema}.${object.sourceTable}.`
       }
       actions={
-        <Button
-          variant="outline"
-          size="sm"
-          render={<Link href={objectHref(workspace, object.slug)} />}
-          nativeButton={false}
+        <Link
+          href={objectHref(workspace, object.slug)}
+          className={buttonVariants({ size: "sm", variant: "outline" })}
         >
           Open records
-        </Button>
+        </Link>
       }
     >
       {maySetKey && object.origin === "introspected" && object.primaryKey === null ? (

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Button } from "@repo/ui/components/button";
+import { buttonVariants } from "@repo/ui/components/button";
 
 import { MarketingSection } from "./marketing-section";
 import { Text } from "./text";
@@ -16,12 +16,12 @@ export const GetStarted = () => (
         database, turn on plugins and hand your agent a key when you&apos;re ready.
       </Text>
       <div className="mt-8 flex flex-wrap justify-center gap-2">
-        <Button variant="alternative" render={<Link href="/auth/register" />} nativeButton={false}>
+        <Link href="/auth/register" className={buttonVariants({ variant: "alternative" })}>
           Create your workspace
-        </Button>
-        <Button variant="muted" render={<Link href="/docs/getting-started" />} nativeButton={false}>
+        </Link>
+        <Link href="/docs/getting-started" className={buttonVariants({ variant: "muted" })}>
           Getting started
-        </Button>
+        </Link>
       </div>
     </div>
   </MarketingSection>

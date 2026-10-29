@@ -15,7 +15,11 @@ type SelectCheckboxProps = Omit<React.ComponentProps<typeof Checkbox>, "id"> & {
   rowNumber?: number;
 };
 
-/** A checkbox with a hitbox covering the whole cell, optionally showing the row number. */
+/**
+ * A checkbox with a hitbox covering the whole cell, optionally showing the row number. The
+ * checkbox is a native button (Base UI's way to label one with a sibling `<label>`): the hitbox
+ * then clicks the checkbox itself, modifier keys included, so a Shift-click reaches its `onClick`.
+ */
 const SelectCheckbox = ({ checked, className, rowNumber, ...props }: SelectCheckboxProps) => {
   const id = React.useId();
   return (
@@ -33,6 +37,8 @@ const SelectCheckbox = ({ checked, className, rowNumber, ...props }: SelectCheck
       )}
       <Checkbox
         id={id}
+        nativeButton
+        render={(buttonProps) => <button type="button" {...buttonProps} />}
         tabIndex={-1}
         checked={checked}
         className={cn(
@@ -77,6 +83,8 @@ const SelectAllHeader = <TData extends RowData>({
   );
 };
 
+type CheckboxClick = NonNullable<SelectCheckboxProps["onClick"]>;
+
 const SelectRowCell = <TData extends RowData>({
   column,
   row,
@@ -97,11 +105,11 @@ const SelectRowCell = <TData extends RowData>({
 
   const onCheckedChange = React.useCallback((checked: boolean) => toggle(checked, false), [toggle]);
 
-  // Shift-click selects the range from the last toggled row.
-  const onClick = React.useCallback(
-    (event: React.MouseEvent<HTMLElement>) => {
+  // Shift-click selects the range from the last toggled row, in place of the checkbox's own toggle.
+  const onClick = React.useCallback<CheckboxClick>(
+    (event) => {
       if (event.shiftKey) {
-        event.preventDefault();
+        event.preventBaseUIHandler();
         toggle(!row.getIsSelected(), true);
       }
     },

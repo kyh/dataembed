@@ -11,6 +11,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuLinkItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
@@ -71,11 +72,11 @@ const WorkspaceItems = ({
       {list.data.workspaces.map((workspace) => {
         const isCurrent = workspace.slug === current;
         return (
-          <DropdownMenuItem
+          <DropdownMenuLinkItem
             key={workspace.id}
             aria-current={isCurrent ? "page" : undefined}
-            render={<Link href={workspacePath(workspace.slug)} />}
-            onClick={onNavigate}
+            closeOnClick
+            render={<Link href={workspacePath(workspace.slug)} onNavigate={onNavigate} />}
           >
             <WorkspaceInitial name={workspace.name} className="size-5 text-[10px]" />
             <span className="min-w-0 flex-1 truncate" title={workspace.name}>
@@ -88,7 +89,7 @@ const WorkspaceItems = ({
               aria-label={isCurrent ? "Current workspace" : undefined}
               className={cn("shrink-0", isCurrent ? "opacity-100" : "opacity-0")}
             />
-          </DropdownMenuItem>
+          </DropdownMenuLinkItem>
         );
       })}
     </>
@@ -98,7 +99,7 @@ const WorkspaceItems = ({
 interface WorkspaceSwitcherProps {
   /** The workspace this page shows. */
   name: string;
-  /** Called after a link is followed (closes the mobile navigation sheet). */
+  /** Runs as one of its links navigates in this tab (closes the mobile navigation sheet). */
   onNavigate?: () => void;
 }
 
@@ -143,20 +144,20 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
               Create workspace…
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              render={<Link href={settingsHref(workspace, "members")} />}
-              onClick={onNavigate}
+            <DropdownMenuLinkItem
+              closeOnClick
+              render={<Link href={settingsHref(workspace, "members")} onNavigate={onNavigate} />}
             >
               <UsersIcon />
               Members
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              render={<Link href={settingsHref(workspace, "workspace")} />}
-              onClick={onNavigate}
+            </DropdownMenuLinkItem>
+            <DropdownMenuLinkItem
+              closeOnClick
+              render={<Link href={settingsHref(workspace, "workspace")} onNavigate={onNavigate} />}
             >
               <SettingsIcon />
               Workspace settings
-            </DropdownMenuItem>
+            </DropdownMenuLinkItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRightIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
-import { Button } from "@repo/ui/components/button";
+import { buttonVariants } from "@repo/ui/components/button";
 
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -35,14 +35,10 @@ export const AiSetupNotice = ({ message }: { message: string | null }) => {
               "This workspace has no model to talk to yet. Add an Anthropic or OpenAI key, or use the AI Gateway."}
           </p>
           <div>
-            <Button
-              size="sm"
-              render={<Link href={settingsHref(workspace, "ai")} />}
-              nativeButton={false}
-            >
+            <Link href={settingsHref(workspace, "ai")} className={buttonVariants({ size: "sm" })}>
               Open AI settings
               <ArrowRightIcon />
-            </Button>
+            </Link>
           </div>
         </>
       ) : (

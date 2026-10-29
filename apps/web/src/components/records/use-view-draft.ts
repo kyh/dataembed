@@ -35,6 +35,8 @@ export const useViewDraft = (view: View | null, attributes: readonly Attribute[]
   useEffect(() => {
     attributesRef.current = attributes;
   }, [attributes]);
+  // The draft as of the last change: `update` is its only writer, so this is always current.
+  const draftRef = useRef(draft);
   const pendingRef = useRef<ViewConfig | null>(null);
   // What the view stores when the draft starts (useRef keeps the first value).
   const savedRef = useRef(draft);
@@ -78,11 +80,10 @@ export const useViewDraft = (view: View | null, attributes: readonly Attribute[]
 
   const update = useCallback(
     (change: (previous: ViewConfig) => ViewConfig) => {
-      setDraft((previous) => {
-        const next = change(previous);
-        pendingRef.current = next;
-        return next;
-      });
+      const next = change(draftRef.current);
+      draftRef.current = next;
+      pendingRef.current = next;
+      setDraft(next);
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }

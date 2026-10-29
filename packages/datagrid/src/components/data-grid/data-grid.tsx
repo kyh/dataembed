@@ -251,7 +251,7 @@ const useEndReached = <TData extends RowData>(
   rows: GridRows<TData>,
   isLoadingMore: boolean,
 ) => {
-  const onEndReachedRef = useValueAsRef(onEndReached);
+  const fireEndReached = React.useEffectEvent(() => onEndReached?.());
   const firedForRowsRef = React.useRef<GridRows<TData> | null>(null);
   const hasHandler = onEndReached !== undefined;
 
@@ -262,8 +262,8 @@ const useEndReached = <TData extends RowData>(
       return;
     }
     firedForRowsRef.current = rows;
-    onEndReachedRef.current?.();
-  }, [hasHandler, isLoadingMore, lastRenderedIndex, onEndReachedRef, rows]);
+    fireEndReached();
+  }, [hasHandler, isLoadingMore, lastRenderedIndex, rows]);
 };
 
 const SkeletonRows = ({ rowSize, width }: { rowSize: number; width: number }) => (

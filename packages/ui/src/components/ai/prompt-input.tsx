@@ -1,12 +1,14 @@
 "use client";
 
-import type { KeyboardEvent, ReactNode, Ref } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { ArrowUpIcon, SquareIcon } from "lucide-react";
 import { cn } from "cn";
 
 import { Button } from "@repo/ui/components/button";
 
 interface PromptInputProps {
+  /** Focus the textarea as it mounts (a composer that just opened is where typing goes). */
+  autoFocus?: boolean;
   /** Extra controls on the left of the toolbar (context chips, a model hint). */
   children?: ReactNode;
   className?: string;
@@ -23,7 +25,6 @@ interface PromptInputProps {
   running?: boolean;
   /** Sending is blocked for now (a request in flight) without disabling typing. */
   submitDisabled?: boolean;
-  textareaRef?: Ref<HTMLTextAreaElement>;
   value: string;
 }
 
@@ -32,6 +33,7 @@ interface PromptInputProps {
  * mid IME composition), with a send button that turns into stop while a turn runs.
  */
 export const PromptInput = ({
+  autoFocus = false,
   children,
   className,
   disabled = false,
@@ -42,7 +44,6 @@ export const PromptInput = ({
   placeholder = "Ask anything…",
   running = false,
   submitDisabled = false,
-  textareaRef,
   value,
 }: PromptInputProps) => {
   const canSend = !disabled && !submitDisabled && value.trim().length > 0;
@@ -75,8 +76,8 @@ export const PromptInput = ({
       }}
     >
       <textarea
-        ref={textareaRef}
         aria-label={label}
+        autoFocus={autoFocus}
         value={value}
         disabled={disabled}
         placeholder={placeholder}

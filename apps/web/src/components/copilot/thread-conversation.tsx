@@ -8,7 +8,7 @@ import type { ConversationState, EveMessage, UseEveAgentHelpers } from "eve/reac
 import { ArrowRightIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
 import { Message, MessageContent } from "@repo/ui/components/ai/message";
-import { Button } from "@repo/ui/components/button";
+import { buttonVariants } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { AgentThread, AiProvider } from "@repo/contract/ai/ai-schema";
@@ -99,14 +99,10 @@ const ConversationError = ({
   return (
     <CopilotError message={message} retryLabel={retryLabel} onRetry={onRetry}>
       {toSettings ? (
-        <Button
-          size="xs"
-          render={<Link href={settingsHref(workspace, "ai")} />}
-          nativeButton={false}
-        >
+        <Link href={settingsHref(workspace, "ai")} className={buttonVariants({ size: "xs" })}>
           Open AI settings
           <ArrowRightIcon />
-        </Button>
+        </Link>
       ) : null}
     </CopilotError>
   );

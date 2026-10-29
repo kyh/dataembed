@@ -124,14 +124,6 @@ export const InviteDialog = ({
   const [role, setRole] = useState<InvitedRole>("member");
   const invite = useInviteMember();
   const refused = invite.error !== null && isRefusal(invite.error);
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  // Send held focus, and is gone: Close takes it.
-  useEffect(() => {
-    if (refused) {
-      closeRef.current?.focus();
-    }
-  }, [refused]);
 
   const reset = () => {
     setEmail("");
@@ -221,7 +213,8 @@ export const InviteDialog = ({
             </FieldGroup>
             <DialogFooter>
               {refused ? (
-                <Button ref={closeRef} type="button" onClick={() => close(false)}>
+                // Send held focus, and is gone: Close takes it.
+                <Button autoFocus type="button" onClick={() => close(false)}>
                   Close
                 </Button>
               ) : (

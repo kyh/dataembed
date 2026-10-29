@@ -12,6 +12,7 @@ interface NavLinkProps {
   /** Also active on pages below `href` (`/acme-k3x9q0/objects/deals/42` for its deals). */
   matchPrefix?: boolean;
   href: string;
+  /** Runs as the link navigates in this tab (not for one opened in a new tab). */
   onNavigate?: () => void;
 }
 
@@ -26,7 +27,7 @@ const NavLinkView = ({
 }: Omit<NavLinkProps, "matchPrefix"> & { active: boolean }) => (
   <Link
     href={href}
-    onClick={onNavigate}
+    onNavigate={onNavigate}
     aria-current={active ? "page" : undefined}
     className={navLinkClassName}
   >

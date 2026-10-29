@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Button } from "@repo/ui/components/button";
+import { buttonVariants } from "@repo/ui/components/button";
 
 import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 
@@ -36,9 +36,9 @@ export const ErrorState = ({ actions, back, message, title, withHeader }: ErrorS
       <p className="max-w-md text-balance">{message}</p>
       <div className="flex items-center gap-2">
         {actions}
-        <Button variant="outline" size="sm" render={<Link href={back.href} />} nativeButton={false}>
+        <Link href={back.href} className={buttonVariants({ size: "sm", variant: "outline" })}>
           {back.label}
-        </Button>
+        </Link>
       </div>
     </div>
   </>

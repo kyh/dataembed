@@ -6,7 +6,7 @@ import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive/50 aria-invalid:ring-3 aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button relative inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 aria-invalid:border-destructive/50 aria-invalid:ring-3 aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     compoundVariants: [
       { className: "[&>:first-child]:bg-primary", loading: true, variant: "default" },
@@ -22,7 +22,7 @@ const buttonVariants = cva(
     },
     variants: {
       loading: {
-        true: "disabled:opacity-100",
+        true: "disabled:opacity-100 data-disabled:opacity-100",
       },
       size: {
         default:
@@ -61,12 +61,18 @@ type ButtonProps = ButtonPrimitive.Props &
     loading?: boolean;
   };
 
+/**
+ * A button. `loading` disables it and shows a spinner, and keeps it focusable while it waits
+ * (`focusableWhenDisabled`): the person who pressed it keeps their place, and pressing it again
+ * does nothing. Not for links: style a link with `buttonVariants` instead.
+ */
 const Button = ({
   className,
   variant = "default",
   size = "default",
   loading,
   disabled,
+  focusableWhenDisabled,
   children,
   ...props
 }: ButtonProps) => (
@@ -74,6 +80,7 @@ const Button = ({
     data-slot="button"
     className={cn(buttonVariants({ className, loading, size, variant }))}
     disabled={loading || disabled}
+    focusableWhenDisabled={loading || focusableWhenDisabled}
     {...props}
   >
     {loading && (

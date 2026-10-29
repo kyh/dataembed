@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Button } from "@repo/ui/components/button";
+import { buttonVariants } from "@repo/ui/components/button";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 
@@ -51,9 +51,9 @@ export const Hero = () => (
             signedIn={{ href: APP_ENTRY_PATH, label: "Open your workspace" }}
             signedOut={{ href: "/auth/register", label: "Get started" }}
           />
-          <Button variant="muted" render={<Link href="/docs" />} nativeButton={false}>
+          <Link href="/docs" className={buttonVariants({ variant: "muted" })}>
             Read the docs
-          </Button>
+          </Link>
         </div>
       </div>
       <div className="relative mt-14">

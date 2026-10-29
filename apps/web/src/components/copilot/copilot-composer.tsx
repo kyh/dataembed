@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AtSignIcon } from "lucide-react";
 import { PromptInput } from "@repo/ui/components/ai/prompt-input";
@@ -55,13 +55,10 @@ export const CopilotComposer = ({
   submitDisabled = false,
 }: CopilotComposerProps) => {
   const [value, setValue] = useState("");
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  // A composer appears when the panel opens or a conversation is picked: typing goes there.
-  useEffect(() => {
-    textareaRef.current?.focus();
-  }, []);
   return (
+    // A composer appears when the panel opens or a conversation is picked: typing goes there.
     <PromptInput
+      autoFocus
       value={value}
       onChange={setValue}
       onSubmit={(message) => {
@@ -74,7 +71,6 @@ export const CopilotComposer = ({
       submitDisabled={submitDisabled}
       placeholder={placeholder}
       label="Message the copilot"
-      textareaRef={textareaRef}
     >
       <ContextChip />
     </PromptInput>

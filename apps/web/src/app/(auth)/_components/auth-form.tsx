@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button } from "@repo/ui/components/button";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 import {
   Field,
   FieldContent,
@@ -375,9 +375,9 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
             This password reset link is invalid or has expired. Request a new one to continue.
           </p>
         </div>
-        <Button variant="outline" render={<Link href="/auth/password-reset" />}>
+        <Link href="/auth/password-reset" className={buttonVariants({ variant: "outline" })}>
           Request a new link
-        </Button>
+        </Link>
       </div>
     );
   }

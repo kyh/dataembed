@@ -106,7 +106,7 @@ export interface SidebarSlots {
 }
 
 interface AppSidebarProps {
-  /** Called after a link is followed (closes the mobile sheet). */
+  /** Runs as one of its links navigates in this tab (closes the mobile sheet). */
   onNavigate?: () => void;
   slots: SidebarSlots;
 }
