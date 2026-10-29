@@ -25,7 +25,7 @@
  * - The workspace's maintenance tick (`maintainWorkspace`, on every request of the workspace and
  *   every plugin context, at most every 30 s) re-kicks runs nobody drives (`recoverStaleRuns`),
  *   so a crashed invocation resumes once the workspace is used, and sweeps its record write
- *   intents.
+ *   intents. Cancelling such a run re-kicks it at once, so it ends without waiting for the tick.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
@@ -683,18 +683,23 @@ export const cleanUpCancelledRun = async (row: RunRow, options: EngineOptions = 
 };
 
 /**
- * Re-kicks the workspace's runs nobody drives: unfinished ones whose lease expired, or that
- * nothing took or touched for `UNLEASED_GRACE_MS` (queued, or between invocations). Each starts
- * at once, not after the response, so a request waiting on one (`runs.get` with `waitSeconds`)
- * sees it move; one another invocation claims first is left to it (`claimRun`).
+ * Re-kicks the runs nobody drives, of a workspace or only `runId` of it: unfinished ones whose
+ * lease expired, or that nothing took or touched for `UNLEASED_GRACE_MS` (queued, or between
+ * invocations). Each starts at once, not after the response, so a request waiting on one
+ * (`runs.get` with `waitSeconds`) sees it move; one another invocation claims first is left to it
+ * (`claimRun`).
  */
-export const recoverStaleRuns = async (organizationId: string, options: EngineOptions = {}) => {
+export const recoverStaleRuns = async (
+  { organizationId, runId }: { organizationId: string; runId?: string },
+  options: EngineOptions = {},
+) => {
   const abandoned = await db
     .select({ id: run.id })
     .from(run)
     .where(
       and(
         eq(run.organizationId, organizationId),
+        runId === undefined ? undefined : eq(run.id, runId),
         inArray(run.status, ["queued", "running"]),
         or(
           lt(run.leaseUntil, sql`now()`),
@@ -737,7 +742,7 @@ export const maintainWorkspace = (organizationId: string, options: EngineOptions
   }
   lastMaintainedAt.set(organizationId, now);
   startBackground(
-    () => recoverStaleRuns(organizationId, options),
+    () => recoverStaleRuns({ organizationId }, options),
     `resume the stale runs of ${organizationId}`,
   );
   scheduleBackground(async () => {

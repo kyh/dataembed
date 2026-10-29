@@ -2,7 +2,8 @@
  * Runs as the API sees them: list (newest first, keyset-paged), get with its log, cancel. An
  * unfinished run nobody drives (its lease expired, or it was never picked up) is re-kicked by the
  * workspace's maintenance tick (`maintainWorkspace`, which every request of the workspace fires),
- * so work resumes after a crash as soon as the workspace is used.
+ * so work resumes after a crash as soon as the workspace is used; cancelling one re-kicks it at
+ * once.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -17,7 +18,7 @@ import { requireObjectRow } from "../crm/metadata";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { scheduleBackground } from "./background";
 import type { EngineOptions } from "./engine";
-import { cleanUpCancelledRun } from "./engine";
+import { cleanUpCancelledRun, recoverStaleRuns } from "./engine";
 import type { RunRow } from "./run-dto";
 import { toRun, toRunEvent } from "./run-dto";
 import { appendRunEvent } from "./run-log";
@@ -118,8 +119,10 @@ export const getRun = async (
 
 /**
  * Cancels a run. A queued run nobody has picked up is cancelled at once (its job still gets one
- * clean-up step); a running one is asked to stop and ends at the engine's next step boundary.
- * Work already written is kept. Cancelling a finished run changes nothing.
+ * clean-up step); a running one is asked to stop and ends at the engine's next step boundary,
+ * re-kicked at once when nothing drives it (its invocation crashed), so the cancel doesn't wait
+ * for the workspace's maintenance tick. Work already written is kept. Cancelling a finished run
+ * changes nothing.
  */
 export const cancelRun = async (
   workspace: WorkspaceContext,
@@ -162,6 +165,7 @@ export const cancelRun = async (
       "info",
       `Cancellation requested by ${workspace.actor.name}.`,
     );
+    await recoverStaleRuns({ organizationId, runId: id }, options);
     return { run: toRun(requested) };
   }
   return { run: toRun(await requireRunRow(organizationId, id)) };

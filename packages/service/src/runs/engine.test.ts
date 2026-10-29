@@ -512,6 +512,25 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
     assert.equal(again.run.status, "cancelled");
   });
 
+  test("cancelling a running run nobody drives re-kicks it at once, so it ends cancelled", async () => {
+    const row = await insertQueued(
+      { to: 50 },
+      {
+        heartbeatAt: new Date(Date.now() - 120_000),
+        leaseToken: crypto.randomUUID(),
+        leaseUntil: new Date(Date.now() - 60_000),
+        startedAt: new Date(Date.now() - 180_000),
+        status: "running",
+      },
+    );
+    const { run: requested } = await cancelRun(fixture.workspace, row.id, options);
+    assert.equal(requested.status, "running");
+    const settled = await waitForSettledRun(row.id, WAIT_MS);
+    assert.equal(settled.status, "cancelled");
+    assert.deepEqual(settled.result, { cancelled: true });
+    assert.ok(cleanups.includes(row.id));
+  });
+
   test("resumes a run whose lease expired, from its stored state", async () => {
     const row = await insertQueued(
       { to: 3 },
@@ -525,7 +544,7 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
         status: "running",
       },
     );
-    await recoverStaleRuns(fixture.organizationId, options);
+    await recoverStaleRuns({ organizationId: fixture.organizationId }, options);
     const settled = await waitForSettledRun(row.id);
     assert.equal(settled.status, "completed");
     assert.deepEqual(settled.result, { counted: 3 });
@@ -559,7 +578,7 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
       await sleep(500);
       const untouched = await db.query.run.findFirst({ where: { id: later.id } });
       assert.equal(untouched?.leaseToken, stale.leaseToken, "nothing claimed it");
-      await recoverStaleRuns(maintained.organizationId, options);
+      await recoverStaleRuns({ organizationId: maintained.organizationId }, options);
       const resumed = await waitForSettledRun(later.id);
       assert.equal(resumed.status, "completed");
     } finally {

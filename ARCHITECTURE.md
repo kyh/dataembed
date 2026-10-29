@@ -538,10 +538,10 @@ action gets 40 s; past that it fails saying it may have partly run. An action's 
 hidden on, and refused for, objects without them. Long work returns a `run` driven by the **run
 engine** (`packages/service/src/runs`): a DB lease + heartbeat, steps executed in `after()` with
 a time budget, re-kicked by the workspace's maintenance tick once its lease is stale (on every
-request of the workspace and every plugin context, at most every 30 s), cooperatively
-cancellable. A normal cancel is the step's job: it sees `run.isCancelled()`, releases what the
-run holds and returns, and `onAbandon` isn't called. A run the engine ends without a step that settled it gets the
-job's `onAbandon` once, best effort:
+request of the workspace and every plugin context, at most every 30 s; at once when someone
+cancels it), cooperatively cancellable. A normal cancel is the step's job: it sees
+`run.isCancelled()`, releases what the run holds and returns, and `onAbandon` isn't called. A run
+the engine ends without a step that settled it gets the job's `onAbandon` once, best effort:
 
 - a cancel that came while a step was failing, or a throwing clean-up step of a run cancelled
   before it started (`outcome: "cancelled"`);
