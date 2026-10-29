@@ -253,7 +253,7 @@ or, when the exchange carried a `DPoP` proof header (RFC 9449, `token_type: DPoP
 `Authorization: DPoP deo_…` with a fresh proof of the same key on each request (`dpopKey()` in
 that file signs one).
 
-**Every agent tool, end to end.** `apps/web/scripts/mcp-e2e.ts` drives all 63 tools against a
+**Every agent tool, end to end.** `apps/web/scripts/mcp-e2e.ts` drives all 64 tools against a
 running dev server the way agents reach it (`@modelcontextprotocol/sdk` over Streamable HTTP, and
 Playwright for the browser steps): keys with every scope, an admin's, a credentials-only and a
 default one; an app connecting over OAuth (registration, the workspace picker, the consent page
@@ -267,7 +267,7 @@ environment `turbo.json` declares):
 ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 EVE_MOCK_AUTHORED_MODELS=1 \
   DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true pnpm -F web dev
 MCP_E2E_ORIGIN=http://localhost:3000 ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 \
-  pnpm -F web mcp:e2e   # ✓ MCP e2e passed: all 63 tools called.
+  pnpm -F web mcp:e2e   # ✓ MCP e2e passed: all 64 tools called.
 ```
 
 It signs up five people (`e2e-<run>-…@dataembed.local`) from an address of its own: every
@@ -319,9 +319,13 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
   registry plugin types do.
 - **Customer databases.** No DDL against them, ever; read-only by default; every identifier comes
   from our metadata and every value is a bound parameter (`datasource/postgres/compile*.ts`).
-- **Mutations go through oRPC or the better-auth client — never Next Server Actions.** Each
-  mutation invalidates the specific query keys it affects (`orpc.<ns>.<proc>.key()`); there is no
-  global invalidate-everything cache (see `apps/web/src/orpc/query-client.ts`).
+- **Mutations go through oRPC or the better-auth client — never Next Server Actions.** What each
+  write does to cached reads is one table, `apps/web/src/orpc/mutation-effects.ts` (an entry per
+  write procedure, required by TypeScript: the partial-match `orpc.<ns>.<proc>.key()`s it
+  refreshes, the reads it retires, its cache writes, its refresh after a refusal), applied by the
+  query client's MutationCache (`query-client.ts`) with the default error toast and write
+  warning, and by the copilot when a tool call finishes. A new write procedure gets its entry; a
+  hook adds only what is its own, never `invalidateQueries`. Nothing refreshes everything.
 - **Auth gating is per-page, on purpose.** Every page of a workspace calls
   `requireMember(workspace, path)` itself (behind `<Suspense>`: signed out it sends the viewer to
   sign in, and a workspace they aren't a member of is not found), and returns the procedures in
@@ -329,8 +333,9 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
   `apps/web/src/proxy.ts` only adds an optimistic 307 to login when no session cookie is present,
   for the paths in `src/auth/protected-routes.ts` (`/workspaces` and any `/<slug>/…`) and its
   literal matcher. Links within a workspace start with its slug (`useWorkspaceSlug()` and the
-  builders in `@repo/contract/workspace/workspace-paths`); a raw `client` call in a workspace
-  passes `inWorkspace(slug)`.
+  builders in `@repo/contract/workspace/workspace-paths`); queries and mutations act in the
+  workspace of their query client, and a raw `client` call (`@/orpc/client`; never a write) passes
+  `inWorkspace(slug)`.
 - **Cache Components and Partial Prefetching are on** (`apps/web/next.config.ts`). Request data
   (`headers()`, the session, `params`, `searchParams`, `usePathname`) sits inside `<Suspense>`;
   route segment `dynamic`/`revalidate` exports are not allowed.

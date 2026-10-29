@@ -66,12 +66,20 @@ copilot's tools, the MCP route) imports `@repo/service`.
 
 ### Mutation path
 
-Mutations go through oRPC or the better-auth client — never Next Server Actions. Each mutation
-invalidates the specific query keys it affects in its own `onSuccess` (e.g.
-`queryClient.invalidateQueries({ queryKey: orpc.records.list.key() })`). Always the partial-match
-`.key()`, never `queryKey({ input })`. There is no global invalidate-everything cache in
-`apps/web/src/orpc/query-client.ts`. Raw `client.*()` calls bypass react-query, so they must
-invalidate by hand.
+Mutations go through oRPC or the better-auth client — never Next Server Actions. What a write
+does to the cached reads lives in one table, `apps/web/src/orpc/mutation-effects.ts`: for every
+write procedure of the contract (TypeScript requires an entry; `READ_PROCEDURES` lists the rest,
+and its test holds both to the access meta) the reads it invalidates, the reads of what it ended
+that it retires, the cache writes that stand in for a refetch, and what it refreshes when refused
+(CONFLICT, NOT_FOUND, FORBIDDEN). The query client's MutationCache applies it once, for every
+mutation, by the mutation key oRPC sets (`query-client.ts`), along with the defaults: an error
+toast (`meta: { errorToast: false }` when the caller shows the failure itself) and a write's
+`warning`. The copilot applies the same table when a tool call finishes (`copilot-writes.ts`).
+So a hook declares only what is its own (navigation after a create, its toast, an optimistic
+row) and never calls `invalidateQueries`. Keys are always the partial-match `.key()` (a family,
+or one entity's reads: `.key({ input: { dataSource } })`), never `queryKey({ input })` and never
+everything. Every write is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `client.*()`
+call would bypass the table.
 
 ## Commands
 

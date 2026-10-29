@@ -591,9 +591,10 @@ sign-in connects to) are no tool, each with the `reason` agents are told.
   Copilot's. The person approves every write and every open-world call (any plugin action, a
   connection or model test, an invitation email) before it runs; the approval card is built from
   the catalog (summary and the call's subject, destructive tools in red, `writeOnly` fields
-  masked). The page beside the chat refreshes the reads each finished write may have changed
-  (`components/copilot/copilot-writes.ts`), and opens the app's entry (`/workspaces`) after the
-  copilot leaves or deletes the workspace. eve's default harness (shell, files, web, skills, the
+  masked). The page beside the chat applies each finished write's effects from the same table
+  the app's own mutations use (`orpc/mutation-effects.ts`, see [The web app's
+  cache](#the-web-apps-cache); `components/copilot/copilot-writes.ts`), and opens the app's entry
+  (`/workspaces`) after the copilot leaves or deletes the workspace. eve's default harness (shell, files, web, skills, the
   `agent` delegation tool) is off (`defaultTools: false` in `agent/agent.ts`), so the CRM tools
   are its only tools. eve's self-modification subagent is a development extension: `eve dev`,
   which `next dev` starts, mounts it, and no build carries it.
@@ -716,7 +717,7 @@ workspace; everyone works with records, views and the copilot.
 - **Each request resolves its workspace** (`workspace/resolve-workspace.ts`): a page from its
   `[workspace]` segment (the server calls procedures in it, `orpcIn(slug)`), and a browser's call
   from the `x-dataembed-workspace` header its page sends (the query client of each workspace's
-  pages names it, `orpc/react.tsx`). For someone signed in, the slug must be one of their
+  pages names it, `orpc/client.ts`). For someone signed in, the slug must be one of their
   workspaces (a join on `member`, every request): otherwise FORBIDDEN with
   `data.reason: "not-a-member"`, the same for a workspace that doesn't exist. A call that names
   none is BAD_REQUEST. API keys, connected apps and the copilot are bound to their own workspace
@@ -816,6 +817,42 @@ whose calls name it. The copilot panel docks on the right of every page of it an
 current object, view and selection as client context. The sidebar's workspace menu links to the
 person's other workspaces (plain navigation: the URL changes, other tabs keep theirs) and creates
 new ones.
+
+### The web app's cache
+
+Pages read through TanStack Query with oRPC's utils (`orpc/client.ts`), and every write is a
+mutation of them. What each write does to the cached reads is one table,
+`orpc/mutation-effects.ts`, with an entry for every write procedure of the contract: TypeScript
+requires one for each procedure not in `READ_PROCEDURES`, and a test holds that list and the
+table's keys to the contract's access meta (`kind`). An entry says:
+
+- **what to refresh**: partial-match keys (`orpc.records.get.key()`, or one entity's reads,
+  `orpc.dataSources.get.key({ input: { dataSource } })`), refetched where a page shows them or
+  only marked stale (a deleted field's record lists: an open grid's list may still filter by it
+  until the refetched schema drops it). Record writes refresh the reads that show records and
+  the activity feed (`records.activity`, the home page's own read), not the workspace summary.
+- **what it retired**: a deleted entity's reads, and a cached "not found" of the slug a create
+  took. Their requests are cancelled; a read no page shows is removed, and one a page still shows
+  while it leaves is marked stale without a refetch; the families refreshed with them leave them
+  out.
+- **cache writes instead of a refetch**: a view's save writes the saved view into the cached
+  `objects.get` (the grid saves its view as it is edited).
+- **what to refresh when refused** because what the caller read changed under it (CONFLICT,
+  NOT_FOUND, FORBIDDEN, or a field order whose fields changed): a team change re-reads the team
+  and the viewer's role, so the page stops offering what they can't do.
+
+The query client's MutationCache (`orpc/query-client.ts`) applies it once for every mutation,
+found by the mutation key oRPC sets (`[["records", "update"], { type: "mutation" }]`), after the
+mutation's own callbacks and before it resolves. Writes of one procedure that overlap refresh
+once, after the last settles (a refetch between them would show the older values); a write whose
+outcome is unknown (`OUTCOME_UNKNOWN`) refreshes as if it landed. The cache also shows every
+failure as a toast unless the mutation shows it itself (`meta: { errorToast: false }`), and a
+write's `warning`. A mutation's own options add only what is its own: navigation after a create,
+its success toast, an optimistic row; a grid that wrote its answer into its rows lists them in
+`meta.updated`, which keeps them in place (marked stale, not refetched). The copilot applies the
+same table when a tool call finishes (`components/copilot/copilot-writes.ts`), by the tool's
+procedure and its input; without the procedure's answer (the tool's is its presentation), the
+cache writes fall back to refreshing.
 
 ## Not in v1
 

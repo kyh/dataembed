@@ -99,7 +99,7 @@ An admin who grants them gives an agent everything the admin can do in Settings.
 
 ## Tools
 
-The MCP server lists the tools the key or the connected app may call: one per operation of the app, named after it (`records_update_many` is the API's `records.updateMany`). A tool appears only when the credential holds its scope and its person's role allows it now — 63 for an owner's key with every scope, 21 for a key with the default scopes, 35 for an app an admin connected with the standard scopes. The copilot has the same tools, as far as your role allows.
+The MCP server lists the tools the key or the connected app may call: one per operation of the app, named after it (`records_update_many` is the API's `records.updateMany`). A tool appears only when the credential holds its scope and its person's role allows it now — 64 for an owner's key with every scope, 22 for a key with the default scopes, 36 for an app an admin connected with the standard scopes. The copilot has the same tools, as far as your role allows.
 
 Tools name objects and fields by **slug** (or id, or a field's label), and views, data sources, API keys and connected apps by **name**, so the copilot's approval cards say what a change acts on. They return each record with its label and a link to its page, and say in their descriptions when to use which. Lists, activity and write results shorten long values and name each one they shortened (`truncated`); `records_get` reads a record whole. Long plugin actions return a run: `runs_get` waits for it to finish, up to 20 seconds a call.
 
