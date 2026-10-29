@@ -85,8 +85,8 @@ const assertName = (name: string, label: string) => {
   return name;
 };
 
-/** Postgres' own system columns, present on every table. */
-const POSTGRES_SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
+/** Postgres' own system columns, on every table: no managed column can be named like one. */
+export const POSTGRES_SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
   "tableoid",
   "xmin",
   "cmin",

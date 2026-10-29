@@ -87,9 +87,8 @@ const envSchema = z.object({
   DATA_ENCRYPTION_KEY: z.string().optional(),
   // Allow connecting data sources on private/loopback addresses (development only).
   DATA_SOURCE_ALLOW_PRIVATE_HOSTS: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((value) => value === "true"),
+    .stringbool({ case: "sensitive", falsy: ["false"], truthy: ["true"] })
+    .default(false),
 
   // Transactional email (Resend). Absent outside production, emails log to the
   // console instead. RESEND_API_KEY is the other half.

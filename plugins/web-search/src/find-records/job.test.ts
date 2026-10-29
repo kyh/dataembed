@@ -145,17 +145,6 @@ const stepToEnd = async (options: {
   throw new Error("The run never finished.");
 };
 
-/** Runs `work` with `fetch` (which the search providers call) replaced by `fake`. */
-const withFetch = async <T>(fake: typeof fetch, work: () => Promise<T>): Promise<T> => {
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = fake;
-  try {
-    return await work();
-  } finally {
-    globalThis.fetch = realFetch;
-  }
-};
-
 const exaOnly = { get: (key: string) => Promise.resolve(key === "exaApiKey" ? "exa-key" : null) };
 const exaAndParallel = {
   get: (key: string) =>
@@ -448,17 +437,16 @@ describe("findRecordsJob", () => {
     const schema = { attributes: [makeAttribute({ slug: "name" })], object: makeObject() };
     const input = { limit: 5, object: "object-1", query: "Fintech startups" };
 
-    it("fails the run, in safe words, when every provider failed", async () => {
-      const { log, run } = makeRun();
-      const { outcome } = await withFetch(
-        () => Promise.resolve(new Response('{"error":"Invalid API key"}', { status: 401 })),
-        () =>
-          stepToEnd({
-            context: (step) => makeContext({ schema, secrets: exaOnly, signal: step.signal }),
-            input,
-            run,
-          }),
+    it("fails the run, in safe words, when every provider failed", async (t) => {
+      t.mock.method(globalThis, "fetch", () =>
+        Promise.resolve(new Response('{"error":"Invalid API key"}', { status: 401 })),
       );
+      const { log, run } = makeRun();
+      const { outcome } = await stepToEnd({
+        context: (step) => makeContext({ schema, secrets: exaOnly, signal: step.signal }),
+        input,
+        run,
+      });
       assert.equal(
         outcome.failure,
         "Every search provider failed: Exa rejected the API key — update it in Settings → Plugins.",
@@ -468,15 +456,14 @@ describe("findRecordsJob", () => {
       assert.ok(!log.some((line) => line.includes("Invalid API key")));
     });
 
-    it("finishes the run when one provider answered, even with nothing", async () => {
+    it("finishes the run when one provider answered, even with nothing", async (t) => {
+      t.mock.method(globalThis, "fetch", exaRateLimited);
       const { log, run } = makeRun();
-      const { outcome } = await withFetch(exaRateLimited, () =>
-        stepToEnd({
-          context: (step) => makeContext({ schema, secrets: exaAndParallel, signal: step.signal }),
-          input,
-          run,
-        }),
-      );
+      const { outcome } = await stepToEnd({
+        context: (step) => makeContext({ schema, secrets: exaAndParallel, signal: step.signal }),
+        input,
+        run,
+      });
       assert.equal(outcome.failure, undefined);
       assert.deepEqual(outcome.result, {
         cancelled: false,
@@ -489,7 +476,10 @@ describe("findRecordsJob", () => {
       assert.equal(findRecordsJob.state.parse(outcome.state).providerSuccesses, 1);
     });
 
-    it("reads the candidates earlier queries found when the last query's providers fail", async () => {
+    it("reads the candidates earlier queries found when the last query's providers fail", async (t) => {
+      t.mock.method(globalThis, "fetch", () =>
+        Promise.resolve(new Response("rate limited", { status: 429 })),
+      );
       const { log, run } = makeRun();
       // Query 1 of 2 found two pages.
       const state = savedState({
@@ -497,16 +487,12 @@ describe("findRecordsJob", () => {
         phase: "search",
         queries: ["q1", "q2"],
       });
-      const outcome = await withFetch(
-        () => Promise.resolve(new Response("rate limited", { status: 429 })),
-        () =>
-          findRecordsJob.step({
-            ctx: makeContext({ schema, secrets: exaOnly }),
-            input,
-            run,
-            state,
-          }),
-      );
+      const outcome = await findRecordsJob.step({
+        ctx: makeContext({ schema, secrets: exaOnly }),
+        input,
+        run,
+        state,
+      });
       assert.equal(outcome.failure, undefined);
       assert.equal(outcome.done, false);
       const next = findRecordsJob.state.parse(outcome.state);
@@ -518,32 +504,29 @@ describe("findRecordsJob", () => {
       assert.ok(log.includes("warn: Exa rate-limited the search."));
     });
 
-    it("gives up a query whose search outlasts every step's time, as timed out", async () => {
+    it("gives up a query whose search outlasts every step's time, as timed out", async (t) => {
       let current = new AbortController();
-      let providerCalls = 0;
       // Exa answers only once the step's time ran out, every time.
       const hang: typeof fetch = async (_url, init) => {
-        providerCalls += 1;
         setTimeout(() => current.abort(), 1);
         if (init?.signal) {
           await once(init.signal, "abort");
         }
         throw new DOMException("The operation timed out.", "TimeoutError");
       };
+      const fetchMock = t.mock.method(globalThis, "fetch", hang);
       const { run } = makeRun();
-      const { outcome, steps } = await withFetch(hang, () =>
-        stepToEnd({
-          context: (step) => {
-            current = step;
-            return makeContext({ schema, secrets: exaOnly, signal: step.signal });
-          },
-          input,
-          run,
-        }),
-      );
+      const { outcome, steps } = await stepToEnd({
+        context: (step) => {
+          current = step;
+          return makeContext({ schema, secrets: exaOnly, signal: step.signal });
+        },
+        input,
+        run,
+      });
       // Planning, then the one query three times.
       assert.equal(steps, 4);
-      assert.equal(providerCalls, 3);
+      assert.equal(fetchMock.mock.callCount(), 3);
       assert.equal(outcome.failure, "Every search provider failed: Exa timed out.");
     });
   });

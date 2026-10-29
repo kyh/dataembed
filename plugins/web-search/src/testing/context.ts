@@ -2,6 +2,8 @@ import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { ObjectSchema, PluginContext, RunHandle } from "@repo/plugin-sdk/server";
 import { makePluginContext } from "@repo/plugin-sdk/testing";
 
+import { manifest } from "../manifest";
+
 const unavailable = () => Promise.reject(new Error("Not available in this test"));
 
 const textOf = (value: JsonValue | undefined): string =>
@@ -63,8 +65,8 @@ export const makeRun = (options: { isCancelled?: () => boolean } = {}) => {
 };
 
 /**
- * The SDK's test context (`makePluginContext`) as web-search, with an empty record store and
- * `objects.get` answering `schema` (null without one).
+ * The SDK's test context (`makePluginContext`) as web-search, with the manifest's default
+ * settings, an empty record store and `objects.get` answering `schema` (null without one).
  */
 export const makeContext = (
   overrides: Partial<PluginContext> & { schema?: ObjectSchema } = {},
@@ -78,6 +80,10 @@ export const makeContext = (
     },
     pluginId: "web-search",
     records: makeRecordStore().records,
+    settings: {
+      maxQueries: manifest.settings.maxQueries.default,
+      maxResults: manifest.settings.maxResults.default,
+    },
     ...rest,
   });
 };

@@ -32,16 +32,6 @@ export const toSlug = (label: string, fallback: string) => {
   return /^[a-z]/u.test(slug) ? slug : `${fallback}_${slug}`.slice(0, MAX_BASE_LENGTH);
 };
 
-/** Postgres system columns every table has: no managed column can be named like one. */
-export const POSTGRES_SYSTEM_COLUMNS: ReadonlySet<string> = new Set([
-  "cmax",
-  "cmin",
-  "ctid",
-  "tableoid",
-  "xmax",
-  "xmin",
-]);
-
 /** `base`, else `base_2`, `base_3`, … — the first not in `taken`. */
 export const uniqueSlug = (base: string, taken: ReadonlySet<string>) => {
   if (!taken.has(base)) {

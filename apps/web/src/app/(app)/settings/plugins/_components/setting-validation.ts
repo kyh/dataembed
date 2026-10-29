@@ -31,7 +31,7 @@ export const settingError = (
   }
   const integer = isIntegerSetting(setting);
   const expected = `Enter a ${integer ? "whole number" : "number"}${rangeText(setting.min, setting.max)}.`;
-  const number = z.number().finite().safeParse(value);
+  const number = z.number().safeParse(value);
   if (!number.success) {
     return expected;
   }

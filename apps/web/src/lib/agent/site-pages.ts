@@ -1,3 +1,5 @@
+import GithubSlugger from "github-slugger";
+
 import { siteConfig } from "@/lib/site-config";
 
 import type { ProsePagePath } from "./prose-paths";
@@ -80,26 +82,17 @@ export const parseInline = (text: string): InlineSpan[] => {
 };
 
 /**
- * The anchor GitHub-flavoured Markdown gives a heading: lowercased, stripped of
- * punctuation and symbols, each space turned into a hyphen. The HTML page uses
- * it as the heading's `id`, so an in-page link works in both representations.
+ * Every heading's anchor, in document order: the one GitHub-flavoured Markdown
+ * gives it (github-slugger, as fumadocs does for the docs), repeats suffixed
+ * `-1`, `-2`. The HTML page uses it as the heading's `id`, so an in-page link
+ * works in both representations.
  */
-export const headingSlug = (text: string): string =>
-  text
-    .toLowerCase()
-    .replaceAll(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
-    .replaceAll(" ", "-");
-
-/** Every heading's anchor, with repeats suffixed `-1`, `-2` in document order as GitHub does. */
 export const headingAnchors = (blocks: ProseBlock[]): Map<ProseBlock, string> => {
+  const slugger = new GithubSlugger();
   const anchors = new Map<ProseBlock, string>();
-  const seen = new Map<string, number>();
   for (const block of blocks) {
     if (block.kind === "heading") {
-      const slug = headingSlug(block.text);
-      const repeats = seen.get(slug) ?? 0;
-      seen.set(slug, repeats + 1);
-      anchors.set(block, repeats === 0 ? slug : `${slug}-${repeats}`);
+      anchors.set(block, slugger.slug(block.text));
     }
   }
   return anchors;
@@ -139,16 +132,14 @@ const table = (columns: string[], rows: string[][]): ProseBlock => ({
 const divider: ProseBlock = { kind: "divider" };
 
 /** Links each top-level heading of `sections`, by the anchor the page gives it. */
-const sectionIndex = (sections: ProseBlock[]): ProseBlock => {
-  const anchors = headingAnchors(sections);
-  return list(
-    sections.flatMap((block) =>
+const sectionIndex = (sections: ProseBlock[]): ProseBlock =>
+  list(
+    [...headingAnchors(sections)].flatMap(([block, anchor]) =>
       block.kind === "heading" && block.level === undefined
-        ? [{ href: `#${anchors.get(block) ?? headingSlug(block.text)}`, label: block.text }]
+        ? [{ href: `#${anchor}`, label: block.text }]
         : [],
     ),
   );
-};
 
 const contactLinks: ProseListItem[] = [
   { href: `mailto:${siteConfig.email}`, label: "Email", text: siteConfig.email },

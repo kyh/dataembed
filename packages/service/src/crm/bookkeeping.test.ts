@@ -1515,6 +1515,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
     const recordId = await newRecord(managed, "Attributes");
     const deleter = await app().reserve();
     try {
+      const [self] = await deleter.unsafe("SELECT pg_backend_pid() AS pid");
       await deleter.unsafe("BEGIN");
       await deleter.unsafe("DELETE FROM attribute WHERE id = $1", [extra]);
       const write = timed(
@@ -1524,7 +1525,14 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
           values: { [extra]: "gone", [managed.nameId]: "Kept", [managed.noteId]: "kept" },
         }),
       );
-      await sleep(800);
+      await until(async () => {
+        const [row] = await app().unsafe(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE $1::int = ANY (pg_blocking_pids(pid)) AND query ~ 'FROM public\\.attribute'`,
+          [Number(self?.pid)],
+        );
+        return Number(row?.n) > 0;
+      }, "the write waits on the deleted attribute");
       await deleter.unsafe("COMMIT");
       const outcome = await write;
       assert.equal(outcome.error, null, String(outcome.error));
@@ -2042,20 +2050,30 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
           connected.organizationId,
           `IF NEW.kind = 'deleted' AND NEW.record_id = '210' AND ${blockDeletes.on} THEN ${REFUSE} END IF;`,
           async () => {
+            const firstHeld = Promise.withResolvers<null>();
             proxy.addRule({
               action: { kind: "delay", ms: 1500 },
               inTransaction: /DELETE FROM/u,
               match: COMMIT,
+              onFire: () => firstHeld.resolve(null),
               once: true,
             });
             const first = timed(
               deleteRecords(connected.workspace, { object: "people", recordIds: ["210"] }),
             );
-            await sleep(200);
+            await firstHeld.promise;
             const second = timed(
               deleteRecords(connected.workspace, { object: "people", recordIds: ["210"] }),
             );
-            await sleep(200);
+            await until(async () => {
+              const [row] = await connected.source(
+                `SELECT count(*)::int AS n FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'
+                   AND wait_event IN ('transactionid', 'tuple') AND position($1 in query) > 0`,
+                [fixture.schema],
+              );
+              return Number(row?.n) > 0;
+            }, "the second delete waits on the row");
             const created = await timed(
               createRecord(connected.workspace, {
                 object: "people",

@@ -143,7 +143,10 @@ export interface PluginContext {
     /** The workspace's stored secret, else the manifest's env fallback, else null. */
     get: (key: string) => Promise<string | null>;
   };
-  /** The workspace's settings for this plugin, defaults applied. Parse with your own schema. */
+  /**
+   * The workspace's settings for this plugin: every declared key, the stored value while it fits
+   * its descriptor, else the default (null without one). Parse with your own schema.
+   */
   settings: Readonly<Record<string, JsonValue>>;
   signal: AbortSignal;
   web: {

@@ -6,6 +6,7 @@
  * Selected values use positional aliases (`v0…` values, `k0…` key texts, `s0…` sort texts) so
  * arbitrary column names never collide; `readRow` maps them back.
  */
+import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
 import type { AdapterRow, ColumnBinding, ListQuery, ObjectBinding } from "../adapter";
@@ -43,8 +44,6 @@ import { createParamList, quoteIdent, quoteLiteral } from "./sql";
 const MAX_LIST_LIMIT = 200;
 /** Largest cap `count` accepts. */
 const MAX_COUNT_CAP = 1_000_000;
-/** Most sort terms (before the key tiebreaker). */
-const MAX_SORTS = 5;
 
 /** A result row as text: every selected expression is `::text` (or NULL). */
 export type TextRow = Readonly<Record<string, string | null>>;

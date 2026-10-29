@@ -1241,9 +1241,11 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
         async () => {
           // The prove's seq reaches our database late: the prove holds the object's key shared
           // meanwhile.
+          const seqHeld = Promise.withResolvers<null>();
           appProxy?.addRule({
             action: { kind: "delay", ms: 800 },
             match: /nextval\('public\.record_write_seq'\)::text/u,
+            onFire: () => seqHeld.resolve(null),
             once: true,
           });
           const update = timed(
@@ -1253,12 +1255,13 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
               values: { [noteId]: "late" },
             }),
           );
-          await sleep(300);
+          await seqHeld.promise;
           const deleted = await timed(
             deleteRecords(fixture.owner.workspace, { object: "people", recordIds: [recordId] }),
           );
           assert.deepEqual(deleted.value, { deleted: 1 }, String(deleted.error));
-          assert.ok(deleted.ms >= 300, `the delete waited for the prove (${deleted.ms} ms)`);
+          // Started as the seq was held: the delete waited out most of its 800 ms.
+          assert.ok(deleted.ms >= 600, `the delete waited for the prove (${deleted.ms} ms)`);
           await hold.set(false);
           unsaved(await update, "NOT_FOUND");
         },

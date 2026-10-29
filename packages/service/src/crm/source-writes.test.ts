@@ -205,9 +205,20 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     return Number(row?.n) > 0;
   };
 
-  /** Holds the next write transaction's COMMIT for `ms` (it reaches the source late). */
+  /**
+   * Holds the next write transaction's COMMIT for `ms` (it reaches the source late). Resolves
+   * once the COMMIT is held: the transaction took its locks and still holds them.
+   */
   const slowCommit = (ms: number, inTransaction = WRITES) => {
-    proxy.addRule({ action: { kind: "delay", ms }, inTransaction, match: COMMIT, once: true });
+    const held = Promise.withResolvers<null>();
+    proxy.addRule({
+      action: { kind: "delay", ms },
+      inTransaction,
+      match: COMMIT,
+      onFire: () => held.resolve(null),
+      once: true,
+    });
+    return held.promise;
   };
 
   /** Forwards the next write transaction's COMMIT, then loses its reply. */
@@ -337,13 +348,13 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
       "an update of a relation that can't lock rows: exclusive",
     );
     // An update that locks its rows takes no key: none is held while its COMMIT is on its way.
-    slowCommit(700, /UPDATE "/u);
+    const updateHeld = slowCommit(700, /UPDATE "/u);
     const update = updateRecord(write(), {
       object: "people",
       recordId: "3",
       values: valuesOf("people", { name: "Renamed" }),
     });
-    await sleep(350);
+    await updateHeld;
     assert.deepEqual(await keyModes("people"), []);
     await update;
 
@@ -402,12 +413,18 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
           begins += 1;
         },
       });
-      proxy.addRule({ action: { kind: "delay", ms: 500 }, match: COMMIT, once: true });
+      const held = Promise.withResolvers<null>();
+      proxy.addRule({
+        action: { kind: "delay", ms: 500 },
+        match: COMMIT,
+        onFire: () => held.resolve(null),
+        once: true,
+      });
       const cells = setRecordCells(reader.workspace, {
         cells: [{ attributeId: attribute.id, recordId: "5", status: "done", value: 5 }],
         object: "people",
       });
-      await sleep(250);
+      await held.promise;
       assert.deepEqual(await keyModes("people"), [], "no key on a read-only source");
       await cells;
       assert.equal(begins, 1, "one transaction");
@@ -751,9 +768,9 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
   });
 
   test("G3 updates of a view that can't lock rows serialize on the key, booked in the order they applied", async () => {
-    slowCommit(1000, /UPDATE "/u);
+    const firstHeld = slowCommit(1000, /UPDATE "/u);
     const first = renameTag("2", "first");
-    await sleep(200);
+    await firstHeld;
     const second = renameTag("2", "second");
     await until(waitsForKey, "the second update waits on the key");
     const outcomes = await Promise.all([first, second]);

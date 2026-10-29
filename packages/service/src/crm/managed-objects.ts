@@ -8,7 +8,11 @@ import type { AttributeConfig, CoreAttributeType } from "@repo/contract/crm/attr
 import { eq } from "@repo/db";
 import { crmObject } from "@repo/db/drizzle-schema";
 
-import { MANAGED_COLUMN_TYPES, managedSchemaManager } from "../datasource/managed/schema-manager";
+import {
+  MANAGED_COLUMN_TYPES,
+  managedSchemaManager,
+  POSTGRES_SYSTEM_COLUMNS,
+} from "../datasource/managed/schema-manager";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { badRequest, isUniqueViolation, nameTaken, withClientErrors } from "./errors";
@@ -23,7 +27,7 @@ import {
   objectNamesOf,
 } from "./metadata-store";
 import { fieldLabelTaken, NAME_INDEXES, objectNameTaken, violatesIndex } from "./names";
-import { POSTGRES_SYSTEM_COLUMNS, toSlug, uniqueSlug } from "./slugs";
+import { toSlug, uniqueSlug } from "./slugs";
 import { insertDefaultView } from "./views";
 
 /** The managed schema of a managed data source row. */

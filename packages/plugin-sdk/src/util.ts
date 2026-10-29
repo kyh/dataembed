@@ -64,20 +64,17 @@ export const findWebIdentityAttribute = (
   );
 };
 
-const textSchema = z
-  .string()
-  .transform((text) => text.trim())
-  .pipe(z.string().min(1));
+const textSchema = z.string().trim().min(1);
 const numberSchema = z.union([
   z.number(),
   textSchema.transform((text) => Number(text.replaceAll(/[\s,]/gu, ""))).pipe(z.number()),
 ]);
 const booleanSchema = z.union([
   z.boolean(),
-  textSchema
-    .transform((text) => text.toLowerCase())
-    .pipe(z.enum(["true", "false", "yes", "no"]))
-    .transform((text) => text === "true" || text === "yes"),
+  z
+    .string()
+    .trim()
+    .pipe(z.stringbool({ falsy: ["false", "no"], truthy: ["true", "yes"] })),
 ]);
 const DATE_PATTERN = /^(?<date>\d{4}-\d{2}-\d{2})(?:$|T)/u;
 

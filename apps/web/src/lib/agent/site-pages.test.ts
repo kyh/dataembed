@@ -7,7 +7,6 @@ import {
   blockKey,
   findProsePage,
   headingAnchors,
-  headingSlug,
   parseInline,
   privacyPage,
   prosePages,
@@ -95,13 +94,16 @@ describe("parseInline", () => {
   });
 });
 
-describe("headingSlug", () => {
+describe("headingAnchors", () => {
   test("matches the anchor GitHub gives the same heading", () => {
-    assert.equal(headingSlug("Tracking & Other Technologies"), "tracking--other-technologies");
-    assert.equal(headingSlug("1. Accounts"), "1-accounts");
-    assert.equal(
-      headingSlug("5. Third-Party Services & Other Users"),
-      "5-third-party-services--other-users",
+    const headings = [
+      "Tracking & Other Technologies",
+      "1. Accounts",
+      "5. Third-Party Services & Other Users",
+    ].map((text): ProseBlock => ({ kind: "heading", text }));
+    assert.deepEqual(
+      [...headingAnchors(headings).values()],
+      ["tracking--other-technologies", "1-accounts", "5-third-party-services--other-users"],
     );
   });
 
@@ -203,9 +205,12 @@ describe("privacyPage", () => {
     );
     const index = privacyPage.blocks[at + 1];
     assert.ok(index?.kind === "list");
+    const anchored = [...headingAnchors(privacyPage.blocks)].flatMap(([block, anchor]) =>
+      block.kind === "heading" && block.level === undefined ? [[block.text, `#${anchor}`]] : [],
+    );
     assert.deepEqual(
       index.items.map((item) => [item.label, item.href]),
-      sections(privacyPage).map((section) => [section, `#${headingSlug(section)}`]),
+      anchored,
     );
   });
 

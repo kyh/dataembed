@@ -9,7 +9,7 @@ import {
   renderProsePageMarkdown,
 } from "./markdown";
 import type { ProsePage } from "./site-pages";
-import { findProsePage, headingSlug, privacyPage, prosePages, termsPage } from "./site-pages";
+import { findProsePage, headingAnchors, privacyPage, prosePages, termsPage } from "./site-pages";
 
 const ORIGIN = "http://127.0.0.1:3000";
 
@@ -61,16 +61,13 @@ describe("renderProsePageMarkdown", () => {
   test("the privacy index links each top-level section by its GitHub heading anchor", () => {
     const body = renderProsePageMarkdown(privacyPage, ORIGIN);
     const links = [...body.matchAll(/^- \[(?<label>[^\]]+)\]\(#(?<anchor>[^)]+)\)$/gmu)];
-    const sections = privacyPage.blocks.flatMap((block) =>
-      block.kind === "heading" && block.level === undefined ? [block.text] : [],
+    const sections = [...headingAnchors(privacyPage.blocks)].flatMap(([block, anchor]) =>
+      block.kind === "heading" && block.level === undefined ? [{ anchor, label: block.text }] : [],
     );
     assert.deepEqual(
-      links.map((link) => link.groups?.label),
+      links.map((link) => ({ anchor: link.groups?.anchor, label: link.groups?.label })),
       sections,
     );
-    for (const link of links) {
-      assert.equal(link.groups?.anchor, headingSlug(link.groups?.label ?? ""));
-    }
   });
 
   test("renders the terms' version line and numbered sections", () => {
