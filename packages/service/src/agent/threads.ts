@@ -15,9 +15,8 @@ import { z } from "zod";
 import type { CopilotCaller } from "../agent-tools/copilot-auth";
 import { copilotSubject } from "../agent-tools/copilot-auth";
 import { getAiSettings } from "../ai/ai-settings";
-import { APP_URL, withProtectionBypass } from "../auth/app-url";
+import { withProtectionBypass } from "../auth/app-url";
 import { forbidden, notFound } from "../crm/errors";
-import { env } from "../env";
 import { scheduleBackground } from "../runs/background";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { mintAgentToken } from "./agent-token";
@@ -33,12 +32,6 @@ const RESET_TIMEOUT_MS = 5000;
 const createSessionResponse = z.object({ sessionId: z.string().min(1) });
 
 type ThreadRow = typeof agentThread.$inferSelect;
-
-/**
- * Where the server reaches eve's HTTP channel: `EVE_ORIGIN` for split deployments, else the app's
- * own origin (the Next app mounts eve at `/eve/v1/*`).
- */
-export const EVE_URL = env.EVE_ORIGIN ?? APP_URL;
 
 const toThread = (row: ThreadRow): AgentThread => ({
   createdAt: row.createdAt.toISOString(),

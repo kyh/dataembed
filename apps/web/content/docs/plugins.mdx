@@ -183,7 +183,7 @@ An app entry can supply `fieldTypes` (a custom `Cell`, `ConfigForm` and `validat
 ### Register it
 
 1. Add the package (copy `package.json` from `plugins/copilot-instructions` and rename it).
-2. Add it as a workspace dependency of `@repo/service` and `@repo/web`, and to `transpilePackages` in `apps/web/next.config.ts`.
+2. Add it as a workspace dependency of `@repo/service` and `@repo/web`.
 3. Import the server entry in `PLUGIN_SERVERS` (`packages/service/src/plugins/registry.ts`) and the app entry in `PLUGIN_APPS` (`apps/web/src/plugins/registry.ts`). The registry refuses a duplicate plugin, action, job or field type id when it loads, so its tests catch one.
 
 Plugins are first-party code that runs in the app's process. Installing third-party plugins at runtime isn't supported.

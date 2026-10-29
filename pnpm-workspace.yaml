@@ -4,9 +4,14 @@ packages:
   - plugins/*
 
 catalog:
+  "@ai-sdk/anthropic": 4.0.87
+  "@ai-sdk/openai": 4.0.101
   "@base-ui/utils": ^0.5.0
+  "@better-auth/cimd": ^1.7.12
   "@better-auth/drizzle-adapter": ^1.7.12
+  "@better-auth/oauth-provider": ^1.7.12
   "@kyh/tsconfig": ^1.3.0
+  "@modelcontextprotocol/sdk": ^1.32.1
   "@orpc/client": 2.0.0-beta.45
   "@orpc/contract": 2.0.0-beta.45
   "@orpc/openapi": 2.0.0-beta.45
@@ -16,27 +21,38 @@ catalog:
   "@tailwindcss/postcss": ^4.3.3
   "@tanstack/react-form": ^1.33.5
   "@tanstack/react-query": ^5.104.5
-  "@types/node": ^26.6.5
+  "@tanstack/react-table": ^9.3.1
+  "@tanstack/table-core": 9.3.1
+  "@types/node": ^24.19.2
   "@types/react": ^19.3.0
   "@types/react-dom": ^19.3.0
   ai: ^7.0.152
   better-auth: ^1.7.12
+  class-variance-authority: ^0.7.1
   cn: ^0.4.0
+  dotenv-cli: ^11.0.0
   drizzle-kit: 1.0.0-rc.4
   drizzle-orm: 1.0.0-rc.4
+  lucide-react: ^1.61.0
   next: ^16.4.3
   postgres: ^3.4.9
   react: ^19.3.1
+  react-day-picker: ^10.0.2
   react-dom: ^19.3.1
   tailwindcss: ^4.3.3
+  tsx: ^4.23.15
   typescript: ^7.0.2
   zod: ^4.6.7
 
 linkWorkspacePackages: true
 
 allowBuilds:
+  # just-bash's optional native codecs: eve's just-bash sandbox never loads them (eve leaves them
+  # out when it installs just-bash itself), so they aren't built.
+  "@mongodb-js/zstd": false
   "@tailwindcss/oxide": true
   esbuild: true
+  node-liblzma: false
   sharp: true
 
 minimumReleaseAgeExclude:

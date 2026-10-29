@@ -10,7 +10,7 @@
     "./hooks/*": "./src/hooks/*.ts"
   },
   "scripts": {
-    "clean": "git clean -xdf .cache .turbo dist node_modules",
+    "clean": "git clean -xdf .cache .turbo node_modules",
     "test": "node --import tsx --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },
@@ -19,17 +19,18 @@
     "@repo/contract": "workspace:*",
     "@repo/ui": "workspace:*",
     "@tanstack/react-store": "^0.11.2",
-    "@tanstack/react-table": "^9.3.1",
+    "@tanstack/react-table": "catalog:",
     "@tanstack/react-virtual": "^3.14.22",
     "cn": "catalog:",
-    "lucide-react": "^1.61.0",
-    "react-day-picker": "^10.0.2"
+    "lucide-react": "catalog:",
+    "react-day-picker": "catalog:"
   },
   "devDependencies": {
     "@kyh/tsconfig": "catalog:",
-    "@tanstack/table-core": "9.3.1",
+    "@tanstack/table-core": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
+    "tsx": "catalog:",
     "typescript": "catalog:"
   },
   "peerDependencies": {

@@ -131,29 +131,30 @@ answer's `json.token` (`de_…`) is shown only there.
 
 `.env` at the repo root; every app loads it via `dotenv -e ../../.env`. See `.env.example`.
 
-| Key                                                      | Needed for                                                                        |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `POSTGRES_URL`                                           | **Required.** Our database: metadata, overlay, and every managed workspace.       |
-| `POSTGRES_URL_NON_POOLING`                               | Optional: a direct connection drizzle-kit uses instead (behind a pooler).         |
-| `BETTER_AUTH_SECRET`                                     | **Required.** Sessions; root for derived keys (agent tokens, run engine).         |
-| `BETTER_AUTH_URL`                                        | **Required** off `localhost:$PORT` and Vercel: the auth origin (see below).       |
-| `DATA_ENCRYPTION_KEY`                                    | Encrypts stored credentials. Set it in production (see below).                    |
-| `AI_GATEWAY_API_KEY` / `AI_DEFAULT_MODEL`                | Default model access for workspaces that don't bring their own key.               |
-| `EXA_API_KEY` · `PARALLEL_API_KEY` · `FIRECRAWL_API_KEY` | Deployment-wide fallbacks for the web-search plugin's per-workspace secrets.      |
-| `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`                        | `true` lets data sources (only) use private/loopback hosts. Development only.     |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`              | Shows and wires the GitHub sign-in button.                                        |
-| `RESEND_API_KEY` / `EMAIL_FROM`                          | Password-reset (**required in production**) and invitation email; dev logs links. |
-| `EVE_ORIGIN`                                             | Only for split self-hosted topologies (eve served from another origin).           |
-| `AUTH_TRUSTED_PROXIES` / `AUTH_CLIENT_IP_HEADER`         | Self-hosted behind a proxy: which client IP the sign-in rate limits key on.       |
-| `VERCEL_AUTOMATION_BYPASS_SECRET`                        | Set by Vercel's automation bypass: the server's calls to itself pass protection.  |
+| Key                                                       | Needed for                                                                         |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `POSTGRES_URL`                                            | **Required.** Our database: metadata, overlay, and every managed workspace.        |
+| `POSTGRES_URL_NON_POOLING`                                | Optional: a direct connection drizzle-kit uses instead (behind a pooler).          |
+| `BETTER_AUTH_SECRET`                                      | **Required.** Sessions; root for derived keys (agent tokens, run engine).          |
+| `BETTER_AUTH_URL`                                         | **Required** off `localhost:$PORT` and Vercel: the auth origin (see below).        |
+| `DATA_ENCRYPTION_KEY`                                     | Encrypts stored credentials. Set it in production (see below).                     |
+| `AI_GATEWAY_API_KEY` / `AI_DEFAULT_MODEL`                 | Default model access for workspaces that don't bring their own key.                |
+| `EXA_API_KEY` · `PARALLEL_API_KEY` · `FIRECRAWL_API_KEY`  | Deployment-wide fallbacks for the web-search plugin's per-workspace secrets.       |
+| `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`                         | `true` lets data sources (only) use private/loopback hosts. Development only.      |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`               | Shows and wires the GitHub sign-in button.                                         |
+| `RESEND_API_KEY` / `EMAIL_FROM`                           | Password-reset (**required in production**) and invitation email; dev logs links.  |
+| `EVE_NEXT_PRODUCTION_PORT` / `EVE_NEXT_PRODUCTION_ORIGIN` | Self-hosted copilot: where `next start` reaches the built eve service (see below). |
+| `AUTH_TRUSTED_PROXIES` / `AUTH_CLIENT_IP_HEADER`          | Self-hosted behind a proxy: which client IP the sign-in rate limits key on.        |
+| `VERCEL_AUTOMATION_BYPASS_SECRET`                         | Set by Vercel's automation bypass: the server's calls to itself pass protection.   |
 
 Missing keys disable a feature rather than crashing boot — `packages/service/src/env.ts` parses the
 package's environment once, with a default or `optional()` for every key. A malformed one fails
-the build and boot, naming the key: `BETTER_AUTH_URL` and `EVE_ORIGIN` must be http(s) URLs (only
-their origin is kept, so a trailing slash or path is dropped; blank reads as unset),
+the build and boot, naming the key: `BETTER_AUTH_URL` must be an http(s) URL (only its origin is
+kept, so a trailing slash or path is dropped; blank reads as unset),
 `DATA_SOURCE_ALLOW_PRIVATE_HOSTS` `true` or `false`, `AUTH_TRUSTED_PROXIES` addresses or CIDR
-ranges. Anything added there must also go in `turbo.json`'s `globalEnv`, or turbo's cache hash
-ignores it.
+ranges. Anything added there must also go in `turbo.json`'s `globalEnv`: turbo hashes `.env`
+itself (`globalDependencies`), but a key set in the real environment (CI, a host's settings)
+reaches a task, and its cache hash, only through `globalEnv`.
 
 - **No AI key** (neither the AI Gateway — `AI_GATEWAY_API_KEY`, or Vercel's OIDC token on Vercel —
   nor a workspace BYO key): AI attributes, web search planning and the copilot report "AI is not
@@ -171,6 +172,13 @@ ignores it.
   auth rate limits key on whatever `X-Forwarded-For` a client sends (production logs a warning
   at boot). Don't expose `next start` directly: it can't tell a client's `X-Forwarded-For` from a
   proxy's. Vercel needs neither.
+- **Self-hosting the copilot.** Vercel builds and runs eve as a service of the project by itself.
+  Elsewhere, run `pnpm -F @repo/web build:eve` (`eve build`: it compiles the agent into
+  `apps/web/.output`) as well as `pnpm build`; `next start` then starts that service on port 4274
+  (`EVE_NEXT_PRODUCTION_PORT` changes it) and proxies `/eve/v1/*` to it. When your host runs eve
+  itself, set `EVE_NEXT_PRODUCTION_ORIGIN` to the origin serving eve's private route prefix, for
+  the build and `next start` alike. Either way the browser and the server reach eve on the app's
+  own origin.
 - **Auth rate limits** are per client IP, counted in Postgres: sign-in 10/min, sign-up 5/min,
   password-reset requests 3 per 5 min, every other `/api/auth` path 100/min (a few account paths
   are stricter; session reads aren't counted). Per person, on the same counters
@@ -189,8 +197,9 @@ pnpm verify           # typecheck · lint · format · test
 
 - **CI runs the same gate.** `.github/workflows/ci.yml` installs with `--frozen-lockfile` (it
   fails when a pnpm patch no longer applies), then runs typecheck, lint, format, a schema push
-  and a second one that must change nothing (`pnpm -F db push:check`), test and build on every
-  PR and every push to main; `pnpm verify` locally is typecheck, lint, format and test.
+  and a second one that must change nothing (`pnpm -F db push:check`), test, build, and the
+  copilot's build (`pnpm -F @repo/web build:eve`, which also prepares its sandbox template) on
+  every PR and every push to main; `pnpm verify` locally is typecheck, lint, format and test.
 - **Tests are `node:test` + tsx** in `packages/service`, `packages/contract`,
   `packages/plugin-sdk`, `packages/datagrid`, `plugins/*` and `apps/web`. Database suites run when
   `TEST_POSTGRES_URL` points at a Postgres with the schema pushed (CI sets it) and skip
@@ -200,7 +209,8 @@ pnpm verify           # typecheck · lint · format · test
 - **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets (`core`, `react`,
   `anti-slop`, and `next` for `apps/web` and `packages/service`); every rule is an error.
   `no-await-in-loop` is the one deliberate override. Prefer fixing code over `oxlint-disable`;
-  when a rule is genuinely wrong for a line, disable that line with a `-- reason`.
+  when a rule is genuinely wrong for a line, disable that line with a `-- reason`. A directive
+  that no longer suppresses anything is an error too.
 
 Runtime — drive the real UI. Playwright and Chromium are available in most agent sandboxes
 (`require("playwright")`, `chromium.launch()`); `agent-browser` works too where installed.

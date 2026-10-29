@@ -9,6 +9,8 @@ const nextPackages = ["apps/web/**", "packages/service/**"];
 export default defineConfig({
   extends: [core, react, antiSlop],
   ignorePatterns: [...(core.ignorePatterns ?? []), ".eve", ".workflow-data", ".claude", ".codex"],
+  // A clean gate: a disable directive that suppresses nothing fails it, and so would a warning.
+  options: { denyWarnings: true, reportUnusedDisableDirectives: "error" },
   overrides: [{ files: nextPackages, plugins: next.plugins, rules: next.rules }],
   rules: {
     // Sequential awaits in loops are deliberate here (rate-limited source reads, ordered writes).

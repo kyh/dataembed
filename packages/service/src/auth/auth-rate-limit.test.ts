@@ -268,17 +268,16 @@ describe("client IP settings", () => {
   });
 });
 
-describe("configured origins", () => {
-  test("BETTER_AUTH_URL and EVE_ORIGIN: blank is unset, a URL is its origin, anything else is refused", () => {
-    for (const key of ["BETTER_AUTH_URL", "EVE_ORIGIN"] as const) {
-      const parsed = (value: string) => parseEnv({ [key]: value })[key];
-      assert.equal(parseEnv({})[key], undefined);
-      assert.equal(parsed(""), undefined);
-      assert.equal(parsed("  "), undefined);
-      assert.equal(parsed("http://localhost:3300/"), "http://localhost:3300");
-      assert.equal(parsed(" https://CRM.example.com:443/api/auth "), "https://crm.example.com");
-      assert.throws(() => parsed("ftp://crm.example.com"), /Invalid URL/u);
-      assert.throws(() => parsed("crm.example.com"), /Invalid URL/u);
-    }
+const parseAuthUrl = (value: string) => parseEnv({ BETTER_AUTH_URL: value }).BETTER_AUTH_URL;
+
+describe("configured origin", () => {
+  test("BETTER_AUTH_URL: blank is unset, a URL is its origin, anything else is refused", () => {
+    assert.equal(parseEnv({}).BETTER_AUTH_URL, undefined);
+    assert.equal(parseAuthUrl(""), undefined);
+    assert.equal(parseAuthUrl("  "), undefined);
+    assert.equal(parseAuthUrl("http://localhost:3300/"), "http://localhost:3300");
+    assert.equal(parseAuthUrl(" https://CRM.example.com:443/api/auth "), "https://crm.example.com");
+    assert.throws(() => parseAuthUrl("ftp://crm.example.com"), /Invalid URL/u);
+    assert.throws(() => parseAuthUrl("crm.example.com"), /Invalid URL/u);
   });
 });

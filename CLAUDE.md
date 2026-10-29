@@ -9,12 +9,13 @@ agents. This file only adds the Claude-specific conventions below.
 
 Gate every change with `pnpm verify` (typecheck · lint · format · test). CI runs the same steps
 plus a frozen-lockfile install, a schema push that a second push must leave unchanged
-(`pnpm -F db push:check`) and `pnpm build` (`.github/workflows/ci.yml`, on every PR and every push
-to main).
+(`pnpm -F db push:check`), `pnpm build` and the copilot's `pnpm -F @repo/web build:eve`
+(`.github/workflows/ci.yml`, on every PR and every push to main).
 
 **`pnpm lint` is a clean gate.** `oxlint.config.ts` extends the ultracite presets (core, react,
-anti-slop, and next for `apps/web` and `packages/service`); every rule is an error. Fix the code,
-don't add config overrides; a `// oxlint-disable-next-line rule -- why` needs a stated reason.
+anti-slop, and next for `apps/web` and `packages/service`); every rule is an error, and so is a
+disable directive that suppresses nothing. Fix the code, don't add config overrides; a
+`// oxlint-disable-next-line rule -- why` needs a stated reason.
 
 ## Project Overview
 
@@ -74,6 +75,7 @@ invalidate by hand.
 pnpm dev              # start all
 pnpm dev:web          # web only
 pnpm build            # build all
+pnpm -F @repo/web build:eve # compile the eve copilot (self-hosting; CI checks it)
 pnpm verify           # typecheck · lint · format · test (the gate)
 pnpm lint             # oxlint (ultracite presets, every rule an error)
 pnpm typecheck        # tsc
@@ -90,7 +92,9 @@ pnpm db:studio        # drizzle studio
 
 Uses `.env` at root. Apps load via `dotenv -e ../../.env`. `packages/service/src/env.ts` parses
 that package's keys once; every key is optional or defaulted, so a missing one disables a feature
-instead of crashing boot. Anything added there also belongs in `turbo.json` `globalEnv`.
+instead of crashing boot. Anything added there also belongs in `turbo.json` `globalEnv`: turbo
+hashes `.env` itself (`globalDependencies`), but only `globalEnv` lets a key set in the real
+environment (CI, a host) through to a task and into its cache hash.
 
 Required: `POSTGRES_URL`, `BETTER_AUTH_SECRET`; `BETTER_AUTH_URL` when serving from any origin
 other than `localhost:$PORT` or Vercel (else sign-up fails with `INVALID_ORIGIN`).

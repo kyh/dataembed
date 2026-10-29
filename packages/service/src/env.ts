@@ -95,11 +95,6 @@ const envSchema = z.object({
   // console instead. RESEND_API_KEY is the other half.
   EMAIL_FROM: z.string().default("Dataembed <onboarding@resend.dev>"),
 
-  // eve. The app proxies /eve/* to the service, so the origin is only needed
-  // for split deployments. The channel authenticates every request with an
-  // agent token, so there is no shared secret.
-  EVE_ORIGIN: origin,
-
   // "Continue with GitHub". Either half empty leaves the provider unregistered
   // and the button hidden.
   GITHUB_CLIENT_ID: z.string().default(""),

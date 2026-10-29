@@ -2,18 +2,6 @@ import type { NextConfig } from "next";
 import { createMDX } from "fumadocs-mdx/next";
 import { withEve } from "eve/next";
 
-const transpilePackages = [
-  "@repo/contract",
-  "@repo/service",
-  "@repo/db",
-  "@repo/ui",
-  "@repo/datagrid",
-  "@repo/plugin-sdk",
-  "@repo/plugin-ai-enrich",
-  "@repo/plugin-copilot-instructions",
-  "@repo/plugin-web-search",
-];
-
 const withMDX = createMDX();
 
 /**
@@ -33,7 +21,6 @@ const config: NextConfig = {
   cacheComponents: true,
   headers: () => Promise.resolve([{ headers: SECURITY_HEADERS, source: "/:path*" }]),
   partialPrefetching: true,
-  transpilePackages,
 };
 
 export default withEve(withMDX(config));

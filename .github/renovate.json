@@ -1,13 +1,29 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:base"],
+  "extends": ["config:recommended"],
   "packageRules": [
     {
-      "matchPackagePatterns": ["^@repo/"],
+      "matchPackageNames": ["/^@repo\\//"],
       "enabled": false
+    },
+    {
+      "description": "The types follow the Node major in engines and CI; raise both together.",
+      "matchPackageNames": ["@types/node"],
+      "allowedVersions": "<25"
+    },
+    {
+      "groupName": "better-auth",
+      "matchPackageNames": ["better-auth", "/^@better-auth\\//"]
+    },
+    {
+      "groupName": "AI SDK",
+      "matchPackageNames": ["ai", "/^@ai-sdk\\//"]
+    },
+    {
+      "groupName": "oRPC",
+      "matchPackageNames": ["/^@orpc\\//"]
     }
   ],
-  "updateInternalDeps": true,
   "rangeStrategy": "bump",
   "automerge": true
 }
