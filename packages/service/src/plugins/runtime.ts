@@ -130,7 +130,7 @@ export const getPluginInfo = async (
 };
 
 /** An object as action listing sees it: its attributes' types and what its records allow. */
-export interface OfferedOn {
+interface OfferedOn {
   attributes: readonly { type: string }[];
   object: CrmObject;
 }

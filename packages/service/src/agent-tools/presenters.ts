@@ -96,7 +96,7 @@ interface PresentedJson {
 }
 
 /** A tool call: the issues of an input the tool's schema refused, or the presented result. */
-export type Presented =
+type Presented =
   | { issues: readonly z.core.$ZodIssue[]; ok: false }
   | ({ ok: true } & PresentedJson);
 

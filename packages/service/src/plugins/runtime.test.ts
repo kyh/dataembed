@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import type { Scope } from "@repo/contract/access";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { DescribedAction } from "@repo/contract/workspace/describe-schema";
 import { db } from "@repo/db/drizzle-client";
 import { eq } from "@repo/db";
 import { crmObject, recordWriteIntent } from "@repo/db/drizzle-schema";
@@ -15,6 +16,7 @@ import { z } from "zod";
 
 import { createAttribute } from "../crm/attributes";
 import { ensureWorkspace } from "../crm/bootstrap";
+import { describeWorkspace } from "../crm/describe";
 import { getObject } from "../crm/objects";
 import { getRecord } from "../crm/records";
 import { openSecret } from "../crypto/secret-box";
@@ -193,6 +195,10 @@ const pluginLacks = (scope: Scope) =>
     "FORBIDDEN",
     new RegExp(`^This plugin acts with the scopes of .* doesn't have .* \\(${scope}\\)\\.$`, "u"),
   );
+
+/** Each action a workspace description tells, with the objects (slugs) it is offered on. */
+const offeredOn = (actions: readonly DescribedAction[] | undefined) =>
+  new Map((actions ?? []).map((action) => [action.actionId, action.objects ?? []]));
 
 /** Objects a `requires: ["insert"]` action ran on. */
 const insertedInto: string[] = [];
@@ -566,6 +572,43 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       /Test kit is turned off/u,
     );
     await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "test-kit" }, options);
+  });
+
+  test("workspace_describe offers each object the actions listed for it, from the objects it read", async () => {
+    const described = await describeWorkspace(fixture.workspace, {}, options);
+    const lists = await Promise.all(
+      described.objects.map(({ slug }) =>
+        listPluginActions(fixture.workspace, { object: slug }, options),
+      ),
+    );
+    // What listing each object's actions on its own says, merged as the description merges it.
+    const expected = new Map<string, readonly string[]>([
+      ["echo", []],
+      ["explode", []],
+    ]);
+    for (const [index, actions] of lists.entries()) {
+      const slug = described.objects[index]?.slug ?? "";
+      for (const action of actions) {
+        expected.set(action.id, [...(expected.get(action.id) ?? []), slug]);
+      }
+    }
+    assert.deepEqual(offeredOn(described.actions), expected);
+    // Typed actions only where an attribute of their type is: the AI score on companies.
+    assert.deepEqual(expected.get("score"), ["companies"]);
+    assert.deepEqual(expected.get("column-tool"), ["companies"]);
+    assert.ok(expected.get("rename")?.includes("people"));
+    // One object described is offered its own actions.
+    const one = await describeWorkspace(fixture.workspace, { object: "companies" }, options);
+    assert.deepEqual(
+      offeredOn(one.actions),
+      new Map([
+        ["echo", []],
+        ["explode", []],
+        ["rename", ["companies"]],
+        ["score", ["companies"]],
+        ["column-tool", ["companies"]],
+      ]),
+    );
   });
 
   test("an action that needs inserts isn't offered on, and is refused for, an object without them", async () => {
