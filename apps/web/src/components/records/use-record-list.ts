@@ -7,7 +7,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { InfiniteData, QueryKey } from "@tanstack/react-query";
+import type { InfiniteData } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
@@ -104,7 +104,7 @@ export const useRecordList = (params: RecordListParams) => {
       timeZone: viewerTimeZone(),
     }),
   });
-  const queryKey: QueryKey = options.queryKey;
+  const { queryKey } = options;
   const query = useInfiniteQuery({ ...options, placeholderData: keepPreviousData });
   const meta = { updated: [queryKey] };
 
@@ -114,7 +114,7 @@ export const useRecordList = (params: RecordListParams) => {
   const total = pages[0]?.total ?? null;
 
   const setList = (update: (data: ListData | undefined) => ListData | undefined) =>
-    queryClient.setQueryData<ListData>(queryKey, update);
+    queryClient.setQueryData(queryKey, update);
 
   // The context is what this save wrote to each loaded record, undone field by field when it
   // fails: other edits made while it was in flight stay (`revertWrite`).
@@ -128,9 +128,7 @@ export const useRecordList = (params: RecordListParams) => {
       },
       onMutate: async ({ updates }) => {
         await queryClient.cancelQueries({ queryKey });
-        const loaded = queryClient
-          .getQueryData<ListData>(queryKey)
-          ?.pages.flatMap((page) => page.rows);
+        const loaded = queryClient.getQueryData(queryKey)?.pages.flatMap((page) => page.rows);
         const writes = writesOver(
           loaded ?? [],
           updates.map(({ recordId, values }) => {

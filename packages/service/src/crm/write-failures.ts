@@ -6,13 +6,13 @@
  * database that couldn't be reached or refused, a COMMIT whose outcome couldn't be confirmed, a
  * bug) always is, so an operator can match the error a caller saw to what happened.
  */
-import { RECORD_WRITE_ERROR_STATUS } from "@repo/contract/record/record-schema";
-import { COMMON_ERROR_STATUS_MAP, ORPCError } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import postgres from "postgres";
 
 import { DataSourceError } from "../datasource/errors";
 import { causesOf } from "../datasource/postgres/driver-error";
+import { ERROR_STATUS_MAP } from "../error-status";
 
 /** How logs name an object: `<label> (<id>)`, e.g. `People (<object id>)`. */
 export const objectLogName = (object: { id: string; labelPlural: string }) =>
@@ -27,10 +27,8 @@ export interface WriteLogEntry {
   object: string;
 }
 
-/** What each error code answers with over HTTP, as the routes map them (unknown codes: 500). */
-const STATUS_BY_CODE = new Map<string, number>(
-  Object.entries({ ...COMMON_ERROR_STATUS_MAP, ...RECORD_WRITE_ERROR_STATUS }),
-);
+/** What each error code answers with over HTTP: the routes' own map (unknown codes: 500). */
+const STATUS_BY_CODE = new Map<string, number>(Object.entries(ERROR_STATUS_MAP));
 
 /** The HTTP status a failure answers with. */
 const statusOf = (cause: unknown) =>

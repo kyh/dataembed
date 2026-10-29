@@ -11,7 +11,7 @@ import { createRouterClient } from "@orpc/server";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { defaultShouldDehydrateQuery, dehydrate, hashKey } from "@tanstack/react-query";
 
-import type { FetchQueryOptions, QueryKey } from "@tanstack/react-query";
+import type { QueryExecuteOptions, QueryKey } from "@tanstack/react-query";
 import { HydrateQueries } from "./hydrate-queries";
 import { createQueryClient } from "./query-client";
 
@@ -75,11 +75,23 @@ export const HydrateClient = ({
   return <HydrateQueries state={state}>{children}</HydrateQueries>;
 };
 
+/**
+ * Waits for a query to settle, whatever its outcome: a failed query isn't dehydrated, and the
+ * browser asks again.
+ */
+const settled = async (pending: Promise<unknown>): Promise<void> => {
+  try {
+    await pending;
+  } catch {
+    // Not dehydrated: the browser's read asks again.
+  }
+};
+
 /** Starts a query in this request's cache; `HydrateClient` hands it over pending or settled. */
 export const prefetch = <TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
-  queryOptions: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey>,
+  queryOptions: QueryExecuteOptions<TQueryFnData, TError, TData, TQueryFnData, TQueryKey>,
 ) => {
-  void getQueryClient().prefetchQuery(queryOptions);
+  void settled(getQueryClient().query(queryOptions));
 };
 
 /**
@@ -88,13 +100,13 @@ export const prefetch = <TQueryFnData, TError, TData, TQueryKey extends QueryKey
  * dehydrated, and the browser asks again.
  */
 export const prefetchSettled = <TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
-  queryOptions: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey>,
-) => getQueryClient().prefetchQuery(queryOptions);
+  queryOptions: QueryExecuteOptions<TQueryFnData, TError, TData, TQueryFnData, TQueryKey>,
+) => settled(getQueryClient().query(queryOptions));
 
 /** Fetches a query into this request's cache and returns its data; throws what the call throws. */
 export const fetchQuery = <TQueryFnData, TError, TQueryKey extends QueryKey>(
-  queryOptions: FetchQueryOptions<TQueryFnData, TError, TQueryFnData, TQueryKey>,
-): Promise<TQueryFnData> => getQueryClient().fetchQuery(queryOptions);
+  queryOptions: QueryExecuteOptions<TQueryFnData, TError, TQueryFnData, TQueryFnData, TQueryKey>,
+): Promise<TQueryFnData> => getQueryClient().query(queryOptions);
 
 /** The answers that mean "there is no such thing here": an unknown id or slug, or a malformed one. */
 const MISSING_CODES: ReadonlySet<string> = new Set(["BAD_REQUEST", "NOT_FOUND"]);
@@ -107,10 +119,10 @@ export type Fetched<TData> = { data: TData; missing?: never } | { data?: never; 
  * throws during SSR. Any other failure is rethrown, for the route's error boundary.
  */
 export const fetchOrMissing = async <TQueryFnData, TError, TQueryKey extends QueryKey>(
-  queryOptions: FetchQueryOptions<TQueryFnData, TError, TQueryFnData, TQueryKey>,
+  queryOptions: QueryExecuteOptions<TQueryFnData, TError, TQueryFnData, TQueryFnData, TQueryKey>,
 ): Promise<Fetched<TQueryFnData>> => {
   try {
-    return { data: await getQueryClient().fetchQuery(queryOptions) };
+    return { data: await getQueryClient().query(queryOptions) };
   } catch (error) {
     if (error instanceof ORPCError && MISSING_CODES.has(error.code)) {
       return { missing: missingMessage(error) };

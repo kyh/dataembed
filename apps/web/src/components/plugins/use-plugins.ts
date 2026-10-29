@@ -32,12 +32,10 @@ export const usePluginCatalog = () => {
 };
 
 /** Actions enabled plugins offer for an object (object, records and attribute targets). */
-export const useObjectActions = (objectId: string | null) => {
-  const query = useQuery({
-    ...orpc.plugins.listActions.queryOptions({ input: { object: objectId ?? "" } }),
-    enabled: objectId !== null,
-    staleTime: 60_000,
-  });
+export const useObjectActions = (objectId: string) => {
+  const query = useQuery(
+    orpc.plugins.listActions.queryOptions({ input: { object: objectId }, staleTime: 60_000 }),
+  );
   return useMemo(() => query.data?.actions ?? [], [query.data]);
 };
 

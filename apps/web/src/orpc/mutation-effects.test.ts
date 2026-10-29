@@ -233,7 +233,7 @@ describe("a mutation's effects", () => {
     const queryClient = createQueryClient();
     const missing = orpc.objects.get.queryKey({ input: { object: "deals" } });
     await assert.rejects(
-      queryClient.fetchQuery({ queryFn: refusal(new ORPCError("NOT_FOUND")), queryKey: missing }),
+      queryClient.query({ queryFn: refusal(new ORPCError("NOT_FOUND")), queryKey: missing }),
     );
     await run(
       queryClient,

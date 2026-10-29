@@ -1,4 +1,5 @@
-import { ORPCError, RPCSerializer } from "@orpc/client";
+import { ORPCError } from "@orpc/client";
+import { createHydrationOptions } from "@orpc/tanstack-query";
 import { defaultShouldDehydrateQuery, MutationCache, QueryClient } from "@tanstack/react-query";
 
 import { answerWithWarning, showError, showWriteWarning } from "@/lib/show-error";
@@ -8,7 +9,7 @@ import { createMutationEffects } from "./mutation-effects";
 // oRPC's own serializer, so dehydrated data round-trips every type the RPC
 // protocol supports (Date, Map, Set, BigInt, URL, NaN, Infinity) — plain JSON would
 // hand the client a string where the server had a Date.
-const serializer = new RPCSerializer();
+const hydration = createHydrationOptions();
 
 /**
  * Answers that will be the same on every try: an unknown id, rejected input, missing access. A
@@ -28,9 +29,9 @@ export const shouldRetryQuery = (failureCount: number, error: Error): boolean =>
   !(error instanceof ORPCError && DETERMINISTIC_CODES.has(error.code)) && failureCount < 2;
 
 /**
- * Where the client runs. On the server (RSC prefetch, SSR) a query gets one try: a retry during
- * SSR would go through the browser link without the viewer's cookies, and the browser retries
- * after hydration anyway.
+ * Where the client runs. On the server (RSC prefetch, SSR) a query gets one try: the prefetch
+ * calls procedures in-process, a read the page didn't prefetch fails at once (the browser link
+ * doesn't run on the server), and the browser retries after hydration anyway.
  */
 type QueryClientEnvironment = "browser" | "server";
 
@@ -66,9 +67,7 @@ export const createQueryClient = (environment: QueryClientEnvironment = "browser
   new QueryClient({
     defaultOptions: {
       dehydrate: {
-        // FormData cannot ride the hydration payload into the browser, so keep
-        // blobs inline in the JSON.
-        serializeData: (data) => serializer.serialize(data, { useFormDataForBlobFields: false }),
+        ...hydration.dehydrate,
         shouldDehydrateQuery: (query) =>
           defaultShouldDehydrateQuery(query) || query.state.status === "pending",
         shouldRedactErrors: () =>
@@ -79,9 +78,7 @@ export const createQueryClient = (environment: QueryClientEnvironment = "browser
           // with better digests.
           false,
       },
-      hydrate: {
-        deserializeData: (data) => serializer.deserialize(data),
-      },
+      hydrate: hydration.hydrate,
       queries: {
         retry: environment === "server" ? false : shouldRetryQuery,
         // With SSR, we usually want to set some default staleTime

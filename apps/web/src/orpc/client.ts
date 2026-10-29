@@ -12,16 +12,6 @@ import type { ContractClient } from "@repo/contract";
 import { notAMemberData } from "@repo/contract/error-data";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 
-const getBaseUrl = () => {
-  if (typeof window !== "undefined") {
-    return window.location.origin;
-  }
-  if (process.env.VERCEL_URL) {
-    return `https://${process.env.VERCEL_URL}`;
-  }
-  return `http://localhost:${process.env.PORT ?? 3000}`;
-};
-
 /**
  * What a call tells the link besides its input: the workspace it acts in, by slug (the page's
  * URL names it), sent as `WORKSPACE_HEADER`. A call outside any workspace (the person's
@@ -77,9 +67,17 @@ const link = new RPCLink<CallContext>({
       }
     }),
   ],
-  // Resolved per call, not at module load: this module is evaluated during SSR
-  // too, where `window` is absent and the deploy URL comes from the environment.
-  origin: () => getBaseUrl(),
+  // Resolved per call, not at module load: this module is evaluated during SSR too. There it
+  // refuses: a call to the server's own origin would carry none of the viewer's cookies, so it
+  // could only be refused. The server reads in-process instead (`@/orpc/server`).
+  origin: () => {
+    if (typeof window === "undefined") {
+      throw new TypeError(
+        "The browser RPC link doesn't run on the server: prefetch this read in the page (@/orpc/server).",
+      );
+    }
+    return window.location.origin;
+  },
   url: "/api/orpc",
 });
 

@@ -11,7 +11,7 @@ import type { DehydratedState, QueryClient } from "@tanstack/react-query";
  *
  * - A placeholder (pending, never fetched, nobody subscribed — on the server nothing ever
  *   subscribes) is dropped, so the prefetched state and its promise hydrate as new. Without this
- *   the server render fetches again through the browser link, without the viewer's cookies.
+ *   the server render would read it again through the browser link, which fails on the server.
  * - A query another component is already fetching gets the server's data if it has arrived, so
  *   the hydrating render shows what the server rendered rather than a newer answer that would
  *   no longer match the HTML.
