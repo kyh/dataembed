@@ -3,7 +3,6 @@ import type { LanguageModel } from "ai";
 import { z } from "zod";
 
 import { GATEWAY_SEARCH_REJECTED } from "../../lib/safe-error";
-import { withTimeout } from "./http";
 import type { SearchCandidate, SearchProvider } from "./types";
 
 /** Perplexity search through the gateway returns at most 20 results per call. */
@@ -42,9 +41,10 @@ export const createGatewayProvider = (model: LanguageModel): SearchProvider => (
   search: async (query, options) => {
     const limit = Math.min(options.limit, MAX_RESULTS);
     const result = await generateText({
-      abortSignal: withTimeout(options.signal, GATEWAY_TIMEOUT_MS),
+      abortSignal: options.signal,
       model,
       prompt: `Search the web once for this query and stop: ${query}`,
+      timeout: GATEWAY_TIMEOUT_MS,
       toolChoice: { toolName: TOOL_NAME, type: "tool" },
       tools: { [TOOL_NAME]: gateway.tools.perplexitySearch({ maxResults: limit }) },
     });

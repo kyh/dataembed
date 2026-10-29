@@ -11,11 +11,6 @@ import { sessionModel, stepModel } from "./lib/copilot-model";
  * never from the conversation.
  */
 export default defineAgent({
-  build: {
-    // The AI SDK uses dynamic imports internally, which breaks eve's single-chunk authored-module
-    // bundling. Keep it external — Nitro traces it from node_modules. Must be a direct app dep.
-    externalDependencies: ["ai"],
-  },
   defaultTools: false,
   limits: {
     // Backstops against a looping model: a long CRM chat stays far below these.

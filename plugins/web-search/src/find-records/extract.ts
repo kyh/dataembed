@@ -12,7 +12,6 @@ import { buildExtractionSchema, toRecordValues } from "../records/fields";
 import type { UrlAttribute } from "../records/url-attribute";
 import { isUrlStored, urlAttributeValue } from "../records/url-attribute";
 import type { FusedResult } from "../search/fusion";
-import { withTimeout } from "../search/providers/http";
 import { hostKey } from "../search/url";
 
 /** Page text handed to the model: enough for an about page, small enough for 4 in parallel. */
@@ -99,7 +98,7 @@ const extract = async (options: {
   const { model, page, signal, target } = options;
   const { object } = target;
   const { output } = await generateText({
-    abortSignal: withTimeout(signal, options.timeoutMs),
+    abortSignal: signal,
     model,
     output: Output.object({ schema: buildExtractionSchema(target.fields, object.labelSingular) }),
     prompt: [
@@ -109,6 +108,7 @@ const extract = async (options: {
       `Page: ${page.title ?? "(untitled)"} (${page.url})`,
       `Page content:\n${page.text}`,
     ].join("\n\n"),
+    timeout: options.timeoutMs,
   });
   return output;
 };

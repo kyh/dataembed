@@ -4,8 +4,8 @@
  * The server mints tokens for a person's own threads (`agent.startThread` / `agent.token` in
  * oRPC); eve itself doesn't check who owns a session, so every request is checked here:
  * - `authorizeCopilotRequest`: session creation only with the server's creation token for the
- *   thread named as `operationId`, session routes only with a token pinned to that session, and
- *   nothing else;
+ *   thread named as `operationId`, and with a token pinned to a session only that session's
+ *   message (or approval), stream, cancel and reset routes; nothing else;
  * - `copilotPrincipalIsMember`: the token's person must still belong to its workspace, unbanned,
  *   so someone removed from it loses the copilot at once rather than when their token expires.
  *

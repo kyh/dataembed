@@ -8,9 +8,8 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import type { AiProvider } from "@repo/contract/ai/ai-schema";
 import type { LanguageModel } from "ai";
-import { createGateway } from "ai";
+import { gateway } from "ai";
 
-import { env } from "../env";
 import type { AiConfig } from "./ai-config";
 import { aiUnavailableReason, loadAiConfig } from "./ai-config";
 
@@ -28,8 +27,8 @@ export const modelForConfig = (config: AiConfig): WorkspaceModel | null => {
   }
   const { model: modelId, provider } = config;
   if (provider === "gateway") {
-    // Without an explicit key the gateway provider authenticates with Vercel's OIDC token.
-    const gateway = createGateway({ apiKey: env.AI_GATEWAY_API_KEY });
+    // The default gateway provider reads AI_GATEWAY_API_KEY, and without it authenticates with
+    // Vercel's OIDC token.
     return { model: gateway(modelId), modelId, provider };
   }
   if (!config.apiKey) {

@@ -6,8 +6,14 @@
  * eve channel calls `authorizeCopilotRequest` on every request:
  * - `POST /eve/v1/session` (create) needs a creation token — one with no session yet (`sid`
  *   null), which only the server mints — whose thread is the request's `operationId`;
- * - `/eve/v1/session/<id>` and everything under it need a token pinned to exactly that session;
- * - every other route (agent inspection, …) is refused.
+ * - a session's routes need a token pinned to exactly that session, which reaches only the ones
+ *   the app uses: a message or an approval (`POST /eve/v1/session/<id>`), the event stream
+ *   (`GET …/stream`), cancelling the turn (`POST …/cancel`) and retiring the session
+ *   (`POST …/reset`);
+ * - every other route is refused: agent inspection, and a session's `compact` and `clear`. eve
+ *   compacts with the session's model selection, which for a workspace's own key is only a
+ *   placeholder id (`copilot-model.ts`) that would send the transcript through the deployment's
+ *   AI Gateway.
  *
  * The verified caller becomes the session's principal; `copilotPrincipal` turns it back into the
  * router principal the copilot's tools call with: the person in their own workspace, whose role
@@ -25,7 +31,16 @@ export const COPILOT_AUTHENTICATOR = "dataembed-agent-token";
 export const COPILOT_ACTOR_NAME = "Copilot";
 
 const EVE_PREFIX = "/eve/v1";
-const SESSION_ROUTE = /^\/eve\/v1\/session\/(?<sessionId>[^/]+)(?:\/.*)?$/u;
+const SESSION_ROUTE = /^\/eve\/v1\/session\/(?<sessionId>[^/]+)(?<action>\/.*)?$/u;
+
+/** The session routes a session token may use: what follows the session id, and its method. */
+const SESSION_ACTIONS = new Map([
+  ["", "POST"],
+  ["/", "POST"],
+  ["/cancel", "POST"],
+  ["/reset", "POST"],
+  ["/stream", "GET"],
+]);
 
 /** The parts of an eve request the decision needs. */
 interface CopilotRequest {
@@ -56,14 +71,14 @@ const refuse = (status: 401 | 403, message: string): CopilotDecision => ({
   status,
 });
 
-/** The session id a session route names, or null for routes that name none. */
-const sessionIdOf = (pathname: string) => {
-  const encoded = SESSION_ROUTE.exec(pathname)?.groups?.sessionId;
-  if (!encoded) {
+/** The session a session route names and what follows its id, or null for other routes. */
+const sessionRouteOf = (pathname: string) => {
+  const groups = SESSION_ROUTE.exec(pathname)?.groups;
+  if (!groups?.sessionId) {
     return null;
   }
   try {
-    return decodeURIComponent(encoded);
+    return { action: groups.action ?? "", sessionId: decodeURIComponent(groups.sessionId) };
   } catch {
     return null;
   }
@@ -101,17 +116,24 @@ export const authorizeCopilotRequest = (request: CopilotRequest): CopilotDecisio
     }
     return principal({ organizationId: payload.org, threadId: payload.thread });
   }
-  const sessionId = sessionIdOf(request.pathname);
-  if (sessionId === null) {
+  const route = sessionRouteOf(request.pathname);
+  if (route === null) {
     return refuse(403, "Copilot tokens only open copilot conversations.");
   }
   if (payload.sid === null) {
     return refuse(403, "This token can only start a conversation.");
   }
-  if (payload.sid !== sessionId) {
+  if (payload.sid !== route.sessionId) {
     return refuse(403, "This token is for a different conversation.");
   }
-  return principal({ organizationId: payload.org, sessionId, threadId: payload.thread });
+  if (SESSION_ACTIONS.get(route.action) !== request.method) {
+    return refuse(403, "Copilot tokens can't use this conversation route.");
+  }
+  return principal({
+    organizationId: payload.org,
+    sessionId: route.sessionId,
+    threadId: payload.thread,
+  });
 };
 
 /** The verified caller of a copilot turn, as eve hands it to tools. */

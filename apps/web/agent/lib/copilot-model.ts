@@ -83,7 +83,9 @@ export const contextWindowFor = (provider: AiProvider, modelId: string): number 
 /**
  * The session-level selection eve keeps as a default (it must be a model id, never a live model
  * or a key): the gateway model itself, or for a workspace's own key a gateway-style placeholder
- * that every step replaces. The explicit context window keeps a provider-native id that the
+ * that every step replaces. The placeholder never serves a model call: eve's only model work
+ * outside a step is a session's `compact` route, which copilot tokens can't reach
+ * (`authorizeCopilotRequest`). The explicit context window keeps a provider-native id that the
  * gateway catalog spells differently from failing the session before its first step.
  */
 export const sessionModel = async (caller: CopilotCaller | null) => {

@@ -597,10 +597,12 @@ sign-in connects to) are no tool, each with the `reason` agents are told.
 - Auth: the server starts each thread's eve session itself with a creation token (no session yet,
   `operationId` = the thread); the browser then asks oRPC `agent.token` for a short-lived HMAC token
   `{ sub, org, thread, sid, exp }` pinned to that session and talks to `/eve/v1/*` with it as a
-  bearer. The eve channel verifies it, pins every session route to the session the token names (eve
-  does not enforce session ownership itself), and checks that the person is still a member of the
-  workspace and not banned, on every request and again before every model step and tool call. A
-  follow-up message marks the thread active.
+  bearer. The eve channel verifies it, opens only the session the token names (eve does not
+  enforce session ownership itself) and only the routes of it the app uses: a message or approval,
+  the stream, cancel and reset. `compact` would summarize with the session's placeholder model (a
+  BYO key's model exists only per step), so it and `clear` are refused. The channel also checks
+  that the person is still a member of the workspace and not banned, on every request and again
+  before every model step and tool call. A follow-up message marks the thread active.
 - Model: `ai_settings` per workspace — the AI Gateway by default, or a BYO Anthropic/OpenAI key,
   resolved per step.
 - Notes the workspace's people write for agents (the Copilot instructions plugin, other plugins'

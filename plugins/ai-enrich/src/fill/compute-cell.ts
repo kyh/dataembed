@@ -93,7 +93,7 @@ const buildPrompt = (scope: FillScope, task: CellTask, grounding: Grounding | nu
   return sections.join("\n\n");
 };
 
-const SYSTEM_PROMPT = [
+const INSTRUCTIONS = [
   "You fill one field of a CRM record.",
   "Use only the information provided: the record's fields and, when given, its website.",
   "Never invent facts. When the information isn't there, answer null (for verdicts: unknown).",
@@ -129,10 +129,10 @@ export const computeCell = async (scope: FillScope, task: CellTask): Promise<Cel
         : null;
     const { output } = await generateText({
       abortSignal: ctx.signal,
+      instructions: INSTRUCTIONS,
       model: scope.model,
       output: Output.object({ schema: buildOutputSchema(config) }),
       prompt: buildPrompt(scope, task, grounding),
-      system: SYSTEM_PROMPT,
     });
     const provenance: Provenance = {
       actor: ctx.actor,

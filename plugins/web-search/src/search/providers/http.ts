@@ -27,7 +27,7 @@ export class SearchHttpError extends Error {
 }
 
 /** The caller's signal plus a timeout that stays armed: whichever aborts first wins. */
-export const withTimeout = (signal: AbortSignal, timeoutMs: number): AbortSignal =>
+const withTimeout = (signal: AbortSignal, timeoutMs: number): AbortSignal =>
   AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
 
 /**

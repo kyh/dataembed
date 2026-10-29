@@ -7,7 +7,10 @@ import { mintAgentToken } from "../agent/agent-token";
 import type { CopilotDecision } from "./copilot-auth";
 import { authorizeCopilotRequest, COPILOT_AUTHENTICATOR, copilotPrincipal } from "./copilot-auth";
 
-/** The eve channel's policy: creation tokens create, session tokens open only their session. */
+/**
+ * The eve channel's policy: creation tokens create, and session tokens reach only their own
+ * session's routes that the app uses.
+ */
 
 const threadId = "6f1c1a6e-7f0e-4c1e-9a43-1b2f0d6c9e11";
 const claims = { organizationId: "org-1", threadId, userId: "user-1" };
@@ -65,6 +68,7 @@ describe("copilot route auth", () => {
   test("a session token opens exactly its session's routes", () => {
     for (const [method, pathname] of [
       ["POST", "/eve/v1/session/wrun_A"],
+      ["POST", "/eve/v1/session/wrun_A/"],
       ["POST", "/eve/v1/session/wrun_A/cancel"],
       ["POST", "/eve/v1/session/wrun_A/reset"],
       ["GET", "/eve/v1/session/wrun_A/stream"],
@@ -82,6 +86,26 @@ describe("copilot route auth", () => {
         refusal(authorizeCopilotRequest(request({ pathname, token: sessionToken }))),
         403,
         pathname,
+      );
+    }
+  });
+
+  test("a session token reaches only the session routes the app uses", () => {
+    // compact would summarize the transcript with the session's placeholder model, through the
+    // deployment's AI Gateway; the app never compacts or clears.
+    for (const [method, pathname] of [
+      ["POST", "/eve/v1/session/wrun_A/compact"],
+      ["POST", "/eve/v1/session/wrun_A/clear"],
+      ["GET", "/eve/v1/session/wrun_A"],
+      ["POST", "/eve/v1/session/wrun_A/stream"],
+      ["GET", "/eve/v1/session/wrun_A/cancel"],
+      ["POST", "/eve/v1/session/wrun_A/cancel/extra"],
+      ["GET", "/eve/v1/session/wrun_A/subagents/call_1/wrun_C/stream"],
+    ] as const) {
+      assert.equal(
+        refusal(authorizeCopilotRequest(request({ method, pathname, token: sessionToken }))),
+        403,
+        `${method} ${pathname}`,
       );
     }
   });

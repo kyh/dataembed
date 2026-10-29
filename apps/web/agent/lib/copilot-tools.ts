@@ -9,8 +9,9 @@
  * The person approves every write and every call that reaches outside the workspace before it
  * runs (`needsApproval`); reads inside the workspace run without asking.
  *
- * Each tool is rebuilt from its procedure path alone (eve replays a parked call from a durable
- * snapshot of `closure`), so nothing per-person is captured.
+ * Each tool is rebuilt from its procedure path alone: eve turns the inline callbacks and input
+ * schema of `defineTool` into durable ones that capture only `path`, and replays a parked call
+ * from that snapshot, so nothing per-person is captured.
  */
 import { callTitle, maskWriteOnly, toolNameOf } from "@repo/contract/agent-catalog";
 import type { ProcedurePath } from "@repo/contract/agent-catalog";
@@ -26,8 +27,7 @@ import { APP_URL } from "@repo/service/auth/app-url";
 import { copilotWorkspace } from "@repo/service/workspace/resolve-workspace";
 import type { WorkspaceContext } from "@repo/service/workspace/workspace-context";
 import { ORPCError } from "@orpc/server";
-import type { ToolContext } from "eve/tools";
-import { defineDurableCallback, defineDurableSchema, defineTool } from "eve/tools";
+import { defineTool } from "eve/tools";
 import { always, never } from "eve/tools/approval";
 
 export const ACCESS_CHECK_FAILED_MESSAGE = "The copilot couldn't check your access. Try again.";
@@ -55,7 +55,7 @@ export const copilotStanding = async (
   }
 };
 
-/** The tool a closure names (a tool removed by a deploy fails its parked call closed). */
+/** The tool at `path` (a tool removed by a deploy fails its parked call closed). */
 const toolAt = (path: ProcedurePath): AgentTool => {
   const tool = findAgentTool(toolNameOf(path));
   if (!tool) {
@@ -85,30 +85,21 @@ export const runCopilotCall = async (
 export const copilotLabel = (tool: AgentTool, input: JsonObject | undefined) =>
   callTitle(tool, maskWriteOnly(tool, input));
 
-interface ToolClosure {
-  path: ProcedurePath;
-}
-
-const executeCall = ({ path }: ToolClosure, input: AgentToolInput, ctx: ToolContext) =>
-  runCopilotCall(toolAt(path), input, ctx.session.auth.current);
-
-const startLabel = ({ path }: ToolClosure, input: AgentToolInput) =>
-  copilotLabel(toolAt(path), jsonObjectSchema.safeParse(input).data);
-
 /**
  * The eve tool for an agent tool. The person approves every write and every call that reaches
- * outside (`needsApproval`), and nothing else.
+ * outside (`needsApproval`), and nothing else. The callbacks stay inline arrows that reference
+ * only `path`: eve transforms those, not calls that build a callback.
  */
-const copilotTool = (tool: AgentTool) => {
-  const closure: ToolClosure = { path: tool.path };
-  return defineTool({
-    approval: tool.needsApproval ? always() : never(),
-    description: tool.modelDescription,
-    execute: defineDurableCallback({ callback: executeCall, closure }),
-    inputSchema: defineDurableSchema({ closure, schema: ({ path }) => toolAt(path).input }),
-    label: { start: defineDurableCallback({ callback: startLabel, closure }) },
+const copilotTool = ({ modelDescription, needsApproval, path }: AgentTool) =>
+  defineTool({
+    approval: needsApproval ? always() : never(),
+    description: modelDescription,
+    execute: (input, ctx) => runCopilotCall(toolAt(path), input, ctx.session.auth.current),
+    inputSchema: toolAt(path).input,
+    label: {
+      start: (input) => copilotLabel(toolAt(path), jsonObjectSchema.safeParse(input).data),
+    },
   });
-};
 
 /** The caller's tools for this turn, by name: what their role allows now. */
 export const resolveCopilotTools = async (caller: CopilotCaller | null) =>
