@@ -29,7 +29,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3000/auth/login   # 20
 ```
 
 Requires Node 24 and pnpm 12. There is no `db:seed`: every workspace bootstraps itself on first
-load (a managed schema `ws_<id>` with People, Companies and Deals and a few sample rows).
+load (a managed schema `ws_…` with People, Companies and Deals and a few sample rows).
 
 ## Fresh clone & remote sessions
 
@@ -45,18 +45,19 @@ whose columns change gets a new name). CI pushes a fresh database, then `pnpm -F
 must report that a second push changes nothing.
 
 **Record writes still being recorded.** A write whose change reached the source but whose
-activity and Dataembed field values aren't booked yet has a row in `record_write_intent` (see
-`packages/service/src/crm/bookkeeping-recovery.ts`): the sweep after the workspace's next request
+activity and Dataembed field values aren't booked yet (what a `RECORDING_DELAYED` warning tells
+its caller) has a row in `record_write_intent`
+(`packages/service/src/crm/bookkeeping-recovery.ts`): the sweep after the workspace's next request
 (any page, `/api/v1`, MCP or copilot call, once the intent's one-minute lease ran out) books it,
 retrying with a backoff of 30 s doubling to an hour for as long as the source transaction may have
 committed (never dropped for how often it was tried). It drops an intent only when the source
 rolled the transaction back (`[records] dropped a record write's intent: its source transaction
-rolled back`, info) or when whether it committed can't be known: the source now answers from
-another server or timeline (a failover to a replica, a restore), the transaction id is past the
-commit-log horizon or was never assigned, or the plan doesn't parse (`[records] dropped a record
-write's bookkeeping: <why>`, error, with the write id). A data source's settings page shows how
-many of its writes wait (`pendingWrites`). A workspace's pending ones, with when each is due, how
-often a sweep tried it and why it didn't land:
+rolled back`, info), when whether it committed can't be known (the source now answers from
+another server or timeline: a failover to a replica, a restore; or the transaction id is past
+the commit-log horizon or was never assigned), or when its plan doesn't parse (`[records] dropped
+a record write's bookkeeping: <why>`, error, with the write id). A data source's settings page
+shows how many of its writes wait (`pendingWrites`). A workspace's pending ones, with when each is
+due, how often a sweep tried it and why it didn't land:
 
 ```sql
 SELECT write_id, object_id, seq, seq_at, next_attempt_at, attempts, last_error
@@ -66,13 +67,14 @@ ORDER BY next_attempt_at;
 ```
 
 **A record write that failed** (a 5xx: a timeout, a database that couldn't be reached, a COMMIT
-whose outcome couldn't be confirmed, a bug) logs one line, `[records] <kind> of "<object>" failed
-(<status>)` (the object JSON-quoted: until it was found, it is the caller's text), with its
-`writeId` (the id its intent and `record_event.write_id` carry) and its cause chain: error codes
-and our own messages, never values. Our database unavailable (connections refused or dropped,
-out of connections, shutting down; a managed source's included) answers SERVICE_UNAVAILABLE
-(503), as an outage; any other failure no code maps (a bug) answers INTERNAL_SERVER_ERROR. Either
-way the route doesn't log it again. A refused one (a 4xx) is the caller's to see and isn't logged.
+whose outcome couldn't be confirmed (`OUTCOME_UNKNOWN`, 502), a bug) logs one line,
+`[records] <kind> of "<object>" failed (<status>)` (the object JSON-quoted: until it was found, it
+is the caller's text), with its `writeId` (the id its intent and `record_event.write_id` carry) and
+its cause chain: error codes and our own messages, never values. Our database unavailable
+(connections refused or dropped, out of connections, shutting down; a managed source's included)
+answers SERVICE_UNAVAILABLE (503), as an outage; any other failure no code maps (a bug) answers
+INTERNAL_SERVER_ERROR. Either way the route doesn't log it again. A refused one (a 4xx) is the
+caller's to see and isn't logged.
 
 **Plugins hear record events at least once.** A booking marks its events to announce
 (`record_event.announce_at`, a two-minute lease) in its transaction and delivers them after its
@@ -116,10 +118,12 @@ body, `{"json":{}}` when there is no input):
 Who may call each procedure is declared on the contract (`access` meta,
 `packages/contract/src/access.ts`) and pinned in
 `packages/service/src/workspace/access-table.json`: a procedure's change of access updates that
-file in the same diff (its test prints the new table). To exercise admin work with a key, create
-one at `/settings/ai` as an owner or admin and tick the admin scopes (`settings:manage`,
-`team:manage`, `credentials:manage`; `workspace:delete` for owners) — they are off by default —
-or, with the cookie, `apiKeys/create` with
+file in the same diff (its test prints the new table). A procedure agents may call
+(`callers: "agents"`) is an MCP and copilot tool by that alone
+(`packages/contract/src/agent-catalog.ts`); one only people may call is excluded, with its
+`reason`. To exercise admin work with a key, create one at `/settings/ai` as an owner or admin and
+tick the admin scopes (`settings:manage`, `team:manage`, `credentials:manage`; `workspace:delete`
+for owners) — they are off by default — or, with the cookie, `apiKeys/create` with
 `{"json":{"name":"Local agent","scopes":["records:read","schema:read","settings:manage"]}}`: the
 answer's `json.token` (`de_…`) is shown only there.
 
@@ -144,8 +148,12 @@ answer's `json.token` (`de_…`) is shown only there.
 | `VERCEL_AUTOMATION_BYPASS_SECRET`                        | Set by Vercel's automation bypass: the server's calls to itself pass protection.  |
 
 Missing keys disable a feature rather than crashing boot — `packages/service/src/env.ts` parses the
-package's environment once, with a default or `optional()` for every key. Anything added there
-must also go in `turbo.json`'s `globalEnv`, or turbo's cache hash ignores it.
+package's environment once, with a default or `optional()` for every key. A malformed one fails
+the build and boot, naming the key: `BETTER_AUTH_URL` and `EVE_ORIGIN` must be http(s) URLs (only
+their origin is kept, so a trailing slash or path is dropped; blank reads as unset),
+`DATA_SOURCE_ALLOW_PRIVATE_HOSTS` `true` or `false`, `AUTH_TRUSTED_PROXIES` addresses or CIDR
+ranges. Anything added there must also go in `turbo.json`'s `globalEnv`, or turbo's cache hash
+ignores it.
 
 - **No AI key** (neither the AI Gateway — `AI_GATEWAY_API_KEY`, or Vercel's OIDC token on Vercel —
   nor a workspace BYO key): AI attributes, web search planning and the copilot report "AI is not
@@ -190,9 +198,9 @@ pnpm verify           # typecheck · lint · format · test
   "customer" database. turbo passes both through to `test`. Never module-mock — test against a
   real Postgres.
 - **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets (`core`, `react`,
-  `next`, `anti-slop`); every rule is an error. `no-await-in-loop` is the one deliberate override.
-  Prefer fixing code over `oxlint-disable`; when a rule is genuinely wrong for a line, disable that
-  line with a `-- reason`.
+  `anti-slop`, and `next` for `apps/web` and `packages/service`); every rule is an error.
+  `no-await-in-loop` is the one deliberate override. Prefer fixing code over `oxlint-disable`;
+  when a rule is genuinely wrong for a line, disable that line with a `-- reason`.
 
 Runtime — drive the real UI. Playwright and Chromium are available in most agent sandboxes
 (`require("playwright")`, `chromium.launch()`); `agent-browser` works too where installed.
@@ -204,13 +212,14 @@ Runtime — drive the real UI. Playwright and Chromium are available in most age
 3. `/settings/data-sources` connects a Postgres (a local one needs
    `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`), introspects it and imports tables as objects.
 4. `/settings/plugins` enables plugins and stores their secrets; `/settings/ai` sets the model
-   provider, creates API keys and shows the MCP endpoint.
+   provider, creates API keys, shows the MCP endpoint and lists the apps connected over OAuth.
 5. External agents: `POST /api/mcp` (MCP over Streamable HTTP) with a workspace API key or an
    OAuth access token, and `/api/v1` (OpenAPI) with a key.
 
-**OAuth for MCP, without a browser.** Set `BETTER_AUTH_URL` to the dev origin (the MCP resource,
-the issuer and the discovery documents are built from it). An unauthenticated `POST /api/mcp`
-answers 401 with `resource_metadata=…/.well-known/oauth-protected-resource/api/mcp`; from there a
+**OAuth for MCP, without a browser.** The MCP resource, the issuer and the discovery documents are
+built from the app's origin (`BETTER_AUTH_URL`, else `http://localhost:$PORT`): reach the dev
+server there. An unauthenticated `POST /api/mcp` answers 401 with
+`resource_metadata=…/.well-known/oauth-protected-resource/api/mcp`; from there a
 client registers at `/api/auth/oauth2/register` and authorizes at `/api/auth/oauth2/authorize`
 (PKCE, `resource=<origin>/api/mcp`). The browser steps can be driven with the person's cookie
 and `accept: application/json` (each answers `{"redirect":true,"url":…}`): a person with several
@@ -256,14 +265,15 @@ Don't stop at typecheck — open the flow and look at it.
 
 ### Social cards
 
-`src/lib/page-metadata.ts` builds the marketing and docs pages' title, canonical, Open Graph and Twitter tags
-(a page's `openGraph` replaces the root's whole object, site card included, so the builder
-restates it). Docs pages get their own card from `app/og/docs/[...slug]/route.tsx`, plus
-TechArticle + BreadcrumbList JSON-LD. Each doc's `lastModified` is hand-set in its frontmatter
+`src/lib/page-metadata.ts` builds the marketing and docs pages' title, canonical, Open Graph and
+Twitter tags (a page's `openGraph` replaces the root's whole object, site card included, so the
+builder restates it). The prose pages (about, contact, privacy, terms) get their own card from
+`app/og/pages/[...slug]/route.tsx`. Docs pages get theirs from `app/og/docs/[...slug]/route.tsx`,
+plus TechArticle + BreadcrumbList JSON-LD. Each doc's `lastModified` is hand-set in its frontmatter
 (`lastModified: 2026-10-27`) and feeds the sitemap's lastmod, `og:modifiedTime` and the
 TechArticle's `dateModified`; the schema in `source.config.ts` requires it, so a page without
-one fails the build. Bump it when you change the page. Auth and invite pages and the
-signed-in app (`(app)`) are `noindex`.
+one fails the build. Bump it when you change the page. The `(auth)` pages (sign-in, invitations,
+an MCP client's workspace picker and consent) and the signed-in app (`(app)`) are `noindex`.
 
 ## Platform matrix
 
@@ -310,17 +320,19 @@ signed-in app (`(app)`) are `noindex`.
 
 ```
 apps/web/src/app/
-  (marketing)/      landing, privacy, terms
+  (marketing)/      landing, about, contact, privacy, terms
   (auth)/auth/      login · register · password-reset · password-update
   (auth)/invite/[id] accept an invitation
   (auth)/oauth/     an MCP client's sign-in: workspace picker · consent
   .well-known/      OAuth discovery (protected resource, authorization server)
   (app)/            home · objects/[slug] (grid) · objects/[slug]/[recordId] · settings/*
   (docs)/docs/      fumadocs, content in apps/web/content/docs
-  api/              auth · orpc · v1 (OpenAPI) · mcp · runs/[runId]/continue · search (docs)
+  api/              auth · orpc · v1 (OpenAPI) · mcp · runs/[runId]/continue · search (docs) ·
+                    markdown (pages as Markdown) · [...path] (JSON 404 for any other path)
+  og/               social cards: docs and prose pages (opengraph-image is the site's)
 apps/web/agent/     the eve copilot: instructions, tools, channel auth
 packages/contract/  the oRPC contract + shared CRM schemas (values, filters, views, attributes)
-packages/service/   routers, auth, data sources, record service, plugin runtime, run engine,
+packages/service/   routers, auth, OAuth, data sources, record service, plugin runtime, run engine,
                     AI model factory, API keys, agent tools, MCP server
 packages/plugin-sdk/ plugin authoring API (manifest · server · app)
 packages/db/        Drizzle schema + client

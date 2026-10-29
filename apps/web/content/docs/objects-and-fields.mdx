@@ -12,7 +12,7 @@ An **object** is a kind of record — People, Companies, Deals, or anything you 
 - **Import an object** from a connected database: each table you import becomes one. See [Data sources](./data-sources.mdx).
 - In **Settings → Objects** you can rename an object, change its icon, choose the field that names its records (the _label_, used on record pages, in links and in pickers), reorder fields and delete the object.
 - **Names are unique.** No two objects of a workspace share a name, and no two fields of an object share one, whatever their case, width or invisible characters (_Notes_ and _NOTES_ are one name): creating or renaming to a taken name is refused, saying which. Importing a table whose name is taken names the object after its schema (_People (crm)_), and a column whose name is taken after the column (_Notes (NOTES)_).
-- **Who can change what.** Members can add and edit fields and create views; only owners and admins delete fields or objects or change an object's record key.
+- **Who can change what.** Members can create objects, add and edit fields and create views; only owners and admins delete fields or objects or choose the record key of an imported table that has none.
 
 ## Field types
 
@@ -33,11 +33,11 @@ Built-in types register through the same registry plugin types use.
 | Email, Phone | text with that meaning                       | text                         |
 | URL          | a link or domain                             | text                         |
 | Reference    | a link to a record of another object         | empty / not empty            |
-| JSON         | structured JSON (read-only in the grid)      | —                            |
+| JSON         | structured JSON (read-only in the grid)      | empty / not empty            |
 
 Plugins add more types. **AI** (from the AI attributes plugin) computes its value from a prompt — see [Plugins](./plugins.mdx#ai-attributes).
 
-When you import a table, column types map onto these: `numeric` and integer types become Number, `boolean` Checkbox, `date` Date, `timestamp`/`timestamptz` Timestamp, arrays of text Multi-select, `json`/`jsonb` JSON, enum columns and `CHECK (column IN (…))` lists Select, and foreign keys References. Options that come from the database can be relabelled and recoloured, but their values can't change.
+When you import a table, column types map onto these: text types become Text (or Email, Phone or URL when the column's name says so, like `work_email` or `website`), `numeric`, float and integer types Number (Currency for a `numeric` named like `price` or `revenue`), `boolean` Checkbox, `date` Date, `timestamp`/`timestamptz` Timestamp, arrays of text or enums Multi-select (other arrays JSON), `json`/`jsonb` JSON, enum columns and `CHECK (column IN (…))` lists Select, single-column foreign keys to an imported table's key References, and any other type Text. Options that come from the database can be relabelled and recoloured, but their values can't change.
 
 ## Where values are stored
 
@@ -56,7 +56,7 @@ A record's **id** is its primary key as text: the value itself for a single-colu
 
 A **view** is a saved way to look at an object: which fields are shown and in what order, a filter, sorts and the row height. Every object starts with one; _New view_ adds another, and changes to the current view are saved as you make them.
 
-- **Filters** combine conditions with _and_ or _or_ (up to 50). Text fields support contains, does not contain, starts with, ends with, is and is not; numbers and dates support comparisons and _is between_; dates also support _is relative to today_, which matches one day, week or month (−7 days is the single day a week ago; use _is between_ for a range such as the last 7 days); select fields support _is any of_ and _is none of_; every field supports _is empty_ and _is not empty_. Dates in filters are calendar days in your browser's time zone; over the API they are in the `timeZone` you pass to `records.list` (UTC by default), and agents work in UTC.
+- **Filters** combine conditions with _and_ or _or_ (up to 50). Text fields support contains, does not contain, starts with, ends with, is and is not; numbers and dates support comparisons and _is between_; dates also support _is relative to today_, which matches one day, week or month (−7 days is the single day a week ago; use _is between_ for a range such as the last 7 days); select fields support _is any of_ and _is none of_; every field but a checkbox supports _is empty_ and _is not empty_, and over the API references also match the ids of the records they point at (`eq`, `ne`, `inArray`, `notInArray`). Dates in filters are calendar days in your browser's time zone; over the API and for agents they are in the `timeZone` passed to `records.list` (the `records_list` tool), UTC by default.
 - **Sorts** order by up to five fields. Rows with the same sort values keep a stable order by primary key.
 - **Search** matches text across the object's text fields.
 

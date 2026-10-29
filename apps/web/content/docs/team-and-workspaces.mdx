@@ -30,7 +30,7 @@ An owner can give any role, owner included; an admin can make people admins or m
 2. Enter their email address and pick **Member** or **Admin**.
 3. **Send invitation** shows the invitation's link, ready to copy. When the deployment sends email (it has a Resend key), they get the link by email too; either way you can share it yourself.
 
-Each link works for **7 days**, and only for the address it was sent to. **Pending invitations**, under the members, lists the ones not answered yet, expired ones included: copy the link of one that hasn't expired, **Resend** one (it gets another 7 days; an expired one may get a new link) or **Revoke** it.
+Each link works for **7 days**, and only for the address it was sent to. **Pending invitations**, under the members, lists the ones not answered yet, expired ones included: copy the link of one that hasn't expired, **Resend** one (it gets another 7 days; an expired one gets a new link) or **Revoke** it.
 
 ## Accept an invitation
 
@@ -56,7 +56,7 @@ When you switch, create, leave or delete a workspace, or accept an invitation, i
 
 **Leave workspace**, at the bottom of **Settings → Members**, takes you out of it; someone will have to invite you to come back. A workspace's only owner can't leave: make someone else an owner first, or delete the workspace.
 
-Owners delete a workspace in **Settings → General**, typing its name to confirm. Everyone loses access, and its members, invitations, views, settings and API keys are deleted, together with its managed tables and the records stored in them. Connected databases aren't touched. This can't be undone.
+Owners delete a workspace in **Settings → General**, typing its name to confirm. Everyone loses access, and its members, invitations, views, settings, API keys and connected apps are deleted, together with its managed tables and the records stored in them. Connected databases aren't touched. This can't be undone.
 
 If you leave, or are removed from, your last workspace, or it is deleted, you get a new personal workspace the next time you open the app. Setting it up can take a moment: if the app says your workspace is still being set up, reload the page shortly.
 
@@ -65,7 +65,7 @@ If you leave, or are removed from, your last workspace, or it is deleted, you ge
 Everything on the members page, and renaming or deleting the workspace, is an operation of the [API](./api.mdx) (`workspace.invite`, `workspace.updateMemberRole`, `workspace.removeMember`, …) and a [tool](./agents.mdx#tools) agents can call, as far as the person they act for may:
 
 - **The copilot** can invite people, change roles and remove members when your role allows it, and asks you to approve each change first; the card names the person.
-- **Your own agents** need an admin permission for it, which is off until an owner or admin ticks it on the key or the connected app: `team:manage` to see invitations and invite people, change roles, remove members and leave; `settings:manage` to rename the workspace; `workspace:delete` to delete it, which only an owner can grant, works only while that person is an owner, and takes the workspace's exact name, as in Settings.
+- **Your own agents** see the members with any key or connection; for the rest they need an admin permission, which is off until an owner or admin ticks it on the key or the connected app: `team:manage` to see, send and revoke invitations, change roles, remove members and leave; `settings:manage` to rename the workspace; `workspace:delete` to delete it, which only an owner can grant, works only while that person is an owner, and takes the workspace's exact name, as in Settings.
 
 The same rules hold for agents: nobody, person or agent, changes their own role or removes themselves, and only an owner makes, changes or removes owners.
 

@@ -4,7 +4,7 @@ description: Turn plugins on per workspace, configure the built-in ones, and wri
 lastModified: 2026-10-28
 ---
 
-Features beyond the core grid ship as **plugins**. A plugin can add **actions** (buttons in the grid that the copilot and external agents can call too), **field types**, **background jobs**, handlers for **record events**, and **instructions** for the copilot. Plugins use the same record service as everything else, so permissions, validation and the activity log apply to them too: a plugin's changes show up as made by that plugin.
+Features beyond the core grid ship as **plugins**. A plugin can add **actions** (buttons in the grid that the copilot and external agents can call too), **field types**, **background jobs**, handlers for **record events**, and **instructions** for the copilot and agents connected over MCP. Plugins use the same record service as everything else, so permissions, validation and the activity log apply to them too: a plugin's changes show up as made by that plugin.
 
 ## Using plugins
 
@@ -13,6 +13,8 @@ Open **Settings → Plugins**. Each plugin has a switch, a readiness badge and a
 - **Settings** are ordinary values (numbers, text, choices) stored per workspace.
 - **API keys** (secrets) are write-only: the page shows only whether a key is **Set** by the workspace, comes **From environment** (the deployment provides one), or is **Not set**. Keys are stored encrypted.
 - **Needs configuration** means the plugin is on but can't run yet — no AI model, or no search key — and says what's missing. Its actions stay hidden in the grid until it's ready.
+
+Turning a plugin on or off and changing its settings and keys is for owners and admins.
 
 Actions appear where they apply: on the object toolbar, on selected records, or in a field's column menu. Quick actions finish right away; long ones start a **run** that works in the background and shows its progress on the object.
 
@@ -24,7 +26,7 @@ Actions appear where they apply: on the object toolbar, on selected records, or 
 
 **Search the web** is a search for the copilot and external agents. It sends its query to the search provider, so the copilot shows you the query and asks before it runs, as it does for every plugin action.
 
-It needs at least one search provider: an **Exa**, **Parallel** or **Firecrawl** API key on the plugin's page (or `EXA_API_KEY`, `PARALLEL_API_KEY`, `FIRECRAWL_API_KEY` on the deployment), or a workspace model on the AI Gateway, whose built-in web search it can use. Planning and reading pages need a configured model. Settings: **Queries per run** (1–8, default 4) and **Max results** (1–100, default 25).
+It needs at least one search provider: an **Exa**, **Parallel** or **Firecrawl** API key on the plugin's page (or `EXA_API_KEY`, `PARALLEL_API_KEY`, `FIRECRAWL_API_KEY` on the deployment), or a workspace model on the AI Gateway, whose built-in web search it can use. With a configured model it plans its queries and reads each page for the fields; without one, your description is the only query and each record gets just a name, from the search result's title, and the page's link. Settings: **Queries per run** (1–8, default 4) and **Max results** (1–100, default 25).
 
 ### AI attributes
 
@@ -35,7 +37,7 @@ Adds the **AI** field type: write a prompt once, and the workspace model fills a
 - **Read the website** has the model read the page in the record's URL or website field and cite it.
 - **Fill new records automatically** computes the field when a record is created.
 
-Every value keeps its provenance — the model, the sources and the quoted evidence — which the cell shows on hover. Run it with **Run AI cells** (a cell or selected records), **Fill AI column** (the field's column menu; only empty cells unless you choose otherwise) or **Enrich with AI** (every AI field of the selected records). It needs a configured model ([Settings → AI & agents](./agents.mdx#models)).
+Every value keeps its provenance — the model, the sources and the quoted evidence — and the cell's info button opens its evidence and sources. Run it with **Run AI cells** (a cell or selected records), **Fill AI column** (the field's column menu; only empty cells unless you choose otherwise) or **Enrich with AI** (every AI field of the selected records). It needs a configured model ([Settings → AI & agents](./agents.mdx#models)).
 
 ### Copilot instructions
 
@@ -149,7 +151,7 @@ The `api` also registers:
   - a cancel that came while a step was failing, or a run cancelled before it started whose clean-up step threw (`outcome: "cancelled"`, `error: null`);
   - retries that ran out, or at once for a permanent failure (`outcome: "failed"`, with the run's error);
   - the plugin turned off, or the person, API key or connected app that started the run losing access (`failed`, with that reason).
-- **`instructions.contribute`** — text added to the copilot's instructions while the plugin is on.
+- **`instructions.contribute`** — text given to the copilot and to agents connected over MCP, as notes about the workspace, while the plugin is on.
 - **`status.check`** — extra readiness beyond the manifest's `requiresAi` and `requiresAnySecret`.
 
 Action targets are `workspace`, `object`, `records` or `attribute` (with `attributeTypes` to limit which fields). Mark an action `destructive: true` to have the grid confirm it first, and `agent: false` to keep it for people signed in: the copilot, MCP clients and API keys can't run it. The copilot asks the person before it runs any action, whatever it does. A quick action gets 40 seconds; longer work belongs in a run. Declare `requires` (any of `"insert"`, `"update"` and `"delete"`) when an action needs the object to accept those writes: it is hidden on, and refused for, objects that don't (Web search's _Find records from the web_ declares `insert`, so it isn't offered on a read-only table).
@@ -162,7 +164,7 @@ A plugin's writes are recorded as the plugin. How far they reach depends on what
 
 - **Actions** keep the permissions of whoever invoked them — a person, the copilot acting for them, an API key over MCP or `/api/v1`, or an app connected over MCP — and so do the runs they start. An action invoked with a key that can only read records can't write records.
 - **Event handlers** act for the workspace: turning a plugin on authorizes its automations, so a handler — and any run it starts — has every permission in the workspace, whichever person, key or agent caused the event. A record created with a records-only API key still gets its AI fields filled. A plugin never receives events caused by its own writes, so handlers can't loop.
-- **Events** (`record.created`, `record.updated`, `record.deleted`, one per record) announce a write once its activity is recorded, **at least once**: usually right after the write, or, when recording or delivering it was cut short (a delay, a restart), once the workspace is next used. A handler may so hear one event twice: each carries the id of the write's activity event on that record (`eventId`, the same on every delivery), so do its work once per `eventId` (pass it as a run's `key`). `record.updated` lists the fields whose values the record showed change (a value a later edit replaced before it was recorded isn't one, nor a field set to the value it had), and a write that changed none isn't announced. Events of different writes can arrive in another order than the writes were made, and a write recorded after a later delete (or re-create) of its record isn't announced; an event delivered again may arrive after its record changed or was deleted since. Read the record when you need its current state. `attribute.created` is told once, after the response, and not again.
+- **Events** (`record.created`, `record.updated`, `record.deleted`, one per record) announce a write once its activity is recorded, **at least once**: usually right after the write, or, when recording or delivering it was cut short (a delay, a restart), once the workspace is next used. A handler may so hear one event twice: each carries the id of the write's activity event on that record (`eventId`, the same on every delivery), so do its work once per `eventId` (pass it as a run's `key`). `record.updated` lists the fields whose values the record showed change (a value a later edit replaced before it was recorded isn't one, nor a field set to the value it had), and a write that changed none isn't announced. Events of different writes can arrive in another order than the writes were made, and a write recorded after a later delete (or re-create) of its record isn't announced; an event delivered again may arrive after its record changed or was deleted since. Read the record when you need its current state. `attribute.created` is told at most once, right after the field is created: a process that stops at that moment never delivers it.
 
 ### App
 
@@ -172,7 +174,7 @@ import { definePluginApp } from "@repo/plugin-sdk/app";
 import { manifest } from "./manifest";
 
 // Everything is optional: without a form, an action gets one generated from its input schema;
-// without a panel, the settings page renders the manifest's settings.
+// the settings page renders the manifest's settings, below the panel when there is one.
 export default definePluginApp(manifest, {});
 ```
 
@@ -182,6 +184,6 @@ An app entry can supply `fieldTypes` (a custom `Cell`, `ConfigForm` and `validat
 
 1. Add the package (copy `package.json` from `plugins/copilot-instructions` and rename it).
 2. Add it as a workspace dependency of `@repo/service` and `@repo/web`, and to `transpilePackages` in `apps/web/next.config.ts`.
-3. Import the server entry in `PLUGIN_SERVERS` (`packages/service/src/plugins/registry.ts`) and the app entry in `PLUGIN_APPS` (`apps/web/src/plugins/registry.ts`). The registry tests fail on duplicate action ids or field types.
+3. Import the server entry in `PLUGIN_SERVERS` (`packages/service/src/plugins/registry.ts`) and the app entry in `PLUGIN_APPS` (`apps/web/src/plugins/registry.ts`). The registry refuses a duplicate plugin, action, job or field type id when it loads, so its tests catch one.
 
 Plugins are first-party code that runs in the app's process. Installing third-party plugins at runtime isn't supported.

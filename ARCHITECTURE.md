@@ -21,7 +21,7 @@ This file is the map. `AGENTS.md` is the runnable guide; `CLAUDE.md` the Claude 
    into ours. App-only data (views, AI values, plugin data, the activity log) lives in our
    database in an **overlay** keyed by `(attributeId, recordId)`.
 4. **Missing configuration disables, never crashes.** No AI key → AI features say so. No search
-   key → the web-search plugin reports `needs-configuration`.
+   key (and no AI Gateway model) → the web-search plugin reports `needs_configuration`.
 5. **Workspace = better-auth organization.** Every app table carries `organization_id`, read from
    the verified principal (the session's active organization, an API key's or an OAuth grant's
    workspace, or the one the copilot's token names), never from client input. See [Workspaces and members](#workspaces-and-members).
@@ -29,7 +29,8 @@ This file is the map. `AGENTS.md` is the runnable guide; `CLAUDE.md` the Claude 
 ## Packages
 
 ```
-apps/web/                 Next.js 16 app (cacheComponents) + the eve copilot under agent/
+apps/web/                 Next.js 16 app (cacheComponents) + fumadocs docs + the eve copilot
+                          under agent/
 packages/contract/        oRPC contract: zod inputs, type-only outputs, CRM value/filter/view schemas
 packages/db/              Drizzle schema (auth + app metadata tables) and the app client (every
                           transaction opens arming its idle timeout and keepalives)
@@ -37,11 +38,12 @@ packages/service/         implements the contract: routers, auth, data sources, 
                           plugin runtime, run engine, AI model factory, API keys, MCP server
 packages/plugin-sdk/      plugin authoring types + define helpers (manifest, server and app
                           subpaths), plus shared helpers (model-error, util)
-packages/ui/              shadcn base-vega primitives + AI components (trace, shimmer, loader)
-packages/datagrid/        tablecn data-grid + data-table filter/sort menus (re-vendored, base UI)
+packages/ui/              shadcn base-vega primitives + AI components (message, prompt input, trace,
+                          approval card, shimmer text, loading state)
+packages/datagrid/        tablecn data-grid + data-table filter/sort menus (vendored, Base UI)
 plugins/web-search/       "Find records" from the web (Exa, Parallel, Firecrawl, gateway search)
 plugins/ai-enrich/        AI attribute type: prompt → value per record, with evidence
-plugins/copilot-instructions/  workspace-level instructions for the built-in copilot
+plugins/copilot-instructions/  workspace notes for the built-in copilot and MCP clients
 ```
 
 Dependency direction: `db → contract`, `plugin-sdk → contract`, `datagrid → contract, ui`,
@@ -51,23 +53,25 @@ capabilities through the `PluginContext` the runtime hands them.
 
 ## Data model (our database)
 
-All tables are `pgTable.withRLS`, keyed by `organization_id → organization.id on delete cascade`.
+All tables are `pgTable.withRLS`; the app's are keyed by `organization_id → organization.id on
+delete cascade`.
 
-| Table                 | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data_source`         | A Postgres the workspace's objects live in. `kind: managed \| postgres`. `name` (unique in the workspace: `name_key`), connection fields + `secret` (AES-256-GCM envelope of the password; never projected to clients), `ssl_mode`, `access_mode: read_only \| read_write`, `schemas[]`, `managed_schema`, status.                                                                                                                    |
-| `object`              | A table exposed as a CRM object (People, Companies, Deals, or anything introspected). `source_schema/source_table`, `primary_key[]` (null ⇒ read-only, no record pages, no overlay), labels (the plural one, its name, unique in the workspace: `name_key`), icon, `label_attribute_id`, `can_insert/update/delete`, `approx_rows`, `origin: managed \| introspected`.                                                                |
-| `attribute`           | A field on an object. `label` (unique in its object: `label_key`), `type` (core type id or `<pluginId>/<type>`), `storage: column \| overlay`, `column_name`/`pg_type`/`is_array` for column storage, flags (`is_nullable`, `is_primary_key`, `is_read_only`, `is_system`, `is_hidden`), `config` jsonb (per-type: select options, currency code, relation target, AI prompt…), `drift`.                                              |
-| `record_value`        | The overlay: `(attribute_id, record_id)` → `value` jsonb + `status` (`idle/queued/running/done/failed`) + `error` + `provenance` (actor, sources, evidence, model). AI and plugin attribute values live here for every source kind.                                                                                                                                                                                                   |
-| `record_event`        | Activity timeline + audit log per record: `created/updated/deleted/enriched/comment`, actor (`user/agent/plugin/api_key/oauth/system`), `changes[]` (a value a later edit replaced first is `superseded`), `announce_at` (plugins still to be told, at least once).                                                                                                                                                                   |
-| `view`                | Saved table view per object: `config` jsonb (`ViewConfig`: columns, filter, sorts, row height).                                                                                                                                                                                                                                                                                                                                       |
-| `plugin_installation` | Per-workspace plugin state: `enabled`, `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API). No row: the manifest's defaults (`defaultEnabled`), until a change stores one.                                                                                                                                                                                                                 |
-| `plugin_kv`           | Small per-workspace plugin storage `(organization_id, plugin_id, key) → jsonb`.                                                                                                                                                                                                                                                                                                                                                       |
-| `run` / `run_event`   | Long-running plugin work (enrich a column, find records): status, progress, cursor `state`, lease + heartbeat, result, an optional idempotency `key` (one run per plugin and key); events are the run log.                                                                                                                                                                                                                            |
-| `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key. No row: the AI Gateway with `AI_DEFAULT_MODEL`.                                                                                                                                                                                                                                                                                       |
-| `api_key`             | Workspace API keys for agents and scripts: sha256 `hash`, display `prefix`, `scopes[]`, `created_by`, `last_used_at`, `revoked_at`; for a key an agent made, `issued_by_key_id` or `issued_by_consent_id` and `issued_by_name`. A key acts for its creator with their current role; removal or leaving revokes it for good, a ban pauses it, its runs fail once it loses access, and revoking it revokes every key issued through it. |
-| `oauth_*`             | OAuth for MCP (oauth-provider's tables): clients, the MCP resource, grants (`oauth_consent`: person, app, scopes, `reference_id` = the workspace, deleted with it), hashed tokens. `session.oauth_workspace_id`: the workspace picked for the authorization in progress.                                                                                                                                                              |
-| `agent_thread`        | Copilot chat threads: owner user, title, `eve_session_id`.                                                                                                                                                                                                                                                                                                                                                                            |
+| Table                 | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data_source`         | A Postgres the workspace's objects live in. `kind: managed \| postgres`. `name` (unique in the workspace: `name_key`), connection fields + `secret` (AES-256-GCM envelope of the password; never projected to clients), `ssl_mode`, `access_mode: read_only \| read_write`, `schemas[]`, `managed_schema`, status.                                                                                                                                  |
+| `object`              | A table exposed as a CRM object (People, Companies, Deals, or anything introspected). `source_schema/source_table`, `primary_key[]` (null ⇒ read-only, no record pages, no overlay), labels (the plural one, its name, unique in the workspace: `name_key`), icon, `label_attribute_id`, `can_insert/update/delete`, `approx_rows`, `origin: managed \| introspected`.                                                                              |
+| `attribute`           | A field on an object. `label` (unique in its object: `label_key`), `type` (core type id or `<pluginId>/<type>`), `storage: column \| overlay`, `column_name`/`pg_type`/`is_array` for column storage, flags (`is_nullable`, `is_primary_key`, `is_read_only`, `is_system`, `is_hidden`), `config` jsonb (per-type: select options, currency code, relation target, AI prompt…), `drift`.                                                            |
+| `record_value`        | The overlay: `(attribute_id, record_id)` → `value` jsonb + `status` (`idle/queued/running/done/failed`) + `error` + `provenance` (actor, sources, evidence, model). AI and plugin attribute values live here for every source kind.                                                                                                                                                                                                                 |
+| `record_event`        | Activity timeline + audit log per record: `created/updated/deleted/enriched/comment`, actor (`user/agent/plugin/api_key/oauth/system`), `changes[]` (a value a later edit replaced first is `superseded`), `announce_at` (plugins still to be told, at least once).                                                                                                                                                                                 |
+| `record_write_intent` | The outbox of source writes not booked yet (see Records): `write_id`, its `seq` and `seq_at`, the bookkeeping `plan`, the source transaction's `source_xid` and `source_identity`, `clears`, and the sweep's `next_attempt_at` (lease or backoff), `attempts` and `last_error`. Inserted right before the source COMMIT; booking the write deletes it.                                                                                              |
+| `view`                | Saved table view per object: `config` jsonb (`ViewConfig`: columns, filter, sorts, row height).                                                                                                                                                                                                                                                                                                                                                     |
+| `plugin_installation` | Per-workspace plugin state: `enabled`, `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API). No row: the manifest's defaults (`defaultEnabled`), until a change stores one.                                                                                                                                                                                                                               |
+| `plugin_kv`           | Small per-workspace plugin storage `(organization_id, plugin_id, key) → jsonb`.                                                                                                                                                                                                                                                                                                                                                                     |
+| `run` / `run_event`   | Long-running plugin work (enrich a column, find records): status, progress, cursor `state`, lease + heartbeat, result, an optional idempotency `key` (one run per plugin and key); events are the run log.                                                                                                                                                                                                                                          |
+| `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key. No row: the AI Gateway with `AI_DEFAULT_MODEL`.                                                                                                                                                                                                                                                                                                     |
+| `api_key`             | Workspace API keys for agents and scripts: sha256 `hash`, display `prefix`, `scopes[]`, `created_by`, `expires_at`, `last_used_at`, `revoked_at`; for a key an agent made, `issued_by_key_id` or `issued_by_consent_id` and `issued_by_name`. A key acts for its creator with their current role; removal or leaving revokes it for good, a ban pauses it, its runs fail once it loses access, and revoking it revokes every key issued through it. |
+| `oauth_*`             | OAuth for MCP (oauth-provider's tables): clients, the MCP resource, grants (`oauth_consent`: person, app, scopes, `reference_id` = the workspace, deleted with it), hashed tokens. `session.oauth_workspace_id`: the workspace picked for the authorization in progress.                                                                                                                                                                            |
+| `agent_thread`        | Copilot chat threads: owner user, title, `eve_session_id`.                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ### Records
 
@@ -83,8 +87,9 @@ interface RecordRow {
 }
 ```
 
-Values are normalized by the adapter: numbers → `number` (or string when not a safe integer),
-`date` → `YYYY-MM-DD`, `timestamp/timestamptz` → ISO string, arrays → arrays, json → `JsonValue`.
+Values are normalized by the adapter: numbers → `number` (or their text when a number would lose
+precision: an integer past the safe range, a decimal of over 15 significant digits), `date` →
+`YYYY-MM-DD`, `timestamp/timestamptz` → ISO string, arrays → arrays, json → `JsonValue`.
 
 A write's bookkeeping (its overlay values and the activity event) lands in our database, the
 change in the source, never in one transaction (`crm/bookkeeping.ts`). Every write is ordered by
@@ -304,39 +309,44 @@ bookkeeping is booked in ours.
   of leaving it waiting forever; forgets an error the server sent just before it closed a connection
   (the FATAL of `pg_terminate_backend`, as when a session is ended), which would otherwise fail the
   first query of the reconnected connection; resets the row count a query that failed partway
-  through its rows left, which would otherwise put the next query's rows after empty slots; and,
-  inside a transaction, ends the first half of a statement with parameters with Sync instead of
-  Flush, so a backend whose client vanished between the halves waits idle in transaction, where its
-  idle timeout ends it (autocommit keeps Flush: a pooler in transaction mode may hand an ended
-  implicit transaction to another client). CI installs with `--frozen-lockfile`, which fails when
-  the patch no longer applies. Drop it after an upgrade that fixes this upstream.
+  through its rows left, which would otherwise put the next query's rows after empty slots;
+  cancels a reconnect still scheduled when a connection is ended (`end()` of a pool whose connect
+  failed), so none opens after it; fails the query waiting for a connection's startup when the
+  startup's own query (the array types fetch) fails, instead of leaving a rejection nobody handles
+  to end the process; and, inside a transaction, ends the first half of a statement with
+  parameters with Sync instead of Flush, so a backend whose client vanished between the halves
+  waits idle in transaction, where its idle timeout ends it (autocommit keeps Flush: a pooler in
+  transaction mode may hand an ended implicit transaction to another client). CI installs with
+  `--frozen-lockfile`, which fails when the patch no longer applies. Drop it after an upgrade
+  that fixes this upstream.
 
 ### Attribute types
 
-Core types (registered through the same registry plugins use, `packages/service/src/crm/field-types`):
+Core types (registered through the same registry plugins use, `packages/service/src/crm/field-types.ts`):
 
-| Type               | Managed column                   | Grid cell             | Filter variant                  |
-| ------------------ | -------------------------------- | --------------------- | ------------------------------- |
-| `text`             | `text`                           | short-text            | text                            |
-| `long_text`        | `text`                           | long-text             | text                            |
-| `number`           | `numeric`                        | number                | number                          |
-| `currency`         | `numeric` (+`config.currency`)   | number                | number                          |
-| `rating`           | `smallint` (1–5)                 | number                | number                          |
-| `checkbox`         | `boolean`                        | checkbox              | boolean                         |
-| `date`             | `date`                           | date                  | date                            |
-| `timestamp`        | `timestamptz`                    | date                  | date                            |
-| `select`           | `text` (+`config.options`)       | select                | multiSelect (scalar IN)         |
-| `multi_select`     | `text[]`                         | multi-select          | multiSelect (array overlap)     |
-| `email` / `phone`  | `text`                           | short-text            | text                            |
-| `url`              | `text`                           | url                   | text                            |
-| `record_reference` | `uuid` + FK (`config.reference`) | relation chip         | none (`isEmpty` / `isNotEmpty`) |
-| `json`             | `jsonb`                          | long-text (read-only) | none                            |
+| Type               | Managed column                   | Grid cell             | Filter variant                            |
+| ------------------ | -------------------------------- | --------------------- | ----------------------------------------- |
+| `text`             | `text`                           | short-text            | text                                      |
+| `long_text`        | `text`                           | long-text             | text                                      |
+| `number`           | `numeric`                        | number                | number                                    |
+| `currency`         | `numeric` (+`config.currency`)   | number                | number                                    |
+| `rating`           | `smallint` (1–max, 5 default)    | number                | number                                    |
+| `checkbox`         | `boolean`                        | checkbox              | boolean                                   |
+| `date`             | `date`                           | date                  | date                                      |
+| `timestamp`        | `timestamptz`                    | date (with time)      | date                                      |
+| `select`           | `text` (+`config.options`)       | select                | select                                    |
+| `multi_select`     | `text[]`                         | multi-select          | multiSelect (array overlap)               |
+| `email` / `phone`  | `text`                           | short-text            | text                                      |
+| `url`              | `text`                           | url                   | text                                      |
+| `record_reference` | `uuid` + FK (`config.reference`) | relation chip         | none + record ids (`REFERENCE_OPERATORS`) |
+| `json`             | `jsonb`                          | long-text (read-only) | none                                      |
 
-Plugin types are namespaced: `ai-enrich/ai` is an overlay attribute whose `config` carries the
-prompt, output type and grounding.
+Plugin types are namespaced: `ai-enrich/ai` is an overlay attribute whose `config.plugin` carries
+the prompt, output type and grounding.
 
 Introspection maps Postgres types onto these (`packages/service/src/datasource/postgres/type-map.ts`);
-foreign keys become `record_reference` attributes; enums and `CHECK (c IN (...))` become `select`.
+single-column foreign keys between imported tables become `record_reference` attributes; enums and
+`CHECK (c IN (...))` become `select`.
 
 ### Filters, sorts, paging
 
@@ -376,20 +386,22 @@ interface SortItem {
 } // ≤ 5
 ```
 
-The compiler (`datasource/postgres/compile.ts`) only emits identifiers that exist in the object's
-metadata (quoted by our own `quoteIdent`, never postgres.js `sql(name)`), binds every value as a
-`$n::cast` parameter, escapes LIKE wildcards, treats `ne/notInArray` as NULL-inclusive, and does
-date math with half-open ranges in the query's time zone: `records.list` takes an IANA `timeZone`
-(the grid sends the viewer's; default UTC, as for agents that send none). `isRelativeToToday`
-matches one unit window (`"-7 days"` is that single day; "the last 7 days" is `isBetween`).
+The compiler (`datasource/postgres/compile.ts`, `compile-filter.ts`) only emits identifiers that
+exist in the object's metadata (quoted by our own `quoteIdent`, never postgres.js `sql(name)`),
+binds every value as a `$n::cast` parameter, escapes LIKE wildcards, treats
+`ne/notInArray/notILike` as NULL-inclusive, and does date math with half-open ranges in the
+query's time zone: `records.list` takes an IANA `timeZone` (the grid sends the viewer's; default
+UTC, as for agents that send none). `isRelativeToToday` matches one unit window (`"-7 days"` is
+that single day; "the last 7 days" is `isBetween`).
 Which operators an attribute takes is its field type's filter variant (`OPERATORS_BY_VARIANT`); a
 reference takes equality with the ids of records it points at (`REFERENCE_OPERATORS`), and a
 select with options only their values (`crm/filter-operators.ts`). Anything else is a BAD_REQUEST
 saying what it takes; a saved view drops what its attribute no longer takes (an option removed,
 a type changed upstream) instead of failing.
 Overlay conditions are evaluated in our database first and pushed down as `pk = ANY($n)` (capped
-at 5,000 keys). Overlay attributes are not sortable in v1. Paging is keyset (`(sort cols…, pk)`, opaque base64url cursor), limit ≤ 200;
-counts are `reltuples` estimates without a filter and capped (`10,000+`) with one.
+at 5,000 keys). Overlay attributes are not sortable in v1. Paging is keyset (`(sort cols…, pk)`,
+opaque base64url cursor; an offset for objects without a key), limit ≤ 200; counts are
+`reltuples` estimates without a filter and capped (`10,000+`) with one.
 
 ## Data sources
 
@@ -407,7 +419,7 @@ packages/service/src/datasource/
   postgres/introspect.ts   pg_catalog introspection (tables, columns, keys, FKs, enums, CHECK lists)
   postgres/type-map.ts     pg type → column kind, allowlisted cast and attribute type
   postgres/binding.ts      every identifier checked against the ObjectBinding
-  postgres/compile*.ts     filters, sorts, search, keyset cursors → parameterized SQL
+  postgres/compile*.ts, cursor.ts  filters, sorts, search, keyset cursors → parameterized SQL
   postgres/normalize.ts    text ↔ JSON values per column kind
   postgres/transaction.ts  one transaction per operation: a parameterless first statement setting
                            its timeouts (READ ONLY for read_only sources and proves), taking the
@@ -415,19 +427,20 @@ packages/service/src/datasource/
                            client-side deadline; one abandoned or cut off is ended on the server
   postgres/outcome.ts      a lost COMMIT's outcome: the session ended, then txid_status polled
                            on a dedicated connection (`resolveCommit`)
-  postgres/adapter.ts      test, introspect, list, count, getMany, matchIds, proveRecords, insert,
-                           updateMany, delete: updates and deletes lock their rows in key order
-                           first (so they never deadlock on them), writes check deferred
-                           constraints before COMMIT, and one the server ends to break a
-                           deadlock runs once more
-  managed/schema-manager.ts  DDL for managed sources: CREATE SCHEMA ws_<id>, CREATE TABLE per
+  postgres/adapter.ts      test, introspect, list, count, checkKey, getMany, matchIds,
+                           proveRecords, insert, updateMany, delete, checkCommits: updates and
+                           deletes lock their rows in key order first (so they never deadlock on
+                           them), writes check deferred constraints before COMMIT, and one the
+                           server ends to break a deadlock runs once more
+  managed/schema-manager.ts  DDL for managed sources: CREATE SCHEMA ws_<…>, CREATE TABLE per
                            object, ALTER TABLE ADD/DROP COLUMN per attribute, advisory-locked
 ```
 
-- **Managed** (`kind: managed`): every workspace gets one at bootstrap — a schema `ws_<id>` in
-  our own Postgres, with People, Companies and Deals created as real tables. Creating objects and
-  attributes runs DDL. It uses the same `PostgresAdapter` on the app connection, so the code path
-  is identical to a connected database; "eject" is `pg_dump -n ws_<id>` + repoint. Every
+- **Managed** (`kind: managed`): every workspace gets one at bootstrap — a schema `ws_<…>` (named
+  from the workspace id) in our own Postgres, with People, Companies and Deals created as real
+  tables. Creating objects and attributes runs DDL. It uses the same Postgres adapter as a
+  connected database (`datasource/postgres/adapter.ts`), on our own database, so the code path is
+  the same; its tables are plain Postgres tables (`pg_dump -n ws_<…>` copies them). Every
   workspace's managed source shares one pool of 4 connections, of which one workspace holds at
   most 2 at once, handed out round-robin (`crm/adapters.ts`): one workspace's bulk writes queue
   on its own share instead of holding up everyone's records. A transaction that waits more than
@@ -470,7 +483,7 @@ export default definePluginServer(manifest, (api) => {
                          requires?: ["insert" | "update" | "delete"],  // object capabilities
                          execute: async ({ ctx, input, target }) =>
                            ({ kind: "run", run: await ctx.runs.start({ jobId, input, title }) }) });
-  api.jobs.register({ id: "fill-column", input, state,
+  api.jobs.register({ id: "fill", input, state,
                       step: async ({ ctx, input, run, state }) => ({ state, progress, done }),
                       onAbandon?: async ({ ctx, input, state, outcome, error, lastStepFailed }) =>
                         { /* release what the run holds */ } });
@@ -560,8 +573,8 @@ model never writes a cut value back; `records_get` reads a record whole (with `a
 a wide one). Everything else passes through whole. A read over 60,000 characters is a tool
 error naming the inputs that ask for less, never cut JSON; a data source with too many tables to
 list is listed by name. The procedures only people may call (the copilot's threads, a
-person's other workspaces and invitations, the copilot's stream token) are no tool, each with the
-`reason` agents are told.
+person's other workspaces and invitations, the copilot's stream token, the workspace an OAuth
+sign-in connects to) are no tool, each with the `reason` agents are told.
 
 **Built-in copilot** — the eve agent in `apps/web/agent`, a chat over the workspace:
 
@@ -574,9 +587,10 @@ person's other workspaces and invitations, the copilot's stream token) are no to
   the catalog (summary and the call's subject, destructive tools in red, `writeOnly` fields
   masked). The page beside the chat refreshes the reads each finished write may have changed
   (`components/copilot/copilot-writes.ts`), and opens /home after the copilot leaves or deletes
-  the workspace. eve's bundled self-modification subagent is mounted switched off
-  (`agent/extensions/self-modification.ts`), so the CRM tools are its only capabilities, in
-  development too.
+  the workspace. eve's default harness (shell, files, web, skills, the `agent` delegation tool) is
+  off (`defaultTools: false` in `agent/agent.ts`), so the CRM tools are its only tools. eve's
+  self-modification subagent is a development extension: `eve dev`, which `next dev` starts,
+  mounts it, and no build carries it.
 - Auth: the server starts each thread's eve session itself with a creation token (no session yet,
   `operationId` = the thread); the browser then asks oRPC `agent.token` for a short-lived HMAC token
   `{ sub, org, thread, sid, exp }` pinned to that session and talks to `/eve/v1/*` with it as a
@@ -641,10 +655,11 @@ scope, …hints }))` (`packages/contract/src/access.ts`). One middleware enforce
 `packages/service/src/orpc.ts` → `workspace/procedure-access.ts`), before input validation: the
 procedure's `callers` must admit the principal (`people`: only someone signed in, with the
 `reason` an agent is told), the acted-for person's role **now** must reach `role`, and the
-principal must hold `scope` (people signed in hold every scope). A procedure without `access` is
-refused. The OpenAPI document (cookie-only security, `x-dataembed-access`) and the web's stale-tab
-check (`isWriteProcedure`) read the same meta; `workspace/access-table.json` pins the whole table,
-so a change to who may call what shows up in review.
+principal must hold `scope` (people signed in and the copilot hold every scope). A procedure
+without `access` is refused. The OpenAPI document (cookie-only security on `people` operations,
+`x-dataembed-access`) and the web's stale-tab check (`isWriteProcedure`) read the same meta;
+`workspace/access-table.json` pins the whole table, so a change to who may call what shows up in
+review.
 
 - **Scopes** (`SCOPES`): `records:read`, `records:write`, `schema:read`, `schema:write`,
   `plugins:run`, and the admin scopes `settings:manage`, `team:manage`, `credentials:manage`
@@ -655,13 +670,13 @@ so a change to who may call what shows up in review.
   (a key made with a key also expires no later than it; through every generation, in one
   statement). Secrets are `writeOnly` inputs that only
   `credentials:manage` procedures take, and no output returns them.
-- **Inputs agents can write.** Objects by id or slug, attributes by id, slug or a label exactly
-  one attribute has (`crm/metadata.ts` `resolveAttribute`; stored by id); views, API keys and
-  connected apps by name (or id, when names repeat), so an approval card shows what a person
-  recognizes; filter values coerced to text, a select's checked against its option values, a
-  reference's being record ids; config updates merged into what is stored
-  (`crm/config-patch.ts`), batch `records.create` (up to 100, all or nothing), `runs.get` with
-  `waitSeconds`.
+- **Inputs agents can write.** Objects by id or slug, attributes by id, slug or label (as names
+  compare, `nameKey`: unique per object; `crm/metadata.ts` `resolveAttribute`; stored by id); data
+  sources by id or name (as names compare); views, API keys and connected apps by name (or id,
+  when names repeat), so an approval card shows what a person recognizes; filter values coerced
+  to text, a select's checked against its option values, a reference's being record ids; config
+  updates merged into what is stored (`crm/config-patch.ts`), batch `records.create` (up to 100,
+  all or nothing), `runs.get` with `waitSeconds`.
 - **Docs and the end-to-end run read the same catalog.** The docs' scope, tool and exclusion
   tables are rendered from `SCOPES` and `agentCatalog()` (`apps/web/src/lib/docs/catalog-tables.ts`,
   in the HTML page and in its Markdown), and `apps/web/scripts/mcp-e2e.ts` calls every tool over
@@ -741,14 +756,15 @@ the team; only owners delete the workspace; everyone works with records, views a
 ## Web app
 
 ```
-(marketing)/                 landing
+(marketing)/                 landing, about, contact, privacy, terms
+(docs)/docs/[[...slug]]      docs (fumadocs); docs and marketing pages also serve Markdown
 (auth)/auth/*                login · register · password reset
 (auth)/invite/[id]           accept or decline an invitation
 (auth)/oauth/workspace       an MCP client's sign-in: pick the workspace it connects to
 (auth)/oauth/consent         …and what it may do (admin permissions unticked)
 (app)/home                   workspace home: objects, recent activity, onboarding
 (app)/objects/[slug]         records grid (views, filter/sort, inline edit, AI columns, actions)
-(app)/objects/[slug]/[id]    record page: fields, related records, activity, AI cells
+(app)/objects/[slug]/[recordId]  record page: fields, related records, activity, AI cells
 (app)/settings/workspace     General: rename the workspace, delete it (owners)
 (app)/settings/members       members and roles, invitations, leave the workspace
 (app)/settings/data-sources  connect Postgres, test, import tables

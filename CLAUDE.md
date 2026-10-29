@@ -13,8 +13,8 @@ plus a frozen-lockfile install, a schema push that a second push must leave unch
 to main).
 
 **`pnpm lint` is a clean gate.** `oxlint.config.ts` extends the ultracite presets (core, react,
-next, anti-slop); every rule is an error. Fix the code, don't add config overrides; a
-`// oxlint-disable-next-line rule -- why` needs a stated reason.
+anti-slop, and next for `apps/web` and `packages/service`); every rule is an error. Fix the code,
+don't add config overrides; a `// oxlint-disable-next-line rule -- why` needs a stated reason.
 
 ## Project Overview
 
@@ -27,10 +27,10 @@ eve copilot; external agents connect over MCP.
 - `apps/web/` - Next.js app (fumadocs for docs, the eve copilot under `agent/`)
 - `packages/contract` - oRPC contract: zod inputs, DTO outputs, OpenAPI meta, and the shared CRM
   schemas in `src/crm/` (values, attributes, filters, views) (client-safe)
-- `packages/service` - implements the contract: routers (`src/routers`), auth, parsed `env.ts`,
-  data sources (`src/datasource`), the record service and metadata (`src/crm`), the plugin runtime
-  (`src/plugins`), run engine (`src/runs`), AI model factory (`src/ai`), API keys, agent tools and
-  the MCP server
+- `packages/service` - implements the contract: routers (`src/routers`), auth, OAuth for MCP
+  clients (`src/oauth`), parsed `env.ts`, data sources (`src/datasource`), the record service and
+  metadata (`src/crm`), the plugin runtime (`src/plugins`), run engine (`src/runs`), AI model
+  factory (`src/ai`), API keys, agent tools and the MCP server
 - `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, plus shared helpers
   (`./model-error`, `./util`)
 - `plugins/*` - first-party plugins (web-search, ai-enrich, copilot-instructions)
@@ -45,9 +45,12 @@ eve copilot; external agents connect over MCP.
 
 `@repo/contract` is the single source of truth: each feature has a `<feature>-schema.ts` (zod
 inputs, DTO interfaces) and a `<feature>-contract.ts` (procedures on `oc` from `@orpc/contract`,
-each declaring who may call it in its `access` meta), registered in `src/index.ts`. Outputs are
-`.output(type<T>())`: compile-time only, so nothing validates them at runtime — handlers must
-return explicit projections (see `packages/service/src/crm/dto.ts`) so secrets never leak.
+each declaring who may call it in its `access` meta), registered in `src/index.ts`. A procedure
+agents may call (`callers: "agents"`) is an MCP and copilot tool by that alone, built from the
+contract (`src/agent-catalog.ts`); one only people may call is an excluded operation, with its
+`reason`. Outputs are `.output(type<T>())`: compile-time only, so nothing validates them at
+runtime — handlers must return explicit projections (see `packages/service/src/crm/dto.ts`) so
+secrets never leak.
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
 through `os.<ns>.use(requireWorkspace)`, which resolves a session, API key, connected app (OAuth)
 or copilot token into `context.workspace` and enforces the declared access before input
@@ -96,4 +99,4 @@ Recommended in production: `DATA_ENCRYPTION_KEY`, and `RESEND_API_KEY` (password
 email without it; development logs the link). Optional: `AI_GATEWAY_API_KEY` /
 `AI_DEFAULT_MODEL` (workspaces can bring their own Anthropic/OpenAI key instead), `EXA_*` /
 `PARALLEL_*` / `FIRECRAWL_*` (web-search plugin fallbacks), `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`
-(dev only; data sources only, never page fetches), `GITHUB_*` for OAuth.
+(dev only; data sources only, never page fetches), `GITHUB_*` for GitHub sign-in.
