@@ -285,11 +285,16 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
   return { deleted: true };
 };
 
+/** The BAD_REQUEST of an attribute order that isn't the object's attributes as they are now. */
+const attributesChanged = (message: string) =>
+  new ORPCError("BAD_REQUEST", { data: { reason: ATTRIBUTES_CHANGED_REASON }, message });
+
 /**
  * Sets an object's attribute order: the `i`-th attribute named gets position `i`. Every attribute
- * of the object must be named, each once. A list that names one the object doesn't have, or not
- * as many as it has (one was deleted or added since the caller read them), is BAD_REQUEST with
- * `data.reason` `ATTRIBUTES_CHANGED_REASON`; one that names an attribute twice, BAD_REQUEST.
+ * of the object must be named, each once. A list that names an attribute twice is BAD_REQUEST
+ * (the list's own mistake, whatever its length). One that names an attribute the object doesn't
+ * have, or not as many as it has (one was deleted or added since the caller read them), is
+ * BAD_REQUEST with `data.reason` `ATTRIBUTES_CHANGED_REASON`.
  */
 export const reorderAttributes = async (
   workspace: WorkspaceContext,
@@ -298,16 +303,15 @@ export const reorderAttributes = async (
   assertScope(workspace, "schema:write");
   const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, input.object);
   const unknown = input.attributes.find((ref) => findAttribute(attributes, ref) === undefined);
-  if (unknown !== undefined || input.attributes.length !== attributes.length) {
-    throw new ORPCError("BAD_REQUEST", {
-      data: { reason: ATTRIBUTES_CHANGED_REASON },
-      message:
-        unknown === undefined
-          ? `Name every attribute of ${object.labelPlural} in its new order: ${attributes.length} of them, not ${input.attributes.length}.`
-          : noSuchAttribute(object.labelPlural, attributes, unknown),
-    });
+  if (unknown !== undefined) {
+    throw attributesChanged(noSuchAttribute(object.labelPlural, attributes, unknown));
   }
   const ordered = resolveAttributes(object.labelPlural, attributes, input.attributes);
+  if (ordered.length !== attributes.length) {
+    throw attributesChanged(
+      `Name every attribute of ${object.labelPlural} in its new order: ${attributes.length} of them, not ${ordered.length}.`,
+    );
+  }
   const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
   await db
     .update(attribute)

@@ -121,9 +121,11 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         return hasCode("CONFLICT")(error) && /already has this value/u.test(precise);
       },
     );
+    // A value refused, not a name taken (`nameTakenData`): no `data`, as Postgres doesn't name the
+    // column of a unique violation.
     await assert.rejects(
       client.records.update({ object: "people", recordId: "2", values: duplicate }),
-      hasCode("CONFLICT", precise),
+      { code: "CONFLICT", data: undefined, message: precise },
     );
     await assert.rejects(
       client.records.create({
@@ -131,6 +133,19 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         records: [{ values: { ...duplicate, [nameId]: "Cara" } }],
       }),
       hasCode("CONFLICT", precise),
+    );
+    assert.equal(await rowCount(), 2);
+  });
+
+  test("a column constraint that names its column names the field, by label and by id", async () => {
+    // Postgres names the column of a NOT NULL violation: the refusal starts with the field's label
+    // and carries its id (`attributeErrorData`), which is what a client tells the field by.
+    await assert.rejects(
+      createRecord(fixture.owner.workspace, {
+        object: "people",
+        values: { [emailId]: "nameless@x.io" },
+      }),
+      { code: "BAD_REQUEST", data: { attributeId: nameId }, message: /^Name: /u },
     );
     assert.equal(await rowCount(), 2);
   });

@@ -9,9 +9,9 @@
 import { z } from "zod";
 
 /**
- * The data of a refusal about one attribute's written value (BAD_REQUEST: a value it doesn't
- * take, or a read-only one; BAD_REQUEST or CONFLICT: a constraint of its column refused it): the
- * attribute's id.
+ * The data of a BAD_REQUEST about one attribute: the attribute's id. A record write's value for
+ * it (one it doesn't take, a read-only one, or one a constraint of its column refused when the
+ * database names the column, as for NOT NULL), or a filter or sort its column can't take.
  */
 export const attributeErrorData = z.object({ attributeId: z.string() });
 

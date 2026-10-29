@@ -6,9 +6,9 @@
  * are one), and a reference by name finds a thing by that key too (`metadata.ts`). The stored
  * keys (`object.name_key`, `data_source.name_key`, `attribute.label_key`) carry unique indexes,
  * so concurrent writers can't both take a name; a create or rename that would is CONFLICT, saying
- * which name is taken (`nameTaken`). Labels are stored on one line (`collapseDisplayText`), with at least one
- * visible character. Import and sync pick free names themselves (`freeName`), and pick again
- * when a concurrent writer took one first (`import.ts`).
+ * which name is taken (`nameTaken`). Labels are stored on one line (`collapseDisplayText`), with
+ * at least one visible character. Import and sync pick free names themselves (`freeName`), and
+ * pick again when a concurrent writer took one first (`import.ts`).
  */
 import {
   collapseDisplayText,

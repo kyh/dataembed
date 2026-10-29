@@ -33,6 +33,13 @@ const idOf = (ids: Map<string, string>, slug: string) => {
 /** A row's value of the companies' name attribute. */
 const nameOf = (row: RecordRow, ids: Map<string, string>) => String(row.values[idOf(ids, "name")]);
 
+/** A reorder refused for naming an attribute twice: a plain BAD_REQUEST, no `data`. */
+const namedTwice = (error: Error) =>
+  error instanceof ORPCError &&
+  error.code === "BAD_REQUEST" &&
+  error.data === undefined &&
+  /given more than once/u.test(error.message);
+
 describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let client: ReturnType<typeof routerClientFor>;
@@ -222,17 +229,17 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       client.attributes.reorder({ attributes: [...slugs.slice(1), "gone"], object: "people" }),
       { code: "BAD_REQUEST", data: changed, message: /^People has no attribute "gone"\./u },
     );
-    // One named twice is a mistake of the list's own, not a change.
+    // One named twice is a mistake of the list's own, not a change, whatever the list's length.
     await assert.rejects(
       client.attributes.reorder({
         attributes: [...slugs.slice(1), ...slugs.slice(1, 2)],
         object: "people",
       }),
-      (error: Error) =>
-        error instanceof ORPCError &&
-        error.code === "BAD_REQUEST" &&
-        error.data === undefined &&
-        /given more than once/u.test(error.message),
+      namedTwice,
+    );
+    await assert.rejects(
+      client.attributes.reorder({ attributes: ["name", "name"], object: "people" }),
+      namedTwice,
     );
     const reversed = slugs.toReversed();
     await client.attributes.reorder({ attributes: reversed, object: "people" });
