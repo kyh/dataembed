@@ -6,7 +6,6 @@ import { after, before, describe, test } from "node:test";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 
 import { createAttribute } from "../crm/attributes";
-import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
 import { getRecord, setRecordCells } from "../crm/records";
 import { startRun } from "../runs/engine";
@@ -14,7 +13,11 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { waitForSettledRun } from "../testing/runs";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import {
   collectPluginInstructions,
   listPluginActions,
@@ -44,7 +47,7 @@ describe("first-party plugins without AI or search keys", { skip: dbSuiteSkip },
       process.env[key] = "";
     }
     fixture = await createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
     const { attribute } = await createAttribute(fixture.workspace, {
       config: { plugin: { prompt: "What does {{name}} sell?" } },

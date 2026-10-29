@@ -13,7 +13,11 @@ import { customerConnection, customerDatabaseUrl } from "../testing/connected-so
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
 import {
   createDataSource,
@@ -85,6 +89,7 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
   before(async () => {
     await customer.unsafe(FIXTURE);
     fixture = await createTestWorkspace();
+    await bootstrapTestWorkspace(fixture.organizationId);
   });
 
   after(async () => {
@@ -116,7 +121,10 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     const { dataSources } = await listDataSources(fixture.workspace);
     assert.deepEqual(
       dataSources.map((source) => [source.kind, "secret" in source]),
-      [["postgres", false]],
+      [
+        ["managed", false],
+        ["postgres", false],
+      ],
     );
     const stored = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
     if (connection.password !== "") {

@@ -1,6 +1,6 @@
 /** Paths within the app: matching a page against a section, and telling an untrusted path is ours. */
 
-/** True on `href` itself or any page below it (`/objects/deals/42` for `/objects/deals`). */
+/** True on `href` itself or any page below it (`/acme-k3x9q0/objects/deals/42` for its deals). */
 export const isAtOrBelow = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
@@ -14,8 +14,8 @@ const SAME_ORIGIN = "http://localhost";
 const isRootRelative = (path: string): boolean => /^\/(?![/\\])/u.test(path);
 
 /**
- * `path` normalized when it stays on this origin (`/objects/deals?view=1#top`), else null.
- * Resolving against an origin catches protocol-relative (`//evil.com`) and backslash
+ * `path` normalized when it stays on this origin (`/acme-k3x9q0/objects/deals?view=1#top`), else
+ * null. Resolving against an origin catches protocol-relative (`//evil.com`) and backslash
  * (`/\evil.com`, which WHATWG normalizes to `//evil.com`) paths, and the normalized result is
  * checked again: dot segments can collapse a same-origin input into a protocol-relative path
  * (`/.//evil.com` resolves to the pathname `//evil.com`).

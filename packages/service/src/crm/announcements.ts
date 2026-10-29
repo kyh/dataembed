@@ -20,6 +20,7 @@
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { ORPCError } from "@orpc/server";
 import { and, asc, eq, inArray, isNotNull, lt, lte, or, sql } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
 import { recordEvent } from "@repo/db/drizzle-schema";
 
 import type { WorkspaceEvent } from "../plugins/events";
@@ -28,9 +29,9 @@ import { scheduleBackground } from "../runs/background";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { ANNOUNCE_LEASE_MS, fromNow, inWorkspaceAttempt } from "./bookkeeping";
 import { isShownChange } from "./bookkeeping-plan";
-import { loadWorkspaceObject } from "./bootstrap";
 import type { RecordEventRow } from "./dto";
 import { toCrmObject } from "./dto";
+import { loadObjectSchema } from "./metadata";
 import { objectLogName } from "./write-failures";
 
 /** Due announcements one sweep claims. */
@@ -183,7 +184,7 @@ export const sweepAnnouncements = async (organizationId: string) => {
   for (const [objectId, events] of Map.groupBy(claimed, (row) => row.objectId)) {
     let object: CrmObject;
     try {
-      const loaded = await loadWorkspaceObject(organizationId, objectId);
+      const loaded = await loadObjectSchema(db, organizationId, objectId);
       object = toCrmObject(loaded.object, loaded.dataSource);
     } catch (error) {
       if (!(error instanceof ORPCError && error.code === "NOT_FOUND")) {

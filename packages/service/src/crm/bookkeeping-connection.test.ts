@@ -45,11 +45,11 @@ const { and, eq, sql } = await import("@repo/db");
 const { db } = await import("@repo/db/drizzle-client");
 const { recordEvent, recordValue } = await import("@repo/db/drizzle-schema");
 const { createConnectedFixture } = await import("../testing/connected-source");
-const { closeTestPools, createTestWorkspace } = await import("../testing/workspace-fixture");
+const { bootstrapTestWorkspace, closeTestPools, createTestWorkspace } =
+  await import("../testing/workspace-fixture");
 const { routerClientFor } = await import("../testing/router-client");
 const { fakeSession } = await import("../testing/session");
 const { createAttribute } = await import("./attributes");
-const { ensureWorkspace } = await import("./bootstrap");
 const { BOOKKEEPING_BUDGET_MS, INTENT_MAX_BYTES, SEQ_DEADLINE_MS } = await import("./bookkeeping");
 const { sweepIntents } = await import("./bookkeeping-recovery");
 const { deleteObject, getObject } = await import("./objects");
@@ -62,6 +62,7 @@ const { createSwitch, dropIntents, intentsDueNow, intentsOf } =
   await import("../testing/record-state");
 const { quoteIdent } = await import("../datasource/postgres/sql");
 const { TRANSACTION_SETTINGS } = await import("@repo/db/session-limits");
+const { WORKSPACE_HEADER } = await import("@repo/contract/workspace/workspace-schema");
 
 type ConnectedFixture = Awaited<ReturnType<typeof createConnectedFixture>>;
 type TestWorkspace = Awaited<ReturnType<typeof createTestWorkspace>>;
@@ -242,7 +243,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     nameId = people.attributes.find((row) => row.columnName === "name")?.id ?? "";
     noteId = await overlayAttribute(fixture.owner.workspace, objectId);
     managed = await createTestWorkspace("Broken connections");
-    await ensureWorkspace(managed.organizationId);
+    await bootstrapTestWorkspace(managed.organizationId);
     const managedPeople = await getObject(managed.workspace, "people");
     managedObjectId = managedPeople.object.id;
     managedNote = await overlayAttribute(managed.workspace, managedObjectId);
@@ -982,13 +983,10 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
   });
 
   test("C17 our database refusing connections outside a record write: the API answers SERVICE_UNAVAILABLE, not a bug's 500", async () => {
-    const client = routerClientFor({
-      kind: "session",
-      session: fakeSession({
-        activeOrganizationId: managed.organizationId,
-        userId: managed.userId,
-      }),
-    });
+    const client = routerClientFor(
+      { kind: "session", session: fakeSession({ userId: managed.userId }) },
+      new Headers({ [WORKSPACE_HEADER]: managed.slug }),
+    );
     appProxy?.addRule({ action: { kind: "kill" }, match: /[\s\S]/u });
     try {
       await assert.rejects(client.objects.list({}), {
@@ -1003,7 +1001,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
   test("C10 a stalled reply: the orphan's locks free within about 7 s, and the retry books", async () => {
     const tenant = await createTestWorkspace("Stalled");
     try {
-      await ensureWorkspace(tenant.organizationId);
+      await bootstrapTestWorkspace(tenant.organizationId);
       const people = await getObject(tenant.workspace, "people");
       const note = await overlayAttribute(tenant.workspace, people.object.id);
       const table = `${quoteIdent(managedSchemaName(tenant.organizationId))}.people`;
@@ -1094,7 +1092,7 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
   test("C11 a black-holed attempt is abandoned at its deadline and another books within the budget", async () => {
     const tenant = await createTestWorkspace("Black hole");
     try {
-      await ensureWorkspace(tenant.organizationId);
+      await bootstrapTestWorkspace(tenant.organizationId);
       const people = await getObject(tenant.workspace, "people");
       const note = await overlayAttribute(tenant.workspace, people.object.id);
       const name = people.attributes.find((row) => row.slug === "name")?.id ?? "";

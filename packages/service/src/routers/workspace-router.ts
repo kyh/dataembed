@@ -14,14 +14,12 @@ import {
   removeMember,
   renameWorkspace,
   revokeInvitation,
-  switchWorkspace,
   updateMemberRole,
 } from "../crm/team";
 import { describeWorkspace } from "../crm/describe";
 import { getWorkspaceSummary } from "../crm/workspace";
 import { os, requireSession, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
-import { sessionWorkspace } from "../workspace/resolve-workspace";
 import { actingPersonId } from "../workspace/workspace-context";
 
 /** The workspace the call acts in. */
@@ -29,11 +27,10 @@ const inWorkspace = os.workspace.use(requireWorkspace);
 /** A signed-in person, whichever workspace they are in (an invitation is from another one). */
 const signedIn = os.workspace.use(requireSession);
 
-const personOf = ({ session, user }: Session): SignedInPerson => ({
+const personOf = ({ user }: Session): SignedInPerson => ({
   email: user.email,
   id: user.id,
   name: user.name,
-  sessionId: session.id,
 });
 
 export const workspaceRouter = {
@@ -65,10 +62,7 @@ export const workspaceRouter = {
     return await inviteMember(context.workspace, input);
   }),
   leave: inWorkspace.leave.handler(({ context }) => leaveWorkspace(context.workspace)),
-  list: signedIn.list.handler(async ({ context }) => {
-    const current = await sessionWorkspace(context.session);
-    return await listWorkspaces(context.session.user.id, current.organizationId);
-  }),
+  list: signedIn.list.handler(({ context }) => listWorkspaces(context.session.user.id)),
   members: inWorkspace.members.handler(({ context }) => listMembers(context.workspace)),
   removeMember: inWorkspace.removeMember.handler(({ context, input }) =>
     removeMember(context.workspace, input.email),
@@ -78,9 +72,6 @@ export const workspaceRouter = {
   ),
   revokeInvitation: inWorkspace.revokeInvitation.handler(({ context, input }) =>
     revokeInvitation(context.workspace, input.email),
-  ),
-  switch: signedIn.switch.handler(({ context, input }) =>
-    switchWorkspace(personOf(context.session), input.id),
   ),
   updateMemberRole: inWorkspace.updateMemberRole.handler(({ context, input }) =>
     updateMemberRole(context.workspace, input),

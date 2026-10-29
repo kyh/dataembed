@@ -11,12 +11,15 @@ import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 import { ORPCError } from "@orpc/server";
 
-import { ensureWorkspace } from "../crm/bootstrap";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { readBackOf } from "../testing/records";
 import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 
 /**
  * The model-friendly inputs, through the router (so the contract parses them first): attributes
@@ -62,7 +65,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
     client = routerClientFor({
       key: {
         creatorId: fixture.userId,

@@ -23,7 +23,6 @@ import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-asyn
 import { z } from "zod";
 
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
-import { ensureWorkspace } from "../crm/bootstrap";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { createPluginRegistry } from "../plugins/registry";
 import { setPluginEnabled } from "../plugins/runtime";
@@ -32,7 +31,11 @@ import { hasCode } from "../testing/errors";
 import { waitForSettledRun } from "../testing/runs";
 import { until, waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { scheduleBackground, startBackground } from "./background";
 import { continueRunHandler } from "./continue-handler";
@@ -314,7 +317,7 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
   });
 
   after(async () => {

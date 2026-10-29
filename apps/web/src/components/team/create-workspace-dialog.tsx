@@ -28,7 +28,7 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
   const nameId = useId();
   const [name, setName] = useState("");
   const create = useCreateWorkspace();
-  // Stays busy after success: the new workspace is loading.
+  // Stays busy after success: the new workspace is opening.
   const busy = create.isPending || create.isSuccess;
 
   const close = (next: boolean) => {
@@ -54,7 +54,7 @@ export const CreateWorkspaceDialog = ({ onOpenChange, open }: CreateWorkspaceDia
           onSubmit={(event) => {
             event.preventDefault();
             if (problem === null) {
-              create.mutate(normalized);
+              create.mutate({ name: normalized });
             }
           }}
         >

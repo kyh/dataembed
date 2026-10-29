@@ -9,7 +9,8 @@ import { toast } from "@repo/ui/components/sonner";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { showError } from "@/lib/show-error";
-import { client, orpc } from "@/orpc/react";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { client, inWorkspace, orpc } from "@/orpc/react";
 
 /**
  * An object's schema changed: its definition and every record read that carries its values.
@@ -64,6 +65,7 @@ export const useSaveAttribute = () => {
  * open grid stops showing, filtering and sorting by it once the schema refetches.
  */
 export const useDeleteAttribute = () => {
+  const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   return useCallback(
     (attribute: Attribute, object: CrmObject) => {
@@ -73,7 +75,10 @@ export const useDeleteAttribute = () => {
           label: "Delete field",
           onClick: async () => {
             try {
-              await client.attributes.delete({ attribute: attribute.id, object: object.id });
+              await client.attributes.delete(
+                { attribute: attribute.id, object: object.id },
+                inWorkspace(workspace),
+              );
             } catch (error) {
               showError(error instanceof Error ? error : "Couldn't delete the field.");
               return;
@@ -89,6 +94,6 @@ export const useDeleteAttribute = () => {
           : "The column stays in your database; dataembed stops showing it.",
       });
     },
-    [queryClient],
+    [queryClient, workspace],
   );
 };

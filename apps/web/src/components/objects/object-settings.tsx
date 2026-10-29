@@ -41,8 +41,10 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { attributesChangedData } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
+import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { AppIcon } from "@/components/app/app-icon";
 import { ErrorState } from "@/components/app/error-state";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import {
   invalidateObjectSchema,
@@ -85,6 +87,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   const objects = useQuery(orpc.objects.list.queryOptions({ input: {} }));
   const queryClient = useQueryClient();
   const router = useRouter();
+  const workspace = useWorkspaceSlug();
   const [plural, setPlural] = useState(object.labelPlural);
   const [singular, setSingular] = useState(object.labelSingular);
   const [icon, setIcon] = useState(object.icon);
@@ -97,7 +100,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
         toast.success("Object saved");
         await invalidateObjectSchema(queryClient);
         if (saved.slug !== object.slug) {
-          router.replace(`/settings/objects/${saved.slug}`);
+          router.replace(settingsHref(workspace, `objects/${saved.slug}`));
         }
       },
     }),
@@ -474,6 +477,7 @@ const DangerZone = ({
 }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const workspace = useWorkspaceSlug();
   const remove = useMutation(
     orpc.objects.delete.mutationOptions({
       onError: showError,
@@ -481,7 +485,7 @@ const DangerZone = ({
         onDeleted();
         toast.success(`${object.labelPlural} deleted`);
         // Replace: the deleted object's settings leave the history, so Back can't return to them.
-        router.replace("/settings/objects");
+        router.replace(settingsHref(workspace, "objects"));
         await refreshAfterObjectDelete(
           queryClient,
           orpc.objects.get.queryKey({ input: { object: slug } }),
@@ -527,6 +531,7 @@ const DangerZone = ({
  * choosing a record key are offered to those who may do it (owners and admins).
  */
 export const ObjectSettings = ({ slug }: { slug: string }) => {
+  const workspace = useWorkspaceSlug();
   const schema = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
   const mayDeleteObject = useMayCall(["objects", "delete"]);
   const mayDeleteFields = useMayCall(["attributes", "delete"]);
@@ -540,7 +545,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
       <ErrorState
         title={`${object.labelPlural} deleted`}
         message={`${object.labelPlural} and its fields were deleted.`}
-        back={{ href: "/settings/objects", label: "All objects" }}
+        back={{ href: settingsHref(workspace, "objects"), label: "All objects" }}
         withHeader={false}
       />
     );
@@ -549,7 +554,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
     <SettingsSection
       title={
         <span className="flex items-center gap-2">
-          <SettingsBackLink href="/settings/objects" label="All objects" />
+          <SettingsBackLink href={settingsHref(workspace, "objects")} label="All objects" />
           <AppIcon name={object.icon} className="size-4" />
           {object.labelPlural}
         </span>
@@ -563,7 +568,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
         <Button
           variant="outline"
           size="sm"
-          render={<Link href={`/objects/${object.slug}`} />}
+          render={<Link href={objectHref(workspace, object.slug)} />}
           nativeButton={false}
         >
           Open records

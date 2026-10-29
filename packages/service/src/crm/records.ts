@@ -80,7 +80,6 @@ import {
   planValueAttributeIds,
   updatedPlan,
 } from "./bookkeeping-plan";
-import { loadWorkspaceObject, requireWorkspaceObjectRow } from "./bootstrap";
 import type { WriteMode } from "./capabilities";
 import { isLive, isSortable, valueWriteRefusal } from "./capabilities";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
@@ -102,6 +101,8 @@ import { assertConditionAllowed } from "./filter-operators";
 import type { ColumnAttributeRow, LoadObjectRows } from "./metadata";
 import {
   bindingOf,
+  loadObjectSchema,
+  requireObjectRow,
   resolveAttribute,
   resolveAttributes,
   resolveKeyedAttributes,
@@ -153,7 +154,7 @@ const openScope = async (
     attributes,
     dataSource: source,
     object,
-  } = await (load ? load(ref) : loadWorkspaceObject(workspace.organizationId, ref));
+  } = await (load ? load(ref) : loadObjectSchema(db, workspace.organizationId, ref));
   const byColumn = new Map(
     attributes.flatMap((row) => (row.columnName ? [[row.columnName, row]] : [])),
   );
@@ -1630,13 +1631,13 @@ export const relatedRecords = async (
 
 /**
  * A record's timeline, newest first: from our database alone, so only the object's row is read
- * (`requireWorkspaceObjectRow`), not its source.
+ * (`requireObjectRow`), not its source.
  */
 export const listRecordEvents = async (
   workspace: WorkspaceContext,
   input: { limit: number; object: string; recordId: string },
 ) => {
-  const object = await requireWorkspaceObjectRow(workspace.organizationId, input.object);
+  const object = await requireObjectRow(db, workspace.organizationId, input.object);
   const rows = await db
     .select()
     .from(recordEvent)

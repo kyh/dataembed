@@ -8,6 +8,8 @@ import { Button } from "@repo/ui/components/button";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { pluralNoun } from "@repo/contract/text";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { useMayCall } from "@/hooks/use-may-call";
 import { formatCount } from "@/lib/format";
@@ -35,6 +37,7 @@ const ConnectionSummary = ({ source }: { source: DataSource }) => {
  * prefetches the list; its Suspense fallback is the skeleton.
  */
 export const DataSourceList = () => {
+  const workspace = useWorkspaceSlug();
   const [connecting, setConnecting] = useState(false);
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: {} }));
   const mayConnect = useMayCall(["dataSources", "create"]);
@@ -57,7 +60,7 @@ export const DataSourceList = () => {
           {sources.data.dataSources.map((source) => (
             <li key={source.id}>
               <Link
-                href={`/settings/data-sources/${source.id}`}
+                href={settingsHref(workspace, `data-sources/${encodeURIComponent(source.id)}`)}
                 className="flex items-center gap-3 px-4 py-3 outline-none hover:bg-accent/40 focus-visible:bg-accent/40"
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40">

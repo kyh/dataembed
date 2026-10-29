@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
+
 import {
   FALLBACK_WORKSPACE_SLUG,
   randomSlugSuffix,
@@ -46,6 +48,30 @@ describe("workspaceSlug", () => {
   test("bounds a long name without leaving a dangling hyphen", () => {
     const slug = workspaceSlug(`${"a".repeat(39)} b${"c".repeat(30)}`, "abcdef");
     assert.equal(slug, `${"a".repeat(39)}-abcdef`);
+  });
+
+  test("always has a workspace slug's shape, which the app's routes rely on", () => {
+    const names = [
+      "Acme",
+      "李明",
+      "",
+      "!!!",
+      "api",
+      "settings",
+      "docs",
+      ".well-known",
+      "-a-",
+      "a--b",
+      `${"x".repeat(39)}-y`,
+      "Café Ünited",
+      "123",
+    ];
+    for (const name of names) {
+      for (let round = 0; round < 20; round += 1) {
+        const slug = workspaceSlug(name, randomSlugSuffix());
+        assert.ok(isWorkspaceSlug(slug), `${JSON.stringify(name)} → ${slug}`);
+      }
+    }
   });
 });
 

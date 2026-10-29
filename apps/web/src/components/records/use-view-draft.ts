@@ -7,7 +7,8 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
 import { showError } from "@/lib/show-error";
-import { client, orpc } from "@/orpc/react";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { client, inWorkspace, orpc } from "@/orpc/react";
 
 import { sanitizeDraft } from "./view-config";
 import { createViewSaves } from "./view-saves";
@@ -26,6 +27,7 @@ const SAVE_DELAY_MS = 600;
  * sorts the grid shows, queries with and saves.
  */
 export const useViewDraft = (view: View | null, attributes: readonly Attribute[]) => {
+  const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<ViewConfig>(() => view?.config ?? emptyViewConfig());
   const config = useMemo(() => sanitizeDraft(draft, attributes), [attributes, draft]);
@@ -57,13 +59,16 @@ export const useViewDraft = (view: View | null, attributes: readonly Attribute[]
         saved: savedRef.current,
         send: async (savable) => {
           // The raw client, not a mutation hook: this also runs while the grid unmounts.
-          await client.views.update({ config: savable, object: objectId, view: viewId });
+          await client.views.update(
+            { config: savable, object: objectId, view: viewId },
+            inWorkspace(workspace),
+          );
           void queryClient.invalidateQueries({ queryKey: orpc.objects.get.key() });
         },
       });
     }
     void savesRef.current(sanitizeDraft(pending, attributesRef.current));
-  }, [objectId, queryClient, viewId]);
+  }, [objectId, queryClient, viewId, workspace]);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

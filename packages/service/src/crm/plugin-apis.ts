@@ -13,13 +13,14 @@
 import type { WriteWarning } from "@repo/contract/record/record-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
+import { db } from "@repo/db/drizzle-client";
 
 import { assertProcedureAccess, procedureAccess } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createAttribute } from "./attributes";
-import { loadWorkspaceObject } from "./bootstrap";
 import { toAttribute, toCrmObject } from "./dto";
 import type { LoadObjectRows, ObjectSchemaRows } from "./metadata";
+import { loadObjectSchema } from "./metadata";
 import { listObjects } from "./objects";
 import {
   createRecords,
@@ -63,7 +64,7 @@ const memoizedObjectRows = (organizationId: string) => {
     if (cached) {
       return await cached;
     }
-    const loading = loadWorkspaceObject(organizationId, ref);
+    const loading = loadObjectSchema(db, organizationId, ref);
     loaded.set(ref, loading);
     try {
       return await loading;

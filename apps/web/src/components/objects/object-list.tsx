@@ -9,6 +9,8 @@ import { Button } from "@repo/ui/components/button";
 import { AppIcon } from "@/components/app/app-icon";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { formatCount } from "@/lib/format";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/react";
 
 import { CreateObjectDialog } from "./create-object-dialog";
@@ -18,6 +20,7 @@ import { CreateObjectDialog } from "./create-object-dialog";
  * the objects and data sources; its Suspense fallback is the skeleton.
  */
 export const ObjectList = () => {
+  const workspace = useWorkspaceSlug();
   const [creating, setCreating] = useState(false);
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: {} }));
@@ -54,7 +57,7 @@ export const ObjectList = () => {
                 <tr key={object.id} className="group hover:bg-accent/30">
                   <td className="px-4 py-2">
                     <Link
-                      href={`/settings/objects/${object.slug}`}
+                      href={settingsHref(workspace, `objects/${object.slug}`)}
                       className="flex items-center gap-2 font-medium outline-none focus-visible:underline"
                     >
                       <AppIcon name={object.icon} className="size-4 text-muted-foreground" />

@@ -19,7 +19,6 @@ import { z } from "zod";
 
 import { agentToolsFor, findAgentTool } from "../agent-tools/registry";
 import { createApiKey, revokeApiKey } from "../api-keys/api-keys";
-import { ensureWorkspace } from "../crm/bootstrap";
 import { MCP_RESOURCE_METADATA_URL, OAUTH_SCOPES } from "../oauth/oauth-auth";
 import { setPluginEnabled, updatePluginSettings } from "../plugins/runtime";
 import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
@@ -27,6 +26,7 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
+  bootstrapTestWorkspace,
   closeTestPools,
   createTestWorkspace,
   setMemberRole,
@@ -131,7 +131,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace("Mira");
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
     adminId = await addMember(fixture.organizationId, "admin", "Ari");
   });
 
@@ -155,7 +155,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     assert.match(instructions, /isRelativeToToday takes/u);
     assert.match(
       instructions,
-      /- Switch workspace: It switches the browser's workspace; a credential's workspace is fixed\./u,
+      /- Create a workspace: It creates another workspace, which a credential bound to this one could never act in\./u,
     );
     assert.match(instructions, /- Get a thread token: It mints the copilot's stream token/u);
     assert.match(instructions, /- Admin: manage team \(team:manage\): /u);
@@ -281,7 +281,9 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       );
     assert.equal(created.record.label, "Kai Moreno");
     // Links point at the origin the request came in on.
-    assert.ok(created.record.url.startsWith("http://localhost:3000/objects/people/"));
+    assert.ok(
+      created.record.url.startsWith(`http://localhost:3000/${fixture.slug}/objects/people/`),
+    );
     const events = z
       .object({ events: z.array(z.object({ actor: z.string(), kind: z.string() })) })
       .parse(

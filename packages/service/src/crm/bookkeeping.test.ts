@@ -42,11 +42,14 @@ import {
   kindsOf,
 } from "../testing/record-state";
 import { timed, until } from "../testing/timing";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { MANAGED_SHARE_PER_WORKSPACE } from "./adapters";
-import { ensureWorkspace } from "./bootstrap";
 import { BOOKKEEPING_BUDGET_MS, isRetryable, runBookkeeping } from "./bookkeeping";
 import { createdPlan, deletedPlan, enrichedPlan, updatedPlan } from "./bookkeeping-plan";
 import { sweepIntents } from "./bookkeeping-recovery";
@@ -324,7 +327,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
       workspace: fixture.owner.workspace,
     };
     owner = await createTestWorkspace("Bookkeeping");
-    await ensureWorkspace(owner.organizationId);
+    await bootstrapTestWorkspace(owner.organizationId);
     const managedPeople = await getObject(owner.workspace, "people");
     managed = {
       kind: "managed",
@@ -1556,7 +1559,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
     const tenant = await createTestWorkspace("Fill");
     let removed = false;
     try {
-      await ensureWorkspace(tenant.organizationId);
+      await bootstrapTestWorkspace(tenant.organizationId);
       const { object } = await createObject(tenant.workspace, {
         icon: "box",
         labelPlural: "Leads",
@@ -1812,7 +1815,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
   test("B27 one workspace's 40 bulk updates don't hold up another workspace's writes", async () => {
     const busy = await createTestWorkspace("Busy");
     try {
-      await ensureWorkspace(busy.organizationId);
+      await bootstrapTestWorkspace(busy.organizationId);
       const people = await getObject(busy.workspace, "people");
       const name = people.attributes.find((row) => row.slug === "name")?.id ?? "";
       const note = await overlayAttribute(busy.workspace, people.object.id);
@@ -1915,7 +1918,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
   test("B27b one workspace's column-only bulk updates take only its share of the managed pool", async () => {
     const busy = await createTestWorkspace("Busy columns");
     try {
-      await ensureWorkspace(busy.organizationId);
+      await bootstrapTestWorkspace(busy.organizationId);
       const people = await getObject(busy.workspace, "people");
       const name = people.attributes.find((row) => row.slug === "name")?.id ?? "";
       const rows = await app().unsafe(
@@ -2696,7 +2699,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
     const busy = await Promise.all(
       [1, 2, 3].map(async (index) => {
         const busyOwner = await createTestWorkspace(`Busy ${index}`);
-        await ensureWorkspace(busyOwner.organizationId);
+        await bootstrapTestWorkspace(busyOwner.organizationId);
         const people = await getObject(busyOwner.workspace, "people");
         const target: Target = {
           ...managed,

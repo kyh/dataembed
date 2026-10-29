@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { appRouter, createORPCContext } from "@repo/service";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { missingMessage } from "@/components/app/route-error-kind";
 import { getSession } from "@/lib/auth-server";
 import { ORPCError } from "@orpc/client";
@@ -13,65 +14,54 @@ import { defaultShouldDehydrateQuery, dehydrate, hashKey } from "@tanstack/react
 import type { FetchQueryOptions, QueryKey } from "@tanstack/react-query";
 import { HydrateQueries } from "./hydrate-queries";
 import { createQueryClient } from "./query-client";
-import { TabWorkspace } from "./tab-workspace";
 
 /**
- * Wraps `createORPCContext` and provides the required context when a React
- * Server Component calls a procedure.
+ * Wraps `createORPCContext` and provides the required context when a React Server Component
+ * calls a procedure: as the viewer, in `workspace` (the page's URL names it) or in none. The
+ * workspace comes from the URL alone, never from a header the request itself sent.
  */
-const createContext = cache(async () =>
-  createORPCContext({
-    headers: new Headers(await headers()),
-    // Dashboard pages call getSession() to gate the route before they prefetch.
-    // Reuse that cached result — resolving it again here would be a second
-    // session lookup per render.
+const createContext = cache(async (workspace: string | null) => {
+  const requestHeaders = new Headers(await headers());
+  requestHeaders.delete(WORKSPACE_HEADER);
+  if (workspace !== null) {
+    requestHeaders.set(WORKSPACE_HEADER, workspace);
+  }
+  return createORPCContext({
+    headers: requestHeaders,
+    // Pages call getSession() to gate the route before they prefetch. Reuse that cached result —
+    // resolving it again here would be a second session lookup per render.
     session: await getSession(),
-  }),
-);
+  });
+});
 
 const getQueryClient = cache(() => createQueryClient("server"));
 
-// Calls procedures in-process, with no HTTP round trip — so SSR never asks the
-// server to fetch from itself.
-const caller = createRouterClient(appRouter, { context: createContext });
+// Calls procedures in-process, with no HTTP round trip — so SSR never asks the server to fetch
+// from itself.
+const utilsIn = (workspace: string | null) =>
+  createTanstackQueryUtils(
+    createRouterClient(appRouter, { context: () => createContext(workspace) }),
+  );
 
-export const orpc = createTanstackQueryUtils(caller);
+/** Procedures outside any workspace: the person's workspaces, an invitation sent to them. */
+export const orpc = utilsIn(null);
 
-/**
- * The workspace this request renders, when the person has one. `workspace.get` is cached per
- * request, and the layout's sidebar asks for it on every render anyway.
- */
-const renderedWorkspaceId = async (): Promise<string | null> => {
-  const session = await getSession();
-  if (!session?.user) {
-    return null;
-  }
-  try {
-    const { workspace } = await getQueryClient().fetchQuery(
-      orpc.workspace.get.queryOptions({ input: {} }),
-    );
-    return workspace.id;
-  } catch {
-    // The page shows the failure; there is no workspace for the tab to compare.
-    return null;
-  }
-};
+/** Procedures in the workspace a page's URL names (its `[workspace]` segment). */
+export const orpcIn = cache((workspace: string) => utilsIn(workspace));
 
 /**
- * Hands the client components below this request's prefetched queries, and tells the tab which
- * workspace they belong to (`TabWorkspace`). `queries` limits it to those, once settled: a
- * boundary that awaited its own reads (the sidebar) would otherwise also carry the page's reads,
- * the pending ones among them, whose failures — a "Not found" the page renders itself — would
- * then reject inside the stream and be logged as render errors.
+ * Hands the client components below this request's prefetched queries. `queries` limits it to
+ * those, once settled: a boundary that awaited its own reads (the sidebar) would otherwise also
+ * carry the page's reads, the pending ones among them, whose failures — a "Not found" the page
+ * renders itself — would then reject inside the stream and be logged as render errors.
  */
-export const HydrateClient = async ({
+export const HydrateClient = ({
   children,
   queries,
 }: {
   children: React.ReactNode;
   queries?: readonly QueryKey[];
 }) => {
-  const workspaceId = await renderedWorkspaceId();
   const only = queries ? new Set(queries.map((key) => hashKey(key))) : null;
   const state = dehydrate(
     getQueryClient(),
@@ -82,23 +72,7 @@ export const HydrateClient = async ({
         }
       : undefined,
   );
-  return (
-    <HydrateQueries state={state}>
-      {workspaceId === null ? null : <TabWorkspace id={workspaceId} />}
-      {children}
-    </HydrateQueries>
-  );
-};
-
-/**
- * Tells the tab which workspace this request rendered (`TabWorkspace`), for a page that returns
- * without `HydrateClient`: a not-found state. That is exactly what a stale tab gets, since the
- * server renders the workspace the person is signed in to now, where the tab's ids and slugs
- * don't exist; with this beside it, the tab reloads instead of showing "Not found".
- */
-export const TabWorkspaceGate = async () => {
-  const workspaceId = await renderedWorkspaceId();
-  return workspaceId === null ? null : <TabWorkspace id={workspaceId} />;
+  return <HydrateQueries state={state}>{children}</HydrateQueries>;
 };
 
 /** Starts a query in this request's cache; `HydrateClient` hands it over pending or settled. */

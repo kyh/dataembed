@@ -116,13 +116,6 @@
     "role": "member",
     "scope": "credentials:manage"
   },
-  "connectedApps.pickWorkspace": {
-    "callers": "people",
-    "kind": "write",
-    "role": "member",
-    "scope": null,
-    "workspace": false
-  },
   "connectedApps.revoke": {
     "callers": "agents",
     "destructive": true,
@@ -517,13 +510,6 @@
     "kind": "write",
     "role": "admin",
     "scope": "team:manage"
-  },
-  "workspace.switch": {
-    "callers": "people",
-    "kind": "write",
-    "role": "member",
-    "scope": null,
-    "workspace": false
   },
   "workspace.updateMemberRole": {
     "callers": "agents",

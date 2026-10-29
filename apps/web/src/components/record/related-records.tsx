@@ -7,7 +7,9 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RelatedRecords as RelatedGroup } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
+import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { AppIcon } from "@/components/app/app-icon";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { isAddressableRecordId } from "@/lib/attribute-types";
 import { formatCount } from "@/lib/format";
 import { formatAttributeValue } from "@/lib/format-value";
@@ -33,6 +35,7 @@ const detailAttributes = (group: RelatedGroup) =>
     .slice(0, DETAIL_COLUMNS);
 
 const RelatedGroupTable = ({ group }: { group: RelatedGroup }) => {
+  const workspace = useWorkspaceSlug();
   const details = detailAttributes(group);
   const { attributes, object } = group;
   return (
@@ -45,7 +48,7 @@ const RelatedGroupTable = ({ group }: { group: RelatedGroup }) => {
         </span>
         {group.total > group.rows.length ? (
           <Link
-            href={`/objects/${object.slug}`}
+            href={objectHref(workspace, object.slug)}
             className="ms-auto text-xs text-muted-foreground hover:text-foreground hover:underline"
           >
             View all
@@ -69,7 +72,10 @@ const RelatedGroupTable = ({ group }: { group: RelatedGroup }) => {
               <tr key={row.id} className="hover:bg-muted/30">
                 <td className="max-w-56 truncate px-3 py-1.5 font-medium">
                   {object.primaryKey !== null && isAddressableRecordId(row.id) ? (
-                    <Link href={recordHref(object.slug, row.id)} className="hover:underline">
+                    <Link
+                      href={recordHref(workspace, object.slug, row.id)}
+                      className="hover:underline"
+                    >
                       {recordTitle(object, attributes, row.values)}
                     </Link>
                   ) : (

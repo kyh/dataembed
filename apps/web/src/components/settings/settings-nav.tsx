@@ -15,16 +15,21 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { isAtOrBelow } from "@/lib/paths";
 
-/** The settings pages, as the settings tabs and the sidebar list them. */
+/**
+ * The settings pages, as the settings tabs and the sidebar list them: each at
+ * `settingsHref(workspace, section)`.
+ */
 export const SETTINGS_SECTIONS = [
-  { href: "/settings/workspace", icon: SettingsIcon, label: "General" },
-  { href: "/settings/members", icon: UsersIcon, label: "Members" },
-  { href: "/settings/data-sources", icon: DatabaseIcon, label: "Data sources" },
-  { href: "/settings/objects", icon: LayersIcon, label: "Objects" },
-  { href: "/settings/plugins", icon: PlugIcon, label: "Plugins" },
-  { href: "/settings/ai", icon: BotIcon, label: "AI & agents" },
+  { icon: SettingsIcon, label: "General", section: "workspace" },
+  { icon: UsersIcon, label: "Members", section: "members" },
+  { icon: DatabaseIcon, label: "Data sources", section: "data-sources" },
+  { icon: LayersIcon, label: "Objects", section: "objects" },
+  { icon: PlugIcon, label: "Plugins", section: "plugins" },
+  { icon: BotIcon, label: "AI & agents", section: "ai" },
 ] as const;
 
 const TabLink = ({
@@ -50,20 +55,26 @@ const TabLink = ({
   </Link>
 );
 
-const Tabs = ({ pathname }: { pathname: string | null }) => (
-  <nav aria-label="Settings" className="flex gap-5 overflow-x-auto border-b px-4 md:px-8">
-    {SETTINGS_SECTIONS.map((section) => (
-      <TabLink
-        key={section.href}
-        href={section.href}
-        active={pathname !== null && isAtOrBelow(pathname, section.href)}
-      >
-        <section.icon />
-        {section.label}
-      </TabLink>
-    ))}
-  </nav>
-);
+const Tabs = ({ pathname }: { pathname: string | null }) => {
+  const workspace = useWorkspaceSlug();
+  return (
+    <nav aria-label="Settings" className="flex gap-5 overflow-x-auto border-b px-4 md:px-8">
+      {SETTINGS_SECTIONS.map((section) => {
+        const href = settingsHref(workspace, section.section);
+        return (
+          <TabLink
+            key={section.section}
+            href={href}
+            active={pathname !== null && isAtOrBelow(pathname, href)}
+          >
+            <section.icon />
+            {section.label}
+          </TabLink>
+        );
+      })}
+    </nav>
+  );
+};
 
 const ActiveTabs = () => <Tabs pathname={usePathname()} />;
 

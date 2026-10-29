@@ -12,10 +12,13 @@ import { getManagedPool } from "../datasource/pool-cache";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { createAttribute, deleteAttribute } from "./attributes";
-import { ensureWorkspace } from "./bootstrap";
 import { createObject, deleteObject, getObject } from "./objects";
 import { createPluginApis } from "./plugin-apis";
 import { createView, deleteView, updateView } from "./views";
@@ -68,7 +71,7 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
     people = await getObject(fixture.workspace, "people");
   });

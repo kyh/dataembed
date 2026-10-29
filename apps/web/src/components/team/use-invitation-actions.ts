@@ -1,27 +1,27 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import { invitationPath } from "@repo/contract/workspace/workspace-schema";
 import { useMutation } from "@tanstack/react-query";
 
 import { authClient } from "@/auth/auth-client";
 import { loginPathFor } from "@/auth/protected-routes";
-import { client, orpc } from "@/orpc/react";
+import { orpc } from "@/orpc/react";
 
-import { changingWorkspace } from "./changing-workspace";
+/* What the invitation page does. */
 
-/*
- * What the invitation page does. Joining ends in a full page load of /home (`changingWorkspace`):
- * whatever this tab had cached belongs to the workspace it showed before.
- */
-
-/** Joins the workspace (the session moves to it), and opens it. */
-export const useAcceptInvitation = (invitationId: string) =>
-  useMutation({
-    mutationFn: () =>
-      changingWorkspace((moving) =>
-        client.workspace.acceptInvitation({ id: invitationId }, moving),
-      ),
-  });
+/** Joins the workspace, then opens it. */
+export const useAcceptInvitation = () => {
+  const router = useRouter();
+  return useMutation(
+    orpc.workspace.acceptInvitation.mutationOptions({
+      onSuccess: ({ workspace }) => {
+        router.push(workspacePath(workspace.slug));
+      },
+    }),
+  );
+};
 
 /**
  * Turns the invitation down; its link stops working. Nothing cached reads it: the page got it

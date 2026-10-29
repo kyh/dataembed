@@ -15,11 +15,13 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { AppIcon } from "@/components/app/app-icon";
 import { ErrorState } from "@/components/app/error-state";
 import { routeErrorKind } from "@/components/app/route-error-kind";
 import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 import { invalidateRecordReads, writeFailed } from "@/components/records/record-queries";
@@ -58,6 +60,7 @@ interface RecordPageProps {
 }
 
 const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
+  const workspace = useWorkspaceSlug();
   const router = useRouter();
   const queryClient = useQueryClient();
   // Set once the record is deleted: its reads stop (they'd 404) while the page navigates away.
@@ -158,7 +161,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
         toast.success(`${object.labelSingular} deleted`);
         showWriteWarning(warning);
         // Replace: the deleted record's page leaves the history, so Back can't return to it.
-        router.replace(`/objects/${object.slug}`);
+        router.replace(objectHref(workspace, object.slug));
         // Lists and other records' related lists may still show this one.
         await invalidateRecordReads(queryClient);
       },
@@ -190,7 +193,10 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
       <ErrorState
         title={`${object.labelSingular} deleted`}
         message={`This ${object.labelSingular.toLowerCase()} was deleted.`}
-        back={{ href: `/objects/${object.slug}`, label: `All ${object.labelPlural.toLowerCase()}` }}
+        back={{
+          href: objectHref(workspace, object.slug),
+          label: `All ${object.labelPlural.toLowerCase()}`,
+        }}
         withHeader
       />
     );
@@ -203,7 +209,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
     return record.isError ? (
       <>
         <PageHeader
-          breadcrumbs={[{ href: `/objects/${object.slug}`, label: object.labelPlural }]}
+          breadcrumbs={[{ href: objectHref(workspace, object.slug), label: object.labelPlural }]}
           title="Not found"
         />
         <p className="p-8 text-sm text-muted-foreground">{record.error.message}</p>
@@ -222,7 +228,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
       <PageHeader
         breadcrumbs={[
           {
-            href: `/objects/${object.slug}`,
+            href: objectHref(workspace, object.slug),
             label: (
               <span className="flex items-center gap-1.5">
                 <AppIcon name={object.icon} className="size-3.5" />
@@ -286,7 +292,10 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
             ))}
           </dl>
           <p className="mt-4 px-1 text-xs text-muted-foreground">
-            <Link href={`/settings/objects/${object.slug}`} className="hover:underline">
+            <Link
+              href={settingsHref(workspace, `objects/${object.slug}`)}
+              className="hover:underline"
+            >
               Manage fields
             </Link>
           </p>

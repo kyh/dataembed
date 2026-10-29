@@ -20,9 +20,12 @@ import type { PgProxy } from "../testing/pg-proxy";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { ensureWorkspace } from "./bootstrap";
 import { getObject } from "./objects";
 import { updateRecord } from "./records";
 import { createRecord, overlayAttribute } from "../testing/records";
@@ -222,7 +225,7 @@ describe("the order of concurrent writes to one record", { skip: dbSuiteSkip }, 
     );
     const connected = await getObject(fixture.owner.workspace, "people");
     owner = await createTestWorkspace("Bursts");
-    await ensureWorkspace(owner.organizationId);
+    await bootstrapTestWorkspace(owner.organizationId);
     const managed = await getObject(owner.workspace, "people");
     const managedSchema = quoteIdent(managedSchemaName(owner.organizationId));
     await getManagedPool().unsafe(APPLY_LOG(managedSchema));

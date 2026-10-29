@@ -14,7 +14,6 @@ import { attribute as attributeTable, recordWriteIntent } from "@repo/db/drizzle
 import { z } from "zod";
 
 import { createAttribute, deleteAttribute } from "../crm/attributes";
-import { ensureWorkspace } from "../crm/bootstrap";
 import { runBookkeeping } from "../crm/bookkeeping";
 import { updatedPlan } from "../crm/bookkeeping-plan";
 import { createObject } from "../crm/objects";
@@ -23,7 +22,11 @@ import { createConnectedFixture } from "../testing/connected-source";
 import { REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import type { AgentPrincipal } from "./call";
 import { callAgentTool } from "./call";
 import { compactWritten, MAX_READ_RESULT_CHARS, NOT_READ_BACK_NOTE } from "./compact";
@@ -123,7 +126,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       process.env[key] = "";
     }
     fixture = await createTestWorkspace("Dana");
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
     copilot = { kind: "copilot", organizationId: fixture.organizationId, userId: fixture.userId };
   });
 
@@ -132,23 +135,11 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
-  test("a workspace's first call sets it up, and the records it read come back presented", async () => {
-    // The object's index is read alongside the call, before the call has set the workspace up.
-    const fresh = await createTestWorkspace("Noor");
-    try {
-      const principal: AgentPrincipal = {
-        kind: "copilot",
-        organizationId: fresh.organizationId,
-        userId: fresh.userId,
-      };
-      const page = pageSchema.parse(await ok(principal, "records_list", { object: "people" }));
-      assert.equal(page.object, "people");
-      // The sample people, labelled and with values by slug: the index was there to present them.
-      assert.ok(labels(page).includes("Maya Rossi"), labels(page).join(","));
-      assert.ok(page.records.every((record) => "email" in record.values));
-    } finally {
-      await fresh.remove();
-    }
+  test("the records a call read come back presented, labelled and with values by slug", async () => {
+    const page = pageSchema.parse(await ok(copilot, "records_list", { object: "people" }));
+    assert.equal(page.object, "people");
+    assert.ok(labels(page).includes("Maya Rossi"), labels(page).join(","));
+    assert.ok(page.records.every((record) => "email" in record.values));
   });
 
   test("workspace_describe names objects, attributes, options, references and data sources by slug", async () => {
@@ -263,7 +254,10 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(labels(software), ["Acme Corp"]);
     const [acme] = software.records;
     assert.equal(acme?.values.domain, "acme.example");
-    assert.equal(acme?.url, `${ORIGIN}/objects/companies/${encodeURIComponent(acme?.id ?? "")}`);
+    assert.equal(
+      acme?.url,
+      `${ORIGIN}/${fixture.slug}/objects/companies/${encodeURIComponent(acme?.id ?? "")}`,
+    );
 
     const big = pageSchema.parse(
       await ok(copilot, "records_list", {
@@ -414,7 +408,10 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       .object({ record: recordSchema })
       .parse(await ok(copilot, "records_get", { object: "people", recordId: samId }));
     assert.deepEqual(read.record.values.company, { id: initech, label: "Initech" });
-    assert.equal(read.record.url, `${ORIGIN}/objects/people/${encodeURIComponent(samId)}`);
+    assert.equal(
+      read.record.url,
+      `${ORIGIN}/${fixture.slug}/objects/people/${encodeURIComponent(samId)}`,
+    );
 
     const events = z
       .object({
@@ -552,12 +549,13 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
   test("a write saved but not read back is an id with a note, never an empty record", async () => {
     const index = await openObjectIndex(fixture.organizationId, "deals");
     const notReadBack = { id: "deal-1", readBack: false } as const;
-    assert.deepEqual(compactWritten(index, notReadBack, { canRead: true, origin: ORIGIN }), {
+    const links = { origin: ORIGIN, workspace: fixture.slug };
+    assert.deepEqual(compactWritten(index, notReadBack, { canRead: true, links }), {
       id: "deal-1",
       note: NOT_READ_BACK_NOTE,
-      url: `${ORIGIN}/objects/deals/deal-1`,
+      url: `${ORIGIN}/${fixture.slug}/objects/deals/deal-1`,
     });
-    assert.deepEqual(compactWritten(index, notReadBack, { canRead: false, origin: ORIGIN }), {
+    assert.deepEqual(compactWritten(index, notReadBack, { canRead: false, links }), {
       id: "deal-1",
     });
   });

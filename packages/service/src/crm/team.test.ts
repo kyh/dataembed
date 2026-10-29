@@ -175,7 +175,7 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("a person's workspaces are listed by name, marking the current one", async () => {
+  test("a person's workspaces are listed by name, with the slugs their pages are at", async () => {
     const extra = randomUUID();
     extraOrganizations.push(extra);
     await db.insert(organization).values({
@@ -191,12 +191,12 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       role: "admin,member",
       userId: plain.userId,
     });
-    const { workspaces } = await listWorkspaces(plain.userId, owner.organizationId);
+    const { workspaces } = await listWorkspaces(plain.userId);
     assert.deepEqual(
-      workspaces.map((row) => [row.name, row.role, row.current]),
+      workspaces.map((row) => [row.name, row.role, row.slug]),
       [
-        ["Aardvark Labs", "admin", false],
-        ["Olive Owner's workspace", "member", true],
+        ["Aardvark Labs", "admin", `test-${extra}`],
+        ["Olive Owner's workspace", "member", owner.slug],
       ],
     );
   });
@@ -277,18 +277,18 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
       inviterName: "Olive Owner",
       role: "admin",
       status: "pending",
-      workspaceId: null,
       workspaceName: "Olive Owner's workspace",
+      workspaceSlug: null,
     });
     const asSomeoneElse = await getInvitation({ email: admin.email, id: admin.userId }, pending);
     assert.deepEqual(
       [
         asSomeoneElse.forYou,
         asSomeoneElse.alreadyMember,
-        asSomeoneElse.workspaceId,
+        asSomeoneElse.workspaceSlug,
         asSomeoneElse.inviterEmail,
       ],
-      [false, true, owner.organizationId, null],
+      [false, true, owner.slug, null],
     );
 
     const statusOf = async (status: string, expiresInMs: number) => {

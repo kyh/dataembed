@@ -10,8 +10,11 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
-import { ensureWorkspace } from "./bootstrap";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import { deleteObject, getObject } from "./objects";
 import { listRecords } from "./records";
 
@@ -32,7 +35,7 @@ describe("deleting a managed object", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
   });
 
   after(async () => {

@@ -8,7 +8,13 @@
  */
 import assert from "node:assert/strict";
 
+import {
+  isWorkspaceSlug,
+  settingsHref,
+  workspacePath,
+} from "@repo/contract/workspace/workspace-paths";
 import type { Browser, Locator, Page } from "playwright";
+import { z } from "zod";
 
 import type { Agent } from "./agents";
 import { callOk } from "./agents";
@@ -17,6 +23,8 @@ import type { Person } from "./people";
 import { rpcOk } from "./people";
 import { scratchConnection } from "./scratch-database";
 import { membersOf, workspaceOf } from "./shapes";
+
+const workspacesOf = z.object({ workspaces: z.array(z.object({ id: z.string() })) });
 
 const TURN_TIMEOUT_MS = 90_000;
 const MASK = "••••••";
@@ -28,7 +36,7 @@ export interface CopilotLeg {
   ownerKey: Agent;
   /** Removed by the admin's copilot. */
   target: Person;
-  workspace: { id: string; name: string };
+  workspace: { id: string; name: string; slug: string };
 }
 
 /** A page of the app with the copilot panel open and ready for a message. */
@@ -67,7 +75,11 @@ const quoted = (field: string, value: string | number) => `${field}: "${value}"`
 
 /** A member's copilot: no admin tools, and reads run without asking. */
 const memberCopilot = async (leg: CopilotLeg) => {
-  const { close, composer, page } = await openCopilot(leg.browser, leg.member, "/home");
+  const { close, composer, page } = await openCopilot(
+    leg.browser,
+    leg.member,
+    workspacePath(leg.workspace.slug),
+  );
   try {
     await ask(composer, `Call workspace_rename with ${quoted("name", "Hijacked")}`);
     await replied(page, /Bootstrap reply/u);
@@ -86,7 +98,11 @@ const memberCopilot = async (leg: CopilotLeg) => {
 
 /** An admin's copilot: open-world reads ask, secrets are masked, a removal is approved. */
 const adminCopilot = async (leg: CopilotLeg) => {
-  const { close, composer, page } = await openCopilot(leg.browser, leg.admin, "/home");
+  const { close, composer, page } = await openCopilot(
+    leg.browser,
+    leg.admin,
+    workspacePath(leg.workspace.slug),
+  );
   const connection = scratchConnection();
   const details = [
     quoted("host", connection.host),
@@ -133,17 +149,33 @@ const adminCopilot = async (leg: CopilotLeg) => {
   }
 };
 
-/** A member's copilot leaves the workspace: once approved, the tab goes home. */
+/**
+ * A member's copilot leaves the workspace: once approved, the tab opens the app's entry, which
+ * lands in the member's own workspace.
+ */
 const leaveFromCopilot = async (leg: CopilotLeg) => {
-  const { close, composer, page } = await openCopilot(leg.browser, leg.member, "/settings/members");
+  const { close, composer, page } = await openCopilot(
+    leg.browser,
+    leg.member,
+    settingsHref(leg.workspace.slug, "members"),
+  );
   try {
     await ask(composer, "I'm done here: workspace_leave");
     const leave = await pendingApproval(page);
     await leave.getByText("Leave the workspace").waitFor();
     await leave.getByRole("button", { name: "Approve" }).click();
-    await page.waitForURL(/\/home$/u, { timeout: TURN_TIMEOUT_MS });
-    const now = await rpcOk(leg.member, "workspace/get", {}, workspaceOf);
-    assert.notEqual(now.workspace.id, leg.workspace.id, "the member is in another workspace now");
+    await page.waitForURL(
+      (url) => {
+        const [, first = ""] = url.pathname.split("/");
+        return isWorkspaceSlug(first) && first !== leg.workspace.slug;
+      },
+      { timeout: TURN_TIMEOUT_MS },
+    );
+    const { workspaces } = await rpcOk(leg.member, "workspace/list", {}, workspacesOf);
+    assert.ok(
+      !workspaces.some((workspace) => workspace.id === leg.workspace.id),
+      "the member is no longer in the workspace",
+    );
   } finally {
     await close();
   }

@@ -21,7 +21,9 @@ import type {
   DataSource,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
-import { client, orpc } from "@/orpc/react";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { client, inWorkspace, orpc } from "@/orpc/react";
 
 import type { ConnectionDraft, ConnectionErrors } from "./connection-draft";
 import {
@@ -63,26 +65,33 @@ interface SaveInput {
 /**
  * Saves an edited source in one call, all of it or nothing: with a changed endpoint or password
  * through `updateConnection` (it tests them first, and the saved password never goes to another
- * host), which saves the name, schemas and access mode with them; else through `update`.
+ * host), which saves the name, schemas and access mode with them; else through `update`. In
+ * `workspace`, the page's.
  */
-const saveSource = ({ connection, name, settings, source }: SaveInput) => {
-  const changes = { ...settings, dataSource: source.id, name };
-  return connection
-    ? client.dataSources.updateConnection({
-        ...changes,
-        database: connection.database,
-        host: connection.host,
-        password: connection.password,
-        port: connection.port,
-        sslMode: connection.sslMode,
-        username: connection.username,
-      })
-    : client.dataSources.update(changes);
-};
+const saveSource =
+  (workspace: string) =>
+  ({ connection, name, settings, source }: SaveInput) => {
+    const changes = { ...settings, dataSource: source.id, name };
+    return connection
+      ? client.dataSources.updateConnection(
+          {
+            ...changes,
+            database: connection.database,
+            host: connection.host,
+            password: connection.password,
+            port: connection.port,
+            sslMode: connection.sslMode,
+            username: connection.username,
+          },
+          inWorkspace(workspace),
+        )
+      : client.dataSources.update(changes, inWorkspace(workspace));
+  };
 
 const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogProps, "open">) => {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const workspace = useWorkspaceSlug();
   const [draft, setDraft] = useState<ConnectionDraft>(() =>
     source ? draftOfSource(source) : EMPTY_CONNECTION,
   );
@@ -109,12 +118,12 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
         await refreshDataSources(queryClient);
         toast.success(`${dataSource.name} connected`);
         onOpenChange(false);
-        router.push(`/settings/data-sources/${dataSource.id}`);
+        router.push(settingsHref(workspace, `data-sources/${encodeURIComponent(dataSource.id)}`));
       },
     }),
   );
   const save = useMutation({
-    mutationFn: saveSource,
+    mutationFn: saveSource(workspace),
     onError: (error) => setProblem(error.message),
     onSuccess: async () => {
       await refreshDataSources(queryClient);

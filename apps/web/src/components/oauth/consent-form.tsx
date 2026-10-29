@@ -7,7 +7,6 @@ import { toast } from "@repo/ui/components/sonner";
 import type { Scope } from "@repo/contract/access";
 import { canGrantScope, isAdminScope, roleReaches } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import type { AppIdentity as ConnectingApp } from "@repo/contract/oauth/connected-apps-schema";
 import { authClient } from "@/auth/auth-client";
 import { ADMIN_SCOPES, ScopeChoices, STANDARD_SCOPES } from "@/components/scopes/scope-choices";
@@ -30,9 +29,9 @@ interface ConsentFormProps {
 /**
  * What the app may do in the workspace. The standard scopes it asked for start ticked; the admin
  * permissions start unticked, each with what it allows, and only those the person's role there may
- * grant are offered (a member sees none). Allow sends exactly the ticked scopes, with the
- * workspace this page showed: the server refuses a consent for another workspace, or with a scope
- * above the person's role.
+ * grant are offered (a member sees none). Allow sends exactly the ticked scopes with the page's
+ * signed query, which names the workspace: the server refuses a scope above the person's role
+ * there, or a consent for a workspace they aren't a member of.
  */
 export const ConsentForm = ({
   app,
@@ -54,7 +53,6 @@ export const ConsentForm = ({
     setAnswering(true);
     const { error } = await authClient.oauth2.consent({
       accept: true,
-      fetchOptions: { headers: { [WORKSPACE_HEADER]: workspace.id } },
       scope: [...scopes, ...(offlineAccess ? ["offline_access"] : [])].join(" "),
     });
     if (error) {

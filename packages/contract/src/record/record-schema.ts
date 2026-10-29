@@ -6,6 +6,7 @@ import type { Actor, JsonValue, RecordRow } from "../crm/value-schema";
 import { recordValuesInput } from "../crm/value-schema";
 import type { Attribute } from "../crm/attribute-schema";
 import type { CrmObject } from "../object/object-schema";
+import { objectHref } from "../workspace/workspace-paths";
 
 /**
  * Restrict returned values to these attributes (default: all). The object's label attribute is
@@ -70,11 +71,12 @@ export type ListRecordsInput = z.infer<typeof listRecordsInput>;
 export const recordRefInput = z.object({ object: objectRefSchema, recordId: recordIdSchema });
 
 /**
- * A record's page in the app, as a path: `/objects/<object slug>/<record id>`, the id escaped (a
- * composite key's id is JSON). Prefix the app's origin for a link that leaves the app.
+ * A record's page in the app, as a path: `/<workspace slug>/objects/<object slug>/<record id>`,
+ * the id escaped (a composite key's id is JSON). Prefix the app's origin for a link that leaves
+ * the app.
  */
-export const recordHref = (objectSlug: string, recordId: string): `/objects/${string}` =>
-  `/objects/${objectSlug}/${encodeURIComponent(recordId)}`;
+export const recordHref = (workspace: string, objectSlug: string, recordId: string): `/${string}` =>
+  `${objectHref(workspace, objectSlug)}/${encodeURIComponent(recordId)}`;
 
 export const getRecordInput = recordRefInput.extend({ attributeIds });
 

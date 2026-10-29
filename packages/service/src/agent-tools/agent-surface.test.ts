@@ -141,17 +141,15 @@ describe("the agent surface", () => {
     const excluded = new Set(excludedOperations().map((operation) => operation.path.join(".")));
     for (const path of [
       "agent.token",
-      "workspace.switch",
       "workspace.create",
       "workspace.acceptInvitation",
       "workspace.declineInvitation",
       "workspace.list",
       "workspace.invitation",
-      "connectedApps.pickWorkspace",
     ]) {
       assert.ok(excluded.has(path), path);
     }
-    assert.equal(excluded.size, 12);
+    assert.equal(excluded.size, 10);
     assert.equal(AGENT_TOOLS.length, 63);
     for (const operation of excludedOperations()) {
       assert.equal(operation.access.scope, null, operation.path.join("."));

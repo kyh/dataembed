@@ -70,7 +70,9 @@ export const proxy = (request: NextRequest) => {
 };
 
 /**
- * The protected pages always invoke it, for the auth check. Otherwise only an
+ * The protected pages always invoke it, for the auth check: the app's entry, and a workspace's
+ * pages, whose first segment has a slug's shape (`WORKSPACE_SLUG_SOURCE`, repeated here as a
+ * literal since Next reads the matcher statically). Otherwise only an
  * `Accept` that names markdown invokes the proxy, so plain HTML views
  * never pay for an invocation. An `Accept` naming neither representation (say
  * `application/pdf`) therefore gets HTML rather than 406, which RFC 9110
@@ -83,11 +85,10 @@ export const proxy = (request: NextRequest) => {
  */
 export const config = {
   matcher: [
-    "/home",
-    "/objects",
-    "/objects/:path*",
-    "/settings",
-    "/settings/:path*",
+    "/workspaces",
+    "/workspaces/:path*",
+    "/:workspace([a-z0-9]+(?:-[a-z0-9]+)*-[a-z0-9]{6})",
+    "/:workspace([a-z0-9]+(?:-[a-z0-9]+)*-[a-z0-9]{6})/:path*",
     {
       has: [{ key: "accept", type: "header", value: ".*[Mm][Aa][Rr][Kk][Dd][Oo][Ww][Nn].*" }],
       source:

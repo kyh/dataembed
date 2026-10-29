@@ -20,8 +20,9 @@ import type {
   WrittenRecord,
 } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { showWriteWarning } from "@/lib/show-error";
-import { client, orpc } from "@/orpc/react";
+import { client, inWorkspace, orpc } from "@/orpc/react";
 
 import type { OptimisticWrite } from "./optimistic-writes";
 import { withoutWrite, withWrite, writesOver } from "./optimistic-writes";
@@ -88,6 +89,7 @@ const viewerTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().tim
  * filter, sorts and search applied server-side, plus optimistic writes against the loaded pages.
  */
 export const useRecordList = (params: RecordListParams) => {
+  const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const options = orpc.records.list.infiniteOptions({
     getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
@@ -121,7 +123,8 @@ export const useRecordList = (params: RecordListParams) => {
     RecordUpdate[],
     ReadonlyMap<string, OptimisticWrite>
   >({
-    mutationFn: (updates) => client.records.updateMany({ object: params.object, updates }),
+    mutationFn: (updates) =>
+      client.records.updateMany({ object: params.object, updates }, inWorkspace(workspace)),
     onError: async (failure, _updates, writes) => {
       if (writes) {
         setList((data) => mapRows(data, (row) => withoutWrite(row, writes)));
@@ -146,7 +149,7 @@ export const useRecordList = (params: RecordListParams) => {
 
   const create = useMutation({
     mutationFn: ({ records }: RecordCreate) =>
-      client.records.create({ object: params.object, records }),
+      client.records.create({ object: params.object, records }, inWorkspace(workspace)),
     onError: (failure) => writeFailed(queryClient, failure),
     onSuccess: async ({ records, warning }, { at, records: input }) => {
       showWriteWarning(warning);

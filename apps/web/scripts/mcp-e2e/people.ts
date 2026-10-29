@@ -54,7 +54,7 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
 };
 
 /**
- * Signs a new person up (which creates their personal workspace). Sign-ups are limited to 5 a
+ * Signs a new person up (which creates their workspace, set up). Sign-ups are limited to 5 a
  * minute per address: the run's five come from an address of its own (`e2eFetch`).
  */
 export const signUp = async (origin: string, email: string, name: string): Promise<Person> => {
@@ -78,8 +78,9 @@ interface RpcAnswer {
 }
 
 /**
- * Calls a procedure as the person's browser does. `workspace` sends the workspace the page was
- * rendered for (`x-dataembed-workspace`), as the app's pages do.
+ * Calls a procedure as the person's browser does. `workspace` names the workspace the call is
+ * for, by slug (`x-dataembed-workspace`), as a page of it does; a call outside any workspace (the
+ * person's workspaces, an invitation) names none.
  */
 export const rpc = async (
   person: Person,

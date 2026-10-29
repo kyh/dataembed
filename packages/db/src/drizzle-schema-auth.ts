@@ -51,20 +51,16 @@ export const organization = pgTable.withRLS("organization", {
 export const session = pgTable.withRLS(
   "session",
   {
+    /**
+     * The workspace the person used last (the organization plugin's field). It only picks where
+     * the app's entry (`/workspaces`) opens: every page and call names its workspace in the URL.
+     */
     activeOrganizationId: text("active_organization_id"),
     createdAt: timestamp("created_at").notNull(),
     expiresAt: timestamp("expires_at").notNull(),
     id: text("id").primaryKey(),
     impersonatedBy: text("impersonated_by"),
     ipAddress: text("ip_address"),
-    /**
-     * The workspace the person picked for the OAuth authorization in progress (`/oauth/workspace`),
-     * read by the consent step and cleared after it (`auth/oauth.ts`). Never the active
-     * workspace: a switch in another tab doesn't move a grant.
-     */
-    oauthWorkspaceId: text("oauth_workspace_id").references(() => organization.id, {
-      onDelete: "set null",
-    }),
     token: text("token").notNull().unique(),
     updatedAt: timestamp("updated_at").notNull(),
     userAgent: text("user_agent"),
@@ -72,10 +68,7 @@ export const session = pgTable.withRLS(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
   },
-  (table) => [
-    index("session_userId_idx").on(table.userId),
-    index("session_oauthWorkspaceId_idx").on(table.oauthWorkspaceId),
-  ],
+  (table) => [index("session_userId_idx").on(table.userId)],
 );
 
 export const account = pgTable.withRLS(

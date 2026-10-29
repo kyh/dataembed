@@ -13,7 +13,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 
 import type { AgentThread } from "@repo/contract/ai/ai-schema";
 import { usePageContext } from "@/components/app/page-context";
-import { client, orpc } from "@/orpc/react";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { client, inWorkspace, orpc } from "@/orpc/react";
 
 import { CopilotComposer } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
@@ -22,27 +23,41 @@ import { AiSetupNotice, CopilotWelcome } from "./copilot-welcome";
 import { ThreadConversation } from "./thread-conversation";
 import { ThreadList } from "./thread-list";
 import { createThreadTokens } from "./thread-tokens";
+import type { ThreadTokens } from "./thread-tokens";
 import { toTurnContext } from "./turn-context";
 
-/** One token cache for the page: threads keep their tokens across panel opens. */
-const threadTokens = createThreadTokens((threadId) => client.agent.token({ threadId }));
+/** A token cache per workspace for the page's life: threads keep their tokens across panel opens. */
+const tokenCaches = new Map<string, ThreadTokens>();
 
-const THREAD_KEY = "dataembed:copilot-thread";
+/** The token cache of `workspace`'s threads, whose tokens are signed in it. */
+const threadTokensIn = (workspace: string) => {
+  let tokens = tokenCaches.get(workspace);
+  if (tokens === undefined) {
+    tokens = createThreadTokens((threadId) =>
+      client.agent.token({ threadId }, inWorkspace(workspace)),
+    );
+    tokenCaches.set(workspace, tokens);
+  }
+  return tokens;
+};
 
-const readStoredThreadId = () => {
+/** Where the conversation last open in `workspace` is remembered: each has its own threads. */
+const threadKeyOf = (workspace: string) => `dataembed:copilot-thread:${workspace}`;
+
+const readStoredThreadId = (workspace: string) => {
   try {
-    return window.localStorage.getItem(THREAD_KEY);
+    return window.localStorage.getItem(threadKeyOf(workspace));
   } catch {
     return null;
   }
 };
 
-const storeThreadId = (threadId: string | null) => {
+const storeThreadId = (workspace: string, threadId: string | null) => {
   try {
     if (threadId) {
-      window.localStorage.setItem(THREAD_KEY, threadId);
+      window.localStorage.setItem(threadKeyOf(workspace), threadId);
     } else {
-      window.localStorage.removeItem(THREAD_KEY);
+      window.localStorage.removeItem(threadKeyOf(workspace));
     }
   } catch {
     // Without storage the panel just opens on a new conversation next time.
@@ -96,7 +111,10 @@ const StartFailure = ({ error, onRetry }: { error: Error; onRetry: () => void })
  * Starting a thread: the first message creates the thread and its eve session together. Lives
  * above the conversation views so a conversation that ended can start over from its last message.
  */
-const useStartThread = (onStarted: (thread: AgentThread, firstMessage: string) => void) => {
+const useStartThread = (
+  threadTokens: ThreadTokens,
+  onStarted: (thread: AgentThread, firstMessage: string) => void,
+) => {
   const queryClient = useQueryClient();
   const pageContext = usePageContext();
   const mutation = useMutation(
@@ -178,8 +196,10 @@ const UnusableThread = ({ onNew }: { onNew: () => void }) => (
  * the open conversation, or a new one.
  */
 export const CopilotChat = () => {
+  const workspace = useWorkspaceSlug();
+  const threadTokens = threadTokensIn(workspace);
   const [view, setView] = useState<"chat" | "history">("chat");
-  const [activeId, setActiveId] = useState<string | null>(readStoredThreadId);
+  const [activeId, setActiveId] = useState<string | null>(() => readStoredThreadId(workspace));
   const [started, setStarted] = useState<{ message: string; thread: AgentThread } | null>(null);
 
   const threads = useQuery(orpc.agent.listThreads.queryOptions({ input: {} }));
@@ -198,11 +218,11 @@ export const CopilotChat = () => {
 
   const openThread = (threadId: string | null) => {
     setActiveId(threadId);
-    storeThreadId(threadId);
+    storeThreadId(workspace, threadId);
     setView("chat");
   };
 
-  const starter = useStartThread((thread, message) => {
+  const starter = useStartThread(threadTokens, (thread, message) => {
     setStarted({ message, thread });
     openThread(thread.id);
   });

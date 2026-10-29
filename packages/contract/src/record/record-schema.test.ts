@@ -4,9 +4,12 @@ import { describe, test } from "node:test";
 import { isKnownTimeZone, listRecordsInput, recordHref } from "./record-schema";
 
 describe("recordHref", () => {
-  test("is the record's page, its id escaped", () => {
-    assert.equal(recordHref("people", "42"), "/objects/people/42");
-    assert.equal(recordHref("orders", '["a","b"]'), "/objects/orders/%5B%22a%22%2C%22b%22%5D");
+  test("is the record's page in its workspace, its id escaped", () => {
+    assert.equal(recordHref("acme-k3x9q0", "people", "42"), "/acme-k3x9q0/objects/people/42");
+    assert.equal(
+      recordHref("acme-k3x9q0", "orders", '["a","b"]'),
+      "/acme-k3x9q0/objects/orders/%5B%22a%22%2C%22b%22%5D",
+    );
   });
 });
 

@@ -9,7 +9,7 @@ import { isAtOrBelow } from "@/lib/paths";
 
 interface NavLinkProps {
   children: ReactNode;
-  /** Also active on pages below `href` (`/objects/deals/42` for `/objects/deals`). */
+  /** Also active on pages below `href` (`/acme-k3x9q0/objects/deals/42` for its deals). */
   matchPrefix?: boolean;
   href: string;
   onNavigate?: () => void;

@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 import { member } from "@repo/db/drizzle-schema-auth";
 
@@ -40,14 +41,10 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
   let colleague: TestWorkspace;
 
   const clientOf = (userId: string) =>
-    routerClientFor({
-      kind: "session",
-      session: fakeSession({
-        activeOrganizationId: fixture.owner.organizationId,
-        name: "Someone",
-        userId,
-      }),
-    });
+    routerClientFor(
+      { kind: "session", session: fakeSession({ name: "Someone", userId }) },
+      new Headers({ [WORKSPACE_HEADER]: fixture.owner.slug }),
+    );
 
   /** The API as a key of the fixture's owner, with that creator role now and these scopes. */
   const keyOf = (creatorRole: MemberRole, scopes: Scope[]) =>

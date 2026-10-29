@@ -2,31 +2,28 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
 import { createRouterClient } from "@orpc/server";
 
-import { ensureWorkspace } from "../crm/bootstrap";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { fakeSession } from "../testing/session";
+import { NOT_A_MEMBER_MESSAGE } from "../workspace/resolve-workspace";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace, insertTestKey } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+  insertTestKey,
+} from "../testing/workspace-fixture";
 
 /**
  * Principals through the real router and context: workspace API keys (hash lookup, scopes,
  * revocation, expiry, attribution) and sessions (membership, session-only procedures).
  */
 const bearer = (token: string) => new Headers({ authorization: `Bearer ${token}` });
-
-/** Ids of a workspace's objects, read directly. */
-const appRouterObjects = async (organizationId: string) => {
-  const rows = await db.query.crmObject.findMany({
-    columns: { id: true },
-    where: { organizationId },
-  });
-  return new Set(rows.map((row) => row.id));
-};
 
 const clientFor = async (options: Parameters<typeof createORPCContext>[0]) =>
   createRouterClient(appRouter, { context: await createORPCContext(options) });
@@ -39,7 +36,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
   });
 
   after(async () => {
@@ -120,11 +117,8 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     assert.equal(summary.workspace.role, "owner", "the key acts with its creator's role");
 
     const person = await clientFor({
-      headers: new Headers(),
-      session: fakeSession({
-        activeOrganizationId: fixture.organizationId,
-        userId: fixture.userId,
-      }),
+      headers: new Headers({ [WORKSPACE_HEADER]: fixture.slug }),
+      session: fakeSession({ userId: fixture.userId }),
     });
     const { dataSources } = await person.dataSources.list({});
     assert.deepEqual(
@@ -135,20 +129,23 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     assert.deepEqual([owner.workspace.role, owner.objectCount], ["owner", 3]);
   });
 
-  test("a person outside the workspace acts in their own instead", async () => {
+  test("a person outside the workspace is refused in it, whichever they used last", async () => {
     const stranger = await createTestWorkspace("Stranger");
     try {
-      const client = await clientFor({
-        headers: new Headers(),
-        session: fakeSession({
-          activeOrganizationId: fixture.organizationId,
-          userId: stranger.userId,
-        }),
+      const session = fakeSession({
+        activeOrganizationId: fixture.organizationId,
+        userId: stranger.userId,
       });
-      const theirs = await client.objects.list({});
-      const owners = await appRouterObjects(fixture.organizationId);
-      assert.ok(theirs.objects.length > 0);
-      assert.ok(theirs.objects.every((object) => !owners.has(object.id)));
+      const pageOf = (slug: string) =>
+        clientFor({ headers: new Headers({ [WORKSPACE_HEADER]: slug }), session });
+      const intruding = await pageOf(fixture.slug);
+      await assert.rejects(intruding.objects.list({}), {
+        code: "FORBIDDEN",
+        message: NOT_A_MEMBER_MESSAGE,
+      });
+      const own = await pageOf(stranger.slug);
+      const theirs = await own.workspace.get({});
+      assert.equal(theirs.workspace.id, stranger.organizationId);
     } finally {
       await stranger.remove();
     }

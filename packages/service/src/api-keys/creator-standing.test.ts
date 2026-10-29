@@ -3,19 +3,15 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { eq, inArray } from "@repo/db";
+import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
-import { organization, user } from "@repo/db/drizzle-schema-auth";
+import { user } from "@repo/db/drizzle-schema-auth";
 
-import { ensureWorkspace } from "../crm/bootstrap";
-import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { getManagedPool } from "../datasource/pool-cache";
-import { quoteIdent } from "../datasource/postgres/sql";
 import { createORPCContext } from "../orpc-context";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
-import { asPerson, signUp } from "../testing/people";
+import { asPerson, removePeople, signUp } from "../testing/people";
 import { routerClientFor } from "../testing/router-client";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { resolveWorkspace } from "../workspace/resolve-workspace";
@@ -62,7 +58,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
 
   /** Owner invites Bob with `role`; Bob accepts. */
   const invite = async (role: "admin" | "member") => {
-    const { invitation } = await asPerson(owner).workspace.invite({
+    const { invitation } = await asPerson(owner, owner.slug).workspace.invite({
       email: bob.email,
       role,
     });
@@ -88,24 +84,10 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     bob = await signUp("Bob");
     people.push(owner.id, bob.id);
     ({ organizationId } = owner);
-    await ensureWorkspace(organizationId);
   });
 
   after(async () => {
-    const memberships = await db.query.member.findMany({
-      columns: { organizationId: true },
-      where: { userId: { in: people } },
-    });
-    const organizations = [
-      ...new Set([organizationId, ...memberships.map((row) => row.organizationId)]),
-    ];
-    for (const id of organizations) {
-      await getManagedPool().unsafe(
-        `DROP SCHEMA IF EXISTS ${quoteIdent(managedSchemaName(id))} CASCADE`,
-      );
-    }
-    await db.delete(organization).where(inArray(organization.id, organizations));
-    await db.delete(user).where(inArray(user.id, people));
+    await removePeople(people);
     await closeTestPools();
   });
 
@@ -115,7 +97,10 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
     const asAdmin = await resolved(token);
     assert.equal(asAdmin.role, "admin");
 
-    await asPerson(owner).workspace.updateMemberRole({ email: bob.email, role: "member" });
+    await asPerson(owner, owner.slug).workspace.updateMemberRole({
+      email: bob.email,
+      role: "member",
+    });
 
     const key = await asKey(token);
     assert.equal(key.role, "member");
@@ -141,7 +126,7 @@ describe("API keys and their creator's standing", { skip: dbSuiteSkip }, () => {
 
   test("leaving revokes the keys, and coming back doesn't revive them", async () => {
     const { apiKey: created, token } = await bobsKey("Bob's leaving key");
-    assert.deepEqual(await asPerson(bob).workspace.leave({}), { left: true });
+    assert.deepEqual(await asPerson(bob, owner.slug).workspace.leave({}), { left: true });
     assert.ok(await revokedAt(created.id), "leaving revokes the key");
     await assert.rejects(asKey(token), {
       code: "UNAUTHORIZED",

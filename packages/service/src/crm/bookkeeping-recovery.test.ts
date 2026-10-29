@@ -13,6 +13,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { createRouterClient } from "@orpc/server";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { and, eq, inArray, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
@@ -59,10 +60,10 @@ import { createRecord } from "../testing/records";
 
 /** A look at the workspace by its owner (a request of its own), which fires its maintenance. */
 const lookAt = (owner: TestWorkspace) =>
-  routerClientFor({
-    kind: "session",
-    session: fakeSession({ activeOrganizationId: owner.organizationId, userId: owner.userId }),
-  });
+  routerClientFor(
+    { kind: "session", session: fakeSession({ userId: owner.userId }) },
+    new Headers({ [WORKSPACE_HEADER]: owner.slug }),
+  );
 
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.people (

@@ -5,6 +5,7 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { AppIcon } from "@/components/app/app-icon";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
 const referenceValueSchema = z.union([z.string().min(1), z.number()]);
 
@@ -26,6 +27,7 @@ const CHIP_CLASS =
 
 /** A link to a referenced record, shown as a compact chip with the target object's icon. */
 export const ReferenceChip = ({ label, recordId, target }: ReferenceChipProps) => {
+  const workspace = useWorkspaceSlug();
   if (!target || target.primaryKey === null) {
     return (
       <span className={CHIP_CLASS}>
@@ -35,7 +37,7 @@ export const ReferenceChip = ({ label, recordId, target }: ReferenceChipProps) =
   }
   return (
     <Link
-      href={recordHref(target.slug, recordId)}
+      href={recordHref(workspace, target.slug, recordId)}
       className={`${CHIP_CLASS} outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50`}
       onClick={(event) => event.stopPropagation()}
     >

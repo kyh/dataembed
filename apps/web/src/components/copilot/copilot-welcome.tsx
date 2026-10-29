@@ -4,6 +4,8 @@ import Link from "next/link";
 import { ArrowRightIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useMayCallOnceKnown } from "@/hooks/use-may-call";
 import { ASK_ADMIN_FOR_AI } from "@/lib/ai-setup-copy";
 
@@ -19,6 +21,7 @@ const SUGGESTIONS = [
  */
 export const AiSetupNotice = ({ message }: { message: string | null }) => {
   const mayChangeAi = useMayCallOnceKnown(["ai", "updateSettings"]);
+  const workspace = useWorkspaceSlug();
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm">
       <p className="flex items-center gap-2 font-medium">
@@ -32,7 +35,11 @@ export const AiSetupNotice = ({ message }: { message: string | null }) => {
               "This workspace has no model to talk to yet. Add an Anthropic or OpenAI key, or use the AI Gateway."}
           </p>
           <div>
-            <Button size="sm" render={<Link href="/settings/ai" />} nativeButton={false}>
+            <Button
+              size="sm"
+              render={<Link href={settingsHref(workspace, "ai")} />}
+              nativeButton={false}
+            >
               Open AI settings
               <ArrowRightIcon />
             </Button>

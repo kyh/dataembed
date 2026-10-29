@@ -12,6 +12,8 @@ import { apiKey } from "@repo/db/drizzle-schema";
 import { member, organization, user } from "@repo/db/drizzle-schema-auth";
 
 import { generateApiKey } from "../api-keys/api-key-auth";
+import { bootstrapWorkspace, seedWorkspace } from "../crm/bootstrap";
+import { randomSlugSuffix, workspaceSlug } from "../crm/workspace-slug";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { closeExternalPools, closeManagedPool, getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
@@ -24,22 +26,27 @@ export interface TestWorkspace {
   organizationId: string;
   /** Deletes the workspace (cascading to every CRM row) and drops its managed schema. */
   remove: () => Promise<void>;
+  /** The workspace's slug: its pages are at `/<slug>`, and a session's calls name it. */
+  slug: string;
   userId: string;
   /** A context acting as the workspace's owner (role `owner`). */
   workspace: ReturnType<typeof createWorkspaceContext>;
 }
 
+/**
+ * A user and a workspace they own, bare: no managed source or objects until
+ * `bootstrapTestWorkspace` (most suites need none).
+ */
 export const createTestWorkspace = async (name = "Test User"): Promise<TestWorkspace> => {
   const organizationId = randomUUID();
   const userId = randomUUID();
   const now = new Date();
+  const workspaceName = `${name}'s workspace`;
+  const slug = workspaceSlug(workspaceName, randomSlugSuffix());
   await db.insert(user).values({ email: `${userId}@example.com`, id: userId, name });
-  await db.insert(organization).values({
-    createdAt: now,
-    id: organizationId,
-    name: `${name}'s workspace`,
-    slug: `test-${organizationId}`,
-  });
+  await db
+    .insert(organization)
+    .values({ createdAt: now, id: organizationId, name: workspaceName, slug });
   const memberId = randomUUID();
   await db
     .insert(member)
@@ -55,6 +62,7 @@ export const createTestWorkspace = async (name = "Test User"): Promise<TestWorks
       await db.delete(organization).where(eq(organization.id, organizationId));
       await db.delete(user).where(eq(user.id, userId));
     },
+    slug,
     userId,
     workspace: createWorkspaceContext({
       actor: { id: userId, name, type: "user" },
@@ -63,6 +71,15 @@ export const createTestWorkspace = async (name = "Test User"): Promise<TestWorks
       userId,
     }),
   };
+};
+
+/**
+ * Sets up a fixture's workspace as creating a workspace does (`bootstrapWorkspace`, in a
+ * transaction of its own, then its sample records): People, Companies and Deals with their views.
+ * A fixture starts bare, for the suites that need no managed source.
+ */
+export const bootstrapTestWorkspace = async (organizationId: string) => {
+  await seedWorkspace(await db.transaction((tx) => bootstrapWorkspace(tx, organizationId)));
 };
 
 /** A workspace context acting as an API key with exactly these scopes. */

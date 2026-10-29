@@ -32,7 +32,10 @@ describe("the copilot when its access can't be checked", () => {
       assert.equal(logged.mock.callCount(), 3);
       assert.match(String(logged.mock.calls[0]?.arguments[0]), /\[copilot\] membership check/u);
       assert.match(String(logged.mock.calls[0]?.arguments[1]), /Failed query/u);
-      assert.match(String(logged.mock.calls[2]?.arguments[0]), /\[orpc\] database unavailable/u);
+      assert.match(
+        String(logged.mock.calls[2]?.arguments[0]),
+        /\[agent-tools\] database unavailable/u,
+      );
     } finally {
       logged.mock.restore();
     }

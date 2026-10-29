@@ -4,9 +4,9 @@ import { useEffect } from "react";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
-import { ErrorState, NotFoundState } from "./error-state";
-import { ReloadButton } from "./reload-button";
+import { backHome, ErrorState, NotFoundState } from "./error-state";
 import { missingMessage, routeErrorKind } from "./route-error-kind";
+import { useWorkspaceSlug } from "./workspace-provider";
 
 export interface RouteErrorProps {
   error: Error & { digest?: string };
@@ -15,7 +15,7 @@ export interface RouteErrorProps {
 
 /**
  * A page whose data failed to load. Answers that won't change (an unknown id, no access) say so
- * with nothing to retry; an out-of-date tab offers a reload; anything else offers a retry.
+ * with nothing to retry; anything else offers a retry.
  */
 export const RouteError = ({
   error,
@@ -25,6 +25,7 @@ export const RouteError = ({
   /** Settings pages sit under the settings layout's own header. */
   withHeader: boolean;
 }) => {
+  const workspace = useWorkspaceSlug();
   // A query that threw keeps its error until reset; retrying without this would throw it again.
   const queries = useQueryErrorResetBoundary();
   useEffect(() => {
@@ -33,18 +34,21 @@ export const RouteError = ({
 
   const kind = routeErrorKind(error);
   if (kind === "missing") {
-    return <NotFoundState message={missingMessage(error)} withHeader={withHeader} />;
+    return (
+      <NotFoundState
+        message={missingMessage(error)}
+        withHeader={withHeader}
+        workspace={workspace}
+      />
+    );
   }
   if (kind === "forbidden") {
-    return <ErrorState title="Not allowed" message={error.message} withHeader={withHeader} />;
-  }
-  if (kind === "stale") {
     return (
       <ErrorState
-        title="Out of date"
+        title="Not allowed"
         message={error.message}
         withHeader={withHeader}
-        actions={<ReloadButton />}
+        back={backHome(workspace)}
       />
     );
   }
@@ -57,6 +61,7 @@ export const RouteError = ({
       title="Something went wrong"
       message="This page couldn't load. Trying again usually fixes it."
       withHeader={withHeader}
+      back={backHome(workspace)}
       actions={
         <Button variant="outline" size="sm" onClick={retry}>
           Try again

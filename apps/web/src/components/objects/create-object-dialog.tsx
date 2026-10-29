@@ -24,6 +24,8 @@ import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 
 import { nameKey } from "@repo/contract/workspace/display-name";
+import { objectHref } from "@repo/contract/workspace/workspace-paths";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/react";
 
 import { IconPicker } from "./icon-picker";
@@ -52,6 +54,7 @@ interface CreateObjectDialogProps {
  */
 export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogProps) => {
   const router = useRouter();
+  const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const pluralId = useId();
   const singularId = useId();
@@ -88,7 +91,7 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
         queryClient.removeQueries({
           queryKey: orpc.objects.get.key({ input: { object: object.slug } }),
         });
-        router.push(`/objects/${object.slug}`);
+        router.push(objectHref(workspace, object.slug));
       },
     }),
   );

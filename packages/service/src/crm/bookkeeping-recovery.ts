@@ -30,6 +30,7 @@
  * intents until it is used again.
  */
 import { and, asc, eq, lte, sql } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
 import { recordWriteIntent } from "@repo/db/drizzle-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { ORPCError } from "@orpc/server";
@@ -41,9 +42,9 @@ import { deliverBooked, sweepAnnouncements } from "./announcements";
 import { fromNow, INTENT_LEASE_MS, inWorkspaceAttempt, runBookkeeping } from "./bookkeeping";
 import type { BookkeepingPlan } from "./bookkeeping-plan";
 import { intentPlanSchema, planValueAttributeIds } from "./bookkeeping-plan";
-import { loadWorkspaceObject } from "./bootstrap";
 import type { DataSourceRow, ObjectRow, RecordEventRow } from "./dto";
 import { toCrmObject } from "./dto";
+import { loadObjectSchema } from "./metadata";
 import { causeOf, objectLogName } from "./write-failures";
 
 /** Due intents one sweep claims. */
@@ -321,10 +322,10 @@ const createSweep = (organizationId: string, deadline: number) => {
       { intents: { intent: ClaimedIntent; object: ObjectRow }[]; source: DataSourceRow }
     >();
     // Each object is loaded once, however many of its intents were claimed.
-    const objects = new Map<string, ReturnType<typeof loadWorkspaceObject>>();
+    const objects = new Map<string, ReturnType<typeof loadObjectSchema>>();
     for (const intent of intents) {
       const loading =
-        objects.get(intent.objectId) ?? loadWorkspaceObject(organizationId, intent.objectId);
+        objects.get(intent.objectId) ?? loadObjectSchema(db, organizationId, intent.objectId);
       objects.set(intent.objectId, loading);
       try {
         const { dataSource, object } = await loading;

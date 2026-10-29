@@ -1,18 +1,19 @@
 import { useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import type { EveMessage } from "eve/react";
 
 import type { ContractClient } from "@repo/contract";
 import { agentToolNamed } from "@repo/contract/agent-catalog";
-import { openHomeAfterWorkspaceChange } from "@/components/team/changing-workspace";
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { orpc } from "@/orpc/react";
 
 /** A namespace of the app's procedures (`records`, `workspace`, …). */
 type Namespace = keyof ContractClient;
 
 /**
- * The tools whose success moves the person out of this workspace: the session then acts in
- * another of theirs (or a new personal one), so the tab goes home, as the Settings buttons do.
+ * The tools whose success takes the person out of this workspace: the page then opens the app's
+ * entry (another of their workspaces, or the page that makes one), as the Settings buttons do.
  */
 const WORKSPACE_CHANGES: ReadonlySet<string> = new Set(["workspace_delete", "workspace_leave"]);
 
@@ -87,12 +88,13 @@ export const readsChangedBy = (toolName: string): readonly Namespace[] => {
 /**
  * Keeps the page beside the copilot up to date with its writes: the copilot calls the app's
  * procedures on the server, so nothing on the page knows of them otherwise. A call that left or
- * deleted the workspace opens /home; any other write refreshes the reads it may have changed
+ * deleted the workspace opens the app's entry; any other write refreshes the reads it may have changed
  * (partial-match `key()`s). The calls already done when the conversation finished loading (its
  * history) are skipped: only what the copilot does while it is open counts.
  */
 export const useCopilotWrites = (messages: readonly EveMessage[], loading: boolean) => {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const tracker = useRef<ReturnType<typeof createFinishedCallTracker> | null>(null);
   useEffect(() => {
     if (loading) {
@@ -106,11 +108,11 @@ export const useCopilotWrites = (messages: readonly EveMessage[], loading: boole
     }
     const fresh = tracker.current(messages);
     if (fresh.some((call) => WORKSPACE_CHANGES.has(call.toolName))) {
-      openHomeAfterWorkspaceChange();
+      router.replace(APP_ENTRY_PATH);
       return;
     }
     for (const namespace of new Set(fresh.flatMap((call) => readsChangedBy(call.toolName)))) {
       void queryClient.invalidateQueries({ queryKey: orpc[namespace].key() });
     }
-  }, [loading, messages, queryClient]);
+  }, [loading, messages, queryClient, router]);
 };

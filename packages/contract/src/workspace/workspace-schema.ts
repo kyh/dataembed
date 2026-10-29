@@ -26,22 +26,13 @@ export const invitationLink = (origin: string, invitationId: string) =>
   `${origin}${invitationPath(invitationId)}`;
 
 /**
- * Request header the browser sends with the organization id its page was rendered for. A session
- * whose workspace has since changed (the person was removed from that one) gets CONFLICT instead
- * of acting in another workspace; API keys and requests without it are unaffected.
+ * Request header naming the workspace a signed-in person's call is for, by its slug: the browser
+ * sends the workspace of the page making the call (its URL's `/<slug>/…`), and the server acts in
+ * it only once it has checked that the person is a member. A session's call to a workspace
+ * procedure without it is refused. API keys, connected apps and the copilot act in their own
+ * workspace and ignore it.
  */
 export const WORKSPACE_HEADER = "x-dataembed-workspace";
-
-/**
- * `data.reason` of that CONFLICT (`{ reason: STALE_WORKSPACE_REASON }`), which tells it apart from
- * other CONFLICTs (a taken slug or name, a unique violation): the tab is out of date, and a reload
- * shows the workspace the session acts in now.
- */
-export const STALE_WORKSPACE_REASON = "stale-workspace" as const;
-
-/** That CONFLICT's message to a tab whose session moved to another workspace it belongs to. */
-export const STALE_TAB_MESSAGE =
-  "This tab shows a different workspace than the one you're signed in to now. Reload the page.";
 
 export interface Workspace {
   id: string;
@@ -68,10 +59,8 @@ export interface WorkspaceSummary {
   workspace: Workspace;
 }
 
-/** A workspace the caller belongs to (`workspace.list`). */
+/** A workspace the caller belongs to (`workspace.list`); its pages are at `/<slug>`. */
 export interface WorkspaceMembership {
-  /** True for the workspace the caller's session acts in now. */
-  current: boolean;
   id: string;
   name: string;
   role: MemberRole;
@@ -171,9 +160,9 @@ export interface InvitationDetails {
   role: InvitedRole;
   /** `expired` when still pending past its expiry. */
   status: InvitationStatus;
-  /** The workspace's id, only for a viewer already in it (to open it); null otherwise. */
-  workspaceId: string | null;
   workspaceName: string;
+  /** The workspace's slug, only for a viewer already in it (to open it); null otherwise. */
+  workspaceSlug: string | null;
 }
 
 export const invitationIdInput = z.object({ id: z.string().trim().min(1).max(200) });
@@ -203,16 +192,6 @@ const workspaceNameSchema = z
 
 /** A workspace's name: what `workspace.create` names a new one and `workspace.rename` renames to. */
 export const workspaceNameInput = z.object({ name: workspaceNameSchema });
-
-/** One of the signed-in person's workspaces, by id. */
-export const workspaceIdSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(200)
-  .describe("The id of one of the person's workspaces");
-
-export const switchWorkspaceInput = z.object({ id: workspaceIdSchema });
 
 export const deleteWorkspaceInput = z.object({
   confirmName: z

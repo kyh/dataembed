@@ -17,6 +17,8 @@ import { useIsHydrated } from "@base-ui/utils/hydration";
 import { cn } from "cn";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { setCopilotOpen } from "@/components/copilot/copilot-store";
 import { useMayCall } from "@/hooks/use-may-call";
 import { orpc } from "@/orpc/react";
@@ -119,40 +121,41 @@ const GRID_CLASS = "grid grid-cols-1 gap-2 sm:grid-cols-2";
 
 /** An admin's setup steps: what to connect and turn on, and who to bring in. */
 const AdminSteps = ({ dataSourceCount }: { dataSourceCount: number }) => {
+  const workspace = useWorkspaceSlug();
   const aiReady = useAiReady();
   const pluginsOn = usePluginsOn();
   return (
     <div className={cn(GRID_CLASS, "lg:grid-cols-3")}>
       <LinkStep
-        href="/settings/data-sources"
+        href={settingsHref(workspace, "data-sources")}
         icon={<DatabaseIcon />}
         title="Connect your database"
         description="Work on records that live in your own Postgres, read-only by default."
         done={dataSourceCount > 1}
       />
       <LinkStep
-        href="/settings/plugins"
+        href={settingsHref(workspace, "plugins")}
         icon={<PlugIcon />}
         title="Turn on plugins"
         description="Find records on the web, enrich them with AI, and more."
         done={pluginsOn}
       />
       <LinkStep
-        href="/settings/ai"
+        href={settingsHref(workspace, "ai")}
         icon={<SparklesIcon />}
         title="Set up AI"
         description="Use the AI Gateway or bring your own Anthropic or OpenAI key."
         done={aiReady === true}
       />
       <LinkStep
-        href="/settings/ai"
+        href={settingsHref(workspace, "ai")}
         icon={<BotIcon />}
         title="Connect your agent (MCP)"
         description="Let Claude Code, Cursor or your own agent work on the CRM."
       />
       {/* Never marked done: the member count isn't in the workspace summary. */}
       <LinkStep
-        href="/settings/members"
+        href={settingsHref(workspace, "members")}
         icon={<UsersIcon />}
         title="Invite your team"
         description="Add teammates to this workspace and choose what they can do."
@@ -163,13 +166,14 @@ const AdminSteps = ({ dataSourceCount }: { dataSourceCount: number }) => {
 
 /** A member's first steps: only what a member can do, so nothing that needs an admin's rights. */
 const MemberSteps = ({ firstObject }: { firstObject: CrmObject | undefined }) => {
+  const workspace = useWorkspaceSlug();
   const aiReady = useAiReady();
   const hydrated = useIsHydrated();
   return (
     <div className={cn(GRID_CLASS, "lg:grid-cols-4")}>
       {firstObject === undefined ? null : (
         <LinkStep
-          href={`/objects/${firstObject.slug}`}
+          href={objectHref(workspace, firstObject.slug)}
           icon={<TableIcon />}
           title="Explore your records"
           description={`Filter, sort and open records, starting with ${firstObject.labelPlural}.`}
@@ -200,7 +204,7 @@ const MemberSteps = ({ firstObject }: { firstObject: CrmObject | undefined }) =>
         description="Claude Code, Cursor or your own agent can work on the CRM over MCP, with a key from an admin."
       />
       <LinkStep
-        href="/settings/members"
+        href={settingsHref(workspace, "members")}
         icon={<UsersIcon />}
         title="See who's here"
         description="The people in this workspace and their roles."

@@ -7,11 +7,12 @@ import { after, describe, test } from "node:test";
 
 import { eq, inArray, like, or } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member, oauthClient, organization, rateLimit, user } from "@repo/db/drizzle-schema-auth";
+import { oauthClient, rateLimit, user } from "@repo/db/drizzle-schema-auth";
 
 import { parseEnv } from "../env";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { cookieOf } from "../testing/people";
+import { cookieOf, removePeople } from "../testing/people";
+import { closeTestPools } from "../testing/workspace-fixture";
 import { APP_URL } from "./app-url";
 import { getAuth } from "./auth";
 import { clientIpConfig } from "./client-ip";
@@ -100,24 +101,13 @@ const signUp = async () => {
 describe("auth rate limits", { skip: dbSuiteSkip }, () => {
   after(async () => {
     const users = await db.select({ id: user.id }).from(user).where(inArray(user.email, emails));
-    const userIds = users.map((row) => row.id);
-    if (userIds.length > 0) {
-      const memberships = await db
-        .select({ organizationId: member.organizationId })
-        .from(member)
-        .where(inArray(member.userId, userIds));
-      const organizationIds = memberships.map((row) => row.organizationId);
-      if (organizationIds.length > 0) {
-        await db.delete(organization).where(inArray(organization.id, organizationIds));
-      }
-      await db.delete(user).where(inArray(user.id, userIds));
-    }
+    await removePeople(users.map((row) => row.id));
     if (used.size > 0) {
       await db
         .delete(rateLimit)
         .where(or(...[...used].map((ip) => like(rateLimit.key, `${ip}|%`))));
     }
-    await db.$client.end();
+    await closeTestPools();
   });
 
   test("session reads aren't counted at all", async () => {

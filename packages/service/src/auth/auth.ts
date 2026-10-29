@@ -45,9 +45,10 @@ if (clientIp.spoofable && process.env.NODE_ENV === "production") {
 
 /**
  * The organization plugin keeps the workspace tables (`organization`, `member`, `invitation`) and
- * the session's active workspace (`activeOrganizationId`). Its endpoints are all disabled: the
- * workspace and its team change through the `workspace.*` procedures (`crm/team.ts`), which
- * people, the copilot and API keys alike call.
+ * the session's active workspace (`activeOrganizationId`), which here is only the workspace the
+ * person used last, where the app's entry opens (`resolve-workspace.ts`). Its endpoints are all
+ * disabled: the workspace and its team change through the `workspace.*` procedures
+ * (`crm/team.ts`), which people, the copilot and API keys alike call.
  */
 const workspaces = organization();
 
@@ -84,15 +85,15 @@ const createAuth = () =>
       // to a blank name is refused.
       user: {
         create: {
-          // Sign-up makes the person their own workspace. A session names none until its first
-          // request picks their oldest membership (`resolve-workspace.ts`), which makes them one
-          // when this failed: so the failure doesn't fail the sign-up, whose account stands.
+          // Sign-up makes the person their first workspace, set up and ready (`createWorkspace`).
+          // Its failure doesn't fail the sign-up, whose account stands: the app's entry then
+          // opens the page where they make one, as for anyone left without a workspace.
           after: async (user) => {
             try {
               await createPersonalWorkspace(user);
             } catch (error) {
               console.error(
-                "[auth] sign-up's workspace wasn't made; the first request makes it",
+                "[auth] sign-up's workspace wasn't made; the person makes one from the app",
                 error,
               );
             }
@@ -178,18 +179,6 @@ const createAuth = () =>
       max: 100,
       storage: "database",
       window: 60,
-    },
-    session: {
-      additionalFields: {
-        // The workspace picked for the OAuth authorization in progress (`oauth/workspace-pick.ts`):
-        // only `connectedApps.pickWorkspace` sets it.
-        oauthWorkspaceId: {
-          input: false,
-          references: { field: "id", model: "organization", onDelete: "set null" },
-          required: false,
-          type: "string",
-        },
-      },
     },
     socialProviders,
     // Origins allowed to drive authenticated requests, for better-auth's own Origin checks; the

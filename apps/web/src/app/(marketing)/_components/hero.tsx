@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Button } from "@repo/ui/components/button";
 
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+
 import { Cross } from "./cross";
 import { ProductPreview } from "./product-preview";
 import { SessionCta } from "./session-cta";
@@ -46,7 +48,7 @@ export const Hero = () => (
         <div className="mt-8 flex w-full flex-wrap items-center justify-center gap-2">
           <SessionCta
             variant="alternative"
-            signedIn={{ href: "/home", label: "Open your workspace" }}
+            signedIn={{ href: APP_ENTRY_PATH, label: "Open your workspace" }}
             signedOut={{ href: "/auth/register", label: "Get started" }}
           />
           <Button variant="muted" render={<Link href="/docs" />} nativeButton={false}>

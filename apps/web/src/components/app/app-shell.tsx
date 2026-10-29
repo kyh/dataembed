@@ -8,8 +8,19 @@ import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 
 import { CopilotPanel } from "@/components/copilot/copilot-panel";
 
-import { AppSidebar } from "./app-sidebar";
+import { AppSidebar, ObjectLinksSkeleton, WorkspaceNameSkeleton } from "./app-sidebar";
 import type { SidebarSlots } from "./app-sidebar";
+
+/** The frame while a workspace's own streams in: its sidebar's place, the page's empty. */
+export const AppShellSkeleton = () => (
+  <div className="flex h-dvh overflow-hidden bg-background">
+    <aside className="hidden w-60 shrink-0 border-r border-sidebar-border bg-sidebar md:block">
+      <WorkspaceNameSkeleton />
+      <ObjectLinksSkeleton />
+    </aside>
+    <div className="min-w-0 flex-1" />
+  </div>
+);
 
 interface AppShellProps {
   children: ReactNode;

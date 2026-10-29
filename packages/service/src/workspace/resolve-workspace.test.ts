@@ -4,57 +4,50 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
-import { NAME_TAKEN_REASON } from "@repo/contract/error-data";
-import {
-  STALE_WORKSPACE_REASON,
-  WORKSPACE_HEADER,
-} from "@repo/contract/workspace/workspace-schema";
-import { nameKey } from "@repo/contract/workspace/display-name";
+import { NOT_A_MEMBER_REASON } from "@repo/contract/error-data";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
+import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { dataSource } from "@repo/db/drizzle-schema";
 import { member } from "@repo/db/drizzle-schema-auth";
 import { RPCHandler } from "@orpc/server/fetch";
 import { z } from "zod";
 
 import { appRouter } from "../root-router";
 import { dbSuiteSkip } from "../testing/db-suite";
+import type { SignedUpPerson } from "../testing/people";
+import { removePeople, sessionOf, signUp } from "../testing/people";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
-import { resolveWorkspace } from "./resolve-workspace";
+import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace";
 
 /**
- * A request from a tab showing another workspace than the session's is refused (CONFLICT) and
- * never acts there; the message says whether the person still belongs to the tab's workspace.
+ * A signed-in person's request acts in the workspace it names by slug (a page's URL, or the
+ * header its calls carry), once the person is checked to be a member there: whichever workspace
+ * they used last, and never another. One they aren't in is FORBIDDEN, whether it exists or not.
  */
-const STILL_A_MEMBER =
-  "This tab shows a different workspace than the one you're signed in to now. Reload the page.";
+
+after(closeTestPools);
 
 /** An error as the RPC protocol serializes it. */
-const rpcErrorSchema = z.object({
-  json: z.object({ code: z.string(), data: z.unknown().optional(), message: z.string() }),
-});
+const rpcErrorSchema = z.object({ json: z.object({ code: z.string(), message: z.string() }) });
 
-describe("a tab showing another workspace", { skip: dbSuiteSkip }, () => {
+describe("the workspace a session's request names", { skip: dbSuiteSkip }, () => {
   let carol: TestWorkspace;
   let team: TestWorkspace;
+  let stranger: TestWorkspace;
 
-  const resolve = (expectedOrganizationId: string | null) =>
-    resolveWorkspace(
-      {
-        kind: "session",
-        session: fakeSession({
-          activeOrganizationId: carol.organizationId,
-          name: "Carol",
-          userId: carol.userId,
-        }),
-      },
-      expectedOrganizationId,
-    );
+  /** Carol's session, which used `lastUsed` last. */
+  const carolsSession = (lastUsed: string | null = carol.organizationId) =>
+    fakeSession({ activeOrganizationId: lastUsed, name: "Carol", userId: carol.userId });
+
+  const resolve = (requested: string | null, lastUsed?: string | null) =>
+    resolveWorkspace({ kind: "session", session: carolsSession(lastUsed) }, requested);
 
   before(async () => {
     carol = await createTestWorkspace("Carol");
     team = await createTestWorkspace("Team");
+    stranger = await createTestWorkspace("Stranger");
     await db.insert(member).values({
       createdAt: new Date(),
       id: randomUUID(),
@@ -67,46 +60,48 @@ describe("a tab showing another workspace", { skip: dbSuiteSkip }, () => {
   after(async () => {
     await carol.remove();
     await team.remove();
-    await closeTestPools();
+    await stranger.remove();
   });
 
-  test("one the person still belongs to: refused, without saying they left", async () => {
-    await assert.rejects(resolve(team.organizationId), {
-      code: "CONFLICT",
-      message: STILL_A_MEMBER,
+  test("acts in the workspace it names, as a member there, whichever was used last", async () => {
+    for (const lastUsed of [carol.organizationId, team.organizationId, null]) {
+      const own = await resolve(carol.slug, lastUsed);
+      assert.deepEqual([own.organizationId, own.role], [carol.organizationId, "owner"]);
+      const joined = await resolve(team.slug, lastUsed);
+      assert.deepEqual([joined.organizationId, joined.role], [team.organizationId, "member"]);
+    }
+  });
+
+  test("one the person isn't in is FORBIDDEN, whether it exists or not; none named is BAD_REQUEST", async () => {
+    for (const slug of [stranger.slug, "nowhere-abcdef", carol.organizationId]) {
+      await assert.rejects(resolve(slug), {
+        code: "FORBIDDEN",
+        data: { reason: NOT_A_MEMBER_REASON },
+        message: NOT_A_MEMBER_MESSAGE,
+      });
+    }
+    await assert.rejects(resolve(null), {
+      code: "BAD_REQUEST",
+      message: `Name the workspace this call is for: its slug in the ${WORKSPACE_HEADER} header.`,
     });
   });
 
-  test("the browser can tell the stale-tab CONFLICT from other CONFLICTs", async () => {
+  test("over RPC, the browser's header names the workspace", async () => {
     const handler = new RPCHandler(appRouter);
-    /** Calls `procedure` over RPC as Carol, from a tab showing `tabOrganizationId`. */
-    const call = async (
-      procedure: string,
-      json: Readonly<Record<string, string>>,
-      tabOrganizationId: string,
-    ) => {
-      const headers = new Headers({
-        [WORKSPACE_HEADER]: tabOrganizationId,
-        "content-type": "application/json",
-      });
+    /** Calls `workspace.get` over RPC as Carol, from a page of `workspace` (none: no header). */
+    const call = async (workspace: string | null) => {
+      const headers = new Headers({ "content-type": "application/json" });
+      if (workspace !== null) {
+        headers.set(WORKSPACE_HEADER, workspace);
+      }
       const { response } = await handler.handle(
-        new Request(`http://localhost/api/orpc/${procedure}`, {
-          body: JSON.stringify({ json }),
+        new Request("http://localhost/api/orpc/workspace/get", {
+          body: JSON.stringify({ json: {} }),
           headers,
           method: "POST",
         }),
         {
-          context: {
-            headers,
-            principal: {
-              kind: "session",
-              session: fakeSession({
-                activeOrganizationId: carol.organizationId,
-                name: "Carol",
-                userId: carol.userId,
-              }),
-            },
-          },
+          context: { headers, principal: { kind: "session", session: carolsSession() } },
           prefix: "/api/orpc",
         },
       );
@@ -115,45 +110,50 @@ describe("a tab showing another workspace", { skip: dbSuiteSkip }, () => {
       return { body, status: response.status };
     };
 
-    const stale = await call("workspace/members", {}, team.organizationId);
-    assert.equal(stale.status, 409);
-    assert.deepEqual(stale.body, {
-      json: {
-        code: "CONFLICT",
-        data: { reason: STALE_WORKSPACE_REASON },
-        defined: false,
-        message: STILL_A_MEMBER,
-      },
+    const inTeam = await call(team.slug);
+    assert.equal(inTeam.status, 200);
+    assert.match(JSON.stringify(inTeam.body), new RegExp(team.organizationId, "u"));
+    const elsewhere = await call(stranger.slug);
+    assert.equal(elsewhere.status, 403);
+    assert.deepEqual(rpcErrorSchema.parse(elsewhere.body).json, {
+      code: "FORBIDDEN",
+      message: NOT_A_MEMBER_MESSAGE,
     });
-
-    // Carol is an owner of her own workspace; a taken data-source name is a CONFLICT too.
-    await db.insert(dataSource).values({
-      kind: "postgres",
-      name: "Warehouse",
-      nameKey: nameKey("Warehouse"),
-      organizationId: carol.organizationId,
-    });
-    const taken = await call(
-      "dataSources/create",
-      {
-        database: "crm",
-        host: "db.example.com",
-        name: "Warehouse",
-        password: "secret",
-        username: "reader",
-      },
-      carol.organizationId,
-    );
-    assert.equal(taken.status, 409);
-    const { json: error } = rpcErrorSchema.parse(taken.body);
-    assert.equal(error.code, "CONFLICT");
-    assert.deepEqual(error.data, { reason: NAME_TAKEN_REASON }, "a taken name, not a stale tab");
+    const unnamed = await call(null);
+    assert.equal(unnamed.status, 400);
   });
+});
 
-  test("no header, or the session's own workspace: acts there", async () => {
-    const unlabeled = await resolve(null);
-    assert.equal(unlabeled.organizationId, carol.organizationId);
-    const own = await resolve(carol.organizationId);
-    assert.equal(own.organizationId, carol.organizationId);
+describe("the workspace a session used last", { skip: dbSuiteSkip }, () => {
+  const people: SignedUpPerson[] = [];
+
+  after(() => removePeople(people.map((person) => person.id)));
+
+  test("is recorded on the session, written only when it changes", async () => {
+    const person = await signUp("Lu Lastused");
+    people.push(person);
+    const { session } = await sessionOf(person);
+    /** The session row's version: every UPDATE of it makes a new one. */
+    const versionOf = async () => {
+      const [row] = await db.execute<{ version: string }>(
+        sql`SELECT xmin::text AS "version" FROM "session" WHERE id = ${session.id}`,
+      );
+      return row?.version;
+    };
+    const resolveAs = async () =>
+      resolveWorkspace({ kind: "session", session: await sessionOf(person) }, person.slug);
+
+    const fresh = await versionOf();
+    await resolveAs();
+    const recorded = await sessionOf(person);
+    assert.equal(
+      "activeOrganizationId" in recorded.session ? recorded.session.activeOrganizationId : null,
+      person.organizationId,
+    );
+    const written = await versionOf();
+    assert.notEqual(written, fresh, "the first request records it");
+    await resolveAs();
+    await resolveAs();
+    assert.equal(await versionOf(), written, "requests in the same workspace write nothing");
   });
 });

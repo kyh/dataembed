@@ -6,7 +6,9 @@
  * exception.
  */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { db } from "@repo/db/drizzle-client";
 
+import { databaseUnavailable, isDatabaseUnavailable, notFound } from "../crm/errors";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { PresentView } from "./presenters";
@@ -24,22 +26,21 @@ type AgentCallOutcome =
   | { ok: true; text: string; value: JsonValue }
   | { message: string; ok: false };
 
-const viewOf = (principal: AgentPrincipal, origin: string): PresentView => {
+/** The principal's workspace, and whether it may read records. */
+const standingOf = (principal: AgentPrincipal) => {
   switch (principal.kind) {
     case "api_key": {
       return {
         organizationId: principal.key.organizationId,
-        origin,
         readsRecords: principal.key.scopes.includes("records:read"),
       };
     }
     case "copilot": {
-      return { organizationId: principal.organizationId, origin, readsRecords: true };
+      return { organizationId: principal.organizationId, readsRecords: true };
     }
     case "oauth": {
       return {
         organizationId: principal.grant.organizationId,
-        origin,
         readsRecords: principal.grant.scopes.includes("records:read"),
       };
     }
@@ -47,6 +48,38 @@ const viewOf = (principal: AgentPrincipal, origin: string): PresentView => {
       throw principal satisfies never;
     }
   }
+};
+
+/**
+ * The workspace's row; an outage of our database is SERVICE_UNAVAILABLE, its cause logged, as the
+ * router's backstop does (this runs before the call reaches the router).
+ */
+const workspaceRowOf = async (organizationId: string) => {
+  try {
+    return await db.query.organization.findFirst({
+      columns: { slug: true },
+      where: { id: organizationId },
+    });
+  } catch (error) {
+    if (!isDatabaseUnavailable(error)) {
+      throw error;
+    }
+    console.error("[agent-tools] database unavailable", error);
+    throw databaseUnavailable(error);
+  }
+};
+
+/**
+ * Who a result is for: the principal's workspace, with its slug, which every record link names
+ * (`/<slug>/objects/…`). NOT_FOUND once the workspace is gone.
+ */
+const viewOf = async (principal: AgentPrincipal, origin: string): Promise<PresentView> => {
+  const standing = standingOf(principal);
+  const workspace = await workspaceRowOf(standing.organizationId);
+  if (!workspace) {
+    throw notFound("This workspace no longer exists.");
+  }
+  return { ...standing, origin, workspace: workspace.slug };
 };
 
 /** The optional inputs that make a read smaller, and how a refusal names them. */
@@ -86,7 +119,7 @@ export const callAgentTool = async (
 ): Promise<AgentCallOutcome> => {
   const context: ORPCContext = { headers: new Headers(), principal };
   try {
-    const presented = await tool.present(args, { context, view: viewOf(principal, origin) });
+    const presented = await tool.present(args, { context, view: await viewOf(principal, origin) });
     if (!presented.ok) {
       return { message: invalidInputMessage(tool.name, presented.issues), ok: false };
     }

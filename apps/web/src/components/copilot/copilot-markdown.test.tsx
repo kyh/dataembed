@@ -39,8 +39,8 @@ describe("CopilotMarkdown", () => {
 
 describe("isAppPath", () => {
   test("accepts in-app paths", () => {
-    assert.equal(isAppPath("/objects/companies/1"), true);
-    assert.equal(isAppPath("/objects/deals?view=1#top"), true);
+    assert.equal(isAppPath("/acme-k3x9q0/objects/companies/1"), true);
+    assert.equal(isAppPath("/acme-k3x9q0/objects/deals?view=1#top"), true);
   });
 
   test("rejects other hosts, however they are spelled", () => {

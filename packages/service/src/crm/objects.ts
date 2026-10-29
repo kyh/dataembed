@@ -30,7 +30,7 @@ import { mapAttributeType, pgTypeInfo } from "../datasource/postgres/type-map";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin } from "../workspace/workspace-context";
 import { adapterForDataSource } from "./adapters";
-import { ensureWorkspace, findManagedSource, requireWorkspaceObjectRow } from "./bootstrap";
+import { findManagedSource } from "./bootstrap";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
@@ -51,12 +51,8 @@ import type { SlugAttempt } from "./slugs";
 import { createWithSlug } from "./slugs";
 import { listViews, loadViewRows, toViews } from "./views";
 
-/**
- * Every object of the workspace, in sidebar order, with how many fields it shows (bootstrapping
- * a brand-new workspace).
- */
+/** Every object of the workspace, in sidebar order, with how many fields it shows. */
 export const listObjects = async (workspace: WorkspaceContext) => {
-  await ensureWorkspace(workspace.organizationId);
   const [rows, sources, fieldCounts] = await Promise.all([
     db
       .select()
@@ -92,16 +88,12 @@ export const listObjects = async (workspace: WorkspaceContext) => {
   };
 };
 
-/**
- * An object (by id or slug) with its attributes and views. A workspace's first read bootstraps
- * it (see `requireWorkspaceObjectRow`), so a deep link to a default object works on the first
- * load.
- */
+/** An object (by id or slug) with its attributes and views. */
 export const getObject = async (
   workspace: WorkspaceContext,
   ref: string,
 ): Promise<ObjectWithSchema> => {
-  const object = await requireWorkspaceObjectRow(workspace.organizationId, ref);
+  const object = await requireObjectRow(db, workspace.organizationId, ref);
   // Its views' rows need only its id: they are read with its attributes and data source.
   const [{ attributes, dataSource: source }, viewRows] = await Promise.all([
     loadSchemaOf(db, object),
@@ -120,7 +112,6 @@ export const createObject = async (
   workspace: WorkspaceContext,
   input: CreateObjectInput,
 ): Promise<ObjectWithSchema> => {
-  await ensureWorkspace(workspace.organizationId);
   const source = await findManagedSource(db, workspace.organizationId);
   if (!source) {
     throw notFound("This workspace has no managed data source.");

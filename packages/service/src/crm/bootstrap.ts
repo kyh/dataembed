@@ -1,20 +1,15 @@
 /**
- * Workspace bootstrap: on first use a workspace gets its managed data source (a `ws_…` schema in
- * our database) with People, Companies and Deals as real tables, their default views, plugin
- * installations, AI settings and a few sample records.
- *
- * Idempotent and safe under concurrency: a workspace with a managed source is done; otherwise
- * the work runs in one metadata transaction holding a per-workspace advisory lock, re-checking
- * after taking it. Managed DDL is idempotent and bootstrap adopts tables and columns that already
- * exist, so a rolled-back attempt leaves nothing a retry trips over. Sample rows are inserted
- * after commit, once.
+ * Workspace bootstrap: a workspace is set up when it is created (`createWorkspace`), in the
+ * transaction that creates it. It gets its managed data source (a `ws_…` schema in our database)
+ * with People, Companies and Deals as real tables and their default views; plugins and the model
+ * provider start at their defaults (no rows). The managed source's and objects' rows commit with
+ * the workspace or not at all. The schema's DDL runs on the managed source's own connections, so
+ * a creation that fails drops the schema again. A few sample records are inserted once the
+ * workspace has committed (`seedWorkspace`).
  */
 import type { SelectOptionColor } from "@repo/contract/crm/attribute-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { sql } from "@repo/db";
-import { db } from "@repo/db/drizzle-client";
 import { dataSource } from "@repo/db/drizzle-schema";
-import { ORPCError } from "@orpc/server";
 
 import { managedSchemaManager, managedSchemaName } from "../datasource/managed/schema-manager";
 import type { DbExecutor, DbTransaction } from "./db-executor";
@@ -22,11 +17,9 @@ import type { DataSourceRow, ObjectRow } from "./dto";
 import { withClientErrors } from "./errors";
 import type { ManagedAttributeSpec } from "./managed-objects";
 import { createManagedObject } from "./managed-objects";
-import { loadSchemaOf, requireObjectRow } from "./metadata";
 import type { SeedObjects } from "./sample-data";
 import { seedSampleData } from "./sample-data";
 
-const LOCK_PREFIX = "dataembed:bootstrap:";
 const MANAGED_SOURCE_NAME = "Workspace database";
 
 const option = (value: string, label: string, color: SelectOptionColor) => ({
@@ -104,7 +97,6 @@ const createManagedSource = async (tx: DbTransaction, organizationId: string) =>
 
 const createDefaultObjects = async (tx: DbTransaction, source: DataSourceRow) => {
   const companies = await createManagedObject(tx, {
-    adoptExisting: true,
     attributes: COMPANY_ATTRIBUTES,
     createdBy: null,
     description: "Organizations you work with.",
@@ -115,7 +107,6 @@ const createDefaultObjects = async (tx: DbTransaction, source: DataSourceRow) =>
     source,
   });
   const people = await createManagedObject(tx, {
-    adoptExisting: true,
     attributes: [
       { isLabel: true, label: "Name", slug: "name", type: "text" },
       { label: "Email", slug: "email", type: "email" },
@@ -133,7 +124,6 @@ const createDefaultObjects = async (tx: DbTransaction, source: DataSourceRow) =>
     source,
   });
   const deals = await createManagedObject(tx, {
-    adoptExisting: true,
     attributes: [
       { isLabel: true, label: "Name", slug: "name", type: "text" },
       { label: "Amount", slug: "amount", type: "currency" },
@@ -152,100 +142,32 @@ const createDefaultObjects = async (tx: DbTransaction, source: DataSourceRow) =>
   return { companies, deals, people };
 };
 
-/**
- * Everything a new workspace gets, in one transaction: its managed source and default objects.
- * Null when another call won the race.
- */
-const bootstrapInTransaction = (organizationId: string) =>
-  db.transaction(async (tx): Promise<{ objects: SeedObjects; source: DataSourceRow } | null> => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${LOCK_PREFIX + organizationId}))`);
-    if (await findManagedSource(tx, organizationId)) {
-      return null;
-    }
-    const source = await createManagedSource(tx, organizationId);
-    const objects = await createDefaultObjects(tx, source);
-    return { objects, source };
-  });
+/** What a new workspace's bootstrap made: its managed source and default objects. */
+export interface BootstrappedWorkspace {
+  objects: SeedObjects;
+  source: DataSourceRow;
+}
 
 /**
- * Bootstraps the workspace unless it already is (no in-process memo: its test calls this
- * directly; the app goes through `ensureWorkspace`). Returns whether this call did the work.
+ * Sets up a new workspace in `tx`, the transaction creating it: its managed source (the schema's
+ * DDL runs on the managed source's own connections) and default objects with their views.
  */
-export const bootstrapWorkspace = async (organizationId: string) => {
-  if (await findManagedSource(db, organizationId)) {
-    return false;
-  }
-  const created = await bootstrapInTransaction(organizationId);
-  if (!created) {
-    return false;
-  }
+export const bootstrapWorkspace = async (
+  tx: DbTransaction,
+  organizationId: string,
+): Promise<BootstrappedWorkspace> => {
+  const source = await createManagedSource(tx, organizationId);
+  return { objects: await createDefaultObjects(tx, source), source };
+};
+
+/**
+ * Inserts a new workspace's sample records once it has committed. A failure is logged: sample
+ * rows are a convenience, and the workspace is usable without them.
+ */
+export const seedWorkspace = async ({ objects, source }: BootstrappedWorkspace) => {
   try {
-    await seedSampleData(created.source, created.objects);
+    await seedSampleData(source, objects);
   } catch (error) {
-    // Sample rows are a convenience: the workspace is usable without them.
     console.error("[crm] seeding sample data failed", error);
   }
-  return true;
 };
-
-const bootstrapped = new Set<string>();
-const inFlight = new Map<string, Promise<void>>();
-
-const bootstrapShared = async (organizationId: string) => {
-  try {
-    await bootstrapWorkspace(organizationId);
-    bootstrapped.add(organizationId);
-  } finally {
-    inFlight.delete(organizationId);
-  }
-};
-
-/**
- * Makes sure the workspace is bootstrapped. Cheap after the first call per process (an in-memory
- * set); concurrent calls in one process share one attempt.
- */
-export const ensureWorkspace = async (organizationId: string) => {
-  if (bootstrapped.has(organizationId)) {
-    return;
-  }
-  let pending = inFlight.get(organizationId);
-  if (!pending) {
-    pending = bootstrapShared(organizationId);
-    inFlight.set(organizationId, pending);
-  }
-  await pending;
-};
-
-/**
- * An object's row (by id or slug) for a read (`getObject`, the record service), bootstrapping a
- * workspace that was never opened: its default objects only exist after that, so when the object
- * isn't found the workspace is bootstrapped (`ensureWorkspace`, memoized) and the object looked
- * up once more. An object that exists is read without bootstrapping, so a workspace whose own
- * objects already use a default name (a connected `people` table) isn't forced through a
- * bootstrap that would refuse that name; a failed bootstrap is logged and the read stays
- * NOT_FOUND.
- */
-export const requireWorkspaceObjectRow = async (organizationId: string, ref: string) => {
-  try {
-    return await requireObjectRow(db, organizationId, ref);
-  } catch (error) {
-    const missing = error instanceof ORPCError && error.code === "NOT_FOUND";
-    if (!missing || bootstrapped.has(organizationId)) {
-      throw error;
-    }
-    try {
-      await ensureWorkspace(organizationId);
-    } catch (bootstrapError) {
-      console.error(
-        `[crm] bootstrapping workspace ${organizationId} on a read failed`,
-        bootstrapError,
-      );
-      throw error;
-    }
-    return await requireObjectRow(db, organizationId, ref);
-  }
-};
-
-/** An object's schema rows for a read (`requireWorkspaceObjectRow`, then `loadSchemaOf`). */
-export const loadWorkspaceObject = async (organizationId: string, ref: string) =>
-  loadSchemaOf(db, await requireWorkspaceObjectRow(organizationId, ref));

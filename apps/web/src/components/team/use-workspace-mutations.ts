@@ -1,36 +1,36 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { client, orpc } from "@/orpc/react";
+import { APP_ENTRY_PATH, workspacePath } from "@repo/contract/workspace/workspace-paths";
+import { orpc } from "@/orpc/react";
 
-import { changingWorkspace } from "./changing-workspace";
 import { refreshAfterRefusal } from "./team-refusals";
 import { focusHeadingIfDropped } from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 
 /*
- * Workspace changes go through the `workspace.*` procedures. Opening another workspace (switching,
- * creating, deleting this one) ends in a full page load of /home (`changingWorkspace`).
+ * Workspace changes go through the `workspace.*` procedures. Every page names its workspace in
+ * its URL, so opening another one is a navigation: to the new one's home after creating it, and
+ * to the app's entry (the workspace used last, or making one) after deleting this one.
  */
-
-/** Makes another of the person's workspaces the session's, then opens it. */
-export const useSwitchWorkspace = () =>
-  useMutation({
-    mutationFn: (organizationId: string) =>
-      changingWorkspace((moving) => client.workspace.switch({ id: organizationId }, moving)),
-  });
 
 /**
- * Creates a workspace the person owns and opens it (the session moves to it); its first
- * `workspace.get` sets up People, Companies and Deals.
+ * Creates a workspace the person owns, set up with People, Companies and Deals, and opens it.
+ * Stays pending until the navigation starts, so the form stays busy.
  */
-export const useCreateWorkspace = () =>
-  useMutation({
-    mutationFn: (name: string) =>
-      changingWorkspace((moving) => client.workspace.create({ name }, moving)),
-  });
+export const useCreateWorkspace = () => {
+  const router = useRouter();
+  return useMutation(
+    orpc.workspace.create.mutationOptions({
+      onSuccess: ({ workspace }) => {
+        router.push(workspacePath(workspace.slug));
+      },
+    }),
+  );
+};
 
 /**
  * A rename or delete refused because the viewer's standing changed (they were made a member, say)
@@ -47,7 +47,10 @@ const refreshWorkspaceAfterRefusal = (queryClient: QueryClient, headingRef: Head
     await focusHeadingIfDropped(headingRef);
   });
 
-/** Renames the workspace; the sidebar and the switcher read the new name. */
+/**
+ * Renames the workspace; the sidebar and the switcher read the new name. Its slug, and so every
+ * link to it, stays as it was.
+ */
 export const useRenameWorkspace = (headingRef: HeadingRef) => {
   const queryClient = useQueryClient();
   return useMutation(
@@ -64,14 +67,18 @@ export const useRenameWorkspace = (headingRef: HeadingRef) => {
 
 /**
  * Deletes the workspace and everything in it, confirmed with its name as the owner typed it
- * (`confirmName`), then opens home: the server opens another of the person's workspaces, or a new
- * personal one when this was their last.
+ * (`confirmName`), then opens the app's entry: another of the person's workspaces, or the page
+ * that makes one when this was their last.
  */
 export const useDeleteWorkspace = (headingRef: HeadingRef) => {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (confirmName: string) =>
-      changingWorkspace((moving) => client.workspace.delete({ confirmName }, moving)),
-    onError: refreshWorkspaceAfterRefusal(queryClient, headingRef),
-  });
+  const router = useRouter();
+  return useMutation(
+    orpc.workspace.delete.mutationOptions({
+      onError: refreshWorkspaceAfterRefusal(queryClient, headingRef),
+      onSuccess: () => {
+        router.replace(APP_ENTRY_PATH);
+      },
+    }),
+  );
 };

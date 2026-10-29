@@ -93,15 +93,24 @@ export const recordLabel = (labelAttributeId: string | null, record: Pick<Record
   return isEmpty(value) ? null : String(value);
 };
 
+/** Where a model's record links point: the app's origin, and the workspace's slug. */
+export interface RecordLinks {
+  origin: string;
+  workspace: string;
+}
+
 /**
- * The record's page in the app, as an absolute link on `origin`, or null for rows that can't be
- * opened (keyless tables).
+ * The record's page in the app, as an absolute link (`<origin>/<workspace>/objects/…`), or null
+ * for rows that can't be opened (keyless tables).
  */
 export const recordUrl = (
-  origin: string,
+  links: RecordLinks,
   object: Pick<CrmObject, "primaryKey" | "slug">,
   recordId: string,
-) => (object.primaryKey === null ? null : `${origin}${recordHref(object.slug, recordId)}`);
+) =>
+  object.primaryKey === null
+    ? null
+    : `${links.origin}${recordHref(links.workspace, object.slug, recordId)}`;
 
 /** A reference value with the target record's label: `{ id, label }`. */
 const referenceValue = (
@@ -118,8 +127,8 @@ const referenceValue = (
 interface CompactRecordOptions {
   /** Restrict values to these attributes (default: every visible one). */
   attributes?: readonly Attribute[];
-  /** The origin record links point at. */
-  origin: string;
+  /** Where record links point. */
+  links: RecordLinks;
   referenceLabels: ReferenceLabels;
   /** Text longer than this is cut (`shortenedValue`); null tells every value whole. */
   textLimit: number | null;
@@ -164,7 +173,7 @@ export const compactRecord = (
   const compact: JsonObject = {
     id: record.id,
     label: recordLabel(index.labelAttribute?.id ?? null, record),
-    url: recordUrl(options.origin, index.object, record.id),
+    url: recordUrl(options.links, index.object, record.id),
     values,
   };
   if (Object.keys(truncated).length > 0) {
@@ -189,7 +198,7 @@ export const NOT_READ_BACK_NOTE =
 export const compactWritten = (
   index: ObjectIndex,
   record: WrittenRecord,
-  { canRead, origin }: { canRead: boolean; origin: string },
+  { canRead, links }: { canRead: boolean; links: RecordLinks },
 ): JsonObject => {
   if (!canRead) {
     return { id: record.id };
@@ -198,10 +207,10 @@ export const compactWritten = (
     return {
       id: record.id,
       note: NOT_READ_BACK_NOTE,
-      url: recordUrl(origin, index.object, record.id),
+      url: recordUrl(links, index.object, record.id),
     };
   }
-  return compactRecord(index, record, { origin, referenceLabels: {}, textLimit: LIST_TEXT_LIMIT });
+  return compactRecord(index, record, { links, referenceLabels: {}, textLimit: LIST_TEXT_LIMIT });
 };
 
 /**

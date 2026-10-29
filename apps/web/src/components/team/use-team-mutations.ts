@@ -1,20 +1,20 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { client, orpc } from "@/orpc/react";
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+import { orpc } from "@/orpc/react";
 
-import { changingWorkspace } from "./changing-workspace";
 import { refreshAfterRefusal } from "./team-refusals";
 import { focusHeadingIfDropped } from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 
 /*
  * Team changes go through the `workspace.*` procedures, which decide who may do what. They act in
- * the workspace this tab shows (its calls name it: a tab another tab moved on is refused as out of
- * date), and name members and invitations by email. Each mutation invalidates only the reads it
- * changes.
+ * the workspace the page shows (its URL names it), and name members and invitations by email.
+ * Each mutation invalidates only the reads it changes.
  */
 
 /**
@@ -102,13 +102,18 @@ export const useRemoveMember = (headingRef: HeadingRef) => {
 };
 
 /**
- * Leaves the workspace, then loads home afresh: the server opens another workspace of theirs (or
- * a new personal one), and nothing cached for this one may be shown again.
+ * Leaves the workspace, then opens the app's entry: another workspace of theirs, or the page that
+ * makes one when this was their last.
  */
 export const useLeaveWorkspace = () => {
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => changingWorkspace((moving) => client.workspace.leave({}, moving)),
-    onError: refreshTeamAfterRefusal(queryClient),
-  });
+  const router = useRouter();
+  return useMutation(
+    orpc.workspace.leave.mutationOptions({
+      onError: refreshTeamAfterRefusal(queryClient),
+      onSuccess: () => {
+        router.replace(APP_ENTRY_PATH);
+      },
+    }),
+  );
 };

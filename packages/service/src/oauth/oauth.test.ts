@@ -12,7 +12,6 @@ import {
   member,
   oauthAccessToken,
   oauthConsent,
-  organization,
   rateLimit,
   user,
   verification,
@@ -29,12 +28,11 @@ import { createORPCContext } from "../orpc-context";
 import { credentialLimitKey, RATE_LIMITS } from "../rate-limit";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
-import { asKey, asPerson, signUp } from "../testing/people";
+import { asKey, asPerson, removePeople, signUp } from "../testing/people";
 import {
   authFetch,
   authorize,
   connectApp,
-  continueAuthorization,
   dpopKey,
   exchangeCode,
   giveConsent,
@@ -46,6 +44,7 @@ import {
   resetOAuthRateLimits,
 } from "../testing/oauth";
 import { routerClientFor } from "../testing/router-client";
+import { WORKSPACE_PARAM } from "./workspace-pick";
 import { closeTestPools, setMemberRole } from "../testing/workspace-fixture";
 import { oauthWorkspace } from "../workspace/resolve-workspace";
 import { createWorkspaceContext } from "../workspace/workspace-context";
@@ -67,8 +66,8 @@ import {
 /**
  * OAuth for MCP clients, end to end through better-auth's handler and the MCP route handler with
  * real sessions: discovery, the 401 challenge, registration of native and web clients, the
- * per-authorization workspace pick, the consent guard (scopes only downward, for the workspace
- * the page showed), tokens acting with the grant's current scopes and the person's current role,
+ * per-authorization workspace pick (named in the authorization request, so the consent is bound
+ * to it), the consent guard (scopes only downward), tokens acting with the grant's current scopes and the person's current role,
  * connected apps (list, revoke, cross-tenant), keys issued through a grant, and what ends a
  * grant: revoking it, the person leaving or being removed, a ban, a password reset, deleting the
  * workspace.
@@ -213,10 +212,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
   });
 
   after(async () => {
-    for (const each of people) {
-      await db.delete(organization).where(eq(organization.id, each.organizationId));
-      await db.delete(user).where(eq(user.id, each.id));
-    }
+    await removePeople(people.map((each) => each.id));
     await closeTestPools();
   });
 
@@ -350,9 +346,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const clientId = await newClientId();
     const authorization = await authorize(ada, { clientId });
     assert.match(authorization.url, /^\/oauth\/consent\?/u);
-    const callback = await nextUrl(
-      await giveConsent(ada, authorization.url, { scope: STANDARD, workspace: ada.organizationId }),
-    );
+    const callback = await nextUrl(await giveConsent(ada, authorization.url, { scope: STANDARD }));
     const tokens = await exchangeCode(authorization, callback);
     assert.ok(tokens.access_token.startsWith("deo_"));
     assert.ok(tokens.refresh_token);
@@ -382,59 +376,65 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(workspace.id, ada.organizationId);
   });
 
-  test("several workspaces: the picker, no loop after a pick, and a continue without one goes back", async () => {
+  test("several workspaces: the picker's link names one in the request, which the consent is bound to", async () => {
     const grace = await person("Grace");
-    const second = await asPerson(grace).workspace.create({ name: "Grace's second" });
-    await asPerson(grace).workspace.switch({ id: grace.organizationId });
+    const { workspace: second } = await asPerson(grace).workspace.create({
+      name: "Grace's second",
+    });
     const authorization = await authorize(grace, { clientId: await newClientId() });
     assert.match(authorization.url, /^\/oauth\/workspace\?/u);
-    // A continue alone proves nothing: back to the picker.
-    const unpicked = await nextUrl(await continueAuthorization(grace, authorization.url));
-    assert.match(unpicked, /^\/oauth\/workspace\?/u);
-    await pickWorkspace(grace, second.workspace.id);
-    const consentUrl = await nextUrl(await continueAuthorization(grace, authorization.url));
+    // The picker's link: the same authorization again, naming the workspace.
+    const consentUrl = await pickWorkspace(grace, authorization.url, second.slug);
     assert.match(consentUrl, /^\/oauth\/consent\?/u);
-    // The browser moving to another workspace in another tab doesn't move the grant.
-    await asPerson(grace).workspace.switch({ id: grace.organizationId });
-    // A consent for another workspace than the page showed is refused.
-    const mismatch = await giveConsent(grace, consentUrl, {
-      scope: STANDARD,
-      workspace: grace.organizationId,
-    });
-    assert.equal(mismatch.status, 403);
-    const callback = await nextUrl(
-      await giveConsent(grace, consentUrl, { scope: STANDARD, workspace: second.workspace.id }),
+    const signed = new URLSearchParams(consentUrl.slice(consentUrl.indexOf("?") + 1));
+    assert.equal(
+      signed.get(WORKSPACE_PARAM),
+      second.slug,
+      "the consent page's signed query names it",
     );
+    // Its signature covers the pick: a consent naming another workspace doesn't verify.
+    const forged = new URLSearchParams(signed);
+    forged.set(WORKSPACE_PARAM, grace.slug);
+    const tampered = await giveConsent(grace, consentUrl, {
+      oauth_query: forged.toString(),
+      scope: STANDARD,
+    });
+    assert.equal(tampered.status, 400);
+    assert.deepEqual(await grantsOf(grace.id), []);
+    const callback = await nextUrl(await giveConsent(grace, consentUrl, { scope: STANDARD }));
     const tokens = await exchangeCode(authorization, callback);
     const grant = await grantOf(tokens.access_token);
-    assert.equal(grant.organizationId, second.workspace.id);
-    // The pick is spent: a new authorization stops at the picker again.
-    const stored = await db.query.session.findMany({ where: { userId: grace.id } });
-    assert.ok(stored.every((row) => row.oauthWorkspaceId === null));
+    assert.equal(grant.organizationId, second.id);
+    // Nothing is kept for the next one: a new authorization stops at the picker again.
     const again = await authorize(grace, { clientId: await newClientId() });
     assert.match(again.url, /^\/oauth\/workspace/u);
-    // A pick of a workspace the person isn't in is refused.
-    await assert.rejects(pickWorkspace(grace, randomUUID()), { code: "NOT_FOUND" });
+    // A workspace the person isn't in is no pick: back to the picker, never a consent for it.
+    const stranger = await person("Stranger");
+    assert.match(await pickWorkspace(grace, again.url, stranger.slug), /^\/oauth\/workspace\?/u);
+    // An app may name one of the person's workspaces itself: that only spares the picker.
+    const named = await authorize(grace, { clientId: await newClientId(), workspace: second.slug });
+    assert.match(named.url, /^\/oauth\/consent\?/u);
     // Without a page to pick on, the app hears that the person has to act.
     const silent = await authorize(grace, { clientId: await newClientId(), prompt: "none" });
     assert.match(silent.url, /^http:\/\/127\.0\.0\.1:53682\/callback\?error=interaction_required/u);
   });
 
-  test("the consent guard: scopes only up to the person's role, always named, never for another workspace", async () => {
+  test("the consent guard: scopes only up to the person's role there, and always named", async () => {
     const owner = await person("Owner");
     const memberPerson = await person("Member");
     const adminPerson = await person("Admin");
     await joinAs(memberPerson, owner.organizationId, "member");
     await joinAs(adminPerson, owner.organizationId, "admin");
-    const tryConsent = async (who: SignedUpPerson, scope?: string) => {
-      await pickWorkspace(who, owner.organizationId);
+    /** The consent page for the owner's workspace, as `who` reaches it through the picker. */
+    const consentPage = async (who: SignedUpPerson) => {
       const authorization = await authorize(who, { clientId: await newClientId() });
-      const consentUrl = authorization.url.startsWith("/oauth/workspace")
-        ? await nextUrl(await continueAuthorization(who, authorization.url))
-        : authorization.url;
+      return { authorization, url: await pickWorkspace(who, authorization.url, owner.slug) };
+    };
+    const tryConsent = async (who: SignedUpPerson, scope?: string) => {
+      const page = await consentPage(who);
       return {
-        authorization,
-        response: await giveConsent(who, consentUrl, { scope, workspace: owner.organizationId }),
+        authorization: page.authorization,
+        response: await giveConsent(who, page.url, { scope }),
       };
     };
 
@@ -453,14 +453,11 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const allowed = await tryConsent(adminPerson, `${STANDARD} settings:manage team:manage`);
     const tokens = await exchangeCode(allowed.authorization, await nextUrl(allowed.response));
     const grant = await grantOf(tokens.access_token);
+    assert.equal(grant.organizationId, owner.organizationId);
     assert.ok(grant.scopes.includes("team:manage"));
     // A denial sends the app access_denied and stores nothing.
-    await pickWorkspace(memberPerson, owner.organizationId);
-    const denied = await authorize(memberPerson, { clientId: await newClientId() });
-    const deniedConsent = await nextUrl(await continueAuthorization(memberPerson, denied.url));
-    const back = await nextUrl(
-      await giveConsent(memberPerson, deniedConsent, { accept: false, workspace: null }),
-    );
+    const denied = await consentPage(memberPerson);
+    const back = await nextUrl(await giveConsent(memberPerson, denied.url, { accept: false }));
     assert.match(back, /error=access_denied/u);
   });
 
@@ -468,7 +465,6 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const owner = await person("Lin");
     const adminPerson = await person("Kai");
     await joinAs(adminPerson, owner.organizationId, "admin");
-    await pickWorkspace(adminPerson, owner.organizationId);
     const tokens = await connectApp(adminPerson, {
       organizationId: owner.organizationId,
       scope: `${STANDARD} settings:manage team:manage credentials:manage`,
@@ -552,7 +548,6 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const owner = await person("Ivy");
     const memberPerson = await person("Moe");
     await joinAs(memberPerson, owner.organizationId, "member");
-    await pickWorkspace(memberPerson, owner.organizationId);
     const tokens = await connectApp(memberPerson, {
       organizationId: owner.organizationId,
       scope: "records:read offline_access",
@@ -587,12 +582,10 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     const owner = await person("Rosa");
     const memberPerson = await person("Tom");
     await joinAs(memberPerson, owner.organizationId, "member");
-    await pickWorkspace(memberPerson, owner.organizationId);
     const memberTokens = await connectApp(memberPerson, {
       organizationId: owner.organizationId,
       scope: "records:read offline_access",
     });
-    await pickWorkspace(owner, owner.organizationId);
     const ownerTokens = await connectApp(owner, {
       organizationId: owner.organizationId,
       scope: `${STANDARD} credentials:manage`,
@@ -607,8 +600,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.equal(theirs?.personEmail, memberPerson.email);
     assert.ok(theirs);
     // A member's session (in that workspace) sees only their own.
-    await asPerson(memberPerson).workspace.switch({ id: owner.organizationId });
-    const memberView = await asPerson(memberPerson).connectedApps.list({});
+    const memberView = await asPerson(memberPerson, owner.slug).connectedApps.list({});
     assert.deepEqual(
       memberView.apps.map((app) => app.id),
       [theirs.id],
@@ -647,10 +639,13 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       code: "FORBIDDEN",
       message: /credentials:manage/u,
     });
-    await assert.rejects(asPerson(memberPerson).connectedApps.revoke({ app: mine.id }), {
-      code: "FORBIDDEN",
-      message: /Only owners and admins/u,
-    });
+    await assert.rejects(
+      asPerson(memberPerson, owner.slug).connectedApps.revoke({ app: mine.id }),
+      {
+        code: "FORBIDDEN",
+        message: /Only owners and admins/u,
+      },
+    );
     // Both apps registered as "Test MCP client": by name, the owner must say which (its id).
     await assert.rejects(ownerApp.connectedApps.revoke({ app: "test mcp client" }), {
       code: "BAD_REQUEST",
@@ -687,11 +682,10 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
   test("a grant of another workspace is NOT_FOUND, and stays", async () => {
     const a = await person("Avery");
     const b = await person("Blake");
-    await pickWorkspace(b, b.organizationId);
     await connectApp(b, { organizationId: b.organizationId, scope: "records:read offline_access" });
     const [bGrant] = await grantsOf(b.id);
     assert.ok(bGrant);
-    await assert.rejects(asPerson(a).connectedApps.revoke({ app: bGrant.id }), {
+    await assert.rejects(asPerson(a, a.slug).connectedApps.revoke({ app: bGrant.id }), {
       code: "NOT_FOUND",
     });
     const bGrants = await grantsOf(b.id);
@@ -702,7 +696,6 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
   test("narrowing a grant revokes the keys made through it that hold more, and ends its runs that do", async () => {
     const owner = await person("Nia");
-    await pickWorkspace(owner, owner.organizationId);
     const wide = await connectApp(owner, {
       organizationId: owner.organizationId,
       scope: `${STANDARD} credentials:manage`,
@@ -762,10 +755,8 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     // Leaving through an app takes team:manage, which only an owner or admin can allow.
     await joinAs(leaver, owner.organizationId, "admin");
     await joinAs(removed, owner.organizationId, "member");
-    const connect = async (who: SignedUpPerson, scope: string) => {
-      await pickWorkspace(who, owner.organizationId);
-      return await connectApp(who, { organizationId: owner.organizationId, scope });
-    };
+    const connect = (who: SignedUpPerson, scope: string) =>
+      connectApp(who, { organizationId: owner.organizationId, scope });
     const leaving = await connect(leaver, "records:read team:manage offline_access");
     const leavingKeyHolder = await connect(removed, "records:read offline_access");
     // An app leaving for its person: it gets the answer, then its token is dead.
@@ -773,14 +764,13 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     await leavingApp.workspace.leave({});
     assert.equal(await works(leaving.access_token), false);
     assert.deepEqual(await grantsOf(leaver.id), []);
-    await asPerson(owner).workspace.removeMember({ email: removed.email });
+    await asPerson(owner, owner.slug).workspace.removeMember({ email: removed.email });
     assert.equal(await works(leavingKeyHolder.access_token), false);
     assert.deepEqual(await grantsOf(removed.id), []);
     // Deleting the workspace deletes the grants made for it, with their tokens.
-    await pickWorkspace(owner, owner.organizationId);
     const ownerTokens = await connect(owner, "records:read offline_access");
     const team = await db.query.organization.findFirst({ where: { id: owner.organizationId } });
-    await asPerson(owner).workspace.delete({ confirmName: team?.name ?? "" });
+    await asPerson(owner, owner.slug).workspace.delete({ confirmName: team?.name ?? "" });
     assert.equal(await works(ownerTokens.access_token), false);
     assert.deepEqual(
       await db.query.oauthConsent.findMany({ where: { referenceId: owner.organizationId } }),
@@ -794,7 +784,6 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
   test("a password reset revokes the person's sessions, grants and the keys made through them; other keys stay", async () => {
     const owner = await person("Sam");
-    await pickWorkspace(owner, owner.organizationId);
     const tokens = await connectApp(owner, {
       organizationId: owner.organizationId,
       scope: "records:read credentials:manage offline_access",
@@ -848,7 +837,6 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
   test("each connection is held to its own request limit on /api/mcp", async () => {
     const owner = await person("Quinn");
-    await pickWorkspace(owner, owner.organizationId);
     const tokens = await connectApp(owner, {
       organizationId: owner.organizationId,
       scope: "records:read offline_access",
@@ -867,15 +855,14 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
 
   test("excluded procedures refuse a connected app with their reason", async () => {
     const owner = await person("Uma");
-    await pickWorkspace(owner, owner.organizationId);
     const tokens = await connectApp(owner, {
       organizationId: owner.organizationId,
       scope: STANDARD,
     });
     const app = await asApp(tokens.access_token);
-    await assert.rejects(app.connectedApps.pickWorkspace({ workspace: owner.organizationId }), {
+    await assert.rejects(app.workspace.create({ name: "Elsewhere" }), {
       code: "FORBIDDEN",
-      message: /approving an OAuth connection/u,
+      message: /another workspace/u,
     });
     await assert.rejects(app.workspace.list({}), {
       code: "FORBIDDEN",

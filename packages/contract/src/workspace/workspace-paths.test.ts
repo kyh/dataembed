@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import {
+  isWorkspaceSlug,
+  objectHref,
+  settingsHref,
+  workspaceOfPath,
+  workspacePath,
+} from "./workspace-paths";
+
+describe("isWorkspaceSlug", () => {
+  test("takes a name's slug with its six-character suffix", () => {
+    for (const slug of ["acme-k3x9q0", "workspace-000000", "sales-ops-k3x9q0", "a-bcdefg"]) {
+      assert.equal(isWorkspaceSlug(slug), true, slug);
+    }
+  });
+
+  test("refuses anything without the suffix, or with other characters", () => {
+    for (const segment of [
+      "",
+      "acme",
+      "acme-k3x9q",
+      "acme-k3x9q0x",
+      "-k3x9q0",
+      "acme--k3x9q0",
+      "Acme-k3x9q0",
+      "acme_k3x9q0",
+      "acme-k3x9q0/",
+      "api",
+      "opengraph-image",
+    ]) {
+      assert.equal(isWorkspaceSlug(segment), false, segment);
+    }
+  });
+});
+
+describe("workspace paths", () => {
+  test("every page sits below the workspace's slug", () => {
+    assert.equal(workspacePath("acme-k3x9q0"), "/acme-k3x9q0");
+    assert.equal(
+      workspacePath("acme-k3x9q0", "/settings/members"),
+      "/acme-k3x9q0/settings/members",
+    );
+    assert.equal(objectHref("acme-k3x9q0", "deals"), "/acme-k3x9q0/objects/deals");
+    assert.equal(settingsHref("acme-k3x9q0"), "/acme-k3x9q0/settings");
+    assert.equal(
+      settingsHref("acme-k3x9q0", "objects/deals"),
+      "/acme-k3x9q0/settings/objects/deals",
+    );
+  });
+
+  test("a path's workspace is its first segment, when that is a slug", () => {
+    assert.equal(workspaceOfPath("/acme-k3x9q0"), "acme-k3x9q0");
+    assert.equal(workspaceOfPath("/acme-k3x9q0/objects/deals/42"), "acme-k3x9q0");
+    assert.equal(workspaceOfPath("/docs/agents"), null);
+    assert.equal(workspaceOfPath("/"), null);
+    assert.equal(workspaceOfPath("/workspaces"), null);
+  });
+});

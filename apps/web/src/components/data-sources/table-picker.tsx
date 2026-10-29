@@ -19,7 +19,9 @@ import { cn } from "cn";
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { pluralize, pluralNoun } from "@repo/contract/text";
+import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { AppIcon } from "@/components/app/app-icon";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { formatCount } from "@/lib/format";
 import { showError } from "@/lib/show-error";
@@ -98,6 +100,7 @@ const TableRow = ({
   onToggleSelected,
   selected,
   table,
+  workspace,
 }: {
   expanded: boolean;
   imported: CrmObject | null;
@@ -105,6 +108,8 @@ const TableRow = ({
   onToggleSelected: (selected: boolean) => void;
   selected: boolean;
   table: IntrospectedTable;
+  /** The slug of the workspace the page is in. */
+  workspace: string;
 }) => (
   <li>
     <div className="flex items-center gap-3 px-4 py-2">
@@ -139,7 +144,10 @@ const TableRow = ({
       </span>
       <span className="flex w-28 shrink-0 justify-end">
         {imported ? (
-          <Link href={`/objects/${imported.slug}`} className="text-xs font-medium hover:underline">
+          <Link
+            href={objectHref(workspace, imported.slug)}
+            className="text-xs font-medium hover:underline"
+          >
             Imported →
           </Link>
         ) : null}
@@ -170,6 +178,7 @@ export const TablePicker = ({
   objects: CrmObject[];
 }) => {
   const queryClient = useQueryClient();
+  const workspace = useWorkspaceSlug();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [expanded, setExpanded] = useState<string | null>(null);
   const [created, setCreated] = useState<CrmObject[]>([]);
@@ -264,7 +273,7 @@ export const TablePicker = ({
           {created.map((object) => (
             <Link
               key={object.id}
-              href={`/objects/${object.slug}`}
+              href={objectHref(workspace, object.slug)}
               className="flex items-center gap-1 font-medium hover:underline"
             >
               <AppIcon name={object.icon} className="size-3.5" />
@@ -301,6 +310,7 @@ export const TablePicker = ({
                   expanded={expanded === key}
                   onToggleSelected={(on) => toggle(key, on)}
                   onToggleExpanded={() => setExpanded((current) => (current === key ? null : key))}
+                  workspace={workspace}
                 />
               );
             })}

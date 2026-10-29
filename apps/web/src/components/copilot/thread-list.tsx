@@ -15,8 +15,6 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { cn } from "cn";
 
 import type { AgentThread } from "@repo/contract/ai/ai-schema";
-import { ReloadButton } from "@/components/app/reload-button";
-import { routeErrorKind } from "@/components/app/route-error-kind";
 import { TimeAgo } from "@/components/app/time-ago";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
@@ -112,12 +110,7 @@ export const ThreadList = ({
     );
   }
   if (loadError) {
-    return routeErrorKind(loadError) === "stale" ? (
-      <div className="flex flex-col items-start gap-2 p-4 text-sm text-muted-foreground">
-        <p>This tab is out of date.</p>
-        <ReloadButton />
-      </div>
-    ) : (
+    return (
       <p className="p-4 text-sm text-muted-foreground">Couldn&apos;t load your conversations.</p>
     );
   }

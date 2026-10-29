@@ -114,9 +114,9 @@ export const requireSession = base.middleware(({ context, next, procedure }) => 
   }
 });
 
-/** A request's workspace, resolved for the workspace its page names (`WORKSPACE_HEADER`). */
+/** A request's workspace, resolved for the workspace it names (`WORKSPACE_HEADER`). */
 interface ResolvedWorkspace {
-  expected: string | null;
+  requested: string | null;
   workspace: Promise<WorkspaceContext>;
 }
 
@@ -130,13 +130,13 @@ const resolvedWorkspaces = new WeakMap<RequestPrincipal, ResolvedWorkspace>();
 /** The context's workspace (`resolveWorkspace`), resolved once per request, or its refusal. */
 const workspaceOf = (context: ORPCContext) => {
   const { principal } = context;
-  const expected = context.headers.get(WORKSPACE_HEADER);
+  const requested = context.headers.get(WORKSPACE_HEADER);
   const known = resolvedWorkspaces.get(principal);
-  if (known?.expected === expected) {
+  if (known?.requested === requested) {
     return known.workspace;
   }
-  const workspace = resolveWorkspace(principal, expected);
-  resolvedWorkspaces.set(principal, { expected, workspace });
+  const workspace = resolveWorkspace(principal, requested);
+  resolvedWorkspaces.set(principal, { requested, workspace });
   return workspace;
 };
 
@@ -146,8 +146,8 @@ const workspaceOf = (context: ORPCContext) => {
  * declared access (`procedure-access.ts`): callers, the person's role now, then the scope. Apply
  * it on the implementer — e.g. `os.records.use(requireWorkspace).list` — so it runs before input
  * validation: anonymous callers get UNAUTHORIZED and refused ones FORBIDDEN without learning
- * anything about the input. A browser request names the workspace its page shows
- * (`WORKSPACE_HEADER`); a session now in another one gets CONFLICT. Every request of a workspace
+ * anything about the input. A signed-in person's request names its workspace by slug
+ * (`WORKSPACE_HEADER`: the page's URL), and acts there only as a member. Every request of a workspace
  * also fires its maintenance tick (`maintainWorkspace`, throttled): runs nobody drives start
  * again, and bookkeeping a write couldn't finish lands after the response, while the workspace is
  * in use.

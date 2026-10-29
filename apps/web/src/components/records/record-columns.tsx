@@ -55,11 +55,11 @@ const jsonCellValue = (value: JsonValue | undefined): JsonValue => {
   return text === "" ? null : text;
 };
 
-const openColumn = (object: CrmObject): RecordColumn => ({
+const openColumn = (object: CrmObject, workspace: string): RecordColumn => ({
   cell: ({ row }) =>
     object.primaryKey !== null && isAddressableRecordId(row.id) ? (
       <Link
-        href={recordHref(object.slug, row.id)}
+        href={recordHref(workspace, object.slug, row.id)}
         aria-label={`Open ${object.labelSingular.toLowerCase()}`}
         className="-mx-2 flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none hover:bg-accent [[data-slot=data-grid-row]:hover_&]:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
       >
@@ -145,6 +145,8 @@ interface RecordColumnsOptions {
   /** Null when fields can't be added here. */
   onAddField: (() => void) | null;
   pluginTypeInfo: (type: string) => PluginTypeInfo | null;
+  /** The slug of the workspace the grid is in, which its record links start with. */
+  workspace: string;
 }
 
 /** Grid columns for an object: select, open, one per attribute, and the "add field" column. */
@@ -153,9 +155,10 @@ export const buildRecordColumns = ({
   object,
   onAddField,
   pluginTypeInfo,
+  workspace,
 }: RecordColumnsOptions): RecordColumn[] => [
   getDataGridSelectColumn<RecordRow>({ showRowNumbers: true }),
-  openColumn(object),
+  openColumn(object, workspace),
   ...attributes.map((attribute) => attributeColumn(attribute, pluginTypeInfo)),
   ...(onAddField ? [addFieldColumn(onAddField)] : []),
 ];

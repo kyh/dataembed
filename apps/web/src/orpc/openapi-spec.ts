@@ -1,6 +1,7 @@
 import { accessAt } from "@repo/contract";
 import { SCOPES } from "@repo/contract/access";
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { appRouter } from "@repo/service";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { ZodToJsonSchemaConverter } from "@orpc/zod";
@@ -19,7 +20,7 @@ const DESCRIPTION = [
   "Every operation is a POST with a JSON body; errors are JSON with `code` and `message`.",
   `Authenticate scripts and agents with a workspace API key (\`Authorization: Bearer de_…\`, created in ${AI_SETTINGS_LOCATION}). A key acts in its own workspace for the person who made it, with their role now and the scopes it was given (listed under the \`apiKey\` scheme); changes are recorded under the key's name.`,
   "Each operation's `x-dataembed-access` says who may call it: `callers` (`agents`: API keys too; `people`: only someone signed in), the least `role` of the person it acts for, and the `scope` a key needs (null: none).",
-  "The few `people` operations — a person's copilot threads, their workspaces, an invitation sent to them, the workspace pick of an app's sign-in — need the session cookie (the `sessionCookie` scheme) and refuse API keys.",
+  "The few `people` operations — a person's copilot threads, their workspaces, an invitation sent to them — need the session cookie (the `sessionCookie` scheme) and refuse API keys.",
   "Agents that speak MCP can use the same API key at /api/mcp instead, or connect there by signing in (OAuth); the access tokens of apps connected that way work only at /api/mcp.",
 ].join("\n\n");
 
@@ -50,8 +51,7 @@ const generate = () =>
             type: "http",
           },
           sessionCookie: {
-            description:
-              "The better-auth session cookie, set by signing in at /auth/login. Deployments served over https name it `__Secure-better-auth.session_token`; plain-http local development uses `better-auth.session_token`.",
+            description: `The better-auth session cookie, set by signing in at /auth/login. Deployments served over https name it \`__Secure-better-auth.session_token\`; plain-http local development uses \`better-auth.session_token\`. A person may belong to several workspaces, so a call in one with the cookie names it: its slug in the \`${WORKSPACE_HEADER}\` header (a key acts in its own workspace and ignores it).`,
             in: "cookie",
             name: "__Secure-better-auth.session_token",
             type: "apiKey",

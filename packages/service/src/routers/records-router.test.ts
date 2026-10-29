@@ -3,13 +3,17 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 
-import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { asKey } from "../testing/people";
 import { readBackOf } from "../testing/records";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace, insertTestKey } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+  insertTestKey,
+} from "../testing/workspace-fixture";
 
 /**
  * Record contents need `records:read`: a key that may only write gets back the ids of the records
@@ -26,7 +30,7 @@ describe("record writes through the router, by scope", { skip: dbSuiteSkip }, ()
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
     const companies = await getObject(fixture.workspace, "companies");
     nameId = companies.attributes.find((row) => row.slug === "name")?.id ?? "";
   });

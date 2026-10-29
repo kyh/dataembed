@@ -5,7 +5,10 @@ import { authPageHref, DEFAULT_NEXT_PATH, firstSearchParam, safeNextPath } from 
 
 describe("safeNextPath", () => {
   test("keeps a same-origin path with its query and hash", () => {
-    assert.equal(safeNextPath("/objects/deals?view=x#y"), "/objects/deals?view=x#y");
+    assert.equal(
+      safeNextPath("/acme-k3x9q0/objects/deals?view=x#y"),
+      "/acme-k3x9q0/objects/deals?view=x#y",
+    );
   });
 
   test("keeps an invite link unchanged", () => {
@@ -30,15 +33,19 @@ describe("safeNextPath", () => {
     }
   });
 
-  test("falls back to home without a usable value", () => {
+  test("falls back to the app's entry (the workspace used last) without a usable value", () => {
+    assert.equal(DEFAULT_NEXT_PATH, "/workspaces");
     assert.equal(safeNextPath(""), DEFAULT_NEXT_PATH);
     assert.equal(safeNextPath(null), DEFAULT_NEXT_PATH);
     assert.equal(safeNextPath([]), DEFAULT_NEXT_PATH);
   });
 
   test("reads only the first of a repeated key", () => {
-    assert.equal(safeNextPath(["//evil.com", "/objects/deals"]), DEFAULT_NEXT_PATH);
-    assert.equal(safeNextPath(["/objects/deals", "//evil.com"]), "/objects/deals");
+    assert.equal(safeNextPath(["//evil.com", "/acme-k3x9q0/objects/deals"]), DEFAULT_NEXT_PATH);
+    assert.equal(
+      safeNextPath(["/acme-k3x9q0/objects/deals", "//evil.com"]),
+      "/acme-k3x9q0/objects/deals",
+    );
   });
 });
 
@@ -58,8 +65,8 @@ describe("authPageHref", () => {
       "/auth/register?next=%2Finvite%2Fabc",
     );
     assert.equal(
-      authPageHref("/auth/login", "/objects/deals?view=x"),
-      "/auth/login?next=%2Fobjects%2Fdeals%3Fview%3Dx",
+      authPageHref("/auth/login", "/acme-k3x9q0/objects/deals?view=x"),
+      "/auth/login?next=%2Facme-k3x9q0%2Fobjects%2Fdeals%3Fview%3Dx",
     );
   });
 

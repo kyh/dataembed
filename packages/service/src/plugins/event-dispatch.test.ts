@@ -12,7 +12,6 @@ import { z } from "zod";
 import { eq } from "@repo/db";
 import { organization, user } from "@repo/db/drizzle-schema-auth";
 
-import { ensureWorkspace } from "../crm/bootstrap";
 import { getObject } from "../crm/objects";
 import { authenticateOAuthToken } from "../oauth/oauth-auth";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -23,7 +22,12 @@ import { routerClientFor } from "../testing/router-client";
 import { waitForSettledRun } from "../testing/runs";
 import { waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { apiKeyWorkspace, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  apiKeyWorkspace,
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import { startPluginEventDispatch } from "./event-dispatch";
 import { createPluginKv } from "./plugin-kv";
 import { createPluginRegistry } from "./registry";
@@ -78,7 +82,7 @@ describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
     stop = startPluginEventDispatch({ handOff: () => Promise.resolve(), registry });
   });
@@ -112,7 +116,6 @@ describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
     await resetOAuthRateLimits();
     const owner = await signUp("Oona");
     try {
-      await ensureWorkspace(owner.organizationId);
       const tokens = await connectApp(owner, {
         organizationId: owner.organizationId,
         scope: "records:read records:write",

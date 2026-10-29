@@ -11,18 +11,17 @@
  *   proof of that key (`mcp/server.ts`).
  * - The resource's row (`oauth_resource`) is seeded when the auth instance is made, on its first
  *   request (`getAuth`), never at build time.
- * - A grant is for one workspace, picked per authorization (`oauth/workspace-pick.ts`), never the
- *   browser's active one. The consent page offers scopes only up to the person's role there, and
- *   `consentGuard` refuses a consent that grants more, names no scopes, or is for another
- *   workspace than the page showed (`oauth/consent-guard.ts`).
+ * - A grant is for one workspace, picked per authorization and named in the authorization request
+ *   itself (`oauth/workspace-pick.ts`), never the person's last-used one. The consent page offers
+ *   scopes only up to the person's role there, and `consentGuard` refuses a consent that grants
+ *   more or names no scopes (`oauth/consent-guard.ts`).
  * - The provider's own consent and client management endpoints are disabled: connected apps are
  *   listed and revoked through `connectedApps.*`, and nothing widens a grant past the consent page.
  *   A consent that narrows a grant revokes the keys made through it that hold more.
  */
 import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
-import { oauthProvider } from "@better-auth/oauth-provider";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
+import { oauthProvider, verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { db } from "@repo/db/drizzle-client";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -37,10 +36,10 @@ import {
   OAUTH_TOKEN_PREFIX,
 } from "../oauth/oauth-auth";
 import {
-  clearOAuthWorkspacePick,
   grantWorkspace,
   needsWorkspacePick,
-  oauthWorkspacePickOf,
+  requestedWorkspace,
+  requestedWorkspaceOf,
 } from "../oauth/workspace-pick";
 
 /** The pages of the flow: sign-in, the workspace picker and the consent page. */
@@ -70,17 +69,16 @@ export const DISABLED_OAUTH_PATHS = [
 
 const DAY_SECONDS = 86_400;
 
-const personSchema = z.object({ id: z.string().min(1), name: z.string() });
-
-const consentBodySchema = z.object({ accept: z.boolean(), scope: z.string().optional() });
-/** What the consent and continue endpoints answer a page with: where the browser goes next. */
-const redirectSchema = z.object({ redirect: z.literal(true), url: z.string() });
+const consentBodySchema = z.object({
+  accept: z.boolean(),
+  oauth_query: z.string().optional(),
+  scope: z.string().optional(),
+});
 
 /**
- * Guards the consent step (`consentRefusal`); after it, revokes the keys made through the person's
- * grants that hold a scope their grant no longer has (a consent may narrow one). Once an
- * authorization leaves for the app (its code or its error), it forgets the session's workspace
- * pick. A redirect to one of the flow's own pages is relative; the app's redirect URI never is.
+ * Guards the consent step (`consentRefusal`), for the workspace its signed query names; after it,
+ * revokes the keys made through the person's grants that hold a scope their grant no longer has
+ * (a consent may narrow one).
  */
 const consentGuard = {
   hooks: {
@@ -88,18 +86,11 @@ const consentGuard = {
       {
         handler: createAuthMiddleware(async (ctx) => {
           const session = await getSessionFromCtx(ctx);
-          if (!session) {
-            return;
-          }
-          if (ctx.path === "/oauth2/consent") {
+          if (session) {
             await revokeKeysBeyondGrants(db, session.user.id);
           }
-          const answered = redirectSchema.safeParse(ctx.context.returned);
-          if (answered.success && !answered.data.url.startsWith("/")) {
-            await clearOAuthWorkspacePick(session.session.id);
-          }
         }),
-        matcher: (ctx) => ctx.path === "/oauth2/consent" || ctx.path === "/oauth2/continue",
+        matcher: (ctx) => ctx.path === "/oauth2/consent",
       },
     ],
     before: [
@@ -110,15 +101,15 @@ const consentGuard = {
             // The endpoint refuses a malformed body, and storing nothing needs no check.
             return;
           }
+          const query = body.data.oauth_query;
           const session = await getSessionFromCtx(ctx);
-          if (!session) {
-            // The endpoint's own session check answers it.
+          if (!session || !query || !(await verifyOAuthQueryParams(query, ctx.context.secret))) {
+            // The endpoint's own checks answer it: no session, or no query it can verify.
             return;
           }
           const refusal = await consentRefusal({
-            person: session.user,
-            pickedWorkspaceId: oauthWorkspacePickOf(session.session),
-            postedWorkspaceId: ctx.headers?.get(WORKSPACE_HEADER) ?? null,
+            personId: session.user.id,
+            requestedWorkspace: requestedWorkspaceOf(query),
             scope: body.data.scope,
           });
           if (refusal !== null) {
@@ -152,12 +143,11 @@ export const oauthPlugins = () =>
       // People connect apps; no token is issued without one (no client credentials grant).
       grantTypes: ["authorization_code", "refresh_token"],
       loginPage: OAUTH_PAGES.login,
+      // The workspace rides in the authorization request (`oauth/workspace-pick.ts`): each step
+      // reads it from the request's query.
       postLogin: {
-        consentReferenceId: async ({ session, user }) => {
-          const workspace = await grantWorkspace(
-            personSchema.parse(user),
-            oauthWorkspacePickOf(session),
-          );
+        consentReferenceId: async ({ user }) => {
+          const workspace = await grantWorkspace(user.id, await requestedWorkspace());
           if (workspace === null) {
             throw new APIError("BAD_REQUEST", {
               error: "invalid_request",
@@ -167,12 +157,7 @@ export const oauthPlugins = () =>
           return workspace.organizationId;
         },
         page: OAUTH_PAGES.workspace,
-        shouldRedirect: ({ isContinuation, session, user }) =>
-          needsWorkspacePick(
-            personSchema.parse(user),
-            oauthWorkspacePickOf(session),
-            isContinuation,
-          ),
+        shouldRedirect: async ({ user }) => needsWorkspacePick(user.id, await requestedWorkspace()),
       },
       prefix: { opaqueAccessToken: OAUTH_TOKEN_PREFIX },
       rateLimit: {

@@ -15,7 +15,6 @@ import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
 import { createAttribute } from "../crm/attributes";
-import { ensureWorkspace } from "../crm/bootstrap";
 import { describeWorkspace } from "../crm/describe";
 import { getObject } from "../crm/objects";
 import { getRecord } from "../crm/records";
@@ -25,7 +24,12 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { apiKeyWorkspace, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  apiKeyWorkspace,
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import type { RunLogLevel } from "./context";
 import { createPluginContext, warningLogEntry } from "./context";
 import { startPluginEventDispatch } from "./event-dispatch";
@@ -252,7 +256,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
   before(async () => {
     process.env[ENV_KEY] = "";
     fixture = await createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
     const attribute = await createAttribute(fixture.workspace, {
       config: { plugin: { prompt: "Score it" } },

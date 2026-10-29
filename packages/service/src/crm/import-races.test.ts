@@ -10,10 +10,10 @@ import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { until } from "../testing/timing";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { bootstrapTestWorkspace, closeTestPools } from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
 import { importTables, syncDataSource } from "./import";
-import { createObject, getObject, listObjects } from "./objects";
+import { createObject, getObject } from "./objects";
 
 /**
  * Import and sync pick free names (`import.ts`) from what is taken when they start; a create of
@@ -42,6 +42,7 @@ describe("import and sync racing a create of the same name", { skip: dbSuiteSkip
 CREATE TABLE ${S}.things (id int PRIMARY KEY, name text);`,
       ["things"],
     );
+    await bootstrapTestWorkspace(fixture.owner.organizationId);
   });
 
   after(async () => {
@@ -54,7 +55,6 @@ CREATE TABLE ${S}.things (id int PRIMARY KEY, name text);`,
 
   test("an import that loses an object's name and slug to a create picks free ones", async () => {
     const ws = fixture.owner.workspace;
-    await listObjects(ws);
     const [created, imported] = await withAppTrigger(
       "object",
       fixture.owner.organizationId,

@@ -26,7 +26,6 @@ const errorSchema = z.object({ code: z.string(), message: z.string() });
 describe("REST endpoint with a workspace API key", { skip }, async () => {
   const route = await import("./route");
   const { createApiKey, revokeApiKey } = await import("@repo/service/api-keys/api-keys");
-  const { ensureWorkspace } = await import("@repo/service/crm/bootstrap");
   const fixtures = await import("@repo/service/testing/workspace-fixture");
   const { generateOpenAPISpec } = await import("@/orpc/openapi-spec");
 
@@ -48,7 +47,7 @@ describe("REST endpoint with a workspace API key", { skip }, async () => {
 
   before(async () => {
     fixture = await fixtures.createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await fixtures.bootstrapTestWorkspace(fixture.organizationId);
   });
 
   after(async () => {

@@ -8,8 +8,11 @@ import type { Scope } from "@repo/contract/access";
 
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
-import { ensureWorkspace } from "./bootstrap";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import { getObject } from "./objects";
 import { getWorkspaceSummary } from "./workspace";
 import { createRecord } from "../testing/records";
@@ -21,7 +24,7 @@ describe("workspace summary", { skip: dbSuiteSkip }, () => {
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
     const companies = await getObject(fixture.workspace, "companies");
     const name = companies.attributes.find((attribute) => attribute.slug === "name");
     assert.ok(name);

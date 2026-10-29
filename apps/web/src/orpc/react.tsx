@@ -3,33 +3,15 @@
 import { createORPCClient, onError, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
+import { useMemo } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { ContractClient } from "@repo/contract";
+import { notAMemberData } from "@repo/contract/error-data";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
-import { toast } from "@repo/ui/components/sonner";
 
-import { staleToastDescription } from "@/components/app/stale-tab-notice-message";
-
-import { cachedWorkspaceName } from "./cached-workspace-name";
-import { isWriteProcedure } from "./procedure-access";
 import { createQueryClient } from "./query-client";
-import { createStaleTabGuard, storeStaleTabNotice } from "./stale-tab-guard";
-import { trackTyping, unsavedWork } from "./unsaved-work";
-
-/** The one "this tab is out of date" toast: shown again, it replaces itself. */
-const STALE_TAB_TOAST_ID = "stale-tab";
-
-let clientQueryClientSingleton: QueryClient | undefined;
-const getQueryClient = () => {
-  if (typeof window === "undefined") {
-    // Server: always make a new query client
-    return createQueryClient("server");
-  }
-  // Browser: use singleton pattern to keep the same query client
-  return (clientQueryClientSingleton ??= createQueryClient());
-};
 
 const getBaseUrl = () => {
   if (typeof window !== "undefined") {
@@ -42,119 +24,47 @@ const getBaseUrl = () => {
 };
 
 /**
- * Decides what a tab does once it is out of date: it shows another workspace than the one its
- * session acts in now (someone switched workspaces in another tab, or the person was removed from
- * this one), so the server refuses its calls (`createStaleTabGuard`). Wired here to the browser,
- * the query cache and the toasts. On the server it never acts: nothing calls `remember` there,
- * and a link without a workspace header is never refused as stale.
+ * What a call tells the link besides its input: the workspace it acts in, by slug (the page's
+ * URL names it), sent as `WORKSPACE_HEADER`. A call outside any workspace (the person's
+ * workspaces, an invitation) names none.
  */
-const staleTabGuard = createStaleTabGuard({
-  clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
-  dismissStaleToast: () => toast.dismiss(STALE_TAB_TOAST_ID),
-  leave: (target) => {
-    if (target === "home") {
-      window.location.assign("/home");
-    } else {
-      window.location.reload();
-    }
-  },
-  now: () => Date.now(),
-  pathname: () => window.location.pathname,
-  saveNotice: (notice) => storeStaleTabNotice(() => window.sessionStorage, notice),
-  setTimeout: (callback, ms) => setTimeout(callback, ms),
-  showStaleToast: ({ lostChange, reload, unsaved, workspaceName }) => {
-    toast.warning(
-      `This tab is out of date: it still shows ${workspaceName ?? "the workspace you had open"}.`,
-      {
-        action: { label: "Reload", onClick: reload },
-        description: staleToastDescription({ lostChange, unsaved }),
-        duration: Number.POSITIVE_INFINITY,
-        id: STALE_TAB_TOAST_ID,
-      },
-    );
-  },
-  unsavedWork: () => unsavedWork(),
-  workspaceName: (workspaceId) => cachedWorkspaceName(getQueryClient(), workspaceId),
-});
-
-/** True once this tab is known to be out of date (see `staleTabGuard`). */
-export const isTabStale = () => staleTabGuard.isStale();
-
-/**
- * Reloads a tab the person found out of date: from a page of one workspace's own (a record, a
- * data source) it opens home instead, which the reload would only show as "Not found".
- */
-export const reloadStaleTab = () => staleTabGuard.reloadNow();
-
-/**
- * Remembers the workspace this tab shows, from each page the server renders. Browser only: on the
- * server this module is shared by every request. A later page rendered for another workspace
- * means the tab is stale, and it leaves (`createStaleTabGuard`).
- */
-export const rememberTabWorkspace = (workspaceId: string) => {
-  if (typeof window !== "undefined") {
-    staleTabGuard.remember(workspaceId);
-  }
-};
-
-/**
- * What a call may tell the link besides its input. `movesWorkspace` marks the call that moves the
- * session to another workspace (switching, creating, leaving or deleting one, accepting an
- * invitation), made after `expectWorkspaceChange`: it goes out while the tab holds every other
- * call.
- */
-export interface TabCallContext {
-  movesWorkspace?: boolean;
+export interface CallContext {
+  workspace?: string;
 }
 
+/** The context of a raw `client` call in `workspace`: `client.views.update(input, inWorkspace(slug))`. */
+export const inWorkspace = (workspace: string) =>
+  ({ context: { workspace } }) satisfies { context: CallContext };
+
+/** Who hears that a call was refused because the person isn't a member of its workspace. */
+const notAMemberListeners = new Set<(workspace: string) => void>();
+
 /**
- * Says this tab is about to open another workspace itself: call it right before the call that
- * moves the session (sent with `movesWorkspace`), which then opens /home. Until the page is
- * replaced, the old page's other calls are held and their stale refusals ignored, so the tab
- * doesn't reload where it is. Returns `cancel`, for when that call fails with `failure`: the held
- * calls go out, the tab carries on, and a stale refusal of the failed call is handled like any
- * other (the tab was out of date: it leaves, saying the change was lost).
+ * Calls `listener` with the workspace of each call refused because the person isn't a member of
+ * it (`notAMemberData`): removed while its page was open. Returns the unsubscribe.
  */
-export const expectWorkspaceChange = (): ((failure: Error | null) => void) => {
-  const cancel = staleTabGuard.expectLeave();
-  return (failure) => {
-    cancel();
-    if (failure !== null) {
-      staleTabGuard.onError(failure, { write: true });
-    }
+export const onNotAMember = (listener: (workspace: string) => void) => {
+  notAMemberListeners.add(listener);
+  return () => {
+    notAMemberListeners.delete(listener);
   };
 };
 
-/**
- * Forgets the tab's workspace once it leaves the app's pages (`TabWorkspaceScope`): the docs
- * show no workspace, so their calls go without one, and a later page in the app is adopted as
- * the tab's workspace afresh.
- */
-export const forgetTabWorkspace = () => {
-  if (typeof window !== "undefined") {
-    staleTabGuard.forget();
-  }
-};
-
-const link = new RPCLink<TabCallContext>({
-  // Until the tab knows its workspace, calls go without the header (the server uses the active one).
-  headers: () => {
-    const workspaceId = staleTabGuard.workspaceId();
-    return workspaceId === null ? {} : { [WORKSPACE_HEADER]: workspaceId };
-  },
+const link = new RPCLink<CallContext>({
+  headers: ({ context }) =>
+    context.workspace === undefined ? {} : { [WORKSPACE_HEADER]: context.workspace },
   interceptors: [
-    // A tab that is leaving sends nothing more but the call that moves it: the server would
-    // refuse each other one as stale. An answer after the tab was found stale means it is current
-    // again.
-    (options) =>
-      options.context.movesWorkspace === true
-        ? options.next()
-        : staleTabGuard.hold(() => options.next()),
     // oxlint-disable-next-line promise/prefer-await-to-callbacks -- an oRPC interceptor, not an error-first callback
     onError((error, options) => {
-      if (error instanceof Error && typeof window !== "undefined") {
-        // Only a refused write lost something the person did.
-        staleTabGuard.onError(error, { write: isWriteProcedure(options.path) });
+      const { workspace } = options.context;
+      if (
+        workspace !== undefined &&
+        error instanceof ORPCError &&
+        notAMemberData.safeParse(error.data).success
+      ) {
+        for (const listener of notAMemberListeners) {
+          listener(workspace);
+        }
       }
       // An ORPCError is the server's deliberate answer, which its caller shows and the server
       // logs when unexpected; an AbortError is react-query cancelling.
@@ -175,54 +85,97 @@ const link = new RPCLink<TabCallContext>({
 });
 
 /**
- * Raw typed client for the imperative call sites that fire outside
- * react-query. Those calls bypass the cache, so they invalidate the keys they
- * affect by hand.
+ * Raw typed client for the imperative call sites that fire outside react-query. Those calls
+ * bypass the cache, so they invalidate the keys they affect by hand, and a call in a workspace
+ * names it (`inWorkspace`).
  */
-export const client: ContractClient<TabCallContext> = createORPCClient(link);
+export const client: ContractClient<CallContext> = createORPCClient(link);
+
+/**
+ * The workspace each query client serves. A tab keeps a query client per workspace it shows
+ * (`queryClientFor`), so one workspace's answers never show on another's pages, whose query keys
+ * are the same.
+ */
+const workspaceOfQueryClient = new WeakMap<QueryClient, string>();
+
+/** A call's context, in the workspace of the query client it runs in unless it names one. */
+const inQueryClientWorkspace = <TContext extends CallContext>(
+  context: TContext,
+  queryClient: QueryClient,
+): TContext => ({
+  ...context,
+  workspace: context.workspace ?? workspaceOfQueryClient.get(queryClient),
+});
 
 /**
  * Typesafe query/mutation option builders — use with TanStack Query hooks:
- * `useQuery(orpc.objects.get.queryOptions({ input: { object: slug } }))`.
+ * `useQuery(orpc.objects.get.queryOptions({ input: { object: slug } }))`. Each call acts in the
+ * workspace of the query client it runs in: the page's (`WorkspaceProvider`).
  *
  * A plain module export rather than a React context: oRPC's utils are built
  * from the client, and the browser only ever has one.
  */
-export const orpc = createTanstackQueryUtils(client);
+export const orpc = createTanstackQueryUtils(client, {
+  infiniteInterceptors: [
+    ({ next, ...options }) =>
+      next({
+        ...options,
+        context: inQueryClientWorkspace(options.context, options.fnContext.client),
+      }),
+  ],
+  mutationInterceptors: [
+    ({ next, ...options }) =>
+      next({
+        ...options,
+        context: inQueryClientWorkspace(options.context, options.fnContext.client),
+      }),
+  ],
+  queryInterceptors: [
+    ({ next, ...options }) =>
+      next({
+        ...options,
+        context: inQueryClientWorkspace(options.context, options.fnContext.client),
+      }),
+  ],
+});
+
+/** A query client whose calls act in `workspace` (null: in none). */
+const createWorkspaceQueryClient = (
+  workspace: string | null,
+  environment: "browser" | "server",
+) => {
+  const queryClient = createQueryClient(environment);
+  if (workspace !== null) {
+    workspaceOfQueryClient.set(queryClient, workspace);
+  }
+  return queryClient;
+};
+
+/** The browser's query clients: one for the pages outside any workspace, one per workspace. */
+const browserQueryClients = new Map<string | null, QueryClient>();
 
 /**
- * An idle tab makes no calls, so it would show a workspace it is no longer in until the person
- * acts. Shown or focused again, it asks the server (at most every 15 s); a stale tab is refused,
- * and the guard takes it from there.
+ * The query client of the pages of `workspace` (null: the pages outside any). In the browser, one
+ * per workspace for the tab's life, so going back to a workspace finds its cache; on the server,
+ * a new one per render (each request renders afresh).
  */
-const checkTabWorkspace = async () => {
-  try {
-    await client.workspace.get({});
-  } catch {
-    // The link's onError has seen a refusal already; any other failure can wait.
+export const useQueryClientFor = (workspace: string | null) => {
+  const rendered = useMemo(
+    () => (typeof window === "undefined" ? createWorkspaceQueryClient(workspace, "server") : null),
+    [workspace],
+  );
+  if (rendered !== null) {
+    return rendered;
   }
+  let queryClient = browserQueryClients.get(workspace);
+  if (queryClient === undefined) {
+    queryClient = createWorkspaceQueryClient(workspace, "browser");
+    browserQueryClients.set(workspace, queryClient);
+  }
+  return queryClient;
 };
 
-const recheckTab = () =>
-  staleTabGuard.recheck(() => {
-    void checkTabWorkspace();
-  });
-
-if (typeof window !== "undefined") {
-  // What counts as unsaved work when the tab turns out to be stale (`unsavedWork`).
-  trackTyping();
-  // A page restored from the back/forward cache is live again (see `createStaleTabGuard`).
-  window.addEventListener("pageshow", (event) => staleTabGuard.onPageShow(event.persisted));
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      recheckTab();
-    }
-  });
-  window.addEventListener("focus", recheckTab);
-}
-
-export const ORPCReactProvider = (props: { children: React.ReactNode }) => {
-  const queryClient = getQueryClient();
-
-  return <QueryClientProvider client={queryClient}>{props.children}</QueryClientProvider>;
-};
+/** The query client of the pages outside any workspace (signing in, an invitation, the docs). */
+export const ORPCReactProvider = (props: { children: React.ReactNode }) => (
+  <QueryClientProvider client={useQueryClientFor(null)}>{props.children}</QueryClientProvider>
+);

@@ -17,6 +17,7 @@ import {
 } from "@repo/contract/access";
 import type { Actor } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { member, organization, user } from "@repo/db/drizzle-schema-auth";
@@ -30,7 +31,6 @@ import {
 } from "@orpc/server";
 
 import { findAgentTool } from "../agent-tools/registry";
-import { ensureWorkspace } from "../crm/bootstrap";
 import { requireSession, requireWorkspace } from "../orpc";
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
 import { appRouter } from "../root-router";
@@ -41,10 +41,12 @@ import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
+  bootstrapTestWorkspace,
   closeTestPools,
   createTestWorkspace,
   setMemberRole,
 } from "../testing/workspace-fixture";
+import { NOT_A_MEMBER_MESSAGE } from "./resolve-workspace";
 import { assertScope, createWorkspaceContext } from "./workspace-context";
 
 /**
@@ -260,7 +262,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     person: true,
     principal: {
       kind: "session",
-      session: fakeSession({ activeOrganizationId: fixture.organizationId, userId: people[role] }),
+      session: fakeSession({ userId: people[role] }),
     },
     role,
   });
@@ -274,13 +276,20 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     role,
   });
 
+  /**
+   * The router as a request from a page of the fixture's workspace (`WORKSPACE_HEADER`): what a
+   * signed-in person's calls name; keys, apps and the copilot ignore it.
+   */
+  const inWorkspace = (principal: RequestPrincipal) =>
+    routerClientFor(principal, new Headers({ [WORKSPACE_HEADER]: fixture.slug }));
+
   /** The admin's copilot syncing a data source: a tool call, so a request with its own principal. */
   const adminsCopilotSync = () =>
     routerClientFor(copilotOf("admin").principal).dataSources.sync({ dataSource: "" });
 
   before(async () => {
     fixture = await createTestWorkspace("Owner");
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
     people.owner = fixture.userId;
     people.admin = await join("admin");
     people.member = await join("member");
@@ -329,7 +338,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
       ),
     ]);
     for (const principal of principals) {
-      const client = routerClientFor(principal.principal);
+      const client = inWorkspace(principal.principal);
       for (const testCase of CASES) {
         const where = `${principal.label} → ${testCase.path.join(".")}`;
         const expected = refusal(principal, declared(testCase.path));
@@ -344,22 +353,40 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("a signed-in person who belongs to no workspace gets a personal one", async () => {
+  test("a signed-in person acts only in a workspace they belong to; nothing is made for them", async () => {
     const userId = randomUUID();
     await db.insert(user).values({ email: `${userId}@example.com`, id: userId, name: "Nomad" });
     extraUsers.push(userId);
-    const signedInNomad = routerClientFor({
+    const nomad: RequestPrincipal = {
       kind: "session",
       session: fakeSession({ name: "Nomad", userId }),
+    };
+    const { workspaces } = await inWorkspace(nomad).workspace.list({});
+    assert.deepEqual(workspaces, []);
+    assert.deepEqual(await outcome(inWorkspace(nomad).workspace.get({})), {
+      code: "FORBIDDEN",
+      message: NOT_A_MEMBER_MESSAGE,
     });
-    const { workspaces } = await signedInNomad.workspace.list({});
-    assert.deepEqual(
-      workspaces.map((workspace) => [workspace.name, workspace.role, workspace.current]),
-      [["Nomad's workspace", "owner", true]],
-    );
-    const [personal] = workspaces;
-    assert.ok(personal);
-    extraWorkspaces.push(personal.id);
+    // A call naming no workspace is refused before anything else: the page always names one.
+    const nowhere = await outcome(routerClientFor(nomad).workspace.get({}));
+    assert.equal(nowhere.code, "BAD_REQUEST");
+    assert.deepEqual(await db.select().from(member).where(eq(member.userId, userId)), []);
+  });
+
+  test("keys, connected apps and the copilot act in their own workspace, whatever a request names", async () => {
+    const other = await createTestWorkspace("Elsewhere");
+    extraWorkspaces.push(other.organizationId);
+    extraUsers.push(other.userId);
+    for (const principal of [keyOf("owner", []), connectionOf("owner", []), copilotOf("owner")]) {
+      for (const named of [other.slug, "nowhere-abcdef"]) {
+        const client = routerClientFor(
+          principal.principal,
+          new Headers({ [WORKSPACE_HEADER]: named }),
+        );
+        const { workspace } = await client.workspace.get({});
+        assert.equal(workspace.id, fixture.organizationId, `${principal.label} naming ${named}`);
+      }
+    }
   });
 
   test("role goes before scope: a member's key holding an admin scope hears to ask an admin", async () => {
@@ -388,7 +415,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
   });
 
   test("a request resolves its workspace once, however many procedures it calls", async () => {
-    const request = routerClientFor(signedIn("member").principal);
+    const request = inWorkspace(signedIn("member").principal);
     const refused = {
       code: "FORBIDDEN",
       message: "Only workspace owners and admins can do this. Ask an owner or admin.",
@@ -398,7 +425,7 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     try {
       // The same request (its context, its principal) keeps the workspace it resolved first.
       assert.deepEqual(await outcome(request.workspace.invitations({})), refused);
-      const next = routerClientFor(signedIn("member").principal);
+      const next = inWorkspace(signedIn("member").principal);
       const promoted = await outcome(next.workspace.invitations({}));
       assert.equal(promoted.code, "ok");
     } finally {

@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@repo/ui/components/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 
+import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 import type { InvitationDetails } from "@repo/contract/workspace/workspace-schema";
 import { roleInSentence } from "@repo/contract/workspace/workspace-schema";
 import { showError } from "@/lib/show-error";
@@ -14,7 +16,6 @@ import {
   useDeclineInvitation,
   useSignInAsInvitee,
 } from "./use-invitation-actions";
-import { useSwitchWorkspace } from "./use-workspace-mutations";
 
 /** Open, and sent to the viewer: join, or turn it down. */
 const AcceptInvitation = ({
@@ -24,9 +25,9 @@ const AcceptInvitation = ({
   invitation: InvitationDetails;
   onDeclined: () => void;
 }) => {
-  const accept = useAcceptInvitation(invitation.id);
+  const accept = useAcceptInvitation();
   const decline = useDeclineInvitation();
-  // Stays busy after accepting: the workspace is loading.
+  // Stays busy after accepting: the workspace is opening.
   const joining = accept.isPending || accept.isSuccess;
   return (
     <InvitationPanel
@@ -36,7 +37,7 @@ const AcceptInvitation = ({
           <Button
             loading={joining}
             disabled={decline.isPending}
-            onClick={() => accept.mutate(undefined, { onError: showError })}
+            onClick={() => accept.mutate({ id: invitation.id }, { onError: showError })}
           >
             Accept and join
           </Button>
@@ -93,23 +94,19 @@ const WrongAccount = ({ email, invitation }: { email: string; invitation: Invita
   );
 };
 
-/** The viewer is in the workspace already: offer to open it. */
+/** The viewer is in the workspace already: a link to it. */
 const AlreadyMember = ({ invitation }: { invitation: InvitationDetails }) => {
-  const open = useSwitchWorkspace();
-  const { workspaceId } = invitation;
+  const { workspaceSlug } = invitation;
   return (
     <InvitationPanel
       title={`You're already in ${invitation.workspaceName}`}
       actions={
-        workspaceId === null ? (
+        workspaceSlug === null ? (
           <HomeButton />
         ) : (
-          <Button
-            loading={open.isPending || open.isSuccess}
-            onClick={() => open.mutate(workspaceId, { onError: showError })}
-          >
+          <Link href={workspacePath(workspaceSlug)} className={buttonVariants()}>
             Open {invitation.workspaceName}
-          </Button>
+          </Link>
         )
       }
     >

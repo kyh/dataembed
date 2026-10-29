@@ -9,8 +9,8 @@ const companies = { labelPlural: "Companies", labelSingular: "Company" };
 
 describe("toTurnContext", () => {
   test("sends only the path on a page without an object", () => {
-    assert.deepEqual(toTurnContext(EMPTY_PAGE_CONTEXT, "/home"), {
-      currentPage: { path: "/home" },
+    assert.deepEqual(toTurnContext(EMPTY_PAGE_CONTEXT, "/acme-k3x9q0"), {
+      currentPage: { path: "/acme-k3x9q0" },
     });
   });
 
@@ -22,10 +22,10 @@ describe("toTurnContext", () => {
       selectedRecordIds: ["1", "2"],
       viewId: "view-1",
     };
-    assert.deepEqual(toTurnContext(context, "/objects/companies"), {
+    assert.deepEqual(toTurnContext(context, "/acme-k3x9q0/objects/companies"), {
       currentPage: {
         object: "companies",
-        path: "/objects/companies",
+        path: "/acme-k3x9q0/objects/companies",
         selectedRecordCount: 2,
         selectedRecordIds: ["1", "2"],
         viewId: "view-1",
@@ -46,8 +46,8 @@ describe("toTurnContext", () => {
 
   test("names the open record of a record page", () => {
     const context = { ...EMPTY_PAGE_CONTEXT, objectSlug: "deals", recordId: "42" };
-    assert.deepEqual(toTurnContext(context, "/objects/deals/42"), {
-      currentPage: { object: "deals", path: "/objects/deals/42", recordId: "42" },
+    assert.deepEqual(toTurnContext(context, "/acme-k3x9q0/objects/deals/42"), {
+      currentPage: { object: "deals", path: "/acme-k3x9q0/objects/deals/42", recordId: "42" },
     });
   });
 });

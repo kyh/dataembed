@@ -5,23 +5,25 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
+import { isWorkspaceSlug } from "@repo/contract/workspace/workspace-paths";
 import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { member, organization, user } from "@repo/db/drizzle-schema-auth";
+import { user } from "@repo/db/drizzle-schema-auth";
 
 import { getManagedPool } from "../datasource/pool-cache";
 import { alterSharedTable, REFUSE_FOR_GOOD } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
-import { asPerson, cookieOf, sessionOf, signIn, signUp } from "../testing/people";
+import { asPerson, cookieOf, removePeople, sessionOf, signIn, signUp } from "../testing/people";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { sessionWorkspace } from "../workspace/resolve-workspace";
+import { landingWorkspace } from "../workspace/resolve-workspace";
 import { getAuth } from "./auth";
 
 /**
- * Sign-up makes the person's own workspace, named after them (when that fails, their first request
- * does), signing in again lands in their oldest workspace, and names keep to one line with
- * something visible in them, through better-auth's own sign-up, sign-in and profile endpoints.
+ * Sign-up makes the person's own workspace, set up and named after them (when that fails, they
+ * are left to make one), the app's entry opens the workspace they used last, and names keep to
+ * one line with something visible in them, through better-auth's own sign-up, sign-in and profile
+ * endpoints.
  */
 
 /**
@@ -61,47 +63,46 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
       addresses.length > 0
         ? await db.select({ id: user.id }).from(user).where(inArray(user.email, addresses))
         : [];
-    const userIds = [...people.map((person) => person.id), ...strays.map((row) => row.id)];
-    const memberships = await db
-      .select({ organizationId: member.organizationId })
-      .from(member)
-      .where(inArray(member.userId, userIds));
-    if (memberships.length > 0) {
-      await db.delete(organization).where(
-        inArray(
-          organization.id,
-          memberships.map((row) => row.organizationId),
-        ),
-      );
-    }
-    await db.delete(user).where(inArray(user.id, userIds));
+    await removePeople([...people.map((person) => person.id), ...strays.map((row) => row.id)]);
     await closeTestPools();
   });
 
-  test("makes the person's own workspace, owned by them and open in their session", async () => {
+  test("makes the person's own workspace, set up and owned by them, where the app opens", async () => {
     const person = await newPerson("Ada Lovelace");
     const workspace = await db.query.organization.findFirst({
       where: { id: person.organizationId },
     });
     assert.equal(workspace?.name, "Ada Lovelace's workspace");
     assert.match(workspace?.slug ?? "", /^ada-lovelace-s-workspace-[0-9a-z]{6}$/u);
+    assert.ok(isWorkspaceSlug(person.slug));
     const membership = await db.query.member.findFirst({ where: { userId: person.id } });
     assert.equal(membership?.role, "owner");
-    const active = await sessionWorkspace(await sessionOf(person));
-    assert.equal(active.organizationId, person.organizationId);
+    assert.equal(await landingWorkspace(await sessionOf(person)), person.slug);
+    // Set up already: nothing waits for a first visit.
+    const { objects } = await asPerson(person, person.slug).objects.list({});
+    assert.deepEqual(objects.map((object) => object.slug).toSorted(), [
+      "companies",
+      "deals",
+      "people",
+    ]);
   });
 
-  test("signing in again lands in the person's oldest workspace", async () => {
+  test("the app opens the workspace used last while the person belongs to it, else the oldest", async () => {
     const person = await newPerson("Grace Hopper");
     const { workspace: second } = await asPerson(person).workspace.create({ name: "Second" });
-    const moved = await sessionWorkspace(await sessionOf(person));
-    assert.equal(moved.organizationId, second.id);
+    // Creating one opens nothing by itself: the last-used workspace is the one a page names.
+    assert.equal(await landingWorkspace(await sessionOf(person)), person.slug);
+    await asPerson(person, second.slug).workspace.get({});
+    assert.equal(await landingWorkspace(await sessionOf(person)), second.slug);
+    // A new session has used none yet: the oldest membership.
     const again = await signIn(person);
-    const active = await sessionWorkspace(await sessionOf(again));
-    assert.equal(active.organizationId, person.organizationId);
+    assert.equal(await landingWorkspace(await sessionOf(again)), person.slug);
+    // Once the last-used one is gone, the oldest one the person still belongs to.
+    await asPerson(person, second.slug).workspace.delete({ confirmName: "Second" });
+    assert.equal(await landingWorkspace(await sessionOf(person)), person.slug);
   });
 
-  test("a sign-up whose workspace can't be made still signs the person in; their first request makes it", async (context) => {
+  test("a sign-up whose workspace can't be made still signs the person in, with none to open", async (context) => {
     const logged = context.mock.method(console, "error", () => {});
     const name = `Unlucky ${randomBytes(4).toString("hex")}`;
     const email = `${randomUUID()}@example.com`;
@@ -117,10 +118,12 @@ describe("sign-up", { skip: dbSuiteSkip }, () => {
     const session = await sessionOf({ headers: cookieOf(response) });
     const none = await db.query.member.findFirst({ where: { userId: session.user.id } });
     assert.equal(none, undefined, "no workspace was made at sign-up");
-    const { organizationId, role } = await sessionWorkspace(session);
-    assert.equal(role, "owner");
-    const workspace = await db.query.organization.findFirst({ where: { id: organizationId } });
-    assert.equal(workspace?.name, `${name}'s workspace`);
+    // The app's entry sends them to make one; nothing makes one behind their back.
+    assert.equal(await landingWorkspace(session), null);
+    assert.equal(
+      await db.query.member.findFirst({ where: { userId: session.user.id } }),
+      undefined,
+    );
   });
 
   test("a very long or multi-line name still signs up, cut to fit", async () => {

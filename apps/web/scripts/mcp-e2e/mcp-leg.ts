@@ -47,7 +47,7 @@ export interface McpLeg {
   ownerKey: KeyAgent;
   /** Removed by the owner's key in the team step. */
   spare: Person;
-  workspace: { id: string; name: string };
+  workspace: { id: string; name: string; slug: string };
 }
 
 /** An API key, as the tool lists the registry builds for one see it. */
@@ -273,7 +273,7 @@ const buildSchema = async (owner: Agent): Promise<MadeSchema> => {
 };
 
 /** 2.4: records, from a batch create to a comment. Returns the records made. */
-const workWithRecords = async (owner: Agent, object: string) => {
+const workWithRecords = async (owner: Agent, object: string, workspace: string) => {
   const created = createdManyOf.parse(
     await callOk(owner, "records_create", {
       object,
@@ -325,6 +325,10 @@ const workWithRecords = async (owner: Agent, object: string) => {
     await callOk(owner, "records_get", { object, recordId: alpha.id }),
   );
   assert.ok(read.record.url.startsWith("http"), "records come with an absolute link");
+  assert.ok(
+    read.record.url.includes(`/${workspace}/objects/`),
+    `the link opens the record in its workspace: ${read.record.url}`,
+  );
   eventsOf.parse(await callOk(owner, "records_events", { object, recordId: alpha.id }));
   const related = relatedOf.parse(
     await callOk(owner, "records_related", { object: "companies", recordId: company.id }),
@@ -474,7 +478,7 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   console.log("  build a schema");
   const made = await buildSchema(owner);
   console.log("  work with records");
-  const records = await workWithRecords(owner, made.object);
+  const records = await workWithRecords(owner, made.object, leg.workspace.slug);
   console.log("  configure AI");
   await configureAi(owner);
   console.log("  use plugins and runs");
@@ -528,6 +532,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
     "workspace/updateMemberRole",
     { email: leg.admin.email, role: "member" },
     memberOf,
+    leg.workspace.slug,
   );
   const demoted = await leg.adminKey.agent.toolNames();
   assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scopes), "demoted: member tools");
@@ -537,6 +542,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
     "workspace/updateMemberRole",
     { email: leg.admin.email, role: "admin" },
     memberOf,
+    leg.workspace.slug,
   );
   assert.deepEqual(
     await leg.adminKey.agent.toolNames(),

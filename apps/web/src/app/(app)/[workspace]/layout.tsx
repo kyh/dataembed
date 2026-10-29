@@ -1,0 +1,75 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import type { ReactNode } from "react";
+import { workspacePath } from "@repo/contract/workspace/workspace-paths";
+
+import { requireMember } from "@/auth/require-member";
+import { AppShell, AppShellSkeleton } from "@/components/app/app-shell";
+import { ObjectLinks, WorkspaceName } from "@/components/app/app-sidebar";
+import { PageContextProvider } from "@/components/app/page-context";
+import { UserMenu } from "@/components/app/user-menu";
+import { WorkspaceProvider } from "@/components/app/workspace-provider";
+import { getSession } from "@/lib/auth-server";
+import { noIndex } from "@/lib/page-metadata";
+import { HydrateClient, prefetchSettled } from "@/orpc/server";
+
+/** Per-viewer pages: never in a search index. */
+export const metadata: Metadata = { robots: noIndex };
+
+interface LayoutProps {
+  children: ReactNode;
+  params: Promise<{ workspace: string }>;
+}
+
+/**
+ * The workspace's frame, for a member of the workspace the URL names (`requireMember`: anyone
+ * else finds no such page). The sidebar hydrates from the server's own snapshot of
+ * `workspace.get` and `objects.list`: a client fetch could answer before the page's boundary
+ * hydrates, and the page (which prefetches the same queries in this request's cache) would then
+ * hydrate with data the server never rendered.
+ */
+const WorkspaceFrame = async ({ children, params }: LayoutProps) => {
+  const { workspace } = await params;
+  const orpc = await requireMember(workspace, workspacePath(workspace));
+  const session = await getSession();
+  const summary = orpc.workspace.get.queryOptions({ input: {} });
+  const objects = orpc.objects.list.queryOptions({ input: {} });
+  await Promise.all([prefetchSettled(summary), prefetchSettled(objects)]);
+  const snapshot = [summary.queryKey, objects.queryKey];
+  return (
+    <WorkspaceProvider slug={workspace}>
+      <PageContextProvider>
+        <AppShell
+          sidebar={{
+            objects: (
+              <HydrateClient queries={snapshot}>
+                <ObjectLinks />
+              </HydrateClient>
+            ),
+            user: session?.user ? (
+              <UserMenu email={session.user.email} name={session.user.name} />
+            ) : null,
+            workspace: (
+              <HydrateClient queries={snapshot}>
+                <WorkspaceName />
+              </HydrateClient>
+            ),
+          }}
+        >
+          {children}
+        </AppShell>
+      </PageContextProvider>
+    </WorkspaceProvider>
+  );
+};
+
+// The gate reads the session and the URL, so the frame streams in behind Suspense; its skeleton
+// prerenders. Each page also gates itself (`requireMember`): a navigation within the workspace
+// renders the page again, not this layout.
+const Layout = (props: LayoutProps) => (
+  <Suspense fallback={<AppShellSkeleton />}>
+    <WorkspaceFrame {...props} />
+  </Suspense>
+);
+
+export default Layout;

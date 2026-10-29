@@ -1,8 +1,8 @@
 /**
  * The workspace and its team, on better-auth's organization tables (`organization`, `member`,
- * `invitation`, the session's active workspace), for the team page, the workspace menu and agents
- * alike: the `workspace.*` procedures are the one way to change them (better-auth's own
- * organization endpoints are disabled). Who may call what is each procedure's access
+ * `invitation`), for the team page, the workspace menu and agents alike: the `workspace.*`
+ * procedures are the one way to change them (better-auth's own organization endpoints are
+ * disabled). Who may call what is each procedure's access
  * (`@repo/contract/workspace/workspace-contract`); the rules that depend on the input live here:
  * - an invitation grants admin or member, never owner, and never to an address already in the
  *   workspace; inviting an address again renews its pending invitation (an expired one is replaced
@@ -14,6 +14,8 @@
  * - when a membership ends (removed, or left), the person's API keys and connected apps' grants
  *   in the workspace are revoked with it, and its pending invitations to their address are
  *   cancelled, so they come back only through a new invitation;
+ * - a workspace is set up when it is created, atomically (`createWorkspace`), and its slug, which
+ *   its pages' URLs name, never changes: renaming changes only its name;
  * - deleting a workspace needs its name typed back (`confirmsWorkspaceName`), and drops its
  *   managed schema once the rows are gone (customer databases are untouched).
  * Each change runs in a transaction that first locks the workspace's row (`lockTeam`), and reads
@@ -53,26 +55,21 @@ import { INVITATION_STATUSES } from "@repo/contract/workspace/workspace-schema";
 import type { SQL } from "@repo/db";
 import { and, asc, desc, eq, gt, inArray, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import {
-  invitation,
-  member,
-  organization,
-  session as sessionTable,
-  user,
-} from "@repo/db/drizzle-schema-auth";
+import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
 
 import { revokeKeysMadeBy } from "../api-keys/api-keys";
 import { APP_URL } from "../auth/app-url";
 import { INVITATION_EXPIRES_IN_SECONDS, sendInvitationEmail } from "../auth/invitation-email";
-import { ensurePersonalMembership } from "../auth/personal-workspace";
+import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { revokeMemberGrants } from "../oauth/connected-apps";
 import { isWorkspaceMember } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId, strongestRole } from "../workspace/workspace-context";
 import { closeDataSourcePool } from "./adapters";
-import type { DbExecutor, DbTransaction } from "./db-executor";
+import { bootstrapWorkspace, seedWorkspace } from "./bootstrap";
+import type { DbTransaction } from "./db-executor";
 import type { DataSourceRow } from "./dto";
-import { badRequest, forbidden, isUniqueViolation, notFound } from "./errors";
+import { badRequest, forbidden, notFound } from "./errors";
 import { dropManagedSchema } from "./managed-objects";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
@@ -86,11 +83,8 @@ const ASSIGNABLE_ROLES: Record<MemberRole, MemberRole[]> = {
   owner: ["owner", "admin", "member"],
 };
 
-/** A person's workspaces, by name, marking `currentOrganizationId` (the one their session acts in). */
-export const listWorkspaces = async (
-  userId: string,
-  currentOrganizationId: string,
-): Promise<WorkspaceList> => {
+/** A person's workspaces, by name. */
+export const listWorkspaces = async (userId: string): Promise<WorkspaceList> => {
   const rows = await db
     .select({
       id: organization.id,
@@ -104,7 +98,6 @@ export const listWorkspaces = async (
     .orderBy(asc(organization.name), asc(organization.id));
   return {
     workspaces: rows.map((row) => ({
-      current: row.id === currentOrganizationId,
       id: row.id,
       name: row.name,
       role: strongestRole(row.role),
@@ -229,7 +222,7 @@ interface InvitationViewer {
 /**
  * An invitation as its link shows it to a signed-in person, whichever workspace they are in.
  * NOT_FOUND for an unknown id. Names the workspace and inviter, masks the invited address, and
- * gives the workspace's id only to someone already in it (the page offers to open it). The
+ * gives the workspace's slug only to someone already in it (the page offers to open it). The
  * inviter's address only goes to the invitation's recipient, while it is pending, and only once
  * the inviter verified it (anyone can sign up as someone else's address); null otherwise.
  */
@@ -249,6 +242,7 @@ export const getInvitation = async (
       role: invitation.role,
       status: invitation.status,
       workspaceName: organization.name,
+      workspaceSlug: organization.slug,
     })
     .from(invitation)
     .innerJoin(organization, eq(organization.id, invitation.organizationId))
@@ -273,8 +267,8 @@ export const getInvitation = async (
     inviterName: row.inviterName,
     role: invitedRole(row.role),
     status,
-    workspaceId: alreadyMember ? row.organizationId : null,
     workspaceName: row.workspaceName,
+    workspaceSlug: alreadyMember ? row.workspaceSlug : null,
   };
 };
 
@@ -300,44 +294,74 @@ export interface WorkspaceCreator {
 const SLUG_ATTEMPTS = 3;
 
 /**
- * Creates a workspace owned by `creator`: the workspace and the membership in one transaction. A
- * slug another workspace took meanwhile is tried again with a new suffix. Its first
- * `workspace.get` sets up its managed schema (`ensureWorkspace`).
+ * Inserts the workspace's row under a free slug: `workspaceSlug` of its name with a random suffix,
+ * another suffix when a workspace has that one already (the slug is unique). A rename never
+ * changes it, so the workspace's links keep working.
+ */
+const insertOrganization = async (
+  tx: DbTransaction,
+  values: { createdAt: Date; id: string; name: string },
+) => {
+  for (let attempt = 1; attempt <= SLUG_ATTEMPTS; attempt += 1) {
+    const [created] = await tx
+      .insert(organization)
+      .values({ ...values, slug: workspaceSlug(values.name, randomSlugSuffix()) })
+      .onConflictDoNothing({ target: organization.slug })
+      .returning({ id: organization.id, name: organization.name, slug: organization.slug });
+    if (created) {
+      return created;
+    }
+  }
+  throw new Error("No free slug was found for the workspace.");
+};
+
+/**
+ * Runs the transaction creating workspace `organizationId`; when it fails, drops the managed
+ * schema its bootstrap's DDL may have made (on connections of its own, outside the transaction).
+ */
+const undoingSchemaOnFailure = async <T>(organizationId: string, create: () => Promise<T>) => {
+  try {
+    return await create();
+  } catch (error) {
+    try {
+      await dropManagedSchema(managedSchemaName(organizationId));
+    } catch (dropError) {
+      console.error("[team] dropping the schema of a workspace that wasn't created", dropError);
+    }
+    throw error;
+  }
+};
+
+/**
+ * Creates a workspace owned by `creator`, set up and ready: the workspace, its owner's membership
+ * and its bootstrap (managed source and default objects, `bootstrapWorkspace`) commit in one
+ * transaction, so a workspace whose setup fails is never there half-made. The managed schema's
+ * DDL runs on its own connections: when the transaction fails, the schema is dropped again. The
+ * sample records are inserted once it has committed (`seedWorkspace`).
  */
 export const createWorkspace = async (creator: WorkspaceCreator, name: string) => {
   const stored = storableWorkspaceName(name);
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await db.transaction(async (tx) => {
-        const now = new Date();
-        const [created] = await tx
-          .insert(organization)
-          .values({
-            createdAt: now,
-            id: randomUUID(),
-            name: stored,
-            slug: workspaceSlug(stored, randomSlugSuffix()),
-          })
-          .returning({ id: organization.id, name: organization.name, slug: organization.slug });
-        if (!created) {
-          throw new Error("The workspace could not be created.");
-        }
-        await tx.insert(member).values({
-          createdAt: now,
-          id: randomUUID(),
-          organizationId: created.id,
-          role: "owner",
-          userId: creator.id,
-        });
-        return created;
+  const organizationId = randomUUID();
+  const created = await undoingSchemaOnFailure(organizationId, () =>
+    db.transaction(async (tx) => {
+      const now = new Date();
+      const workspace = await insertOrganization(tx, {
+        createdAt: now,
+        id: organizationId,
+        name: stored,
       });
-    } catch (error) {
-      if (attempt < SLUG_ATTEMPTS && isUniqueViolation(error)) {
-        continue;
-      }
-      throw error;
-    }
-  }
+      await tx.insert(member).values({
+        createdAt: now,
+        id: randomUUID(),
+        organizationId,
+        role: "owner",
+        userId: creator.id,
+      });
+      return { bootstrapped: await bootstrapWorkspace(tx, organizationId), workspace };
+    }),
+  );
+  await seedWorkspace(created.bootstrapped);
+  return created.workspace;
 };
 
 const PERSONAL_SUFFIX = "'s workspace";
@@ -355,80 +379,31 @@ const personalWorkspaceName = (personName: string) => {
 export const createPersonalWorkspace = (person: WorkspaceCreator) =>
   createWorkspace(person, personalWorkspaceName(person.name));
 
-/**
- * The membership of someone left without any workspace (theirs was deleted, or they were removed
- * from every one): a new personal workspace, like the one sign-up makes. One per person even under
- * concurrent requests, and nobody waits for it holding an app-pool connection (see
- * `personal-workspace.ts`); someone who has a membership by then just gets their oldest one.
- */
-export const ensurePersonalWorkspace = (person: WorkspaceCreator) =>
-  ensurePersonalMembership(person.id, () => createPersonalWorkspace(person));
-
-/** A signed-in person acting on their own account: who they are, and the session they act in. */
+/** A signed-in person acting on their own account. */
 export interface SignedInPerson {
   email: string;
   id: string;
   name: string;
-  /** The browser session whose workspace a switch, a new workspace or a joined one becomes. */
-  sessionId: string;
 }
 
-/** Makes `organizationId` the workspace the session acts in. */
-const setSessionWorkspace = async (
-  executor: DbExecutor,
-  sessionId: string,
-  organizationId: string,
-) => {
-  await executor
-    .update(sessionTable)
-    .set({ activeOrganizationId: organizationId })
-    .where(eq(sessionTable.id, sessionId));
-};
-
-/** The workspace a session now acts in, as the workspace menu lists it. */
-const currentMembership = (
+/** A workspace the person belongs to, as the workspace menu lists it. */
+const membershipOf = (
   workspace: { id: string; name: string; slug: string },
   role: MemberRole,
 ): WorkspaceMembership => ({
-  current: true,
   id: workspace.id,
   name: workspace.name,
   role,
   slug: workspace.slug,
 });
 
-/** Creates a workspace the person owns, and makes it their session's. */
+/** Creates a workspace the person owns; its pages are at `/<slug>`. */
 export const createOwnWorkspace = async (
   person: SignedInPerson,
   name: string,
-): Promise<{ workspace: WorkspaceMembership }> => {
-  const created = await createWorkspace(person, name);
-  await setSessionWorkspace(db, person.sessionId, created.id);
-  return { workspace: currentMembership(created, "owner") };
-};
-
-/** Makes another of the person's workspaces their session's; NOT_FOUND for one they aren't in. */
-export const switchWorkspace = async (
-  person: SignedInPerson,
-  organizationId: string,
-): Promise<{ workspace: WorkspaceMembership }> => {
-  const [joined] = await db
-    .select({
-      id: organization.id,
-      name: organization.name,
-      role: member.role,
-      slug: organization.slug,
-    })
-    .from(member)
-    .innerJoin(organization, eq(organization.id, member.organizationId))
-    .where(and(eq(member.userId, person.id), eq(member.organizationId, organizationId)))
-    .limit(1);
-  if (!joined) {
-    throw notFound("You're not a member of that workspace.");
-  }
-  await setSessionWorkspace(db, person.sessionId, joined.id);
-  return { workspace: currentMembership(joined, strongestRole(joined.role)) };
-};
+): Promise<{ workspace: WorkspaceMembership }> => ({
+  workspace: membershipOf(await createWorkspace(person, name), "owner"),
+});
 
 /**
  * Locks the workspace's row for the transaction, so team changes to one workspace (and renaming
@@ -844,8 +819,8 @@ const openInvitationFor = async (
 
 /**
  * Joins the workspace an invitation to the person's address is for, with the role it grants, and
- * makes it their session's. Someone already in it is refused (a person is a member once), and
- * the workspace's other pending invitations to that address are cancelled.
+ * answers it (its pages are at `/<slug>`). Someone already in it is refused (a person is a member
+ * once), and the workspace's other pending invitations to that address are cancelled.
  */
 export const acceptInvitation = async (
   person: SignedInPerson,
@@ -874,8 +849,7 @@ export const acceptInvitation = async (
       .update(invitation)
       .set({ status: "canceled" })
       .where(pendingInvitationsTo(organizationId, accepted.email));
-    await setSessionWorkspace(tx, person.sessionId, organizationId);
-    return { workspace: currentMembership(team, role) };
+    return { workspace: membershipOf(team, role) };
   });
 
 /** Turns down an invitation to the person's address: its link stops working. */

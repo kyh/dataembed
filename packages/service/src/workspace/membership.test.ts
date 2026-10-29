@@ -7,15 +7,9 @@ import { after, before, describe, test } from "node:test";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import {
-  member,
-  organization,
-  session as sessionTable,
-  user as userTable,
-} from "@repo/db/drizzle-schema-auth";
+import { member, user as userTable } from "@repo/db/drizzle-schema-auth";
 
 import { copilotPrincipalIsMember } from "../agent-tools/copilot-auth";
-import { ensureWorkspace } from "../crm/bootstrap";
 import { listRecords } from "../crm/records";
 import { deleteWorkspace } from "../crm/team";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
@@ -24,15 +18,19 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace, membershipOf } from "../testing/workspace-fixture";
-import { resolveWorkspace } from "./resolve-workspace";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+  membershipOf,
+} from "../testing/workspace-fixture";
+import { NOT_A_MEMBER_MESSAGE, resolveWorkspace } from "./resolve-workspace";
 import type { WorkspaceContext } from "./workspace-context";
 
 /**
  * Membership and roles: members read but don't administer; leaving a workspace, or a ban, ends
- * the person's copilot access; a session in a workspace the person left falls back to their own,
- * and a tab still showing that one can't act in another; deleting a workspace drops its managed
- * schema.
+ * the person's copilot access; a page of a workspace the person left can't act in it, nor in any
+ * other; deleting a workspace drops its managed schema.
  */
 
 /** How many companies a workspace has (a page holds them all here). */
@@ -53,7 +51,7 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
   before(async () => {
     alice = await createTestWorkspace("Alice");
     bob = await createTestWorkspace("Bob");
-    await ensureWorkspace(alice.organizationId);
+    await bootstrapTestWorkspace(alice.organizationId);
     await db.insert(member).values({
       createdAt: new Date(),
       id: randomUUID(),
@@ -71,11 +69,8 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
 
   test("a session carries the membership's role", async () => {
     const workspace = await resolveWorkspace(
-      {
-        kind: "session",
-        session: fakeSession({ activeOrganizationId: alice.organizationId, userId: bob.userId }),
-      },
-      null,
+      { kind: "session", session: fakeSession({ userId: bob.userId }) },
+      alice.slug,
     );
     assert.equal(workspace.organizationId, alice.organizationId);
     assert.equal(workspace.role, "member");
@@ -83,10 +78,10 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
 
   test("members read records but can't administer the workspace", async () => {
     const bobsTab = () =>
-      routerClientFor({
-        kind: "session",
-        session: fakeSession({ activeOrganizationId: alice.organizationId, userId: bob.userId }),
-      });
+      routerClientFor(
+        { kind: "session", session: fakeSession({ userId: bob.userId }) },
+        new Headers({ [WORKSPACE_HEADER]: alice.slug }),
+      );
     const page = await bobsTab().records.list({ object: "companies" });
     assert.ok(page.rows.length > 0);
     const refusals: [string, () => Promise<object>][] = [
@@ -178,83 +173,35 @@ describe("workspace membership", { skip: dbSuiteSkip }, () => {
     assert.equal(await copilotPrincipalIsMember(principal), true);
   });
 
-  test("a session in a workspace the person left falls back to their own", async () => {
-    const sessionId = randomUUID();
-    await db.insert(sessionTable).values({
-      activeOrganizationId: alice.organizationId,
-      createdAt: new Date(),
-      expiresAt: new Date(Date.now() + 60_000),
-      id: sessionId,
-      token: sessionId,
-      updatedAt: new Date(),
-      userId: bob.userId,
-    });
-    const workspace = await resolveWorkspace(
-      {
-        kind: "session",
-        session: fakeSession({
-          activeOrganizationId: alice.organizationId,
-          id: sessionId,
-          userId: bob.userId,
-        }),
-      },
-      null,
-    );
-    assert.equal(workspace.organizationId, bob.organizationId);
-    assert.equal(workspace.role, "owner");
-    const stored = await db.query.session.findFirst({ where: { id: sessionId } });
-    assert.equal(stored?.activeOrganizationId, bob.organizationId);
-
-    // Someone left with no workspace at all gets a new personal one, as its owner.
-    const loner = await createTestWorkspace("Loner");
-    let personal = "";
-    try {
-      await db.delete(member).where(eq(member.userId, loner.userId));
-      const fallback = await resolveWorkspace(
-        { kind: "session", session: fakeSession({ userId: loner.userId }) },
-        null,
-      );
-      personal = fallback.organizationId;
-      assert.notEqual(personal, loner.organizationId);
-      assert.equal(fallback.role, "owner");
-    } finally {
-      await db.delete(organization).where(eq(organization.id, personal));
-      await loner.remove();
-    }
-  });
-
-  test("a tab still showing a workspace the person left can't act in another one", async () => {
+  test("a page of a workspace the person left can't act in it, nor in any other", async () => {
     // Bob is no longer a member of Alice's workspace (see above); his tab still shows it.
-    await ensureWorkspace(bob.organizationId);
+    await bootstrapTestWorkspace(bob.organizationId);
     const session = fakeSession({ activeOrganizationId: alice.organizationId, userId: bob.userId });
-    const tabShowing = (organizationId: string | null) =>
+    const pageOf = (slug: string | null) =>
       routerClientFor(
         { kind: "session", session },
-        new Headers(organizationId ? { [WORKSPACE_HEADER]: organizationId } : {}),
+        new Headers(slug === null ? {} : { [WORKSPACE_HEADER]: slug }),
       );
-    const companies = await companiesOf(bob.workspace);
+    const [bobs, alices] = [await companiesOf(bob.workspace), await companiesOf(alice.workspace)];
 
-    await assert.rejects(
-      tabShowing(alice.organizationId).records.create({
-        object: "companies",
-        records: [{ values: {} }],
-      }),
-      {
-        code: "CONFLICT",
-        message: "This tab is showing a workspace you're no longer a member of. Reload the page.",
-      },
-    );
-    assert.equal(await companiesOf(bob.workspace), companies, "nothing was written");
+    for (const attempt of [
+      () => pageOf(alice.slug).records.create({ object: "companies", records: [{ values: {} }] }),
+      () => pageOf(alice.slug).records.list({ object: "companies" }),
+      () => pageOf(alice.slug).workspace.get({}),
+    ]) {
+      await assert.rejects(attempt(), { code: "FORBIDDEN", message: NOT_A_MEMBER_MESSAGE });
+    }
+    assert.equal(await companiesOf(alice.workspace), alices, "nothing was written there");
+    assert.equal(await companiesOf(bob.workspace), bobs, "nor in his own workspace");
 
-    const own = await tabShowing(bob.organizationId).workspace.get({});
+    const own = await pageOf(bob.slug).workspace.get({});
     assert.equal(own.workspace.id, bob.organizationId);
-    const unlabeled = await tabShowing(null).workspace.get({});
-    assert.equal(unlabeled.workspace.id, bob.organizationId, "no header: the fallback applies");
+    await assert.rejects(pageOf(null).workspace.get({}), { code: "BAD_REQUEST" });
   });
 
   test("deleting a workspace drops its managed schema", async () => {
     const doomed = await createTestWorkspace("Doomed");
-    await ensureWorkspace(doomed.organizationId);
+    await bootstrapTestWorkspace(doomed.organizationId);
     const schema = managedSchemaName(doomed.organizationId);
     assert.equal(await schemaExists(schema), true);
     assert.deepEqual(await deleteWorkspace(doomed.workspace, "Doomed's workspace"), {

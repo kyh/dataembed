@@ -35,8 +35,8 @@ interface DeleteWorkspaceDialogProps {
 /**
  * Deleting a workspace can't be undone, so it asks for the workspace's name first: as shown, so
  * characters nobody sees needn't be typed (`confirmsWorkspaceName`, which the server checks the
- * typed text with too). Once deleted, home opens another of the person's workspaces (or a new
- * personal one).
+ * typed text with too). Once deleted, the app opens another of the person's workspaces, or the
+ * page that makes one when this was their last.
  */
 export const DeleteWorkspaceDialog = ({
   headingRef,
@@ -47,7 +47,7 @@ export const DeleteWorkspaceDialog = ({
   const confirmId = useId();
   const [typed, setTyped] = useState("");
   const remove = useDeleteWorkspace(headingRef);
-  // Stays busy after success: home is loading.
+  // Stays busy after success: another workspace is opening.
   const busy = remove.isPending || remove.isSuccess;
   const confirmed = confirmsWorkspaceName(typed, workspace.name);
 
@@ -71,14 +71,17 @@ export const DeleteWorkspaceDialog = ({
           onSubmit={(event) => {
             event.preventDefault();
             if (confirmed) {
-              remove.mutate(typed, {
-                onError: (error) => {
-                  // The page re-reads their role and stops offering this dialog: say why there.
-                  if (isStandingRefusal(error)) {
-                    showError(error);
-                  }
+              remove.mutate(
+                { confirmName: typed },
+                {
+                  onError: (error) => {
+                    // The page re-reads their role and stops offering this dialog: say why there.
+                    if (isStandingRefusal(error)) {
+                      showError(error);
+                    }
+                  },
                 },
-              });
+              );
             }
           }}
         >

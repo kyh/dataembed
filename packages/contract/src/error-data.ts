@@ -2,9 +2,8 @@
  * The typed `data` some refusals carry, so a client acts on what went wrong by it, never by the
  * error's code or message alone (one code covers several refusals, and messages are for people).
  * Read one with its schema (`nameTakenData.safeParse(error.data)`); a refusal it doesn't match is
- * another kind. The stale tab's CONFLICT carries `STALE_WORKSPACE_REASON`
- * (`workspace/workspace-schema.ts`), and a record write whose outcome is unknown
- * `outcomeUnknownData` (`record/record-schema.ts`).
+ * another kind. A record write whose outcome is unknown carries `outcomeUnknownData`
+ * (`record/record-schema.ts`).
  */
 import { z } from "zod";
 
@@ -29,3 +28,11 @@ export const nameTakenData = z.object({ reason: z.literal(NAME_TAKEN_REASON) });
  */
 export const ATTRIBUTES_CHANGED_REASON = "attributes-changed" as const;
 export const attributesChangedData = z.object({ reason: z.literal(ATTRIBUTES_CHANGED_REASON) });
+
+/**
+ * `data.reason` of a FORBIDDEN for a signed-in person's call in a workspace they aren't a member
+ * of: one they were removed from while its page was open, or one that doesn't exist. Their page
+ * of it can't do anything more; the app re-renders it, which shows that they have no access.
+ */
+export const NOT_A_MEMBER_REASON = "not-a-member" as const;
+export const notAMemberData = z.object({ reason: z.literal(NOT_A_MEMBER_REASON) });

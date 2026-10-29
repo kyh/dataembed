@@ -9,7 +9,10 @@ import { cn } from "cn";
 
 import { sameOriginPath } from "@/lib/paths";
 
-/** Same-origin paths (`/objects/companies/42`) navigate in the app; anything else opens a tab. */
+/**
+ * Same-origin paths (`/acme-k3x9q0/objects/companies/42`) navigate in the app; anything else opens
+ * a tab.
+ */
 export const isAppPath = (href: string | undefined): href is string =>
   href !== undefined && sameOriginPath(href) !== null;
 

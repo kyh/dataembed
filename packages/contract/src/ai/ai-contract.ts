@@ -182,8 +182,7 @@ export const agentContract = {
         description: "Mints a short-lived token for streaming and continuing one of your threads.",
         summary: "Get a thread token",
       }),
-      // Signs a token for a thread the person already has: nothing they changed, so a stale tab's
-      // refused refresh lost no change.
+      // Signs a token for a thread the person already has: it changes nothing.
       access({
         callers: "people",
         kind: "read",

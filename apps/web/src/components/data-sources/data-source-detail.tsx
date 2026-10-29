@@ -13,8 +13,10 @@ import { toast } from "@repo/ui/components/sonner";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { pluralize } from "@repo/contract/text";
+import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { AppIcon } from "@/components/app/app-icon";
 import { TimeAgo } from "@/components/app/time-ago";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
 import { useMayCall } from "@/hooks/use-may-call";
@@ -41,7 +43,7 @@ const Detail = ({ label, children }: { children: ReactNode; label: string }) => 
   </div>
 );
 
-const ObjectLinks = ({ objects }: { objects: CrmObject[] }) =>
+const ObjectLinks = ({ objects, workspace }: { objects: CrmObject[]; workspace: string }) =>
   objects.length === 0 ? (
     <p className="text-sm text-muted-foreground">No objects yet.</p>
   ) : (
@@ -49,7 +51,7 @@ const ObjectLinks = ({ objects }: { objects: CrmObject[] }) =>
       {objects.map((object) => (
         <li key={object.id}>
           <Link
-            href={`/objects/${object.slug}`}
+            href={objectHref(workspace, object.slug)}
             className="flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm hover:bg-accent/40"
           >
             <AppIcon name={object.icon} className="size-3.5 text-muted-foreground" />
@@ -118,6 +120,7 @@ const usePostgresActionAccess = (): PostgresActionAccess => ({
 const PostgresActions = ({ may, source }: { may: PostgresActionAccess; source: DataSource }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState(false);
   const sync = useMutation(
     orpc.dataSources.sync.mutationOptions({
@@ -137,7 +140,7 @@ const PostgresActions = ({ may, source }: { may: PostgresActionAccess; source: D
       onError: showError,
       onSuccess: async () => {
         toast.success(`${source.name} disconnected`);
-        router.push("/settings/data-sources");
+        router.push(settingsHref(workspace, "data-sources"));
         await refreshDataSources(queryClient, { deleted: source.id });
       },
     }),
@@ -204,6 +207,7 @@ const ImportTables = ({ dataSource, objects }: { dataSource: DataSource; objects
  * status, access mode and objects.
  */
 export const DataSourceDetail = ({ id }: { id: string }) => {
+  const workspace = useWorkspaceSlug();
   const source = useSuspenseQuery(orpc.dataSources.get.queryOptions({ input: { dataSource: id } }));
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
   const may = usePostgresActionAccess();
@@ -216,7 +220,10 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
     <SettingsSection
       title={
         <span className="flex flex-wrap items-center gap-2">
-          <SettingsBackLink href="/settings/data-sources" label="All data sources" />
+          <SettingsBackLink
+            href={settingsHref(workspace, "data-sources")}
+            label="All data sources"
+          />
           {dataSource.name}
           <KindPill source={dataSource} />
           <StatusPill source={dataSource} />
@@ -238,7 +245,7 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
       {managed ? null : <ConnectionCard source={dataSource} />}
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Objects</h3>
-        <ObjectLinks objects={ownObjects} />
+        <ObjectLinks objects={ownObjects} workspace={workspace} />
       </section>
       {managed ? null : <ImportTables dataSource={dataSource} objects={ownObjects} />}
     </SettingsSection>

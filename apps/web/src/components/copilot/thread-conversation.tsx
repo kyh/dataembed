@@ -13,9 +13,11 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { AgentThread, AiProvider } from "@repo/contract/ai/ai-schema";
 import { usePageContext } from "@/components/app/page-context";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useMayCallOnceKnown } from "@/hooks/use-may-call";
 import { ASK_ADMIN_FOR_AI_CREDENTIALS } from "@/lib/ai-setup-copy";
-import { errorToShow, showError } from "@/lib/show-error";
+import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
 import { CopilotComposer } from "./copilot-composer";
@@ -62,11 +64,8 @@ const useApprovals = (agent: EveAgent): ApprovalHandlers => {
         try {
           await respond([{ optionId, requestId }]);
         } catch (error) {
-          // Nothing for a stale-workspace refusal (its token): the stale-tab toast covers it.
-          const reason = error instanceof Error ? errorToShow(error) : "";
-          if (reason !== null) {
-            toast.error(`Couldn't send your answer${reason === "" ? "." : `: ${reason}`}`);
-          }
+          const reason = error instanceof Error ? error.message : "";
+          toast.error(`Couldn't send your answer${reason === "" ? "." : `: ${reason}`}`);
         }
         setResponding((previous) => {
           const next = new Map(previous);
@@ -93,13 +92,18 @@ const ConversationError = ({
 }) => {
   // Credentials are fixed in the AI settings, by an admin: members are asked to go to one.
   const mayChangeAi = useMayCallOnceKnown(["ai", "updateSettings"]);
+  const workspace = useWorkspaceSlug();
   const toSettings = notice.linkToSettings && mayChangeAi;
   const message =
     notice.linkToSettings && !mayChangeAi ? ASK_ADMIN_FOR_AI_CREDENTIALS : notice.message;
   return (
     <CopilotError message={message} retryLabel={retryLabel} onRetry={onRetry}>
       {toSettings ? (
-        <Button size="xs" render={<Link href="/settings/ai" />} nativeButton={false}>
+        <Button
+          size="xs"
+          render={<Link href={settingsHref(workspace, "ai")} />}
+          nativeButton={false}
+        >
           Open AI settings
           <ArrowRightIcon />
         </Button>

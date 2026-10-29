@@ -3,9 +3,7 @@ import { describe, test } from "node:test";
 import { ORPCError } from "@orpc/client";
 import { toast } from "@repo/ui/components/sonner";
 
-import { staleWorkspaceError } from "@/orpc/stale-workspace";
-
-import { errorToShow, showWriteError, showWriteWarning } from "./show-error";
+import { showError, showWriteError, showWriteWarning } from "./show-error";
 
 /** The toast shown last (sonner keeps every toast it was asked for, Toaster or not). */
 const lastToast = () => {
@@ -14,21 +12,17 @@ const lastToast = () => {
   return shown;
 };
 
-describe("errorToShow", () => {
+describe("showError", () => {
   test("an error's own message", () => {
-    assert.equal(errorToShow(new Error("Couldn't save.")), "Couldn't save.");
-    assert.equal(
-      errorToShow(new ORPCError("CONFLICT", { message: 'The slug "deals" is taken.' })),
-      'The slug "deals" is taken.',
-    );
+    showError(new ORPCError("CONFLICT", { message: 'The slug "deals" is taken.' }));
+    const shown = lastToast();
+    assert.equal(shown.type, "error");
+    assert.equal(shown.title, 'The slug "deals" is taken.');
   });
 
   test("the text given for a throw that wasn't an Error", () => {
-    assert.equal(errorToShow("Couldn't remove them."), "Couldn't remove them.");
-  });
-
-  test("nothing for a stale-workspace refusal: the stale-tab toast covers it", () => {
-    assert.equal(errorToShow(staleWorkspaceError()), null);
+    showError("Couldn't remove them.");
+    assert.equal(lastToast().title, "Couldn't remove them.");
   });
 });
 

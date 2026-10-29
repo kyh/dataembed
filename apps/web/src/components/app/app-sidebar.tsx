@@ -8,6 +8,8 @@ import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
+import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
+
 import { CreateObjectDialog } from "@/components/objects/create-object-dialog";
 import { SETTINGS_SECTIONS } from "@/components/settings/settings-nav";
 import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
@@ -15,8 +17,7 @@ import { orpc } from "@/orpc/react";
 
 import { AppIcon } from "./app-icon";
 import { NavLink } from "./nav-link";
-import { ReloadButton } from "./reload-button";
-import { routeErrorKind } from "./route-error-kind";
+import { useWorkspaceSlug } from "./workspace-provider";
 
 const SectionLabel = ({ action, children }: { action?: ReactNode; children: ReactNode }) => (
   <div className="flex h-7 items-center justify-between px-2 text-xs font-medium text-muted-foreground">
@@ -69,26 +70,20 @@ export const ObjectLinksSkeleton = () => (
 /** A link per object; hydrated from the layout's snapshot of `objects.list`, like `WorkspaceName`. */
 export const ObjectLinks = () => {
   const onNavigate = use(SidebarNavigate);
+  const workspace = useWorkspaceSlug();
   const objects = useQuery(orpc.objects.list.queryOptions({ input: {} }));
   if (objects.isPending) {
     return <ObjectLinksSkeleton />;
   }
   if (objects.isError) {
-    return routeErrorKind(objects.error) === "stale" ? (
-      <div className="flex items-center justify-between gap-2 px-2 text-xs text-muted-foreground">
-        <span>This tab is out of date.</span>
-        <ReloadButton size="xs" />
-      </div>
-    ) : (
-      <p className="px-2 text-xs text-muted-foreground">Couldn&apos;t load objects.</p>
-    );
+    return <p className="px-2 text-xs text-muted-foreground">Couldn&apos;t load objects.</p>;
   }
   return (
     <>
       {objects.data.objects.map((object) => (
         <NavLink
           key={object.id}
-          href={`/objects/${object.slug}`}
+          href={objectHref(workspace, object.slug)}
           matchPrefix
           onNavigate={onNavigate}
         >
@@ -119,6 +114,7 @@ interface AppSidebarProps {
 /** Workspace navigation: home, the workspace's objects, settings, and the user menu. */
 export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
   const [creating, setCreating] = useState(false);
+  const workspace = useWorkspaceSlug();
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
@@ -128,7 +124,7 @@ export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-2"
       >
         <div className="flex flex-col gap-px">
-          <NavLink href="/home" onNavigate={onNavigate}>
+          <NavLink href={workspacePath(workspace)} onNavigate={onNavigate}>
             <HouseIcon />
             Home
           </NavLink>
@@ -160,7 +156,12 @@ export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
         <div className="flex flex-col gap-px">
           <SectionLabel>Settings</SectionLabel>
           {SETTINGS_SECTIONS.map((section) => (
-            <NavLink key={section.href} href={section.href} matchPrefix onNavigate={onNavigate}>
+            <NavLink
+              key={section.section}
+              href={settingsHref(workspace, section.section)}
+              matchPrefix
+              onNavigate={onNavigate}
+            >
               <section.icon />
               {section.label}
             </NavLink>

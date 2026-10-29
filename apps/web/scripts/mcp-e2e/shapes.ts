@@ -6,6 +6,11 @@ import { z } from "zod";
 
 export const workspaceOf = z.object({ workspace: z.object({ id: z.string(), name: z.string() }) });
 
+/** A workspace the person is in, as `workspace.create` and `acceptInvitation` answer. */
+export const membershipOf = z.object({
+  workspace: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
+});
+
 export const membersOf = z.object({ members: z.array(z.object({ email: z.string() })) });
 
 /** A new API key and its token, shown once. */

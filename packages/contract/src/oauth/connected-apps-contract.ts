@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { access } from "../access";
 import type { ConnectedApps } from "./connected-apps-schema";
-import { connectedAppRefInput, pickOAuthWorkspaceInput } from "./connected-apps-schema";
+import { connectedAppRefInput } from "./connected-apps-schema";
 
 /**
  * Apps connected over OAuth (MCP clients). Listing and revoking grants is the one path: the OAuth
@@ -29,26 +29,6 @@ export const connectedAppsContract = {
     )
     .input(z.object({}))
     .output(type<ConnectedApps>()),
-
-  pickWorkspace: oc
-    .meta(
-      openapi({
-        description:
-          "Picks which of the signed-in person's workspaces the OAuth authorization in progress connects the app to. The browser's workspace doesn't change.",
-        summary: "Pick the workspace to connect",
-      }),
-      access({
-        callers: "people",
-        kind: "write",
-        reason:
-          "It is a step of approving an OAuth connection, which only the person does, in the browser.",
-        role: "member",
-        scope: null,
-        workspace: false,
-      }),
-    )
-    .input(pickOAuthWorkspaceInput)
-    .output(type<{ picked: true }>()),
 
   revoke: oc
     .meta(

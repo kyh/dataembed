@@ -3,8 +3,9 @@
  * progress, read on the server from the query the provider signed when it sent the browser there:
  * the app (verified through its client id metadata document, or only its own claim), where it
  * receives the code, the scopes it asked for, and — for the consent page — the workspace the
- * grant is for, with the person's role there. A query whose signature doesn't verify, or that
- * expired, shows nothing: the person starts again from the app.
+ * grant is for (the one the query names: `workspace-pick.ts`), with the person's role there. A
+ * query whose signature doesn't verify, or that expired, shows nothing: the person starts again
+ * from the app.
  */
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import type { Scope } from "@repo/contract/access";
@@ -16,7 +17,7 @@ import { db } from "@repo/db/drizzle-client";
 import type { Session } from "../auth/auth";
 import { getAuth } from "../auth/auth";
 import { appIdentity } from "./oauth-auth";
-import { grantWorkspace, oauthWorkspacePickOf } from "./workspace-pick";
+import { grantWorkspace, requestedWorkspaceOf } from "./workspace-pick";
 
 interface AuthorizationRequest {
   app: AppIdentity;
@@ -79,7 +80,7 @@ type ConsentRequest =
       /** The workspace the grant is for, and the person's role there. */
       workspace: { id: string; name: string; role: MemberRole };
     })
-  /** `expired`: start again from the app. `no-workspace`: no workspace was picked (or left). */
+  /** `expired`: start again from the app. `no-workspace`: none of theirs is named (or left). */
   | { ok: false; reason: "expired" | "no-workspace" };
 
 /** What the consent page shows the signed-in person for the signed `query`. */
@@ -91,7 +92,7 @@ export const readConsentRequest = async (
   if (!request) {
     return { ok: false, reason: "expired" };
   }
-  const workspace = await grantWorkspace(session.user, oauthWorkspacePickOf(session.session));
+  const workspace = await grantWorkspace(session.user.id, requestedWorkspaceOf(query));
   const organization = workspace
     ? await db.query.organization.findFirst({
         columns: { id: true, name: true },

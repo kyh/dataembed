@@ -33,7 +33,7 @@ import { runOAuthLeg } from "./mcp-e2e/oauth-leg";
 import type { Person } from "./mcp-e2e/people";
 import { rpc, rpcOk, signUp } from "./mcp-e2e/people";
 import { createScratchDatabase, dropScratchDatabase } from "./mcp-e2e/scratch-database";
-import { keyTokenOf, workspaceOf } from "./mcp-e2e/shapes";
+import { keyTokenOf, membershipOf, workspaceOf } from "./mcp-e2e/shapes";
 import { startStandInModel } from "./mcp-e2e/stand-in-model";
 
 const origin = process.env.MCP_E2E_ORIGIN ?? "http://localhost:3000";
@@ -47,10 +47,13 @@ const run = Date.now().toString(36);
 const emailOf = (who: string) => `e2e-${run}-${who}@dataembed.local`;
 
 const invitationOf = z.object({ invitation: z.object({ id: z.string() }) });
+const membershipsOf = z.object({
+  workspaces: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string() })),
+});
 
 const step = (title: string) => console.log(`\n▸ ${title}`);
 
-/** Invites `person` into the owner's workspace and accepts as them. */
+/** Invites `person` into the owner's workspace (by slug) and accepts as them. */
 const join = async (owner: Person, person: Person, role: "admin" | "member", workspace: string) => {
   const { invitation } = await rpcOk(
     owner,
@@ -59,7 +62,7 @@ const join = async (owner: Person, person: Person, role: "admin" | "member", wor
     invitationOf,
     workspace,
   );
-  await rpcOk(person, "workspace/acceptInvitation", { id: invitation.id }, workspaceOf);
+  await rpcOk(person, "workspace/acceptInvitation", { id: invitation.id }, membershipOf);
 };
 
 /** An API key made in the browser by `creator`, connected over MCP. */
@@ -100,42 +103,45 @@ try {
   const member = await signUp(origin, emailOf("member"), "Mia Member");
   const spare = await signUp(origin, emailOf("spare"), "Sam Spare");
   const target = await signUp(origin, emailOf("target"), "Tess Target");
-  const first = await rpcOk(owner, "workspace/get", {}, workspaceOf);
-  const workspace = { id: first.workspace.id, name: `E2E ${run}` };
-  await rpcOk(owner, "workspace/rename", { name: workspace.name }, workspaceOf, workspace.id);
-  await join(owner, admin, "admin", workspace.id);
+  // Sign-up made each person's workspace; the owner's is the one they're in.
+  const {
+    workspaces: [first],
+  } = await rpcOk(owner, "workspace/list", {}, membershipsOf);
+  assert.ok(first, "sign-up made the owner's workspace");
+  const workspace = { id: first.id, name: `E2E ${run}`, slug: first.slug };
+  await rpcOk(owner, "workspace/rename", { name: workspace.name }, workspaceOf, workspace.slug);
+  await join(owner, admin, "admin", workspace.slug);
   for (const person of [member, spare, target]) {
-    await join(owner, person, "member", workspace.id);
+    await join(owner, person, "member", workspace.slug);
   }
   const created = await rpcOk(
     owner,
     "workspace/create",
     { name: `E2E ${run} (second)` },
-    workspaceOf,
+    membershipOf,
   );
-  const second = { id: created.workspace.id, name: created.workspace.name };
-  await rpcOk(owner, "workspace/switch", { id: workspace.id }, workspaceOf);
+  const second = created.workspace;
 
   step("Make the keys");
-  const ownerKey = await makeKey(owner, "owner", "K_owner", SCOPE_IDS, workspace.id);
+  const ownerKey = await makeKey(owner, "owner", "K_owner", SCOPE_IDS, workspace.slug);
   keys.push(ownerKey);
   const tooMuch = await rpc(
     admin,
     "apiKeys/create",
     { name: "K_admin", scopes: [...SCOPE_IDS] },
-    workspace.id,
+    workspace.slug,
   );
   assert.equal(tooMuch.status, 403, "an admin can't grant workspace:delete");
   const adminScopes = SCOPE_IDS.filter((scope) => scope !== "workspace:delete");
-  const adminKey = await makeKey(admin, "admin", "K_admin", adminScopes, workspace.id);
+  const adminKey = await makeKey(admin, "admin", "K_admin", adminScopes, workspace.slug);
   const credKey = await makeKey(
     owner,
     "owner",
     "K_cred",
     ["records:read", "credentials:manage"],
-    workspace.id,
+    workspace.slug,
   );
-  const defaultKey = await makeKey(owner, "owner", "K_default", DEFAULT_KEY_SCOPES, workspace.id);
+  const defaultKey = await makeKey(owner, "owner", "K_default", DEFAULT_KEY_SCOPES, workspace.slug);
   keys.push(adminKey, credKey, defaultKey);
 
   step("OAuth: sign in, pick the workspace, consent, mint, disconnect");

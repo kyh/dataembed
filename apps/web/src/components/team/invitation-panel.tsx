@@ -2,9 +2,14 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@repo/ui/components/button";
 
-/** The way out of the invitation page: a link styled as a button, so it is announced as a link. */
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+
+/**
+ * The way out of the invitation page, to the workspace the person used last: a link styled as a
+ * button, so it is announced as a link.
+ */
 export const HomeButton = () => (
-  <Link href="/home" className={buttonVariants({ variant: "outline" })}>
+  <Link href={APP_ENTRY_PATH} className={buttonVariants({ variant: "outline" })}>
     Go to your workspace
   </Link>
 );

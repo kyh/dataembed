@@ -227,7 +227,7 @@ export interface ObjectSchemaRows {
 }
 
 /**
- * How a record call loads its object's rows (by id or slug): `loadWorkspaceObject`, unless the
+ * How a record call loads its object's rows (by id or slug): `loadObjectSchema`, unless the
  * caller keeps its own memo of them (a plugin context: see `plugin-apis.ts`).
  */
 export type LoadObjectRows = (ref: string) => Promise<ObjectSchemaRows>;

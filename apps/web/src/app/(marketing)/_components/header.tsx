@@ -13,6 +13,8 @@ import {
   SheetTrigger,
 } from "@repo/ui/components/sheet";
 
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
+
 import { SessionCta } from "./session-cta";
 import { Wrapper } from "./wrapper";
 
@@ -24,7 +26,7 @@ const HEADER_LINKS = [
 ];
 
 const APP_CTA = {
-  signedIn: { href: "/home", label: "Open app" },
+  signedIn: { href: APP_ENTRY_PATH, label: "Open app" },
   signedOut: { href: "/auth/login", label: "Sign in" },
 };
 

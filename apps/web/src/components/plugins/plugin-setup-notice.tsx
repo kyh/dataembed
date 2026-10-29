@@ -7,6 +7,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { AppIcon } from "@/components/app/app-icon";
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useMayCallOnceKnown } from "@/hooks/use-may-call";
 import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
 
@@ -14,6 +16,7 @@ import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
 export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
   // Members can't change the AI settings: they're asked to go to an admin, with no link there.
   const mayChangeAi = useMayCallOnceKnown(["ai", "updateSettings"]);
+  const workspace = useWorkspaceSlug();
   if (plugins.length === 0) {
     return null;
   }
@@ -54,7 +57,7 @@ export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
             <Button
               variant="outline"
               size="xs"
-              render={<Link href="/settings/ai" />}
+              render={<Link href={settingsHref(workspace, "ai")} />}
               nativeButton={false}
             >
               Set up AI
@@ -63,7 +66,7 @@ export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
           <Button
             variant="outline"
             size="xs"
-            render={<Link href="/settings/plugins" />}
+            render={<Link href={settingsHref(workspace, "plugins")} />}
             nativeButton={false}
           >
             Plugin settings

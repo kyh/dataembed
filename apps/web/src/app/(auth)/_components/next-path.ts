@@ -1,6 +1,7 @@
+import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { sameOriginPath } from "@/lib/paths";
 
-export const DEFAULT_NEXT_PATH = "/home";
+export const DEFAULT_NEXT_PATH = APP_ENTRY_PATH;
 
 /**
  * One value out of Next's `searchParams`. A repeated query key

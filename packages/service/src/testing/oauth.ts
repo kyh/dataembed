@@ -1,13 +1,13 @@
 /**
  * Test-only: an MCP client's OAuth sign-in, driven through better-auth's handler in-process the
  * way a client and the person's browser drive it over HTTP — registration, authorize, the
- * workspace picker's pick and continue, consent, and the token exchange (with a DPoP key's proof
- * when the client holds one, RFC 9449). Not imported by application code.
+ * workspace picker's link (the authorization again, naming the workspace), consent, and the token
+ * exchange (with a DPoP key's proof when the client holds one, RFC 9449). Not imported by
+ * application code.
  */
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { like } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { rateLimit } from "@repo/db/drizzle-schema-auth";
@@ -16,7 +16,7 @@ import { z } from "zod";
 import { APP_URL } from "../auth/app-url";
 import { getAuth } from "../auth/auth";
 import { MCP_RESOURCE } from "../oauth/oauth-auth";
-import { asPerson } from "./people";
+import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../oauth/workspace-pick";
 
 export const REDIRECT_URI = "http://127.0.0.1:53682/callback";
 
@@ -107,10 +107,18 @@ export interface Authorization {
   verifier: string;
 }
 
-/** Starts an authorization as the person's browser: where it lands (picker, consent, or app). */
+/**
+ * Starts an authorization as the person's browser: where it lands (picker, consent, or app). A
+ * `workspace` (slug) names the workspace in the request, as the picker's link does.
+ */
 export const authorize = async (
   person: { headers: Headers },
-  { clientId, prompt, scope = EVERY_SCOPE }: { clientId: string; prompt?: string; scope?: string },
+  {
+    clientId,
+    prompt,
+    scope = EVERY_SCOPE,
+    workspace,
+  }: { clientId: string; prompt?: string; scope?: string; workspace?: string },
 ): Promise<Authorization & { url: string }> => {
   const verifier = randomBytes(32).toString("base64url");
   const params = new URLSearchParams({
@@ -126,23 +134,30 @@ export const authorize = async (
   if (prompt !== undefined) {
     params.set("prompt", prompt);
   }
+  if (workspace !== undefined) {
+    params.set(WORKSPACE_PARAM, workspace);
+  }
   const response = await authFetch(`/oauth2/authorize?${params}`, {
     headers: jsonHeaders(person),
   });
   return { clientId, url: await nextUrl(response), verifier };
 };
 
-/** The picker's continue (after a pick, or not): where the browser goes next. */
-export const continueAuthorization = (person: { headers: Headers }, pageUrl: string) =>
-  authFetch("/oauth2/continue", {
-    body: JSON.stringify({ oauth_query: queryOf(pageUrl), postLogin: true }),
+/**
+ * Picks a workspace on the picker (`pickerUrl`), as its link does: the authorization again, with
+ * the workspace named (`authorizeWithWorkspace`). Where the browser goes next.
+ */
+export const pickWorkspace = async (
+  person: { headers: Headers },
+  pickerUrl: string,
+  workspace: string,
+) => {
+  const link = authorizeWithWorkspace(queryOf(pickerUrl), workspace);
+  const response = await authFetch(link.slice("/api/auth".length), {
     headers: jsonHeaders(person),
-    method: "POST",
   });
-
-/** Picks the workspace on the picker, as the page does. */
-export const pickWorkspace = (person: { headers: Headers }, organizationId: string) =>
-  asPerson(person).connectedApps.pickWorkspace({ workspace: organizationId });
+  return await nextUrl(response);
+};
 
 /** The consent endpoint's body: without a scope, the provider grants everything the app asked for. */
 interface ConsentAnswer {
@@ -151,24 +166,24 @@ interface ConsentAnswer {
   scope?: string;
 }
 
-/** The consent page's answer: the scopes ticked, for the workspace the page showed. */
+/** The consent page's answer: the scopes ticked, with the page's signed query. */
 export const giveConsent = (
   person: { headers: Headers },
   consentUrl: string,
-  consent: { accept?: boolean; scope?: string; workspace: string | null },
+  consent: { accept?: boolean; oauth_query?: string; scope?: string },
 ) => {
   const body: ConsentAnswer = {
     accept: consent.accept ?? true,
-    oauth_query: queryOf(consentUrl),
+    oauth_query: consent.oauth_query ?? queryOf(consentUrl),
   };
   if (consent.scope !== undefined) {
     body.scope = consent.scope;
   }
-  const headers = jsonHeaders(person);
-  if (consent.workspace !== null) {
-    headers.set(WORKSPACE_HEADER, consent.workspace);
-  }
-  return authFetch("/oauth2/consent", { body: JSON.stringify(body), headers, method: "POST" });
+  return authFetch("/oauth2/consent", {
+    body: JSON.stringify(body),
+    headers: jsonHeaders(person),
+    method: "POST",
+  });
 };
 
 const tokensSchema = z.object({
@@ -258,6 +273,18 @@ export const exchangeCode = async (
   return tokensSchema.parse(body);
 };
 
+/** The slug of the workspace `organizationId`, as the picker names it. */
+export const slugOf = async (organizationId: string) => {
+  const found = await db.query.organization.findFirst({
+    columns: { slug: true },
+    where: { id: organizationId },
+  });
+  if (!found) {
+    throw new Error(`No workspace ${organizationId}.`);
+  }
+  return found.slug;
+};
+
 /**
  * Connects an app for the person in `organizationId` with the scopes they tick: the whole flow,
  * picking the workspace when the person has several. Returns the app's tokens, bound to `dpop`
@@ -271,15 +298,12 @@ export const connectApp = async (
   const authorization = await authorize(person, { clientId: clientId ?? (await newClientId()) });
   let { url } = authorization;
   if (url.startsWith("/oauth/workspace")) {
-    await pickWorkspace(person, organizationId);
-    url = await nextUrl(await continueAuthorization(person, url));
+    url = await pickWorkspace(person, url, await slugOf(organizationId));
   }
   if (!url.startsWith("/oauth/consent")) {
     throw new Error(`Expected the consent page, got ${url}`);
   }
-  const callback = await nextUrl(
-    await giveConsent(person, url, { scope, workspace: organizationId }),
-  );
+  const callback = await nextUrl(await giveConsent(person, url, { scope }));
   return {
     clientId: authorization.clientId,
     ...(await exchangeCode(authorization, callback, dpop)),

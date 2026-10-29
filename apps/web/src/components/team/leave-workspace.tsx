@@ -20,7 +20,7 @@ export const LeaveWorkspace = ({
   workspaceName: string;
 }) => {
   const leave = useLeaveWorkspace();
-  // Stays busy after success: the page is being replaced.
+  // Stays busy after success: another workspace is opening.
   const leaving = leave.isPending || leave.isSuccess;
 
   const confirmLeave = () =>
@@ -29,7 +29,7 @@ export const LeaveWorkspace = ({
         label: "Leave workspace",
         onClick: async () => {
           try {
-            await leave.mutateAsync();
+            await leave.mutateAsync({});
           } catch (error) {
             showError(error instanceof Error ? error : "Couldn't leave the workspace.");
           }

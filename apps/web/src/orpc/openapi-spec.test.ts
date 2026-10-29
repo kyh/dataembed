@@ -89,6 +89,10 @@ describe("OpenAPI spec", async () => {
       spec.components.securitySchemes.sessionCookie?.description ?? "",
       /plain-http local development uses `better-auth\.session_token`/u,
     );
+    assert.match(
+      spec.components.securitySchemes.sessionCookie?.description ?? "",
+      /its slug in the `x-dataembed-workspace` header/u,
+    );
     assert.deepEqual(spec.security, [{ apiKey: [] }, { sessionCookie: [] }]);
     assert.match(spec.info.description, /Authorization: Bearer de_/u);
     assert.match(spec.info.description, /x-dataembed-access/u);
@@ -129,13 +133,11 @@ describe("OpenAPI spec", async () => {
       "/agent/renameThread",
       "/agent/startThread",
       "/agent/token",
-      "/connectedApps/pickWorkspace",
       "/workspace/acceptInvitation",
       "/workspace/create",
       "/workspace/declineInvitation",
       "/workspace/invitation",
       "/workspace/list",
-      "/workspace/switch",
     ]);
     for (const { operation, path } of operations) {
       const people = operation["x-dataembed-access"].callers === "people";

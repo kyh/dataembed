@@ -8,15 +8,6 @@ import { roleReaches } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 
 /**
- * True unless the procedure at `path` (`["records", "list"]`) declares it only reads (`kind`).
- * A stale tab's refused call lost a change only when it was a write (`createStaleTabGuard`): a
- * refused read — a team change's follow-up re-read, the runs poll — lost nothing, even while a
- * mutation is still pending.
- */
-export const isWriteProcedure = (path: readonly string[]): boolean =>
-  accessAt(path)?.kind !== "read";
-
-/**
  * Whether a person signed in with `role` in the workspace may call the procedure at `path`: their
  * role reaches the one it declares (people-only procedures, those outside any workspace among
  * them, declare `member`). The server enforces the same declaration, so a page offers a control

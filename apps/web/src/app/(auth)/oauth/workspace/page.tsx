@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { readAuthorizationRequest } from "@repo/service/oauth/authorization-request";
+import { authorizeWithWorkspace } from "@repo/service/oauth/workspace-pick";
+import { landingWorkspace } from "@repo/service/workspace/resolve-workspace";
 
 import type { PageSearchParams } from "@/app/(auth)/_components/next-path";
 import { authPageHref, oauthQueryOf } from "@/app/(auth)/_components/next-path";
@@ -20,9 +22,10 @@ interface PageProps {
 }
 
 /**
- * Where an app's OAuth sign-in stops when the person has several workspaces: they pick the one the
- * app connects to (signed out, they sign in first and come back). The signed query is the
- * authorization's; without a valid one there is nothing to continue.
+ * Where an app's OAuth sign-in stops when its request names none of the person's workspaces and
+ * they have several (signed out, they sign in first and come back): they pick the one the app
+ * connects to, each a link that starts the authorization again naming it. The signed query is
+ * the authorization's; without a valid one there is nothing to continue.
  */
 const Picker = async ({ searchParams }: PageProps) => {
   const query = oauthQueryOf(await searchParams);
@@ -37,9 +40,20 @@ const Picker = async ({ searchParams }: PageProps) => {
   if (!request) {
     return <StartAgain />;
   }
-  const { workspaces } = await fetchQuery(orpc.workspace.list.queryOptions({ input: {} }));
+  const [{ workspaces }, lastUsed] = await Promise.all([
+    fetchQuery(orpc.workspace.list.queryOptions({ input: {} })),
+    landingWorkspace(session),
+  ]);
   return (
-    <WorkspacePicker app={request.app} redirectTo={request.redirectTo} workspaces={workspaces} />
+    <WorkspacePicker
+      app={request.app}
+      preselected={lastUsed}
+      redirectTo={request.redirectTo}
+      workspaces={workspaces.map((workspace) => ({
+        ...workspace,
+        href: authorizeWithWorkspace(query, workspace.slug),
+      }))}
+    />
   );
 };
 

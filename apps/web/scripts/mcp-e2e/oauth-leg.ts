@@ -1,8 +1,9 @@
 /**
  * The OAuth leg: an MCP client signs in the way Claude or Cursor does. It registers itself, sends
- * the owner's browser to authorize, the owner picks the workspace on `/oauth/workspace` and ticks
- * scopes on `/oauth/consent` (the admin permissions start unticked), and the client exchanges the
- * code (PKCE) for a token that lists only what was allowed. A second sign-in adds two admin
+ * the owner's browser to authorize, the owner picks the workspace on `/oauth/workspace` (which
+ * starts the authorization again naming it) and ticks scopes on `/oauth/consent` (the admin
+ * permissions start unticked), and the client exchanges the code (PKCE) for a token that lists
+ * only what was allowed. A second sign-in adds two admin
  * permissions; the grant then mints a key. A member can't grant an admin permission, the
  * provider's own consent endpoints are gone, and revoking the grant from Settings' tools (a key's
  * `connected_apps_revoke`) ends both the token and the key it minted.
@@ -18,8 +19,8 @@ import type {
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { Scope } from "@repo/contract/access";
 import { isAdminScope, SCOPES } from "@repo/contract/access";
-import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { agentToolsFor } from "@repo/service/agent-tools/registry";
+import { WORKSPACE_PARAM } from "@repo/service/oauth/workspace-pick";
 import type { Browser } from "playwright";
 import { z } from "zod";
 
@@ -179,11 +180,11 @@ const appsOf = z.object({
   apps: z.array(z.object({ appName: z.string(), id: z.string(), scopes: z.array(z.string()) })),
 });
 const redirectOf = z.object({ url: z.string() });
-const pickedOf = z.object({ picked: z.literal(true) });
 
 /**
  * A member's consent that names an admin permission, posted as a hand-made browser request (the
- * page never offers it): the guard on `/oauth2/consent` refuses it.
+ * page never offers it), for the workspace the authorization names (`workspace`, its slug): the
+ * guard on `/oauth2/consent` refuses it.
  */
 const memberConsentIsRefused = async (member: Person, clientId: string, workspace: string) => {
   const verifier = randomBytes(32).toString("base64url");
@@ -197,20 +198,13 @@ const memberConsentIsRefused = async (member: Person, clientId: string, workspac
     scope: "records:read settings:manage",
     state: "e2e",
   });
+  params.set(WORKSPACE_PARAM, workspace);
   const json = { accept: "application/json", "content-type": "application/json" };
   const authorize = await browserFetch(member, `/api/auth/oauth2/authorize?${params}`, {
     headers: json,
   });
-  let { url } = redirectOf.parse(await authorize.json());
-  if (url.startsWith("/oauth/workspace")) {
-    await rpcOk(member, "connectedApps/pickWorkspace", { workspace }, pickedOf);
-    const next = await browserFetch(member, "/api/auth/oauth2/continue", {
-      body: JSON.stringify({ oauth_query: url.slice(url.indexOf("?") + 1), postLogin: true }),
-      headers: json,
-      method: "POST",
-    });
-    ({ url } = redirectOf.parse(await next.json()));
-  }
+  const { url } = redirectOf.parse(await authorize.json());
+  // The request names the workspace: no picker, though the member has two.
   assert.match(url, /^\/oauth\/consent/u, "the member reaches the consent page");
   const consent = await browserFetch(member, "/api/auth/oauth2/consent", {
     body: JSON.stringify({
@@ -218,7 +212,7 @@ const memberConsentIsRefused = async (member: Person, clientId: string, workspac
       oauth_query: url.slice(url.indexOf("?") + 1),
       scope: "records:read settings:manage",
     }),
-    headers: { ...json, [WORKSPACE_HEADER]: workspace },
+    headers: json,
     method: "POST",
   });
   const answer = await consent.text();
@@ -234,9 +228,9 @@ export interface OAuthLeg {
   origin: string;
   owner: Person;
   ownerKey: Agent;
-  /** The owner's other workspace, the browser's active one while the app signs in. */
-  second: { id: string; name: string };
-  workspace: { id: string; name: string };
+  /** The owner's other workspace, the one they used last while the app signs in. */
+  second: { id: string; name: string; slug: string };
+  workspace: { id: string; name: string; slug: string };
 }
 
 export const runOAuthLeg = async ({
@@ -248,8 +242,9 @@ export const runOAuthLeg = async ({
   second,
   workspace,
 }: OAuthLeg) => {
-  // The browser works in the other workspace: the grant still goes where the owner picks.
-  await rpcOk(owner, "workspace/switch", { id: second.id }, workspaceOf);
+  // The owner used the other workspace last (the picker preselects it): the grant still goes
+  // where they pick.
+  await rpcOk(owner, "workspace/get", {}, workspaceOf, second.slug);
 
   const client = memoryOAuthClient();
   const sign = (tick: readonly Scope[]) => (url: URL) =>
@@ -286,7 +281,7 @@ export const runOAuthLeg = async ({
   await app.close();
 
   console.log("  a member can't allow an admin permission; the provider's consent API is gone");
-  await memberConsentIsRefused(member, client.clientId(), workspace.id);
+  await memberConsentIsRefused(member, client.clientId(), workspace.slug);
   const updateConsent = await browserFetch(owner, "/api/auth/oauth2/update-consent", {
     body: JSON.stringify({ id: "any", update: { scopes: ["workspace:delete"] } }),
     headers: { "content-type": "application/json" },
@@ -302,6 +297,4 @@ export const runOAuthLeg = async ({
   await callOk(ownerKey, "connected_apps_revoke", { app: APP_NAME });
   assert.equal(await mcpStatus(origin, appToken), 401, "the app's token stops at once");
   assert.equal(await mcpStatus(origin, minted.token), 401, "and so does the key it minted");
-
-  await rpcOk(owner, "workspace/switch", { id: workspace.id }, workspaceOf);
 };

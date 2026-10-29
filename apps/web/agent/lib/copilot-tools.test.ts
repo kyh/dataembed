@@ -57,7 +57,6 @@ describe("the copilot's tools for a workspace member", { skip }, async () => {
   const { db } = await import("@repo/db/drizzle-client");
   const { member, user } = await import("@repo/db/drizzle-schema-auth");
   const fixtures = await import("@repo/service/testing/workspace-fixture");
-  const { ensureWorkspace } = await import("@repo/service/crm/bootstrap");
   const { stepModel } = await import("./copilot-model");
 
   let fixture: Awaited<ReturnType<typeof fixtures.createTestWorkspace>>;
@@ -71,7 +70,7 @@ describe("the copilot's tools for a workspace member", { skip }, async () => {
 
   before(async () => {
     fixture = await fixtures.createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await fixtures.bootstrapTestWorkspace(fixture.organizationId);
     memberId = randomUUID();
     await db.insert(user).values({ email: `${memberId}@example.com`, id: memberId, name: "Mo" });
     await db.insert(member).values({
@@ -131,7 +130,10 @@ describe("the copilot's tools for a workspace member", { skip }, async () => {
     const { record } = z
       .object({ record: z.object({ id: z.string(), url: z.string() }) })
       .parse(created);
-    assert.match(record.url, /^http:\/\/localhost:\d+\/objects\/companies\//u);
+    assert.ok(
+      record.url.startsWith(`http://localhost:3000/${fixture.slug}/objects/companies/`),
+      `a link into the workspace: ${record.url}`,
+    );
     const events = await runCopilotCall(
       toolNamed("records_events"),
       { object: "companies", recordId: record.id },

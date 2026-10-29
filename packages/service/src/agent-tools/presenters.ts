@@ -56,6 +56,7 @@ import { describeAttribute } from "../crm/describe";
 import { resolveAttributes } from "../crm/metadata";
 import type { ORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
+import type { RecordLinks } from "./compact";
 import {
   compactRecord,
   compactValue,
@@ -72,10 +73,12 @@ import { compactRun, compactRunEvent } from "./compact-run";
 import type { ObjectIndex } from "./object-index";
 import { objectSlugs, openObjectIndex } from "./object-index";
 
-/** Who the result is for: links point at `origin`; ids-only writes for callers that can't read. */
-export interface PresentView {
+/**
+ * Who the result is for: links point at the app's `origin`, in its `workspace` (`RecordLinks`);
+ * ids-only writes for callers that can't read.
+ */
+export interface PresentView extends RecordLinks {
   organizationId: string;
-  origin: string;
   /** The caller holds `records:read`: a write's records come back with their values. */
   readsRecords: boolean;
 }
@@ -221,13 +224,13 @@ const writtenRecords = (
   index: ObjectIndex,
   records: readonly WrittenRecord[],
   warning: WriteWarning | undefined,
-  { origin, readsRecords }: PresentView,
+  view: PresentView,
 ): JsonObject => {
   const [only] = records;
   if (only && records.length === 1) {
     return {
       object: index.object.slug,
-      record: compactWritten(index, only, { canRead: readsRecords, origin }),
+      record: compactWritten(index, only, { canRead: view.readsRecords, links: view }),
       ...compactWarning(index, warning),
     };
   }
@@ -236,17 +239,17 @@ const writtenRecords = (
     count: records.length,
     object: index.object.slug,
     records: listed.map((record): JsonObject =>
-      readsRecords
+      view.readsRecords
         ? {
             id: record.id,
             label: record.readBack ? recordLabel(index.labelAttribute?.id ?? null, record) : null,
-            url: recordUrl(origin, index.object, record.id),
+            url: recordUrl(view, index.object, record.id),
           }
         : { id: record.id },
     ),
     ...compactWarning(index, warning),
   };
-  if (readsRecords && records.some((record) => !record.readBack)) {
+  if (view.readsRecords && records.some((record) => !record.readBack)) {
     presented.note = NOT_READ_BACK_NOTE;
   }
   if (records.length > listed.length) {
@@ -467,7 +470,7 @@ const presentRecordList = async (
     records: page.rows.map((row) =>
       compactRecord(index, row, {
         attributes: shown,
-        origin: view.origin,
+        links: view,
         referenceLabels: page.referenceLabels,
         textLimit: LIST_TEXT_LIMIT,
       }),
@@ -490,7 +493,7 @@ const presentRecord = async (
     index.attributes.filter((attribute) => !attribute.isHidden);
   const presented = compactRecord(index, record, {
     attributes: shown,
-    origin: view.origin,
+    links: view,
     referenceLabels,
     textLimit: null,
   });
@@ -512,7 +515,7 @@ const presentRelated = async (
       records: group.rows.map((row) => ({
         id: row.id,
         label: recordLabel(group.object.labelAttributeId, row),
-        url: recordUrl(view.origin, group.object, row.id),
+        url: recordUrl(view, group.object, row.id),
       })),
       total: group.total,
       via: group.attribute.slug,

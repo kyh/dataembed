@@ -32,6 +32,7 @@ import {
   getViewColumns,
 } from "@repo/datagrid/lib/view-layout";
 import { AppIcon } from "@/components/app/app-icon";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useSetPageContext } from "@/components/app/page-context";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
@@ -112,6 +113,7 @@ export const ObjectRecords = ({
   view,
 }: ObjectRecordsProps) => {
   const { object } = schema;
+  const workspace = useWorkspaceSlug();
   const attributes = useMemo(
     () => schema.attributes.filter(isVisibleAttribute),
     [schema.attributes],
@@ -181,8 +183,9 @@ export const ObjectRecords = ({
         object,
         onAddField: object.primaryKey === null ? null : () => openFieldEditor(null),
         pluginTypeInfo: fieldTypeInfo,
+        workspace,
       }),
-    [attributes, fieldTypeInfo, object, openFieldEditor],
+    [attributes, fieldTypeInfo, object, openFieldEditor, workspace],
   );
   const runColumnAction = useCallback(
     (action: PluginActionInfo, attribute: Attribute) =>

@@ -93,11 +93,6 @@ const managedReferenceTarget = (source: DataSourceRow, target: ObjectRow | undef
 };
 
 interface ManagedColumnOptions {
-  /**
-   * Take over a column that already exists (bootstrap re-running over tables a rolled-back
-   * attempt left). Otherwise an existing column means the slug is taken.
-   */
-  adoptExisting?: boolean;
   /** The type's config; a reference's comes from `referenceTo`. */
   config: ColumnConfig;
   description: string | null;
@@ -115,7 +110,7 @@ interface ManagedColumnOptions {
  * Adds a column-stored attribute to a managed object: `ALTER TABLE … ADD COLUMN` (with a foreign
  * key for references), then the attribute row. If the row can't be written, the column is
  * dropped again — only when this call created it. A column that already exists is someone
- * else's: `ManagedNameTakenError` (unless `adoptExisting`).
+ * else's: `ManagedNameTakenError`.
  */
 export const addManagedColumnAttribute = async (
   executor: DbExecutor,
@@ -144,7 +139,7 @@ export const addManagedColumnAttribute = async (
       table,
     }),
   );
-  if (!created && !options.adoptExisting) {
+  if (!created) {
     throw new ManagedNameTakenError(options.slug);
   }
   try {
@@ -192,12 +187,6 @@ export interface ManagedAttributeSpec {
 }
 
 interface CreateManagedObjectOptions {
-  /**
-   * Take over a table (and columns) that already exist: bootstrap, which holds a workspace lock,
-   * re-running over what a rolled-back attempt left. Otherwise an existing table means the slug
-   * is taken (`ManagedNameTakenError`).
-   */
-  adoptExisting?: boolean;
   attributes: readonly ManagedAttributeSpec[];
   createdBy: string | null;
   description: string | null;
@@ -288,7 +277,6 @@ const writeManagedObjectRows = async (
     const attributeSlug = uniqueSlug(spec.slug ?? toSlug(spec.label, "field"), takenAttributeSlugs);
     takenAttributeSlugs.add(attributeSlug);
     const row = await addManagedColumnAttribute(executor, {
-      adoptExisting: options.adoptExisting,
       config: spec.config ?? {},
       description: spec.description ?? null,
       label: spec.label,
@@ -345,7 +333,7 @@ export const createManagedObject = async (
   const { created } = await withClientErrors(() =>
     managedSchemaManager.createTable({ schema, table: slug }),
   );
-  if (!created && !options.adoptExisting) {
+  if (!created) {
     throw new ManagedNameTakenError(slug);
   }
   try {

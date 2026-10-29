@@ -9,7 +9,6 @@ import { crmObject, dataSource, recordEvent } from "@repo/db/drizzle-schema";
 
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
-import { ensureWorkspace } from "./bootstrap";
 import { forbidden, notFound } from "./errors";
 
 const ACTIVITY_LIMIT = 20;
@@ -42,7 +41,7 @@ const recentActivity = async (workspace: WorkspaceContext) => {
     .limit(ACTIVITY_LIMIT);
 };
 
-/** The active workspace, bootstrapping it on first use. */
+/** The workspace the call acts in, with its counts and recent activity. */
 export const getWorkspaceSummary = async (
   workspace: WorkspaceContext,
 ): Promise<WorkspaceSummary> => {
@@ -50,7 +49,6 @@ export const getWorkspaceSummary = async (
   if (role === null) {
     throw forbidden("The workspace summary is for its members.");
   }
-  await ensureWorkspace(organizationId);
   const [organization, objectCount, dataSourceCount, activity] = await Promise.all([
     db.query.organization.findFirst({ where: { id: organizationId } }),
     db.$count(crmObject, eq(crmObject.organizationId, organizationId)),

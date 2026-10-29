@@ -142,7 +142,7 @@ describe("docs tables from the contract", () => {
     assert.ok(markdown.startsWith("Intro.\n\n| Scope | Shown as | Allows | Granted by |"));
     assert.match(markdown, /\| `workspace:delete` \| Owner: delete workspace \|/u);
     assert.match(markdown, /\| `records\.updateMany` \| /u);
-    assert.match(markdown, /\| `workspace\.switch` \| /u);
+    assert.match(markdown, /\| `workspace\.create` \| /u);
     assert.ok(markdown.endsWith("Outro."));
   });
 

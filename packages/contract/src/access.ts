@@ -1,7 +1,8 @@
 /**
  * Who may call each procedure, declared once on the contract and read by everything that decides
  * or shows access: the router's middleware (`requireWorkspace` / `requireSession` in
- * `@repo/service`), the OpenAPI document, the web's stale-tab check and the docs. Client-safe.
+ * `@repo/service`), the OpenAPI document, the web app (what a page offers) and the docs.
+ * Client-safe.
  *
  * A call is allowed when the procedure's `callers` admit the principal, the acted-for person's
  * current role reaches `role`, and the principal holds `scope` (people signed in and the copilot

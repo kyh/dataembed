@@ -21,7 +21,6 @@ import {
   invitationIdInput,
   inviteInput,
   memberEmailInput,
-  switchWorkspaceInput,
   updateMemberRoleInput,
   workspaceNameInput,
 } from "./workspace-schema";
@@ -40,7 +39,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Joins the workspace an invitation sent to the signed-in person's address is for, with the role it grants, and makes it the session's workspace.",
+          "Joins the workspace an invitation sent to the signed-in person's address is for, with the role it grants. The answer names the workspace, whose pages are at /<slug>.",
         summary: "Accept an invitation",
       }),
       access({
@@ -60,7 +59,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Creates a workspace the signed-in person owns and makes it the session's workspace. Its first workspace.get sets up People, Companies and Deals.",
+          "Creates a workspace the signed-in person owns, set up with People, Companies and Deals and a few sample records. The answer names it, with its slug: its pages are at /<slug>.",
         summary: "Create a workspace",
       }),
       access({
@@ -135,7 +134,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Returns the workspace: its name, your role, how many objects and data sources it has, and recent record activity (not the schema). The first call bootstraps it: a managed data source with People, Companies and Deals.",
+          "Returns the workspace: its name, your role, how many objects and data sources it has, and recent record activity (not the schema).",
         summary: "Get the workspace",
       }),
       access({ callers: "agents", idempotent: true, kind: "read", role: "member", scope: null }),
@@ -300,25 +299,6 @@ export const workspaceContract = {
     )
     .input(memberEmailInput)
     .output(type<{ revoked: true }>()),
-
-  switch: oc
-    .meta(
-      openapi({
-        description:
-          "Makes another of the signed-in person's workspaces the one their session acts in.",
-        summary: "Switch workspace",
-      }),
-      access({
-        callers: "people",
-        kind: "write",
-        reason: `It switches the browser's workspace; a credential's workspace is fixed. ${SIDEBAR_MENU}`,
-        role: "member",
-        scope: null,
-        workspace: false,
-      }),
-    )
-    .input(switchWorkspaceInput)
-    .output(type<{ workspace: WorkspaceMembership }>()),
 
   updateMemberRole: oc
     .meta(

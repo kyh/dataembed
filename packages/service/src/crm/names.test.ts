@@ -11,9 +11,8 @@ import { ORPCError } from "@orpc/server";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture, customerConnection } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
-import { closeTestPools } from "../testing/workspace-fixture";
+import { bootstrapTestWorkspace, closeTestPools } from "../testing/workspace-fixture";
 import { createAttribute, updateAttribute } from "./attributes";
-import { ensureWorkspace } from "./bootstrap";
 import { createDataSource, getDataSource, updateDataSource } from "./data-sources";
 import { syncDataSource } from "./import";
 import { createObject, getObject, listObjects, updateObject } from "./objects";
@@ -46,7 +45,7 @@ describe("unique object and field names", { skip: dbSuiteSkip }, () => {
   before(async () => {
     // A connected source whose tables are imported after the workspace's own People and Deals.
     fixture = await createConnectedFixture(FIXTURE, []);
-    await ensureWorkspace(fixture.owner.organizationId);
+    await bootstrapTestWorkspace(fixture.owner.organizationId);
     await fixture.importMore(["people", "deals"]);
   });
 

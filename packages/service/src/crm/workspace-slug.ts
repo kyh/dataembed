@@ -1,7 +1,9 @@
 /**
- * A workspace's slug. Nothing routes by it, but the organization table needs a unique one, so a
- * random suffix follows the name: two "Acme" workspaces don't collide, and a collision anyway is
- * retried with a new suffix (`createWorkspace`).
+ * A workspace's slug: the first segment of every page of it (`/acme-k3x9q0/objects/companies`)
+ * and what the browser names its calls' workspace by. Made once, when the workspace is, and kept
+ * through renames, so links stay good. A random suffix follows the name: two "Acme" workspaces
+ * don't collide, a collision anyway is retried with a new suffix (`createWorkspace`), and the
+ * slug always has the shape `isWorkspaceSlug` checks, which no top-level page of the app has.
  */
 import { randomBytes } from "node:crypto";
 

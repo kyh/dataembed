@@ -4,14 +4,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  CheckIcon,
-  ChevronsUpDownIcon,
-  PlusIcon,
-  RotateCwIcon,
-  SettingsIcon,
-  UsersIcon,
-} from "lucide-react";
+import { CheckIcon, ChevronsUpDownIcon, PlusIcon, SettingsIcon, UsersIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,15 +17,13 @@ import {
 import { Spinner } from "@repo/ui/components/spinner";
 import { cn } from "cn";
 
-import type { WorkspaceMembership } from "@repo/contract/workspace/workspace-schema";
-import { routeErrorKind } from "@/components/app/route-error-kind";
+import { settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
+import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { initialOf } from "@/lib/initial";
-import { showError } from "@/lib/show-error";
-import { isTabStale, orpc, reloadStaleTab } from "@/orpc/react";
+import { orpc } from "@/orpc/react";
 
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 import { ROLE_LABELS } from "./team-labels";
-import { useSwitchWorkspace } from "./use-workspace-mutations";
 
 /** A workspace's initial in a small square, as the sidebar shows it. */
 const WorkspaceInitial = ({ className, name }: { className?: string; name: string }) => (
@@ -55,12 +46,13 @@ const MenuNote = ({ children }: { children: ReactNode }) => (
 
 const WorkspaceItems = ({
   enabled,
-  onSwitch,
+  onNavigate,
 }: {
   /** The list loads once the menu is first opened. */
   enabled: boolean;
-  onSwitch: (workspace: WorkspaceMembership) => void;
+  onNavigate?: () => void;
 }) => {
+  const current = useWorkspaceSlug();
   const list = useQuery(orpc.workspace.list.queryOptions({ enabled, input: {} }));
   if (list.isPending) {
     return (
@@ -72,44 +64,33 @@ const WorkspaceItems = ({
   }
   // A failed refetch keeps showing the list it had; only a list never loaded shows the failure.
   if (list.data === undefined) {
-    // The out-of-date note as in the sidebar's object links, with Reload as an item of the menu
-    // so the keyboard reaches it.
-    return routeErrorKind(list.error) === "stale" ? (
-      <>
-        <MenuNote>This tab is out of date.</MenuNote>
-        <DropdownMenuItem onClick={reloadStaleTab}>
-          <RotateCwIcon />
-          Reload
-        </DropdownMenuItem>
-      </>
-    ) : (
-      <MenuNote>Couldn&apos;t load your workspaces.</MenuNote>
-    );
+    return <MenuNote>Couldn&apos;t load your workspaces.</MenuNote>;
   }
   return (
     <>
-      {list.data.workspaces.map((workspace) => (
-        // Choosing the current one only closes the menu (`handleSwitch`), unless this tab is out
-        // of date: it still marks current a workspace its session has since moved away from, and
-        // opening that one again is how the tab gets back to it.
-        <DropdownMenuItem
-          key={workspace.id}
-          aria-current={workspace.current ? "true" : undefined}
-          onClick={() => onSwitch(workspace)}
-        >
-          <WorkspaceInitial name={workspace.name} className="size-5 text-[10px]" />
-          <span className="min-w-0 flex-1 truncate" title={workspace.name}>
-            {workspace.name}
-          </span>
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {ROLE_LABELS[workspace.role]}
-          </span>
-          <CheckIcon
-            aria-label={workspace.current ? "Current workspace" : undefined}
-            className={cn("shrink-0", workspace.current ? "opacity-100" : "opacity-0")}
-          />
-        </DropdownMenuItem>
-      ))}
+      {list.data.workspaces.map((workspace) => {
+        const isCurrent = workspace.slug === current;
+        return (
+          <DropdownMenuItem
+            key={workspace.id}
+            aria-current={isCurrent ? "page" : undefined}
+            render={<Link href={workspacePath(workspace.slug)} />}
+            onClick={onNavigate}
+          >
+            <WorkspaceInitial name={workspace.name} className="size-5 text-[10px]" />
+            <span className="min-w-0 flex-1 truncate" title={workspace.name}>
+              {workspace.name}
+            </span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {ROLE_LABELS[workspace.role]}
+            </span>
+            <CheckIcon
+              aria-label={isCurrent ? "Current workspace" : undefined}
+              className={cn("shrink-0", isCurrent ? "opacity-100" : "opacity-0")}
+            />
+          </DropdownMenuItem>
+        );
+      })}
     </>
   );
 };
@@ -122,29 +103,16 @@ interface WorkspaceSwitcherProps {
 }
 
 /**
- * The sidebar's workspace name as a menu: the person's workspaces (choosing one makes it the
- * session's and opens it with a full page load), creating one, and links to the team and the
- * workspace's settings. The list is read again each time the menu opens, so it never offers a
- * stale choice; in a tab that is out of date, that read is refused, and the tab reloads (or, with
- * something unsaved on the page, says it is out of date: see `createStaleTabGuard`).
+ * The sidebar's workspace name as a menu: the person's workspaces, each a link to its home (every
+ * page names its workspace in its URL, so opening another is plain navigation, and other tabs
+ * keep theirs), creating one, and links to the team and the workspace's settings. The list is
+ * read again each time the menu opens, so it never offers a stale choice.
  */
 export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) => {
   const queryClient = useQueryClient();
+  const workspace = useWorkspaceSlug();
   const [opened, setOpened] = useState(false);
   const [creating, setCreating] = useState(false);
-  const switchTo = useSwitchWorkspace();
-  // Stays busy after success: the other workspace is loading.
-  const switching = switchTo.isPending || switchTo.isSuccess;
-
-  const handleSwitch = (workspace: WorkspaceMembership) => {
-    // Opening the workspace already open would reload home, losing this page and what's typed.
-    if (workspace.current && !isTabStale()) {
-      return;
-    }
-    switchTo.mutate(workspace.id, {
-      onError: showError,
-    });
-  };
 
   return (
     <>
@@ -158,23 +126,16 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
             }
           }}
         >
-          <DropdownMenuTrigger
-            disabled={switching}
-            className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-sidebar-accent"
-          >
+          <DropdownMenuTrigger className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-sidebar-accent">
             <WorkspaceInitial name={name} />
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">{name}</span>
-            {switching ? (
-              <Spinner className="size-3.5 shrink-0 text-muted-foreground" />
-            ) : (
-              <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            )}
+            <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
           </DropdownMenuTrigger>
           {/* Wider than the trigger, so workspace names have room. */}
           <DropdownMenuContent className="w-72 max-w-[calc(100vw-1rem)]">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
-              <WorkspaceItems enabled={opened} onSwitch={handleSwitch} />
+              <WorkspaceItems enabled={opened} onNavigate={onNavigate} />
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => setCreating(true)}>
@@ -182,11 +143,17 @@ export const WorkspaceSwitcher = ({ name, onNavigate }: WorkspaceSwitcherProps) 
               Create workspace…
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem render={<Link href="/settings/members" />} onClick={onNavigate}>
+            <DropdownMenuItem
+              render={<Link href={settingsHref(workspace, "members")} />}
+              onClick={onNavigate}
+            >
               <UsersIcon />
               Members
             </DropdownMenuItem>
-            <DropdownMenuItem render={<Link href="/settings/workspace" />} onClick={onNavigate}>
+            <DropdownMenuItem
+              render={<Link href={settingsHref(workspace, "workspace")} />}
+              onClick={onNavigate}
+            >
               <SettingsIcon />
               Workspace settings
             </DropdownMenuItem>

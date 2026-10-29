@@ -71,7 +71,14 @@ describe("hasMarkdownVersion", () => {
   });
 
   test("leaves the app and sign-in pages to HTML", () => {
-    for (const path of ["/auth/login", "/home", "/objects/companies", "/settings/ai", "/docsx"]) {
+    for (const path of [
+      "/auth/login",
+      "/workspaces",
+      "/acme-k3x9q0",
+      "/acme-k3x9q0/objects/companies",
+      "/acme-k3x9q0/settings/ai",
+      "/docsx",
+    ]) {
       assert.equal(hasMarkdownVersion(path), false, path);
     }
   });

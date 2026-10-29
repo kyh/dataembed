@@ -8,9 +8,12 @@ import { getManagedPool } from "../datasource/pool-cache";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import { createAttribute } from "./attributes";
-import { ensureWorkspace } from "./bootstrap";
 import { createObject, getObject, listObjects } from "./objects";
 import { listRecords } from "./records";
 
@@ -102,7 +105,7 @@ describe("concurrent creates on the managed source", { skip: dbSuiteSkip }, () =
 
   before(async () => {
     fixture = await createTestWorkspace();
-    await ensureWorkspace(fixture.organizationId);
+    await bootstrapTestWorkspace(fixture.organizationId);
   });
 
   after(async () => {
