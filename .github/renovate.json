@@ -22,6 +22,11 @@
     {
       "groupName": "oRPC",
       "matchPackageNames": ["/^@orpc\\//"]
+    },
+    {
+      "description": "react-table pins table-core exactly; the catalog pins it to match.",
+      "groupName": "TanStack Table",
+      "matchPackageNames": ["@tanstack/react-table", "@tanstack/table-core"]
     }
   ],
   "rangeStrategy": "bump",

@@ -47,8 +47,8 @@ catalog:
 linkWorkspacePackages: true
 
 allowBuilds:
-  # just-bash's optional native codecs: eve's just-bash sandbox never loads them (eve leaves them
-  # out when it installs just-bash itself), so they aren't built.
+  # just-bash's optional native codecs, imported only by its `tar` for xz and zstd archives, which
+  # nothing here runs (eve leaves them out too when it installs just-bash itself): not built.
   "@mongodb-js/zstd": false
   "@tailwindcss/oxide": true
   esbuild: true
