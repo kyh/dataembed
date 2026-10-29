@@ -3,8 +3,10 @@
  * it (`describeModelError`: an AI cell, a plugin's run log, the admin's AI settings, the copilot).
  * Provider errors carry raw response bodies and request details (header names, key fragments,
  * account ids), so people read a message chosen by the kind, never the error's own text.
+ *
+ * It tells errors apart by name, importing nothing from `ai`, so the copilot's client can take
+ * its words without bundling the AI SDK.
  */
-import { NoObjectGeneratedError } from "ai";
 import { z } from "zod";
 
 import { AI_SETTINGS_LOCATION, REJECTED_GATEWAY_CREDENTIALS } from "@repo/contract/ai/ai-schema";
@@ -110,7 +112,7 @@ export const classifyModelError = (cause: unknown): ModelError => {
   const lastAttempt = callFailure.safeParse(outer.lastError);
   const failure = lastAttempt.success ? lastAttempt.data : outer;
   const status = failure.statusCode ?? failure.status;
-  if (NoObjectGeneratedError.isInstance(cause)) {
+  if (outer.name === "AI_NoObjectGeneratedError") {
     return { kind: "format", message: failure.message, model: true, status };
   }
   const kind = kindOf(failure, status);
