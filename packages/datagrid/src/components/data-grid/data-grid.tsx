@@ -546,10 +546,16 @@ const DataGridViewport = <TData extends RowData>({
 
 /**
  * The data grid. Spread `useDataGrid()`'s result into it; layout props (height, loading and
- * empty states, infinite loading, column menu items) are passed alongside.
+ * empty states, infinite loading, column menu items) are passed alongside. It is left to right
+ * only: the keyboard, pointer and scroll math assume it, so the wrapper pins `dir="ltr"` and the
+ * pinned columns' logical insets can't flip under a right-to-left page.
  */
 export const DataGrid = <TData extends RowData>({ className, ...props }: DataGridProps<TData>) => (
-  <div data-slot="data-grid-wrapper" className={cn("relative flex w-full flex-col", className)}>
+  <div
+    data-slot="data-grid-wrapper"
+    dir="ltr"
+    className={cn("relative flex w-full flex-col", className)}
+  >
     <DataGridContextMenu table={props.table} dataGridRef={props.dataGridRef} />
     <DataGridPasteDialog table={props.table} />
     <DataGridViewport {...props} />

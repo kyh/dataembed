@@ -213,7 +213,8 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   search always happen outside the grid (it has no filter or search feature, and Ctrl/Cmd+F is
   the browser's). `onEndReached` fires once per set of loaded rows (a new page or a new query
   re-arms it) as the viewport nears the last loaded row; pass it only while there is a next page.
-- **Left to right.** The grid lays out and navigates left to right only; it takes no `dir`.
+- **Left to right.** The grid lays out and navigates left to right only, on any page: its
+  wrapper sets `dir="ltr"`, and it takes no direction option.
 - **Selection.** Row selection (`state.rowSelection`, `table.getSelectedRowIds()`) covers loaded
   rows. The action bar (rendered next to `<DataGrid>`; it portals to the page) shows while any
   row is selected.
