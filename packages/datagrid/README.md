@@ -209,8 +209,8 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   those rows after the last loaded row.
 - **Read-only per column.** `enableCellEditing: false` on a column def. Custom cells are
   read-only unless `enableCellEditing: true`. Paste skips custom cells.
-- **Undo/redo.** Client-side history of the last 100 cell changes, replayed through
-  `onCellsUpdate`. Row adds and deletes are not undoable.
+- **Undo/redo.** Client-side history of the last 100 cell edits (a paste, fill or clear is one
+  step), replayed through `onCellsUpdate`. Row adds and deletes are not undoable.
 - **Server mode.** Pass `manualSorting: true` so the grid never sorts locally; filtering always
   happens outside the grid (the grid has no filter feature). `onEndReached` fires once per set
   of loaded rows (a new page or a new query re-arms it) as the viewport nears the last loaded

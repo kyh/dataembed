@@ -42,12 +42,12 @@ export interface RevealCellOptions {
  */
 export interface DataGridController<TData extends RowData> {
   /**
-   * Calls `onRowAdd` unless the grid is read-only; focuses `getColumnId(result)` in the new row
-   * when given.
+   * Calls `onRowAdd` unless the grid is read-only, then focuses `getColumnId(result)` in the new
+   * row unless the handler returned `null` or called `cancel()`.
    */
   addRow: (
     trigger: RowAddTrigger,
-    getColumnId?: (result: RowAddResult) => string | undefined,
+    getColumnId: (result: RowAddResult) => string | undefined,
   ) => Promise<void>;
   blurCell: () => void;
   /** Whether `onRowAdd` is set (Shift+Enter inserts a row, the footer shows "Add row"). */

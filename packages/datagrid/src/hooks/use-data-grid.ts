@@ -282,7 +282,7 @@ export const useDataGrid = <TData extends RowData>({
   );
 
   const addRow = React.useCallback(
-    async (trigger: RowAddTrigger, getColumnId?: (result: RowAddResult) => string | undefined) => {
+    async (trigger: RowAddTrigger, getColumnId: (result: RowAddResult) => string | undefined) => {
       const handler = onRowAddRef.current;
       if (!handler || tableRef.current?.getIsReadOnly()) {
         return;
@@ -300,7 +300,7 @@ export const useDataGrid = <TData extends RowData>({
         // The handler reports its own errors; the grid just keeps focus where it was.
         return;
       }
-      const columnId = result && !isCanceled ? getColumnId?.(result) : undefined;
+      const columnId = result && !isCanceled ? getColumnId(result) : undefined;
       if (result && columnId) {
         tableRef.current?.clearSelection();
         focusCell(result.rowId, columnId);
