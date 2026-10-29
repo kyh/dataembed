@@ -34,7 +34,7 @@ export const toJsonValue = (value: CellValue): JsonValue => value ?? null;
 export const getIsSameJsonValue = (a: CellValue, b: CellValue): boolean =>
   a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** Any cell value as display/search text. */
+/** Any cell value as plain text. */
 export const getTextCellValue = (value: CellValue): string => {
   if (value === null || value === undefined) {
     return "";

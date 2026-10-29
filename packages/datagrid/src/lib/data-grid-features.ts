@@ -67,7 +67,6 @@ import type {
 import {
   getEmptyCellValue,
   getIsSameJsonValue,
-  getTextCellValue,
   parsePastedCellValue,
   parseTsv,
   quoteTsvField,
@@ -76,8 +75,8 @@ import {
 } from "./data-grid-values";
 
 /**
- * The data grid as TanStack Table v9 features. All grid state (focus, editing, clipboard,
- * search, undo history, …) lives in each table instance's atoms, so grids never share state.
+ * The data grid as TanStack Table v9 features. All grid state (focus, editing, clipboard, undo
+ * history, …) lives in each table instance's atoms, so grids never share state.
  *
  * Writes go through one path: `table.updateCells(updates)` → `options.onCellsUpdate(updates)`,
  * keyed by row id. The grid never mutates `data`; the caller persists the updates and feeds the
@@ -183,7 +182,7 @@ interface TableOptions_DataGridData<TData extends RowData> {
   onRowsDelete?: (rowIds: string[], rows: TData[]) => Promise<void> | void;
   /** Status messages (copy, paste, undo, …); `useDataGrid` shows them as sonner toasts. */
   onNotice?: (notice: DataGridNotice) => void;
-  /** Read-only grid: selection, copy and search still work. */
+  /** Read-only grid: selection and copy still work. */
   readOnly?: boolean;
 }
 
@@ -261,32 +260,6 @@ interface Table_DataGridClipboard {
   setPasteDialog: (updater: Updater<PasteDialogState>) => void;
 }
 
-interface TableState_DataGridSearch {
-  searchMatchIndex: number;
-  searchOpen: boolean;
-  searchQuery: string;
-}
-
-interface TableOptions_DataGridSearch {
-  /** In-grid find (Ctrl+F) over the loaded rows. */
-  enableSearch?: boolean;
-  onSearchMatchIndexChange?: OnChangeFn<number>;
-  onSearchOpenChange?: OnChangeFn<boolean>;
-  onSearchQueryChange?: OnChangeFn<string>;
-}
-
-interface Table_DataGridSearch {
-  closeSearch: () => void;
-  getActiveSearchMatch: () => CellPosition | null;
-  getSearchMatches: () => CellPosition[];
-  getSearchMatchesByRowId: () => Map<string, Set<string>>;
-  getSearchOpen: () => boolean;
-  goToNextSearchMatch: () => void;
-  goToPrevSearchMatch: () => void;
-  openSearch: () => void;
-  setSearchQuery: (query: string) => void;
-}
-
 interface TableState_DataGridSelection {
   cellDragAnchor: CellPosition | null;
   contextMenu: ContextMenuState;
@@ -319,7 +292,6 @@ declare module "@tanstack/react-table" {
     dataGridDataFeature: TableFeature;
     dataGridNavigationFeature: TableFeature;
     dataGridRowHeightFeature: TableFeature;
-    dataGridSearchFeature: TableFeature;
     dataGridSelectionFeature: TableFeature;
   }
 
@@ -329,7 +301,6 @@ declare module "@tanstack/react-table" {
     dataGridDataFeature: TableState_DataGridData;
     dataGridNavigationFeature: TableState_DataGridNavigation;
     dataGridRowHeightFeature: TableState_DataGridRowHeight;
-    dataGridSearchFeature: TableState_DataGridSearch;
     dataGridSelectionFeature: TableState_DataGridSelection;
   }
 
@@ -342,7 +313,6 @@ declare module "@tanstack/react-table" {
     dataGridDataFeature: TableOptions_DataGridData<TData>;
     dataGridNavigationFeature: TableOptions_DataGridNavigation;
     dataGridRowHeightFeature: TableOptions_DataGridRowHeight;
-    dataGridSearchFeature: TableOptions_DataGridSearch;
     dataGridSelectionFeature: TableOptions_DataGridSelection;
   }
 
@@ -361,7 +331,6 @@ declare module "@tanstack/react-table" {
     dataGridDataFeature: Table_DataGridData;
     dataGridNavigationFeature: Table_DataGridNavigation;
     dataGridRowHeightFeature: Table_DataGridRowHeight;
-    dataGridSearchFeature: Table_DataGridSearch;
     dataGridSelectionFeature: Table_DataGridSelection;
   }
 
@@ -1281,175 +1250,6 @@ const dataGridClipboardFeature: TableFeature = {
   }),
 };
 
-// --- Search -----------------------------------------------------------------------------------
-
-/**
- * Per-table search cache: lower-cased cell texts per row object (rows keep their identity until
- * their data changes), so typing a longer query only rescans rows that matched before.
- */
-interface SearchCache {
-  columnsKey: string;
-  previous: {
-    matchedRowIndexes: number[];
-    query: string;
-    rows: DataGridRow[];
-  } | null;
-  textsByRow: WeakMap<RowData, string[]>;
-}
-
-const getRowSearchTexts = (row: DataGridRow, columnIds: string[], cache: SearchCache) => {
-  let texts = cache.textsByRow.get(row.original);
-  if (!texts) {
-    texts = columnIds.map((columnId) =>
-      getTextCellValue(getRowCellValue(row, columnId)).toLowerCase(),
-    );
-    cache.textsByRow.set(row.original, texts);
-  }
-  return texts;
-};
-
-const getSearchMatches = (
-  query: string,
-  rows: DataGridRow[],
-  columnIds: string[],
-  cache: SearchCache,
-): CellPosition[] => {
-  const lowerQuery = query.trim().toLowerCase();
-  const columnsKey = columnIds.join("\u0000");
-  if (cache.columnsKey !== columnsKey) {
-    cache.columnsKey = columnsKey;
-    cache.textsByRow = new WeakMap();
-    cache.previous = null;
-  }
-  if (!lowerQuery) {
-    cache.previous = null;
-    return [];
-  }
-
-  const { previous } = cache;
-  const candidateIndexes =
-    previous && previous.rows === rows && lowerQuery.includes(previous.query)
-      ? previous.matchedRowIndexes
-      : rows.map((_, index) => index);
-
-  const matches: CellPosition[] = [];
-  const matchedRowIndexes: number[] = [];
-  for (const rowIndex of candidateIndexes) {
-    const row = rows[rowIndex];
-    if (!row) {
-      continue;
-    }
-    const texts = getRowSearchTexts(row, columnIds, cache);
-    let matched = false;
-    for (const [index, text] of texts.entries()) {
-      const columnId = columnIds[index];
-      if (columnId !== undefined && text.includes(lowerQuery)) {
-        matches.push({ columnId, rowId: row.id });
-        matched = true;
-      }
-    }
-    if (matched) {
-      matchedRowIndexes.push(rowIndex);
-    }
-  }
-
-  cache.previous = { matchedRowIndexes, query: lowerQuery, rows };
-  return matches;
-};
-
-const groupMatchesByRowId = (matches: CellPosition[]): Map<string, Set<string>> => {
-  const byRowId = new Map<string, Set<string>>();
-  for (const { columnId, rowId } of matches) {
-    const columnIds = byRowId.get(rowId) ?? new Set<string>();
-    columnIds.add(columnId);
-    byRowId.set(rowId, columnIds);
-  }
-  return byRowId;
-};
-
-const goToSearchMatch = (table: DataGridTable, step: -1 | 1) => {
-  const matches = table.getSearchMatches();
-  if (matches.length === 0) {
-    return;
-  }
-  const index = (table.atoms.searchMatchIndex.get() + step + matches.length) % matches.length;
-  const match = matches[index];
-  if (match) {
-    setStateSlice(table, "searchMatchIndex", index);
-    table.setFocusedCell(match.rowId, match.columnId);
-  }
-};
-
-const dataGridSearchFeature: TableFeature = {
-  constructTableAPIs: (table) => {
-    const instance = asDataGrid(table);
-    const cache: SearchCache = { columnsKey: "", previous: null, textsByRow: new WeakMap() };
-
-    const setSearchQuery = (query: string) => {
-      setStateSlice(instance, "searchQuery", query);
-      const [firstMatch] = instance.getSearchMatches();
-      setStateSlice(instance, "searchMatchIndex", firstMatch ? 0 : -1);
-      if (firstMatch) {
-        instance.setFocusedCell(firstMatch.rowId, firstMatch.columnId);
-      }
-    };
-
-    assignTableAPIs("dataGridSearchFeature", table, {
-      table_closeSearch: {
-        fn: () => {
-          setStateSlice(instance, "searchQuery", "");
-          setStateSlice(instance, "searchMatchIndex", -1);
-          setStateSlice(instance, "searchOpen", false);
-        },
-      },
-      table_getActiveSearchMatch: {
-        fn: () => instance.getSearchMatches()[instance.atoms.searchMatchIndex.get()] ?? null,
-      },
-      table_getSearchMatches: {
-        fn: (query: string, rows: DataGridRow[]) =>
-          getSearchMatches(query, rows, getDataColumnIds(instance), cache),
-        // The pinned regions' column lists are memoized, so they stand in for the display order.
-        memoDeps: () => [
-          instance.atoms.searchQuery.get(),
-          instance.getRowModel().rows,
-          instance.getStartVisibleLeafColumns(),
-          instance.getCenterVisibleLeafColumns(),
-          instance.getEndVisibleLeafColumns(),
-        ],
-      },
-      table_getSearchMatchesByRowId: {
-        fn: groupMatchesByRowId,
-        memoDeps: () => [instance.getSearchMatches()],
-      },
-      table_getSearchOpen: { fn: () => instance.atoms.searchOpen.get() },
-      table_goToNextSearchMatch: { fn: () => goToSearchMatch(instance, 1) },
-      table_goToPrevSearchMatch: { fn: () => goToSearchMatch(instance, -1) },
-      table_openSearch: {
-        fn: () => {
-          if (instance.options.enableSearch) {
-            setStateSlice(instance, "searchOpen", true);
-          }
-        },
-      },
-      table_setSearchQuery: { fn: setSearchQuery },
-    });
-  },
-  getDefaultTableOptions: (table) => {
-    const options: TableOptions_DataGridSearch = {
-      onSearchMatchIndexChange: makeStateUpdater("searchMatchIndex", table),
-      onSearchOpenChange: makeStateUpdater("searchOpen", table),
-      onSearchQueryChange: makeStateUpdater("searchQuery", table),
-    };
-    return options;
-  },
-  getInitialState: (initialState) => ({
-    searchMatchIndex: -1,
-    searchOpen: false,
-    searchQuery: "",
-    ...initialState,
-  }),
-};
-
 // --- Cell/row selection, drag selection, context menu -----------------------------------------
 
 const clearRowSelection = (table: DataGridTable) => {
@@ -1577,7 +1377,6 @@ export const dataGridFeatures = tableFeatures({
   dataGridDataFeature,
   dataGridNavigationFeature,
   dataGridRowHeightFeature,
-  dataGridSearchFeature,
   dataGridSelectionFeature,
   rowSelectionFeature,
   rowSortingFeature,

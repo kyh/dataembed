@@ -45,7 +45,7 @@ export const getHasCustomCell = <TData extends RowData>(column: GridColumn<TData
   return !meta?.cell?.variant && cell !== undefined && cell !== renderDefaultCell;
 };
 
-/** Data columns take part in cell selection, navigation, clipboard and search. */
+/** Data columns take part in cell selection, navigation and the clipboard. */
 export const getIsDataColumn = <TData extends RowData>(
   column: GridColumn<TData> | undefined,
 ): boolean => column?.columnDef.enableCellSelection !== false;
@@ -82,7 +82,7 @@ export const getDisplayColumns = <TData extends RowData>(
   ...table.getEndVisibleLeafColumns(),
 ];
 
-/** Ids of the data columns in display order: where navigation, clipboard and search work. */
+/** Ids of the data columns in display order: where navigation and the clipboard work. */
 export const getDataColumnIds = <TData extends RowData>(
   table: Table<DataGridFeatures, TData>,
 ): string[] =>

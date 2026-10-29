@@ -30,21 +30,9 @@ export const stopEditingOnTab = <TData extends RowData>(
   cell.table.stopEditing({ direction: event.shiftKey ? "shift+tab" : "tab" });
 };
 
-/** Search-match and selection backgrounds, shared by the cell and its scroll preview. */
-export const getCellHighlightClassName = ({
-  isActiveSearchMatch,
-  isSearchMatch,
-  isSelected,
-}: Pick<DataGridCellProps<RowData>, "isActiveSearchMatch" | "isSearchMatch" | "isSelected">) =>
-  cn({
-    "bg-orange-200 dark:bg-orange-900/50": isActiveSearchMatch,
-    "bg-primary/10": isSelected,
-    "bg-yellow-100 dark:bg-yellow-900/30": isSearchMatch && !isActiveSearchMatch,
-  });
-
 /**
- * The focusable `gridcell` every data cell renders in: focus ring, selection and search
- * highlights, line clamping per row height, and "start editing" on Enter/F2/typing.
+ * The focusable `gridcell` every data cell renders in: focus ring, selection highlight, line
+ * clamping per row height, and "start editing" on Enter/F2/typing.
  */
 export const DataGridCellWrapper = <TData extends RowData>({
   cell,
@@ -52,8 +40,6 @@ export const DataGridCellWrapper = <TData extends RowData>({
   isEditing,
   isFocused,
   isSelected,
-  isSearchMatch,
-  isActiveSearchMatch,
   readOnly,
   rowHeight,
   // Pulled out so it doesn't render as an attribute.
@@ -93,11 +79,6 @@ export const DataGridCellWrapper = <TData extends RowData>({
       tabIndex={isFocused && !isEditing ? 0 : -1}
       className={cn(
         "size-full px-2 py-1.5 text-start text-sm outline-none has-data-[slot=checkbox]:pt-2.5",
-        getCellHighlightClassName({
-          isActiveSearchMatch,
-          isSearchMatch,
-          isSelected: isSelected && !isEditing,
-        }),
         {
           "**:data-[slot=data-grid-cell-content]:line-clamp-1": !isEditing && rowHeight === "short",
           "**:data-[slot=data-grid-cell-content]:line-clamp-2":
@@ -105,6 +86,7 @@ export const DataGridCellWrapper = <TData extends RowData>({
           "**:data-[slot=data-grid-cell-content]:line-clamp-3": !isEditing && rowHeight === "tall",
           "**:data-[slot=data-grid-cell-content]:line-clamp-4":
             !isEditing && rowHeight === "extra-tall",
+          "bg-primary/10": isSelected && !isEditing,
           "cursor-default": !isEditing,
           "ring-1 ring-ring ring-inset": isFocused,
         },

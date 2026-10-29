@@ -2,7 +2,7 @@ import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
 
 import { moveColumnBy } from "../lib/data-grid-columns";
-import { getCellElement, getIsEditableTarget } from "../lib/data-grid-dom";
+import { getCellElement } from "../lib/data-grid-dom";
 import type { DataGridFeatures } from "../lib/data-grid-features";
 import { getFocusedCellPosition } from "../lib/data-grid-layout";
 import type { CellPosition, NavigationDirection } from "../lib/data-grid-types";
@@ -11,13 +11,12 @@ import type { DataGridController } from "./data-grid-controller";
 /**
  * Spreadsheet keyboard handling: arrows/Home/End/Page keys and Tab navigate (Alt+arrows and
  * Alt+PageUp/PageDown page), Shift extends the selection, Escape clears it, Delete clears
- * cells, Ctrl+C/X/V/Z/Y/A, Ctrl+F search, Ctrl+Delete deletes rows, Shift+Enter inserts a row,
- * Shift+F10 / the context-menu key opens the cell menu. Header cells: arrows move between
- * headers, Shift+arrows reorder columns, Alt+arrows resize them, ArrowDown enters the body.
- * Starting an edit (Enter, F2, typing) is the cell wrapper's job.
+ * cells, Ctrl+C/X/V/Z/Y/A, Ctrl+Delete deletes rows, Shift+Enter inserts a row, Shift+F10 / the
+ * context-menu key opens the cell menu. Header cells: arrows move between headers, Shift+arrows
+ * reorder columns, Alt+arrows resize them, ArrowDown enters the body. Starting an edit (Enter,
+ * F2, typing) is the cell wrapper's job.
  */
 
-const SEARCH_SHORTCUT_KEY = "f";
 const COLUMN_RESIZE_STEP = 10;
 const NAVIGATION_KEYS = new Set([
   "ArrowDown",
@@ -229,31 +228,6 @@ const handleHeaderKeyDown = <TData extends RowData>(
   }
 
   event.preventDefault();
-  return true;
-};
-
-/**
- * While search is open, Enter / Shift+Enter step through the matches and Escape closes it.
- * (Ctrl+F itself is `onGlobalKeyDown`'s.)
- */
-const handleSearchKeyDown = <TData extends RowData>(
-  table: GridTable<TData>,
-  event: KeyboardEvent,
-): boolean => {
-  if (!table.getSearchOpen() || table.getEditingCell()) {
-    return false;
-  }
-  if (event.key === "Enter") {
-    event.preventDefault();
-    if (event.shiftKey) {
-      table.goToPrevSearchMatch();
-    } else {
-      table.goToNextSearchMatch();
-    }
-  } else if (event.key === "Escape") {
-    event.preventDefault();
-    table.closeSearch();
-  }
   return true;
 };
 
@@ -505,7 +479,7 @@ const onDataGridKeyDown = <TData extends RowData>(
   event: KeyboardEvent,
 ) => {
   const table = controller.tableRef.current;
-  if (!table || handleSearchKeyDown(table, event) || table.getEditingCell()) {
+  if (!table || table.getEditingCell()) {
     return;
   }
   const headerColumnId = getHeaderColumnId(event.target);
@@ -534,7 +508,7 @@ const onDataGridKeyDown = <TData extends RowData>(
   handleNavigationKeyDown(controller, table, event, focusedCell);
 };
 
-/** Ctrl+F toggles search from anywhere outside a text field; Escape clears grid selections. */
+/** Escape inside the grid clears its selections. */
 const onGlobalKeyDown = <TData extends RowData>(
   controller: DataGridController<TData>,
   event: KeyboardEvent,
@@ -545,34 +519,9 @@ const onGlobalKeyDown = <TData extends RowData>(
   if (!container || !table || !(target instanceof HTMLElement)) {
     return;
   }
-  const isInDataGrid = container.contains(target);
 
   if (
-    table.options.enableSearch &&
-    getIsModifierPressed(event) &&
-    !event.shiftKey &&
-    event.key === SEARCH_SHORTCUT_KEY
-  ) {
-    const isInTextField = getIsEditableTarget(target);
-    const isInSearch = target.closest('search, [role="search"]') !== null;
-    if (!isInDataGrid && !isInSearch && isInTextField) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    if (table.getSearchOpen()) {
-      table.closeSearch();
-      return;
-    }
-    table.openSearch();
-    if (!isInDataGrid && !isInSearch) {
-      requestAnimationFrame(() => container.focus());
-    }
-    return;
-  }
-
-  if (
-    isInDataGrid &&
+    container.contains(target) &&
     event.key === "Escape" &&
     (table.getHasCellRangeSelection() || table.getIsSomeRowsSelected())
   ) {

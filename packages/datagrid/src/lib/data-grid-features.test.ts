@@ -67,7 +67,6 @@ const createGrid = (options: GridOptions = {}) => {
   const table = constructTable({
     columns: COLUMNS,
     data: ROWS,
-    enableSearch: true,
     // Vanilla (non-React) reactivity, as `useTable` would install React's.
     features: tableFeatures({
       ...dataGridFeatures,
@@ -264,16 +263,6 @@ describe("data grid state", () => {
     first.setRowHeight("tall");
     assert.equal(first.getRowHeight(), "tall");
     assert.equal(second.getRowHeight(), "short");
-  });
-
-  it("finds search matches across data columns", () => {
-    const { table } = createGrid();
-    table.openSearch();
-    table.setSearchQuery("glob");
-    assert.deepEqual(table.getSearchMatches(), [
-      { columnId: "name", rowId: "r2" },
-      { columnId: "custom", rowId: "r2" },
-    ]);
   });
 });
 

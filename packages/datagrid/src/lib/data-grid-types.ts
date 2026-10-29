@@ -120,10 +120,8 @@ export interface ColumnWindow {
 export interface DataGridCellProps<TData extends RowData> {
   cell: Cell<DataGridFeatures, TData>;
   columnIndex: number;
-  isActiveSearchMatch: boolean;
   isEditing: boolean;
   isFocused: boolean;
-  isSearchMatch: boolean;
   isSelected: boolean;
   readOnly: boolean;
   rowHeight: RowHeight;

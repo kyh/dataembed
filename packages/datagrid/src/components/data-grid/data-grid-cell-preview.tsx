@@ -18,7 +18,6 @@ import {
   getTextCellValue,
   getUrlHref,
 } from "../../lib/data-grid-values";
-import { getCellHighlightClassName } from "./data-grid-cell-wrapper";
 import { OptionBadge, SelectOptionBadgeList } from "./select-option-badge";
 
 const LINE_CLAMP_CLASS_NAMES: Record<RowHeight, string> = {
@@ -120,8 +119,6 @@ const getPreviewContent = (params: PreviewParams): PreviewContent => {
 interface DataGridCellPreviewProps<TData extends RowData> {
   cell: Cell<DataGridFeatures, TData>;
   columnIndex: number;
-  isActiveSearchMatch: boolean;
-  isSearchMatch: boolean;
   isSelected: boolean;
   rowHeight: RowHeight;
   width: number;
@@ -134,8 +131,6 @@ interface DataGridCellPreviewProps<TData extends RowData> {
 export const DataGridCellPreview = <TData extends RowData>({
   cell,
   columnIndex,
-  isActiveSearchMatch,
-  isSearchMatch,
   isSelected,
   rowHeight,
   width,
@@ -153,11 +148,9 @@ export const DataGridCellPreview = <TData extends RowData>({
       aria-colindex={columnIndex + 1}
       aria-selected={isSelected}
       data-slot="data-grid-cell-preview"
-      className={cn(
-        "size-full cursor-default px-2 py-1.5 text-start text-sm",
-        className,
-        getCellHighlightClassName({ isActiveSearchMatch, isSearchMatch, isSelected }),
-      )}
+      className={cn("size-full cursor-default px-2 py-1.5 text-start text-sm", className, {
+        "bg-primary/10": isSelected,
+      })}
     >
       {content}
     </div>

@@ -11,8 +11,8 @@ import type { DataGridController } from "./data-grid-controller";
 
 /**
  * Keeps DOM focus in step with grid state: the focused cell gets real focus (so screen readers
- * and the keyboard handlers follow it), focus comes back to it after editors, search and the
- * paste dialog close, and tabbing into the grid lands on the first visible cell.
+ * and the keyboard handlers follow it), focus comes back to it after editors and the paste
+ * dialog close, and tabbing into the grid lands on the first visible cell.
  */
 
 const getCellPositionKey = (cell: CellPosition | null) =>
@@ -55,8 +55,7 @@ const useFocusOnEnter = <TData extends RowData>(controller: DataGridController<T
         !table ||
         !(relatedTarget instanceof Node) ||
         container.contains(relatedTarget) ||
-        table.getEditingCell() ||
-        table.getSearchOpen()
+        table.getEditingCell()
       ) {
         return;
       }
@@ -164,7 +163,7 @@ const subscribeToClose = <TValue>(
   });
 };
 
-/** Follows state changes: selection moves focus/scroll; closing editors and search refocuses. */
+/** Follows state changes: selection moves focus/scroll; closing an editor or dialog refocuses. */
 const useFocusFollowsState = <TData extends RowData>(controller: DataGridController<TData>) => {
   React.useEffect(() => {
     const table = controller.tableRef.current;
@@ -185,9 +184,7 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
       previousEdgeKey = edgeKey;
 
       if (isFocusChanged && focusedCell) {
-        if (table.getSearchOpen()) {
-          controller.revealCell(focusedCell, { shouldFocus: false, shouldScroll: true });
-        } else if (
+        if (
           table.getFocusedHeaderColumnId() === null &&
           controller.dataGridRef.current?.contains(document.activeElement)
         ) {
@@ -217,19 +214,6 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
       },
     );
 
-    const searchSubscription = subscribeToClose(
-      table.atoms.searchOpen,
-      (searchOpen) => searchOpen,
-      () => {
-        const focusedCell = controller.getFocusedCell();
-        if (focusedCell) {
-          controller.focusCellElement(focusedCell);
-        } else {
-          controller.dataGridRef.current?.focus();
-        }
-      },
-    );
-
     let frame = 0;
     const pasteDialogSubscription = subscribeToClose(
       table.atoms.pasteDialog,
@@ -249,7 +233,6 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
       cancelAnimationFrame(frame);
       selectionSubscription.unsubscribe();
       editingSubscription.unsubscribe();
-      searchSubscription.unsubscribe();
       pasteDialogSubscription.unsubscribe();
     };
   }, [controller]);

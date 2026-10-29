@@ -127,7 +127,6 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
     columns,
     data: rows,
     enablePaste: true,
-    enableSearch: true,
     getRowId: (row) => row.id,
     // The server sorts; header-menu sorts flow into the same SortItem[] state.
     manualSorting: true,
@@ -190,9 +189,8 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
 
 ## Contracts
 
-- **Row ids.** `getRowId` is required. Edits, selection, focus, search matches and undo history
-  are keyed by row id and column id, never by index, so server re-sorts and refetches can't
-  misplace them.
+- **Row ids.** `getRowId` is required. Edits, selection, focus and undo history are keyed by
+  row id and column id, never by index, so server re-sorts and refetches can't misplace them.
 - **Values.** Data column accessors return JSON values (`RecordRow.values[attributeId]`);
   `undefined` means "no value". Writes are `JsonValue`: text and URLs are strings, numbers are
   numbers, checkboxes booleans, select an option value, multi-select a string array, dates
@@ -202,7 +200,7 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   `onCellsUpdate(updates)` once per user action with only the cells that changed. The grid does
   not keep its own copy of the data: update `data` (optimistically) or the edit reverts on the
   next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only: no edits, row
-  adds or row deletes (selection, copy and search still work).
+  adds or row deletes (selection and copy still work).
 - **Row adds.** `onRowAdd` adds one row (the footer's "Add row", Shift+Enter).
   `onRowsAdd(count)` adds the rows a paste needs beyond the loaded ones, in one call; without it
   a paste stops at the last loaded row. A paste fills the rows below the focused cell, so put
@@ -211,10 +209,10 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   read-only unless `enableCellEditing: true`. Paste skips custom cells.
 - **Undo/redo.** Client-side history of the last 100 cell edits (a paste, fill or clear is one
   step), replayed through `onCellsUpdate`. Row adds and deletes are not undoable.
-- **Server mode.** Pass `manualSorting: true` so the grid never sorts locally; filtering always
-  happens outside the grid (the grid has no filter feature). `onEndReached` fires once per set
-  of loaded rows (a new page or a new query re-arms it) as the viewport nears the last loaded
-  row; pass it only while there is a next page.
+- **Server mode.** Pass `manualSorting: true` so the grid never sorts locally; filtering and
+  search always happen outside the grid (it has no filter or search feature, and Ctrl/Cmd+F is
+  the browser's). `onEndReached` fires once per set of loaded rows (a new page or a new query
+  re-arms it) as the viewport nears the last loaded row; pass it only while there is a next page.
 - **Selection.** Row selection (`state.rowSelection`, `table.getSelectedRowIds()`) covers loaded
   rows. The action bar (rendered next to `<DataGrid>`; it portals to the page) shows while any
   row is selected.
@@ -226,10 +224,9 @@ Arrows / Tab / Home / End / PageUp / PageDown move (Shift extends, Ctrl/Cmd jump
 Alt+Up/Down pages like PageUp/PageDown, Alt+PageUp/PageDown pages sideways); Enter, F2 or typing
 edits, Enter commits and moves down, Escape cancels an edit, otherwise clears the selection;
 Delete/Backspace clears; Ctrl/Cmd+C, X, V copy, cut, paste (TSV); Ctrl/Cmd+Z undo,
-Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo; Ctrl/Cmd+A selects all; Ctrl/Cmd+F toggles search over the
-loaded rows (Enter / Shift+Enter step through matches); Shift+F10 or the context-menu key opens
-the cell menu; Shift+Enter adds a row (with `onRowAdd`); Ctrl/Cmd+Backspace deletes selected rows
-(with `onRowsDelete`); Ctrl/Cmd+Shift+F and Ctrl/Cmd+Shift+S toggle the filter and sort menus.
+Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y redo; Ctrl/Cmd+A selects all; Shift+F10 or the context-menu key
+opens the cell menu; Shift+Enter adds a row (with `onRowAdd`); Ctrl/Cmd+Backspace deletes selected
+rows (with `onRowsDelete`); Ctrl/Cmd+Shift+F and Ctrl/Cmd+Shift+S toggle the filter and sort menus.
 From a focused header (ArrowUp from the first row), Left/Right/Home/End/Tab move between headers,
 Shift+Left/Right reorders the column, Alt+Left/Right resizes it, ArrowDown returns to the body.
 
@@ -244,8 +241,8 @@ Shift+Left/Right reorders the column, Alt+Left/Right resizes it, ArrowDown retur
 - `src/hooks/` — `useDataGrid` and the focus, keyboard and pointer controllers, plus small
   shared hooks (row counts, debounced callbacks, menu shortcuts, list keys, badge overflow).
 - `src/components/data-grid/` — the grid, its cells (`cells/`), header menu, context menu,
-  search, paste dialog, the select column, and the toolbar pieces (filter, sort, row height,
-  view, row count, action bar).
+  paste dialog, the select column, and the toolbar pieces (filter, sort, row height, view, row
+  count, action bar).
 
 Shared primitives (faceted, sortable, action bar, calendar, command, …) live in
 `@repo/ui/components/*`.

@@ -22,7 +22,6 @@ import { DataGridContextMenu } from "./data-grid-context-menu";
 import { DataGridHeader } from "./data-grid-header";
 import { DataGridPasteDialog } from "./data-grid-paste-dialog";
 import { DataGridRow, DataGridRowContext } from "./data-grid-row";
-import { DataGridSearch } from "./data-grid-search";
 
 const VIEWPORT_OFFSET = 1;
 /** Rows rendered beyond the viewport. */
@@ -560,7 +559,6 @@ export const DataGrid = <TData extends RowData>({ className, ...props }: DataGri
     dir={props.dir}
     className={cn("relative flex w-full flex-col", className)}
   >
-    {props.table.options.enableSearch ? <DataGridSearch table={props.table} /> : null}
     <DataGridContextMenu table={props.table} dataGridRef={props.dataGridRef} />
     <DataGridPasteDialog table={props.table} />
     <DataGridViewport {...props} />

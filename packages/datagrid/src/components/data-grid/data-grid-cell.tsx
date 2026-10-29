@@ -56,8 +56,6 @@ const getIsSameCell = <TData extends RowData>(
     previous.isFocused !== next.isFocused ||
     previous.isEditing !== next.isEditing ||
     previous.isSelected !== next.isSelected ||
-    previous.isSearchMatch !== next.isSearchMatch ||
-    previous.isActiveSearchMatch !== next.isActiveSearchMatch ||
     previous.readOnly !== next.readOnly ||
     previous.rowHeight !== next.rowHeight ||
     previous.width !== next.width ||

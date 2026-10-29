@@ -55,8 +55,6 @@ interface RowState<TData extends RowData> {
   focusedColumnId: string | null;
   isRowSelected: boolean;
   rowHeight: RowHeight;
-  searchMatchColumns: Set<string> | null;
-  activeSearchColumnId: string | null;
   visibleCells: Cell<DataGridFeatures, TData>[];
 }
 
@@ -69,7 +67,6 @@ const selectRowState = <TData extends RowData>(
 ): RowState<TData> => {
   const rowId = row.id;
   const activeRange = state.cellSelection.at(-1);
-  const activeSearchMatch = table.getActiveSearchMatch();
   const isRowSelected = Boolean(state.rowSelection[rowId]);
   const bounds = table.getHasCellRangeSelection()
     ? table.getCellSelectionBounds()
@@ -77,7 +74,6 @@ const selectRowState = <TData extends RowData>(
   const currentRow = table.getRowModel().rows[rowIndex];
 
   return {
-    activeSearchColumnId: activeSearchMatch?.rowId === rowId ? activeSearchMatch.columnId : null,
     cellSelectionKey:
       !isRowSelected && table.getIsSomeRowsSelected()
         ? ""
@@ -89,7 +85,6 @@ const selectRowState = <TData extends RowData>(
         : null,
     isRowSelected,
     rowHeight: state.rowHeight,
-    searchMatchColumns: table.getSearchMatchesByRowId().get(rowId) ?? null,
     visibleCells: (currentRow?.id === rowId ? currentRow : row).getVisibleCells(),
   };
 };
@@ -120,8 +115,6 @@ const DataGridDataCell = <TData extends RowData>({
         width={props.width}
         rowHeight={props.rowHeight}
         isSelected={props.isSelected}
-        isSearchMatch={props.isSearchMatch}
-        isActiveSearchMatch={props.isActiveSearchMatch}
       />
     );
   }
@@ -192,13 +185,11 @@ const DataGridRowContent = <TData extends RowData>({
   const { adjustLayout, readOnlyColumnIds } = useDataGridRowContext();
   const rowIndex = virtualItem.index;
   const {
-    activeSearchColumnId,
     cellSelectionKey,
     editingColumnId,
     focusedColumnId,
     isRowSelected,
     rowHeight,
-    searchMatchColumns,
     visibleCells,
   } = rowState;
 
@@ -259,8 +250,6 @@ const DataGridRowContent = <TData extends RowData>({
                 isFocused={isFocused}
                 isEditing={editingColumnId === columnId}
                 isSelected={cellSelectionKey !== "" && cell.getIsSelected()}
-                isSearchMatch={searchMatchColumns?.has(columnId) ?? false}
-                isActiveSearchMatch={activeSearchColumnId === columnId}
                 readOnly={readOnlyColumnIds.has(columnId)}
                 isScrolling={isScrolling}
               />

@@ -235,9 +235,6 @@ export const useDataGrid = <TData extends RowData>({
 
   const focusCellElement = React.useCallback(
     (cell: CellPosition, shouldScroll = true) => {
-      if (tableRef.current?.getSearchOpen()) {
-        return;
-      }
       if (revealCell(cell, { shouldFocus: true, shouldScroll })) {
         pendingFocusRef.current = null;
         return;
