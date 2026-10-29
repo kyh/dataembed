@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import type { ReactNode } from "react";
 import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
@@ -16,11 +15,6 @@ import { HydrateClient, prefetchSettled } from "@/orpc/server";
 /** Per-viewer pages: never in a search index. */
 export const metadata: Metadata = { robots: noIndex };
 
-interface LayoutProps {
-  children: ReactNode;
-  params: Promise<{ workspace: string }>;
-}
-
 /**
  * The workspace's frame, for a member of the workspace the URL names (`requireMember`: anyone
  * else finds no such page). Signed out, it frames nothing: the page below sends the viewer to
@@ -30,7 +24,7 @@ interface LayoutProps {
  * hydrates, and the page (which prefetches the same queries in this request's cache) would then
  * hydrate with data the server never rendered.
  */
-const WorkspaceFrame = async ({ children, params }: LayoutProps) => {
+const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">) => {
   const { workspace } = await params;
   const session = await getSession();
   if (!session?.user) {
@@ -69,7 +63,7 @@ const WorkspaceFrame = async ({ children, params }: LayoutProps) => {
 // The gate reads the session and the URL, so the frame streams in behind Suspense; its skeleton
 // prerenders. Each page also gates itself (`requireMember`): a navigation within the workspace
 // renders the page again, not this layout.
-const Layout = (props: LayoutProps) => (
+const Layout = (props: LayoutProps<"/[workspace]">) => (
   <Suspense fallback={<AppShellSkeleton />}>
     <WorkspaceFrame {...props} />
   </Suspense>

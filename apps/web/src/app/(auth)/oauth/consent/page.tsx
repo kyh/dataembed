@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { readConsentRequest } from "@repo/service/oauth/authorization-request";
 
-import type { PageSearchParams } from "@/app/(auth)/_components/next-path";
 import { authPageHref, oauthQueryOf } from "@/app/(auth)/_components/next-path";
 import { ConsentForm } from "@/components/oauth/consent-form";
 import { StartAgain } from "@/components/oauth/start-again";
@@ -14,16 +13,12 @@ export const metadata: Metadata = {
   title: "Connect an app",
 };
 
-interface PageProps {
-  searchParams: Promise<PageSearchParams>;
-}
-
 /**
  * The consent page of an app's OAuth sign-in: the app, the workspace it connects to and the
  * person's role there, and what it may do. Everything shown is read on the server from the
  * authorization's signed query (signed out, the person signs in first and comes back).
  */
-const Consent = async ({ searchParams }: PageProps) => {
+const Consent = async ({ searchParams }: Pick<PageProps<"/oauth/consent">, "searchParams">) => {
   const query = oauthQueryOf(await searchParams);
   if (query === null) {
     return <StartAgain />;
@@ -47,7 +42,7 @@ const Consent = async ({ searchParams }: PageProps) => {
   );
 };
 
-const Page = ({ searchParams }: PageProps) => (
+const Page = ({ searchParams }: PageProps<"/oauth/consent">) => (
   <div className="mx-auto flex w-full flex-col justify-center px-4 sm:w-[440px] sm:px-0">
     <Suspense fallback={<Skeleton className="h-96 w-full" />}>
       <Consent searchParams={searchParams} />

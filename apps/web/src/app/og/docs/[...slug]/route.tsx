@@ -6,10 +6,7 @@ import { OG_IMAGE_SIZE } from "@/lib/page-metadata";
 import { source } from "@/lib/source";
 
 /** A docs page's 1200×630 social card (`docPageCard`): its title and description. */
-export const GET = async (
-  _request: Request,
-  { params }: { params: Promise<{ slug: string[] }> },
-) => {
+export const GET = async (_request: Request, { params }: RouteContext<"/og/docs/[...slug]">) => {
   const { slug } = await params;
   const page = slug.at(-1) === "image.png" ? source.getPage(slug.slice(0, -1)) : undefined;
   if (!page) {

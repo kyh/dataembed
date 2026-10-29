@@ -10,10 +10,6 @@ import { findProsePage } from "@/lib/agent/site-pages";
 import { renderCatalogPlaceholders } from "@/lib/docs/catalog-tables";
 import { getDocPages, source } from "@/lib/source";
 
-interface MarkdownParams {
-  params: Promise<{ slug?: string[] }>;
-}
-
 /**
  * The Markdown half of every page's content negotiation. `src/proxy.ts`
  * rewrites here when a client prefers `text/markdown`; nothing links to
@@ -52,7 +48,10 @@ const buildBody = async (
   return { body: renderNotFoundMarkdown(pathname, origin), status: 404 };
 };
 
-export const GET = async (request: Request, { params }: MarkdownParams) => {
+export const GET = async (
+  request: Request,
+  { params }: RouteContext<"/api/markdown/[[...slug]]">,
+) => {
   const { slug = [] } = await params;
   // Links point at the deployment serving the page (see `absoluteUrl`).
   const { body, status } = await buildBody(slug, requestOrigin(request));

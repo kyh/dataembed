@@ -206,6 +206,11 @@ pnpm verify           # typecheck · lint · format · test
   and a second one that must change nothing (`pnpm -F db push:check`), test, build, and the
   copilot's build (`pnpm -F @repo/web build:eve`, which also prepares its sandbox template) on
   every PR and every push to main; `pnpm verify` locally is typecheck, lint, format and test.
+- **Typecheck covers the routes.** `apps/web`'s `typecheck` runs `next typegen` before `tsc`: it
+  writes `next-env.d.ts` and `.next/types` (both ignored by git; no build or database needed), so
+  a page, layout or route handler takes Next's generated
+  `PageProps<"/[workspace]/objects/[slug]">`, `LayoutProps<…>` or `RouteContext<…>`, and props
+  that don't fit the route fail typecheck, not only `next build`.
 - **Tests are `node:test` + tsx** in `packages/service`, `packages/contract`,
   `packages/plugin-sdk`, `packages/datagrid`, `plugins/*` and `apps/web`. Database suites run when
   `TEST_POSTGRES_URL` points at a Postgres with the schema pushed (CI sets it) and skip

@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import { createMDX } from "fumadocs-mdx/next";
 import { withEve } from "eve/next";
 
+import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
+
 const withMDX = createMDX();
 
 /**
@@ -16,11 +18,24 @@ const SECURITY_HEADERS = [
 ];
 
 const config: NextConfig = {
-  /** next dev rewrites AGENTS.md/CLAUDE.md when it detects an agent; we own those files */
+  /**
+   * `next dev` would add a block pointing agents at Next's bundled docs to `apps/web/AGENTS.md`, a
+   * file of its own; this repo's agent guidance is the root `AGENTS.md` and `CLAUDE.md`.
+   */
   agentRules: false,
   cacheComponents: true,
   headers: () => Promise.resolve([{ headers: SECURITY_HEADERS, source: "/:path*" }]),
   partialPrefetching: true,
+  // A workspace's settings open on their first section, General: answered before anything
+  // renders (the destination gates itself).
+  redirects: () =>
+    Promise.resolve([
+      {
+        destination: "/:workspace/settings/workspace",
+        permanent: false,
+        source: `/:workspace(${WORKSPACE_SLUG_SOURCE})/settings`,
+      },
+    ]),
 };
 
 export default withEve(withMDX(config));

@@ -95,7 +95,7 @@ pnpm build            # build all
 pnpm -F @repo/web build:eve # compile the eve copilot (self-hosting; CI checks it)
 pnpm verify           # typecheck · lint · format · test (the gate)
 pnpm lint             # oxlint (ultracite presets, every rule an error)
-pnpm typecheck        # tsc
+pnpm typecheck        # tsc (apps/web generates Next's route types first: next typegen)
 pnpm test             # node:test
 pnpm format:fix       # oxfmt --write
 

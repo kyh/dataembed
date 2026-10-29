@@ -11,14 +11,10 @@ export const metadata: Metadata = {
   title: "Records",
 };
 
-interface PageProps {
-  params: Promise<{ slug: string; workspace: string }>;
-}
-
 // The slug is URL data and the records are per-viewer, so the gate, the prefetch and the grid
 // stream in behind Suspense; the skeleton prerenders. An unknown slug renders its not-found
 // state here, on the server, rather than failing the grid's read during SSR.
-const Gated = async ({ params }: PageProps) => {
+const Gated = async ({ params }: Pick<PageProps<"/[workspace]/objects/[slug]">, "params">) => {
   const { slug, workspace } = await params;
   const orpc = await requireMember(workspace, objectHref(workspace, slug));
   prefetch(orpc.objects.list.queryOptions({ input: {} }));
@@ -38,7 +34,7 @@ const Gated = async ({ params }: PageProps) => {
   );
 };
 
-const Page = ({ params }: PageProps) => (
+const Page = ({ params }: PageProps<"/[workspace]/objects/[slug]">) => (
   <Suspense fallback={<RecordsViewSkeleton />}>
     <Gated params={params} />
   </Suspense>

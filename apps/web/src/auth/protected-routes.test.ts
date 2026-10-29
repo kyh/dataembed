@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { z } from "zod";
 
 import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths";
@@ -29,17 +30,30 @@ describe("protected routes", () => {
     assert.equal(isProtectedPath("/Acme-K3X9Q0"), false);
   });
 
-  it("names every protected path in the proxy matcher, with and without a subpath", () => {
+  it("spells a workspace slug in the proxy matcher as the contract does", () => {
     const literals = new Set(
       config.matcher.flatMap((entry) => {
         const literal = z.string().safeParse(entry);
         return literal.success ? [literal.data] : [];
       }),
     );
-    const workspace = `/:workspace(${WORKSPACE_SLUG_SOURCE})`;
-    for (const path of ["/workspaces", workspace]) {
-      assert.ok(literals.has(path), `matcher misses ${path}`);
-      assert.ok(literals.has(`${path}/:path*`), `matcher misses ${path}/:path*`);
+    const workspace = `/:workspace(${WORKSPACE_SLUG_SOURCE})/:path*`;
+    assert.ok(literals.has(workspace), `matcher misses ${workspace}`);
+  });
+
+  it("runs the proxy on every protected path, the pages at their roots included", () => {
+    for (const url of [
+      "/workspaces",
+      "/workspaces/new",
+      "/acme-k3x9q0",
+      "/acme-k3x9q0/objects/companies/0b7c",
+      "/acme-k3x9q0/settings/members",
+    ]) {
+      assert.equal(unstable_doesMiddlewareMatch({ config, url }), true, url);
+    }
+    // Public pages invoke it only for an `Accept` naming markdown.
+    for (const url of ["/", "/docs/getting-started", "/auth/login", "/workspacesx", "/acme"]) {
+      assert.equal(unstable_doesMiddlewareMatch({ config, url }), false, url);
     }
   });
 

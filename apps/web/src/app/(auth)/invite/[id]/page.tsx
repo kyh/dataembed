@@ -15,10 +15,6 @@ export const metadata: Metadata = {
   title: "Invitation",
 };
 
-interface PageProps {
-  params: Promise<{ id: string }>;
-}
-
 /**
  * Signed out: no workspace details, just the ways in that come back here. Navigation is a link
  * styled as a button (not a button rendering a link), so assistive tech announces a link.
@@ -58,7 +54,7 @@ const Missing = () => (
 
 // Not a protected path: a signed-out visitor sees how to get in. The invitation is read for the
 // signed-in person whichever workspace they are in, so the page renders no workspace state.
-const Invitation = async ({ params }: PageProps) => {
+const Invitation = async ({ params }: Pick<PageProps<"/invite/[id]">, "params">) => {
   const { id } = await params;
   const session = await getSession();
   if (!session?.user) {
@@ -73,7 +69,7 @@ const Invitation = async ({ params }: PageProps) => {
   return <InvitationView email={session.user.email} invitation={invitation.data} />;
 };
 
-const Page = ({ params }: PageProps) => (
+const Page = ({ params }: PageProps<"/invite/[id]">) => (
   <div className="mx-auto flex w-full flex-col justify-center px-4 sm:w-[380px] sm:px-0">
     <Suspense
       fallback={

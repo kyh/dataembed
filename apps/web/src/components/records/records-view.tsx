@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
@@ -26,12 +26,18 @@ export const RecordsViewSkeleton = () => (
 );
 
 /**
+ * Switches the view: replaces the URL's `?view=`, so a view can be linked to. Only this page
+ * reads it (`useSearchParams`, which the history API updates), so it asks nothing of the server.
+ */
+const selectView = (viewId: string) => {
+  window.history.replaceState(null, "", `?view=${viewId}`);
+};
+
+/**
  * The records page of one object: picks the view from `?view=` (else the first), and renders
- * the grid for it. Switching views replaces the URL so a view can be linked to.
+ * the grid for it.
  */
 export const RecordsView = ({ slug }: { slug: string }) => {
-  const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
   // Above the grid, which remounts per view: "New view" switches to the view, then renames it.
   const [renamingViewId, setRenamingViewId] = useState<string | null>(null);
@@ -47,11 +53,6 @@ export const RecordsView = ({ slug }: { slug: string }) => {
     map.set(schema.data.object.id, schema.data.object);
     return map;
   }, [objects.data, schema.data]);
-
-  const selectView = useCallback(
-    (viewId: string) => router.replace(`${pathname}?view=${viewId}`, { scroll: false }),
-    [pathname, router],
-  );
 
   const views = schema.data.views.toSorted((a, b) => a.position - b.position);
   const requested = searchParams.get("view");

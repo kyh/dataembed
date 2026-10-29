@@ -12,11 +12,9 @@ export const metadata: Metadata = {
   title: "Object settings",
 };
 
-interface PageProps {
-  params: Promise<{ slug: string; workspace: string }>;
-}
-
-const Gated = async ({ params }: PageProps) => {
+const Gated = async ({
+  params,
+}: Pick<PageProps<"/[workspace]/settings/objects/[slug]">, "params">) => {
   const { slug, workspace } = await params;
   const orpc = await requireMember(workspace, settingsHref(workspace, `objects/${slug}`));
   // workspace.get settles first: the admin-only controls render from it (useMayCall).
@@ -34,7 +32,7 @@ const Gated = async ({ params }: PageProps) => {
   );
 };
 
-const Page = ({ params }: PageProps) => (
+const Page = ({ params }: PageProps<"/[workspace]/settings/objects/[slug]">) => (
   <Suspense fallback={<Skeleton className="m-8 h-40" />}>
     <Gated params={params} />
   </Suspense>

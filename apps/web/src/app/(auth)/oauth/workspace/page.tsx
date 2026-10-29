@@ -6,7 +6,6 @@ import { readAuthorizationRequest } from "@repo/service/oauth/authorization-requ
 import { authorizeWithWorkspace } from "@repo/service/oauth/workspace-pick";
 import { landingWorkspace } from "@repo/service/workspace/resolve-workspace";
 
-import type { PageSearchParams } from "@/app/(auth)/_components/next-path";
 import { authPageHref, oauthQueryOf } from "@/app/(auth)/_components/next-path";
 import { StartAgain } from "@/components/oauth/start-again";
 import { WorkspacePicker } from "@/components/oauth/workspace-picker";
@@ -17,17 +16,13 @@ export const metadata: Metadata = {
   title: "Choose a workspace",
 };
 
-interface PageProps {
-  searchParams: Promise<PageSearchParams>;
-}
-
 /**
  * Where an app's OAuth sign-in stops when its request names none of the person's workspaces and
  * they have several (signed out, they sign in first and come back): they pick the one the app
  * connects to, each a link that starts the authorization again naming it. The signed query is
  * the authorization's; without a valid one there is nothing to continue.
  */
-const Picker = async ({ searchParams }: PageProps) => {
+const Picker = async ({ searchParams }: Pick<PageProps<"/oauth/workspace">, "searchParams">) => {
   const query = oauthQueryOf(await searchParams);
   if (query === null) {
     return <StartAgain />;
@@ -57,7 +52,7 @@ const Picker = async ({ searchParams }: PageProps) => {
   );
 };
 
-const Page = ({ searchParams }: PageProps) => (
+const Page = ({ searchParams }: PageProps<"/oauth/workspace">) => (
   <div className="mx-auto flex w-full flex-col justify-center px-4 sm:w-[400px] sm:px-0">
     <Suspense fallback={<Skeleton className="h-72 w-full" />}>
       <Picker searchParams={searchParams} />

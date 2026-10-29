@@ -26,6 +26,15 @@ const applyTheme = (theme: Theme) => {
   document.documentElement.classList.toggle("dark", dark);
 };
 
+/**
+ * Applies the stored theme to <html> again, as the pre-paint script did. In development, Strict
+ * Mode's remount resets <html> to the class the root layout renders; in production it changes
+ * nothing.
+ */
+export const reapplyStoredTheme = () => {
+  applyTheme(readStoredTheme());
+};
+
 const subscribe = (onChange: () => void) => {
   const media = window.matchMedia(DARK_MEDIA_QUERY);
   const onSystemChange = () => {

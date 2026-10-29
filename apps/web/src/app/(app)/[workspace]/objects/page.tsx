@@ -10,13 +10,9 @@ export const metadata: Metadata = {
   title: "Objects",
 };
 
-interface PageProps {
-  params: Promise<{ workspace: string }>;
-}
-
 // `/<workspace>/objects` has no page of its own: it opens the workspace's first object, or its
 // home when there is none yet.
-const Gated = async ({ params }: PageProps) => {
+const Gated = async ({ params }: Pick<PageProps<"/[workspace]/objects">, "params">) => {
   const { workspace } = await params;
   const orpc = await requireMember(workspace, workspacePath(workspace, "/objects"));
   const { objects } = await orpc.objects.list.call({});
@@ -24,7 +20,7 @@ const Gated = async ({ params }: PageProps) => {
   redirect(first ? objectHref(workspace, first.slug) : workspacePath(workspace));
 };
 
-const Page = ({ params }: PageProps) => (
+const Page = ({ params }: PageProps<"/[workspace]/objects">) => (
   <Suspense fallback={<RecordsViewSkeleton />}>
     <Gated params={params} />
   </Suspense>

@@ -11,11 +11,9 @@ export const metadata: Metadata = {
   title: "Data sources",
 };
 
-interface PageProps {
-  params: Promise<{ workspace: string }>;
-}
-
-const Gated = async ({ params }: PageProps) => {
+const Gated = async ({
+  params,
+}: Pick<PageProps<"/[workspace]/settings/data-sources">, "params">) => {
   const { workspace } = await params;
   const orpc = await requireMember(workspace, settingsHref(workspace, "data-sources"));
   prefetch(orpc.dataSources.list.queryOptions({ input: {} }));
@@ -28,7 +26,7 @@ const Gated = async ({ params }: PageProps) => {
   );
 };
 
-const Page = ({ params }: PageProps) => (
+const Page = ({ params }: PageProps<"/[workspace]/settings/data-sources">) => (
   <Suspense fallback={<Skeleton className="m-8 h-40" />}>
     <Gated params={params} />
   </Suspense>

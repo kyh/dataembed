@@ -12,7 +12,7 @@
     "mcp:e2e": "pnpm with-env tsx scripts/mcp-e2e.ts",
     "start": "pnpm with-env next start",
     "test": "POSTGRES_URL=postgresql://placeholder@127.0.0.1:5432/placeholder node --import tsx --test 'src/**/*.test.{ts,tsx}' 'agent/**/*.test.ts'",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "with-env": "dotenv -e ../../.env --"
   },
   "dependencies": {

@@ -9,8 +9,10 @@ import { missingMessage, routeErrorKind } from "./route-error-kind";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 export interface RouteErrorProps {
-  error: Error & { digest?: string };
-  reset: () => void;
+  /** What was thrown: an `Error` from a Server Component, anything from a client one. */
+  error: unknown;
+  /** Fetches the segment again from the server and renders it (`reset` would only re-render). */
+  retry: () => void;
 }
 
 /**
@@ -19,7 +21,7 @@ export interface RouteErrorProps {
  */
 export const RouteError = ({
   error,
-  reset,
+  retry,
   withHeader,
 }: RouteErrorProps & {
   /** Settings pages sit under the settings layout's own header. */
@@ -32,29 +34,32 @@ export const RouteError = ({
     console.error(error);
   }, [error]);
 
-  const kind = routeErrorKind(error);
-  if (kind === "missing") {
-    return (
-      <NotFoundState
-        message={missingMessage(error)}
-        withHeader={withHeader}
-        workspace={workspace}
-      />
-    );
+  // What was thrown may be anything; only an Error says why (and an oRPC one, how it was refused).
+  if (error instanceof Error) {
+    const kind = routeErrorKind(error);
+    if (kind === "missing") {
+      return (
+        <NotFoundState
+          message={missingMessage(error)}
+          withHeader={withHeader}
+          workspace={workspace}
+        />
+      );
+    }
+    if (kind === "forbidden") {
+      return (
+        <ErrorState
+          title="Not allowed"
+          message={error.message}
+          withHeader={withHeader}
+          back={backHome(workspace)}
+        />
+      );
+    }
   }
-  if (kind === "forbidden") {
-    return (
-      <ErrorState
-        title="Not allowed"
-        message={error.message}
-        withHeader={withHeader}
-        back={backHome(workspace)}
-      />
-    );
-  }
-  const retry = () => {
+  const tryAgain = () => {
     queries.reset();
-    reset();
+    retry();
   };
   return (
     <ErrorState
@@ -63,7 +68,7 @@ export const RouteError = ({
       withHeader={withHeader}
       back={backHome(workspace)}
       actions={
-        <Button variant="outline" size="sm" onClick={retry}>
+        <Button variant="outline" size="sm" onClick={tryAgain}>
           Try again
         </Button>
       }

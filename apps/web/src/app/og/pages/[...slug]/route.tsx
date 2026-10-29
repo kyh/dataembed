@@ -6,10 +6,7 @@ import { OgCard } from "@/lib/og-card";
 import { OG_IMAGE_SIZE } from "@/lib/page-metadata";
 
 /** A prose page's 1200×630 social card (`prosePageCard`): its heading and description. */
-export const GET = async (
-  _request: Request,
-  { params }: { params: Promise<{ slug: string[] }> },
-) => {
+export const GET = async (_request: Request, { params }: RouteContext<"/og/pages/[...slug]">) => {
   const { slug } = await params;
   const page =
     slug.at(-1) === "image.png" ? findProsePage(`/${slug.slice(0, -1).join("/")}`) : undefined;

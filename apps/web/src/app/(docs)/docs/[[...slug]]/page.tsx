@@ -19,7 +19,7 @@ export const ensureStatic = "navigation";
 // route out of that check.
 export const instant = false;
 
-const Page = async (props: { params: Promise<{ slug?: string[] }> }) => {
+const Page = async (props: PageProps<"/docs/[[...slug]]">) => {
   const params = await props.params;
   const page = source.getPage(params.slug);
   if (!page) {
@@ -50,7 +50,7 @@ const Page = async (props: { params: Promise<{ slug?: string[] }> }) => {
 
 export const generateStaticParams = () => source.generateParams();
 
-export const generateMetadata = async (props: { params: Promise<{ slug?: string[] }> }) => {
+export const generateMetadata = async (props: PageProps<"/docs/[[...slug]]">) => {
   const params = await props.params;
   const page = source.getPage(params.slug);
   if (!page) {

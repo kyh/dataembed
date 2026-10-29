@@ -10,13 +10,9 @@ export const metadata: Metadata = {
   title: "Home",
 };
 
-interface PageProps {
-  params: Promise<{ workspace: string }>;
-}
-
 // The gate reads the session and the URL, so it streams in behind Suspense with the prefetches;
 // the skeleton prerenders.
-const Gated = async ({ params }: PageProps) => {
+const Gated = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
   const { workspace } = await params;
   const orpc = await requireMember(workspace, workspacePath(workspace));
   prefetch(orpc.objects.list.queryOptions({ input: {} }));
@@ -31,7 +27,7 @@ const Gated = async ({ params }: PageProps) => {
   );
 };
 
-const Page = ({ params }: PageProps) => (
+const Page = ({ params }: PageProps<"/[workspace]">) => (
   <Suspense fallback={<HomeViewSkeleton />}>
     <Gated params={params} />
   </Suspense>

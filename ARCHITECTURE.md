@@ -820,7 +820,8 @@ workspace; everyone works with records, views and the copilot.
 (app)/[workspace]/objects/[slug]             records grid (views, filter/sort, inline edit, AI
                                              columns, actions)
 (app)/[workspace]/objects/[slug]/[recordId]  record page: fields, related records, activity
-(app)/[workspace]/settings/workspace     General: rename the workspace, delete it (owners)
+(app)/[workspace]/settings/workspace     General: rename the workspace, delete it (owners);
+                                         (/<slug>/settings redirects here: next.config redirects)
 (app)/[workspace]/settings/members       members and roles, invitations, leave the workspace
 (app)/[workspace]/settings/data-sources  connect Postgres, test, import tables
 (app)/[workspace]/settings/objects       objects + fields editor

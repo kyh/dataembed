@@ -2,14 +2,14 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { Button } from "@repo/ui/components/button";
+import { Button, buttonVariants } from "@repo/ui/components/button";
 
 interface ErrorPageProps {
-  error: Error & { digest?: string };
-  reset: () => void;
+  error: unknown;
+  retry: () => void;
 }
 
-const ErrorPage = ({ error, reset }: ErrorPageProps) => {
+const ErrorPage = ({ error, retry }: ErrorPageProps) => {
   useEffect(() => {
     console.error(error);
   }, [error]);
@@ -22,12 +22,12 @@ const ErrorPage = ({ error, reset }: ErrorPageProps) => {
         An unexpected error occurred on our side — trying again usually fixes it.
       </p>
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-        <Button variant="alternative" onClick={() => reset()}>
+        <Button variant="alternative" onClick={() => retry()}>
           Try again
         </Button>
-        <Button variant="muted" render={<Link href="/" />} nativeButton={false}>
+        <Link href="/" className={buttonVariants({ variant: "muted" })}>
           Go home
-        </Button>
+        </Link>
       </div>
     </div>
   );

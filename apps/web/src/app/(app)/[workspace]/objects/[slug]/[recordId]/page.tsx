@@ -11,13 +11,11 @@ export const metadata: Metadata = {
   title: "Record",
 };
 
-interface PageProps {
-  params: Promise<{ recordId: string; slug: string; workspace: string }>;
-}
-
 // URL data and per-viewer records: everything streams in behind Suspense. An unknown object or
 // record renders its not-found state here, on the server.
-const Gated = async ({ params }: PageProps) => {
+const Gated = async ({
+  params,
+}: Pick<PageProps<"/[workspace]/objects/[slug]/[recordId]">, "params">) => {
   const { recordId, slug, workspace } = await params;
   const orpc = await requireMember(workspace, recordHref(workspace, slug, recordId));
   prefetch(orpc.objects.list.queryOptions({ input: {} }));
@@ -39,7 +37,7 @@ const Gated = async ({ params }: PageProps) => {
   );
 };
 
-const Page = ({ params }: PageProps) => (
+const Page = ({ params }: PageProps<"/[workspace]/objects/[slug]/[recordId]">) => (
   <Suspense fallback={<RecordViewSkeleton />}>
     <Gated params={params} />
   </Suspense>
