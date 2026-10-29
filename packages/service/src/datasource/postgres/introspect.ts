@@ -383,16 +383,6 @@ const chooseKey = (keys: readonly KeyRow[]) => {
   return best ? best.columns : null;
 };
 
-const groupBy = <T>(rows: readonly T[], keyOf: (row: T) => number) => {
-  const groups = new Map<number, T[]>();
-  for (const row of rows) {
-    const group = groups.get(keyOf(row)) ?? [];
-    group.push(row);
-    groups.set(keyOf(row), group);
-  }
-  return groups;
-};
-
 const validSchemas = (schemas: readonly string[]) => {
   const unique = [...new Set(schemas.map((schema) => schema.trim()))].filter(
     (schema) => schema.length > 0 && !SYSTEM_SCHEMAS.has(schema),
@@ -526,18 +516,21 @@ export const introspectSchemas = async (
     .map((type) => type.oid);
   const enums =
     enumOids.length === 0 ? [] : await fetchRows(scope, enumsQuery(enumOids), enumSchema);
-  const keys = groupBy(await fetchRows(scope, keysQuery(relids), keySchema), (row) => row.relid);
-  const foreignKeys = groupBy(
+  const keys = Map.groupBy(
+    await fetchRows(scope, keysQuery(relids), keySchema),
+    (row) => row.relid,
+  );
+  const foreignKeys = Map.groupBy(
     await fetchRows(scope, foreignKeysQuery(relids), foreignKeySchema),
     (row) => row.relid,
   );
-  const checks = groupBy(
+  const checks = Map.groupBy(
     await fetchRows(scope, checksQuery(relids), checkSchema),
     (row) => row.relid,
   );
   const estimateRows = await fetchRows(scope, rowEstimatesQuery(relids), rowEstimateSchema);
   const estimates = new Map(estimateRows.map((row) => [row.relid, row.rows]));
-  const columnsByRelation = groupBy(columns, (row) => row.relid);
+  const columnsByRelation = Map.groupBy(columns, (row) => row.relid);
   const enumLabels = new Map(enums.map((row) => [row.type_oid, row.labels]));
 
   return relations.map((relation) => {

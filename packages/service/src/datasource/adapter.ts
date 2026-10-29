@@ -245,18 +245,18 @@ export interface DataSourceAdapter {
    */
   matchIds: (object: ObjectBinding, recordIds: string[], select: string[]) => Promise<MatchedId[]>;
   /**
-   * The rows these ids name, as `matchIds` finds them (canonical ids in one batch, the rest
-   * matched the way the database compares the key), in one `READ ONLY` transaction holding the
-   * object's key shared (a read-write source): what a write without a source part proves its
-   * records with. When any was found, `atProof` runs before the transaction ends (the write takes
-   * its place in the order of record writes there), so a delete of those records either
-   * committed before the lookup or waits for it. Once `atProof` returned the prove stands,
-   * however its COMMIT ends; when it throws, its error is rethrown as it was thrown.
+   * The rows these ids name (their key only), as `matchIds` finds them (canonical ids in one
+   * batch, the rest matched the way the database compares the key), in one `READ ONLY`
+   * transaction holding the object's key shared (a read-write source): what a write without a
+   * source part proves its records with. When any was found, `atProof` runs before the
+   * transaction ends (the write takes its place in the order of record writes there), so a delete
+   * of those records either committed before the lookup or waits for it. Once `atProof` returned
+   * the prove stands, however its COMMIT ends; when it throws, its error is rethrown as it was
+   * thrown.
    */
   proveRecords: (
     object: ObjectBinding,
     recordIds: string[],
-    select: string[],
     atProof: () => Promise<void>,
   ) => Promise<MatchedId[]>;
   test: () => Promise<TestConnectionResult>;

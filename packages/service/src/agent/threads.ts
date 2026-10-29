@@ -15,7 +15,7 @@ import type { CopilotCaller } from "../agent-tools/copilot-auth";
 import { copilotSubject } from "../agent-tools/copilot-auth";
 import { getAiSettings } from "../ai/ai-settings";
 import { APP_URL, withProtectionBypass } from "../auth/app-url";
-import { notFound } from "../crm/errors";
+import { forbidden, notFound } from "../crm/errors";
 import { env } from "../env";
 import { scheduleBackground } from "../runs/background";
 import { oneLine } from "../text";
@@ -52,7 +52,7 @@ const toThread = (row: ThreadRow): AgentThread => ({
 const personOf = (workspace: WorkspaceContext) => {
   const { userId } = workspace;
   if (!userId) {
-    throw new ORPCError("FORBIDDEN", { message: "Only people have copilot threads." });
+    throw forbidden("Only people have copilot threads.");
   }
   return { organizationId: workspace.organizationId, userId };
 };

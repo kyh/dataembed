@@ -32,7 +32,7 @@ import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { ORPCError } from "@orpc/server";
 import type { z } from "zod";
 
-import { parseOrBadRequest } from "../crm/errors";
+import { firstIssueText, parseOrBadRequest } from "../crm/errors";
 import {
   getRegisteredFieldType,
   registerFieldType,
@@ -123,19 +123,16 @@ const putUnique = <T>(map: Map<string, T>, id: string, value: T, what: string) =
   map.set(id, value);
 };
 
-const invalidActionInput = (title: string, error: z.ZodError) => {
-  const [first] = error.issues;
-  const where = first && first.path.length > 0 ? `${first.path.map(String).join(".")}: ` : "";
-  return new ORPCError("BAD_REQUEST", {
+const invalidActionInput = (title: string, error: z.ZodError) =>
+  new ORPCError("BAD_REQUEST", {
     data: {
       issues: error.issues.map((issue) => ({
         message: issue.message,
         path: issue.path.map(String),
       })),
     },
-    message: `Invalid input for "${title}": ${where}${first?.message ?? "unexpected value"}`,
+    message: `Invalid input for "${title}": ${firstIssueText(error)}`,
   });
-};
 
 const loadPlugin = (definition: PluginServerDefinition, eventHandlers: PluginEventHandlers) => {
   const { manifest } = definition;

@@ -542,7 +542,6 @@ const createPostgresAdapter = (
   const proveRecords = async (
     object: ObjectBinding,
     recordIds: string[],
-    select: string[],
     atProof: () => Promise<void>,
   ): Promise<MatchedId[]> => {
     const wanted = new Set(recordIds);
@@ -550,7 +549,7 @@ const createPostgresAdapter = (
     if (unique.length === 0) {
       return [];
     }
-    const canonical = compileGetMany(object, unique, select);
+    const canonical = compileGetMany(object, unique, []);
     const hook: HookOutcome = { failure: null };
     try {
       return await transaction(
@@ -566,7 +565,7 @@ const createPostgresAdapter = (
           const matched: MatchedId[] = [...found].map(([requested, row]) => ({ requested, row }));
           const unmatched = unique.filter((id) => !found.has(id));
           if (unmatched.length > 0) {
-            matched.push(...(await matchIn(scope, object, unmatched, select)));
+            matched.push(...(await matchIn(scope, object, unmatched, [])));
           }
           if (matched.length > 0) {
             await runHook(hook, atProof);
@@ -727,8 +726,8 @@ export const createExternalAdapter = (
     list: (query) => call((adapter) => adapter.list(query)),
     matchIds: (object, recordIds, select) =>
       call((adapter) => adapter.matchIds(object, recordIds, select)),
-    proveRecords: (object, recordIds, select, atProof) =>
-      call((adapter) => adapter.proveRecords(object, recordIds, select, atProof)),
+    proveRecords: (object, recordIds, atProof) =>
+      call((adapter) => adapter.proveRecords(object, recordIds, atProof)),
     // The adapter's test reports a failure instead of throwing it: any failure evicts the pool
     // (one pinned to an address the host moved from fails every test until it is replaced).
     test: async () => {

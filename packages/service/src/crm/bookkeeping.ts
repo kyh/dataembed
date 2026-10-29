@@ -109,6 +109,7 @@ import type { WriteContext } from "../datasource/adapter";
 import type { SideTarget } from "../datasource/pool-cache";
 import { getManagedPool } from "../datasource/pool-cache";
 import { isConnectionFailure } from "../datasource/postgres/connect";
+import { withDeadline } from "../datasource/postgres/deadline";
 import { causesOf } from "../datasource/postgres/driver-error";
 import type {
   ReadableIdentity,
@@ -141,7 +142,7 @@ import {
 } from "./bookkeeping-plan";
 import type { DbTransaction } from "./db-executor";
 import type { RecordEventRow } from "./dto";
-import { isDatabaseUnavailable } from "./errors";
+import { badRequest, isDatabaseUnavailable } from "./errors";
 import type { OverlayWrite, RecordValueRow } from "./overlay";
 import {
   clearOverlayRowsBefore,
@@ -343,24 +344,12 @@ export const notSaved = (
 };
 
 /** `work`, or a `BookkeepingError` (`timeout`) once `ms` passed (`onTimeout` runs first). */
-export const within = async <T>(
+export const within = <T>(
   work: Promise<T>,
   ms: number,
   what: string,
   onTimeout: () => void = () => null,
-) => {
-  const controller = new AbortController();
-  const expired = async () => {
-    await delay(ms, undefined, { signal: controller.signal });
-    onTimeout();
-    throw timedOut(`${what} took longer than ${ms} ms.`);
-  };
-  try {
-    return await Promise.race([work, expired()]);
-  } finally {
-    controller.abort();
-  }
-};
+) => withDeadline(work, ms, onTimeout, () => timedOut(`${what} took longer than ${ms} ms.`));
 
 const writeSeqRowSchema = z.object({
   at: z.string().min(1),
@@ -822,9 +811,7 @@ const runAttempts = async <T>(
 export const recordIntent = async (plan: WritePlan, transaction: WriteContext) => {
   const stored = JSON.stringify(plan);
   if (Buffer.byteLength(stored, "utf-8") > INTENT_MAX_BYTES) {
-    throw new ORPCError("BAD_REQUEST", {
-      message: "This change is too large to record at once: split it into smaller changes.",
-    });
+    throw badRequest("This change is too large to record at once: split it into smaller changes.");
   }
   const attempt = runAttempt(
     async (tx, step) => {

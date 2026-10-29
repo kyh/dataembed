@@ -1,7 +1,11 @@
 /**
  * Errors the CRM services raise. Services throw `ORPCError`s directly — routers pass them through
  * and in-process callers (plugin runtime, copilot tools, MCP) get the same code and message the
- * API returns. Data-source failures are translated here; their messages are already user-safe.
+ * API returns. Data-source failures (their messages are already user-safe) are translated by
+ * `toClientError`: for every procedure by the oRPC middleware (copilot tools and MCP call through
+ * it), and in the services wherever plugins reach them (`ctx.records`, `ctx.objects`), since
+ * plugins call the services directly. A stored data-source password that no longer decrypts is
+ * translated where it is opened (`adapterForDataSource`).
  */
 import { ORPCError } from "@orpc/server";
 import postgres from "postgres";
@@ -25,7 +29,17 @@ export const forbidden = (message: string) => new ORPCError("FORBIDDEN", { messa
 export const conflict = (message: string) => new ORPCError("CONFLICT", { message });
 
 /**
- * `value` parsed with `schema`; BAD_REQUEST naming `what`, the first issue's path and its message
+ * A validation failure's first issue, for messages: its path (unless it is the value itself) and
+ * its message ("sorts.0.direction: …").
+ */
+export const firstIssueText = (error: z.ZodError) => {
+  const [issue] = error.issues;
+  const where = issue && issue.path.length > 0 ? `${issue.path.map(String).join(".")}: ` : "";
+  return `${where}${issue?.message ?? "unexpected value"}`;
+};
+
+/**
+ * `value` parsed with `schema`; BAD_REQUEST naming `what` and the first issue (`firstIssueText`)
  * otherwise ("Invalid view config: sorts.0.direction: …").
  */
 export const parseOrBadRequest = <TSchema extends z.ZodType>(
@@ -35,9 +49,7 @@ export const parseOrBadRequest = <TSchema extends z.ZodType>(
 ): z.output<TSchema> => {
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
-    const [issue] = parsed.error.issues;
-    const where = issue && issue.path.length > 0 ? `${issue.path.map(String).join(".")}: ` : "";
-    throw badRequest(`Invalid ${what}: ${where}${issue?.message ?? "unexpected value"}`);
+    throw badRequest(`Invalid ${what}: ${firstIssueText(parsed.error)}`);
   }
   return parsed.data;
 };

@@ -221,19 +221,21 @@ interface ObjectSchemaRows {
   object: ObjectRow;
 }
 
-/** An object (by id or slug) with its attributes and data source; NOT_FOUND otherwise. */
-export const loadObjectSchema = async (
+/** An object with its attributes and data source. */
+export const loadSchemaOf = async (
   executor: DbExecutor,
-  organizationId: string,
-  ref: string,
+  object: ObjectRow,
 ): Promise<ObjectSchemaRows> => {
-  const object = await requireObjectRow(executor, organizationId, ref);
   const [attributes, dataSource] = await Promise.all([
-    loadAttributeRows(executor, organizationId, object.id),
-    requireDataSourceRow(executor, organizationId, object.dataSourceId),
+    loadAttributeRows(executor, object.organizationId, object.id),
+    requireDataSourceRow(executor, object.organizationId, object.dataSourceId),
   ]);
   return { attributes, dataSource, object };
 };
+
+/** An object (by id or slug) with its attributes and data source; NOT_FOUND otherwise. */
+export const loadObjectSchema = async (executor: DbExecutor, organizationId: string, ref: string) =>
+  loadSchemaOf(executor, await requireObjectRow(executor, organizationId, ref));
 
 /** Whether `key` is exactly `columns`, in order (a null key is no columns' key). */
 export const sameColumns = (key: readonly string[] | null, columns: readonly string[]) =>

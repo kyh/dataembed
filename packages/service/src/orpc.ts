@@ -6,7 +6,13 @@ import type { AnyProcedure } from "@orpc/server";
 import { implement, ORPCError, os as builder } from "@orpc/server";
 
 import { scheduleSweep } from "./crm/bookkeeping-recovery";
-import { databaseUnavailable, isDatabaseUnavailable, isUniqueViolation } from "./crm/errors";
+import {
+  databaseUnavailable,
+  isDatabaseUnavailable,
+  isUniqueViolation,
+  toClientError,
+} from "./crm/errors";
+import { DataSourceError } from "./datasource/errors";
 import type { ORPCContext } from "./orpc-context";
 import { assertProcedureAccess } from "./workspace/procedure-access";
 import { resolveWorkspace, unauthenticated } from "./workspace/resolve-workspace";
@@ -14,12 +20,13 @@ import { resolveWorkspace, unauthenticated } from "./workspace/resolve-workspace
 const base = builder.$context<ORPCContext>();
 
 /**
- * Backstop for database failures the services don't translate themselves: a raw unique violation
- * (two requests claiming one name at once) is a CONFLICT the caller can retry, and our database
- * unavailable (connections refused or dropped, out of connections, shutting down) is
- * SERVICE_UNAVAILABLE, an outage, not an internal error (its cause still goes to the server log).
- * Errors a service already translated (an `ORPCError`, whose cause may be either) pass through
- * with their own, more precise message.
+ * Backstop for database failures the services don't translate themselves: a data-source failure
+ * as `toClientError` maps it (its message is user-safe), a raw unique violation (two requests
+ * claiming one name at once) as a CONFLICT the caller can retry, and our database unavailable
+ * (connections refused or dropped, out of connections, shutting down) as SERVICE_UNAVAILABLE, an
+ * outage, not an internal error (its cause still goes to the server log). Errors a service
+ * already translated (an `ORPCError`, whose cause may be any of these) pass through with their
+ * own, more precise message.
  */
 const databaseFailuresAsClientErrors = base.middleware(async ({ next }) => {
   try {
@@ -27,6 +34,9 @@ const databaseFailuresAsClientErrors = base.middleware(async ({ next }) => {
   } catch (error) {
     if (error instanceof ORPCError) {
       throw error;
+    }
+    if (error instanceof DataSourceError) {
+      throw toClientError(error);
     }
     if (isDatabaseUnavailable(error)) {
       console.error("[orpc] database unavailable", error);

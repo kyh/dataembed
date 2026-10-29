@@ -32,4 +32,17 @@ describe("withDeadline", () => {
     assert.equal(work.signal.aborted, true, "onTimeout ran");
     assert.ok(Date.now() - started < 1000);
   });
+
+  test("fails with the error `expired` makes, when given", async () => {
+    const work = new AbortController();
+    await assert.rejects(
+      withDeadline(
+        delay(5000, undefined, { signal: work.signal }),
+        30,
+        () => work.abort(),
+        () => new Error("Too slow"),
+      ),
+      /^Error: Too slow$/u,
+    );
+  });
 });

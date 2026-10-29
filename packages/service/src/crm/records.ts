@@ -36,6 +36,8 @@ import type {
   DataSourceAdapter,
   DeletedRows,
   InsertedRow,
+  ListQuery,
+  MatchedId,
   ObjectBinding,
   UpdatedRows,
   WriteContext,
@@ -76,7 +78,7 @@ import {
   updatedPlan,
 } from "./bookkeeping-plan";
 import { scheduleSweep } from "./bookkeeping-recovery";
-import { loadWorkspaceObject } from "./bootstrap";
+import { loadWorkspaceObject, requireWorkspaceObjectRow } from "./bootstrap";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject, toRecordEvent } from "./dto";
 import type { ColumnLabeler } from "./errors";
@@ -85,6 +87,7 @@ import {
   databaseUnavailable,
   forbidden,
   isDatabaseUnavailable,
+  listSome,
   notFound,
   toClientError,
 } from "./errors";
@@ -103,7 +106,7 @@ import {
 import type { OverlayWrite } from "./overlay";
 import { loadOverlayRows, overlayCondition, toCellMeta } from "./overlay";
 import { toStorableProvenance, toStorableText } from "./storable-text";
-import { requireObjectView } from "./views";
+import { objectViewConfig, requireViewRow } from "./views";
 import type { WriteLogEntry } from "./write-failures";
 import { logWriteFailure, objectLogName } from "./write-failures";
 
@@ -124,6 +127,8 @@ interface RecordScope {
   binding: ObjectBinding;
   byId: ReadonlyMap<string, AttributeRow>;
   dto: CrmObject;
+  /** The object's label attribute, if it has one. */
+  label: AttributeRow | null;
   labelOf: ColumnLabeler;
   object: ObjectRow;
   source: DataSourceRow;
@@ -146,12 +151,14 @@ const openScope = async (workspace: WorkspaceContext, ref: string): Promise<Reco
   const byColumn = new Map(
     attributes.flatMap((row) => (row.columnName ? [[row.columnName, row.label]] : [])),
   );
+  const byId = new Map(attributes.map((row) => [row.id, row]));
   return {
     adapter: adapterForDataSource(source),
     attributes,
     binding: bindingOf(object, attributes),
-    byId: new Map(attributes.map((row) => [row.id, row])),
+    byId,
     dto: toCrmObject(object, source),
+    label: object.labelAttributeId ? (byId.get(object.labelAttributeId) ?? null) : null,
     labelOf: (columnName) => byColumn.get(columnName) ?? null,
     object,
     source,
@@ -206,9 +213,7 @@ const requestedAttributes = (scope: RecordScope, refs: readonly string[] | undef
     return scope.attributes.filter(isLive);
   }
   const named = resolveAttributes(scope.object.labelPlural, scope.attributes, refs);
-  const label = scope.object.labelAttributeId
-    ? scope.byId.get(scope.object.labelAttributeId)
-    : undefined;
+  const { label } = scope;
   return (label && !named.includes(label) ? [...named, label] : named).filter(isLive);
 };
 
@@ -315,9 +320,7 @@ type Labels = ReferenceLabels[string];
 /** Labels of the given records of one object. */
 const labelsOf = async (target: RecordScope, recordIds: readonly string[]) => {
   const labels: Labels = {};
-  const label = target.object.labelAttributeId
-    ? target.byId.get(target.object.labelAttributeId)
-    : undefined;
+  const { label } = target;
   if (!label || target.binding.primaryKey === null) {
     return labels;
   }
@@ -468,6 +471,24 @@ const searchColumnsOf = (scope: RecordScope) =>
     .slice(0, SEARCH_COLUMN_LIMIT)
     .map((row) => row.columnName);
 
+/**
+ * A page of the rows `query` matches (as `page` asks for it) and their total, capped at
+ * `RECORD_COUNT_CAP`, read in parallel.
+ */
+const pageAndCount = (
+  scope: RecordScope,
+  query: Pick<ListQuery, "filter" | "search" | "timeZone">,
+  page: Pick<ListQuery, "cursor" | "limit" | "select" | "sorts">,
+) => {
+  const rows = { ...query, object: scope.binding };
+  return run(scope, () =>
+    Promise.all([
+      scope.adapter.list({ ...rows, ...page }),
+      scope.adapter.count(rows, RECORD_COUNT_CAP),
+    ]),
+  );
+};
+
 type ListRecordsOptions = Omit<ListRecordsInput, "limit"> & { limit?: number };
 
 /**
@@ -480,32 +501,25 @@ export const listRecords = async (
   input: ListRecordsOptions,
 ): Promise<RecordPage> => {
   assertScope(workspace, "records:read");
-  const scope = await openScope(workspace, input.object);
-  const view = input.viewId
-    ? await requireObjectView(
-        workspace.organizationId,
-        scope.object.id,
-        input.viewId,
-        scope.attributes,
-      )
-    : null;
+  const [scope, viewRow] = await Promise.all([
+    openScope(workspace, input.object),
+    input.viewId ? requireViewRow(workspace.organizationId, input.viewId) : null,
+  ]);
+  const view = viewRow ? objectViewConfig(viewRow, scope.object.id, scope.attributes) : null;
   const requested = requestedAttributes(scope, input.attributeIds);
   const timeZone = input.timeZone ?? DEFAULT_TIME_ZONE;
   const filter = await adapterFilterOf(scope, input.filter ?? view?.filter ?? null, timeZone);
   const searchText = (input.search ?? "").trim();
   const search = searchText ? { columns: searchColumnsOf(scope), text: searchText } : null;
-  const query = { filter, object: scope.binding, search, timeZone };
-  const [page, total] = await run(scope, () =>
-    Promise.all([
-      scope.adapter.list({
-        ...query,
-        cursor: input.cursor ?? null,
-        limit: input.limit ?? DEFAULT_LIMIT,
-        select: selectColumns(scope, requested),
-        sorts: adapterSortsOf(scope, input.sorts ?? view?.sorts ?? []),
-      }),
-      scope.adapter.count(query, RECORD_COUNT_CAP),
-    ]),
+  const [page, total] = await pageAndCount(
+    scope,
+    { filter, search, timeZone },
+    {
+      cursor: input.cursor ?? null,
+      limit: input.limit ?? DEFAULT_LIMIT,
+      select: selectColumns(scope, requested),
+      sorts: adapterSortsOf(scope, input.sorts ?? view?.sorts ?? []),
+    },
   );
   const rows = await toRecordRows(scope, page.rows, requested);
   return {
@@ -518,6 +532,16 @@ export const listRecords = async (
 
 /** A row as stored, with its canonical record id. */
 type StoredRow = AdapterRow & { id: string };
+
+/** Adds each matched row under the id that found it, unless that id has a row already. */
+const addMatches = (rows: Map<string, StoredRow>, matches: readonly MatchedId[]) => {
+  for (const { requested, row } of matches) {
+    if (row.id && !rows.has(requested)) {
+      rows.set(requested, { ...row, id: row.id });
+    }
+  }
+  return rows;
+};
 
 /**
  * Stored rows for record ids, keyed by the id as given. Ids match the way the database compares
@@ -558,12 +582,7 @@ const lookUpRows = async (
   const matches = await run(scope, () =>
     scope.adapter.matchIds(scope.binding, unmatched, [...select]),
   );
-  for (const { requested, row } of matches) {
-    if (row.id && !found.has(requested)) {
-      found.set(requested, { ...row, id: row.id });
-    }
-  }
-  return found;
+  return addMatches(found, matches);
 };
 
 const missingRecord = (scope: RecordScope, recordId: string) =>
@@ -582,13 +601,10 @@ const fetchRecords = async (
   const unique = new Map([...rows.values()].map((row) => [row.id, row]));
   const records = await toRecordRows(scope, [...unique.values()], requested);
   const byId = new Map(records.map((record) => [record.id, record]));
-  return {
-    records: recordIds.flatMap((id) => {
-      const record = byId.get(rows.get(id)?.id ?? "");
-      return record ? [record] : [];
-    }),
-    requested,
-  };
+  return recordIds.flatMap((id) => {
+    const record = byId.get(rows.get(id)?.id ?? "");
+    return record ? [record] : [];
+  });
 };
 
 /** A record reduced to its id: what a write returns to a caller that can't read records. */
@@ -609,7 +625,7 @@ const writtenRecords = async (scope: RecordScope, recordIds: readonly string[]) 
     return recordIds.map(idOnly);
   }
   try {
-    const { records } = await within(
+    const records = await within(
       fetchRecords(scope, recordIds),
       READ_BACK_DEADLINE_MS,
       "Reading the written records back",
@@ -637,10 +653,8 @@ export const getRecord = async (
 ) => {
   assertScope(workspace, "records:read");
   const scope = await openScope(workspace, input.object);
-  const {
-    records: [record],
-    requested,
-  } = await fetchRecords(scope, [input.recordId], requestedAttributes(scope, input.attributeIds));
+  const requested = requestedAttributes(scope, input.attributeIds);
+  const [record] = await fetchRecords(scope, [input.recordId], requested);
   if (!record) {
     throw missingRecord(scope, input.recordId);
   }
@@ -653,8 +667,7 @@ export const getRecords = async (
 ) => {
   assertScope(workspace, "records:read");
   const scope = await openScope(workspace, input.object);
-  const { records } = await fetchRecords(scope, input.recordIds);
-  return records;
+  return await fetchRecords(scope, input.recordIds);
 };
 
 // ─── writing ────────────────────────────────────────────────────────────────
@@ -819,12 +832,6 @@ const recordingIntent =
     }
   };
 
-/** Record ids in a message: a few, then how many more. */
-const idsInText = (recordIds: readonly string[]) => {
-  const shown = recordIds.slice(0, 10).join(", ");
-  return recordIds.length > 10 ? `${shown} and ${recordIds.length - 10} more` : shown;
-};
-
 /**
  * A source write's failure as the caller sees it: a COMMIT whose outcome couldn't be learned as
  * OUTCOME_UNKNOWN, naming the records it touched (`recordIds`); the rest as `clientErrorOf` maps
@@ -836,7 +843,7 @@ const sourceWriteError = (scope: RecordScope, cause: unknown, recordIds: readonl
     return new ORPCError("OUTCOME_UNKNOWN", {
       cause,
       data: { recordIds: [...recordIds] },
-      message: `Couldn't confirm the change reached ${source}: the connection broke while it was saving. Check ${recordIds.length === 1 ? "record" : "records"} ${idsInText(recordIds)} before making the change again; if it was saved, its activity is recorded once ${source} answers.`,
+      message: `Couldn't confirm the change reached ${source}: the connection broke while it was saving. Check ${recordIds.length === 1 ? "record" : "records"} ${listSome(recordIds, 10)} before making the change again; if it was saved, its activity is recorded once ${source} answers.`,
     });
   }
   return clientErrorOf(scope, cause);
@@ -927,18 +934,12 @@ const proveRecords = async (scope: RecordScope, recordIds: readonly string[]) =>
   keyOf(scope);
   const taken: ProofSeq = { seq: null };
   const matched = await run(scope, () =>
-    scope.adapter.proveRecords(scope.binding, [...recordIds], [], async () => {
+    scope.adapter.proveRecords(scope.binding, [...recordIds], async () => {
       taken.seq = await takeSeq();
     }),
   );
-  const rows = new Map<string, StoredRow>();
-  for (const { requested, row } of matched) {
-    if (row.id && !rows.has(requested)) {
-      rows.set(requested, { ...row, id: row.id });
-    }
-  }
   const proof: Proof | null = taken.seq ? { acceptedAt, seq: taken.seq } : null;
-  return { proof, rows };
+  return { proof, rows: addMatches(new Map(), matched) };
 };
 
 /**
@@ -1514,9 +1515,7 @@ export const searchRecords = async (
   assertScope(workspace, "records:read");
   const scope = await openScope(workspace, input.object);
   keyOf(scope);
-  const label = scope.object.labelAttributeId
-    ? scope.byId.get(scope.object.labelAttributeId)
-    : undefined;
+  const { label } = scope;
   const query = input.query.trim();
   if (label?.storage === "overlay") {
     return { results: await searchOverlayLabels(scope, label, query, input.limit) };
@@ -1550,13 +1549,22 @@ export const relatedRecords = async (
 ): Promise<{ related: RelatedRecords[] }> => {
   assertScope(workspace, "records:read");
   const scope = await openScope(workspace, input.object);
-  const rows = await lookUpRows(scope, [input.recordId], []);
+  const [rows, references] = await Promise.all([
+    lookUpRows(scope, [input.recordId], []),
+    inverseReferences(workspace.organizationId, scope.object.id),
+  ]);
   const record = rows.get(input.recordId);
   if (!record) {
     throw missingRecord(scope, input.recordId);
   }
   const liveColumns = new Set(scope.binding.columns.map((column) => column.column));
-  const references = await inverseReferences(workspace.organizationId, scope.object.id);
+  // Each referencing object is opened once, however many of its attributes point here.
+  const owners = new Map<string, Promise<RecordScope>>();
+  const openOwner = (objectId: string) => {
+    const opening = owners.get(objectId) ?? openScope(workspace, objectId);
+    owners.set(objectId, opening);
+    return opening;
+  };
   const related = await Promise.all(
     references.map(async (reference): Promise<RelatedRecords | null> => {
       const mapping = reference.config.reference;
@@ -1568,39 +1576,30 @@ export const relatedRecords = async (
       ) {
         return null;
       }
-      const owner = await openScope(workspace, reference.objectId);
+      const owner = await openOwner(reference.objectId);
       const owning = owner.byId.get(reference.id);
       if (!owning || !isColumnAttribute(owning)) {
         return null;
       }
       const requested = owner.attributes.filter(isLive);
-      const query = {
-        filter: {
-          conditions: [
-            {
-              column: owning.columnName,
-              kind: "column" as const,
-              operator: "eq" as const,
-              value: record.id,
-            },
-          ],
-          join: "and" as const,
+      const [page, total] = await pageAndCount(
+        owner,
+        {
+          filter: {
+            conditions: [
+              { column: owning.columnName, kind: "column", operator: "eq", value: record.id },
+            ],
+            join: "and",
+          },
+          search: null,
+          timeZone: DEFAULT_TIME_ZONE,
         },
-        object: owner.binding,
-        search: null,
-        timeZone: DEFAULT_TIME_ZONE,
-      };
-      const [page, total] = await run(owner, () =>
-        Promise.all([
-          owner.adapter.list({
-            ...query,
-            cursor: null,
-            limit: RELATED_ROW_LIMIT,
-            select: selectColumns(owner, requested),
-            sorts: adapterSortsOf(owner, []),
-          }),
-          owner.adapter.count(query, RECORD_COUNT_CAP),
-        ]),
+        {
+          cursor: null,
+          limit: RELATED_ROW_LIMIT,
+          select: selectColumns(owner, requested),
+          sorts: adapterSortsOf(owner, []),
+        },
       );
       return {
         attribute: toAttribute(owning),
@@ -1613,19 +1612,23 @@ export const relatedRecords = async (
   return { related: related.filter((group) => group !== null) };
 };
 
+/**
+ * A record's timeline, newest first: from our database alone, so only the object's row is read
+ * (`requireWorkspaceObjectRow`), not its source.
+ */
 export const listRecordEvents = async (
   workspace: WorkspaceContext,
   input: { limit: number; object: string; recordId: string },
 ) => {
   assertScope(workspace, "records:read");
-  const scope = await openScope(workspace, input.object);
+  const object = await requireWorkspaceObjectRow(workspace.organizationId, input.object);
   const rows = await db
     .select()
     .from(recordEvent)
     .where(
       and(
         eq(recordEvent.organizationId, workspace.organizationId),
-        eq(recordEvent.objectId, scope.object.id),
+        eq(recordEvent.objectId, object.id),
         eq(recordEvent.recordId, input.recordId),
       ),
     )

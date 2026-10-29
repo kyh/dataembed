@@ -436,7 +436,8 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
 
   test("refuses unknown jobs, invalid input and unknown objects before queueing", async () => {
     await assert.rejects(start({ to: 1 }, "nope"), hasCode("NOT_FOUND"));
-    await assert.rejects(start({ to: 0 }), hasCode("BAD_REQUEST"));
+    // The first issue's path, then its message (`firstIssueText`).
+    await assert.rejects(start({ to: 0 }), hasCode("BAD_REQUEST", /^Invalid input for .+: to: /u));
     const onObject = (objectId: string) =>
       startRun(
         {

@@ -322,9 +322,14 @@ const createSweep = (organizationId: string, deadline: number) => {
       string,
       { intents: { intent: ClaimedIntent; object: ObjectRow }[]; source: DataSourceRow }
     >();
+    // Each object is loaded once, however many of its intents were claimed.
+    const objects = new Map<string, ReturnType<typeof loadWorkspaceObject>>();
     for (const intent of intents) {
+      const loading =
+        objects.get(intent.objectId) ?? loadWorkspaceObject(organizationId, intent.objectId);
+      objects.set(intent.objectId, loading);
       try {
-        const { dataSource, object } = await loadWorkspaceObject(organizationId, intent.objectId);
+        const { dataSource, object } = await loading;
         const group = groups.get(dataSource.id) ?? { intents: [], source: dataSource };
         group.intents.push({ intent, object });
         groups.set(dataSource.id, group);

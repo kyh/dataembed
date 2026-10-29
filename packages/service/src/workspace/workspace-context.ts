@@ -13,7 +13,8 @@ import { canGrantScope, roleReaches, scopeInfo } from "@repo/contract/access";
 import type { Actor } from "@repo/contract/crm/value-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { memberRoleSchema } from "@repo/contract/workspace/workspace-schema";
-import { ORPCError } from "@orpc/server";
+
+import { forbidden } from "../crm/errors";
 
 export interface WorkspaceContext {
   /** Recorded on every write (`record_event.actor`, overlay provenance). */
@@ -75,9 +76,7 @@ export const strongestRole = (role: string | null | undefined): MemberRole => {
  */
 export const actingPersonId = (workspace: WorkspaceContext): string => {
   if (workspace.userId === null) {
-    throw new ORPCError("FORBIDDEN", {
-      message: "Only a person, or an agent acting for one, can do this.",
-    });
+    throw forbidden("Only a person, or an agent acting for one, can do this.");
   }
   return workspace.userId;
 };
@@ -96,9 +95,7 @@ export const isWorkspaceAdmin = (workspace: WorkspaceContext) =>
  */
 export const assertAdmin = (workspace: WorkspaceContext, action: string) => {
   if (!isWorkspaceAdmin(workspace)) {
-    throw new ORPCError("FORBIDDEN", {
-      message: `Only workspace owners and admins can ${action}. Ask an owner or admin.`,
-    });
+    throw forbidden(`Only workspace owners and admins can ${action}. Ask an owner or admin.`);
   }
 };
 
@@ -168,6 +165,6 @@ export const scopeRefusal = (workspace: WorkspaceContext, scope: Scope) => {
 /** Throws FORBIDDEN unless the context carries `scope`. */
 export const assertScope = (workspace: WorkspaceContext, scope: Scope) => {
   if (!hasScope(workspace, scope)) {
-    throw new ORPCError("FORBIDDEN", { message: scopeRefusal(workspace, scope) });
+    throw forbidden(scopeRefusal(workspace, scope));
   }
 };

@@ -109,6 +109,18 @@ const readViewConfig = (row: ViewRow, attributes: readonly AttributeRow[]) => {
   return sanitizeViewConfig(parsed.success ? parsed.data : emptyViewConfig(), attributes);
 };
 
+/** Objects' view rows, each object's in order (`toViews` turns them into what clients see). */
+export const loadViewRows = (
+  executor: DbExecutor,
+  organizationId: string,
+  objectIds: readonly string[],
+) =>
+  executor
+    .select()
+    .from(view)
+    .where(and(eq(view.organizationId, organizationId), inArray(view.objectId, [...objectIds])))
+    .orderBy(asc(view.position), asc(view.createdAt));
+
 /**
  * Objects' views, each object's in order, as clients see them, by object id (every object of
  * `attributesByObject`, whose attributes sanitize its views' configs, has an entry).
@@ -122,19 +134,16 @@ export const listViewsByObject = async (
   if (byObject.size === 0) {
     return byObject;
   }
-  const rows = await executor
-    .select()
-    .from(view)
-    .where(
-      and(eq(view.organizationId, organizationId), inArray(view.objectId, [...byObject.keys()])),
-    )
-    .orderBy(asc(view.position), asc(view.createdAt));
-  for (const row of rows) {
+  for (const row of await loadViewRows(executor, organizationId, [...byObject.keys()])) {
     const attributes = attributesByObject.get(row.objectId) ?? [];
     byObject.get(row.objectId)?.push(toView(row, readViewConfig(row, attributes)));
   }
   return byObject;
 };
+
+/** One object's view rows as clients see them, each config sanitized with its `attributes`. */
+export const toViews = (rows: readonly ViewRow[], attributes: readonly AttributeRow[]) =>
+  rows.map((row) => toView(row, readViewConfig(row, attributes)));
 
 /** An object's views in order, as clients see them. */
 export const listViews = async (
@@ -142,14 +151,7 @@ export const listViews = async (
   organizationId: string,
   objectId: string,
   attributes: readonly AttributeRow[],
-) => {
-  const byObject = await listViewsByObject(
-    executor,
-    organizationId,
-    new Map([[objectId, attributes]]),
-  );
-  return byObject.get(objectId) ?? [];
-};
+) => toViews(await loadViewRows(executor, organizationId, [objectId]), attributes);
 
 const nextPosition = async (executor: DbExecutor, organizationId: string, objectId: string) => {
   const [row] = await executor
@@ -199,7 +201,8 @@ export const insertDefaultView = (
     organizationId: options.organizationId,
   });
 
-const requireViewRow = async (organizationId: string, id: string) => {
+/** A view of the workspace by id; NOT_FOUND otherwise. */
+export const requireViewRow = async (organizationId: string, id: string) => {
   const row = await db.query.view.findFirst({ where: { id, organizationId } });
   if (!row) {
     throw notFound("No such view in this workspace.");
@@ -296,14 +299,15 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
   return { deleted: true };
 };
 
-/** A view of `objectId` by id (for `records.list`), with its sanitized config. */
-export const requireObjectView = async (
-  organizationId: string,
+/**
+ * The sanitized config of a view (`requireViewRow`) a list of `objectId`'s records names
+ * (`records.list`); BAD_REQUEST when it is another object's.
+ */
+export const objectViewConfig = (
+  row: ViewRow,
   objectId: string,
-  viewId: string,
   attributes: readonly AttributeRow[],
 ) => {
-  const row = await requireViewRow(organizationId, viewId);
   if (row.objectId !== objectId) {
     throw badRequest("That view belongs to another object.");
   }

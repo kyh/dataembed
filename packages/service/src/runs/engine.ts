@@ -39,7 +39,7 @@ import type { JobStepResult, PluginContext, RunHandle } from "@repo/plugin-sdk/s
 import { z } from "zod";
 
 import { apiKeyStillValid } from "../api-keys/api-key-auth";
-import { badRequest, notFound } from "../crm/errors";
+import { badRequest, notFound, parseOrBadRequest } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
 import { oauthGrantStillValid } from "../oauth/oauth-auth";
 import type { PluginContextOptions, RunLogLevel, StartJobRequest } from "../plugins/context";
@@ -127,12 +127,7 @@ export const startRun = async (
   if (!found) {
     throw notFound(`Plugin "${request.pluginId}" has no job "${request.jobId}".`);
   }
-  const parsed = found.job.input.safeParse(request.input);
-  if (!parsed.success) {
-    throw badRequest(
-      `Invalid input for ${found.plugin.manifest.name}: ${parsed.error.issues[0]?.message ?? "unexpected value"}`,
-    );
-  }
+  parseOrBadRequest(found.job.input, request.input, `input for ${found.plugin.manifest.name}`);
   const object = request.objectId
     ? await requireObjectRow(db, workspace.organizationId, request.objectId)
     : null;

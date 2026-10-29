@@ -28,11 +28,11 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin, assertScope } from "../workspace/workspace-context";
 import { adapterForDataSource } from "./adapters";
 import { scheduleSweep } from "./bookkeeping-recovery";
-import { ensureWorkspace, findManagedSource, loadWorkspaceObject } from "./bootstrap";
+import { ensureWorkspace, findManagedSource, requireWorkspaceObjectRow } from "./bootstrap";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, conflict, notFound, toClientError } from "./errors";
+import { badRequest, conflict, notFound } from "./errors";
 import { createManagedObject, dropManagedObject, ManagedNameTakenError } from "./managed-objects";
 import { objectNamesOf } from "./metadata-store";
 import { NAME_INDEXES, objectNameTaken, storableLabel, violatesIndex } from "./names";
@@ -41,13 +41,14 @@ import {
   bindingOf,
   isColumnAttribute,
   loadObjectSchema,
+  loadSchemaOf,
   requireObjectRow,
   resolveAttribute,
   sameColumns,
 } from "./metadata";
 import type { SlugAttempt } from "./slugs";
 import { createWithSlug } from "./slugs";
-import { listViews } from "./views";
+import { listViews, loadViewRows, toViews } from "./views";
 
 /** Every object of the workspace, in sidebar order (bootstrapping a brand-new workspace). */
 export const listObjects = async (workspace: WorkspaceContext) => {
@@ -75,22 +76,24 @@ export const listObjects = async (workspace: WorkspaceContext) => {
 
 /**
  * An object (by id or slug) with its attributes and views. A workspace's first read bootstraps
- * it (see `loadWorkspaceObject`), so a deep link to a default object works on the first load.
+ * it (see `requireWorkspaceObjectRow`), so a deep link to a default object works on the first
+ * load.
  */
 export const getObject = async (
   workspace: WorkspaceContext,
   ref: string,
 ): Promise<ObjectWithSchema> => {
   assertScope(workspace, "schema:read");
-  const {
-    attributes,
-    dataSource: source,
-    object,
-  } = await loadWorkspaceObject(workspace.organizationId, ref);
+  const object = await requireWorkspaceObjectRow(workspace.organizationId, ref);
+  // Its views' rows need only its id: they are read with its attributes and data source.
+  const [{ attributes, dataSource: source }, viewRows] = await Promise.all([
+    loadSchemaOf(db, object),
+    loadViewRows(db, workspace.organizationId, [object.id]),
+  ]);
   return {
     attributes: attributes.map(toAttribute),
     object: toCrmObject(object, source),
-    views: await listViews(db, workspace.organizationId, object.id, attributes),
+    views: toViews(viewRows, attributes),
   };
 };
 
@@ -230,7 +233,7 @@ const scanKey = async (
     if (error instanceof DataSourceError && error.code === "timeout") {
       throw new ORPCError("GATEWAY_TIMEOUT", { cause: error, message: timeoutMessage() });
     }
-    throw toClientError(error);
+    throw error;
   }
 };
 

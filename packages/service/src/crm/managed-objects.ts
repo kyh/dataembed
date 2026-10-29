@@ -401,24 +401,19 @@ export const dropManagedObject = (
   object: ObjectRow,
   referenceColumns: readonly { column: string; table: string }[],
 ) =>
-  withClientErrors(() =>
-    managedSchemaManager.dropObject({
-      referenceColumns,
-      schema: object.sourceSchema,
-      table: object.sourceTable,
-    }),
-  );
+  managedSchemaManager.dropObject({
+    referenceColumns,
+    schema: object.sourceSchema,
+    table: object.sourceTable,
+  });
 
 /** Drops a managed attribute's column. */
 export const dropManagedColumn = (object: ObjectRow, column: string) =>
-  withClientErrors(() =>
-    managedSchemaManager.dropColumn({
-      column,
-      schema: object.sourceSchema,
-      table: object.sourceTable,
-    }),
-  );
+  managedSchemaManager.dropColumn({
+    column,
+    schema: object.sourceSchema,
+    table: object.sourceTable,
+  });
 
 /** Drops a deleted workspace's managed schema, with every table in it. */
-export const dropManagedSchema = (schema: string) =>
-  withClientErrors(() => managedSchemaManager.dropSchema(schema));
+export const dropManagedSchema = (schema: string) => managedSchemaManager.dropSchema(schema);

@@ -22,7 +22,7 @@ import type { DataSourceRow, ObjectRow } from "./dto";
 import { withClientErrors } from "./errors";
 import type { ManagedAttributeSpec } from "./managed-objects";
 import { createManagedObject } from "./managed-objects";
-import { loadObjectSchema } from "./metadata";
+import { loadSchemaOf, requireObjectRow } from "./metadata";
 import type { SeedObjects } from "./sample-data";
 import { seedSampleData } from "./sample-data";
 
@@ -217,7 +217,7 @@ export const ensureWorkspace = async (organizationId: string) => {
 };
 
 /**
- * An object's schema rows for a read (`getObject`, the record service), bootstrapping a
+ * An object's row (by id or slug) for a read (`getObject`, the record service), bootstrapping a
  * workspace that was never opened: its default objects only exist after that, so when the object
  * isn't found the workspace is bootstrapped (`ensureWorkspace`, memoized) and the object looked
  * up once more. An object that exists is read without bootstrapping, so a workspace whose own
@@ -225,9 +225,9 @@ export const ensureWorkspace = async (organizationId: string) => {
  * bootstrap that would refuse that name; a failed bootstrap is logged and the read stays
  * NOT_FOUND.
  */
-export const loadWorkspaceObject = async (organizationId: string, ref: string) => {
+export const requireWorkspaceObjectRow = async (organizationId: string, ref: string) => {
   try {
-    return await loadObjectSchema(db, organizationId, ref);
+    return await requireObjectRow(db, organizationId, ref);
   } catch (error) {
     const missing = error instanceof ORPCError && error.code === "NOT_FOUND";
     if (!missing || bootstrapped.has(organizationId)) {
@@ -242,6 +242,10 @@ export const loadWorkspaceObject = async (organizationId: string, ref: string) =
       );
       throw error;
     }
-    return await loadObjectSchema(db, organizationId, ref);
+    return await requireObjectRow(db, organizationId, ref);
   }
 };
+
+/** An object's schema rows for a read (`requireWorkspaceObjectRow`, then `loadSchemaOf`). */
+export const loadWorkspaceObject = async (organizationId: string, ref: string) =>
+  loadSchemaOf(db, await requireWorkspaceObjectRow(organizationId, ref));

@@ -7,6 +7,8 @@ import { after, before, describe, test } from "node:test";
 import { getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
+import { routerClientFor } from "../testing/router-client";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { ensureWorkspace } from "./bootstrap";
@@ -50,9 +52,15 @@ describe("deleting a managed object", { skip: dbSuiteSkip }, () => {
       await reserved.unsafe(
         `SELECT 1 FROM ${quoteIdent(schema)}.${quoteIdent(deals.object.sourceTable)} LIMIT 1`,
       );
+      // As the API answers it: the router maps the source's timeout (`toClientError`).
+      const copilot = routerClientFor({
+        kind: "copilot",
+        organizationId: fixture.organizationId,
+        userId: fixture.userId,
+      });
       await assert.rejects(
-        deleteObject(fixture.workspace, companies.object.id),
-        (error: Error) => "code" in error && error.code === "GATEWAY_TIMEOUT",
+        copilot.objects.delete({ object: companies.object.id }),
+        hasCode("GATEWAY_TIMEOUT"),
       );
     } finally {
       await reserved.unsafe("ROLLBACK");

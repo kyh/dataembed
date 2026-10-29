@@ -37,7 +37,7 @@ import {
 } from "./adapters";
 import type { DataSourceRow } from "./dto";
 import { toDataSource } from "./dto";
-import { badRequest, withClientErrors } from "./errors";
+import { badRequest } from "./errors";
 import { requireDataSourceRef } from "./metadata";
 import { dataSourceNameTaken, NAME_INDEXES, violatesIndex } from "./names";
 
@@ -345,7 +345,7 @@ const schemasOf = (row: DataSourceRow) =>
 
 /** Introspects a source's schemas with full column detail. */
 export const introspectDetail = async (row: DataSourceRow) => {
-  const tables = await withClientErrors(() => adapterForDataSource(row).introspect(schemasOf(row)));
+  const tables = await adapterForDataSource(row).introspect(schemasOf(row));
   await db.update(dataSource).set({ introspectedAt: new Date() }).where(eq(dataSource.id, row.id));
   return tables;
 };
