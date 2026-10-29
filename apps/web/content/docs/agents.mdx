@@ -1,7 +1,7 @@
 ---
 title: Agents
 description: The built-in copilot, the model behind it, and connecting your own agent over MCP by signing in or with a scoped API key.
-lastModified: 2026-10-28
+lastModified: 2026-10-29
 ---
 
 Everything you can do in the app is also a **tool** an agent can call. The built-in **copilot** uses those tools with your approval; **your own agent** — Claude, ChatGPT, Claude Code, Cursor or a script — uses the same tools over MCP, limited to what you allowed when you connected it (or to its API key's [scopes](#scopes)). Either way, every change goes through the same checks and shows up in the record's activity under the copilot's name, the app's or the key's.
@@ -12,7 +12,7 @@ Open it with the **Copilot** button at the top-right of any page, or **⌘J** / 
 
 - **It sees your page.** Each message carries what you're looking at — the object, the view, the selected rows or the open record — so "enrich these" or "who owns this deal?" mean what you'd expect. The chip in the composer shows what it will see.
 - **It asks before it writes.** Reading and searching in the workspace run straight away. Every change — records, fields, views, settings, the team — and every call that reaches outside the workspace (any plugin action, **Search the web** included, testing a database connection or a model, an invitation email) waits for you to **Approve** or **Deny**, with what it will do shown in the card. Passwords and keys show as dots there.
-- **It can do what you can.** It has the same [tools](#tools) as connected agents, with every scope, as far as your role allows now: anyone's copilot can find and update records, add fields and save views; an admin's can also invite people and change their roles, connect a database, turn a plugin on or change the model; an owner's can delete the workspace, given its name. It can't manage its own conversations, or switch, create or join workspaces ([why](#what-agents-cant-do)).
+- **It can do what you can.** It has the same [tools](#tools) as connected agents, with every scope, as far as your role allows now: anyone's copilot can find and update records, add fields and save views; an admin's can also invite people and change their roles, connect a database, turn a plugin on or change the model; an owner's can delete the workspace, given its name. It can't manage its own conversations, or create or join workspaces ([why](#what-agents-cant-do)).
 - **Passwords and keys.** A password or key you type into the chat passes through the model provider and stays in the conversation: the copilot says so and points you to the Settings page that takes it, and goes ahead only if you still want it to.
 - **It shows its work.** Each tool call appears as a step you can expand to see its input and result; replies link records to their pages.
 - **Conversations are kept.** The history button lists your conversations, most recently active first; rename or delete them there. **+** starts a new one. **Stop** ends the current turn.
@@ -38,7 +38,7 @@ Your own key is write-only: it is stored encrypted, used for this workspace's mo
 
 Claude, ChatGPT, Claude Code, Cursor and VS Code connect to `https://<your-dataembed>/api/mcp` and sign in with OAuth: add the URL as a custom connector or MCP server (Claude Code: `claude mcp add --transport http dataembed https://<your-dataembed>/api/mcp`), and the app sends you here to sign in.
 
-- With several workspaces, you **pick the one** the app connects to; your browser stays in the workspace it was in.
+- With several workspaces, you **pick the one** the app connects to (the one you used last comes preselected). The pick is part of that sign-in only: the pages you have open stay as they are.
 - The **consent page** shows the app — with the domain that vouches for it, or **Unverified app** and where access goes when it registered itself — the workspace and your role there, and what it may do: the standard scopes it asked for are ticked, the admin permissions start unticked, and you're offered only those your role may grant (a member none).
 - The app acts **as you**, with your role now and the scopes you ticked: any member can connect an app, and a member's app never has admin effect. Its changes show as "Claude via Ada" in record activity ("Claude (unverified) via Ada" for an unverified app).
 - An app that proves a key when it signs in ([DPoP](https://www.rfc-editor.org/rfc/rfc9449)) gets tokens bound to that key: the MCP server takes them only with a fresh proof of the key, so a copied token is useless on its own. Apps that don't use DPoP send their token as a plain bearer token.
@@ -122,7 +122,7 @@ A few operations are for the person, in the app: an agent's credential is bound 
 
 - The copilot talks to its agent runtime with a short-lived token minted for one conversation; it can't be used for anyone else's, and it stops working as soon as its owner is removed from the workspace or banned.
 - `/api/mcp` and `/api/v1` refuse browser requests from other sites (a foreign `Origin` header); MCP clients and scripts send none. Each key or connected app makes at most 300 requests a minute there.
-- The web app's own endpoint (`/api/orpc`) takes the session cookie only: it refuses API keys and access tokens.
+- The web app's own endpoint (`/api/orpc`) takes the session cookie only: it refuses API keys and access tokens. Each call names the workspace its page shows (its short name, in the `x-dataembed-workspace` header) and acts there only while you're a member of it.
 - API keys are stored as a one-way hash; the key itself exists only where you pasted it.
 - A connected app's access tokens last an hour, are stored as a one-way hash, and work on `/api/mcp` only; its refresh token lasts 30 days and changes on every use.
 - Every write — from you, the copilot, a plugin, an API key or a connected app — goes through the same checks and is logged with its actor.

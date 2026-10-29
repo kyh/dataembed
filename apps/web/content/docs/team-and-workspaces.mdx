@@ -1,7 +1,7 @@
 ---
 title: Team and workspaces
-description: Invite people, give them roles, and switch between the workspaces you belong to.
-lastModified: 2026-10-28
+description: Invite people, give them roles, and move between the workspaces you belong to.
+lastModified: 2026-10-29
 ---
 
 A **workspace** is what a team shares: its objects and records, data sources, views, plugins, AI settings and API keys. Signing up creates one, with you as its owner. You can belong to several workspaces, and nothing is shared between them.
@@ -36,21 +36,21 @@ Each link works for **7 days**, and only for the address it was sent to. **Pendi
 
 The link opens `/invite/<id>`. Sign in, or create an account, with the address the invitation was sent to, and you come back to the same page: it names the workspace, who invited you and the role you'll have. Like the invitation email, it shows the inviter's email address only once they've verified it. **Accept and join** opens the workspace; **Decline** turns it down. Signed in with another address, the page says the invitation is for someone else and offers **Sign in with another account**.
 
-## Switch and create workspaces
+## Open and create workspaces
+
+Every page of a workspace has the workspace in its address: `https://<your-dataembed>/<workspace>/…`, where `<workspace>` is a short name made from the workspace's name when it's created (say `acme-k3x9q0`). Renaming the workspace doesn't change it, so a link to a record or a settings page keeps working. Each tab shows the workspace in its address, so you can have different workspaces open side by side.
 
 The workspace's name at the top of the sidebar opens the workspace menu:
 
-- your workspaces, with your role in each — pick one to switch to it;
-- **Create workspace…** makes a new one with you as its owner, set up with People, Companies and Deals like your first;
+- your workspaces, with your role in each — pick one to open it;
+- **Create workspace…** makes a new one with you as its owner, set up with People, Companies and Deals like your first, and opens it;
 - links to **Members** and **Workspace settings**.
 
-### Tabs left open
+Opening the app — signing in, or **Open app** on the home page — takes you to the workspace you used last.
 
-A tab keeps showing the workspace it was opened in. When another tab switches to a different workspace, or you're removed from the one a tab shows, that tab moves to your current workspace the next time it reaches the server or you come back to it, and a message says why. It reloads the page it was on, or opens your current workspace's home from a page that only exists in the old workspace: an object's records or one of its records, an object's settings, a data source or a plugin. If a change you had just made couldn't be saved, the message says that too.
+### When you lose access
 
-If you're in the middle of something there (typing, or a dialog open), the tab stays put instead and asks you to reload: copy anything you want to keep first. If the other tab switches back before you reload, that message goes away and you can carry on.
-
-When you switch, create, leave or delete a workspace, or accept an invitation, in the tab you're using, that tab simply opens the workspace you're in next: none of this applies to it.
+If you're removed from a workspace while one of its pages is open, the next thing you do there shows a page saying it isn't available, with a link to your workspaces. A link to a workspace you're not a member of shows the same page, whether or not the workspace exists.
 
 ## Leave or delete a workspace
 
@@ -58,7 +58,7 @@ When you switch, create, leave or delete a workspace, or accept an invitation, i
 
 Owners delete a workspace in **Settings → General**, typing its name to confirm. Everyone loses access, and its members, invitations, views, settings, API keys and connected apps are deleted, together with its managed tables and the records stored in them. Connected databases aren't touched. This can't be undone.
 
-If you leave, or are removed from, your last workspace, or it is deleted, you get a new personal workspace the next time you open the app. Setting it up can take a moment: if the app says your workspace is still being set up, reload the page shortly.
+Leaving or deleting a workspace takes you to another of yours. If it was your last, or you're removed from your last one, the app asks you to create a workspace the next time you open it.
 
 ## Agents and the team
 

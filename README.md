@@ -35,10 +35,10 @@ pnpm db:push   # create tables
 pnpm dev       # app + copilot on one dev server
 ```
 
-Sign up at http://localhost:3000/auth/register. Your workspace starts with People, Companies and
-Deals. Connect a database at **Settings → Data sources**, turn plugins on at **Settings →
-Plugins**, and set up models, API keys and MCP at **Settings → AI & agents**. Full reference:
-[AGENTS.md](AGENTS.md#environment).
+Sign up at http://localhost:3000/auth/register. You land in your workspace, at its own address
+(`/<workspace>`), with People, Companies and Deals ready. Connect a database at **Settings → Data
+sources**, turn plugins on at **Settings → Plugins**, and set up models, API keys and MCP at
+**Settings → AI & agents**. Full reference: [AGENTS.md](AGENTS.md#environment).
 
 ## Deployment
 

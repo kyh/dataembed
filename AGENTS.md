@@ -28,8 +28,8 @@ Liveness (no database needed — the auth pages don't touch it):
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3000/auth/login   # 200
 ```
 
-Requires Node 24 and pnpm 12. There is no `db:seed`: every workspace bootstraps itself on first
-load (a managed schema `ws_…` with People, Companies and Deals and a few sample rows).
+Requires Node 24 and pnpm 12. There is no `db:seed`: every workspace is set up as it is made (a
+managed schema `ws_…` with People, Companies and Deals and a few sample rows).
 
 ## Fresh clone & remote sessions
 
@@ -92,24 +92,29 @@ curl -s -i -X POST localhost:3000/api/auth/sign-up/email \
 ```
 
 Sign-up creates the user's workspace (a better-auth organization row) through the
-`user.create.after` hook; the first `workspace.get` provisions its managed data source. Hand the
-returned cookie to Playwright or `curl` for authenticated checks. External agents authenticate
-over OAuth (an MCP client adds `<origin>/api/mcp` and signs in) or with workspace API keys
-(`Authorization: Bearer de_…`, created at `/settings/ai`).
+`user.create.after` hook, set up at once: its managed data source with People, Companies and
+Deals and their sample records. Hand the returned cookie to Playwright or `curl` for
+authenticated checks. Every page of a workspace sits below its slug (`/<slug>/objects/companies`);
+`/workspaces` opens the one used last, and `workspace/list` (`POST /api/orpc/workspace/list`,
+`{"json":{}}`) names each with its `slug`. External agents authenticate over OAuth (an MCP client
+adds `<origin>/api/mcp` and signs in) or with workspace API keys (`Authorization: Bearer de_…`,
+created at `/<slug>/settings/ai`).
 
 The workspace and its team change through oRPC (`workspace.*`, `packages/service/src/crm/team.ts`);
 better-auth's `/api/auth/organization/*` endpoints are disabled and answer 404. A second member,
 without a browser (every call is a `POST /api/orpc/workspace/<procedure>` with the cookie,
-`-H 'content-type: application/json' -H 'origin: http://localhost:3000'` and a `{"json": …}`
-body, `{"json":{}}` when there is no input):
+`-H 'content-type: application/json' -H 'origin: http://localhost:3000'`, a `{"json": …}` body,
+`{"json":{}}` when there is no input, and — for a call in a workspace, as a page of it sends —
+`-H 'x-dataembed-workspace: <slug>'`; without it such a call is BAD_REQUEST, and with a
+workspace you aren't a member of FORBIDDEN):
 
 1. As an owner or admin, `invite` with `{"json":{"email":"…","role":"member"}}` (or `"admin"`).
    The answer's `json.invitation.id` is the invitation id; its accept link is
    `<origin>/invite/<id>` (without `RESEND_API_KEY`, development logs the email).
 2. Sign up the invitee with that address, then, with their cookie, `acceptInvitation` with
-   `{"json":{"id":"<id>"}}`. That workspace becomes their session's.
-3. Switch workspaces with `switch` and `{"json":{"id":"<workspace id>"}}`; `list` names them
-   (`current` marks the session's).
+   `{"json":{"id":"<id>"}}` (no workspace header: it acts outside one). The answer's
+   `json.workspace.slug` is the workspace they joined.
+3. Act in either workspace by naming its slug in the header; `list` names them all.
 4. Read the team with `members`, `invitations` (owners and admins) and `invitation`
    (`{"json":{"id":"<id>"}}`, as the invitee sees it). `updateMemberRole` and `removeMember` name
    the member by email (`{"json":{"email":"…","role":"admin"}}`); `leave` ends your own
@@ -121,9 +126,10 @@ Who may call each procedure is declared on the contract (`access` meta,
 file in the same diff (its test prints the new table). A procedure agents may call
 (`callers: "agents"`) is an MCP and copilot tool by that alone
 (`packages/contract/src/agent-catalog.ts`); one only people may call is excluded, with its
-`reason`. To exercise admin work with a key, create one at `/settings/ai` as an owner or admin and
-tick the admin scopes (`settings:manage`, `team:manage`, `credentials:manage`; `workspace:delete`
-for owners) — they are off by default — or, with the cookie, `apiKeys/create` with
+`reason`. To exercise admin work with a key, create one at `/<slug>/settings/ai` as an owner or
+admin and tick the admin scopes (`settings:manage`, `team:manage`, `credentials:manage`;
+`workspace:delete` for owners) — they are off by default — or, with the cookie and the workspace
+header, `apiKeys/create` with
 `{"json":{"name":"Local agent","scopes":["records:read","schema:read","settings:manage"]}}`: the
 answer's `json.token` (`de_…`) is shown only there.
 
@@ -217,12 +223,14 @@ Runtime — drive the real UI. Playwright and Chromium are available in most age
 `apps/web` on :3000 is the only runtime surface:
 
 1. Sign up (curl above), keep the cookie.
-2. `/home` bootstraps the workspace; `/objects/companies` is the records grid (edit a cell,
-   filter, sort, add a field, save a view); a row opens `/objects/companies/<id>`.
-3. `/settings/data-sources` connects a Postgres (a local one needs
+2. `/workspaces` opens the workspace (`/<slug>`, its home, set up already);
+   `/<slug>/objects/companies` is the records grid (edit a cell, filter, sort, add a field, save a
+   view); a row opens `/<slug>/objects/companies/<id>`.
+3. `/<slug>/settings/data-sources` connects a Postgres (a local one needs
    `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`), introspects it and imports tables as objects.
-4. `/settings/plugins` enables plugins and stores their secrets; `/settings/ai` sets the model
-   provider, creates API keys, shows the MCP endpoint and lists the apps connected over OAuth.
+4. `/<slug>/settings/plugins` enables plugins and stores their secrets; `/<slug>/settings/ai` sets
+   the model provider, creates API keys, shows the MCP endpoint and lists the apps connected over
+   OAuth.
 5. External agents: `POST /api/mcp` (MCP over Streamable HTTP) with a workspace API key or an
    OAuth access token, and `/api/v1` (OpenAPI) with a key.
 
@@ -232,17 +240,18 @@ server there. An unauthenticated `POST /api/mcp` answers 401 with
 `resource_metadata=…/.well-known/oauth-protected-resource/api/mcp`; from there a
 client registers at `/api/auth/oauth2/register` and authorizes at `/api/auth/oauth2/authorize`
 (PKCE, `resource=<origin>/api/mcp`). The browser steps can be driven with the person's cookie
-and `accept: application/json` (each answers `{"redirect":true,"url":…}`): a person with several
-workspaces lands on `/oauth/workspace?<signed query>` — call oRPC `connectedApps/pickWorkspace`
-with `{"json":{"workspace":"<id>"}}`, then `POST /api/auth/oauth2/continue` with
-`{"postLogin":true,"oauth_query":"<signed query>"}` — and then on `/oauth/consent?<signed query>`:
-`POST /api/auth/oauth2/consent` with `{"accept":true,"scope":"records:read …","oauth_query":…}`
-and the header `x-dataembed-workspace: <the workspace id>`. The answer is the app's callback with
-the code; exchange it at `/api/auth/oauth2/token`. `packages/service/src/testing/oauth.ts` does
-exactly this in-process. Access tokens start with `deo_` and work on `/api/mcp` only, as
-`Authorization: Bearer deo_…` — or, when the exchange carried a `DPoP` proof header (RFC 9449,
-`token_type: DPoP`), as `Authorization: DPoP deo_…` with a fresh proof of the same key on each
-request (`dpopKey()` in that file signs one).
+and `accept: application/json` (each answers `{"redirect":true,"url":…}`). The workspace a grant
+is for is a parameter of the authorization request, `workspace=<slug>`; a person with several
+workspaces whose request names none lands on `/oauth/workspace?<signed query>`, whose choices
+authorize again with the same parameters and `workspace=<slug>` (add it yourself to skip the
+picker). Then `/oauth/consent?<signed query>`: `POST /api/auth/oauth2/consent` with
+`{"accept":true,"scope":"records:read …","oauth_query":"<signed query>"}` (the signed query names
+the workspace; no header). The answer is the app's callback with the code; exchange it at
+`/api/auth/oauth2/token`. `packages/service/src/testing/oauth.ts` does exactly this in-process.
+Access tokens start with `deo_` and work on `/api/mcp` only, as `Authorization: Bearer deo_…` —
+or, when the exchange carried a `DPoP` proof header (RFC 9449, `token_type: DPoP`), as
+`Authorization: DPoP deo_…` with a fresh proof of the same key on each request (`dpopKey()` in
+that file signs one).
 
 **Every agent tool, end to end.** `apps/web/scripts/mcp-e2e.ts` drives all 63 tools against a
 running dev server the way agents reach it (`@modelcontextprotocol/sdk` over Streamable HTTP, and
@@ -302,7 +311,9 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
   and the activity log apply to everyone. Never query a data source directly.
 - **Tenancy.** Every app table is keyed by `organization_id` with composite
   `(organization_id, id)` foreign keys between workspace tables. Read the workspace from the
-  verified principal (`requireWorkspace`), never from input.
+  verified principal (`requireWorkspace`: for someone signed in, the slug the page's URL or its
+  calls' `x-dataembed-workspace` header names, once they are checked to be a member), never from
+  input.
 - **Plugins never import `@repo/service` or `@repo/db`.** They get capabilities through
   `PluginContext` (`@repo/plugin-sdk/server`). Core types register through the same field-type
   registry plugin types do.
@@ -311,10 +322,15 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
 - **Mutations go through oRPC or the better-auth client — never Next Server Actions.** Each
   mutation invalidates the specific query keys it affects (`orpc.<ns>.<proc>.key()`); there is no
   global invalidate-everything cache (see `apps/web/src/orpc/query-client.ts`).
-- **Auth gating is per-page, on purpose.** Every protected page calls
-  `requireUser("/literal-path")` itself (behind `<Suspense>`); `apps/web/src/proxy.ts` only adds an
-  optimistic 307 to login when no session cookie is present, for the paths in
-  `src/auth/protected-routes.ts` and its literal matcher. A new protected page goes in both.
+- **Auth gating is per-page, on purpose.** Every page of a workspace calls
+  `requireMember(workspace, path)` itself (behind `<Suspense>`: signed out it sends the viewer to
+  sign in, and a workspace they aren't a member of is not found), and returns the procedures in
+  that workspace (`orpcIn`); the other protected pages call `requireUser("/literal-path")`.
+  `apps/web/src/proxy.ts` only adds an optimistic 307 to login when no session cookie is present,
+  for the paths in `src/auth/protected-routes.ts` (`/workspaces` and any `/<slug>/…`) and its
+  literal matcher. Links within a workspace start with its slug (`useWorkspaceSlug()` and the
+  builders in `@repo/contract/workspace/workspace-paths`); a raw `client` call in a workspace
+  passes `inWorkspace(slug)`.
 - **Cache Components and Partial Prefetching are on** (`apps/web/next.config.ts`). Request data
   (`headers()`, the session, `params`, `searchParams`, `usePathname`) sits inside `<Suspense>`;
   route segment `dynamic`/`revalidate` exports are not allowed.
@@ -335,7 +351,9 @@ apps/web/src/app/
   (auth)/invite/[id] accept an invitation
   (auth)/oauth/     an MCP client's sign-in: workspace picker · consent
   .well-known/      OAuth discovery (protected resource, authorization server)
-  (app)/            home · objects/[slug] (grid) · objects/[slug]/[recordId] · settings/*
+  (auth)/workspaces the app's entry (opens the workspace used last) · new (make one)
+  (app)/[workspace]/ a workspace, by slug: home · objects/[slug] (grid) ·
+                    objects/[slug]/[recordId] · settings/*
   (docs)/docs/      fumadocs, content in apps/web/content/docs
   api/              auth · orpc · v1 (OpenAPI) · mcp · runs/[runId]/continue · search (docs) ·
                     markdown (pages as Markdown) · [...path] (JSON 404 for any other path)

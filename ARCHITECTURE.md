@@ -23,8 +23,10 @@ This file is the map. `AGENTS.md` is the runnable guide; `CLAUDE.md` the Claude 
 4. **Missing configuration disables, never crashes.** No AI key → AI features say so. No search
    key (and no AI Gateway model) → the web-search plugin reports `needs_configuration`.
 5. **Workspace = better-auth organization.** Every app table carries `organization_id`, read from
-   the verified principal (the session's active organization, an API key's or an OAuth grant's
-   workspace, or the one the copilot's token names), never from client input. See [Workspaces and members](#workspaces-and-members).
+   the verified principal (for someone signed in, the workspace the request names by its slug —
+   the page's URL, or the header its calls carry — once they are checked to be a member of it; an
+   API key's or an OAuth grant's workspace, or the one the copilot's token names), never from an
+   id the client sends. See [Workspaces and members](#workspaces-and-members).
 
 ## Packages
 
@@ -70,7 +72,7 @@ delete cascade`.
 | `run` / `run_event`   | Long-running plugin work (enrich a column, find records): status, progress, cursor `state`, lease + heartbeat, result, an optional idempotency `key` (one run per plugin and key); events are the run log.                                                                                                                                                                                                                                          |
 | `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key. No row: the AI Gateway with `AI_DEFAULT_MODEL`.                                                                                                                                                                                                                                                                                                     |
 | `api_key`             | Workspace API keys for agents and scripts: sha256 `hash`, display `prefix`, `scopes[]`, `created_by`, `expires_at`, `last_used_at`, `revoked_at`; for a key an agent made, `issued_by_key_id` or `issued_by_consent_id` and `issued_by_name`. A key acts for its creator with their current role; removal or leaving revokes it for good, a ban pauses it, its runs fail once it loses access, and revoking it revokes every key issued through it. |
-| `oauth_*`             | OAuth for MCP (oauth-provider's tables): clients, the MCP resource, grants (`oauth_consent`: person, app, scopes, `reference_id` = the workspace, deleted with it), hashed tokens. `session.oauth_workspace_id`: the workspace picked for the authorization in progress.                                                                                                                                                                            |
+| `oauth_*`             | OAuth for MCP (oauth-provider's tables): clients, the MCP resource, grants (`oauth_consent`: person, app, scopes, `reference_id` = the workspace, deleted with it), hashed tokens. The workspace an authorization is for rides in its request (`workspace=<slug>`), never in the session.                                                                                                                                                           |
 | `agent_thread`        | Copilot chat threads: owner user, title, `eve_session_id`.                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ### Records
@@ -438,11 +440,12 @@ packages/service/src/datasource/
                            object, ALTER TABLE ADD/DROP COLUMN per attribute, advisory-locked
 ```
 
-- **Managed** (`kind: managed`): every workspace gets one at bootstrap — a schema `ws_<…>` (named
-  from the workspace id) in our own Postgres, with People, Companies and Deals created as real
-  tables. Creating objects and attributes runs DDL. It uses the same Postgres adapter as a
-  connected database (`datasource/postgres/adapter.ts`), on our own database, so the code path is
-  the same; its tables are plain Postgres tables (`pg_dump -n ws_<…>` copies them). Every
+- **Managed** (`kind: managed`): every workspace gets one as it is made (`crm/bootstrap.ts`, in
+  the transaction that creates the workspace) — a schema `ws_<…>` (named from the workspace id)
+  in our own Postgres, with People, Companies and Deals created as real tables. Creating objects
+  and attributes runs DDL. It uses the same Postgres adapter as a connected database
+  (`datasource/postgres/adapter.ts`), on our own database, so the code path is the same; its
+  tables are plain Postgres tables (`pg_dump -n ws_<…>` copies them). Every
   workspace's managed source shares one pool of 4 connections, of which one workspace holds at
   most 2 at once, handed out round-robin (`crm/adapters.ts`): one workspace's bulk writes queue
   on its own share instead of holding up everyone's records. A transaction that waits more than
@@ -589,11 +592,11 @@ sign-in connects to) are no tool, each with the `reason` agents are told.
   connection or model test, an invitation email) before it runs; the approval card is built from
   the catalog (summary and the call's subject, destructive tools in red, `writeOnly` fields
   masked). The page beside the chat refreshes the reads each finished write may have changed
-  (`components/copilot/copilot-writes.ts`), and opens /home after the copilot leaves or deletes
-  the workspace. eve's default harness (shell, files, web, skills, the `agent` delegation tool) is
-  off (`defaultTools: false` in `agent/agent.ts`), so the CRM tools are its only tools. eve's
-  self-modification subagent is a development extension: `eve dev`, which `next dev` starts,
-  mounts it, and no build carries it.
+  (`components/copilot/copilot-writes.ts`), and opens the app's entry (`/workspaces`) after the
+  copilot leaves or deletes the workspace. eve's default harness (shell, files, web, skills, the
+  `agent` delegation tool) is off (`defaultTools: false` in `agent/agent.ts`), so the CRM tools
+  are its only tools. eve's self-modification subagent is a development extension: `eve dev`,
+  which `next dev` starts, mounts it, and no build carries it.
 - Auth: the server starts each thread's eve session itself with a creation token (no session yet,
   `operationId` = the thread); the browser then asks oRPC `agent.token` for a short-lived HMAC token
   `{ sub, org, thread, sid, exp }` pinned to that session and talks to `/eve/v1/*` with it as a
@@ -631,12 +634,20 @@ the CRM:
   kept in `verification` until it expires), and a token bound to no key only as Bearer. The
   auth instance is made on its first request (`getAuth`), when the provider seeds the MCP
   resource's row (`oauth_resource`): a build touches no database.
-  A grant (`oauth_consent`, `reference_id` = the workspace) is for one workspace, picked per
-  authorization on `/oauth/workspace` (`connectedApps.pickWorkspace` stores it on the session;
-  the browser's active workspace never decides it), and holds the scopes the person ticked on
-  `/oauth/consent`: the standard ones as asked, the admin ones unticked and offered only up to
-  their role there. A guard on `/oauth2/consent` refuses a consent that names no scopes, grants
-  one above the person's role, or is for another workspace than the page showed. A token acts
+  A grant (`oauth_consent`, `reference_id` = the workspace) is for one workspace, named in the
+  authorization request itself: `workspace=<slug>` (`oauth/workspace-pick.ts`). The provider's
+  authorization query passes a parameter it doesn't know through, so the pick is in the query it
+  signs for the consent page and in the one the consent comes back with, and its steps read it
+  from the request's state (`getOAuthProviderState`). A person with one workspace grants for it;
+  a request naming none of theirs, from someone with several, stops at `/oauth/workspace`, whose
+  choices start the authorization again with the same parameters and `workspace=<slug>` (a
+  signed query can't take a parameter more, and `/oauth2/continue` takes none, so the pick
+  enters as a new request the provider checks from the start). Nothing of it is stored on the
+  session, and the workspace the person used last only preselects a choice. The grant holds the
+  scopes the person ticked on `/oauth/consent`: the standard ones as asked, the admin ones
+  unticked and offered only up to their role there. A guard on `/oauth2/consent` verifies the
+  signed query and refuses a consent that names no scopes, grants one above the person's role in
+  the workspace the query names, or is for a workspace they aren't a member of. A token acts
   for its grantor with their role now and the token's scopes the grant still holds
   (`oauth/oauth-auth.ts`); its changes are recorded as "<app> via <person>" ("(unverified)" for
   an app that registered itself). The provider's own consent and client endpoints are disabled:
@@ -662,7 +673,7 @@ procedure's `callers` must admit the principal (`people`: only someone signed in
 `reason` an agent is told), the acted-for person's role **now** must reach `role`, and the
 principal must hold `scope` (people signed in and the copilot hold every scope). A procedure
 without `access` is refused. The OpenAPI document (cookie-only security on `people` operations,
-`x-dataembed-access`) and the web's stale-tab check (`isWriteProcedure`) read the same meta;
+`x-dataembed-access`) and the web's role-aware controls (`mayCall`) read the same meta;
 `workspace/access-table.json` pins the whole table, so a change to who may call what shows up in
 review.
 
@@ -690,9 +701,40 @@ review.
 ## Workspaces and members
 
 `organization`, `member` and `invitation` are better-auth's organization tables; its plugin keeps
-them and the session's active workspace, and its endpoints are disabled (404). Roles are `owner`,
-`admin` and `member`: owners and admins manage data sources, plugins, AI settings, API keys and
-the team; only owners delete the workspace; everyone works with records, views and the copilot.
+them, and its endpoints are disabled (404). Roles are `owner`, `admin` and `member`: owners and
+admins manage data sources, plugins, AI settings, API keys and the team; only owners delete the
+workspace; everyone works with records, views and the copilot.
+
+- **The URL names the workspace.** Every page of one sits below its slug
+  (`/<slug>/objects/companies/42`, `/<slug>/settings/members`; the paths are built by
+  `@repo/contract/workspace/workspace-paths`, and a record's link by `recordHref`). A slug is made
+  once, when the workspace is (`workspaceSlug(name, randomSlugSuffix())`), and a rename keeps it,
+  so links stay good. It always ends in a hyphen and six base-36 characters
+  (`WORKSPACE_SLUG_SOURCE`), which no top-level page of the app has (`/api`, `/auth`, `/docs`,
+  `/workspaces`, `/.well-known`, `/_next`, `/eve`…), so no name is reserved:
+  `app/app-segments.test.ts` reads the routes and pins it.
+- **Each request resolves its workspace** (`workspace/resolve-workspace.ts`): a page from its
+  `[workspace]` segment (the server calls procedures in it, `orpcIn(slug)`), and a browser's call
+  from the `x-dataembed-workspace` header its page sends (the query client of each workspace's
+  pages names it, `orpc/react.tsx`). For someone signed in, the slug must be one of their
+  workspaces (a join on `member`, every request): otherwise FORBIDDEN with
+  `data.reason: "not-a-member"`, the same for a workspace that doesn't exist. A call that names
+  none is BAD_REQUEST. API keys, connected apps and the copilot are bound to their own workspace
+  and ignore the header. The pages gate themselves the same way (`auth/require-member.ts`): a
+  workspace the viewer isn't in is not found (`app/not-found.tsx`, with a link to their
+  workspaces), and a call refused as not a member while a page is open (the person was removed)
+  re-renders the page from the server, which then shows that. Two tabs can show two workspaces
+  at once; nothing of one leaks into the other.
+- **The session's active organization only picks where the app opens.** It is the workspace the
+  person used last, written when a request acts in another one (`rememberLastUsed`, only on a
+  change); `/workspaces`, where signing in lands, opens it while they still belong to it, else
+  their oldest membership, else `/workspaces/new`, where they make one (`landingWorkspace`).
+- **Workspaces are set up as they are made.** `createWorkspace` inserts the workspace and its
+  owner and sets up its managed source with People, Companies and Deals and their views
+  (`bootstrapWorkspace`) in one transaction, then adds the sample records; if any of it fails,
+  nothing is left (the managed schema, made on its own connection, is dropped again). Sign-up
+  makes the person's first workspace in its hook; if that fails they are still signed in, and
+  land on `/workspaces/new`. A workspace's pages never wait for a first visit to set it up.
 
 - **Reads and changes go through oRPC** (`workspace.*`, `packages/service/src/crm/team.ts`), for
   people, the copilot and API keys alike, by each procedure's access (an agent needs
@@ -707,9 +749,9 @@ the team; only owners delete the workspace; everyone works with records, views a
   revoked (the calling one included, with every key issued through them) and the workspace's
   pending invitations to them cancelled; deleting a
   workspace takes its name typed back (`confirmsWorkspaceName`), then drops its managed schema
-  and closes its connected sources' pools (customer databases are untouched). Switching,
-  creating, accepting and declining are for people signed in (`workspace: false`): they act
-  outside the credential's workspace.
+  and closes its connected sources' pools (customer databases are untouched). Listing one's
+  workspaces, creating, accepting and declining are for people signed in (`workspace: false`):
+  they act outside the credential's workspace.
 - **Invitations.** An invitation's link is `/invite/<id>`, valid 7 days; it is emailed when
   Resend is configured and shown on the members page either way. The email and the invite page
   name the inviter, with their address only once they verified it (anyone can sign up with
@@ -729,26 +771,8 @@ the team; only owners delete the workspace; everyone works with records, views a
   visible character (`hasVisibleText`: not only joiners, variation selectors, tag characters,
   marks, whitespace or blank characters such as the Hangul fillers). Creating or renaming a
   workspace with a name that breaks either rule after that is refused (`storableWorkspaceName`).
-  The name a personal workspace is given is cut to fit ("My workspace" when the person's name has
-  nothing visible). Names are shown as stored.
-- **The session's workspace** is its active organization while the person belongs to it, else
-  their oldest membership; someone left without any workspace (removed from every one, or their
-  last one deleted) gets a new personal one (`ensurePersonalWorkspace`, once per person under
-  concurrent requests). Requests in the process creating it share that attempt and wait for it
-  to finish. Requests elsewhere, and any request still waiting for one of the process's 2
-  creation slots (`PERSONAL_WORKSPACE_MAX_CREATING`), give up after 15 s with
-  SERVICE_UNAVAILABLE ("Your workspace is still being set up. Reload the page in a moment.").
-- **Stale tabs.** Pages send the workspace they were rendered for (`x-dataembed-workspace`), so a
-  tab left on another workspace (another tab switched, or the person was removed) gets CONFLICT
-  rather than acting in the new one. The tab then reloads in the session's workspace, or goes
-  home from a page of one workspace's own things: any object page (its records grid or a
-  record), an object's settings, a data source or a plugin (`leaveTargetFor`). The next page
-  says why, and that a change was lost when the refused call was a write (`isWriteProcedure`).
-  With work open on the page (typed text, a field being edited, a dialog) the tab stays instead,
-  and a toast asks the person to reload; the toast clears once calls succeed again (another tab
-  switched back). Switching, creating, leaving or deleting a workspace, or accepting an
-  invitation, in the same tab never triggers it: the tab holds its calls until the new page
-  opens (`expectWorkspaceChange`). See `apps/web/src/orpc/stale-tab-guard.ts`.
+  The name sign-up gives a person's first workspace ("Ada Lovelace's workspace") is cut to fit
+  ("My workspace" when the person's name has nothing visible). Names are shown as stored.
 - **Auth rate limits** are stored in Postgres, per client IP and path: sign-in 10/min, sign-up
   5/min, password-reset requests 3 per 5 min, and the other paths that check a password 5/min
   (changing or resetting it, `verify-password`); other auth paths 100/min (a few more are
@@ -767,20 +791,27 @@ the team; only owners delete the workspace; everyone works with records, views a
 (auth)/invite/[id]           accept or decline an invitation
 (auth)/oauth/workspace       an MCP client's sign-in: pick the workspace it connects to
 (auth)/oauth/consent         …and what it may do (admin permissions unticked)
-(app)/home                   workspace home: objects, recent activity, onboarding
-(app)/objects/[slug]         records grid (views, filter/sort, inline edit, AI columns, actions)
-(app)/objects/[slug]/[recordId]  record page: fields, related records, activity, AI cells
-(app)/settings/workspace     General: rename the workspace, delete it (owners)
-(app)/settings/members       members and roles, invitations, leave the workspace
-(app)/settings/data-sources  connect Postgres, test, import tables
-(app)/settings/objects       objects + fields editor
-(app)/settings/plugins       enable/disable, settings, secrets
-(app)/settings/ai            model provider, BYO key, connected apps, API keys, MCP setup
+(auth)/workspaces            the app's entry: opens the workspace used last
+(auth)/workspaces/new        make a workspace (for someone in none)
+(app)/[workspace]            workspace home: objects, recent activity, onboarding
+(app)/[workspace]/objects/[slug]             records grid (views, filter/sort, inline edit, AI
+                                             columns, actions)
+(app)/[workspace]/objects/[slug]/[recordId]  record page: fields, related records, activity
+(app)/[workspace]/settings/workspace     General: rename the workspace, delete it (owners)
+(app)/[workspace]/settings/members       members and roles, invitations, leave the workspace
+(app)/[workspace]/settings/data-sources  connect Postgres, test, import tables
+(app)/[workspace]/settings/objects       objects + fields editor
+(app)/[workspace]/settings/plugins       enable/disable, settings, secrets
+(app)/[workspace]/settings/ai            model provider, BYO key, connected apps, API keys, MCP
 ```
 
-The copilot panel docks on the right of every `(app)` page and receives the current object, view
-and selection as client context. The sidebar's workspace menu switches between the person's
-workspaces and creates new ones.
+`[workspace]` is the workspace's slug. Its layout gates every page (`requireMember`) and wraps
+them in `WorkspaceProvider` (`components/app/workspace-provider.tsx`): the slug, which every link
+within the workspace starts with (`useWorkspaceSlug`), and that workspace's own query client,
+whose calls name it. The copilot panel docks on the right of every page of it and receives the
+current object, view and selection as client context. The sidebar's workspace menu links to the
+person's other workspaces (plain navigation: the URL changes, other tabs keep theirs) and creates
+new ones.
 
 ## Not in v1
 

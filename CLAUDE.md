@@ -53,12 +53,16 @@ contract (`src/agent-catalog.ts`); one only people may call is an excluded opera
 runtime — handlers must return explicit projections (see `packages/service/src/crm/dto.ts`) so
 secrets never leak.
 `@repo/service` implements the contract with `os = implement(contract)`; workspace procedures go
-through `os.<ns>.use(requireWorkspace)`, which resolves a session, API key, connected app (OAuth)
-or copilot token into `context.workspace` and enforces the declared access before input
-validation. Mount routers in `root-router.ts`; `os.router` fails to compile if a procedure is
-missing or mistyped. Feature routers stay plain objects. Clients type against `ContractClient`
-and the schema files' DTOs; only server code (route handlers, RSC, the eve copilot's tools, the
-MCP route) imports `@repo/service`.
+through `os.<ns>.use(requireWorkspace)`, which resolves a session (in the workspace the request
+names by slug, `x-dataembed-workspace`, once the person is checked to be a member), API key,
+connected app (OAuth) or copilot token into `context.workspace` and enforces the declared access
+before input validation. Every page of a workspace sits below its slug
+(`apps/web/src/app/(app)/[workspace]`): links are built with the slug
+(`@repo/contract/workspace/workspace-paths`, `useWorkspaceSlug()`), and pages gate themselves
+with `requireMember`. Mount routers in `root-router.ts`; `os.router` fails to compile if a
+procedure is missing or mistyped. Feature routers stay plain objects. Clients type against
+`ContractClient` and the schema files' DTOs; only server code (route handlers, RSC, the eve
+copilot's tools, the MCP route) imports `@repo/service`.
 
 ### Mutation path
 
