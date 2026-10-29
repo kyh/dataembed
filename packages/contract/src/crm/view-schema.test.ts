@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { FilterVariant } from "./attribute-schema";
-import { CORE_TYPE_META, isCoreAttributeType } from "./attribute-schema";
+import { CORE_TYPE_META, isCoreAttributeType, isFilterableAttribute } from "./attribute-schema";
 import type { ViewAttribute, ViewConfig } from "./view-schema";
 import { sanitizeViewConfig } from "./view-schema";
 
@@ -148,5 +148,14 @@ describe("sanitizeViewConfig", () => {
       (attribute) => (attribute.id === NOTE ? undefined : variantOf(attribute)),
     );
     assert.deepEqual(filter.conditions, []);
+  });
+});
+
+describe("isFilterableAttribute", () => {
+  it("takes overlay attributes and live columns, not a column gone from its table", () => {
+    assert.deepEqual(
+      attributes.filter(isFilterableAttribute).map((attribute) => attribute.id),
+      [NAME, STAGE, SCORE, NOTE],
+    );
   });
 });

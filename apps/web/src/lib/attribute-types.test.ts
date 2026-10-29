@@ -20,7 +20,7 @@ const attribute = (patch: Partial<Attribute>): Attribute => ({
   isSystem: false,
   label: "Field",
   objectId: "00000000-0000-4000-8000-000000000002",
-  pgType: null,
+  pgType: "text",
   position: 0,
   slug: "field",
   sortable: true,

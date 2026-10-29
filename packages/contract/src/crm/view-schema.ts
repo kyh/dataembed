@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { Attribute, FilterVariant } from "./attribute-schema";
-import { isColumnAttribute } from "./attribute-schema";
+import { isColumnAttribute, isFilterableAttribute } from "./attribute-schema";
 import { keptCondition } from "./filter-conditions";
 import type { FilterCondition } from "./filter-schema";
 import { filterGroupSchema, filterJoinSchema, sortListSchema } from "./filter-schema";
@@ -95,8 +95,9 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
     if (attribute === undefined || variant === undefined) {
       return [];
     }
-    const filterable = attribute.storage === "overlay" || isColumnAttribute(attribute);
-    const still = filterable ? keptCondition(attribute, variant, condition) : null;
+    const still = isFilterableAttribute(attribute)
+      ? keptCondition(attribute, variant, condition)
+      : null;
     return still ? [still] : [];
   };
   return {

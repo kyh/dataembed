@@ -213,6 +213,14 @@ export const isColumnAttribute = <
   attribute.pgType !== null &&
   attribute.drift === "ok";
 
+/**
+ * Whether a query can filter by an attribute: its values are overlay values (in our database) or
+ * a column its table still has. A column gone from its table filters nothing.
+ */
+export const isFilterableAttribute = (
+  attribute: Pick<Attribute, "columnName" | "drift" | "pgType" | "storage">,
+) => attribute.storage === "overlay" || isColumnAttribute(attribute);
+
 /** Filter variant per attribute type, shared by the grid's filter menus and the compiler. */
 const FILTER_VARIANTS = [
   "text",
