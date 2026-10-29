@@ -626,7 +626,9 @@ the CRM:
   use today through a stateless transport. No stream stays open: a 2026-07-28
   `subscriptions/listen`, an event stream by the spec, ends right after it is acknowledged, since
   the server sends no change notifications. The body is read once, under a 4 MiB bound (413), and
-  parsed once; both take it parsed. Each POST gets a fresh low-level `Server` (the tool
+  parsed once; both take it parsed. A 2026-07-28 request the SDK fails to serve (500) is logged
+  with what it reported (`[mcp] a 2026-07-28 request failed (500)`); one it refuses as the
+  client's mistake (4xx) isn't. Each POST gets a fresh low-level `Server` (the tool
   definitions are built once; `McpServer` would convert every schema again on each list)
   listing the tools the credential may call; the request that opens a connection (`initialize`,
   or `server/discover`) is answered with instructions generated for it: what agents can't do and

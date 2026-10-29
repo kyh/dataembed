@@ -11,6 +11,7 @@ import {
   StreamableHTTPClientTransport,
   UnauthorizedError,
 } from "@modelcontextprotocol/client";
+import { Server } from "@modelcontextprotocol/server";
 import { DEFAULT_KEY_SCOPES, SCOPE_IDS } from "@repo/contract/access";
 import type { Scope } from "@repo/contract/access";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -456,6 +457,29 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.equal(await subscription.closed, "graceful");
     },
   );
+
+  test("logs a 2026-07-28 request the SDK fails to serve (500) with what broke, and none it refuses as the client's mistake", async (t) => {
+    const client = await clientWith("Unlucky agent", DEFAULT_KEY_SCOPES);
+    const { token } = await keyWith("Confused agent", DEFAULT_KEY_SCOPES);
+    const logged = t.mock.method(console, "error", () => null);
+    // The header names the 2026-07-28 revision, but the body lacks the envelope it requires.
+    const refused = await ping({
+      authorization: `Bearer ${token}`,
+      "mcp-protocol-version": MODERN_REVISION,
+    });
+    assert.equal(refused.status, 400);
+    const { code } = await jsonRpcErrorOf(refused);
+    assert.equal(code, -32_602);
+    assert.equal(logged.mock.callCount(), 0, "a client's mistake isn't logged");
+
+    const broke = new Error("the transport broke");
+    t.mock.method(Server.prototype, "connect", () => Promise.reject(broke));
+    await assert.rejects(client.listTools());
+    assert.deepEqual(
+      logged.mock.calls.map((call) => call.arguments),
+      [["[mcp] a 2026-07-28 request failed (500)", broke]],
+    );
+  });
 
   test("a key past its request limit gets 429 until the minute is over", async () => {
     const { apiKey, token } = await keyWith("Busy script", ["records:read"]);

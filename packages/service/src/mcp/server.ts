@@ -118,24 +118,32 @@ const createMcpServer = ({ instructions, origin, principal, tools }: Serving) =>
   return server;
 };
 
-/** Each request handed to `modernEntry` with what its server is built from, for the factory. */
-const servings = new WeakMap<Request, Serving>();
-
 /**
- * The 2026-07-28 revision, through the SDK's entry, strict: no 2025-era request reaches it. Its
+ * A 2026-07-28 request, through the SDK's entry, strict: no 2025-era request reaches it. Its
  * default response mode answers with one JSON body unless a handler sends something before its
- * result, which none here does (`responseMode: "json"` would say so too, and warn at every boot).
+ * result, which none here does (`responseMode: "json"` would say so too, and warn each time).
+ *
+ * An entry of its own, as a 2025-era request gets a transport of its own, so that the entry's
+ * `onerror` hears this request alone. It hears every request the SDK refuses as the client's
+ * mistake (an unsupported revision, headers that contradict the body, a missing capability:
+ * answered 4xx) and every failure of the SDK or of the factory (answered 500), with nothing in
+ * the error to tell them apart. The answer does: what it reported for a request it answered 5xx
+ * is logged; a refusal is the client's to read in its answer.
  */
-const modernEntry = createMcpHandler(
-  ({ requestInfo }) => {
-    const serving = requestInfo && servings.get(requestInfo);
-    if (!serving) {
-      throw new Error("An MCP request reached the server without its credential.");
-    }
-    return createMcpServer(serving);
-  },
-  { legacy: "reject" },
-);
+const serveModern = async (request: Request, body: JSONValue, serving: Serving) => {
+  const reported: Error[] = [];
+  const entry = createMcpHandler(() => createMcpServer(serving), {
+    legacy: "reject",
+    onerror: (error) => {
+      reported.push(error);
+    },
+  });
+  const response = await entry.fetch(request, { parsedBody: body });
+  if (response.status >= 500) {
+    console.error(`[mcp] a 2026-07-28 request failed (${response.status})`, ...reported);
+  }
+  return response;
+};
 
 /** A 2025-era request, on a fresh stateless transport that answers with JSON. */
 const serveLegacy = async (request: Request, body: JSONValue, serving: Serving) => {
@@ -347,9 +355,7 @@ export const handleMcpRequest = async (request: Request): Promise<Response> => {
     principal,
     tools: agentToolsFor(workspace),
   };
-  if (await isLegacyRequest(request, body)) {
-    return serveLegacy(request, body, serving);
-  }
-  servings.set(request, serving);
-  return modernEntry.fetch(request, { parsedBody: body });
+  return (await isLegacyRequest(request, body))
+    ? serveLegacy(request, body, serving)
+    : serveModern(request, body, serving);
 };
