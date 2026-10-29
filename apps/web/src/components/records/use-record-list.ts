@@ -148,23 +148,30 @@ export const useRecordList = (params: RecordListParams) => {
   );
   const updateMany = (updates: RecordUpdate[]) => save.mutate({ object: params.object, updates });
 
-  const insert = useMutation(orpc.records.create.mutationOptions({ meta }));
+  // A create puts its rows `at` the top or the end of the loaded ones in its own `onSuccess`, so
+  // before its effects mark the list stale (rows set after that would make it fresh again).
+  const insertAt = (at: NewRowsAt) =>
+    orpc.records.create.mutationOptions({
+      meta,
+      onSuccess: (answer, { records }) => {
+        const added = answer.records.map((record, index) => {
+          const written = recordValuesInput.safeParse(records[index]?.values);
+          return createdRow(record, written.success ? written.data : {});
+        });
+        setList((data) => {
+          const placed = withCreatedRows(data?.pages.map((page) => page.rows) ?? [], added, at);
+          return mapPages(data, (page, index) => {
+            const next = { ...page, rows: placed[index] ?? page.rows };
+            return index === 0 ? withTotal(next, added.length) : next;
+          });
+        });
+      },
+    });
+  const insertOnTop = useMutation(insertAt("top"));
+  const insertAtEnd = useMutation(insertAt("end"));
   /** Creates records, their rows shown `at` the top or the end of the loaded ones. */
-  const create = async ({ at, records }: RecordCreate) => {
-    const answer = await insert.mutateAsync({ object: params.object, records });
-    const added = answer.records.map((record, index) => {
-      const written = recordValuesInput.safeParse(records[index]?.values);
-      return createdRow(record, written.success ? written.data : {});
-    });
-    setList((data) => {
-      const placed = withCreatedRows(data?.pages.map((page) => page.rows) ?? [], added, at);
-      return mapPages(data, (page, index) => {
-        const next = { ...page, rows: placed[index] ?? page.rows };
-        return index === 0 ? withTotal(next, added.length) : next;
-      });
-    });
-    return answer;
-  };
+  const create = ({ at, records }: RecordCreate) =>
+    (at === "top" ? insertOnTop : insertAtEnd).mutateAsync({ object: params.object, records });
 
   const remove = useMutation(
     orpc.records.delete.mutationOptions({
@@ -184,7 +191,7 @@ export const useRecordList = (params: RecordListParams) => {
 
   return {
     create,
-    creating: insert.isPending,
+    creating: insertOnTop.isPending || insertAtEnd.isPending,
     query,
     referenceLabels,
     remove,

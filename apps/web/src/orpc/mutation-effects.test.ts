@@ -206,6 +206,7 @@ describe("a mutation's effects", () => {
       orpc.objects.get.queryKey({ input: { object: "people" } }),
     );
     const list = await showRead(queryClient, orpc.objects.list.queryKey({ input: {} }));
+    const activity = await showRead(queryClient, orpc.records.activity.queryKey({ input: {} }));
 
     const remove = (object: string) =>
       run(
@@ -218,6 +219,7 @@ describe("a mutation's effects", () => {
     assert.equal(shown.query()?.state.isInvalidated, true, "it is read again if ever shown again");
     assert.equal(other.fetches(), 1, "other objects' schemas may have changed (references)");
     assert.equal(list.fetches(), 1);
+    assert.equal(activity.fetches(), 1, "its records' activity goes with it");
 
     // The page leaves; a later delete refreshes the family without reading the dead object.
     shown.unsubscribe();
@@ -294,6 +296,35 @@ describe("a mutation's effects", () => {
     answers[1]?.();
     await second;
     assert.equal(record.fetches(), 1);
+  });
+
+  test("a grid's own rows are read again when an overlapping save of them was refused", async () => {
+    const queryClient = createQueryClient();
+    const gridKey = orpc.records.list.queryKey({ input: { object: "companies" } });
+    const grid = await showRead(queryClient, gridKey);
+    const answers: { reject: (error: Error) => void; resolve: (data: { records: [] }) => void }[] =
+      [];
+    const save = () =>
+      run(
+        queryClient,
+        orpc.records.updateMany.mutationOptions({
+          meta: { updated: [gridKey] },
+          mutationFn: () =>
+            // oxlint-disable-next-line promise/avoid-new -- a save the test answers when it chooses
+            new Promise<{ records: [] }>((resolve, reject) => {
+              answers.push({ reject, resolve });
+            }),
+        }),
+        { object: "companies", updates: [{ recordId: "7", values: { name: "Acme" } }] },
+      );
+    const refused = save();
+    const saved = save();
+    await settle();
+    answers[0]?.reject(new ORPCError("NOT_FOUND", { message: "That record is gone." }));
+    await assert.rejects(refused);
+    answers[1]?.resolve({ records: [] });
+    await saved;
+    assert.equal(grid.fetches(), 1, "the record that went leaves the grid");
   });
 
   test("a failure is a toast, unless the caller shows it; a write's warning is a note", async () => {
@@ -389,12 +420,8 @@ describe("a copilot tool call's effects", () => {
     assert.equal(record.fetches(), 1);
   });
 
-  test("a deletion retires what it ended; a read and a malformed input change nothing", async () => {
+  test("a read and a malformed input change nothing", async () => {
     const queryClient = createQueryClient();
-    const source = await showRead(
-      queryClient,
-      orpc.dataSources.get.queryKey({ input: { dataSource: "Warehouse" } }),
-    );
     const sources = await showRead(queryClient, orpc.dataSources.list.queryKey({ input: {} }));
 
     const read = await applyToolCallEffects(queryClient, {
@@ -412,7 +439,24 @@ describe("a copilot tool call's effects", () => {
       input: { dataSource: "Warehouse" },
       path: ["dataSources", "delete"],
     });
-    assert.deepEqual([source.fetches(), sources.fetches()], [0, 1]);
-    assert.equal(source.query()?.state.isInvalidated, true);
+    assert.equal(sources.fetches(), 1);
+  });
+
+  test("a deletion re-reads what the page beside the copilot shows of it, and drops the rest", async () => {
+    const queryClient = createQueryClient();
+    // The record's page is open beside the copilot; its timeline was read earlier, then left.
+    const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
+    const events = await showRead(
+      queryClient,
+      orpc.records.events.queryKey({ input: recordInput }),
+    );
+    events.unsubscribe();
+
+    await applyToolCallEffects(queryClient, {
+      input: { object: recordInput.object, recordIds: [recordInput.recordId] },
+      path: ["records", "delete"],
+    });
+    assert.equal(record.fetches(), 1, "the page stays, and reads that the record is gone");
+    assert.equal(events.query(), undefined, "a read no page shows goes");
   });
 });

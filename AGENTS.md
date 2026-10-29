@@ -325,7 +325,8 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
   refreshes, the reads it retires, its cache writes, its refresh after a refusal), applied by the
   query client's MutationCache (`query-client.ts`) with the default error toast and write
   warning, and by the copilot when a tool call finishes. A new write procedure gets its entry; a
-  hook adds only what is its own, never `invalidateQueries`. Nothing refreshes everything.
+  mutation's own options add only what is its own, never `invalidateQueries`. Nothing refreshes
+  everything.
 - **Auth gating is per-page, on purpose.** Every page of a workspace calls
   `requireMember(workspace, path)` itself (behind `<Suspense>`: signed out it sends the viewer to
   sign in, and a workspace they aren't a member of is not found), and returns the procedures in

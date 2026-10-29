@@ -75,11 +75,12 @@ that it retires, the cache writes that stand in for a refetch, and what it refre
 mutation, by the mutation key oRPC sets (`query-client.ts`), along with the defaults: an error
 toast (`meta: { errorToast: false }` when the caller shows the failure itself) and a write's
 `warning`. The copilot applies the same table when a tool call finishes (`copilot-writes.ts`).
-So a hook declares only what is its own (navigation after a create, its toast, an optimistic
-row) and never calls `invalidateQueries`. Keys are always the partial-match `.key()` (a family,
-or one entity's reads: `.key({ input: { dataSource } })`), never `queryKey({ input })` and never
-everything. Every write is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `client.*()`
-call would bypass the table.
+So a mutation's own options declare only what is its own (navigation after a create, its toast,
+an optimistic row) and never call `invalidateQueries`; only a refresh that no write causes (a
+run's progress, a copilot turn) is made where it happens. Keys are always the partial-match
+`.key()` (a family, or one entity's reads: `.key({ input: { dataSource } })`), never
+`queryKey({ input })` and never everything. Every write is a mutation
+(`orpc.<ns>.<proc>.mutationOptions()`): a raw `client.*()` call would bypass the table.
 
 ## Commands
 

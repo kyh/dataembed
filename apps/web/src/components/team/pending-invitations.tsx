@@ -122,7 +122,10 @@ const InvitationsBody = ({
 
 /**
  * Invitations to the workspace still waiting for an answer, for owners and admins. The page
- * prefetches them for those roles; for anyone promoted while the page is open they load here.
+ * prefetches them for those roles; for anyone promoted while the page is open they load here. A
+ * refetch that fails keeps the invitations loaded before it: a refused team change re-reads the
+ * team and these together (`mutation-effects.ts`), and an admin demoted meanwhile loses this
+ * read just as the page stops showing it.
  */
 export const PendingInvitations = ({ origin }: { origin: string }) => {
   const invitations = useQuery(orpc.workspace.invitations.queryOptions({ input: {} }));
@@ -132,14 +135,14 @@ export const PendingInvitations = ({ origin }: { origin: string }) => {
         Pending invitations
       </h3>
       {invitations.isPending ? <Skeleton className="h-20" /> : null}
-      {invitations.isError ? (
+      {invitations.isError && invitations.data === undefined ? (
         <p className="text-sm text-muted-foreground">
           Couldn&apos;t load the invitations: {invitations.error.message}
         </p>
       ) : null}
-      {invitations.isSuccess ? (
+      {invitations.data === undefined ? null : (
         <InvitationsBody invitations={invitations.data.invitations} origin={origin} />
-      ) : null}
+      )}
     </section>
   );
 };

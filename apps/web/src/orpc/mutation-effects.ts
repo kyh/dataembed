@@ -12,7 +12,7 @@
  */
 import type { InferClientInputs, InferClientOutputs } from "@orpc/client";
 import { ORPCError } from "@orpc/client";
-import { hashKey } from "@tanstack/react-query";
+import { hashKey, matchQuery } from "@tanstack/react-query";
 import type { Mutation, Query, QueryClient, QueryKey } from "@tanstack/react-query";
 import { z } from "zod";
 
@@ -137,7 +137,7 @@ interface Effects<TInput, TOutput> {
    * Reads of what the write ended (a deleted entity's, a cached "not found" of what it made):
    * any request for them is cancelled, a read no page shows is removed, and one a page still
    * shows (it is leaving) is marked stale without being refetched. The families refreshed with
-   * them leave them out.
+   * them leave them out. (After the copilot's call the page stays: it reads them again.)
    */
   retire?: (call: Call<TInput, TOutput>) => readonly QueryKey[];
   /**
@@ -259,8 +259,9 @@ export const MUTATION_EFFECTS = {
   "dataSources.create": {
     invalidate: () => [orpc.dataSources.list.key(), orpc.workspace.get.key()],
   },
+  // Its objects go with it, and their records' activity with them.
   "dataSources.delete": {
-    invalidate: () => [...DATA_SOURCE_READS, orpc.workspace.get.key()],
+    invalidate: () => [...DATA_SOURCE_READS, orpc.records.activity.key(), orpc.workspace.get.key()],
     retire: ({ input }) => [
       orpc.dataSources.get.key({ input: { dataSource: input.dataSource } }),
       orpc.dataSources.introspect.key({ input: { dataSource: input.dataSource } }),
@@ -280,12 +281,22 @@ export const MUTATION_EFFECTS = {
     retire: ({ output }) =>
       output === undefined ? [] : [orpc.objects.get.key({ input: { object: output.object.slug } })],
   },
+  // Its records' activity goes with it.
   "objects.delete": {
-    invalidate: () => [...schemaReads(), orpc.dataSources.list.key(), orpc.workspace.get.key()],
+    invalidate: () => [
+      ...schemaReads(),
+      orpc.dataSources.list.key(),
+      orpc.records.activity.key(),
+      orpc.workspace.get.key(),
+    ],
     retire: ({ input }) => [orpc.objects.get.key({ input: { object: input.object } })],
   },
-  // Names taken meanwhile are read again, so the form says so next to the name.
-  "objects.update": { invalidate: () => schemaReads(), refused: () => [orpc.objects.list.key()] },
+  // The activity names records by their object's label. Names taken meanwhile are read again, so
+  // the form says so next to the name.
+  "objects.update": {
+    invalidate: () => [...schemaReads(), orpc.records.activity.key()],
+    refused: () => [orpc.objects.list.key()],
+  },
   // An action may change records, or start a run.
   "plugins.runAction": { invalidate: () => [orpc.runs.list.key(), ...RECORD_READS] },
   "plugins.setEnabled": { invalidate: () => PLUGIN_READS },
@@ -376,12 +387,20 @@ export const isRefusal = (error: Error): boolean =>
 
 /** What settled writes leave to refresh: the families, and the queries they leave alone. */
 interface Pending {
+  /**
+   * A write of the batch failed in a way that puts what its caller shows in doubt (its outcome is
+   * unknown, or it was refused because what the caller read changed): nothing is `kept`, so the
+   * rows a caller wrote into are read again with their family.
+   */
+  doubted: boolean;
   /** Queries a write ended (`retire`), never refetched with their family. */
   ended: Set<Query>;
   /** Queries a caller wrote the answer into (`meta.updated`): marked stale, not refetched. */
   kept: QueryKey[];
   refreshes: Refresh[];
 }
+
+const emptyBatch = (): Pending => ({ doubted: false, ended: new Set(), kept: [], refreshes: [] });
 
 const isStaleOnly = (refresh: Refresh): refresh is { stale: QueryKey } => !Array.isArray(refresh);
 
@@ -410,9 +429,8 @@ const retire = async (queryClient: QueryClient, ended: ReadonlySet<Query>) => {
  * Refreshes what settled writes changed: each family once (refetched, unless every write only
  * marks it stale), leaving out the queries they ended and marking the ones a caller updated stale.
  */
-const refresh = async (queryClient: QueryClient, { ended, kept, refreshes }: Pending) => {
-  const cache = queryClient.getQueryCache();
-  const updated = new Set(kept.flatMap((queryKey) => cache.findAll({ queryKey })));
+const refresh = async (queryClient: QueryClient, { doubted, ended, kept, refreshes }: Pending) => {
+  const updated = doubted ? new Set<Query>() : queriesUnder(queryClient, kept);
   const families = new Map<string, { queryKey: QueryKey; refetch: boolean }>();
   for (const entry of refreshes) {
     const queryKey = isStaleOnly(entry) ? entry.stale : entry;
@@ -471,8 +489,10 @@ const record = (
   if (isOutcomeUnknown(error)) {
     // It may have been saved after all: what it may have changed shows as stored.
     batch.refreshes.push(...effects.invalidate(call), ...(effects.update?.reads ?? []));
+    batch.doubted = true;
   } else if (isRefusal(error)) {
     batch.refreshes.push(...(effects.refused?.(call) ?? []));
+    batch.doubted = true;
   }
   return new Set();
 };
@@ -497,7 +517,7 @@ export const createMutationEffects = () => {
         return;
       }
       const running = (inFlight.get(key) ?? 1) - 1;
-      const batch = pending.get(key) ?? { ended: new Set(), kept: [], refreshes: [] };
+      const batch = pending.get(key) ?? emptyBatch();
       if (running > 0) {
         inFlight.set(key, running);
         pending.set(key, batch);
@@ -535,7 +555,9 @@ export interface ToolCall {
 /**
  * Applies the effects of a write the copilot made, so the page beside it shows the change. Its
  * answer is the tool's presentation, not the procedure's, so the effects that need the answer
- * refresh their reads instead. Returns the effects: none for a read, or for an input the
+ * refresh their reads instead. The page beside the copilot stays where it is: a read of what the
+ * call ended that it still shows is read again, so it shows that thing gone (the record page says
+ * "Not found"); the others are retired. Returns the effects: none for a read, or for an input the
  * procedure's schema doesn't take.
  */
 export const applyToolCallEffects = async (
@@ -548,12 +570,20 @@ export const applyToolCallEffects = async (
     return undefined;
   }
   const call = { input: parsed.data, output: undefined };
-  const ended = queriesUnder(queryClient, effects.retire?.(call) ?? []);
-  await retire(queryClient, ended);
+  const refreshes = [...effects.invalidate(call), ...(effects.update?.reads ?? [])];
+  const ended = [...queriesUnder(queryClient, effects.retire?.(call) ?? [])];
+  const unseen = new Set(ended.filter((query) => query.getObserversCount() === 0));
+  // A shown read is refetched with its family; one no refetched family covers, on its own.
+  const uncovered = ended.filter(
+    (query) =>
+      !unseen.has(query) &&
+      !refreshes.some((entry) => !isStaleOnly(entry) && matchQuery({ queryKey: entry }, query)),
+  );
+  await retire(queryClient, unseen);
   await refresh(queryClient, {
-    ended,
-    kept: [],
-    refreshes: [...effects.invalidate(call), ...(effects.update?.reads ?? [])],
+    ...emptyBatch(),
+    ended: unseen,
+    refreshes: [...refreshes, ...uncovered.map((query) => query.queryKey)],
   });
   return effects;
 };

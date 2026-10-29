@@ -85,9 +85,9 @@ const link = new RPCLink<CallContext>({
 
 /**
  * Raw typed client, for the calls that aren't the app's reads or writes (the copilot's stream
- * token). It bypasses the query cache, so no write goes through it: writes are mutations (a hook,
- * or `runMutation` outside a component), whose effects the cache applies. A call in a workspace
- * names it (`inWorkspace`).
+ * token). It bypasses the query cache, so no write goes through it: writes are mutations
+ * (`useMutation(orpc.<ns>.<proc>.mutationOptions())`), whose effects the cache applies. A call in
+ * a workspace names it (`inWorkspace`).
  */
 export const client: ContractClient<CallContext> = createORPCClient(link);
 

@@ -175,7 +175,7 @@ try {
       return names.length;
     }),
   );
-  assert.deepEqual(counts, [63, 62, 21], "the counts the agents guide states");
+  assert.deepEqual(counts, [64, 63, 22], "the counts the agents guide states");
 
   step("MCP: call every tool");
   await runScenario(leg, emailOf("invitee"));

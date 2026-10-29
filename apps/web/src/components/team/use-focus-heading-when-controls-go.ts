@@ -26,11 +26,11 @@ export const useFocusHeadingWhenControlsGo = (headingRef: HeadingRef, hasControl
 };
 
 /**
- * After a refused change's re-read settled (`refreshAfterRefusal`), moves focus the page dropped
- * to its heading: the control that had it went or was disabled, though the viewer may still
- * manage the page (a member made an owner meanwhile can't be changed by an admin; a demoted
- * second owner's delete dialog closes). Waits a task first: react-query hands the new data to
- * the page on the next one, and React renders it before that ends.
+ * After a refused change's re-read settled (its effects, `refocusAfterRefusal`), moves focus the
+ * page dropped to its heading: the control that had it went or was disabled, though the viewer
+ * may still manage the page (a member made an owner meanwhile can't be changed by an admin; a
+ * demoted second owner's delete dialog closes). Waits a task first: react-query hands the new
+ * data to the page on the next one, and React renders it before that ends.
  */
 export const focusHeadingIfDropped = async (headingRef: HeadingRef) => {
   // oxlint-disable-next-line promise/avoid-new -- a timer, which has no promise form in the browser

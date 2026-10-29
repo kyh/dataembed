@@ -593,11 +593,11 @@ sign-in connects to) are no tool, each with the `reason` agents are told.
   the catalog (summary and the call's subject, destructive tools in red, `writeOnly` fields
   masked). The page beside the chat applies each finished write's effects from the same table
   the app's own mutations use (`orpc/mutation-effects.ts`, see [The web app's
-  cache](#the-web-apps-cache); `components/copilot/copilot-writes.ts`), and opens the app's entry
-  (`/workspaces`) after the copilot leaves or deletes the workspace. eve's default harness (shell, files, web, skills, the
-  `agent` delegation tool) is off (`defaultTools: false` in `agent/agent.ts`), so the CRM tools
-  are its only tools. eve's self-modification subagent is a development extension: `eve dev`,
-  which `next dev` starts, mounts it, and no build carries it.
+  cache](#the-web-apps-cache); `components/copilot/copilot-writes.ts`), and opens the app's
+  entry (`/workspaces`) after the copilot leaves or deletes the workspace. eve's default harness
+  (shell, files, web, skills, the `agent` delegation tool) is off (`defaultTools: false` in
+  `agent/agent.ts`), so the CRM tools are its only tools. eve's self-modification subagent is a
+  development extension: `eve dev`, which `next dev` starts, mounts it, and no build carries it.
 - Auth: the server starts each thread's eve session itself with a creation token (no session yet,
   `operationId` = the thread); the browser then asks oRPC `agent.token` for a short-lived HMAC token
   `{ sub, org, thread, sid, exp }` pinned to that session and talks to `/eve/v1/*` with it as a
@@ -830,7 +830,8 @@ table's keys to the contract's access meta (`kind`). An entry says:
   `orpc.dataSources.get.key({ input: { dataSource } })`), refetched where a page shows them or
   only marked stale (a deleted field's record lists: an open grid's list may still filter by it
   until the refetched schema drops it). Record writes refresh the reads that show records and
-  the activity feed (`records.activity`, the home page's own read), not the workspace summary.
+  the activity feed (`records.activity`, the home page's own read), not the workspace summary;
+  deleting an object or a data source refreshes the feed too (their records' events leave it).
 - **what it retired**: a deleted entity's reads, and a cached "not found" of the slug a create
   took. Their requests are cancelled; a read no page shows is removed, and one a page still shows
   while it leaves is marked stale without a refetch; the families refreshed with them leave them
@@ -848,11 +849,14 @@ once, after the last settles (a refetch between them would show the older values
 outcome is unknown (`OUTCOME_UNKNOWN`) refreshes as if it landed. The cache also shows every
 failure as a toast unless the mutation shows it itself (`meta: { errorToast: false }`), and a
 write's `warning`. A mutation's own options add only what is its own: navigation after a create,
-its success toast, an optimistic row; a grid that wrote its answer into its rows lists them in
-`meta.updated`, which keeps them in place (marked stale, not refetched). The copilot applies the
-same table when a tool call finishes (`components/copilot/copilot-writes.ts`), by the tool's
-procedure and its input; without the procedure's answer (the tool's is its presentation), the
-cache writes fall back to refreshing.
+its success toast, an optimistic row; a grid that wrote its answer into its rows (in its own
+`onSuccess`, which runs first) lists them in `meta.updated`, which keeps them in place (marked
+stale, not refetched) unless a write that overlapped them failed with its outcome unknown or was
+refused. The copilot applies the same table when a tool call finishes
+(`components/copilot/copilot-writes.ts`), by the tool's procedure and its input; without the
+procedure's answer (the tool's is its presentation), the cache writes fall back to refreshing.
+The page beside the copilot stays where it is, so a read of what a call deleted that the page
+still shows is read again (the record page then says "Not found") rather than kept stale.
 
 ## Not in v1
 
