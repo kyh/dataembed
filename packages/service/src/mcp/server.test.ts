@@ -55,10 +55,16 @@ const ERAS: readonly Era[] = ["modern", "legacy"];
 /** An API key, as the tool lists the registry builds for one see it. */
 const KEY = { id: "key", name: "Key", type: "api_key" } as const;
 
-/** The route handler in-process. Every answer, in either era, is JSON: never an event stream. */
+/**
+ * The route handler in-process. Every answer, in either era, is JSON, never an event stream: all
+ * but a `subscriptions/listen`'s, which the spec makes one (its test checks that it ends at once).
+ */
 const inProcessFetch = async (input: string | URL, init?: RequestInit) => {
-  const response = await handleMcpRequest(new Request(input, init));
-  assert.doesNotMatch(response.headers.get("content-type") ?? "", /event-stream/u);
+  const request = new Request(input, init);
+  const response = await handleMcpRequest(request);
+  if (request.headers.get("mcp-method") !== "subscriptions/listen") {
+    assert.doesNotMatch(response.headers.get("content-type") ?? "", /event-stream/u);
+  }
   return response;
 };
 
@@ -439,6 +445,17 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.equal(response.headers.get("allow"), "POST");
     }
   });
+
+  test(
+    "holds no stream open: a 2026-07-28 subscriptions/listen is acknowledged with nothing to listen to and ends at once",
+    { timeout: 10_000 },
+    async () => {
+      const client = await clientWith("Listener", DEFAULT_KEY_SCOPES);
+      const subscription = await client.listen({ toolsListChanged: true });
+      assert.deepEqual(subscription.honoredFilter, {});
+      assert.equal(await subscription.closed, "graceful");
+    },
+  );
 
   test("a key past its request limit gets 429 until the minute is over", async () => {
     const { apiKey, token } = await keyWith("Busy script", ["records:read"]);

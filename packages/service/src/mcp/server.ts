@@ -18,7 +18,9 @@
  * entry, `createMcpHandler`. A 2025-era request (the `initialize` handshake, what most clients
  * speak today) goes to a stateless transport of our own: the entry's fallback for them answers
  * with event streams. There are no MCP sessions and no server-to-client stream: GET and DELETE
- * are 405.
+ * are 405, and a 2026-07-28 `subscriptions/listen` (which the SDK always answers as an event
+ * stream, as the spec says) ends right after it is acknowledged, with nothing honored: the server
+ * sends no change notifications (`listChanged: false`).
  */
 import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { CallToolResult, JSONValue } from "@modelcontextprotocol/server";
