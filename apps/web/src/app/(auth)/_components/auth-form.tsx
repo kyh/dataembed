@@ -4,7 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@repo/ui/components/button";
-import { Field, FieldContent, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
@@ -12,12 +19,26 @@ import { useForm } from "@tanstack/react-form";
 import type { AnyFieldApi } from "@tanstack/react-form";
 import { z } from "zod";
 
+import { PASSWORD_MIN_LENGTH } from "@repo/contract/password";
 import { emailLocalPart } from "@repo/contract/workspace/display-name";
 import { DEFAULT_NEXT_PATH, safeNextPath } from "@/app/(auth)/_components/next-path";
 import { authClient } from "@/auth/auth-client";
 
+/** The password policy, as the new-password fields state it. */
+const NEW_PASSWORD_HINT = `At least ${PASSWORD_MIN_LENGTH} characters.`;
+
+/** A password being chosen: as long as an account takes (`PASSWORD_MIN_LENGTH`). */
+const newPasswordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`);
+
+/** The password of an account signing in. */
+const currentPasswordSchema = z.string().min(1, "Password is required");
+
 interface AuthFieldProps {
   autoComplete: "current-password" | "email" | "new-password";
+  /** Shown under the input while it isn't showing an error. */
+  description?: string;
   /** A form field whose validators answer `{ message }` issues, which `FieldError` reads. */
   field: AnyFieldApi;
   id: string;
@@ -28,8 +49,18 @@ interface AuthFieldProps {
 }
 
 /** One of the auth forms' inputs, with its error once it was left invalid. */
-const AuthField = ({ autoComplete, field, id, label, placeholder, type }: AuthFieldProps) => {
+const AuthField = ({
+  autoComplete,
+  description,
+  field,
+  id,
+  label,
+  placeholder,
+  type,
+}: AuthFieldProps) => {
   const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid;
+  const descriptionId = `${id}-description`;
+  const showsDescription = description !== undefined && !isInvalid;
   return (
     <Field data-invalid={isInvalid} className="gap-1">
       <FieldLabel className="sr-only" htmlFor={id}>
@@ -42,6 +73,7 @@ const AuthField = ({ autoComplete, field, id, label, placeholder, type }: AuthFi
           value={field.state.value}
           onBlur={field.handleBlur}
           onChange={(event) => field.handleChange(event.target.value)}
+          aria-describedby={showsDescription ? descriptionId : undefined}
           aria-invalid={isInvalid}
           required
           type={type}
@@ -51,6 +83,7 @@ const AuthField = ({ autoComplete, field, id, label, placeholder, type }: AuthFi
           autoCorrect="off"
         />
       </FieldContent>
+      {showsDescription && <FieldDescription id={descriptionId}>{description}</FieldDescription>}
       {isInvalid && <FieldError errors={field.state.meta.errors} />}
     </Field>
   );
@@ -71,6 +104,7 @@ type AuthFormProps = {
 
 export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }: AuthFormProps) => {
   const [submittingGithub, setSubmittingGithub] = useState(false);
+  const passwordSchema = type === "register" ? newPasswordSchema : currentPasswordSchema;
 
   // A page load, not a client navigation: the router may hold a redirect to this login page for
   // `nextPath` (a session that expired mid-visit), and the router and query caches may hold
@@ -128,7 +162,7 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
     validators: {
       onSubmit: z.object({
         email: z.email("Invalid email address"),
-        password: z.string().min(1, "Password is required"),
+        password: passwordSchema,
       }),
     },
   });
@@ -189,10 +223,7 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
               />
             )}
           </form.Field>
-          <form.Field
-            name="password"
-            validators={{ onBlur: z.string().min(1, "Password is required") }}
-          >
+          <form.Field name="password" validators={{ onBlur: passwordSchema }}>
             {(field) => (
               <AuthField
                 field={field}
@@ -200,14 +231,19 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
                 label="Password"
                 type="password"
                 placeholder="******"
-                autoComplete="current-password"
+                autoComplete={type === "register" ? "new-password" : "current-password"}
+                description={type === "register" ? NEW_PASSWORD_HINT : undefined}
               />
             )}
           </form.Field>
         </FieldGroup>
-        <Button type="submit" loading={form.state.isSubmitting}>
-          {type === "login" ? "Login" : "Register"}
-        </Button>
+        <form.Subscribe selector={(state) => state.isSubmitting}>
+          {(isSubmitting) => (
+            <Button type="submit" loading={isSubmitting}>
+              {type === "login" ? "Login" : "Register"}
+            </Button>
+          )}
+        </form.Subscribe>
       </form>
     </div>
   );
@@ -276,9 +312,13 @@ export const RequestPasswordResetForm = () => {
           )}
         </form.Field>
       </FieldGroup>
-      <Button type="submit" loading={form.state.isSubmitting}>
-        Request Password Reset
-      </Button>
+      <form.Subscribe selector={(state) => state.isSubmitting}>
+        {(isSubmitting) => (
+          <Button type="submit" loading={isSubmitting}>
+            Request Password Reset
+          </Button>
+        )}
+      </form.Subscribe>
     </form>
   );
 };
@@ -318,7 +358,7 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       onSubmit: z
         .object({
           confirmPassword: z.string(),
-          password: z.string().min(8, "Password must be at least 8 characters"),
+          password: newPasswordSchema,
         })
         .refine((data) => data.password === data.confirmPassword, {
           error: "Passwords don't match",
@@ -351,10 +391,7 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
       }}
     >
       <FieldGroup className="gap-4">
-        <form.Field
-          name="password"
-          validators={{ onBlur: z.string().min(8, "Password must be at least 8 characters") }}
-        >
+        <form.Field name="password" validators={{ onBlur: newPasswordSchema }}>
           {(field) => (
             <AuthField
               field={field}
@@ -363,6 +400,7 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
               type="password"
               placeholder="Enter new password"
               autoComplete="new-password"
+              description={NEW_PASSWORD_HINT}
             />
           )}
         </form.Field>
@@ -377,6 +415,8 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
                 return { message: "Passwords don't match" };
               }
             },
+            // Checked again as the password changes too, so the mismatch shown is always current.
+            onChangeListenTo: ["password"],
           }}
         >
           {(field) => (
@@ -391,9 +431,13 @@ export const UpdatePasswordForm = ({ token }: UpdatePasswordFormProps) => {
           )}
         </form.Field>
       </FieldGroup>
-      <Button type="submit" loading={form.state.isSubmitting}>
-        Update Password
-      </Button>
+      <form.Subscribe selector={(state) => state.isSubmitting}>
+        {(isSubmitting) => (
+          <Button type="submit" loading={isSubmitting}>
+            Update Password
+          </Button>
+        )}
+      </form.Subscribe>
     </form>
   );
 };

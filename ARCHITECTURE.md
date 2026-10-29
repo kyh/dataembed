@@ -798,6 +798,11 @@ workspace; everyone works with records, views and the copilot.
   send email, create workspaces, mint keys or connect to a host the input names are limited per
   person on the same counters (`rate-limit.ts`): invitations 20/min, workspaces 10/h, API keys
   20/h, connection tests, connects and reconnects 30/min together.
+- **Passwords** are at least 8 characters (`PASSWORD_MIN_LENGTH`, `@repo/contract/password`, set
+  as better-auth's `minPasswordLength`); the sign-up and new-password forms state it and check it
+  before sending. What better-auth defers (the reset email, pruning the rate-limit table) runs
+  after the response (its background tasks, through `startBackground`), so a reset request's time
+  doesn't tell whether the account exists.
 
 ## Web app
 
