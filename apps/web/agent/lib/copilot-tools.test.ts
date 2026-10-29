@@ -31,6 +31,9 @@ const toolNamed = (name: string) => {
   return tool;
 };
 
+/** The copilot, as the tool lists the registry builds for it see it. */
+const COPILOT = { id: "copilot", name: "Copilot", type: "agent" } as const;
+
 describe("the copilot's tools, without a database", () => {
   test("labels never show a secret", () => {
     const secrets = copilotLabel(toolNamed("plugins_set_secrets"), {
@@ -92,7 +95,7 @@ describe("the copilot's tools for a workspace member", { skip }, async () => {
     const asMember = await names();
     assert.deepEqual(
       asMember,
-      agentToolsFor({ role: "member", scopes: "all" }).map((tool) => tool.name),
+      agentToolsFor({ actor: COPILOT, role: "member", scopes: "all" }).map((tool) => tool.name),
     );
     assert.equal(asMember.includes("workspace_rename"), false);
     assert.ok(asMember.includes("records_update") && asMember.includes("workspace_leave"));
@@ -102,7 +105,7 @@ describe("the copilot's tools for a workspace member", { skip }, async () => {
       const asAdmin = await names();
       assert.deepEqual(
         asAdmin,
-        agentToolsFor({ role: "admin", scopes: "all" }).map((tool) => tool.name),
+        agentToolsFor({ actor: COPILOT, role: "admin", scopes: "all" }).map((tool) => tool.name),
       );
       assert.ok(asAdmin.includes("workspace_rename") && asAdmin.includes("workspace_invite"));
       assert.equal(asAdmin.includes("workspace_delete"), false);

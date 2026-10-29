@@ -31,7 +31,7 @@ export const isContinuationAuthorized = (headers: Headers, runId: string) => {
 /**
  * Asks the app to continue `runId` in a new invocation, at the app's origin (`APP_URL`: background
  * work has no request to read it from). Failures are logged, not thrown: the run's lease is
- * already released, so the next reader of the run re-kicks it.
+ * already released, so the workspace's next maintenance tick re-kicks it (`maintainWorkspace`).
  */
 export const requestContinuation = async (runId: string) => {
   const url = `${APP_URL}/api/runs/${encodeURIComponent(runId)}/continue`;

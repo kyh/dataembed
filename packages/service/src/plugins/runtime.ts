@@ -3,7 +3,8 @@
  * run plugins in a workspace.
  *
  * - Browsing (`listPlugins`, `getPluginInfo`, `listPluginActions`) needs any principal.
- * - Running (`runPluginAction`) needs `plugins:run`; the plugin must be enabled and ready, the
+ * - Running (`runPluginAction`) needs `plugins:run` (the procedure's access, checked by the
+ *   router), and naming records `records:read`; the plugin must be enabled and ready, the
  *   input valid for the action's schema, the action offered to the caller (agents only run the
  *   actions their plugin offers to agents), and plugin code then acts with the caller's scopes
  *   (see `context.ts`).
@@ -32,7 +33,6 @@ import { loadObjectSchema } from "../crm/metadata";
 import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertScope } from "../workspace/workspace-context";
 import { missingCapability, resolveActionTarget } from "./action-target";
 import { withDeadline } from "./deadline";
 import type { InstallationState } from "./installation-store";
@@ -262,7 +262,6 @@ export const runPluginAction = async (
   input: RunActionInput,
   options: EngineOptions = {},
 ): Promise<ActionResult> => {
-  assertScope(workspace, "plugins:run");
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const action = plugin.actions.get(input.actionId);
   if (!action) {

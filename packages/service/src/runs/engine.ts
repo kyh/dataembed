@@ -21,8 +21,11 @@
  *   step of a run cancelled before it started threw), the job's `onAbandon` runs once so it can
  *   release what the run holds (e.g. cells marked queued), told whether a step had just failed.
  * - When the invocation's budget (~240 s) is spent, the lease is released and the run continues
- *   in a new invocation (`POST /api/runs/:id/continue`, see `continuation.ts`). Readers re-kick
- *   runs whose lease expired (`recoverStaleRuns`), so a crashed invocation resumes on next view.
+ *   in a new invocation (`POST /api/runs/:id/continue`, see `continuation.ts`).
+ * - The workspace's maintenance tick (`maintainWorkspace`, on every request of the workspace and
+ *   every plugin context, at most every 30 s) re-kicks runs nobody drives (`recoverStaleRuns`),
+ *   so a crashed invocation resumes once the workspace is used, and sweeps its record write
+ *   intents.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
@@ -41,6 +44,7 @@ import type { JobStepResult, PluginContext, RunHandle } from "@repo/plugin-sdk/s
 import { z } from "zod";
 
 import { apiKeyStillValid } from "../api-keys/api-key-auth";
+import { sweepIntents } from "../crm/bookkeeping-recovery";
 import { badRequest, notFound, parseOrBadRequest } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
 import { oauthGrantStillValid } from "../oauth/oauth-auth";
@@ -79,6 +83,8 @@ const MAX_ERROR_CHARS = 1000;
  * when nothing touched it for this long.
  */
 const UNLEASED_GRACE_MS = 15_000;
+/** Least time between two maintenance ticks of one workspace, per process. */
+const MAINTENANCE_INTERVAL_MS = 30_000;
 
 export interface EngineOptions {
   /** The invocation's time budget (default 240 s). */
@@ -226,16 +232,21 @@ const finishValues = (
 
 /**
  * Builds a plugin context whose `runs.start` reaches this engine — the one way the runtime,
- * event dispatch and the engine itself create contexts.
+ * event dispatch and the engine itself create contexts — and fires its workspace's maintenance
+ * tick (`maintainWorkspace`), so plugin runs and event handlers keep the workspace maintained
+ * between requests.
  */
 export const createRuntimeContext = (
   options: Omit<PluginContextOptions, "startJob">,
   engine: EngineOptions = {},
-): PluginContext =>
-  createPluginContext({
+): PluginContext => {
+  // oxlint-disable-next-line no-use-before-define -- mutually recursive: maintenance resumes runs, whose steps create contexts
+  maintainWorkspace(options.initiator.organizationId, engine);
+  return createPluginContext({
     ...options,
     startJob: (request: StartJobRequest): Promise<Run> => startRun(request, engine),
   });
+};
 
 // ─── stepping ───────────────────────────────────────────────────────────────
 
@@ -671,26 +682,65 @@ export const cleanUpCancelledRun = async (row: RunRow, options: EngineOptions = 
   }
 };
 
-/** Whether nothing is driving an unfinished run: its lease expired, or nobody took it in time. */
-const isAbandoned = (row: RunRow) => {
-  if (row.status !== "queued" && row.status !== "running") {
-    return false;
+/**
+ * Re-kicks the workspace's runs nobody drives: unfinished ones whose lease expired, or that
+ * nothing took or touched for `UNLEASED_GRACE_MS` (queued, or between invocations). Each starts
+ * at once, not after the response, so a request waiting on one (`runs.get` with `waitSeconds`)
+ * sees it move; one another invocation claims first is left to it (`claimRun`).
+ */
+export const recoverStaleRuns = async (organizationId: string, options: EngineOptions = {}) => {
+  const abandoned = await db
+    .select({ id: run.id })
+    .from(run)
+    .where(
+      and(
+        eq(run.organizationId, organizationId),
+        inArray(run.status, ["queued", "running"]),
+        or(
+          lt(run.leaseUntil, sql`now()`),
+          and(
+            isNull(run.leaseUntil),
+            lt(
+              sql`coalesce(${run.heartbeatAt}, ${run.createdAt})`,
+              sql`now() - make_interval(secs => ${UNLEASED_GRACE_MS / 1000})`,
+            ),
+          ),
+        ),
+      ),
+    );
+  for (const { id } of abandoned) {
+    startBackground(() => driveRun(id, options), `resume run ${id}`);
   }
-  const now = Date.now();
-  if (row.leaseUntil) {
-    return row.leaseUntil.getTime() < now;
-  }
-  return (row.heartbeatAt ?? row.createdAt).getTime() < now - UNLEASED_GRACE_MS;
 };
 
+/** When each workspace was last maintained in this process. */
+const lastMaintainedAt = new Map<string, number>();
+
 /**
- * Re-kicks the abandoned runs among `rows` (readers call this: runs resume when looked at). They
- * start at once, not after the response, so a reader waiting on one sees it move.
+ * The workspace's maintenance tick, at most once per `MAINTENANCE_INTERVAL_MS` per workspace and
+ * process: its runs nobody drives start again at once (`recoverStaleRuns`), and its record write
+ * intents are swept after the response (`sweepIntents`, `crm/bookkeeping-recovery.ts`). Every
+ * request of the workspace fires it (`requireWorkspace`), and so does every plugin context
+ * (`createRuntimeContext`: actions, plugin runs, event handlers). No cron: a workspace nobody uses
+ * keeps its stale runs and intents until it is used again.
  */
-export const recoverStaleRuns = (rows: readonly RunRow[], options: EngineOptions = {}) => {
-  for (const row of rows) {
-    if (isAbandoned(row)) {
-      startBackground(() => driveRun(row.id, options), `resume run ${row.id}`);
+export const maintainWorkspace = (organizationId: string, options: EngineOptions = {}) => {
+  const now = Date.now();
+  const last = lastMaintainedAt.get(organizationId);
+  if (last !== undefined && now - last < MAINTENANCE_INTERVAL_MS) {
+    return;
+  }
+  for (const [workspace, at] of lastMaintainedAt) {
+    if (now - at >= MAINTENANCE_INTERVAL_MS) {
+      lastMaintainedAt.delete(workspace);
     }
   }
+  lastMaintainedAt.set(organizationId, now);
+  startBackground(
+    () => recoverStaleRuns(organizationId, options),
+    `resume the stale runs of ${organizationId}`,
+  );
+  scheduleBackground(async () => {
+    await sweepIntents(organizationId);
+  }, `sweep the record write intents of ${organizationId}`);
 };

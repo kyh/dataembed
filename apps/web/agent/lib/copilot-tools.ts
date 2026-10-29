@@ -111,9 +111,7 @@ const copilotTool = (tool: AgentTool) => {
 };
 
 /** The caller's tools for this turn, by name: what their role allows now. */
-export const resolveCopilotTools = async (caller: CopilotCaller | null) => {
-  const { role } = await copilotStanding(caller);
-  return Object.fromEntries(
-    agentToolsFor({ role, scopes: "all" }).map((tool) => [tool.name, copilotTool(tool)]),
+export const resolveCopilotTools = async (caller: CopilotCaller | null) =>
+  Object.fromEntries(
+    agentToolsFor(await copilotStanding(caller)).map((tool) => [tool.name, copilotTool(tool)]),
   );
-};

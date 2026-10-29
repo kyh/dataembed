@@ -50,9 +50,12 @@ export interface McpLeg {
   workspace: { id: string; name: string };
 }
 
+/** An API key, as the tool lists the registry builds for one see it. */
+const KEY_ACTOR = { id: "key", name: "Key", type: "api_key" } as const;
+
 /** The tools the registry lists for a key with these scopes whose creator has this role. */
 const expectedTools = (role: MemberRole, scopes: readonly Scope[]) =>
-  agentToolsFor({ role, scopes })
+  agentToolsFor({ actor: KEY_ACTOR, role, scopes })
     .map((tool) => tool.name)
     .toSorted();
 
@@ -496,7 +499,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   const defaults = leg.defaultKey.agent;
   const defaultTools = await defaults.toolNames();
   const adminTools = new Set(
-    agentToolsFor({ role: "owner", scopes: SCOPE_IDS })
+    agentToolsFor({ actor: KEY_ACTOR, role: "owner", scopes: SCOPE_IDS })
       .filter((tool) => tool.access.scope !== null && isAdminScope(tool.access.scope))
       .map((tool) => tool.name),
   );

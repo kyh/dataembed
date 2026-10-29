@@ -81,6 +81,9 @@ const joinAs = async (person: SignedUpPerson, organizationId: string, role: Memb
     .values({ createdAt: new Date(), id: randomUUID(), organizationId, role, userId: person.id });
 };
 
+/** A connected app, as the tool lists the registry builds for one see it. */
+const APP = { id: "app", name: "Test MCP client via someone", type: "oauth" } as const;
+
 /** The grant a token acts through, once authenticated (failing loudly when it isn't). */
 const grantOf = async (token: string): Promise<OAuthPrincipal> => {
   const result = await authenticateOAuthToken(token);
@@ -367,7 +370,10 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.match(grant.name, /^Test MCP client \(unverified\) via Ada$/u);
     // The standard tools, for an owner: none of the admin ones.
     const names = await toolNames(tokens.access_token);
-    assert.equal(names.length, agentToolsFor({ role: "owner", scopes: grant.scopes }).length);
+    assert.equal(
+      names.length,
+      agentToolsFor({ actor: APP, role: "owner", scopes: grant.scopes }).length,
+    );
     assert.equal(names.length, 35);
     assert.equal(names.includes("workspace_rename"), false);
     // Changes are recorded as the app acting for the person.
@@ -571,7 +577,10 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     });
     // A member's grant has no admin effect: their tool list is the standard one at most.
     const tools = await toolNames(tokens.access_token);
-    assert.equal(tools.length, agentToolsFor({ role: "member", scopes: ["records:read"] }).length);
+    assert.equal(
+      tools.length,
+      agentToolsFor({ actor: APP, role: "member", scopes: ["records:read"] }).length,
+    );
   });
 
   test("connected apps: members see and revoke their own, admins everyone's; revoking ends the tokens and the keys made through them", async () => {

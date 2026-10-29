@@ -13,13 +13,12 @@ import {
   toolDescription,
 } from "@repo/contract/agent-catalog";
 import type { AgentAccess } from "@repo/contract/access";
-import { roleReaches } from "@repo/contract/access";
 import type { ListToolsResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { ToolSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
-import type { WorkspaceContext } from "../workspace/workspace-context";
-import { hasScope } from "../workspace/workspace-context";
+import type { ProcedureCaller } from "../workspace/procedure-access";
+import { accessRefusal } from "../workspace/procedure-access";
 import type { Presenter } from "./presenters";
 import { PRESENTERS } from "./presenters";
 
@@ -118,18 +117,6 @@ export const listedTool = (tool: AgentTool): ListToolsResult["tools"][number] =>
   title: tool.summary,
 });
 
-/**
- * Who a tool list is for: the acted-for person's role now (none for plugin and system work,
- * which no tool is for), and the scopes the caller holds.
- */
-type AgentToolCaller = Pick<WorkspaceContext, "role" | "scopes">;
-
-/** Whether `caller` may call `tool`: its role reaches the tool's, and it holds the tool's scope. */
-const mayCall = (caller: AgentToolCaller, { access }: Pick<AgentToolInfo, "access">) =>
-  caller.role !== null &&
-  roleReaches(caller.role, access.role) &&
-  (access.scope === null || hasScope(caller, access.scope));
-
-/** The tools `caller` may call, in contract order. */
-export const agentToolsFor = (caller: AgentToolCaller) =>
-  AGENT_TOOLS.filter((tool) => mayCall(caller, tool));
+/** The tools `caller` may call, in contract order: those the router would let it call. */
+export const agentToolsFor = (caller: ProcedureCaller) =>
+  AGENT_TOOLS.filter((tool) => accessRefusal(caller, tool.access) === null);

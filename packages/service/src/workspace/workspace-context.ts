@@ -3,10 +3,10 @@
  * the router builds it from the call's principal (`requireWorkspace`: a session, an API key, an
  * app connected over OAuth, or the copilot for its person, since MCP and the copilot call through
  * the router), and the plugin runtime and background work build it with `createWorkspaceContext`.
- * The router checks each procedure's access before a service runs; services check scopes again
- * (`assertScope`) for the callers that reach them in-process (plugin code, runs), plus the checks
- * that depend on the input. Either refusal names what fixes it for the credential the call acts
- * with (`scopeRefusal`).
+ * The router checks each procedure's access before a service runs, and the plugin APIs hold plugin
+ * code to the same access (`procedure-access.ts`); services check only what depends on the input
+ * (`assertScope`, `assertAdmin`). Every refusal names what fixes it for the credential the call
+ * acts with (`scopeRefusal`).
  */
 import type { Scope, ScopeInfo } from "@repo/contract/access";
 import { canGrantScope, roleReaches, scopeInfo } from "@repo/contract/access";
@@ -137,7 +137,7 @@ export const missingScopeHint = (
  * acts with the scopes of whoever started it, and only a key or a connected app holds fewer than
  * all of them.
  */
-export const scopeRefusal = (workspace: WorkspaceContext, scope: Scope) => {
+export const scopeRefusal = (workspace: Pick<WorkspaceContext, "actor" | "role">, scope: Scope) => {
   const info = scopeInfo(scope);
   const lacks = `doesn't have ${info.label} (${scope}).`;
   const hint = missingScopeHint(workspace, info);

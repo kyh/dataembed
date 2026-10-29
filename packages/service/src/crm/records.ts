@@ -49,7 +49,7 @@ import { escapeLike, LIKE_ESCAPE } from "../datasource/postgres/sql";
 import { assertWritableRecordId, decodeRecordId } from "../datasource/record-id";
 import { resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertScope, hasScope } from "../workspace/workspace-context";
+import { hasScope } from "../workspace/workspace-context";
 import { adapterForDataSource } from "./adapters";
 import { announceBooked } from "./announcements";
 import {
@@ -79,7 +79,6 @@ import {
   planValueAttributeIds,
   updatedPlan,
 } from "./bookkeeping-plan";
-import { scheduleSweep } from "./bookkeeping-recovery";
 import { loadWorkspaceObject, requireWorkspaceObjectRow } from "./bootstrap";
 import type { WriteMode } from "./capabilities";
 import { isLive, isSortable, valueWriteRefusal } from "./capabilities";
@@ -141,10 +140,9 @@ interface RecordScope {
 }
 
 /**
- * Every record read and write starts here; a workspace's first one bootstraps it. Each schedules
- * a sweep of the workspace's record write intents after the response (`scheduleSweep`,
- * throttled), as every oRPC request does: bookkeeping a write couldn't finish lands while the
- * workspace is in use, through MCP, the copilot and plugin runs too.
+ * Every record read and write starts here; a workspace's first one bootstraps it. Bookkeeping a
+ * write couldn't finish is swept by the workspace's maintenance tick, which every request and
+ * every plugin context fires (`maintainWorkspace`).
  */
 const openScope = async (
   workspace: WorkspaceContext,
@@ -156,7 +154,6 @@ const openScope = async (
     dataSource: source,
     object,
   } = await (load ? load(ref) : loadWorkspaceObject(workspace.organizationId, ref));
-  scheduleSweep(workspace.organizationId);
   const byColumn = new Map(
     attributes.flatMap((row) => (row.columnName ? [[row.columnName, row]] : [])),
   );
@@ -507,7 +504,6 @@ export const listRecords = async (
   input: ListRecordsOptions,
   load?: LoadObjectRows,
 ): Promise<RecordPage> => {
-  assertScope(workspace, "records:read");
   const [scope, viewRow] = await Promise.all([
     openScope(workspace, input.object, load),
     input.viewId ? requireViewRow(workspace.organizationId, input.viewId) : null,
@@ -668,7 +664,6 @@ export const getRecord = async (
   input: { attributeIds?: readonly string[]; object: string; recordId: string },
   load?: LoadObjectRows,
 ) => {
-  assertScope(workspace, "records:read");
   const scope = await openScope(workspace, input.object, load);
   const requested = requestedAttributes(scope, input.attributeIds);
   const [record] = await fetchRecords(scope, [input.recordId], requested);
@@ -683,7 +678,6 @@ export const getRecords = async (
   input: { object: string; recordIds: readonly string[] },
   load?: LoadObjectRows,
 ) => {
-  assertScope(workspace, "records:read");
   const scope = await openScope(workspace, input.object, load);
   return await fetchRecords(scope, input.recordIds);
 };
@@ -1011,7 +1005,6 @@ export const createRecords = (
   load?: LoadObjectRows,
 ) =>
   loggedWrite("create", input.object, async (write) => {
-    assertScope(workspace, "records:write");
     if (input.records.length === 0 || input.records.length > MAX_CREATE_RECORDS) {
       throw badRequest(`Create between 1 and ${MAX_CREATE_RECORDS} records at once.`);
     }
@@ -1245,7 +1238,6 @@ export const updateRecord = (
   load?: LoadObjectRows,
 ) =>
   loggedWrite("update", input.object, async (write) => {
-    assertScope(workspace, "records:write");
     const scope = await openWrite(workspace, write, load);
     const {
       recordIds: [recordId = input.recordId],
@@ -1270,7 +1262,6 @@ export const updateRecords = (
   },
 ) =>
   loggedWrite("update", input.object, async (write) => {
-    assertScope(workspace, "records:write");
     const scope = await openWrite(workspace, write);
     const { recordIds, warning } = await updateAll(scope, write, input.updates);
     return { records: await writtenRecords(scope, recordIds), ...withWarning(warning) };
@@ -1292,7 +1283,6 @@ export const deleteRecords = (
   input: { object: string; recordIds: readonly string[] },
 ) =>
   loggedWrite("delete", input.object, async (write) => {
-    assertScope(workspace, "records:write");
     const scope = await openWrite(workspace, write);
     const key = keyOf(scope);
     assertCan(scope, scope.dto.canDelete, "deleted");
@@ -1436,7 +1426,6 @@ export const setRecordCells = (
   load?: LoadObjectRows,
 ) =>
   loggedWrite("set cells", input.object, async (write) => {
-    assertScope(workspace, "records:write");
     const { onlyIfStatus } = input;
     if (onlyIfStatus && input.cells.some((cell) => cell.value !== undefined)) {
       throw badRequest(
@@ -1539,7 +1528,6 @@ export const searchRecords = async (
   workspace: WorkspaceContext,
   input: { limit: number; object: string; query: string },
 ): Promise<{ results: RecordSearchResult[] }> => {
-  assertScope(workspace, "records:read");
   const scope = await openScope(workspace, input.object);
   keyOf(scope);
   const { label } = scope;
@@ -1574,7 +1562,6 @@ export const relatedRecords = async (
   workspace: WorkspaceContext,
   input: { object: string; recordId: string },
 ): Promise<{ related: RelatedRecords[] }> => {
-  assertScope(workspace, "records:read");
   const scope = await openScope(workspace, input.object);
   const [rows, references] = await Promise.all([
     lookUpRows(scope, [input.recordId], []),
@@ -1647,7 +1634,6 @@ export const listRecordEvents = async (
   workspace: WorkspaceContext,
   input: { limit: number; object: string; recordId: string },
 ) => {
-  assertScope(workspace, "records:read");
   const object = await requireWorkspaceObjectRow(workspace.organizationId, input.object);
   const rows = await db
     .select()
@@ -1677,7 +1663,6 @@ export const commentOnRecord = (
   input: { message: string; object: string; recordId: string },
 ) =>
   loggedWrite("comment", input.object, async (write) => {
-    assertScope(workspace, "records:write");
     const scope = await openWrite(workspace, write);
     checkRecordId(scope, input.recordId);
     const proved = await proveRecords(scope, [input.recordId]);

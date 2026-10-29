@@ -1,7 +1,9 @@
 /**
  * The record and object services in the shapes the plugin SDK declares (`ctx.records`,
  * `ctx.objects`). The plugin runtime builds them once per context, so plugins write through
- * exactly the code path — and the authorization — the API uses.
+ * exactly the code path the API uses, and each call is held to the access of the procedure that
+ * does the same work (`procedure-access.ts`), with the scopes of whoever started the plugin: the
+ * services don't check it again.
  *
  * A context lives for one call or one job step (seconds), and a step makes many record calls on
  * one object (an AI fill marks and writes each cell), so a context loads an object's rows (the
@@ -12,8 +14,8 @@ import type { WriteWarning } from "@repo/contract/record/record-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
 import { ORPCError } from "@orpc/server";
 
+import { assertProcedureAccess, procedureAccess } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertScope } from "../workspace/workspace-context";
 import { createAttribute } from "./attributes";
 import { loadWorkspaceObject } from "./bootstrap";
 import { toAttribute, toCrmObject } from "./dto";
@@ -27,6 +29,19 @@ import {
   setRecordCells,
   updateRecord,
 } from "./records";
+
+/** The procedures whose access each plugin API call is held to. */
+const ACCESS = {
+  createAttribute: procedureAccess("attributes", "create"),
+  createRecord: procedureAccess("records", "create"),
+  getObject: procedureAccess("objects", "get"),
+  listObjects: procedureAccess("objects", "list"),
+  listRecords: procedureAccess("records", "list"),
+  /** `get` and `getMany`. */
+  readRecords: procedureAccess("records", "get"),
+  /** `update` and `setCells`. */
+  updateRecords: procedureAccess("records", "update"),
+};
 
 /** Resolves to null instead of throwing NOT_FOUND. */
 const orNull = async <T>(work: () => Promise<T>): Promise<T | null> => {
@@ -77,6 +92,7 @@ export const createPluginApis = (
   return {
     objects: {
       createAttribute: async (input) => {
+        assertProcedureAccess(workspace, ACCESS.createAttribute);
         try {
           const { attribute } = await createAttribute(workspace, input);
           return attribute;
@@ -85,22 +101,26 @@ export const createPluginApis = (
         }
       },
       // `getObject` without the views, which plugins don't read.
-      get: (ref) =>
-        orNull(async () => {
-          assertScope(workspace, "schema:read");
+      get: async (ref) => {
+        assertProcedureAccess(workspace, ACCESS.getObject);
+        return await orNull(async () => {
           const { attributes, dataSource, object } = await load(ref);
+          const projected = toCrmObject(object, dataSource);
           return {
-            attributes: attributes.map(toAttribute),
-            object: toCrmObject(object, dataSource),
+            attributes: attributes.map((row) => toAttribute(row, projected)),
+            object: projected,
           };
-        }),
+        });
+      },
       list: async () => {
+        assertProcedureAccess(workspace, ACCESS.listObjects);
         const { objects } = await listObjects(workspace);
         return objects;
       },
     },
     records: {
       create: async (options) => {
+        assertProcedureAccess(workspace, ACCESS.createRecord);
         const {
           records: [record],
           warning,
@@ -117,15 +137,27 @@ export const createPluginApis = (
         }
         return record;
       },
-      get: (options) =>
-        orNull(async () => {
+      get: async (options) => {
+        assertProcedureAccess(workspace, ACCESS.readRecords);
+        return await orNull(async () => {
           const { record } = await getRecord(workspace, options, load);
           return record;
-        }),
-      getMany: (options) => getRecords(workspace, options, load),
-      list: (options) => listRecords(workspace, options, load),
-      setCells: (options) => setRecordCells(workspace, options, load),
+        });
+      },
+      getMany: async (options) => {
+        assertProcedureAccess(workspace, ACCESS.readRecords);
+        return await getRecords(workspace, options, load);
+      },
+      list: async (options) => {
+        assertProcedureAccess(workspace, ACCESS.listRecords);
+        return await listRecords(workspace, options, load);
+      },
+      setCells: async (options) => {
+        assertProcedureAccess(workspace, ACCESS.updateRecords);
+        await setRecordCells(workspace, options, load);
+      },
       update: async (options) => {
+        assertProcedureAccess(workspace, ACCESS.updateRecords);
         const { record, warning } = await updateRecord(workspace, options, load);
         if (warning) {
           onWarning(warning);

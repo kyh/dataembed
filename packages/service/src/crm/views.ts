@@ -20,7 +20,6 @@ import { view } from "@repo/db/drizzle-schema";
 
 import { resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertScope } from "../workspace/workspace-context";
 import { isLive, isSortable } from "./capabilities";
 import { mergeConfigPatch } from "./config-patch";
 import type { DbExecutor } from "./db-executor";
@@ -237,7 +236,6 @@ const resolveViewRow = async (organizationId: string, ref: ViewRefInput) => {
 };
 
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
-  assertScope(workspace, "schema:write");
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
   const attributes = await loadAttributeRows(db, workspace.organizationId, object.id);
   const config = sanitizeViewConfig(
@@ -259,7 +257,6 @@ export const createView = async (workspace: WorkspaceContext, input: CreateViewI
  * the rest of the stored config is kept.
  */
 export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
-  assertScope(workspace, "schema:write");
   const { object, row: existing } = await resolveViewRow(workspace.organizationId, input);
   const attributes = await loadAttributeRows(db, workspace.organizationId, existing.objectId);
   const stored = readViewConfig(existing, attributes);
@@ -283,7 +280,6 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
 };
 
 export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
-  assertScope(workspace, "schema:write");
   const { row: existing, siblings } = await resolveViewRow(workspace.organizationId, ref);
   if (siblings <= 1) {
     throw badRequest("An object needs at least one view.");

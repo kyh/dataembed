@@ -22,11 +22,12 @@
  * and releases what it didn't reach by its deadline. Every statement of ours runs in an attempt.
  * A data source's settings page shows how many of its writes wait (`DataSource.pendingWrites`).
  *
- * It runs after the response of every request of the workspace (`scheduleSweep`, at most every
- * `SWEEP_INTERVAL_MS` per workspace and process): the app's pages and `/api/v1` (every oRPC
- * procedure), and every record read or write (MCP, the copilot and plugin runs too). An intent
- * matters while someone uses the workspace, and the first request after its lease ran out books
- * it. No cron: a workspace nobody uses keeps its intents until it is used again.
+ * It runs after the response of every request of the workspace, as part of its maintenance tick
+ * (`maintainWorkspace` in `runs/engine.ts`, at most every 30 s per workspace and process): the
+ * app's pages, `/api/v1`, MCP and the copilot (every oRPC procedure), and every plugin context
+ * (plugin runs, event handlers). An intent matters while someone uses the workspace, and the
+ * first request after its lease ran out books it. No cron: a workspace nobody uses keeps its
+ * intents until it is used again.
  */
 import { and, asc, eq, lte, sql } from "@repo/db";
 import { recordWriteIntent } from "@repo/db/drizzle-schema";
@@ -35,7 +36,6 @@ import { ORPCError } from "@orpc/server";
 
 import type { CommitAnswer } from "../datasource/postgres/outcome";
 import { trustedStatus, utcMicros } from "../datasource/postgres/outcome";
-import { scheduleBackground } from "../runs/background";
 import { adapterForDataSource } from "./adapters";
 import { deliverBooked, sweepAnnouncements } from "./announcements";
 import { fromNow, INTENT_LEASE_MS, inWorkspaceAttempt, runBookkeeping } from "./bookkeeping";
@@ -52,8 +52,6 @@ const SWEEP_LIMIT = 10;
 const SWEEP_DEADLINE_MS = 20_000;
 /** How long one intent's booking is retried within a sweep. */
 const SWEEP_BOOKING_BUDGET_MS = 10_000;
-/** Least time between two sweeps of one workspace, per process. */
-const SWEEP_INTERVAL_MS = 30_000;
 const BACKOFF_BASE_MS = 30_000;
 const BACKOFF_MAX_MS = 60 * 60_000;
 
@@ -381,29 +379,4 @@ export const sweepIntents = async (
     console.warn(`[records] couldn't sweep the record write intents of ${organizationId}`, error);
   }
   return sweep.counts;
-};
-
-/** When each workspace was last swept in this process. */
-const lastSweptAt = new Map<string, number>();
-
-/**
- * Sweeps a workspace's due intents after the current response (`scheduleBackground`), at most
- * once per `SWEEP_INTERVAL_MS` per workspace and process. Called by every request of the
- * workspace (see the module comment).
- */
-export const scheduleSweep = (organizationId: string) => {
-  const now = Date.now();
-  const last = lastSweptAt.get(organizationId);
-  if (last !== undefined && now - last < SWEEP_INTERVAL_MS) {
-    return;
-  }
-  for (const [workspace, at] of lastSweptAt) {
-    if (now - at >= SWEEP_INTERVAL_MS) {
-      lastSweptAt.delete(workspace);
-    }
-  }
-  lastSweptAt.set(organizationId, now);
-  scheduleBackground(async () => {
-    await sweepIntents(organizationId);
-  }, `sweep the record write intents of ${organizationId}`);
 };

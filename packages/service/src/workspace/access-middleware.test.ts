@@ -274,6 +274,10 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     role,
   });
 
+  /** The admin's copilot syncing a data source: a tool call, so a request with its own principal. */
+  const adminsCopilotSync = () =>
+    routerClientFor(copilotOf("admin").principal).dataSources.sync({ dataSource: "" });
+
   before(async () => {
     fixture = await createTestWorkspace("Owner");
     await ensureWorkspace(fixture.organizationId);
@@ -383,12 +387,30 @@ describe("access middleware", { skip: dbSuiteSkip }, () => {
     }
   });
 
+  test("a request resolves its workspace once, however many procedures it calls", async () => {
+    const request = routerClientFor(signedIn("member").principal);
+    const refused = {
+      code: "FORBIDDEN",
+      message: "Only workspace owners and admins can do this. Ask an owner or admin.",
+    };
+    assert.deepEqual(await outcome(request.workspace.invitations({})), refused);
+    await setMemberRole(fixture.organizationId, people.member, "admin");
+    try {
+      // The same request (its context, its principal) keeps the workspace it resolved first.
+      assert.deepEqual(await outcome(request.workspace.invitations({})), refused);
+      const next = routerClientFor(signedIn("member").principal);
+      const promoted = await outcome(next.workspace.invitations({}));
+      assert.equal(promoted.code, "ok");
+    } finally {
+      await setMemberRole(fixture.organizationId, people.member, "member");
+    }
+  });
+
   test("the copilot acts with its person's role now, and not at all once they're gone", async () => {
-    const copilot = routerClientFor(copilotOf("admin").principal);
-    const asAdmin = await outcome(copilot.dataSources.sync({ dataSource: "" }));
+    const asAdmin = await outcome(adminsCopilotSync());
     assert.equal(asAdmin.code, "BAD_REQUEST");
     await setMemberRole(fixture.organizationId, people.admin, "member");
-    assert.deepEqual(await outcome(copilot.dataSources.sync({ dataSource: "" })), {
+    assert.deepEqual(await outcome(adminsCopilotSync()), {
       code: "FORBIDDEN",
       message: "Only workspace owners and admins can do this. Ask an owner or admin.",
     });

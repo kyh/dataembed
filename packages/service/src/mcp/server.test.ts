@@ -42,6 +42,9 @@ import { handleMcpRequest, MCP_SERVER_NAME } from "./server";
  */
 const ENDPOINT = "http://localhost:3000/api/mcp";
 
+/** An API key, as the tool lists the registry builds for one see it. */
+const KEY = { id: "key", name: "Key", type: "api_key" } as const;
+
 const inProcessFetch = (input: string | URL | Request, init?: RequestInit) =>
   handleMcpRequest(new Request(input, init));
 
@@ -196,7 +199,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
   test("lists exactly the tools the key's scopes and its creator's role allow, as the registry builds them", async () => {
     const defaults = await clientWith("Cursor", DEFAULT_KEY_SCOPES);
     const { tools } = await defaults.listTools();
-    const expected = agentToolsFor({ role: "owner", scopes: DEFAULT_KEY_SCOPES });
+    const expected = agentToolsFor({ actor: KEY, role: "owner", scopes: DEFAULT_KEY_SCOPES });
     assert.equal(tools.length, 21);
     assert.deepEqual(
       tools.map((tool) => tool.name),
@@ -223,7 +226,10 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
 
     const everything = await clientWith("Owner's agent", SCOPE_IDS);
     const listed = await everything.listTools();
-    assert.equal(listed.tools.length, agentToolsFor({ role: "owner", scopes: "all" }).length);
+    assert.equal(
+      listed.tools.length,
+      agentToolsFor({ actor: KEY, role: "owner", scopes: "all" }).length,
+    );
   });
 
   test("calls go through the router as the key: recorded under its name, refused for what it lacks", async () => {

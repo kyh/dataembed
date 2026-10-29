@@ -3,6 +3,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import type { Scope } from "@repo/contract/access";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -185,6 +186,13 @@ const testKit = definePluginServer(manifest, (api) => {
 
 const registry = createPluginRegistry([testKit]);
 const options = { registry };
+
+/** The refusal of plugin code whose starter lacks `scope`. */
+const pluginLacks = (scope: Scope) =>
+  hasCode(
+    "FORBIDDEN",
+    new RegExp(`^This plugin acts with the scopes of .* doesn't have .* \\(${scope}\\)\\.$`, "u"),
+  );
 
 /** Objects a `requires: ["insert"]` action ran on. */
 const insertedInto: string[] = [];
@@ -443,7 +451,7 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
   });
 
-  test("needs plugins:run, and writes through the plugin with the caller's scopes", async () => {
+  test("writes through the plugin with the caller's scopes", async () => {
     const recordId = await firstCompanyId();
     const input = {
       actionId: "rename",
@@ -451,14 +459,6 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       pluginId: "test-kit",
       target: { object: "companies" },
     };
-    await assert.rejects(
-      runPluginAction(
-        apiKeyWorkspace(fixture.organizationId, ["records:read", "records:write"]),
-        input,
-        options,
-      ),
-      hasCode("FORBIDDEN"),
-    );
     await assert.rejects(
       runPluginAction(
         apiKeyWorkspace(fixture.organizationId, ["plugins:run", "records:read"]),
@@ -706,6 +706,40 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
         `Saved to Workspace database. Its activity is still being recorded: it appears once this workspace is next used, a minute from now at the earliest. Records: ${recordId}.`,
       ],
     ]);
+  });
+
+  test("a plugin context holds its code to the procedures' access, with its starter's scopes", async () => {
+    const plugin = registry.plugins.get("test-kit");
+    assert.ok(plugin);
+    const started: string[] = [];
+    const contextFor = async (scopes: Scope[]) =>
+      createPluginContext({
+        initiator: apiKeyWorkspace(fixture.organizationId, scopes),
+        installation: await loadInstallation(fixture.organizationId, plugin.manifest),
+        origin: "test",
+        plugin,
+        run: null,
+        signal: AbortSignal.timeout(30_000),
+        startJob: (request) => {
+          started.push(request.jobId);
+          return Promise.reject(new Error("Started."));
+        },
+      });
+    const reader = await contextFor(["records:read"]);
+    const page = await reader.records.list({ limit: 1, object: "companies" });
+    assert.ok(page.rows.length > 0);
+    const start = { input: {}, jobId: "job", title: "Job" };
+    await assert.rejects(reader.runs.start(start), pluginLacks("plugins:run"));
+    await assert.rejects(reader.objects.list(), pluginLacks("schema:read"));
+    await assert.rejects(
+      reader.records.setCells({ cells: [], object: "companies" }),
+      pluginLacks("records:write"),
+    );
+    assert.deepEqual(started, [], "a refused start never reaches the engine");
+    const runner = await contextFor(["plugins:run"]);
+    await assert.rejects(runner.runs.start(start), { message: "Started." });
+    await assert.rejects(runner.records.list({ object: "companies" }), pluginLacks("records:read"));
+    assert.deepEqual(started, ["job"]);
   });
 
   test("kv stores JSON per plugin and workspace", async () => {

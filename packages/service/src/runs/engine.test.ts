@@ -32,13 +32,13 @@ import { hasCode } from "../testing/errors";
 import { waitForSettledRun } from "../testing/runs";
 import { until, waitFor } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { apiKeyWorkspace, closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { scheduleBackground, startBackground } from "./background";
 import { continueRunHandler } from "./continue-handler";
 import { continuationToken } from "./continuation";
 import type { EngineOptions } from "./engine";
-import { driveRun, startRun } from "./engine";
+import { driveRun, maintainWorkspace, recoverStaleRuns, startRun } from "./engine";
 import { cancelRun, getRun, listRuns } from "./runs";
 
 const LOST_ACCESS =
@@ -375,7 +375,7 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
     assert.equal(settled.leaseToken, null);
     assert.ok(settled.startedAt && settled.finishedAt);
     assert.equal(stepsTaken.get(started.id), 3);
-    const { events, run: dto } = await getRun(fixture.workspace, started.id, options);
+    const { events, run: dto } = await getRun(fixture.workspace, started.id);
     assert.equal(dto.status, "completed");
     assert.deepEqual(
       events.map((event) => event.message),
@@ -388,19 +388,13 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
   test("get with waitSeconds answers once the run settles, or when the time is up", async () => {
     const quick = await start({ delayMs: 100, to: 3 });
     const begun = Date.now();
-    const { run: settled } = await getRun(fixture.workspace, quick.id, {
-      ...options,
-      waitSeconds: 10,
-    });
+    const { run: settled } = await getRun(fixture.workspace, quick.id, { waitSeconds: 10 });
     assert.equal(settled.status, "completed");
     assert.ok(Date.now() - begun < 5000, "it answered when the run settled");
 
     const slow = await start({ delayMs: 150, to: 50 });
     const waitedFrom = Date.now();
-    const { run: unsettled } = await getRun(fixture.workspace, slow.id, {
-      ...options,
-      waitSeconds: 1,
-    });
+    const { run: unsettled } = await getRun(fixture.workspace, slow.id, { waitSeconds: 1 });
     assert.ok(["queued", "running"].includes(unsettled.status), unsettled.status);
     assert.ok(Date.now() - waitedFrom >= 1000, "it waited the time given");
     await cancelRun(fixture.workspace, slow.id, options);
@@ -422,7 +416,7 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
       .delete(recordWriteIntent)
       .where(eq(recordWriteIntent.organizationId, fixture.organizationId));
     assert.equal(settled.status, "completed");
-    const { events } = await getRun(fixture.workspace, settled.id, options);
+    const { events } = await getRun(fixture.workspace, settled.id);
     const notes = events.filter((event) => event.message.startsWith("Saved to"));
     assert.deepEqual(
       notes.map((event) => event.level),
@@ -478,7 +472,7 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
     assert.equal(settled.status, "failed");
     assert.equal(settled.error, "The provider is down");
     assert.equal(settled.consecutiveFailures, 3);
-    const { events } = await getRun(fixture.workspace, started.id, options);
+    const { events } = await getRun(fixture.workspace, started.id);
     assert.equal(events.filter((event) => event.level === "error").length, 3);
   });
 
@@ -518,7 +512,7 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
     assert.equal(again.run.status, "cancelled");
   });
 
-  test("resumes a run whose lease expired when someone reads it", async () => {
+  test("resumes a run whose lease expired, from its stored state", async () => {
     const row = await insertQueued(
       { to: 3 },
       {
@@ -531,31 +525,46 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
         status: "running",
       },
     );
-    const { run: read } = await getRun(fixture.workspace, row.id, options);
-    assert.equal(read.status, "running");
+    await recoverStaleRuns(fixture.organizationId, options);
     const settled = await waitForSettledRun(row.id);
     assert.equal(settled.status, "completed");
     assert.deepEqual(settled.result, { counted: 3 });
     assert.equal(stepsTaken.get(row.id), 2, "it continued from the stored state");
   });
 
-  test("a wait on a stale run in a request sees it resume before the answer", async () => {
-    const row = await insertQueued(
-      { to: 2 },
-      {
+  test("a request's maintenance resumes a stale run at once, so a wait in it sees it settle; once per 30 s", async () => {
+    // A workspace of its own: the shared one's maintenance already ticked (every step does).
+    const maintained = await createTestWorkspace("Maintained");
+    try {
+      const stale = {
         heartbeatAt: new Date(Date.now() - 120_000),
         leaseToken: crypto.randomUUID(),
         leaseUntil: new Date(Date.now() - 60_000),
+        organizationId: maintained.organizationId,
         startedAt: new Date(Date.now() - 180_000),
-        status: "running",
-      },
-    );
-    const begun = Date.now();
-    const { run: read } = await inRequestScope(() =>
-      getRun(fixture.workspace, row.id, { ...options, waitSeconds: 10 }),
-    );
-    assert.equal(read.status, "completed", "the run was driven while the request waited");
-    assert.ok(Date.now() - begun < 10_000, "it answered when the run settled");
+        startedBy: maintained.workspace.actor,
+        status: "running" as const,
+      };
+      const row = await insertQueued({ to: 2 }, stale);
+      const begun = Date.now();
+      const { run: read } = await inRequestScope(() => {
+        maintainWorkspace(maintained.organizationId, options);
+        return getRun(maintained.workspace, row.id, { waitSeconds: 10 });
+      });
+      assert.equal(read.status, "completed", "the run was driven while the request waited");
+      assert.ok(Date.now() - begun < 10_000, "it answered when the run settled");
+      // Within 30 s the workspace isn't maintained again: a run gone stale since waits.
+      const later = await insertQueued({ to: 1 }, stale);
+      maintainWorkspace(maintained.organizationId, options);
+      await sleep(500);
+      const untouched = await db.query.run.findFirst({ where: { id: later.id } });
+      assert.equal(untouched?.leaseToken, stale.leaseToken, "nothing claimed it");
+      await recoverStaleRuns(maintained.organizationId, options);
+      const resumed = await waitForSettledRun(later.id);
+      assert.equal(resumed.status, "completed");
+    } finally {
+      await maintained.remove();
+    }
   });
 
   test("hands a run to a new invocation when the budget is spent", async () => {
@@ -596,7 +605,7 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
     assert.equal(settled.result, null);
     await driveRun(started.id, options);
     assert.equal(stepsTaken.get(started.id), 1, "the step ran once");
-    const { events } = await getRun(fixture.workspace, started.id, options);
+    const { events } = await getRun(fixture.workspace, started.id);
     assert.deepEqual(
       events.map((event) => [event.level, event.message]),
       [
@@ -781,7 +790,7 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
     const settled = await waitForSettledRun(started.id);
     assert.equal(settled.status, "cancelled");
     assert.equal(settled.error, null);
-    const { events } = await getRun(fixture.workspace, started.id, options);
+    const { events } = await getRun(fixture.workspace, started.id);
     assert.deepEqual(
       events.map((event) => [event.level, event.message]),
       [
@@ -870,28 +879,23 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
   });
 
   test("lists runs newest first with a cursor, filtered by status", async () => {
-    const first = await listRuns(fixture.workspace, { limit: 2 }, options);
+    const first = await listRuns(fixture.workspace, { limit: 2 });
     assert.equal(first.runs.length, 2);
     assert.ok(first.nextCursor);
-    const second = await listRuns(
-      fixture.workspace,
-      { cursor: first.nextCursor ?? undefined, limit: 100 },
-      options,
-    );
+    const second = await listRuns(fixture.workspace, {
+      cursor: first.nextCursor ?? undefined,
+      limit: 100,
+    });
     const all = [...first.runs, ...second.runs];
     assert.equal(new Set(all.map((entry) => entry.id)).size, all.length, "no duplicates");
     const created = all.map((entry) => entry.createdAt);
     assert.deepEqual(created, created.toSorted().toReversed());
-    const failed = await listRuns(fixture.workspace, { limit: 100, status: "failed" }, options);
+    const failed = await listRuns(fixture.workspace, { limit: 100, status: "failed" });
     assert.ok(failed.runs.length >= 2);
     assert.ok(failed.runs.every((entry) => entry.status === "failed"));
     await assert.rejects(
-      listRuns(fixture.workspace, { cursor: "garbage", limit: 5 }, options),
+      listRuns(fixture.workspace, { cursor: "garbage", limit: 5 }),
       hasCode("BAD_REQUEST"),
-    );
-    await assert.rejects(
-      listRuns(apiKeyWorkspace(fixture.organizationId, ["records:read"]), { limit: 5 }, options),
-      hasCode("FORBIDDEN"),
     );
   });
 
@@ -910,8 +914,8 @@ describe("run engine", { skip: dbSuiteSkip }, () => {
 
 describe("background work in a request", () => {
   test("work started at once keeps the request alive for what it schedules after the response", async () => {
-    // A stale run a reader resumes goes on past the response: what its later steps schedule
-    // (event deliveries, runs they start) must keep the invocation alive too.
+    // A stale run a request's maintenance resumes goes on past the response: what its later
+    // steps schedule (event deliveries, runs they start) must keep the invocation alive too.
     const ran = new EventTarget();
     let lateDone = false;
     await inRequestScope(() => {

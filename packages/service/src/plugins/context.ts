@@ -8,8 +8,10 @@
  *   `event-dispatch.ts`), since enabling a plugin authorizes its automations.
  * - `settings` are the manifest defaults merged with the workspace's values; `secrets.get`
  *   decrypts the workspace's value, else reads the manifest's env fallback.
- * - `records` / `objects` are the record and metadata services, the same code path as the API
- *   (an object's rows are loaded once per context: see `crm/plugin-apis.ts`).
+ * - `records` / `objects` are the record and metadata services, the same code path as the API,
+ *   each call held to the access of the procedure doing the same work (`runs.start` to running
+ *   an action's), with the plugin's scopes: this is where plugin code's access is checked. An
+ *   object's rows are loaded once per context (see `crm/plugin-apis.ts`).
  * - `ai`, `web`, `kv`, `runs` and `log` reach the model factory, the guarded page fetch, plugin
  *   storage, the run engine and the run log (or the console outside a run).
  */
@@ -22,6 +24,7 @@ import type { WorkspaceModel } from "../ai/model";
 import { getWorkspaceModel } from "../ai/model";
 import { createPluginApis } from "../crm/plugin-apis";
 import { fetchPage } from "../web/fetch-page";
+import { assertProcedureAccess, procedureAccess } from "../workspace/procedure-access";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import type { InstallationState } from "./installation-store";
@@ -75,6 +78,12 @@ export interface PluginContextOptions {
   signal: AbortSignal;
   startJob: (request: StartJobRequest) => Promise<Run>;
 }
+
+/**
+ * `ctx.runs.start` is held to running a plugin action's access (`plugins:run`), like the records
+ * and objects APIs to their procedures' (`crm/plugin-apis.ts`).
+ */
+const START_RUN_ACCESS = procedureAccess("plugins", "runAction");
 
 /** The workspace context plugin writes run with: the plugin as actor, the initiator's scopes. */
 const pluginWorkspace = (initiator: WorkspaceContext, plugin: LoadedPlugin) =>
@@ -167,8 +176,9 @@ export const createPluginContext = (options: PluginContextOptions): PluginContex
     log: { error: log("error"), info: log("info"), warn: log("warn") },
     pluginId: manifest.id,
     runs: {
-      start: ({ input, jobId, key, objectId, title }) =>
-        options.startJob({
+      start: async ({ input, jobId, key, objectId, title }) => {
+        assertProcedureAccess(writer, START_RUN_ACCESS);
+        return await options.startJob({
           actionId: options.origin,
           input,
           jobId,
@@ -177,7 +187,8 @@ export const createPluginContext = (options: PluginContextOptions): PluginContex
           pluginId: manifest.id,
           title,
           workspace: initiator,
-        }),
+        });
+      },
     },
     secrets: {
       get: (key) => Promise.resolve(resolvePluginSecret(manifest, storedSecrets(), key)),

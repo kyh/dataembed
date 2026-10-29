@@ -171,7 +171,7 @@ const signIn = async (
 };
 
 const toolSet = (scopes: readonly Scope[]) =>
-  agentToolsFor({ role: "owner", scopes })
+  agentToolsFor({ actor: { id: "app", name: "OAuth app", type: "oauth" }, role: "owner", scopes })
     .map((tool) => tool.name)
     .toSorted();
 

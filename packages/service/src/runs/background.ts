@@ -5,7 +5,8 @@
  * logged, never thrown at the caller.
  *
  * `after(fn)` calls `fn` only once the response has closed, so work the request itself may wait
- * on (a stale run a reader re-kicks and then polls) starts at once instead (`startBackground`),
+ * on (a stale run its maintenance tick re-kicks while it polls the run) starts at once instead
+ * (`startBackground`),
  * and `after()` gets a callback awaiting it: the response's callbacks then don't finish before it,
  * so what it schedules with `after()` later is still kept alive (`after(promise)` wouldn't do that).
  */

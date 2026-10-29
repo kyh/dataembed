@@ -23,7 +23,6 @@ import { announceAfterResponse } from "../plugins/events";
 import { isPluginEnabled } from "../plugins/installation-store";
 import { getPlugin, resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertScope } from "../workspace/workspace-context";
 import { mergeConfigPatch } from "./config-patch";
 import type { AttributeRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
@@ -69,7 +68,6 @@ const assertPluginEnabled = async (organizationId: string, definition: FieldType
 const isManagedObject = (object: ObjectRow) => object.origin === "managed";
 
 export const createAttribute = async (workspace: WorkspaceContext, input: CreateAttributeInput) => {
-  assertScope(workspace, "schema:write");
   const { dataSource: source, object } = await loadObjectSchema(
     db,
     workspace.organizationId,
@@ -198,7 +196,6 @@ const nextConfig = (
 
 /** Renames, describes, hides or reconfigures an attribute (its config by patch). */
 export const updateAttribute = async (workspace: WorkspaceContext, input: UpdateAttributeInput) => {
-  assertScope(workspace, "schema:write");
   const { dataSource, object, row } = await requireAttributeOf(workspace.organizationId, input);
   const label =
     input.label === undefined ? row.label : storableLabel(input.label, "A field's name");
@@ -265,7 +262,6 @@ const assertNotReferenced = async (organizationId: string, row: AttributeRow) =>
  * column other objects' references point at.
  */
 export const deleteAttribute = async (workspace: WorkspaceContext, input: AttributeRefInput) => {
-  assertScope(workspace, "schema:write");
   const { object, row } = await requireAttributeOf(workspace.organizationId, input);
   if (row.isSystem) {
     throw badRequest("Built-in attributes can't be deleted.");
@@ -300,7 +296,6 @@ export const reorderAttributes = async (
   workspace: WorkspaceContext,
   input: ReorderAttributesInput,
 ) => {
-  assertScope(workspace, "schema:write");
   const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, input.object);
   const unknown = input.attributes.find((ref) => findAttribute(attributes, ref) === undefined);
   if (unknown !== undefined) {

@@ -95,8 +95,15 @@ const limitOf = (name: string) => {
   return z.object({ default: z.number(), maximum: z.number() }).parse(limit);
 };
 
+/** A key holding `scopes` whose creator has `role` now ("all": every scope, as the copilot's). */
+const caller = (role: MemberRole, scopes: readonly Scope[] | "all") => ({
+  actor: { id: "caller", name: "Caller", type: "api_key" as const },
+  role,
+  scopes,
+});
+
 const toolNames = (role: MemberRole, scopes: readonly Scope[] | "all") =>
-  new Set(agentToolsFor({ role, scopes }).map((tool) => tool.name));
+  new Set(agentToolsFor(caller(role, scopes)).map((tool) => tool.name));
 
 describe("the agent surface", () => {
   test("every procedure is a tool or an exclusion with a reason, never both", () => {
@@ -120,11 +127,11 @@ describe("the agent surface", () => {
 
   test("MCP and the copilot serve the same tools: one registry, every scope for every role", () => {
     assert.deepEqual(
-      agentToolsFor({ role: "owner", scopes: "all" }).map((tool) => tool.name),
+      agentToolsFor(caller("owner", "all")).map((tool) => tool.name),
       AGENT_TOOLS.map((tool) => tool.name),
     );
     assert.deepEqual(
-      agentToolsFor({ role: "owner", scopes: SCOPE_IDS }).map((tool) => tool.name),
+      agentToolsFor(caller("owner", SCOPE_IDS)).map((tool) => tool.name),
       AGENT_TOOLS.map((tool) => tool.name),
     );
   });
@@ -296,9 +303,9 @@ describe("the agent surface", () => {
   });
 
   test("tool lists stay within their token budgets", () => {
-    const everything = agentToolsFor({ role: "owner", scopes: "all" });
+    const everything = agentToolsFor(caller("owner", "all"));
     assert.ok(tokensOf(everything) <= 22_000, `every tool: ${tokensOf(everything)} tokens`);
-    const defaults = agentToolsFor({ role: "owner", scopes: DEFAULT_KEY_SCOPES });
+    const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPES));
     assert.equal(defaults.length, 21);
     assert.ok(tokensOf(defaults) <= 7000, `default key: ${tokensOf(defaults)} tokens`);
   });

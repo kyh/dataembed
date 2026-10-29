@@ -212,9 +212,10 @@ bookkeeping is booked in ours.
   intent that landed is dropped by the sweep, its source transaction aborted).
 - **The recovery sweep** (`crm/bookkeeping-recovery.ts`) books, or drops, intents their request
   didn't book, and delivers again the announcements a process didn't finish: after the response
-  of every request of the workspace (every oRPC procedure, so the app's pages and `/api/v1`, and
-  every record read or write, so MCP, the copilot and plugin runs too; `after()`, at most every
-  30 s per workspace and process; no cron), it claims up to 10 due intents (`FOR UPDATE SKIP
+  of every request of the workspace, as part of its maintenance tick (`maintainWorkspace` in
+  `runs/engine.ts`: every oRPC procedure, so the app's pages, `/api/v1`, MCP and the copilot,
+  and every plugin context, so plugin runs and event handlers too; `after()`, at most every 30 s
+  per workspace and process; no cron), it claims up to 10 due intents (`FOR UPDATE SKIP
   LOCKED`, leased for a minute, so concurrent sweeps never take the same one), reads their source
   transactions' outcomes on one dedicated connection per source, and books a committed write at
   its own `seq` and time, as its original actor, announcing it. An aborted one is dropped, logged.
@@ -536,9 +537,10 @@ records or reach outside the workspace (a web search sends its query to a provid
 action gets 40 s; past that it fails saying it may have partly run. An action's `requires` names the object capabilities it needs (`insert`, `update`, `delete`): it is
 hidden on, and refused for, objects without them. Long work returns a `run` driven by the **run
 engine** (`packages/service/src/runs`): a DB lease + heartbeat, steps executed in `after()` with
-a time budget, re-kicked when a reader sees a stale lease, cooperatively cancellable. A normal
-cancel is the step's job: it sees `run.isCancelled()`, releases what the run holds and returns,
-and `onAbandon` isn't called. A run the engine ends without a step that settled it gets the
+a time budget, re-kicked by the workspace's maintenance tick once its lease is stale (on every
+request of the workspace and every plugin context, at most every 30 s), cooperatively
+cancellable. A normal cancel is the step's job: it sees `run.isCancelled()`, releases what the
+run holds and returns, and `onAbandon` isn't called. A run the engine ends without a step that settled it gets the
 job's `onAbandon` once, best effort:
 
 - a cancel that came while a step was failing, or a throwing clean-up step of a run cancelled

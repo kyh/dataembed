@@ -26,9 +26,8 @@ import type { KeyCheck, ObjectBinding } from "../datasource/adapter";
 import { DataSourceError } from "../datasource/errors";
 import { mapAttributeType, pgTypeInfo } from "../datasource/postgres/type-map";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertAdmin, assertScope } from "../workspace/workspace-context";
+import { assertAdmin } from "../workspace/workspace-context";
 import { adapterForDataSource } from "./adapters";
-import { scheduleSweep } from "./bookkeeping-recovery";
 import { ensureWorkspace, findManagedSource, requireWorkspaceObjectRow } from "./bootstrap";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
@@ -53,7 +52,6 @@ import { listViews, loadViewRows, toViews } from "./views";
 
 /** Every object of the workspace, in sidebar order (bootstrapping a brand-new workspace). */
 export const listObjects = async (workspace: WorkspaceContext) => {
-  assertScope(workspace, "schema:read");
   await ensureWorkspace(workspace.organizationId);
   const [rows, sources] = await Promise.all([
     db
@@ -84,7 +82,6 @@ export const getObject = async (
   workspace: WorkspaceContext,
   ref: string,
 ): Promise<ObjectWithSchema> => {
-  assertScope(workspace, "schema:read");
   const object = await requireWorkspaceObjectRow(workspace.organizationId, ref);
   // Its views' rows need only its id: they are read with its attributes and data source.
   const [{ attributes, dataSource: source }, viewRows] = await Promise.all([
@@ -104,7 +101,6 @@ export const createObject = async (
   workspace: WorkspaceContext,
   input: CreateObjectInput,
 ): Promise<ObjectWithSchema> => {
-  assertScope(workspace, "schema:write");
   await ensureWorkspace(workspace.organizationId);
   const source = await findManagedSource(db, workspace.organizationId);
   if (!source) {
@@ -216,7 +212,6 @@ const assertKeyChangeable = async (executor: DbExecutor, object: ObjectRow) => {
     );
   }
   if (stored.pending) {
-    scheduleSweep(object.organizationId);
     throw conflict("Writes of this object are still being recorded; try again in a minute.");
   }
 };
@@ -316,7 +311,6 @@ const lockForKeyChange = async (tx: DbTransaction, object: ObjectRow) => {
 };
 
 export const updateObject = async (workspace: WorkspaceContext, input: UpdateObjectInput) => {
-  assertScope(workspace, "schema:write");
   const schema = await loadObjectSchema(db, workspace.organizationId, input.object);
   const { attributes, dataSource: source, object } = schema;
   const labelAttribute =
@@ -409,7 +403,6 @@ const plainTypeOf = (row: AttributeRow) =>
  * is the customer's). Views, overlay values and the timeline go with the object.
  */
 export const deleteObject = async (workspace: WorkspaceContext, ref: string) => {
-  assertScope(workspace, "schema:write");
   const object = await requireObjectRow(db, workspace.organizationId, ref);
   const references = await referencesTo(db, workspace.organizationId, object.id);
   const referencingObjects = new Map(

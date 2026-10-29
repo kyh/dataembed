@@ -1,7 +1,8 @@
 /**
- * Runs as the API sees them: list (newest first, keyset-paged), get with its log, cancel.
- * Reading a run also recovers it: an unfinished run nobody is driving (its lease expired, or it
- * was never picked up) is re-kicked, so work resumes after a crash as soon as someone looks.
+ * Runs as the API sees them: list (newest first, keyset-paged), get with its log, cancel. An
+ * unfinished run nobody drives (its lease expired, or it was never picked up) is re-kicked by the
+ * workspace's maintenance tick (`maintainWorkspace`, which every request of the workspace fires),
+ * so work resumes after a crash as soon as the workspace is used.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -14,10 +15,9 @@ import { z } from "zod";
 import { badRequest, notFound } from "../crm/errors";
 import { requireObjectRow } from "../crm/metadata";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { assertScope } from "../workspace/workspace-context";
 import { scheduleBackground } from "./background";
 import type { EngineOptions } from "./engine";
-import { cleanUpCancelledRun, recoverStaleRuns } from "./engine";
+import { cleanUpCancelledRun } from "./engine";
 import type { RunRow } from "./run-dto";
 import { toRun, toRunEvent } from "./run-dto";
 import { appendRunEvent } from "./run-log";
@@ -45,9 +45,7 @@ const decodeCursor = (cursor: string) => {
 export const listRuns = async (
   workspace: WorkspaceContext,
   input: ListRunsInput,
-  options: EngineOptions = {},
 ): Promise<{ nextCursor: string | null; runs: Run[] }> => {
-  assertScope(workspace, "plugins:run");
   const { organizationId } = workspace;
   const object = input.object ? await requireObjectRow(db, organizationId, input.object) : null;
   const after = input.cursor ? decodeCursor(input.cursor) : null;
@@ -68,10 +66,6 @@ export const listRuns = async (
     .limit(input.limit + 1);
   const page = rows.slice(0, input.limit);
   const last = page.at(-1);
-  recoverStaleRuns(
-    page.map((entry) => entry.row),
-    options,
-  );
   return {
     nextCursor: rows.length > input.limit && last ? encodeCursor(last.cursorAt, last.row.id) : null,
     runs: page.map((entry) => toRun(entry.row)),
@@ -101,17 +95,15 @@ const settledRunRow = async (row: RunRow, waitSeconds: number) => {
 
 /**
  * A run with its latest log entries. With `waitSeconds`, it answers once the run settles or the
- * time is up (a stale run is recovered first, so the wait can see it move).
+ * time is up (the request's maintenance tick starts re-kicking stale runs at once, so the wait can
+ * see one move).
  */
 export const getRun = async (
   workspace: WorkspaceContext,
   id: string,
-  options: EngineOptions & { waitSeconds?: number } = {},
+  { waitSeconds }: { waitSeconds?: number } = {},
 ): Promise<{ events: RunEvent[]; run: Run }> => {
-  assertScope(workspace, "plugins:run");
-  const { waitSeconds, ...engine } = options;
   let row = await requireRunRow(workspace.organizationId, id);
-  recoverStaleRuns([row], engine);
   if (waitSeconds) {
     row = await settledRunRow(row, waitSeconds);
   }
@@ -134,7 +126,6 @@ export const cancelRun = async (
   id: string,
   options: EngineOptions = {},
 ): Promise<{ run: Run }> => {
-  assertScope(workspace, "plugins:run");
   const { organizationId } = workspace;
   const own = and(eq(run.organizationId, organizationId), eq(run.id, id));
   const [unstarted] = await db
@@ -171,7 +162,6 @@ export const cancelRun = async (
       "info",
       `Cancellation requested by ${workspace.actor.name}.`,
     );
-    recoverStaleRuns([requested], options);
     return { run: toRun(requested) };
   }
   return { run: toRun(await requireRunRow(organizationId, id)) };

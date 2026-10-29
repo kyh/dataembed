@@ -17,6 +17,7 @@ import { createWorkspaceContext } from "../workspace/workspace-context";
 import { createAttribute, deleteAttribute } from "./attributes";
 import { ensureWorkspace } from "./bootstrap";
 import { createObject, deleteObject, getObject } from "./objects";
+import { createObjectsApi, createRecordsApi } from "./plugin-apis";
 import { createView, deleteView, updateView } from "./views";
 import {
   commentOnRecord,
@@ -44,6 +45,13 @@ const attributeId = (schema: ObjectWithSchema, slug: string) => {
 
 /** A cell write as the type checker takes it. */
 const asCellWrite = (cell: CellWrite) => cell;
+
+/** The refusal of plugin code whose starter lacks `scope` (labelled `label`). */
+const pluginLacks = (scope: string, label: string) =>
+  hasCode(
+    "FORBIDDEN",
+    `This plugin acts with the scopes of the key or connected app that started it, which doesn't have ${label} (${scope}).`,
+  );
 
 describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -600,17 +608,34 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await columnsOf(), []);
   });
 
-  test("checks scopes in the service, not only the router", async () => {
-    const readOnly = createWorkspaceContext({
-      actor: { id: "key", name: "Reader", type: "api_key" },
+  test("plugin code is held to the access of the procedure each call matches, with its scopes", async () => {
+    const reader = createWorkspaceContext({
+      actor: { id: "enrich", name: "Enrich", type: "plugin" },
       organizationId: fixture.organizationId,
       scopes: ["records:read"],
     });
+    const records = createRecordsApi(reader);
+    const page = await records.list({ limit: 1, object: "companies" });
+    const [first] = page.rows;
+    assert.ok(first);
+    const read = await records.get({ object: "companies", recordId: first.id });
+    assert.equal(read?.id, first.id);
+    const writes = [
+      () => records.create({ object: "companies", values: {} }),
+      () => records.update({ object: "companies", recordId: first.id, values: {} }),
+      () => records.setCells({ cells: [], object: "companies" }),
+    ];
+    for (const write of writes) {
+      await assert.rejects(write, pluginLacks("records:write", "Change records"));
+    }
+    const objects = createObjectsApi(reader);
+    await assert.rejects(objects.list(), pluginLacks("schema:read", "Read schema"));
+    await assert.rejects(objects.get("companies"), pluginLacks("schema:read", "Read schema"));
     await assert.rejects(
-      createRecord(readOnly, { object: "companies", values: {} }),
-      hasCode("FORBIDDEN"),
+      objects.createAttribute({ config: {}, label: "Score", object: "companies", type: "number" }),
+      pluginLacks("schema:write", "Change schema"),
     );
-    const page = await listRecords(readOnly, { limit: 1, object: "companies" });
-    assert.equal(page.rows.length, 1);
+    const schema = await createObjectsApi({ ...reader, scopes: ["schema:read"] }).get("companies");
+    assert.equal(schema?.object.slug, "companies");
   });
 });
