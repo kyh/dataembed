@@ -87,8 +87,8 @@ export const copilotLabel = (tool: AgentTool, input: JsonObject | undefined) =>
 
 /**
  * The eve tool for an agent tool. The person approves every write and every call that reaches
- * outside (`needsApproval`), and nothing else. The callbacks stay inline arrows that reference
- * only `path`: eve transforms those, not calls that build a callback.
+ * outside (`needsApproval`), and nothing else. Its callbacks and input schema are written inline
+ * so eve makes them durable, snapshotting what they capture: only `path`, which is JSON.
  */
 const copilotTool = ({ modelDescription, needsApproval, path }: AgentTool) =>
   defineTool({
