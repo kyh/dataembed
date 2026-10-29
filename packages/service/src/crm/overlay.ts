@@ -242,8 +242,8 @@ export const loadOverlayRows = async (
       and(
         eq(recordValue.organizationId, organizationId),
         eq(recordValue.objectId, objectId),
-        inArray(recordValue.attributeId, [...attributeIds]),
-        inArray(recordValue.recordId, [...recordIds]),
+        inArray(recordValue.attributeId, attributeIds),
+        inArray(recordValue.recordId, recordIds),
       ),
     );
   for (const row of rows) {
@@ -331,7 +331,6 @@ export const writeOverlayRows = async (
     recordId: write.recordId,
     status: write.status,
     statusSeq: seq,
-    updatedAt: sql`now()`,
     value: write.value ?? null,
     valueSeq: write.value === undefined ? 0 : seq,
   });
@@ -340,7 +339,6 @@ export const writeOverlayRows = async (
     provenance: fromLater("value", "provenance"),
     status: fromLater("status", "status"),
     statusSeq: sql`GREATEST(${recordValue.statusSeq}, excluded.status_seq)`,
-    updatedAt: sql`now()`,
     value: fromLater("value", "value"),
     valueSeq: sql`GREATEST(${recordValue.valueSeq}, excluded.value_seq)`,
   };
@@ -424,13 +422,13 @@ export const clearOverlayRowsBefore = async (
   const ofRecords = and(
     eq(recordValue.organizationId, organizationId),
     eq(recordValue.objectId, objectId),
-    inArray(recordValue.recordId, [...recordIds]),
+    inArray(recordValue.recordId, recordIds),
   );
   step();
   await tx.delete(recordValue).where(and(ofRecords, lt(recordValue.statusSeq, seq)));
   step();
   await tx
     .update(recordValue)
-    .set({ provenance: null, updatedAt: sql`now()`, value: null, valueSeq: 0 })
+    .set({ provenance: null, value: null, valueSeq: 0 })
     .where(and(ofRecords, gt(recordValue.valueSeq, 0), lt(recordValue.valueSeq, seq)));
 };

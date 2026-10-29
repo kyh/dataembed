@@ -281,7 +281,7 @@ export const revokeKeysIssuedThroughGrants = async (
   consentIds: readonly string[],
 ) => {
   if (consentIds.length > 0) {
-    await revokeLineage(executor, inArray(apiKey.issuedByConsentId, [...consentIds]));
+    await revokeLineage(executor, inArray(apiKey.issuedByConsentId, consentIds));
   }
 };
 

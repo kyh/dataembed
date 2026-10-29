@@ -54,7 +54,7 @@ const createdAt = () => timestamp("created_at", { withTimezone: true }).defaultN
 const updatedAt = () =>
   timestamp("updated_at", { withTimezone: true })
     .defaultNow()
-    .$onUpdate(() => new Date())
+    .$onUpdate(() => sql`now()`)
     .notNull();
 
 export const dataSourceKindEnum = pgEnum("data_source_kind", DATA_SOURCE_KINDS);

@@ -94,7 +94,7 @@ const issuedUnder = (
 ) =>
   sql`(${table.clientId}, ${table.userId}, ${table.referenceId}) IN (
     SELECT ${oauthConsent.clientId}, ${oauthConsent.userId}, ${oauthConsent.referenceId}
-    FROM ${oauthConsent} WHERE ${inArray(oauthConsent.id, [...consentIds])}
+    FROM ${oauthConsent} WHERE ${inArray(oauthConsent.id, consentIds)}
   )`;
 
 /**
@@ -108,7 +108,7 @@ const revokeGrants = async (executor: DbExecutor, consentIds: readonly string[])
   await revokeKeysIssuedThroughGrants(executor, consentIds);
   await executor.delete(oauthAccessToken).where(issuedUnder(oauthAccessToken, consentIds));
   await executor.delete(oauthRefreshToken).where(issuedUnder(oauthRefreshToken, consentIds));
-  await executor.delete(oauthConsent).where(inArray(oauthConsent.id, [...consentIds]));
+  await executor.delete(oauthConsent).where(inArray(oauthConsent.id, consentIds));
 };
 
 /** The ids of the grants matching `where`. */

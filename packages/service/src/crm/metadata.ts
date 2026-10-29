@@ -75,10 +75,7 @@ export const loadAttributeRowsByObject = async (
     .select()
     .from(attribute)
     .where(
-      and(
-        eq(attribute.organizationId, organizationId),
-        inArray(attribute.objectId, [...objectIds]),
-      ),
+      and(eq(attribute.organizationId, organizationId), inArray(attribute.objectId, objectIds)),
     )
     .orderBy(asc(attribute.position), asc(attribute.createdAt));
   for (const row of rows) {

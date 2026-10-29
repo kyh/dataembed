@@ -6,7 +6,7 @@
  */
 import type { AgentThread, AgentToken, StartThreadInput } from "@repo/contract/ai/ai-schema";
 import { displayName } from "@repo/contract/workspace/display-name";
-import { and, desc, eq } from "@repo/db";
+import { and, desc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentThread } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
@@ -206,7 +206,7 @@ export const touchCopilotThread = async (
   try {
     await db
       .update(agentThread)
-      .set({ updatedAt: new Date() })
+      .set({ updatedAt: sql`now()` })
       .where(ownedBy(subject, subject.threadId));
   } catch (error) {
     console.error("[agent] could not mark the copilot thread active", error);

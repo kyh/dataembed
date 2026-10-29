@@ -98,9 +98,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import { ORPCError } from "@orpc/server";
-import { eq, sql } from "@repo/db";
+import { and, eq, gt, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
+import { attribute, crmObject, recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
+import { organization } from "@repo/db/drizzle-schema-auth";
 import { localSetting } from "@repo/db/session-limits";
 import postgres from "postgres";
 import { z } from "zod";
@@ -407,9 +408,6 @@ const EVENT_CHUNK = 1000;
 const idList = (ids: readonly string[]) =>
   sql`(SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`;
 
-const recordIdRowsSchema = z.array(z.object({ recordId: z.string() }));
-const idRowsSchema = z.array(z.object({ id: z.string() }));
-
 /**
  * Takes the advisory keys of a write of some records' cells (`recordLocks`): the object's key,
  * then the records' keys, distinct and sorted. Every writer of cells takes them in this order
@@ -442,8 +440,6 @@ const lockKeys = async (
   }
 };
 
-const sameKeyRowsSchema = z.array(z.object({ sameKey: z.boolean() }));
-
 /**
  * Locks the plan's parent rows (organization, object, its attributes in id order) against
  * deletion, then the advisory keys `planLocks` names. Returns the attributes that still exist,
@@ -454,18 +450,22 @@ const sameKeyRowsSchema = z.array(z.object({ sameKey: z.boolean() }));
 const lockPlan = async (tx: DbTransaction, plan: BookkeepingPlan, step: () => void) => {
   const { objectId, organizationId } = plan;
   step();
-  const organization = await tx.execute(
-    sql`SELECT 1 FROM public.organization WHERE id = ${organizationId} FOR KEY SHARE`,
-  );
-  if (organization.length === 0) {
+  const [org] = await tx
+    .select({ id: organization.id })
+    .from(organization)
+    .where(eq(organization.id, organizationId))
+    .for("key share");
+  if (!org) {
     return null;
   }
   step();
-  const [object] = sameKeyRowsSchema.parse(
-    await tx.execute(
-      sql`SELECT coalesce(to_jsonb(primary_key) = ${JSON.stringify(plan.key)}::jsonb, false) AS "sameKey" FROM public.object WHERE organization_id = ${organizationId} AND id = ${objectId}::uuid FOR KEY SHARE`,
-    ),
-  );
+  const [object] = await tx
+    .select({
+      sameKey: sql<boolean>`coalesce(to_jsonb(${crmObject.primaryKey}) = ${JSON.stringify(plan.key)}::jsonb, false)`,
+    })
+    .from(crmObject)
+    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, objectId)))
+    .for("key share");
   if (!object) {
     return null;
   }
@@ -476,10 +476,19 @@ const lockPlan = async (tx: DbTransaction, plan: BookkeepingPlan, step: () => vo
   let live: string[] = [];
   if (attributeIds.length > 0) {
     step();
-    const rows = await tx.execute(
-      sql`SELECT id::text AS "id" FROM public.attribute WHERE organization_id = ${organizationId} AND object_id = ${objectId}::uuid AND id::text IN ${idList(attributeIds)} ORDER BY id FOR KEY SHARE`,
-    );
-    live = idRowsSchema.parse(rows).map((row) => row.id);
+    const rows = await tx
+      .select({ id: attribute.id })
+      .from(attribute)
+      .where(
+        and(
+          eq(attribute.organizationId, organizationId),
+          eq(attribute.objectId, objectId),
+          sql`${attribute.id}::text IN ${idList(attributeIds)}`,
+        ),
+      )
+      .orderBy(attribute.id)
+      .for("key share");
+    live = rows.map((row) => row.id);
   }
   await lockKeys(tx, organizationId, objectId, planLocks(plan), step);
   return new Set(live);
@@ -495,14 +504,19 @@ const lockPlan = async (tx: DbTransaction, plan: BookkeepingPlan, step: () => vo
 const tombstonedRecords = async (tx: DbTransaction, plan: BookkeepingPlan, step: () => void) => {
   const recordIds = plan.records.map((record) => record.recordId);
   step();
-  const rows = await tx.execute(sql`SELECT DISTINCT record_id AS "recordId"
-FROM public.record_event
-WHERE organization_id = ${plan.organizationId}
-  AND object_id = ${plan.objectId}::uuid
-  AND record_id IN ${idList(recordIds)}
-  AND clears
-  AND seq > ${plan.seq.seq}`);
-  return new Set(recordIdRowsSchema.parse(rows).map((row) => row.recordId));
+  const rows = await tx
+    .selectDistinct({ recordId: recordEvent.recordId })
+    .from(recordEvent)
+    .where(
+      and(
+        eq(recordEvent.organizationId, plan.organizationId),
+        eq(recordEvent.objectId, plan.objectId),
+        sql`${recordEvent.recordId} IN ${idList(recordIds)}`,
+        recordEvent.clears,
+        gt(recordEvent.seq, plan.seq.seq),
+      ),
+    );
+  return new Set(rows.map((row) => row.recordId));
 };
 
 const pendingClearRowsSchema = z.array(

@@ -3,7 +3,7 @@
  * counters, cursors and caches — not records (those belong in objects) and not secrets.
  */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { and, eq, sql } from "@repo/db";
+import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { pluginKv } from "@repo/db/drizzle-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
@@ -45,7 +45,7 @@ export const createPluginKv = (organizationId: string, pluginId: string): Plugin
         .insert(pluginKv)
         .values({ key, organizationId, pluginId, value })
         .onConflictDoUpdate({
-          set: { updatedAt: sql`now()`, value },
+          set: { value },
           target: [pluginKv.organizationId, pluginKv.pluginId, pluginKv.key],
         });
     },

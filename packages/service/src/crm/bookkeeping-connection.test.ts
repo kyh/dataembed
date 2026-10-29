@@ -69,7 +69,7 @@ type TestWorkspace = Awaited<ReturnType<typeof createTestWorkspace>>;
 /** The first statement of every attempt of ours (bookings, intents, sweeps): its settings. */
 const ATTEMPT = /set_config\('lock_timeout', '250', true\)/u;
 /** A booking attempt's first lock (right after its settings): where a booking starts. */
-const BOOKING = /FROM public\.organization WHERE id = \$1 FOR KEY SHARE/u;
+const BOOKING = /from "organization" where "organization"\."id" = \$1 for key share/u;
 const EVENT_INSERT = /insert into "record_event"/u;
 const CELL_UPSERT = /insert into "record_value"/u;
 /** The intent a write with a source part records in its source transaction, taking its seq. */
