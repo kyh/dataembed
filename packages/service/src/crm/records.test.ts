@@ -644,4 +644,40 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     const schema = await schemaReader.objects.get("companies");
     assert.equal(schema?.object.slug, "companies");
   });
+
+  test("related records include an object's references to itself", async () => {
+    const teams = await createObject(fixture.workspace, {
+      icon: "folder",
+      labelPlural: "Teams",
+      labelSingular: "Team",
+    });
+    const { attribute: parent } = await createAttribute(fixture.workspace, {
+      config: { reference: { targetObject: teams.object.id } },
+      label: "Parent",
+      object: teams.object.id,
+      type: "record_reference",
+    });
+    const name = attributeId(teams, "name");
+    const { record: platform } = await createRecord(fixture.workspace, {
+      object: "teams",
+      values: { [name]: "Platform" },
+    });
+    const { record: storage } = await createRecord(fixture.workspace, {
+      object: "teams",
+      values: { [name]: "Storage", [parent.id]: platform.id },
+    });
+    const { related } = await relatedRecords(fixture.workspace, {
+      object: "teams",
+      recordId: platform.id,
+    });
+    assert.deepEqual(
+      related.map((group) => [
+        group.object.slug,
+        group.attribute.slug,
+        group.rows.map((row) => row.id),
+        group.total,
+      ]),
+      [["teams", "parent", [storage.id], 1]],
+    );
+  });
 });

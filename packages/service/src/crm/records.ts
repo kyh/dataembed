@@ -1572,8 +1572,9 @@ export const relatedRecords = async (
     throw missingRecord(scope, input.recordId);
   }
   const liveColumns = new Set(scope.binding.columns.map((column) => column.column));
-  // Each referencing object is opened once, however many of its attributes point here.
-  const owners = new Map<string, Promise<RecordScope>>();
+  // Each referencing object is opened once, however many of its attributes point here; this
+  // object (its references to itself) is open already.
+  const owners = new Map([[scope.object.id, Promise.resolve(scope)]]);
   const openOwner = (objectId: string) => {
     const opening = owners.get(objectId) ?? openScope(workspace, objectId);
     owners.set(objectId, opening);
