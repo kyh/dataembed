@@ -9,6 +9,7 @@ import {
   excludedOperations,
   inputSchemaOf,
   maskWriteOnly,
+  procedureAt,
   SUBJECT_FIELDS,
   toolNameOf,
   WRITE_ONLY_MASK,
@@ -274,6 +275,22 @@ describe("the agent surface", () => {
         },
         tool.name,
       );
+    }
+  });
+
+  test("every tool takes its procedure's input: the same fields with the same schemas, but an agent limit", () => {
+    for (const tool of AGENT_TOOLS) {
+      const procedureInput = inputSchemaOf(procedureAt(tool.path)).shape;
+      assert.deepEqual(
+        Object.keys(tool.input.shape).toSorted(),
+        Object.keys(procedureInput).toSorted(),
+        tool.name,
+      );
+      for (const [field, schema] of Object.entries(procedureInput)) {
+        if (field !== "limit") {
+          assert.equal(tool.input.shape[field], schema, `${tool.name}: ${field}`);
+        }
+      }
     }
   });
 

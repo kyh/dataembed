@@ -130,7 +130,7 @@ export const getPluginInfo = async (
 };
 
 /** An object as action listing sees it: its attributes' types and what its records allow. */
-interface OfferedOn {
+export interface OfferedOn {
   attributes: readonly { type: string }[];
   object: CrmObject;
 }
@@ -165,15 +165,15 @@ const offeredActions = (workspace: WorkspaceContext, plugin: LoadedPlugin, on: O
 
 /**
  * Actions of enabled, ready plugins for several targets at once, in the order given: for an
- * object ref, its object/records/attribute actions (typed ones only when the object has an
- * attribute of their type, and none whose required capabilities it lacks); for `null`, workspace
- * actions. Only the actions the caller may run (`offeredTo`). Installations and each plugin's
- * readiness (which may call the plugin's status checks) are read once per call, however many
- * targets.
+ * object (with its attributes, as the caller loaded them), its object/records/attribute actions
+ * (typed ones only when the object has an attribute of their type, and none whose required
+ * capabilities it lacks); for `null`, workspace actions. Only the actions the caller may run
+ * (`offeredTo`). Installations and each plugin's readiness (which may call the plugin's status
+ * checks) are read once per call, however many targets.
  */
 export const listPluginActionsByTarget = async (
   workspace: WorkspaceContext,
-  input: { targets: readonly (string | null)[] },
+  targets: readonly (OfferedOn | null)[],
   options: EngineOptions = {},
 ): Promise<PluginActionInfo[][]> => {
   const plugins = [...registryOf(options).plugins.values()];
@@ -190,12 +190,7 @@ export const listPluginActionsByTarget = async (
     return checked;
   };
   return await Promise.all(
-    input.targets.map(async (target) => {
-      const schema = target ? await loadObjectSchema(db, workspace.organizationId, target) : null;
-      const on = schema && {
-        attributes: schema.attributes,
-        object: toCrmObject(schema.object, schema.dataSource),
-      };
+    targets.map(async (on) => {
       const perPlugin = await Promise.all(
         plugins.map(async (plugin) => {
           const actions = offeredActions(workspace, plugin, on);
@@ -217,11 +212,14 @@ export const listPluginActions = async (
   input: { object?: string },
   options: EngineOptions = {},
 ): Promise<PluginActionInfo[]> => {
-  const [actions = []] = await listPluginActionsByTarget(
-    workspace,
-    { targets: [input.object || null] },
-    options,
-  );
+  const schema = input.object
+    ? await loadObjectSchema(db, workspace.organizationId, input.object)
+    : null;
+  const on = schema && {
+    attributes: schema.attributes,
+    object: toCrmObject(schema.object, schema.dataSource),
+  };
+  const [actions = []] = await listPluginActionsByTarget(workspace, [on], options);
   return actions;
 };
 

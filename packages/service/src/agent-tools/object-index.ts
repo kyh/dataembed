@@ -3,9 +3,10 @@
  * label attribute, reference targets by slug.
  *
  * Opening an index reads the object's metadata without the `schema:read` scope: a record's field
- * names are part of reading or writing it, which the router already allowed (`records:read` /
- * `records:write`). It is only opened after the procedure answered, or refused a record's
- * values, so the object exists.
+ * names are part of reading or writing it, which the router allows (`records:read` /
+ * `records:write`). Presenters read it alongside the procedure's call, and only use it once the
+ * call answered (or refused a record's values), so nothing of it reaches a caller the router
+ * refused.
  */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";

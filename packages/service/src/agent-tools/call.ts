@@ -2,17 +2,14 @@
  * One agent tool call, the same for MCP and the copilot: validate the input with the tool's
  * schema, call the procedure through the app router as the caller's principal (so auth, scopes,
  * roles, validation and DTO projections are the router's own), and present the result for a
- * model. Every failure is a tool error with a message for the model, never an exception.
+ * model (`presenters.ts`). Every failure is a tool error with a message for the model, never an
+ * exception.
  */
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
-import { call, getRouter, Procedure } from "@orpc/server";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 
 import type { ORPCContext, RequestPrincipal } from "../orpc-context";
-import { appRouter } from "../root-router";
 import { MAX_READ_RESULT_CHARS } from "./compact";
 import type { PresentView } from "./presenters";
-import { passThrough } from "./presenters";
 import type { AgentTool, AgentToolInput } from "./registry";
 import { agentToolErrorMessage, invalidInputMessage } from "./tool-errors";
 
@@ -22,7 +19,10 @@ import { agentToolErrorMessage, invalidInputMessage } from "./tool-errors";
  */
 export type AgentPrincipal = Extract<RequestPrincipal, { kind: "api_key" | "copilot" | "oauth" }>;
 
-type AgentCallOutcome = { ok: true; value: JsonValue } | { message: string; ok: false };
+/** A call's result as JSON for a model (its text, as MCP sends it, and its value), or why not. */
+type AgentCallOutcome =
+  | { ok: true; text: string; value: JsonValue }
+  | { message: string; ok: false };
 
 const viewOf = (principal: AgentPrincipal, origin: string): PresentView => {
   switch (principal.kind) {
@@ -47,19 +47,6 @@ const viewOf = (principal: AgentPrincipal, origin: string): PresentView => {
       throw principal satisfies never;
     }
   }
-};
-
-/** A procedure without a presenter: its result passes through (`passThrough`). */
-const callPlain = async (
-  tool: AgentTool,
-  input: Readonly<JsonObject>,
-  context: ORPCContext,
-): Promise<JsonValue> => {
-  const procedure = getRouter(appRouter, tool.path);
-  if (!(procedure instanceof Procedure)) {
-    throw new TypeError(`No procedure at ${tool.path.join(".")}.`);
-  }
-  return passThrough(await call(procedure, input, { context }));
 };
 
 /** The optional inputs that make a read smaller, and how a refusal names them. */
@@ -97,22 +84,17 @@ export const callAgentTool = async (
   args: AgentToolInput,
   origin: string,
 ): Promise<AgentCallOutcome> => {
-  const parsed = tool.input.safeParse(args);
-  if (!parsed.success) {
-    return { message: invalidInputMessage(tool.name, parsed.error.issues), ok: false };
-  }
-  // What the tool's schema made of the input (its defaults applied), as the JSON it is.
-  const input = jsonObjectSchema.parse(parsed.data);
   const context: ORPCContext = { headers: new Headers(), principal };
   try {
-    const value = tool.presenter
-      ? await tool.presenter.present(input, { context, view: viewOf(principal, origin) })
-      : await callPlain(tool, input, context);
-    const { length } = JSON.stringify(value);
+    const presented = await tool.present(args, { context, view: viewOf(principal, origin) });
+    if (!presented.ok) {
+      return { message: invalidInputMessage(tool.name, presented.issues), ok: false };
+    }
+    const { length } = presented.text;
     if (tool.access.kind === "read" && length > MAX_READ_RESULT_CHARS) {
       return { message: tooLarge(tool, length), ok: false };
     }
-    return { ok: true, value };
+    return presented;
   } catch (error) {
     return { message: agentToolErrorMessage(tool.name, error), ok: false };
   }

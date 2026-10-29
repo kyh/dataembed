@@ -21,20 +21,23 @@ export const AI_SETTINGS_FAILED_MESSAGE =
   "The copilot couldn't load this workspace's AI settings. Try again.";
 
 /**
- * Loads the workspace's AI settings. eve turns a failure here into the turn's
- * MODEL_SELECTION_FAILED and shows its message, and a database error's message holds the failed
- * query (`select … "secret" … from "ai_settings"`), so the error is only logged (with its cause)
- * and the step fails with `AI_SETTINGS_FAILED_MESSAGE`, without the cause (eve walks cause chains
- * into the turn too).
+ * Loads the workspace's AI settings, alongside `standing` (a step's membership check), whose
+ * refusal is the error when it fails: the settings' failure is then neither logged nor told. eve
+ * turns a failure here into the turn's MODEL_SELECTION_FAILED and shows its message, and a
+ * database error's message holds the failed query (`select … "secret" … from "ai_settings"`), so
+ * the error is only logged (with its cause) and the step fails with `AI_SETTINGS_FAILED_MESSAGE`,
+ * without the cause (eve walks cause chains into the turn too).
  */
-const loadAiSettings = async (organizationId: string) => {
-  try {
-    return await loadAiConfig(organizationId);
-  } catch (error) {
-    console.error("[copilot] couldn't load AI settings", error);
-    // oxlint-disable-next-line eslint/preserve-caught-error -- the cause holds the failed query, and eve shows a cause chain to the model and the person
+const loadAiSettings = async (organizationId: string, standing?: Promise<unknown>) => {
+  const [checked, loaded] = await Promise.allSettled([standing, loadAiConfig(organizationId)]);
+  if (checked.status === "rejected") {
+    throw checked.reason;
+  }
+  if (loaded.status === "rejected") {
+    console.error("[copilot] couldn't load AI settings", loaded.reason);
     throw new Error(AI_SETTINGS_FAILED_MESSAGE);
   }
+  return loaded.value;
 };
 
 /** For model ids the table below doesn't know: small enough for any current chat model. */
@@ -99,9 +102,9 @@ export const sessionModel = async (caller: CopilotCaller | null) => {
  * its context window like the session selection does (see `contextWindowFor`).
  */
 export const stepModel = async (caller: CopilotCaller | null) => {
+  const { organizationId } = copilotPrincipal(caller);
   // Every step re-checks membership, so a turn ends once its person is removed.
-  const { organizationId } = await copilotStanding(caller);
-  const config = await loadAiSettings(organizationId);
+  const config = await loadAiSettings(organizationId, copilotStanding(caller));
   const resolved = modelForConfig(config);
   if (!resolved) {
     throw new Error(aiUnavailableReason(config) ?? AI_SETTINGS_FAILED_MESSAGE);

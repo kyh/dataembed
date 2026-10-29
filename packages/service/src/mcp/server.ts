@@ -25,6 +25,7 @@ import {
 // The low-level server: the tools are listed from definitions built once, not registered per
 // request (`McpServer.registerTool` would convert every schema again on each tools/list).
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { readRequestBody } from "@modelcontextprotocol/sdk/server/requestBody.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { AccessTokenAuthorization } from "better-auth/oauth2";
 import {
@@ -96,7 +97,7 @@ const createMcpServer = (
       return errorResult(`There is no tool named ${params.name}.`);
     }
     const outcome = await callAgentTool(principal, tool, params.arguments ?? {}, origin);
-    return outcome.ok ? textResult(JSON.stringify(outcome.value)) : errorResult(outcome.message);
+    return outcome.ok ? textResult(outcome.text) : errorResult(outcome.message);
   });
   return server;
 };
@@ -213,17 +214,35 @@ const authenticate = async (
   return invalidToken("That isn't a dataembed access token or API key.", authorization);
 };
 
-/**
- * Whether a JSON-RPC body (one message or a batch) initializes the connection, as the transport
- * tells. Not from `mcp-protocol-version`: the spec requires it after `initialize` without ruling
- * it out on it, and some clients (the Java SDK) send it on every request.
- */
-const initializes = async (request: Request) => {
+/** A POST's JSON-RPC body (one message or a batch), read and parsed once. */
+interface JsonRpcBody {
+  /**
+   * Whether it initializes the connection, as the transport tells. Not from
+   * `mcp-protocol-version`: the spec requires it after `initialize` without ruling it out on it,
+   * and some clients (the Java SDK) send it on every request.
+   */
+  initializes: boolean;
+  /**
+   * The body for the transport (`parsedBody`): undefined when it is too large (the transport's
+   * own limit) or not JSON, so the transport reads the request itself and refuses it (413, or a
+   * JSON-RPC parse error).
+   */
+  parsed: unknown;
+}
+
+const NO_JSON_BODY: JsonRpcBody = { initializes: false, parsed: undefined };
+
+const readJsonRpcBody = async (request: Request): Promise<JsonRpcBody> => {
   try {
-    const body: unknown = await request.clone().json();
-    return (Array.isArray(body) ? body : [body]).some(isInitializeRequest);
+    const body = await readRequestBody(request.clone());
+    if (body.tooLarge) {
+      return NO_JSON_BODY;
+    }
+    const parsed: unknown = JSON.parse(body.text);
+    const messages: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
+    return { initializes: messages.some(isInitializeRequest), parsed };
   } catch {
-    return false;
+    return NO_JSON_BODY;
   }
 };
 
@@ -251,11 +270,12 @@ export const handleMcpRequest = async (request: Request): Promise<Response> => {
   if (!(await countCredentialRequest(workspace.actor.id))) {
     return jsonRpcError(429, RATE_LIMITS.credential.message, { "retry-after": "60" });
   }
+  const body = await readJsonRpcBody(request);
   const server = createMcpServer(
     principal,
     new URL(request.url).origin,
     agentToolsFor(workspace),
-    (await initializes(request)) ? await mcpInstructions(workspace) : undefined,
+    body.initializes ? await mcpInstructions(workspace) : undefined,
   );
   const transport = new WebStandardStreamableHTTPServerTransport({
     enableJsonResponse: true,
@@ -263,7 +283,7 @@ export const handleMcpRequest = async (request: Request): Promise<Response> => {
   });
   await server.connect(transport);
   try {
-    return await transport.handleRequest(request);
+    return await transport.handleRequest(request, { parsedBody: body.parsed });
   } finally {
     // JSON responses are complete once returned; nothing outlives the request.
     await server.close();

@@ -132,6 +132,25 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     await closeTestPools();
   });
 
+  test("a workspace's first call sets it up, and the records it read come back presented", async () => {
+    // The object's index is read alongside the call, before the call has set the workspace up.
+    const fresh = await createTestWorkspace("Noor");
+    try {
+      const principal: AgentPrincipal = {
+        kind: "copilot",
+        organizationId: fresh.organizationId,
+        userId: fresh.userId,
+      };
+      const page = pageSchema.parse(await ok(principal, "records_list", { object: "people" }));
+      assert.equal(page.object, "people");
+      // The sample people, labelled and with values by slug: the index was there to present them.
+      assert.ok(labels(page).includes("Maya Rossi"), labels(page).join(","));
+      assert.ok(page.records.every((record) => "email" in record.values));
+    } finally {
+      await fresh.remove();
+    }
+  });
+
   test("workspace_describe names objects, attributes, options, references and data sources by slug", async () => {
     const described = z
       .object({

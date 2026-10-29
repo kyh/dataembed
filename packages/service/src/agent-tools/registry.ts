@@ -1,17 +1,12 @@
 /**
  * The agent tools as MCP and the copilot serve them: one per agent-callable procedure of the
- * contract (`agentCatalog`), with its input schema (the procedure's own, with the agent page size
- * a presenter sets), that schema as JSON Schema, MCP annotations from its access, and whether the
- * copilot asks the person first. Built once at module load; a caller gets the tools its role and
- * scopes allow (`agentToolsFor`), the same set on both surfaces.
+ * contract (`agentCatalog`), with its presenter and input schema (the procedure's own, with the
+ * agent page size a presenter sets), that schema as JSON Schema, MCP annotations from its access,
+ * and whether the copilot asks the person first. Built once at module load; a caller gets the
+ * tools its role and scopes allow (`agentToolsFor`), the same set on both surfaces.
  */
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
-import {
-  agentCatalog,
-  inputSchemaOf,
-  procedureAt,
-  toolDescription,
-} from "@repo/contract/agent-catalog";
+import { agentCatalog, toolDescription } from "@repo/contract/agent-catalog";
 import type { AgentAccess } from "@repo/contract/access";
 import type { ListToolsResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { ToolSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -20,24 +15,24 @@ import { z } from "zod";
 import type { ProcedureCaller } from "../workspace/procedure-access";
 import { accessRefusal } from "../workspace/procedure-access";
 import type { Presenter } from "./presenters";
-import { PRESENTERS } from "./presenters";
+import { presenterOf } from "./presenters";
 
 /** A tool's input as JSON Schema, as MCP `tools/list` sends it. */
 type ToolInputJsonSchema = ListToolsResult["tools"][number]["inputSchema"];
 
-/** A tool's input once its schema validated it. */
+/** A tool's input as an agent sends it, or once its schema validated it. */
 export type AgentToolInput = z.output<z.ZodObject>;
 
 export interface AgentTool extends AgentToolInfo {
   annotations: ToolAnnotations;
-  /** Validates (and defaults) an agent's input before the router sees it. */
+  /** Validates (and defaults) an agent's input before the router sees it (`present` checks it). */
   input: z.ZodObject;
   inputJsonSchema: ToolInputJsonSchema;
   /** The description a model reads: the agent description and the access line. */
   modelDescription: string;
   /** The copilot asks the person before every call: writes, and calls that reach outside. */
   needsApproval: boolean;
-  presenter: Presenter | undefined;
+  present: Presenter["present"];
 }
 
 /**
@@ -62,24 +57,6 @@ const annotationsOf = (tool: AgentToolInfo): ToolAnnotations => {
   };
 };
 
-/** The procedure's input with the tool's agent page size, when its presenter sets one. */
-const agentInput = (tool: AgentToolInfo, presenter: Presenter | undefined): z.ZodObject => {
-  const input = inputSchemaOf(procedureAt(tool.path));
-  if (!presenter?.pageSize) {
-    return input;
-  }
-  const { default: pageDefault, max } = presenter.pageSize;
-  return input.extend({
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(max)
-      .default(pageDefault)
-      .describe(`Page size (at most ${max})`),
-  });
-};
-
 /** The input as JSON Schema, checked against what MCP accepts for a tool's input. */
 const jsonSchemaOf = (input: z.ZodObject): ToolInputJsonSchema => {
   const { $schema: _dialect, ...schema } = z.toJSONSchema(input, { io: "input" });
@@ -87,8 +64,7 @@ const jsonSchemaOf = (input: z.ZodObject): ToolInputJsonSchema => {
 };
 
 const buildTool = (tool: AgentToolInfo): AgentTool => {
-  const presenter = PRESENTERS.get(tool.path.join("."));
-  const input = agentInput(tool, presenter);
+  const { input, present } = presenterOf(tool.path);
   return {
     ...tool,
     annotations: annotationsOf(tool),
@@ -96,7 +72,7 @@ const buildTool = (tool: AgentToolInfo): AgentTool => {
     inputJsonSchema: jsonSchemaOf(input),
     modelDescription: toolDescription(tool),
     needsApproval: needsApproval(tool.access),
-    presenter,
+    present,
   };
 };
 

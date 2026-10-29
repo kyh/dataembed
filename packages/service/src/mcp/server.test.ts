@@ -94,6 +94,14 @@ const ping = (headers: Record<string, string>) =>
     }),
   );
 
+/** The JSON-RPC error a response carries. */
+const jsonRpcErrorOf = async (response: Response) => {
+  const body = z
+    .object({ error: z.object({ code: z.number(), message: z.string() }) })
+    .parse(await response.json());
+  return body.error;
+};
+
 /** A bodyless request with another method. */
 const bodyless = (method: "DELETE" | "GET", headers: Record<string, string>) =>
   handleMcpRequest(new Request(ENDPOINT, { headers: { ...JSON_RPC_HEADERS, ...headers }, method }));
@@ -194,6 +202,35 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       .object({ result: z.object({ instructions: z.string().optional() }) })
       .parse(await response.json());
     assert.match(result.instructions ?? "", /Start with workspace_describe/u);
+  });
+
+  test("a body the transport can't take gets its refusal: not JSON, or over its 4 MiB", async () => {
+    const { token } = await keyWith("Body agent", DEFAULT_KEY_SCOPES);
+    const post = (body: string) =>
+      handleMcpRequest(
+        new Request(ENDPOINT, {
+          body,
+          headers: { ...JSON_RPC_HEADERS, authorization: `Bearer ${token}` },
+          method: "POST",
+        }),
+      );
+    const notJson = await post("{ not json");
+    assert.equal(notJson.status, 400);
+    assert.deepEqual(await jsonRpcErrorOf(notJson), {
+      code: -32_700,
+      message: "Parse error: Invalid JSON",
+    });
+    const tooLarge = await post(
+      JSON.stringify({
+        id: 1,
+        jsonrpc: "2.0",
+        method: "ping",
+        params: { pad: "x".repeat(5_000_000) },
+      }),
+    );
+    assert.equal(tooLarge.status, 413);
+    const { code } = await jsonRpcErrorOf(tooLarge);
+    assert.equal(code, -32_000);
   });
 
   test("lists exactly the tools the key's scopes and its creator's role allow, as the registry builds them", async () => {

@@ -1,17 +1,20 @@
 /**
- * How the agent tools present procedure results to a model. Each presenter calls its procedure
- * through the app router (so auth, scopes, roles, validation and DTO projections are the
- * router's own) and turns the DTO into compact JSON: record values keyed by attribute slug (cut
- * in lists and write results, and named as cut), absolute links, runs with their log tail,
- * invitations with their link. A few set the agent page size of the tool's `limit`.
+ * How the agent tools present procedure results to a model. Each presenter checks the agent's
+ * input against the tool's schema (the procedure's own, with an agent page size for a few lists),
+ * calls its procedure through the app router with what that made of it (so auth, scopes, roles,
+ * validation and DTO projections are the router's own) and turns the DTO into compact JSON:
+ * record values keyed by attribute slug (cut in lists and write results, and named as cut),
+ * absolute links, runs with their log tail, invitations with their link.
  *
- * Procedures without a presenter pass their result through whole (`passThrough`): reads are
- * bounded by the read limit (`MAX_READ_RESULT_CHARS`, which refuses rather than cuts), writes by
- * their input. Write presenters stay small whatever the write (at most 100 record entries).
+ * Procedures without a presenter of their own pass their result through whole (`passThrough`):
+ * reads are bounded by the read limit (`MAX_READ_RESULT_CHARS`, which refuses rather than cuts),
+ * writes by their input. Write presenters stay small whatever the write (at most 100 record
+ * entries).
  */
+import type { ProcedurePath } from "@repo/contract/agent-catalog";
+import { inputSchemaOf, procedureAt } from "@repo/contract/agent-catalog";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
 import { importTablesInput, introspectInput } from "@repo/contract/data-source/data-source-schema";
@@ -38,6 +41,7 @@ import {
   updateRecordsInput,
 } from "@repo/contract/record/record-schema";
 import type {
+  ListRecordsInput,
   RecordChange,
   RecordEvent,
   RecordEventKind,
@@ -45,7 +49,8 @@ import type {
   WrittenRecord,
 } from "@repo/contract/record/record-schema";
 import { invitationLink, inviteInput } from "@repo/contract/workspace/workspace-schema";
-import { call, ORPCError } from "@orpc/server";
+import { call, getRouter, ORPCError, Procedure } from "@orpc/server";
+import { z } from "zod";
 
 import { describeAttribute } from "../crm/describe";
 import { resolveAttributes } from "../crm/metadata";
@@ -81,13 +86,28 @@ interface PresenterCall {
   view: PresentView;
 }
 
-/** Calls the procedure with the agent's validated input and presents its result. */
-type Present = (input: Readonly<JsonObject>, call: PresenterCall) => Promise<JsonValue>;
+/**
+ * A result as JSON for a model: its text (what MCP sends, and what the read limit measures) and
+ * the value it reads as (what the copilot gets).
+ */
+interface PresentedJson {
+  text: string;
+  value: JsonValue;
+}
+
+/** A tool call: the issues of an input the tool's schema refused, or the presented result. */
+export type Presented =
+  | { issues: readonly z.core.$ZodIssue[]; ok: false }
+  | ({ ok: true } & PresentedJson);
 
 export interface Presenter {
-  /** The tool's `limit`, narrower than the procedure's own so a page fits a model's context. */
-  pageSize?: { default: number; max: number };
-  present: Present;
+  /** The tool's input: the procedure's own, with a page size that fits a model's context. */
+  input: z.ZodObject;
+  /**
+   * Checks the agent's input against `input` (the router checks what that made of it as the
+   * procedure's own), calls the procedure, and presents its result.
+   */
+  present: (args: z.output<z.ZodObject>, call: PresenterCall) => Promise<Presented>;
 }
 
 /** The latest log lines returned with a run. */
@@ -96,11 +116,62 @@ const RUN_LOG_LINES = 20;
 const MAX_WRITE_ENTRIES = 100;
 
 /**
- * A procedure's result as JSON for a model, as the HTTP API would send it (dates as ISO text,
- * nothing undefined), whole.
+ * A list's `limit` for agents: narrower than the procedure's own, so a page fits a model's
+ * context.
  */
-export const passThrough = <TResult>(result: TResult): JsonValue =>
-  jsonValueSchema.parse(JSON.parse(JSON.stringify(result) ?? "null"));
+const agentLimit = (pageDefault: number, max: number) =>
+  z.number().int().min(1).max(max).default(pageDefault).describe(`Page size (at most ${max})`);
+
+/**
+ * A presenter that checks the agent's input against `input`, the one check before the router's,
+ * and has `answer` call the procedure with what that made of it and present the result.
+ */
+const checked = <TInput extends z.ZodObject>(
+  input: TInput,
+  answer: (input: z.output<TInput>, call: PresenterCall) => Promise<PresentedJson>,
+): Presenter => ({
+  input,
+  present: async (args, presenterCall) => {
+    const parsed = input.safeParse(args);
+    return parsed.success
+      ? { ok: true, ...(await answer(parsed.data, presenterCall)) }
+      : { issues: parsed.error.issues, ok: false };
+  },
+});
+
+/** A presenter that turns the procedure's answer into the JSON `present` makes of it. */
+const presenter = <TInput extends z.ZodObject>(
+  input: TInput,
+  present: (input: z.output<TInput>, call: PresenterCall) => Promise<JsonValue>,
+): Presenter =>
+  checked(input, async (parsed, presenterCall) => {
+    const value = await present(parsed, presenterCall);
+    return { text: JSON.stringify(value), value };
+  });
+
+/**
+ * A value as JSON, as the HTTP API would send it (dates as ISO text, nothing undefined). What
+ * `JSON.parse` returns is JSON already, so it isn't checked again.
+ */
+const jsonOf = <TValue>(value: TValue): PresentedJson => {
+  const text = JSON.stringify(value) ?? "null";
+  const json: JsonValue = JSON.parse(text);
+  return { text, value: json };
+};
+
+/** Part of a presented result as JSON (`jsonOf`). */
+const toJson = <TValue>(value: TValue): JsonValue => jsonOf(value).value;
+
+/** The presenter of a procedure without one of its own: its result passes through whole. */
+const passThrough = (path: ProcedurePath): Presenter => {
+  const procedure = getRouter(appRouter, path);
+  if (!(procedure instanceof Procedure)) {
+    throw new TypeError(`No procedure at ${path.join(".")}.`);
+  }
+  return checked(inputSchemaOf(procedureAt(path)), async (input, { context }) =>
+    jsonOf(await call(procedure, input, { context })),
+  );
+};
 
 /** What a cell's value is based on, as a model reads it: everything the app's popover shows. */
 const presentProvenance = ({ actor, evidence, model, reasoning, sources }: Provenance) => {
@@ -241,7 +312,7 @@ const presentEvent = (slugs: ReadonlyMap<string, string>, event: RecordEvent): J
 /** A view's config with attributes named by slug, as `views_update` takes it back. */
 const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string>) => {
   const slug = (attributeId: string) => slugs.get(attributeId) ?? attributeId;
-  return passThrough({
+  return toJson({
     columns: config.columns.map((column) => ({ ...column, attributeId: slug(column.attributeId) })),
     filter: {
       conditions: config.filter.conditions.map((condition) => ({
@@ -269,7 +340,7 @@ const presentObject = async (
   const label = attributes.find((attribute) => attribute.id === object.labelAttributeId);
   return {
     attributes: attributes.map((attribute) =>
-      passThrough(describeAttribute(attribute, slugsById, "full")),
+      toJson(describeAttribute(attribute, slugsById, "full")),
     ),
     object: {
       approxRecords: object.approxRows,
@@ -357,10 +428,38 @@ const presentTableList = (tables: readonly IntrospectedTable[]): JsonObject => {
 const listedAttributes = (index: ObjectIndex, refs: readonly string[] | undefined) =>
   refs ? resolveAttributes(index.object.labelPlural, index.attributes, refs) : undefined;
 
-const presentRecordList: Present = async (raw, { context, view }) => {
-  const input = listRecordsInput.parse(raw);
-  const page = await call(appRouter.records.list, input, { context });
-  const index = await openObjectIndex(view.organizationId, input.object);
+/**
+ * The procedure's answer with the index of the object it is about, read alongside the call
+ * instead of after it. The index is only used once the call answered: a refused call reports its
+ * own error, never the index's, and an index read that missed (a workspace's first call
+ * bootstraps its objects) is read again now that the call answered, so the object exists.
+ */
+const answerWithIndex = async <TResult>(
+  answer: Promise<TResult>,
+  { organizationId }: PresentView,
+  object: string,
+): Promise<{ index: ObjectIndex; result: TResult }> => {
+  const [result, read] = await Promise.allSettled([
+    answer,
+    openObjectIndex(organizationId, object),
+  ]);
+  if (result.status === "rejected") {
+    throw result.reason;
+  }
+  const index =
+    read.status === "fulfilled" ? read.value : await openObjectIndex(organizationId, object);
+  return { index, result: result.value };
+};
+
+const presentRecordList = async (
+  input: ListRecordsInput,
+  { context, view }: PresenterCall,
+): Promise<JsonValue> => {
+  const { index, result: page } = await answerWithIndex(
+    call(appRouter.records.list, input, { context }),
+    view,
+    input.object,
+  );
   const shown: readonly Attribute[] | undefined = listedAttributes(index, input.attributeIds);
   return {
     nextCursor: page.nextCursor,
@@ -377,10 +476,14 @@ const presentRecordList: Present = async (raw, { context, view }) => {
   };
 };
 
-const presentRecord: Present = async (raw, { context, view }) => {
-  const input = getRecordInput.parse(raw);
-  const { record, referenceLabels } = await call(appRouter.records.get, input, { context });
-  const index = await openObjectIndex(view.organizationId, input.object);
+const presentRecord = async (
+  input: z.output<typeof getRecordInput>,
+  { context, view }: PresenterCall,
+): Promise<JsonValue> => {
+  const {
+    index,
+    result: { record, referenceLabels },
+  } = await answerWithIndex(call(appRouter.records.get, input, { context }), view, input.object);
   // The attributes asked for, or every visible one: values and provenance alike.
   const shown =
     listedAttributes(index, input.attributeIds) ??
@@ -398,8 +501,10 @@ const presentRecord: Present = async (raw, { context, view }) => {
   return { object: index.object.slug, record: presented };
 };
 
-const presentRelated: Present = async (raw, { context, view }) => {
-  const input = recordRefInput.parse(raw);
+const presentRelated = async (
+  input: z.output<typeof recordRefInput>,
+  { context, view }: PresenterCall,
+): Promise<JsonValue> => {
   const { related } = await call(appRouter.records.related, input, { context });
   return {
     related: related.map((group) => ({
@@ -415,10 +520,14 @@ const presentRelated: Present = async (raw, { context, view }) => {
   };
 };
 
-const presentEvents: Present = async (raw, { context, view }) => {
-  const input = recordEventsInput.parse(raw);
-  const { events } = await call(appRouter.records.events, input, { context });
-  const { slugs } = await openObjectIndex(view.organizationId, input.object);
+const presentEvents = async (
+  input: z.output<typeof recordEventsInput>,
+  { context, view }: PresenterCall,
+): Promise<JsonValue> => {
+  const {
+    index: { slugs },
+    result: { events },
+  } = await answerWithIndex(call(appRouter.records.events, input, { context }), view, input.object);
   return { events: events.map((event) => presentEvent(slugs, event)) };
 };
 
@@ -467,157 +576,138 @@ const presentWrite = async (
     context: ORPCContext,
   ) => Promise<{ records: readonly WrittenRecord[]; warning?: WriteWarning }>,
 ) => {
-  const { records, warning } = await writeRecords(
-    { object, organizationId: view.organizationId },
-    () => write(context),
+  const {
+    index,
+    result: { records, warning },
+  } = await answerWithIndex(
+    writeRecords({ object, organizationId: view.organizationId }, () => write(context)),
+    view,
+    object,
   );
-  return writtenRecords(await openObjectIndex(view.organizationId, object), records, warning, view);
+  return writtenRecords(index, records, warning, view);
 };
 
-const presentCreated: Present = async (raw, presenterCall) => {
-  const input = createRecordsInput.parse(raw);
-  return await presentWrite(input.object, presenterCall, (context) =>
+const presentCreated = async (
+  input: z.output<typeof createRecordsInput>,
+  presenterCall: PresenterCall,
+): Promise<JsonValue> =>
+  await presentWrite(input.object, presenterCall, (context) =>
     call(appRouter.records.create, input, { context }),
   );
-};
 
-const presentUpdated: Present = async (raw, presenterCall) => {
-  const input = updateRecordInput.parse(raw);
-  return await presentWrite(input.object, presenterCall, async (context) => {
+const presentUpdated = async (
+  input: z.output<typeof updateRecordInput>,
+  presenterCall: PresenterCall,
+): Promise<JsonValue> =>
+  await presentWrite(input.object, presenterCall, async (context) => {
     const { record, warning } = await call(appRouter.records.update, input, { context });
     return { records: [record], warning };
   });
-};
 
-const presentUpdatedMany: Present = async (raw, presenterCall) => {
-  const input = updateRecordsInput.parse(raw);
-  return await presentWrite(input.object, presenterCall, (context) =>
+const presentUpdatedMany = async (
+  input: z.output<typeof updateRecordsInput>,
+  presenterCall: PresenterCall,
+): Promise<JsonValue> =>
+  await presentWrite(input.object, presenterCall, (context) =>
     call(appRouter.records.updateMany, input, { context }),
   );
-};
 
 const presenters = {
-  "apiKeys.create": {
-    present: async (raw, { context }) => {
-      const result = await call(appRouter.apiKeys.create, createApiKeyInput.parse(raw), {
-        context,
-      });
-      return {
-        apiKey: passThrough(result.apiKey),
-        note: "The token is shown once: store it now; it can't be read again.",
-        token: result.token,
-      };
-    },
-  },
-  "dataSources.importTables": {
-    present: async (raw, { context }) => {
-      const { objects } = await call(
-        appRouter.dataSources.importTables,
-        importTablesInput.parse(raw),
-        { context },
-      );
-      return {
-        imported: objects.map((object) => ({ name: object.labelPlural, slug: object.slug })),
-      };
-    },
-  },
-  "dataSources.introspect": {
-    present: async (raw, { context }) => {
-      const input = introspectInput.parse(raw);
-      const { tables } = await call(appRouter.dataSources.introspect, input, { context });
-      return input.tables === undefined
-        ? presentTableList(tables)
-        : { tables: tables.map((table) => presentTable(table, true)) };
-    },
-  },
-  "objects.get": {
-    present: async (raw, { context, view }) =>
-      await presentObject(
-        await call(appRouter.objects.get, objectRefInput.parse(raw), { context }),
-        view,
-      ),
-  },
-  "objects.list": {
-    present: async (_raw, { context }) => {
-      const [{ objects }, { dataSources }] = await Promise.all([
-        call(appRouter.objects.list, {}, { context }),
-        call(appRouter.dataSources.list, {}, { context }),
-      ]);
-      const sourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
-      return {
-        objects: objects.map((object) => ({
-          dataSource: sourceNames.get(object.dataSourceId) ?? object.dataSourceId,
-          name: object.labelPlural,
-          slug: object.slug,
-        })),
-      };
-    },
-  },
-  "plugins.runAction": {
-    present: async (raw, { context }) => {
-      const outcome = await call(appRouter.plugins.runAction, runActionInput.parse(raw), {
-        context,
-      });
-      const presented: JsonObject =
-        outcome.kind === "run"
-          ? {
-              next: "The action goes on in the background: wait for it with runs_get (waitSeconds up to 20).",
-              run: compactRun(outcome.run),
-            }
-          : { data: compactValue(outcome.data, LIST_TEXT_LIMIT), message: outcome.message };
-      return presented;
-    },
-  },
-  "records.create": { present: presentCreated },
-  "records.events": { pageSize: { default: 20, max: 100 }, present: presentEvents },
-  "records.get": { present: presentRecord },
-  "records.list": { pageSize: { default: 20, max: 50 }, present: presentRecordList },
-  "records.related": { present: presentRelated },
-  "records.update": { present: presentUpdated },
-  "records.updateMany": { present: presentUpdatedMany },
-  "runs.cancel": {
-    present: async (raw, { context }) => {
-      const { run } = await call(appRouter.runs.cancel, runIdInput.parse(raw), { context });
-      return { run: compactRun(run) };
-    },
-  },
-  "runs.get": {
-    present: async (raw, { context }) => {
-      const { events, run } = await call(appRouter.runs.get, getRunInput.parse(raw), { context });
-      return { log: events.slice(-RUN_LOG_LINES).map(compactRunEvent), run: compactRun(run) };
-    },
-  },
-  "runs.list": {
-    present: async (raw, { context }) => {
-      const { nextCursor, runs } = await call(appRouter.runs.list, listRunsInput.parse(raw), {
-        context,
-      });
-      return { nextCursor, runs: runs.map(compactRun) };
-    },
-  },
-  "workspace.invitations": {
-    present: async (raw, { context, view }) => {
-      const { invitations } = await call(appRouter.workspace.invitations, {}, { context });
-      return {
-        invitations: invitations.map((invitation) => ({
-          ...invitation,
-          url: invitationLink(view.origin, invitation.id),
-        })),
-      };
-    },
-  },
-  "workspace.invite": {
-    present: async (raw, { context, view }) => {
-      const { invitation } = await call(appRouter.workspace.invite, inviteInput.parse(raw), {
-        context,
-      });
-      return { invitation: { ...invitation, url: invitationLink(view.origin, invitation.id) } };
-    },
-  },
+  "apiKeys.create": presenter(createApiKeyInput, async (input, { context }) => {
+    const result = await call(appRouter.apiKeys.create, input, { context });
+    return {
+      apiKey: toJson(result.apiKey),
+      note: "The token is shown once: store it now; it can't be read again.",
+      token: result.token,
+    };
+  }),
+  "dataSources.importTables": presenter(importTablesInput, async (input, { context }) => {
+    const { objects } = await call(appRouter.dataSources.importTables, input, { context });
+    return {
+      imported: objects.map((object) => ({ name: object.labelPlural, slug: object.slug })),
+    };
+  }),
+  "dataSources.introspect": presenter(introspectInput, async (input, { context }) => {
+    const { tables } = await call(appRouter.dataSources.introspect, input, { context });
+    return input.tables === undefined
+      ? presentTableList(tables)
+      : { tables: tables.map((table) => presentTable(table, true)) };
+  }),
+  "objects.get": presenter(
+    objectRefInput,
+    async (input, { context, view }) =>
+      await presentObject(await call(appRouter.objects.get, input, { context }), view),
+  ),
+  "objects.list": presenter(z.object({}), async (_input, { context }) => {
+    const [{ objects }, { dataSources }] = await Promise.all([
+      call(appRouter.objects.list, {}, { context }),
+      call(appRouter.dataSources.list, {}, { context }),
+    ]);
+    const sourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
+    return {
+      objects: objects.map((object) => ({
+        dataSource: sourceNames.get(object.dataSourceId) ?? object.dataSourceId,
+        name: object.labelPlural,
+        slug: object.slug,
+      })),
+    };
+  }),
+  "plugins.runAction": presenter(runActionInput, async (input, { context }) => {
+    const outcome = await call(appRouter.plugins.runAction, input, { context });
+    const presented: JsonObject =
+      outcome.kind === "run"
+        ? {
+            next: "The action goes on in the background: wait for it with runs_get (waitSeconds up to 20).",
+            run: compactRun(outcome.run),
+          }
+        : { data: compactValue(outcome.data, LIST_TEXT_LIMIT), message: outcome.message };
+    return presented;
+  }),
+  "records.create": presenter(createRecordsInput, presentCreated),
+  "records.events": presenter(
+    recordEventsInput.extend({ limit: agentLimit(20, 100) }),
+    presentEvents,
+  ),
+  "records.get": presenter(getRecordInput, presentRecord),
+  "records.list": presenter(
+    listRecordsInput.extend({ limit: agentLimit(20, 50) }),
+    presentRecordList,
+  ),
+  "records.related": presenter(recordRefInput, presentRelated),
+  "records.update": presenter(updateRecordInput, presentUpdated),
+  "records.updateMany": presenter(updateRecordsInput, presentUpdatedMany),
+  "runs.cancel": presenter(runIdInput, async (input, { context }) => {
+    const { run } = await call(appRouter.runs.cancel, input, { context });
+    return { run: compactRun(run) };
+  }),
+  "runs.get": presenter(getRunInput, async (input, { context }) => {
+    const { events, run } = await call(appRouter.runs.get, input, { context });
+    return { log: events.slice(-RUN_LOG_LINES).map(compactRunEvent), run: compactRun(run) };
+  }),
+  "runs.list": presenter(listRunsInput, async (input, { context }) => {
+    const { nextCursor, runs } = await call(appRouter.runs.list, input, { context });
+    return { nextCursor, runs: runs.map(compactRun) };
+  }),
+  "workspace.invitations": presenter(z.object({}), async (_input, { context, view }) => {
+    const { invitations } = await call(appRouter.workspace.invitations, {}, { context });
+    return {
+      invitations: invitations.map((invitation) => ({
+        ...invitation,
+        url: invitationLink(view.origin, invitation.id),
+      })),
+    };
+  }),
+  "workspace.invite": presenter(inviteInput, async (input, { context, view }) => {
+    const { invitation } = await call(appRouter.workspace.invite, input, { context });
+    return { invitation: { ...invitation, url: invitationLink(view.origin, invitation.id) } };
+  }),
 } satisfies Record<string, Presenter>;
 
+const PRESENTERS: ReadonlyMap<string, Presenter> = new Map(Object.entries(presenters));
+
 /**
- * Every presenter, by procedure path (`records.list`). Paths without one pass their result
- * through (`passThrough`).
+ * The presenter of the procedure at `path` (`records.list`): its own, or one that passes its
+ * result through (`passThrough`) with the procedure's input.
  */
-export const PRESENTERS: ReadonlyMap<string, Presenter> = new Map(Object.entries(presenters));
+export const presenterOf = (path: ProcedurePath): Presenter =>
+  PRESENTERS.get(path.join(".")) ?? passThrough(path);

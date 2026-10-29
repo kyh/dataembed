@@ -235,23 +235,23 @@ const describeActions = (
 };
 
 /**
- * The actions the caller may run on the workspace and on each of these objects, or null for a
- * caller that runs no plugins. One runtime call, so each plugin's readiness is checked once
- * however many objects there are.
+ * The actions the caller may run on the workspace and on each of these objects (as already
+ * loaded), or null for a caller that runs no plugins. One runtime call, so each plugin's
+ * readiness is checked once however many objects there are.
  */
 const runnableActions = async (
   workspace: WorkspaceContext,
-  objectSlugs: readonly string[],
+  schemas: readonly ObjectWithSchema[],
   options: EngineOptions,
 ) => {
   if (!hasScope(workspace, "plugins:run")) {
     return null;
   }
-  const targets = [null, ...objectSlugs];
-  const lists = await listPluginActionsByTarget(workspace, { targets }, options);
+  const targets = [null, ...schemas];
+  const lists = await listPluginActionsByTarget(workspace, targets, options);
   return describeActions(
     lists.flatMap((actions, index) =>
-      actions.map((action) => ({ action, object: targets[index] ?? null })),
+      actions.map((action) => ({ action, object: targets[index]?.object.slug ?? null })),
     ),
   );
 };
@@ -288,15 +288,9 @@ export const describeWorkspace = async (
     listDataSources(workspace),
     input.object ? getObject(workspace, input.object) : null,
   ]);
-  const shown = one ? [one.object] : objects.slice(0, MAX_OBJECTS);
-  const [schemas, actions] = await Promise.all([
-    one ? [one] : schemasOf(workspace, shown),
-    runnableActions(
-      workspace,
-      shown.map((object) => object.slug),
-      options,
-    ),
-  ]);
+  const schemas = one ? [one] : await schemasOf(workspace, objects.slice(0, MAX_OBJECTS));
+  // The objects' actions from the objects and attributes just read, not read again per object.
+  const actions = await runnableActions(workspace, schemas, options);
   const slugsById = new Map(objects.map((object) => [object.id, object.slug]));
   const dataSourceNames = new Map(dataSources.map((source) => [source.id, source.name]));
   const described: WorkspaceDescription = {
