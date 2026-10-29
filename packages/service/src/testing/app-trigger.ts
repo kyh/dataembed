@@ -21,23 +21,32 @@ export const REFUSE_FOR_GOOD = "RAISE EXCEPTION 'refused for good' USING ERRCODE
 const DDL_LOCK_WAIT = "50ms";
 
 /**
+ * Lock failures a DDL steps aside from and tries again: its lock wait ran out (55P03), or it was
+ * picked to break a deadlock (40P01) with another suite's DDL or writes. Either rolled it back.
+ */
+const LOCK_FAILURES: ReadonlySet<string> = new Set(["40P01", "55P03"]);
+
+/**
  * Creates or drops a trigger on a table every suite writes to (suites run in parallel), without
  * holding up their writes: a DDL waiting in the table's lock queue makes every later write of it
  * wait too, past bookkeeping's 250 ms lock timeout, so it waits at most `DDL_LOCK_WAIT` and tries
- * again once the writes ahead of it are done.
+ * again once the writes ahead of it are done (or after losing a deadlock). `statements` run in one
+ * transaction, so a failure leaves none of them done.
  */
-export const alterSharedTable = async (statement: string): Promise<void> => {
-  try {
-    await getManagedPool().begin(async (tx) => {
-      await tx.unsafe(`SET LOCAL lock_timeout = '${DDL_LOCK_WAIT}'`);
-      await tx.unsafe(statement);
-    });
-  } catch (error) {
-    if (!(error instanceof postgres.PostgresError && error.code === "55P03")) {
-      throw error;
+export const alterSharedTable = async (statements: string): Promise<void> => {
+  for (;;) {
+    try {
+      await getManagedPool().begin(async (tx) => {
+        await tx.unsafe(`SET LOCAL lock_timeout = '${DDL_LOCK_WAIT}'`);
+        await tx.unsafe(statements);
+      });
+      return;
+    } catch (error) {
+      if (!(error instanceof postgres.PostgresError && LOCK_FAILURES.has(error.code))) {
+        throw error;
+      }
     }
     await sleep(20);
-    await alterSharedTable(statement);
   }
 };
 
@@ -53,20 +62,21 @@ export const withAppTrigger = async <T>(
   work: () => Promise<T>,
   { timing = "BEFORE", when }: { timing?: "AFTER" | "BEFORE"; when?: string } = {},
 ): Promise<T> => {
-  const app = getManagedPool();
   const name = quoteIdent(`test_trigger_${randomBytes(4).toString("hex")}`);
-  await app.unsafe(
-    `CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} RETURN NEW; END $$`,
-  );
-  await alterSharedTable(
-    `CREATE TRIGGER ${name} ${timing} INSERT ON public.${table} FOR EACH ROW
-     WHEN (NEW.organization_id = '${organizationId}'${when ? ` AND (${when})` : ""})
-     EXECUTE FUNCTION public.${name}()`,
-  );
   try {
+    // The function and its trigger come in one transaction, so a setup that fails leaves neither.
+    await alterSharedTable(
+      `CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} RETURN NEW; END $$;
+       CREATE TRIGGER ${name} ${timing} INSERT ON public.${table} FOR EACH ROW
+       WHEN (NEW.organization_id = '${organizationId}'${when ? ` AND (${when})` : ""})
+       EXECUTE FUNCTION public.${name}()`,
+    );
     return await work();
   } finally {
-    await alterSharedTable(`DROP TRIGGER IF EXISTS ${name} ON public.${table}`);
-    await app.unsafe(`DROP FUNCTION IF EXISTS public.${name}()`);
+    // Whatever failed above, the trigger never outlives the call: it could hold up (or refuse)
+    // every later write of the workspace.
+    await alterSharedTable(
+      `DROP TRIGGER IF EXISTS ${name} ON public.${table}; DROP FUNCTION IF EXISTS public.${name}()`,
+    );
   }
 };
