@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { AISDKError, APICallError, RetryError, createGateway, generateText } from "ai";
+import { AISDKError, APICallError, createGateway, generateText } from "ai";
+
+import { MODEL_ERROR_MESSAGES } from "@repo/plugin-sdk/model-error";
 
 import { createExaProvider } from "../search/providers/exa-provider";
 import { createGatewayProvider } from "../search/providers/gateway-provider";
 import { SearchHttpError } from "../search/providers/http";
 import {
   GATEWAY_SEARCH_REJECTED,
-  MODEL_FAILURES,
   UNEXPECTED_FAILURE,
   describeCandidateError,
-  describeModelError,
   describeProviderError,
 } from "./safe-error";
 
@@ -75,27 +75,6 @@ describe("describeProviderError", () => {
   });
 });
 
-describe("describeModelError", () => {
-  it("reduces a model call error to its kind", () => {
-    assert.equal(describeModelError(apiCallError(401)), MODEL_FAILURES.rejectedKey);
-    assert.equal(describeModelError(apiCallError(500)), MODEL_FAILURES.failed);
-    assert.equal(
-      describeModelError(new DOMException("aborted", "AbortError")),
-      MODEL_FAILURES.timedOut,
-    );
-    assert.equal(describeModelError(new Error(LEAKY_TEXT)), MODEL_FAILURES.failed);
-  });
-
-  it("reads the last attempt behind retries", () => {
-    const retried = new RetryError({
-      errors: [apiCallError(429), apiCallError(429)],
-      message: LEAKY_TEXT,
-      reason: "maxRetriesExceeded",
-    });
-    assert.equal(describeModelError(retried), MODEL_FAILURES.rateLimited);
-  });
-});
-
 describe("describeCandidateError", () => {
   it("keeps the app's own message for a refused read or write", () => {
     // The shape of the `ORPCError`s the app's services throw.
@@ -108,10 +87,10 @@ describe("describeCandidateError", () => {
   });
 
   it("gives model errors their kind and anything else a generic reason", () => {
-    assert.equal(describeCandidateError(apiCallError(401)), MODEL_FAILURES.rejectedKey);
+    assert.equal(describeCandidateError(apiCallError(401)), MODEL_ERROR_MESSAGES.rejectedKey);
     assert.equal(
       describeCandidateError(new DOMException("timed out", "TimeoutError")),
-      MODEL_FAILURES.timedOut,
+      MODEL_ERROR_MESSAGES.timedOut,
     );
     assert.equal(describeCandidateError(new Error(LEAKY_TEXT)), UNEXPECTED_FAILURE);
   });
@@ -151,9 +130,7 @@ describe("AI Gateway credentials", () => {
     assert.match(GATEWAY_SEARCH_REJECTED, /AI_GATEWAY_API_KEY/u);
 
     const modelError = await rejectionOf(generateText({ model: gatewayModel(), prompt: "x" }));
-    assert.equal(describeModelError(modelError), MODEL_FAILURES.rejectedGatewayKey);
-    assert.equal(describeCandidateError(modelError), MODEL_FAILURES.rejectedGatewayKey);
-    assert.match(MODEL_FAILURES.rejectedGatewayKey, /AI_GATEWAY_API_KEY/u);
+    assert.equal(describeCandidateError(modelError), MODEL_ERROR_MESSAGES.rejectedGatewayKey);
   });
 
   it("reads the production form of the rejection, and only that kind of gateway error", () => {
@@ -162,8 +139,8 @@ describe("AI Gateway credentials", () => {
         "Unauthenticated. Configure AI_GATEWAY_API_KEY or use a provider module. Learn more: https://ai-sdk.dev/unauthenticated-ai-gateway",
       name: "GatewayError",
     });
-    assert.equal(describeModelError(unauthenticated), MODEL_FAILURES.rejectedGatewayKey);
+    assert.equal(describeCandidateError(unauthenticated), MODEL_ERROR_MESSAGES.rejectedGatewayKey);
     const other = new AISDKError({ message: "Model not found", name: "GatewayError" });
-    assert.equal(describeModelError(other), MODEL_FAILURES.failed);
+    assert.equal(describeCandidateError(other), MODEL_ERROR_MESSAGES.failed);
   });
 });

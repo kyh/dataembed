@@ -8,19 +8,19 @@
  *   `event-dispatch.ts`), since enabling a plugin authorizes its automations.
  * - `settings` are the manifest defaults merged with the workspace's values; `secrets.get`
  *   decrypts the workspace's value, else reads the manifest's env fallback.
- * - `records` / `objects` are the record and metadata services, the same code path as the API.
+ * - `records` / `objects` are the record and metadata services, the same code path as the API
+ *   (an object's rows are loaded once per context: see `crm/plugin-apis.ts`).
  * - `ai`, `web`, `kv`, `runs` and `log` reach the model factory, the guarded page fetch, plugin
  *   storage, the run engine and the run log (or the console outside a run).
  */
 import type { Run, RunEvent } from "@repo/contract/plugin/plugin-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { WriteWarning } from "@repo/contract/record/record-schema";
-import { db } from "@repo/db/drizzle-client";
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
 import type { WorkspaceModel } from "../ai/model";
 import { getWorkspaceModel } from "../ai/model";
-import { createObjectsApi, createRecordsApi } from "../crm/plugin-apis";
+import { createPluginApis } from "../crm/plugin-apis";
 import { fetchPage } from "../web/fetch-page";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
@@ -117,17 +117,11 @@ export const warningLogEntry = (warning: WriteWarning): RunLogEntry => {
   };
 };
 
-/** Builds a plugin's context for one call. Loads the workspace name. */
-export const createPluginContext = async (
-  options: PluginContextOptions,
-): Promise<PluginContext> => {
+/** Builds a plugin's context for one call. */
+export const createPluginContext = (options: PluginContextOptions): PluginContext => {
   const { initiator, installation, plugin, run, signal } = options;
   const { manifest } = plugin;
   const { organizationId } = initiator;
-  const organization = await db.query.organization.findFirst({
-    columns: { name: true },
-    where: { id: organizationId },
-  });
   const writer = pluginWorkspace(initiator, plugin);
   const cache: ContextCache = {};
   const workspaceModel = async () => {
@@ -165,16 +159,13 @@ export const createPluginContext = async (
         return resolved?.modelId ?? null;
       },
     },
+    ...createPluginApis(writer, (warning) => {
+      const entry = warningLogEntry(warning);
+      log(entry.level)(entry.message);
+    }),
     kv: createPluginKv(organizationId, manifest.id),
     log: { error: log("error"), info: log("info"), warn: log("warn") },
-    objects: createObjectsApi(writer),
     pluginId: manifest.id,
-    records: createRecordsApi(writer, {
-      onWarning: (warning) => {
-        const entry = warningLogEntry(warning);
-        log(entry.level)(entry.message);
-      },
-    }),
     runs: {
       start: ({ input, jobId, key, objectId, title }) =>
         options.startJob({
@@ -197,6 +188,6 @@ export const createPluginContext = async (
       fetchPage: (url, fetchOptions) =>
         fetchPage(url, { maxChars: fetchOptions?.maxChars, signal }),
     },
-    workspace: { id: organizationId, name: organization?.name ?? "Workspace" },
+    workspace: { id: organizationId },
   };
 };

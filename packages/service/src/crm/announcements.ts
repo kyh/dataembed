@@ -112,14 +112,16 @@ const settleDelivered = async (
 
 /**
  * Delivers one object's marked events in `seq` order, each once every listener of the one before
- * settled, settling each as it goes (`settleDelivered`). Never rejects.
+ * settled, settling each as it goes (`settleDelivered`), as one batch (`WorkspaceEvent.batch`).
+ * Never rejects.
  */
 const deliver = async (events: readonly RecordEventRow[], object: CrmObject) => {
   const ordered = events.toSorted((a, b) => a.seq - b.seq);
+  const batch = {};
   for (const [index, row] of ordered.entries()) {
     const event = announcementOf(row, object);
     if (event) {
-      await emitWorkspaceEvent(event);
+      await emitWorkspaceEvent({ ...event, batch });
     }
     await settleDelivered(object, row, ordered.slice(index + 1));
   }

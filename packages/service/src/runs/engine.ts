@@ -231,7 +231,7 @@ const finishValues = (
 export const createRuntimeContext = (
   options: Omit<PluginContextOptions, "startJob">,
   engine: EngineOptions = {},
-): Promise<PluginContext> =>
+): PluginContext =>
   createPluginContext({
     ...options,
     startJob: (request: StartJobRequest): Promise<Run> => startRun(request, engine),
@@ -254,7 +254,7 @@ const initiatorOf = (row: RunRow) =>
  * A context for the run's job (a step, or its `onAbandon`), with the run's starter as initiator,
  * and the run log it writes to.
  */
-const runContext = async (
+const runContext = (
   row: RunRow,
   plugin: LoadedPlugin,
   installation: InstallationState,
@@ -263,7 +263,7 @@ const runContext = async (
 ) => {
   const log = (level: RunLogLevel, message: string) =>
     appendRunEvent(row.organizationId, row.id, level, message);
-  const ctx = await createRuntimeContext(
+  const ctx = createRuntimeContext(
     {
       initiator: initiatorOf(row),
       installation,
@@ -317,7 +317,7 @@ const runStep = async ({
   signal,
 }: StepRequest): Promise<StepOutcome> => {
   try {
-    const { ctx, log } = await runContext(row, plugin, installation, signal, options);
+    const { ctx, log } = runContext(row, plugin, installation, signal, options);
     const handle: RunHandle = {
       id: row.id,
       isCancelled: cancelChecker(row.id, row.cancelRequestedAt !== null),
@@ -361,7 +361,7 @@ const abandonRun = async (request: AbandonRequest) => {
   try {
     const signal = stepSignal(options);
     const installation = await loadInstallation(row.organizationId, plugin.manifest);
-    const { ctx } = await runContext(row, plugin, installation, signal, options);
+    const { ctx } = runContext(row, plugin, installation, signal, options);
     const cleanup = onAbandon({
       ctx,
       error: request.error,

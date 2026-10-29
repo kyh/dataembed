@@ -7,10 +7,11 @@ import type { MockLanguageModelV4 } from "ai/test";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { ObjectSchema, PluginContext, RunHandle } from "@repo/plugin-sdk/server";
+import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 
 import { makeCellStore, makeRun } from "../testing/cell-store";
 import { makeContext } from "../testing/context";
-import { makeAiAttribute, makeAttribute, makeObject } from "../testing/fixtures";
+import { makeAiAttribute } from "../testing/fixtures";
 import { jsonModel } from "../testing/model";
 import { cellsOf, queuedWrites } from "./fill-cells";
 import type { FillJobInput } from "./job";

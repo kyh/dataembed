@@ -1,8 +1,8 @@
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { ObjectSchema, PluginContext, RunHandle } from "@repo/plugin-sdk/server";
+import { makePluginContext } from "@repo/plugin-sdk/testing";
 
 const unavailable = () => Promise.reject(new Error("Not available in this test"));
-const ignore = () => null;
 
 const textOf = (value: JsonValue | undefined): string =>
   value === undefined || value === null ? "" : JSON.stringify(value);
@@ -62,18 +62,14 @@ export const makeRun = (options: { isCancelled?: () => boolean } = {}) => {
 };
 
 /**
- * A `PluginContext` for unit tests: a fixed actor and workspace, no AI, no secrets, pages that
- * never load, and every other service rejecting. Override the parts a test exercises.
+ * The SDK's test context (`makePluginContext`) as web-search, with an empty record store and
+ * `objects.get` answering `schema` (null without one).
  */
 export const makeContext = (
   overrides: Partial<PluginContext> & { schema?: ObjectSchema } = {},
 ): PluginContext => {
   const { schema, ...rest } = overrides;
-  return {
-    actor: { id: "user-1", name: "Ada", type: "user" },
-    ai: { model: () => Promise.resolve(null), modelId: () => Promise.resolve(null) },
-    kv: { delete: unavailable, get: unavailable, set: unavailable },
-    log: { error: ignore, info: ignore, warn: ignore },
+  return makePluginContext({
     objects: {
       createAttribute: unavailable,
       get: () => Promise.resolve(schema ?? null),
@@ -81,12 +77,6 @@ export const makeContext = (
     },
     pluginId: "web-search",
     records: makeRecordStore().records,
-    runs: { start: unavailable },
-    secrets: { get: () => Promise.resolve(null) },
-    settings: {},
-    signal: new AbortController().signal,
-    web: { fetchPage: () => Promise.resolve(null) },
-    workspace: { id: "workspace-1", name: "Test" },
     ...rest,
-  };
+  });
 };

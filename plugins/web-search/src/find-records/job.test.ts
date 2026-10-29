@@ -8,10 +8,11 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { z } from "zod";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { MODEL_ERROR_MESSAGES } from "@repo/plugin-sdk/model-error";
 import type { PluginContext, RunHandle } from "@repo/plugin-sdk/server";
+import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 
 import { makeContext, makeRecordStore, makeRun } from "../testing/context";
-import { makeAttribute, makeObject } from "../testing/fixtures";
 import { processCandidate } from "./extract";
 import type { FindRecordsJobInput } from "./job";
 import { findRecordsJob } from "./job";
@@ -757,7 +758,7 @@ describe("findRecordsJob", () => {
       });
       const elapsed = Date.now() - startedAt;
       clearInterval(keepAlive);
-      assert.deepEqual(outcome, { error: "the model took too long", kind: "failed" });
+      assert.deepEqual(outcome, { error: MODEL_ERROR_MESSAGES.timedOut, kind: "failed" });
       assert.equal(step.signal.aborted, false);
       assert.ok(extractionSignal?.aborted);
       // The extraction got what the fetch left of the budget, not a budget of its own.
@@ -783,16 +784,11 @@ describe("findRecordsJob", () => {
       });
       await findRecordsJob.step({ ctx, input, run, state });
 
+      const rejected = MODEL_ERROR_MESSAGES.rejectedKey;
       assert.ok(
-        log.includes(
-          "warn: Planning failed: the model provider rejected the API key — check Settings → AI & agents. Searching for the request as written.",
-        ),
+        log.includes(`warn: Planning failed. ${rejected} Searching for the request as written.`),
       );
-      assert.ok(
-        log.includes(
-          "warn: Failed on https://a.example/: the model provider rejected the API key — check Settings → AI & agents",
-        ),
-      );
+      assert.ok(log.includes(`warn: Failed on https://a.example/: ${rejected}`));
       assert.ok(!log.some((line) => line.includes("sk-proj")));
       assert.ok(!log.some((line) => line.includes("Incorrect API key provided")));
     });

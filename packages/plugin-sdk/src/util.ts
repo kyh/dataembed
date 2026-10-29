@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Attribute, SelectOption } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate } from "@repo/contract/crm/value-schema";
 
@@ -80,6 +80,9 @@ const booleanSchema = z.union([
 ]);
 const DATE_PATTERN = /^(?<date>\d{4}-\d{2}-\d{2})(?:$|T)/u;
 
+/** Text from a model's answer: a string that isn't blank, trimmed. */
+export const coerceText = (raw: JsonValue): string | null => textSchema.safeParse(raw).data ?? null;
+
 /** A number from a model's answer: a finite number, or text that reads as one (`"1,200"`). */
 export const coerceNumber = (raw: JsonValue): number | null =>
   numberSchema.safeParse(raw).data ?? null;
@@ -95,6 +98,21 @@ export const coerceBoolean = (raw: JsonValue): boolean | null =>
 export const coerceDate = (text: string): string | null => {
   const date = DATE_PATTERN.exec(text.trim())?.groups?.date;
   return date !== undefined && isCalendarDate(date) ? date : null;
+};
+
+/**
+ * The option `text` names: the value of the first option whose value or label it matches,
+ * ignoring case and surrounding whitespace. Null for none.
+ */
+export const coerceOption = (
+  text: string,
+  options: readonly Pick<SelectOption, "label" | "value">[],
+): string | null => {
+  const wanted = text.trim().toLowerCase();
+  const named = options.find(
+    ({ label, value }) => value.toLowerCase() === wanted || label.toLowerCase() === wanted,
+  );
+  return named?.value ?? null;
 };
 
 /**

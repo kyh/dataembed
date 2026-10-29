@@ -7,6 +7,7 @@
     "./manifest": "./src/manifest.ts",
     "./model-error": "./src/model-error.ts",
     "./server": "./src/server.ts",
+    "./testing": "./src/testing.ts",
     "./app": "./src/app.ts",
     "./util": "./src/util.ts"
   },

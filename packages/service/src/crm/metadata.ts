@@ -211,11 +211,17 @@ export const resolveKeyedAttributes = <TAttribute extends NamedAttribute, TValue
   return Object.entries(values).map(([ref, value]) => ({ attribute: resolve(ref), value }));
 };
 
-interface ObjectSchemaRows {
+export interface ObjectSchemaRows {
   attributes: AttributeRow[];
   dataSource: DataSourceRow;
   object: ObjectRow;
 }
+
+/**
+ * How a record call loads its object's rows (by id or slug): `loadWorkspaceObject`, unless the
+ * caller keeps its own memo of them (a plugin context: see `plugin-apis.ts`).
+ */
+export type LoadObjectRows = (ref: string) => Promise<ObjectSchemaRows>;
 
 /** An object with its attributes and data source. */
 export const loadSchemaOf = async (

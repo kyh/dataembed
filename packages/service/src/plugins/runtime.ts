@@ -93,8 +93,8 @@ const requestContext = (call: RequestCall, origin: string, timeoutMs: number) =>
     call.options,
   );
 
-const readinessOf = async (call: RequestCall) =>
-  pluginReadiness(call.plugin, await requestContext(call, "status", STATUS_TIMEOUT_MS));
+const readinessOf = (call: RequestCall) =>
+  pluginReadiness(call.plugin, requestContext(call, "status", STATUS_TIMEOUT_MS));
 
 const infoOf = async (call: RequestCall) =>
   toPluginInfo(
@@ -274,7 +274,7 @@ export const runPluginAction = async (
   const call = await requireUsable(workspace, plugin, options);
   const execute = action.prepare(input.input);
   const target = await resolveActionTarget(workspace, action, input.target);
-  const ctx = await requestContext(call, action.id, ACTION_TIMEOUT_MS);
+  const ctx = requestContext(call, action.id, ACTION_TIMEOUT_MS);
   try {
     const outcome = await withDeadline(execute({ ctx, target }), ctx.signal, {
       message: ACTION_TIMEOUT_MESSAGE,
@@ -377,7 +377,7 @@ export const collectPluginInstructions = async (
         return null;
       }
       try {
-        const ctx = await requestContext(
+        const ctx = requestContext(
           { installation, options, plugin, workspace },
           "instructions",
           INSTRUCTIONS_TIMEOUT_MS,

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { describeModelError } from "@repo/plugin-sdk/model-error";
 import type {
   JobDefinition,
   JobStepResult,
@@ -7,7 +8,7 @@ import type {
   RunHandle,
 } from "@repo/plugin-sdk/server";
 
-import { describeModelError, warnRaw } from "../lib/safe-error";
+import { warnRaw } from "../lib/safe-error";
 import { extractableFields } from "../records/fields";
 import { dedupeMode, findUrlAttribute } from "../records/url-attribute";
 import type { FusedResult } from "../search/fusion";
@@ -164,7 +165,7 @@ const planStep = async (
       warnRaw("planning failed", error);
       await run.log(
         "warn",
-        `Planning failed: ${describeModelError(error)}. Searching for the request as written.`,
+        `Planning failed. ${describeModelError(error)} Searching for the request as written.`,
       );
     }
   } else {

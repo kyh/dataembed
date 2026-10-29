@@ -6,6 +6,7 @@ import { after, before, describe, test } from "node:test";
 import { db } from "@repo/db/drizzle-client";
 import { aiSettings } from "@repo/db/drizzle-schema";
 import { eq } from "@repo/db";
+import { MODEL_ERROR_MESSAGES } from "@repo/plugin-sdk/model-error";
 import { APICallError, LoadAPIKeyError, NoSuchModelError, RetryError } from "ai";
 
 import { openSecret, sealSecret } from "../crypto/secret-box";
@@ -16,9 +17,14 @@ import { startFakeAnthropic } from "../testing/fake-anthropic";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { aiKeyAad } from "./ai-config";
-import { getAiSettings, setAiApiKey, testAiSettings, updateAiSettings } from "./ai-settings";
+import {
+  describeTestFailure,
+  getAiSettings,
+  setAiApiKey,
+  testAiSettings,
+  updateAiSettings,
+} from "./ai-settings";
 import { getWorkspaceModel } from "./model";
-import { describeModelError } from "./model-errors";
 
 /**
  * AI settings on a real workspace (the test environment has no AI Gateway key; a local stand-in
@@ -91,7 +97,7 @@ describe("AI settings", { skip: dbSuiteSkip }, () => {
       }),
       (error: Error) =>
         hasCode("BAD_REQUEST")(error) &&
-        error.message.startsWith("The key wasn't saved: The provider rejected the API key."),
+        error.message === `The key wasn't saved: ${MODEL_ERROR_MESSAGES.rejectedKey}`,
     );
     assert.equal(anthropic.keys.at(-1), "sk-ant-bogus", "it was tested with the provider");
     assert.deepEqual(await storedRow(), stored, "nothing changed");
@@ -196,23 +202,27 @@ const apiError = (statusCode: number) =>
     url: "https://api.example.com",
   });
 
-describe("describeModelError", () => {
-  test("turns provider failures into actionable messages without their details", () => {
+describe("describeTestFailure", () => {
+  test("words provider failures like every surface, without their details", () => {
+    assert.equal(describeTestFailure(apiError(401)), MODEL_ERROR_MESSAGES.rejectedKey);
+    assert.equal(describeTestFailure(apiError(404)), MODEL_ERROR_MESSAGES.modelNotFound);
+    assert.equal(describeTestFailure(apiError(429)), MODEL_ERROR_MESSAGES.rateLimited);
     assert.equal(
-      describeModelError(apiError(401)),
-      "The provider rejected the API key. Check it in Settings → AI & agents.",
-    );
-    assert.match(describeModelError(apiError(404)), /model isn't available/u);
-    assert.match(describeModelError(apiError(429)), /rate limiting/u);
-    assert.equal(
-      describeModelError(apiError(503)),
-      "The provider had an error (503). Try again later.",
+      describeTestFailure(apiError(503)),
+      "The model provider had an error (HTTP 503). Try again later.",
     );
     const timeout = new DOMException("The operation timed out.", "TimeoutError");
-    assert.equal(describeModelError(timeout), "The model didn't answer in time.");
+    assert.equal(describeTestFailure(timeout), MODEL_ERROR_MESSAGES.timedOut);
     const offline = new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
-    assert.equal(describeModelError(offline), "Couldn't reach the model provider.");
-    assert.equal(describeModelError("weird"), "The model call failed.");
+    assert.equal(describeTestFailure(offline), MODEL_ERROR_MESSAGES.unreachable);
+    assert.equal(describeTestFailure("weird"), MODEL_ERROR_MESSAGES.failed);
+  });
+
+  test("shows the admin the first line of a request the provider refused for another reason", () => {
+    assert.equal(
+      describeTestFailure(apiError(400)),
+      "The provider rejected the request: Provider said no; request body had secrets",
+    );
   });
 
   test("explains a failure after retries by its last attempt", () => {
@@ -222,15 +232,15 @@ describe("describeModelError", () => {
         message: "Failed after 2 attempts.",
         reason: "maxRetriesExceeded",
       });
-    assert.match(describeModelError(retried(apiError(429))), /rate limiting/u);
-    assert.match(describeModelError(retried(apiError(401))), /rejected the API key/u);
+    assert.equal(describeTestFailure(retried(apiError(429))), MODEL_ERROR_MESSAGES.rateLimited);
+    assert.equal(describeTestFailure(retried(apiError(401))), MODEL_ERROR_MESSAGES.rejectedKey);
     const unreachable = new APICallError({
       cause: { code: "ECONNREFUSED" },
       message: "Cannot connect to API: connect ECONNREFUSED",
       requestBodyValues: {},
       url: "https://api.example.com",
     });
-    assert.equal(describeModelError(retried(unreachable)), "Couldn't reach the model provider.");
+    assert.equal(describeTestFailure(retried(unreachable)), MODEL_ERROR_MESSAGES.unreachable);
   });
 
   test("names the AI Gateway's credentials, a missing key and an unknown model", () => {
@@ -239,18 +249,15 @@ describe("describeModelError", () => {
     const unauthenticated = new Error("Unauthenticated request to AI Gateway.");
     unauthenticated.name = "GatewayError";
     for (const error of [gatewayAuth, unauthenticated]) {
-      assert.equal(
-        describeModelError(error),
-        "The AI Gateway rejected this deployment's credentials.",
-      );
+      assert.equal(describeTestFailure(error), MODEL_ERROR_MESSAGES.rejectedGatewayKey);
     }
     assert.equal(
-      describeModelError(new LoadAPIKeyError({ message: "Anthropic API key is missing." })),
-      "No API key is configured for this provider.",
+      describeTestFailure(new LoadAPIKeyError({ message: "Anthropic API key is missing." })),
+      MODEL_ERROR_MESSAGES.noKey,
     );
-    assert.match(
-      describeModelError(new NoSuchModelError({ modelId: "nope", modelType: "languageModel" })),
-      /model isn't available/u,
+    assert.equal(
+      describeTestFailure(new NoSuchModelError({ modelId: "nope", modelType: "languageModel" })),
+      MODEL_ERROR_MESSAGES.modelNotFound,
     );
   });
 });

@@ -21,6 +21,12 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
  */
 export type WorkspaceEvent<TNames extends PluginEventName = PluginEventName> = {
   [TName in TNames]: {
+    /**
+     * The same object on events delivered one after another as one batch (an object's record
+     * announcements: `crm/announcements.ts`): a listener may share what it reads for the
+     * workspace across the batch, keyed on it.
+     */
+    batch?: object;
     name: TName;
     payload: PluginEventMap[TName];
     workspace: WorkspaceContext;

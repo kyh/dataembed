@@ -1,7 +1,7 @@
 ---
 title: Plugins
 description: Turn plugins on per workspace, configure the built-in ones, and write your own on the same API the core uses.
-lastModified: 2026-10-28
+lastModified: 2026-10-29
 ---
 
 Features beyond the core grid ship as **plugins**. A plugin can add **actions** (buttons in the grid that the copilot and external agents can call too), **field types**, **background jobs**, handlers for **record events**, and **instructions** for the copilot and agents connected over MCP. Plugins use the same record service as everything else, so permissions, validation and the activity log apply to them too: a plugin's changes show up as made by that plugin.
@@ -57,7 +57,7 @@ plugins/slack-notify/
   src/app.tsx         optional UI: custom cells, forms, a settings panel
 ```
 
-Two more subpaths hold helpers the first-party plugins share: `@repo/plugin-sdk/util` (parsing web URLs, finding an object's website or domain field, coercing values to numbers, booleans and dates, running work with bounded concurrency) and `@repo/plugin-sdk/model-error` (`classifyModelError`: why a model call failed — a rejected key, a rate limit, a timeout, an unusable answer — so each surface can word it without showing the provider's raw error).
+Three more subpaths hold helpers the first-party plugins share: `@repo/plugin-sdk/util` (parsing web URLs, finding an object's website or domain field, coercing a model's answers to text, select options, numbers, booleans and dates, running work with bounded concurrency), `@repo/plugin-sdk/model-error` (`classifyModelError`: why a model call failed — a rejected key, a rate limit, a timeout, an unusable answer — and `describeModelError`: the sentence every surface shows for it, never the provider's raw error) and `@repo/plugin-sdk/testing` (an attribute, an object and a `PluginContext` for unit tests).
 
 ### Manifest
 

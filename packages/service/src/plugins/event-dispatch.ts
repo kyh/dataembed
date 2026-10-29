@@ -24,6 +24,39 @@ import { registryOf } from "./registry";
 /** Time budget of one handler call (an announcement's lease outlasts it: `crm/bookkeeping.ts`). */
 const HANDLER_TIMEOUT_MS = 30_000;
 
+type Installations = Awaited<ReturnType<typeof loadInstallations>>;
+
+/** The plugins' installations read for a batch of events (see `WorkspaceEvent.batch`). */
+const batchInstallations = new WeakMap<object, Promise<Installations>>();
+
+/**
+ * The event's workspace's plugin installations: read once per batch, else per event. A plugin
+ * turned off while a batch is delivered still hears the rest of it (the run engine doesn't step
+ * the runs it starts then). A read that failed isn't kept.
+ */
+const installationsFor = async <TName extends PluginEventName>({
+  batch,
+  workspace: { organizationId },
+}: WorkspaceEvent<TName>): Promise<Installations> => {
+  if (!batch) {
+    return await loadInstallations(organizationId);
+  }
+  const known = batchInstallations.get(batch);
+  if (known) {
+    return await known;
+  }
+  const loading = loadInstallations(organizationId);
+  batchInstallations.set(batch, loading);
+  try {
+    return await loading;
+  } catch (error) {
+    if (batchInstallations.get(batch) === loading) {
+      batchInstallations.delete(batch);
+    }
+    throw error;
+  }
+};
+
 /**
  * Runs the enabled plugins' handlers for one event. The initiator keeps the causer as actor (so
  * runs a handler starts name them as `startedBy`) but carries every scope: enabling a plugin
@@ -49,7 +82,7 @@ const deliver = async <TName extends PluginEventName>(
   if (listening.length === 0) {
     return;
   }
-  const installationOf = await loadInstallations(organizationId);
+  const installationOf = await installationsFor(event);
   await Promise.all(
     listening.map(async (entry) => {
       const plugin = registry.plugins.get(entry.pluginId);
@@ -61,7 +94,7 @@ const deliver = async <TName extends PluginEventName>(
         return;
       }
       try {
-        const ctx = await createRuntimeContext(
+        const ctx = createRuntimeContext(
           {
             initiator,
             installation,

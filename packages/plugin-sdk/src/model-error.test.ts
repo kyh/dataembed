@@ -13,7 +13,7 @@ import {
 } from "ai";
 
 import type { ModelError } from "./model-error";
-import { classifyModelError } from "./model-error";
+import { MODEL_ERROR_MESSAGES, classifyModelError, describeModelError } from "./model-error";
 
 /** The AI Gateway's answer to a deployment key it doesn't accept. */
 const unauthorized: typeof fetch = () =>
@@ -24,15 +24,20 @@ const unauthorized: typeof fetch = () =>
     ),
   );
 
-/** How the error `work` rejects with is classified. */
-const classifiedRejection = async (work: Promise<object>): Promise<ModelError> => {
+/** The error `work` rejects with. */
+const rejectionOf = async (work: Promise<object>): Promise<Error> => {
   try {
     await work;
   } catch (error) {
-    return classifyModelError(error);
+    assert.ok(error instanceof Error);
+    return error;
   }
   return assert.fail("the call should have been rejected");
 };
+
+/** How the error `work` rejects with is classified. */
+const classifiedRejection = async (work: Promise<object>): Promise<ModelError> =>
+  classifyModelError(await rejectionOf(work));
 
 const LEAKY_TEXT = "Incorrect API key provided: sk-proj-****WXYZ.";
 
@@ -132,5 +137,27 @@ describe("classifyModelError", () => {
       model: false,
       status: undefined,
     });
+  });
+});
+
+describe("describeModelError", () => {
+  it("words each kind of failure without the provider's text", async () => {
+    const model = createGateway({ apiKey: "deployment-key", fetch: unauthorized })("openai/gpt-5");
+    const gateway = await rejectionOf(generateText({ model, prompt: "x" }));
+    assert.equal(describeModelError(gateway), MODEL_ERROR_MESSAGES.rejectedGatewayKey);
+    assert.match(MODEL_ERROR_MESSAGES.rejectedGatewayKey, /AI_GATEWAY_API_KEY/u);
+    assert.equal(describeModelError(apiCallError(401)), MODEL_ERROR_MESSAGES.rejectedKey);
+    assert.equal(describeModelError(apiCallError(429)), MODEL_ERROR_MESSAGES.rateLimited);
+    assert.equal(describeModelError(apiCallError(504)), MODEL_ERROR_MESSAGES.timedOut);
+    for (const cause of [apiCallError(400), new Error(LEAKY_TEXT), "boom"]) {
+      assert.equal(describeModelError(cause), MODEL_ERROR_MESSAGES.failed, String(cause));
+    }
+  });
+
+  it("names the status of the provider's own server error", () => {
+    assert.equal(
+      describeModelError(apiCallError(503)),
+      "The model provider had an error (HTTP 503). Try again later.",
+    );
   });
 });

@@ -7,9 +7,9 @@
  */
 import { firstLine } from "@repo/contract/text";
 import { ORPCError } from "@orpc/server";
+import { describeModelError } from "@repo/plugin-sdk/model-error";
 import { z } from "zod";
 
-import { describeModelError } from "../ai/model-errors";
 import { toClientError } from "../crm/errors";
 import { DeadlineError } from "./deadline";
 

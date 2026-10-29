@@ -3,7 +3,14 @@ import { z } from "zod";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { coreAttributeTypeSchema } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { coerceBoolean, coerceDate, coerceNumber, parseWebUrl } from "@repo/plugin-sdk/util";
+import {
+  coerceBoolean,
+  coerceDate,
+  coerceNumber,
+  coerceOption,
+  coerceText,
+  parseWebUrl,
+} from "@repo/plugin-sdk/util";
 
 /** Core attribute types a model can fill from a web page. */
 const extractableTypeSchema = coreAttributeTypeSchema.extract([
@@ -111,11 +118,8 @@ export const buildExtractionSchema = (fields: readonly ExtractField[], entityLab
     ),
   });
 
-const textSchema = z
-  .string()
-  .transform((text) => text.trim().slice(0, TEXT_MAX_CHARS))
-  .pipe(z.string().min(1));
-const coerceText = (field: ExtractField, text: string): string | null => {
+/** A text answer (not blank, capped) as the field's type: null when it doesn't read as one. */
+const fromText = (field: ExtractField, text: string): string | null => {
   switch (field.type) {
     case "email": {
       const email = z.email().safeParse(text.trim().toLowerCase());
@@ -132,12 +136,7 @@ const coerceText = (field: ExtractField, text: string): string | null => {
       return coerceDate(text);
     }
     case "select": {
-      const wanted = text.trim().toLowerCase();
-      const option = field.attribute.config.options?.find(
-        (candidate) =>
-          candidate.value.toLowerCase() === wanted || candidate.label.toLowerCase() === wanted,
-      );
-      return option?.value ?? null;
+      return coerceOption(text, field.attribute.config.options ?? []);
     }
     default: {
       return text;
@@ -159,8 +158,8 @@ export const coerceFieldValue = (field: ExtractField, raw: JsonValue): JsonValue
       return coerceBoolean(raw);
     }
     default: {
-      const parsed = textSchema.safeParse(raw);
-      return parsed.success ? coerceText(field, parsed.data) : null;
+      const text = coerceText(raw);
+      return text === null ? null : fromText(field, text.slice(0, TEXT_MAX_CHARS));
     }
   }
 };

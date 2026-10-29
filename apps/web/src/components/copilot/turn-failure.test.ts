@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { MODEL_ERROR_MESSAGES } from "@repo/plugin-sdk/model-error";
+
 import { describeFailure, isAuthFailure, latestFailure } from "./turn-failure";
 
 const GATEWAY_TEXT = "AI Gateway received no credentials.";
@@ -96,16 +98,17 @@ describe("describeFailure", () => {
   test("points a rejected gateway credential at the deployment, or at a key of one's own", () => {
     assert.deepEqual(describeFailure(rejected, "gateway"), {
       linkToSettings: true,
-      message:
-        "The AI Gateway rejected this deployment's credentials. Ask whoever runs dataembed to check AI_GATEWAY_API_KEY, or add your own Anthropic or OpenAI key in Settings → AI & agents.",
+      message: MODEL_ERROR_MESSAGES.rejectedGatewayKey,
     });
+    assert.match(MODEL_ERROR_MESSAGES.rejectedGatewayKey, /AI_GATEWAY_API_KEY/u);
   });
 
   test("words a rejection neutrally while the provider isn't known", () => {
     assert.deepEqual(describeFailure(rejected, null), {
       linkToSettings: true,
-      message: "The model provider rejected the credentials. Check Settings → AI & agents.",
+      message: MODEL_ERROR_MESSAGES.rejectedKey,
     });
+    assert.doesNotMatch(MODEL_ERROR_MESSAGES.rejectedKey, /Gateway/u);
   });
 
   test("prefers the provider's own message over eve's for other failures", () => {

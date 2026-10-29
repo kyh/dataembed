@@ -37,7 +37,7 @@ packages/db/              Drizzle schema (auth + app metadata tables) and the ap
 packages/service/         implements the contract: routers, auth, data sources, record service,
                           plugin runtime, run engine, AI model factory, API keys, MCP server
 packages/plugin-sdk/      plugin authoring types + define helpers (manifest, server and app
-                          subpaths), plus shared helpers (model-error, util)
+                          subpaths), plus shared helpers (model-error, util, testing)
 packages/ui/              shadcn base-vega primitives + AI components (message, prompt input, trace,
                           approval card, shimmer text, loading state)
 packages/datagrid/        tablecn data-grid + data-table filter/sort menus (vendored, Base UI)

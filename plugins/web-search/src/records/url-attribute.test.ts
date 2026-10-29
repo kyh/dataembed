@@ -3,9 +3,9 @@ import { describe, it } from "node:test";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
+import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 
 import { makeContext, makeRecordStore } from "../testing/context";
-import { makeAttribute, makeObject } from "../testing/fixtures";
 import type { UrlAttribute } from "./url-attribute";
 import { dedupeMode, findUrlAttribute, isUrlStored, urlAttributeValue } from "./url-attribute";
 

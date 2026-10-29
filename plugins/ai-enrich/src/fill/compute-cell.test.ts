@@ -5,14 +5,15 @@ import { APICallError, RetryError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 
 import type { JsonObject, RecordRow } from "@repo/contract/crm/value-schema";
+import { MODEL_ERROR_MESSAGES } from "@repo/plugin-sdk/model-error";
+import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 
 import { aiConfigSchema } from "../config";
 import { makeContext } from "../testing/context";
-import { makeAiAttribute, makeAttribute, makeObject } from "../testing/fixtures";
+import { makeAiAttribute } from "../testing/fixtures";
 import { jsonModel } from "../testing/model";
 import type { FillScope } from "./compute-cell";
 import { computeCell } from "./compute-cell";
-import { MODEL_ERROR_MESSAGES } from "./model-error";
 
 const name = makeAttribute({ label: "Name", slug: "name" });
 const website = makeAttribute({ label: "Website", slug: "website", type: "url" });

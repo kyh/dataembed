@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { makeAiAttribute, makeAttribute } from "../testing/fixtures";
+import { makeAttribute } from "@repo/plugin-sdk/testing";
+
+import { makeAiAttribute } from "../testing/fixtures";
 import { describeRecord } from "./compute-cell";
 import { cellsOf } from "./fill-cells";
 

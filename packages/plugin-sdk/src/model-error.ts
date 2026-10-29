@@ -1,11 +1,13 @@
 /**
- * Why a model call failed, as a kind each surface words its own way: an AI cell, a plugin's run
- * log, the admin's AI settings. Provider errors carry raw response bodies and request details
- * (header names, key fragments, account ids), so people read a message chosen by the kind, never
- * the error's own text.
+ * Why a model call failed: its kind (`classifyModelError`), and the words every surface shows for
+ * it (`describeModelError`: an AI cell, a plugin's run log, the admin's AI settings, the copilot).
+ * Provider errors carry raw response bodies and request details (header names, key fragments,
+ * account ids), so people read a message chosen by the kind, never the error's own text.
  */
 import { NoObjectGeneratedError } from "ai";
 import { z } from "zod";
+
+import { AI_SETTINGS_LOCATION, REJECTED_GATEWAY_CREDENTIALS } from "@repo/contract/ai/ai-schema";
 
 export type ModelErrorKind =
   /** Anything else: `status` says more when there is one. */
@@ -117,4 +119,29 @@ export const classifyModelError = (cause: unknown): ModelError => {
     outer.name.startsWith("AI_") ||
     outer.name.startsWith("Gateway");
   return { kind, message: failure.message, model, status };
+};
+
+/** What each kind of failure tells a person: safe for anyone who can read a cell or a run log. */
+export const MODEL_ERROR_MESSAGES = {
+  failed: "The model call failed. Try again.",
+  format: "The model's answer didn't fit the expected format. Try again.",
+  modelNotFound: `The model isn't available from its provider. Check the model in ${AI_SETTINGS_LOCATION}.`,
+  noKey: `No API key is configured for the model provider. Add one in ${AI_SETTINGS_LOCATION}.`,
+  rateLimited: "The model provider is rate limiting requests. Try again in a few minutes.",
+  /** The AI Gateway's credentials are the deployment's (`AI_GATEWAY_API_KEY`), not a setting. */
+  rejectedGatewayKey: REJECTED_GATEWAY_CREDENTIALS,
+  rejectedKey: `The model provider rejected the API key. Check it in ${AI_SETTINGS_LOCATION}.`,
+  timedOut: "The model took too long to answer.",
+  unreachable: "Couldn't reach the model provider. Try again.",
+} as const satisfies Record<ModelErrorKind, string>;
+
+/**
+ * Why a model call that threw `cause` failed, in a sentence anyone may read: the message for its
+ * kind, naming the status of a provider's own server error.
+ */
+export const describeModelError = (cause: unknown): string => {
+  const { kind, status } = classifyModelError(cause);
+  return kind === "failed" && status !== undefined && status >= 500
+    ? `The model provider had an error (HTTP ${status}). Try again later.`
+    : MODEL_ERROR_MESSAGES[kind];
 };

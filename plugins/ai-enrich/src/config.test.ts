@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { makeAttribute } from "@repo/plugin-sdk/testing";
+
 import {
   AI_ATTRIBUTE_TYPE,
   CONFIG_MESSAGES,
@@ -11,7 +13,7 @@ import {
   validateConfigDraft,
 } from "./config";
 import { manifest } from "./manifest";
-import { makeAiAttribute, makeAttribute } from "./testing/fixtures";
+import { makeAiAttribute } from "./testing/fixtures";
 
 describe("aiConfigSchema", () => {
   it("applies defaults to a prompt-only config", () => {

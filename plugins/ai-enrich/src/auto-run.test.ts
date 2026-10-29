@@ -3,10 +3,11 @@ import { describe, it } from "node:test";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CellWrite, PluginContext, PluginEventMap } from "@repo/plugin-sdk/server";
+import { makeObject } from "@repo/plugin-sdk/testing";
 
 import { AUTO_RUN_LIMIT_PER_MINUTE, autoRunOnCreate, takeAutoRunSlot } from "./auto-run";
 import { makeContext } from "./testing/context";
-import { makeAiAttribute, makeObject, makeQueuedRun } from "./testing/fixtures";
+import { makeAiAttribute, makeQueuedRun } from "./testing/fixtures";
 
 /**
  * Record events reach handlers at least once (`api.events.on`): the auto-run handler does its
@@ -29,7 +30,7 @@ describe("autoRunOnCreate", () => {
       },
       objects: {
         createAttribute: () => Promise.reject(new Error("unused")),
-        get: () => Promise.resolve({ attributes: [summary], object, views: [] }),
+        get: () => Promise.resolve({ attributes: [summary], object }),
         list: () => Promise.reject(new Error("unused")),
       },
       records: {

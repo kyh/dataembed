@@ -15,19 +15,22 @@ import { storedModelId } from "@repo/contract/ai/ai-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { aiSettings } from "@repo/db/drizzle-schema";
+import { classifyModelError, describeModelError } from "@repo/plugin-sdk/model-error";
 import { generateText } from "ai";
 
 import type { DbExecutor } from "../crm/db-executor";
 import { badRequest } from "../crm/errors";
 import { sealSecret } from "../crypto/secret-box";
+import { firstLine } from "../text";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import type { AiConfig } from "./ai-config";
 import { aiKeyAad, loadAiConfig, toAiSettings } from "./ai-config";
 import { modelForConfig } from "./model";
-import { describeModelError } from "./model-errors";
 
 const TEST_TIMEOUT_MS = 20_000;
 const TEST_MAX_OUTPUT_TOKENS = 16;
+/** How much of a provider's own message a failed test shows. */
+const MAX_DETAIL_CHARS = 200;
 const GATEWAY_KEY_REFUSED =
   "The AI Gateway uses the deployment's credentials. Choose Anthropic or OpenAI to use your own key.";
 
@@ -78,6 +81,18 @@ export const updateAiSettings = async (
   return getAiSettings(organizationId);
 };
 
+/**
+ * Why a test call failed (`describeModelError`). Only admins test settings, so a request the
+ * provider refused for a reason no kind names shows the first line of the provider's own
+ * message, which says what to change.
+ */
+export const describeTestFailure = (cause: unknown): string => {
+  const { kind, message, status } = classifyModelError(cause);
+  return kind === "failed" && status !== undefined && status < 500
+    ? `The provider rejected the request: ${firstLine(message, MAX_DETAIL_CHARS)}`
+    : describeModelError(cause);
+};
+
 /** One tiny model call with `config`; the outcome in words. */
 const tryModel = async (config: AiConfig): Promise<{ message: string; ok: boolean }> => {
   const resolved = modelForConfig(config);
@@ -94,7 +109,7 @@ const tryModel = async (config: AiConfig): Promise<{ message: string; ok: boolea
     });
     return { message: `${resolved.modelId} answered.`, ok: true };
   } catch (error) {
-    return { message: describeModelError(error), ok: false };
+    return { message: describeTestFailure(error), ok: false };
   }
 };
 

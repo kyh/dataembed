@@ -3,38 +3,17 @@ import { once } from "node:events";
 import { describe, it } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-
+import { makeAttribute } from "./testing";
 import {
   coerceBoolean,
   coerceDate,
   coerceNumber,
+  coerceOption,
+  coerceText,
   findWebIdentityAttribute,
   mapWithConcurrency,
   parseWebUrl,
 } from "./util";
-
-/** A writable, visible text attribute; override what the test is about. */
-const makeAttribute = (overrides: Partial<Attribute> & { slug: string }): Attribute => ({
-  columnName: overrides.slug,
-  config: {},
-  description: null,
-  drift: "ok",
-  id: `attr-${overrides.slug}`,
-  isArray: false,
-  isHidden: false,
-  isNullable: true,
-  isPrimaryKey: false,
-  isReadOnly: false,
-  isSystem: false,
-  label: overrides.slug,
-  objectId: "object-1",
-  pgType: "text",
-  position: 0,
-  storage: "column",
-  type: "text",
-  ...overrides,
-});
 
 describe("parseWebUrl", () => {
   it("reads http(s) URLs and bare domains, keeping the scheme it was given", () => {
@@ -78,6 +57,23 @@ describe("findWebIdentityAttribute", () => {
 });
 
 describe("coercion", () => {
+  it("reads text that isn't blank, trimmed", () => {
+    assert.equal(coerceText("  Acme  "), "Acme");
+    for (const raw of ["", "   ", 42, null, true]) {
+      assert.equal(coerceText(raw), null, String(raw));
+    }
+  });
+
+  it("reads an option by its value or label, in any case", () => {
+    const stages = [
+      { label: "Closed won", value: "won" },
+      { label: "Closed lost", value: "lost" },
+    ];
+    assert.equal(coerceOption(" WON ", stages), "won");
+    assert.equal(coerceOption("closed lost", stages), "lost");
+    assert.equal(coerceOption("warm", stages), null);
+  });
+
   it("reads numbers, from text too, and nothing that isn't one", () => {
     assert.equal(coerceNumber(42), 42);
     assert.equal(coerceNumber(" 1,200 "), 1200);

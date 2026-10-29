@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { makeAttribute, makeObject } from "../testing/fixtures";
+import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
+
 import { nameFromTitle, writableLabelAttribute } from "./extract";
 import { cleanQueries, fallbackPlan } from "./plan";
 

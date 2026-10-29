@@ -1,7 +1,14 @@
 import { z } from "zod";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { coerceBoolean, coerceDate, coerceNumber, parseWebUrl } from "@repo/plugin-sdk/util";
+import {
+  coerceBoolean,
+  coerceDate,
+  coerceNumber,
+  coerceOption,
+  coerceText,
+  parseWebUrl,
+} from "@repo/plugin-sdk/util";
 
 import type { AiConfig, Verdict } from "./config";
 import { VERDICTS, verdictSchema } from "./config";
@@ -61,20 +68,15 @@ export const buildOutputSchema = (config: AiConfig) =>
     value: valueSchema(config),
   });
 
-const textSchema = z
-  .string()
-  .transform((text) => text.trim())
-  .pipe(z.string().min(1));
 const coerceVerdict = (raw: JsonValue): Verdict => {
-  const text = textSchema.safeParse(raw);
-  if (!text.success) {
-    return "unknown";
-  }
-  const normalized = text.data.toLowerCase().replaceAll(/[\s-]+/gu, "_");
+  const normalized = coerceText(raw)
+    ?.toLowerCase()
+    .replaceAll(/[\s-]+/gu, "_");
   return VERDICTS.find((verdict) => verdict === normalized) ?? "unknown";
 };
 
-const coerceText = (config: AiConfig, text: string): JsonValue => {
+/** A text answer (trimmed, not blank) as the output type: null when it doesn't read as one. */
+const fromText = (config: AiConfig, text: string): JsonValue => {
   switch (config.outputType) {
     case "url": {
       return parseWebUrl(text)?.toString() ?? null;
@@ -83,8 +85,10 @@ const coerceText = (config: AiConfig, text: string): JsonValue => {
       return coerceDate(text);
     }
     case "select": {
-      const wanted = text.toLowerCase();
-      return config.options.find((option) => option.toLowerCase() === wanted) ?? null;
+      return coerceOption(
+        text,
+        config.options.map((option) => ({ label: option, value: option })),
+      );
     }
     default: {
       return text.slice(0, TEXT_MAX_CHARS);
@@ -109,8 +113,8 @@ export const coerceOutputValue = (config: AiConfig, raw: JsonValue): JsonValue =
       return coerceBoolean(raw);
     }
     default: {
-      const parsed = textSchema.safeParse(raw);
-      return parsed.success ? coerceText(config, parsed.data) : null;
+      const text = coerceText(raw);
+      return text === null ? null : fromText(config, text);
     }
   }
 };

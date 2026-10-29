@@ -32,7 +32,7 @@ eve copilot; external agents connect over MCP.
   metadata (`src/crm`), the plugin runtime (`src/plugins`), run engine (`src/runs`), AI model
   factory (`src/ai`), API keys, agent tools and the MCP server
 - `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, plus shared helpers
-  (`./model-error`, `./util`)
+  (`./model-error`, `./util`, `./testing`)
 - `plugins/*` - first-party plugins (web-search, ai-enrich, copilot-instructions)
 - `packages/db` - Drizzle schema + client
 - `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner) + `components/ai`

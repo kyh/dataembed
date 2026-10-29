@@ -1,11 +1,8 @@
 import { z } from "zod";
 
 import type { AiProvider } from "@repo/contract/ai/ai-schema";
-import {
-  AI_PROVIDER_LABELS,
-  AI_SETTINGS_LOCATION,
-  REJECTED_GATEWAY_CREDENTIALS,
-} from "@repo/contract/ai/ai-schema";
+import { AI_PROVIDER_LABELS, AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+import { MODEL_ERROR_MESSAGES } from "@repo/plugin-sdk/model-error";
 
 /** What eve reports on `turn.failed` / `session.failed`. */
 const turnFailureSchema = z.object({
@@ -65,12 +62,6 @@ export const isAuthFailure = (failure: TurnFailure): boolean => {
   );
 };
 
-/** A rejected credential, when the workspace runs on the gateway or its provider isn't known yet. */
-const REJECTED_CREDENTIALS = {
-  gateway: REJECTED_GATEWAY_CREDENTIALS,
-  unknown: `The model provider rejected the credentials. Check ${AI_SETTINGS_LOCATION}.`,
-};
-
 export interface FailureNotice {
   message: string;
   /** Show a link to Settings → AI & agents (credentials need fixing there). */
@@ -78,19 +69,26 @@ export interface FailureNotice {
 }
 
 /**
- * What to tell the person about a failed turn. eve words every rejected credential as the AI
- * Gateway's, so a rejection is described by the provider the workspace actually uses: the
- * deployment's gateway credentials, the workspace's own key, or (provider not known yet) neither.
- * Other failures show the provider's own message on a workspace key, and eve's on the gateway.
+ * What to tell the person about a failed turn. eve reports a failed model call only as text and
+ * details (its event can't carry our classification), and words every rejected credential as
+ * the AI Gateway's, so a rejection is described here by the provider the workspace actually uses:
+ * the deployment's gateway credentials or (provider not known yet) a rejected key, in the words
+ * every surface uses (`MODEL_ERROR_MESSAGES`), or the workspace's own key, by name. Other
+ * failures show the provider's own message on a workspace key, and eve's on the gateway.
  */
 export const describeFailure = (
   failure: TurnFailure,
   provider: AiProvider | null,
 ): FailureNotice => {
   if (provider === "gateway" || provider === null) {
-    return isAuthFailure(failure)
-      ? { linkToSettings: true, message: REJECTED_CREDENTIALS[provider ?? "unknown"] }
-      : { linkToSettings: false, message: failure.message };
+    if (!isAuthFailure(failure)) {
+      return { linkToSettings: false, message: failure.message };
+    }
+    const message =
+      provider === "gateway"
+        ? MODEL_ERROR_MESSAGES.rejectedGatewayKey
+        : MODEL_ERROR_MESSAGES.rejectedKey;
+    return { linkToSettings: true, message };
   }
   if (isAuthFailure(failure)) {
     return {

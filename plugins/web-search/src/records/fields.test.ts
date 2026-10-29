@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { makeAttribute } from "../testing/fixtures";
+import { makeAttribute } from "@repo/plugin-sdk/testing";
+
 import type { ExtractField } from "./fields";
 import {
   buildExtractionSchema,

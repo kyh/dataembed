@@ -25,7 +25,6 @@ import type { PluginManifest } from "./manifest";
 
 interface PluginWorkspace {
   id: string;
-  name: string;
 }
 
 interface ListRecordsOptions {

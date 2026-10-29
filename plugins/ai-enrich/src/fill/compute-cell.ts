@@ -4,12 +4,12 @@ import type { LanguageModel } from "ai";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { Provenance, RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { classifyModelError, describeModelError } from "@repo/plugin-sdk/model-error";
 import type { CellWrite, PluginContext } from "@repo/plugin-sdk/server";
 
 import type { AiConfig } from "../config";
 import { OUTPUT_TYPE_GUIDANCE, buildOutputSchema, coerceOutputValue } from "../output";
 import { formatValue, renderPrompt } from "../template";
-import { describeModelError } from "./model-error";
 import type { Grounding } from "./web-grounding";
 import { fetchGrounding } from "./web-grounding";
 
@@ -105,6 +105,15 @@ const clip = (text: string | null | undefined, max: number): string | undefined 
 };
 
 /**
+ * The message a failed cell stores for a model call that threw `cause`: everyone who can see the
+ * grid reads it, so it's the SDK's safe words, naming the output type an answer didn't fit.
+ */
+const cellError = (cause: unknown, outputType: AiConfig["outputType"]): string =>
+  classifyModelError(cause).kind === "format"
+    ? `The model's answer didn't fit the ${outputType} format. Run it again or make the prompt more specific.`
+    : describeModelError(cause);
+
+/**
  * Computes one AI cell: renders the prompt with the record's values, optionally reads the
  * record's website, asks the model for a typed answer, and returns the cell write (`done` with
  * value and provenance, or `failed` with a safe error message and the old value kept). Throws
@@ -151,7 +160,7 @@ export const computeCell = async (scope: FillScope, task: CellTask): Promise<Cel
     );
     return {
       attributeId: attribute.id,
-      error: describeModelError(error, config.outputType),
+      error: cellError(error, config.outputType),
       recordId: record.id,
       status: "failed",
     };

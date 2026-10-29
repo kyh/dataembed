@@ -95,7 +95,7 @@ import {
 import type { FieldTypeDefinition } from "./field-types";
 import { parseFieldValue } from "./field-types";
 import { assertConditionAllowed } from "./filter-operators";
-import type { ColumnAttributeRow } from "./metadata";
+import type { ColumnAttributeRow, LoadObjectRows } from "./metadata";
 import {
   bindingOf,
   isColumnAttribute,
@@ -142,12 +142,16 @@ interface RecordScope {
  * throttled), as every oRPC request does: bookkeeping a write couldn't finish lands while the
  * workspace is in use, through MCP, the copilot and plugin runs too.
  */
-const openScope = async (workspace: WorkspaceContext, ref: string): Promise<RecordScope> => {
+const openScope = async (
+  workspace: WorkspaceContext,
+  ref: string,
+  load?: LoadObjectRows,
+): Promise<RecordScope> => {
   const {
     attributes,
     dataSource: source,
     object,
-  } = await loadWorkspaceObject(workspace.organizationId, ref);
+  } = await (load ? load(ref) : loadWorkspaceObject(workspace.organizationId, ref));
   scheduleSweep(workspace.organizationId);
   const byColumn = new Map(
     attributes.flatMap((row) => (row.columnName ? [[row.columnName, row.label]] : [])),
@@ -500,10 +504,11 @@ type ListRecordsOptions = Omit<ListRecordsInput, "limit"> & { limit?: number };
 export const listRecords = async (
   workspace: WorkspaceContext,
   input: ListRecordsOptions,
+  load?: LoadObjectRows,
 ): Promise<RecordPage> => {
   assertScope(workspace, "records:read");
   const [scope, viewRow] = await Promise.all([
-    openScope(workspace, input.object),
+    openScope(workspace, input.object, load),
     input.viewId ? requireViewRow(workspace.organizationId, input.viewId) : null,
   ]);
   const view = viewRow ? objectViewConfig(viewRow, scope.object.id, scope.attributes) : null;
@@ -651,9 +656,10 @@ const writtenRecord = async (scope: RecordScope, recordId: string) => {
 export const getRecord = async (
   workspace: WorkspaceContext,
   input: { attributeIds?: readonly string[]; object: string; recordId: string },
+  load?: LoadObjectRows,
 ) => {
   assertScope(workspace, "records:read");
-  const scope = await openScope(workspace, input.object);
+  const scope = await openScope(workspace, input.object, load);
   const requested = requestedAttributes(scope, input.attributeIds);
   const [record] = await fetchRecords(scope, [input.recordId], requested);
   if (!record) {
@@ -665,9 +671,10 @@ export const getRecord = async (
 export const getRecords = async (
   workspace: WorkspaceContext,
   input: { object: string; recordIds: readonly string[] },
+  load?: LoadObjectRows,
 ) => {
   assertScope(workspace, "records:read");
-  const scope = await openScope(workspace, input.object);
+  const scope = await openScope(workspace, input.object, load);
   return await fetchRecords(scope, input.recordIds);
 };
 
@@ -803,8 +810,12 @@ const loggedWrite = async <T>(
 };
 
 /** Opens a write's object (`openScope`), naming it in the write's log line from then on. */
-const openWrite = async (workspace: WorkspaceContext, write: WriteLogEntry) => {
-  const scope = await openScope(workspace, write.object);
+const openWrite = async (
+  workspace: WorkspaceContext,
+  write: WriteLogEntry,
+  load?: LoadObjectRows,
+) => {
+  const scope = await openScope(workspace, write.object, load);
   write.object = objectLogName(scope.object);
   return scope;
 };
@@ -985,13 +996,14 @@ const bookProved = async (
 export const createRecords = (
   workspace: WorkspaceContext,
   input: { object: string; records: readonly { values: Readonly<Record<string, JsonValue>> }[] },
+  load?: LoadObjectRows,
 ) =>
   loggedWrite("create", input.object, async (write) => {
     assertScope(workspace, "records:write");
     if (input.records.length === 0 || input.records.length > MAX_CREATE_RECORDS) {
       throw badRequest(`Create between 1 and ${MAX_CREATE_RECORDS} records at once.`);
     }
-    const scope = await openWrite(workspace, write);
+    const scope = await openWrite(workspace, write, load);
     keyOf(scope);
     assertCan(scope, scope.dto.canInsert, "created");
     const writes = input.records.map((record) => splitValues(scope, record.values, "create"));
@@ -1218,10 +1230,11 @@ const updateAll = async (
 export const updateRecord = (
   workspace: WorkspaceContext,
   input: { object: string; recordId: string; values: Readonly<Record<string, JsonValue>> },
+  load?: LoadObjectRows,
 ) =>
   loggedWrite("update", input.object, async (write) => {
     assertScope(workspace, "records:write");
-    const scope = await openWrite(workspace, write);
+    const scope = await openWrite(workspace, write, load);
     const {
       recordIds: [recordId = input.recordId],
       warning,
@@ -1408,6 +1421,7 @@ const releasesUnderCanonicalIds = async (scope: RecordScope, writes: readonly Ov
 export const setRecordCells = (
   workspace: WorkspaceContext,
   input: { cells: readonly CellWrite[]; object: string; onlyIfStatus?: readonly CellStatus[] },
+  load?: LoadObjectRows,
 ) =>
   loggedWrite("set cells", input.object, async (write) => {
     assertScope(workspace, "records:write");
@@ -1417,7 +1431,7 @@ export const setRecordCells = (
         "onlyIfStatus only changes a cell's status: leave out every cell's value, or drop onlyIfStatus.",
       );
     }
-    const scope = await openWrite(workspace, write);
+    const scope = await openWrite(workspace, write, load);
     const requested = input.cells.map((cell) => toOverlayWrite(scope, cell, workspace));
     if (requested.length === 0) {
       return;
