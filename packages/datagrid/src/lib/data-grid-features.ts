@@ -85,7 +85,8 @@ import {
  */
 
 const DEFAULT_ROW_HEIGHT: RowHeight = "short";
-const DEFAULT_MAX_HISTORY = 100;
+/** Undo steps kept per grid. */
+const MAX_HISTORY = 100;
 const DEFAULT_PAGE_SIZE = 10;
 const HORIZONTAL_PAGE_SIZE = 5;
 const ROWS_ADD_POLL_INTERVAL_MS = 100;
@@ -172,10 +173,6 @@ interface TableState_DataGridData {
 }
 
 interface TableOptions_DataGridData<TData extends RowData> {
-  /** Undo/redo of cell edits (Ctrl+Z / Ctrl+Shift+Z). Defaults to `true`. */
-  enableUndoRedo?: boolean;
-  /** Undo steps kept per grid. Defaults to 100. */
-  maxUndoHistory?: number;
   /**
    * Persists cell writes: single edits, paste, fill, clear, cut and undo/redo, keyed by row id.
    * Without it the grid is read-only.
@@ -184,7 +181,7 @@ interface TableOptions_DataGridData<TData extends RowData> {
   onCellHistoryChange?: OnChangeFn<CellHistoryState>;
   /** Deletes rows (Ctrl+Backspace, context menu) unless the grid is read-only. Omit to disable. */
   onRowsDelete?: (rowIds: string[], rows: TData[]) => Promise<void> | void;
-  /** Status messages (copy, paste, undo, …). Defaults to a sonner toast. */
+  /** Status messages (copy, paste, undo, …); `useDataGrid` shows them as sonner toasts. */
   onNotice?: (notice: DataGridNotice) => void;
   /** Read-only grid: selection, copy and search still work. */
   readOnly?: boolean;
@@ -296,8 +293,6 @@ interface TableState_DataGridSelection {
 }
 
 interface TableOptions_DataGridSelection {
-  enableColumnSelection?: boolean;
-  enableSingleCellSelection?: boolean;
   onCellDragAnchorChange?: OnChangeFn<CellPosition | null>;
   onContextMenuChange?: OnChangeFn<ContextMenuState>;
 }
@@ -313,7 +308,6 @@ interface Table_DataGridSelection {
   getIsCellSelected: (rowId: string, columnId: string) => boolean;
   openContextMenu: (position: { x: number; y: number }) => void;
   selectAllDataCells: () => void;
-  selectColumnCells: (columnId: string) => void;
   startCellDrag: (cell: CellPosition) => void;
 }
 
@@ -529,13 +523,9 @@ const notify = (table: DataGridTable, notice: DataGridNotice) => {
 };
 
 const recordHistory = (table: DataGridTable, changes: CellChange[]) => {
-  if (table.options.enableUndoRedo === false) {
-    return;
-  }
-  const maxHistory = table.options.maxUndoHistory ?? DEFAULT_MAX_HISTORY;
   setStateSlice(table, "cellHistory", (history) => ({
     redo: [],
-    undo: [...history.undo, changes].slice(-maxHistory),
+    undo: [...history.undo, changes].slice(-MAX_HISTORY),
   }));
 };
 
@@ -571,7 +561,7 @@ const updateCells = (table: DataGridTable, updates: CellUpdate | CellUpdate[]): 
 };
 
 const replayHistory = (table: DataGridTable, direction: "redo" | "undo") => {
-  if (getIsTableReadOnly(table) || table.options.enableUndoRedo === false) {
+  if (getIsTableReadOnly(table)) {
     return;
   }
   const history = table.atoms.cellHistory.get();
@@ -1486,7 +1476,7 @@ const selectAllDataCells = (table: DataGridTable) => {
 
 const getIsCellSelected = (table: DataGridTable, rowId: string, columnId: string): boolean => {
   const ranges = table.atoms.cellSelection.get();
-  if (!table.options.enableSingleCellSelection && !getHasCellRangeSelection(ranges)) {
+  if (!getHasCellRangeSelection(ranges)) {
     return false;
   }
   if (table.getIsSomeRowsSelected() && !table.atoms.rowSelection.get()[rowId]) {
@@ -1499,21 +1489,20 @@ const getIsCellSelected = (table: DataGridTable, rowId: string, columnId: string
 const dataGridSelectionFeature: TableFeature = {
   constructTableAPIs: (table) => {
     const instance = asDataGrid(table);
-
-    const clearSelection = () => {
-      const focusedCell = getFocusedCellPosition(instance.atoms.cellSelection.get());
-      if (focusedCell) {
-        instance.setFocusedCell(focusedCell.rowId, focusedCell.columnId);
-      } else {
-        instance.resetCellSelection(true);
-      }
-      clearRowSelection(instance);
-      setStateSlice(instance, "cellDragAnchor", null);
-    };
-
     assignTableAPIs("dataGridSelectionFeature", table, {
       table_clearRowSelection: { fn: () => clearRowSelection(instance) },
-      table_clearSelection: { fn: clearSelection },
+      table_clearSelection: {
+        fn: () => {
+          const focusedCell = getFocusedCellPosition(instance.atoms.cellSelection.get());
+          if (focusedCell) {
+            instance.setFocusedCell(focusedCell.rowId, focusedCell.columnId);
+          } else {
+            instance.resetCellSelection(true);
+          }
+          clearRowSelection(instance);
+          setStateSlice(instance, "cellDragAnchor", null);
+        },
+      },
       table_closeContextMenu: {
         fn: () => {
           const contextMenu = instance.atoms.contextMenu.get();
@@ -1552,25 +1541,6 @@ const dataGridSelectionFeature: TableFeature = {
           setStateSlice(instance, "contextMenu", { open: true, x, y }),
       },
       table_selectAllDataCells: { fn: () => selectAllDataCells(instance) },
-      table_selectColumnCells: {
-        fn: (columnId: string) => {
-          if (!instance.options.enableColumnSelection) {
-            clearSelection();
-            return;
-          }
-          const { rows } = instance.getRowModel();
-          const anchorRowId = rows[0]?.id;
-          const focusRowId = rows.at(-1)?.id;
-          if (anchorRowId && focusRowId) {
-            instance.selectCellRange({
-              anchorColumnId: columnId,
-              anchorRowId,
-              focusColumnId: columnId,
-              focusRowId,
-            });
-          }
-        },
-      },
       table_startCellDrag: {
         fn: (cell: CellPosition) => {
           clearRowSelection(instance);

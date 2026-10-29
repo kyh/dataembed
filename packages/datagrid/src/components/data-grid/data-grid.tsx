@@ -25,6 +25,8 @@ import { DataGridRow, DataGridRowContext } from "./data-grid-row";
 import { DataGridSearch } from "./data-grid-search";
 
 const VIEWPORT_OFFSET = 1;
+/** Rows rendered beyond the viewport. */
+const ROW_OVERSCAN = 6;
 const COLUMN_OVERSCAN = 2;
 /** `onEndReached` fires once the last rendered row is this close to the last loaded one. */
 const END_REACHED_THRESHOLD = 10;
@@ -52,8 +54,6 @@ export interface DataGridProps<TData extends RowData> extends UseDataGridReturn<
   onEndReached?: () => void;
   /** Items appended to each data column's header menu ("Edit field", plugin actions, …). */
   renderColumnMenuItems?: ColumnMenuItemsRenderer<TData>;
-  /** Grow columns to fill the width (disables column virtualization). */
-  stretchColumns?: boolean;
 }
 
 interface ViewportInsets {
@@ -108,34 +108,32 @@ const useViewportInsets = (
 interface RowVirtualizerParams {
   dataGridRef: React.RefObject<HTMLDivElement | null>;
   insets: ViewportInsets;
-  overscan: number;
   rowCount: number;
   rowSize: number;
   rowVirtualizerRef: React.RefObject<GridVirtualizer | null>;
 }
 
-/** Row virtualization: `overscan` rows on each side, shifted toward the scroll direction. */
+/** Row virtualization: `ROW_OVERSCAN` rows on each side, shifted toward the scroll direction. */
 const useRowVirtualizer = ({
   dataGridRef,
   insets,
-  overscan,
   rowCount,
   rowSize,
   rowVirtualizerRef,
 }: RowVirtualizerParams) => {
   const rangeExtractor = React.useCallback(
-    ({ count, endIndex, overscan: rangeOverscan, startIndex }: Range) => {
+    ({ count, endIndex, overscan, startIndex }: Range) => {
       const direction = rowVirtualizerRef.current?.scrollDirection ?? null;
-      let before = rangeOverscan;
+      let before = overscan;
       if (direction === "forward") {
-        before = Math.ceil(rangeOverscan / 3);
+        before = Math.ceil(overscan / 3);
       } else if (direction === "backward") {
-        before = rangeOverscan * 2 - Math.ceil(rangeOverscan / 3);
+        before = overscan * 2 - Math.ceil(overscan / 3);
       }
       const viewportHeight = rowVirtualizerRef.current?.scrollRect?.height ?? 0;
       const visibleCount =
         viewportHeight > 0 ? Math.ceil(viewportHeight / rowSize) + 1 : endIndex - startIndex + 1;
-      const total = Math.min(count, visibleCount + rangeOverscan * 2);
+      const total = Math.min(count, visibleCount + overscan * 2);
       const start = Math.max(0, Math.min(startIndex - before, count - total));
       return Array.from({ length: total }, (_, offset) => start + offset);
     },
@@ -147,7 +145,7 @@ const useRowVirtualizer = ({
     count: rowCount,
     estimateSize: () => rowSize,
     getScrollElement: () => dataGridRef.current,
-    overscan,
+    overscan: ROW_OVERSCAN,
     rangeExtractor,
     scrollPaddingEnd: insets.start + insets.end + VIEWPORT_OFFSET,
     scrollPaddingStart: VIEWPORT_OFFSET,
@@ -442,10 +440,8 @@ const DataGridViewport = <TData extends RowData>({
   isLoadingMore = false,
   onEndReached,
   onRowAdd,
-  overscan,
   renderColumnMenuItems,
   rowVirtualizerRef,
-  stretchColumns = false,
   table,
 }: Omit<DataGridProps<TData>, "className">) => {
   const { rows } = table.getRowModel();
@@ -457,7 +453,6 @@ const DataGridViewport = <TData extends RowData>({
   const rowVirtualizer = useRowVirtualizer({
     dataGridRef,
     insets,
-    overscan,
     rowCount: rows.length,
     rowSize,
     rowVirtualizerRef,
@@ -465,7 +460,7 @@ const DataGridViewport = <TData extends RowData>({
   const { columnVirtualizer, columnWindow } = useColumnWindow({
     columnVirtualizerRef,
     dataGridRef,
-    enabled: !stretchColumns && headerGroups.length === 1,
+    enabled: headerGroups.length === 1,
     isRtl: dir === "rtl",
     table,
   });
@@ -492,8 +487,8 @@ const DataGridViewport = <TData extends RowData>({
     [readOnlyColumnKey],
   );
   const rowContext = React.useMemo(
-    () => ({ adjustLayout, readOnlyColumnIds, stretchColumns }),
-    [adjustLayout, readOnlyColumnIds, stretchColumns],
+    () => ({ adjustLayout, readOnlyColumnIds }),
+    [adjustLayout, readOnlyColumnIds],
   );
 
   const totalWidth = table.getTotalSize();
@@ -519,7 +514,6 @@ const DataGridViewport = <TData extends RowData>({
         headerRef={headerRef}
         headerGroups={headerGroups}
         columnWindow={columnWindow}
-        stretchColumns={stretchColumns}
         renderColumnMenuItems={renderColumnMenuItems}
       />
       <DataGridBody

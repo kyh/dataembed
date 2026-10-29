@@ -169,6 +169,22 @@ describe("data grid writes", () => {
     assert.deepEqual(writes.at(-1), [{ columnId: "name", rowId: "r1", value: "Acme Inc" }]);
     assert.equal(table.getCanRedo(), false);
   });
+
+  it("keeps the last 100 undo steps", () => {
+    const { table, writes } = createGrid();
+    for (let step = 0; step <= 100; step += 1) {
+      table.updateCells({ columnId: "name", rowId: "r1", value: `step ${step}` });
+    }
+    let undoCount = 0;
+    while (table.getCanUndo()) {
+      table.undo();
+      undoCount += 1;
+    }
+    assert.equal(undoCount, 100);
+    // The oldest step (step 0) was dropped, so the first redo replays step 1.
+    table.redo();
+    assert.deepEqual(writes.at(-1), [{ columnId: "name", rowId: "r1", value: "step 1" }]);
+  });
 });
 
 /** Pastes three lines from the last row, choosing "Create new rows" in the paste dialog. */
@@ -214,6 +230,30 @@ describe("row deletion", () => {
       await table.deleteRows(["r1"]);
       assert.deepEqual(deletes, []);
     }
+  });
+});
+
+describe("data grid selection", () => {
+  it("marks cells selected only within a range, not the lone focused cell", () => {
+    const { table } = createGrid();
+    table.setFocusedCell("r1", "name");
+    assert.equal(table.getIsCellSelected("r1", "name"), false);
+    table.extendCellSelectionTo({ columnId: "stage", rowId: "r2" });
+    assert.equal(table.getIsCellSelected("r1", "name"), true);
+    assert.equal(table.getIsCellSelected("r2", "stage"), true);
+    assert.equal(table.getIsCellSelected("r2", "tags"), false);
+  });
+
+  it("clears ranges and row selection but keeps the focused cell", () => {
+    const { table } = createGrid();
+    table.setFocusedCell("r1", "name");
+    table.extendCellSelectionTo({ columnId: "stage", rowId: "r2" });
+    table.setRowSelection({ r2: true });
+    table.clearSelection();
+    assert.equal(table.getHasCellRangeSelection(), false);
+    assert.equal(table.getIsSomeRowsSelected(), false);
+    assert.equal(table.getFocusedCell()?.row.id, "r1");
+    assert.equal(table.getFocusedCell()?.column.id, "name");
   });
 });
 

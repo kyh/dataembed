@@ -21,15 +21,13 @@ interface ColumnCellLayoutParams<TData extends RowData> {
   nextColumn: Column<DataGridFeatures, TData> | undefined;
   /** The CSS variable holding the cell's width in px, set on the grid. */
   sizeVariable: string;
-  stretchColumns: boolean;
 }
 
-/** One column's header or body cell: its borders, growth, pinning and width. */
+/** One column's header or body cell: its borders, pinning and width. */
 export const getColumnCellLayout = <TData extends RowData>({
   column,
   nextColumn,
   sizeVariable,
-  stretchColumns,
 }: ColumnCellLayoutParams<TData>) => {
   const { showEndBorder, showStartBorder } = getColumnBorderVisibility(column, nextColumn);
   const isSelectColumn = column.id === SELECT_COLUMN_ID;
@@ -37,7 +35,6 @@ export const getColumnCellLayout = <TData extends RowData>({
     className: cn({
       "border-e": showEndBorder && !isSelectColumn,
       "border-s": showStartBorder && !isSelectColumn,
-      grow: stretchColumns && !isSelectColumn,
     }),
     style: {
       ...getColumnPinningStyle(column),

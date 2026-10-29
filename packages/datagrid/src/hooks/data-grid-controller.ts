@@ -16,8 +16,7 @@ export type RowAddTrigger =
       event?: React.KeyboardEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>;
       reason: "add-row-press";
     }
-  | { afterRowId: string; event: KeyboardEvent; reason: "insert-below" }
-  | { event?: undefined; reason: "paste" };
+  | { afterRowId: string; event: KeyboardEvent; reason: "insert-below" };
 
 /** What `onRowAdd` receives: why a row is being added, and `cancel()` to keep focus put. */
 export type RowAddEventDetails = RowAddTrigger & { cancel: () => void };
@@ -53,7 +52,6 @@ export interface DataGridController<TData extends RowData> {
   blurCell: () => void;
   /** Whether `onRowAdd` is set (Shift+Enter inserts a row, the footer shows "Add row"). */
   canAddRow: boolean;
-  columnVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
   dataGridRef: React.RefObject<HTMLDivElement | null>;
   dir: Direction;
   focusCell: (rowId: string, columnId: string) => void;

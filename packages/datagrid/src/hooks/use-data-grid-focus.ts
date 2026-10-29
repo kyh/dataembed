@@ -255,41 +255,12 @@ const useFocusFollowsState = <TData extends RowData>(controller: DataGridControl
   }, [controller]);
 };
 
-/** Focuses the first cell (or `autoFocus`'s cell) once rows are available. */
-const useAutoFocus = <TData extends RowData>(
-  controller: DataGridController<TData>,
-  autoFocus: boolean | Partial<CellPosition> | undefined,
-  rowCount: number,
-) => {
-  const hasRows = rowCount > 0;
-  const shouldAutoFocus = Boolean(autoFocus);
-  const autoFocusRowId = autoFocus === true || !autoFocus ? undefined : autoFocus.rowId;
-  const autoFocusColumnId = autoFocus === true || !autoFocus ? undefined : autoFocus.columnId;
-
-  React.useEffect(() => {
-    if (!shouldAutoFocus || !hasRows || controller.getFocusedCell()) {
-      return;
-    }
-    const frame = requestAnimationFrame(() => {
-      const rowId = autoFocusRowId ?? controller.getRowIdAt(0);
-      const columnId = autoFocusColumnId ?? controller.getNavigableColumnIds()[0];
-      if (rowId && columnId) {
-        controller.focusCell(rowId, columnId);
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [autoFocusColumnId, autoFocusRowId, controller, hasRows, shouldAutoFocus]);
-};
-
-/** Wires all focus behavior; `rowCount` is the number of loaded rows (for `autoFocus`). */
+/** Wires all focus behavior. */
 export const useDataGridFocus = <TData extends RowData>(
   controller: DataGridController<TData>,
-  autoFocus: boolean | Partial<CellPosition> | undefined,
-  rowCount: number,
 ): void => {
   useFocusOnEnter(controller);
   useFocusedHeaderTracking(controller);
   useFocusRecovery(controller);
   useFocusFollowsState(controller);
-  useAutoFocus(controller, autoFocus, rowCount);
 };

@@ -20,7 +20,6 @@ interface DataGridHeaderProps<TData extends RowData> {
   headerGroups: HeaderGroup<DataGridFeatures, TData>[];
   headerRef: React.RefObject<HTMLDivElement | null>;
   renderColumnMenuItems?: ColumnMenuItemsRenderer<TData>;
-  stretchColumns: boolean;
   table: Table<DataGridFeatures, TData>;
 }
 
@@ -92,7 +91,6 @@ const DataGridHeaderImpl = <TData extends RowData>({
   headerGroups,
   headerRef,
   renderColumnMenuItems,
-  stretchColumns,
   table,
 }: DataGridHeaderProps<TData>) => (
   <Subscribe source={table.store} selector={selectHeaderState}>
@@ -122,7 +120,6 @@ const DataGridHeaderImpl = <TData extends RowData>({
                 column,
                 nextColumn: headerGroup.headers[colIndex + 1]?.column,
                 sizeVariable: `--header-${header.id}-size`,
-                stretchColumns,
               });
               const cornerClassName = cn(
                 rowIndex === 0 && {
@@ -172,8 +169,7 @@ const getIsSameHeader = <TData extends RowData>(
   previous.headerGroups === next.headerGroups &&
   previous.columnWindow === next.columnWindow &&
   previous.headerRef === next.headerRef &&
-  previous.renderColumnMenuItems === next.renderColumnMenuItems &&
-  previous.stretchColumns === next.stretchColumns;
+  previous.renderColumnMenuItems === next.renderColumnMenuItems;
 
 /** The sticky header row(s). Columns with a string (or no) `header` get the column menu. */
 // SAFETY: React.memo erases the generic parameter; the memoized component renders exactly

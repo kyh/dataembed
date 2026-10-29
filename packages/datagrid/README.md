@@ -20,7 +20,7 @@ globals:
 ```
 
 Sonner toasts (copy / paste / clear / undo notices) need a `<Toaster />` from
-`@repo/ui/components/sonner` somewhere on the page, or pass `onNotice` to route them elsewhere.
+`@repo/ui/components/sonner` somewhere on the page.
 
 ## Usage
 
@@ -203,13 +203,14 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
   not keep its own copy of the data: update `data` (optimistically) or the edit reverts on the
   next render. Without `onCellsUpdate`, or with `readOnly`, the grid is read-only: no edits, row
   adds or row deletes (selection, copy and search still work).
-- **Row adds.** `onRowAdd` adds one row (the footer's "Add row", Shift+Enter, paste overflow);
-  `onRowsAdd(count)` takes over paste overflow in one call. A paste fills the rows below the
-  focused cell, so put rows added for it (`reason: "paste"`) after the last loaded row.
+- **Row adds.** `onRowAdd` adds one row (the footer's "Add row", Shift+Enter).
+  `onRowsAdd(count)` adds the rows a paste needs beyond the loaded ones, in one call; without it
+  a paste stops at the last loaded row. A paste fills the rows below the focused cell, so put
+  those rows after the last loaded row.
 - **Read-only per column.** `enableCellEditing: false` on a column def. Custom cells are
   read-only unless `enableCellEditing: true`. Paste skips custom cells.
-- **Undo/redo.** Client-side history of cell changes (`maxUndoHistory`, default 100), replayed
-  through `onCellsUpdate`. Row adds and deletes are not undoable.
+- **Undo/redo.** Client-side history of the last 100 cell changes, replayed through
+  `onCellsUpdate`. Row adds and deletes are not undoable.
 - **Server mode.** Pass `manualSorting: true` so the grid never sorts locally; filtering always
   happens outside the grid (the grid has no filter feature). `onEndReached` fires once per set
   of loaded rows (a new page or a new query re-arms it) as the viewport nears the last loaded
@@ -217,7 +218,7 @@ Persist the layout back to the view with `getViewColumns(layout, attributeIds)` 
 - **Selection.** Row selection (`state.rowSelection`, `table.getSelectedRowIds()`) covers loaded
   rows. The action bar (rendered next to `<DataGrid>`; it portals to the page) shows while any
   row is selected.
-- **Notices.** Copy/paste/clear/undo status goes to `onNotice` (defaults to a sonner toast).
+- **Notices.** Copy/paste/clear/undo status shows as a sonner toast.
 
 ## Keyboard
 

@@ -58,7 +58,6 @@ export type SvgIcon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
 export interface CellSelectOption {
   color?: SelectOptionColor;
-  icon?: SvgIcon;
   label: string;
   value: string;
 }

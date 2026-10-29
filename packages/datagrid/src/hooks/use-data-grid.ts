@@ -50,7 +50,6 @@ import {
   useDataGridOutsideClick,
 } from "./use-data-grid-pointer";
 
-const OVERSCAN = 6;
 const VIEWPORT_OFFSET = 1;
 const MIN_COLUMN_SIZE = 60;
 const MAX_COLUMN_SIZE = 800;
@@ -67,24 +66,18 @@ const selectGridLayoutState = (state: TableState<DataGridFeatures>) => ({
 
 export interface UseDataGridProps<TData extends RowData> extends Omit<
   TableOptions<DataGridFeatures, TData>,
-  "features" | "getRowId"
+  "features" | "getRowId" | "onNotice"
 > {
-  /** Focus a cell once rows load: the first data cell, or the given row and/or column. */
-  autoFocus?: boolean | Partial<CellPosition>;
   /**
    * The row's stable id (e.g. the record id). Edits, selection, focus and undo are keyed by
    * it, so it must survive server-side sorting and refetches.
    */
   getRowId: (row: TData, index: number) => string;
   /**
-   * Adds one row (the footer's "Add row", Shift+Enter, paste overflow). Return the new row's
-   * id (and optionally a column) to focus it once it is in `data`; `null` keeps focus put.
-   * Paste overflow (`reason: "paste"`, unless `onRowsAdd` is set) fills the rows below the
-   * focused one, so add those after the last loaded row.
+   * Adds one row (the footer's "Add row", Shift+Enter). Return the new row's id (and optionally
+   * a column) to focus it once it is in `data`; `null` keeps focus put.
    */
   onRowAdd?: RowAddHandler;
-  /** Rows rendered beyond the viewport. */
-  overscan?: number;
 }
 
 /** The grid-shell state `useDataGrid` re-renders on (available as `table.state`). */
@@ -111,7 +104,6 @@ export interface UseDataGridReturn<TData extends RowData> {
   onRowAdd?: (
     event?: React.KeyboardEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>,
   ) => Promise<void>;
-  overscan: number;
   rowVirtualizerRef: React.RefObject<Virtualizer<HTMLDivElement, Element> | null>;
   table: DataGridTable<TData>;
 }
@@ -163,12 +155,10 @@ const getRowSelectionRanges = <TData extends RowData>(
  * server sorts.
  */
 export const useDataGrid = <TData extends RowData>({
-  autoFocus,
   columns,
   data,
   dir: dirProp,
   onRowAdd: onRowAddProp,
-  overscan = OVERSCAN,
   ...props
 }: UseDataGridProps<TData>): UseDataGridReturn<TData> => {
   const contextDir = useDirection();
@@ -331,7 +321,6 @@ export const useDataGrid = <TData extends RowData>({
         table?.setEditingCell(null);
       },
       canAddRow,
-      columnVirtualizerRef,
       dataGridRef,
       dir,
       focusCell,
@@ -456,17 +445,8 @@ export const useDataGrid = <TData extends RowData>({
       features: dataGridFeatures,
       onCellFocus: (cell) => focusCellElement(cell),
       onColumnVisibilityChange,
-      onNotice: (notice) => (propsRef.current.onNotice ?? showNoticeToast)(notice),
+      onNotice: showNoticeToast,
       onRowSelectionChange,
-      onRowsAdd:
-        props.onRowsAdd ??
-        (canAddRow
-          ? async (count) => {
-              for (let index = 0; index < count; index += 1) {
-                await addRow({ reason: "paste" });
-              }
-            }
-          : undefined),
     },
     selectGridLayoutState,
   );
@@ -476,7 +456,7 @@ export const useDataGrid = <TData extends RowData>({
   });
 
   useDataGridKeyboard(controller);
-  useDataGridFocus(controller, autoFocus, data.length);
+  useDataGridFocus(controller);
   useDataGridDragSelection(controller);
   useDataGridOutsideClick(controller);
   const bodyHandlers = useDataGridBodyHandlers(controller);
@@ -522,7 +502,6 @@ export const useDataGrid = <TData extends RowData>({
     footerRef,
     headerRef,
     onRowAdd: canAddRow ? onRowAdd : undefined,
-    overscan,
     rowVirtualizerRef,
     table,
   };

@@ -37,7 +37,6 @@ const EMPTY_CELL_SELECTION_BOUNDS: CellSelectionBounds[] = [];
 interface DataGridRowContextValue {
   adjustLayout: boolean;
   readOnlyColumnIds: Set<string>;
-  stretchColumns: boolean;
 }
 
 export const DataGridRowContext = React.createContext<DataGridRowContextValue | null>(null);
@@ -72,10 +71,9 @@ const selectRowState = <TData extends RowData>(
   const activeRange = state.cellSelection.at(-1);
   const activeSearchMatch = table.getActiveSearchMatch();
   const isRowSelected = Boolean(state.rowSelection[rowId]);
-  const bounds =
-    table.options.enableSingleCellSelection || table.getHasCellRangeSelection()
-      ? table.getCellSelectionBounds()
-      : EMPTY_CELL_SELECTION_BOUNDS;
+  const bounds = table.getHasCellRangeSelection()
+    ? table.getCellSelectionBounds()
+    : EMPTY_CELL_SELECTION_BOUNDS;
   const currentRow = table.getRowModel().rows[rowIndex];
 
   return {
@@ -191,7 +189,7 @@ const DataGridRowContent = <TData extends RowData>({
   rowState,
   virtualItem,
 }: DataGridRowContentProps<TData>) => {
-  const { adjustLayout, readOnlyColumnIds, stretchColumns } = useDataGridRowContext();
+  const { adjustLayout, readOnlyColumnIds } = useDataGridRowContext();
   const rowIndex = virtualItem.index;
   const {
     activeSearchColumnId,
@@ -233,7 +231,6 @@ const DataGridRowContent = <TData extends RowData>({
           column: cell.column,
           nextColumn: visibleCells[colIndex + 1]?.column,
           sizeVariable: `--col-${columnId}-size`,
-          stretchColumns,
         });
 
         return (
