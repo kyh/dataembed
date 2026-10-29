@@ -148,10 +148,12 @@ export const formatNumberCellValue = (
   return format.format(value);
 };
 
+/** A local calendar day as `YYYY-MM-DD`, the year in 4 digits as `parseLocalDate` reads it. */
 export const formatDateToString = (date: Date): string => {
+  const year = String(date.getFullYear()).padStart(4, "0");
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
+  return `${year}-${month}-${day}`;
 };
 
 /**
@@ -242,15 +244,16 @@ export const combineDateAndTime = ({
   const typed = parseTimeOfDay(time);
   const source =
     current !== null && (typed === null || time === formatTimeOfDay(current)) ? current : null;
-  return new Date(
-    day.getFullYear(),
-    day.getMonth(),
-    day.getDate(),
+  // Set on a copy of `day` rather than built with `new Date(year, …)`, which reads years 0–99
+  // as 19xx.
+  const combined = new Date(day);
+  combined.setHours(
     source?.getHours() ?? typed?.hours ?? 0,
     source?.getMinutes() ?? typed?.minutes ?? 0,
     source?.getSeconds() ?? 0,
     source?.getMilliseconds() ?? 0,
   );
+  return combined;
 };
 
 /** A safe `href` for a URL cell, or `""` for empty and dangerous (javascript:, data:, …) URLs. */

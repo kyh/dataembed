@@ -7,6 +7,7 @@ import type { CellOpts } from "./data-grid-types";
 import {
   combineDateAndTime,
   formatDateForDisplay,
+  formatDateToString,
   formatNumberCellValue,
   getEmptyCellValue,
   getIsSameJsonValue,
@@ -125,6 +126,9 @@ describe("cell value coercion", () => {
     assert.equal(early?.getMonth(), 0);
     assert.equal(early?.getDate(), 1);
     assert.equal(early?.getHours(), 0);
+    // ...and are written back as they were read.
+    assert.equal(early && formatDateToString(early), "0050-01-01");
+    assert.equal(formatDateToString(new Date(2026, 9, 5)), "2026-10-05");
   });
 
   it("refuses dangerous URLs and adds a scheme to bare domains", () => {
@@ -244,6 +248,15 @@ describe("date-time cells", () => {
       combineDateAndTime({ current: null, day, time: "25:00" }).toISOString(),
       "2026-03-20T04:00:00.000Z",
     );
+  });
+
+  it("keeps a day before year 100 as it is", () => {
+    const day = parseLocalDate("0050-01-01");
+    assert.ok(day);
+    const combined = combineDateAndTime({ current: null, day, time: "09:05" });
+    assert.equal(combined.getFullYear(), 50);
+    assert.equal(combined.getHours(), 9);
+    assert.equal(combined.getMinutes(), 5);
   });
 
   it("pastes ISO instants and calendar dates (local midnight) as instants", () => {

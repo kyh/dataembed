@@ -135,7 +135,7 @@ const TableRow = ({
         {table.approxRows === null ? "—" : `~${formatCount(table.approxRows)} rows`}
       </span>
       <span className="w-20 shrink-0 text-right text-xs text-muted-foreground">
-        {formatCount(table.columns.length)} columns
+        {formatCount(table.columns.length)} {pluralNoun(table.columns.length, "column")}
       </span>
       <span className="flex w-28 shrink-0 justify-end">
         {imported ? (

@@ -25,7 +25,7 @@ const hostSchema = z
   .string()
   .trim()
   .min(1, "Host is required")
-  .max(253)
+  .max(253, "Host must be at most 253 characters")
   .refine((host) => !/[/,@?#\s]/u.test(host), "Host must be a bare host name or IP address")
   // One colon means `host:port`; IPv6 literals have at least two.
   .refine((host) => host.split(":").length !== 2, "Put the port in the port field, not the host");

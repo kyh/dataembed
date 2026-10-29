@@ -50,6 +50,11 @@ describe("connectionOf", () => {
     });
   });
 
+  test("a host's own problem is said as the contract says it", () => {
+    const { errors } = connectionOf(draft({ host: `${"h".repeat(250)}.com` }));
+    assert.deepEqual(errors, { host: "Host must be at most 253 characters" });
+  });
+
   test("a port that isn't a number, and a blank user, are refused", () => {
     const { errors } = connectionOf(draft({ port: "abc", username: "  " }));
     assert.equal(errors?.port, "The port is a number from 1 to 65535.");

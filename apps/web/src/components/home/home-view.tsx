@@ -80,8 +80,8 @@ export const HomeView = () => {
         <div>
           <h2 className="text-xl font-semibold tracking-tight">{workspace.name}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {formatCount(summary.data.objectCount)} objects across {formatCount(dataSourceCount)}{" "}
-            {pluralNoun(dataSourceCount, "data source")}
+            {formatCount(summary.data.objectCount)} {pluralNoun(summary.data.objectCount, "object")}{" "}
+            across {formatCount(dataSourceCount)} {pluralNoun(dataSourceCount, "data source")}
           </p>
         </div>
 

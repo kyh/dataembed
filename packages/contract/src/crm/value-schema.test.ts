@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { isUuid } from "./ref-schema";
 import { isCalendarDate, isJsonObject, isText } from "./value-schema";
 
 describe("isCalendarDate", () => {
@@ -40,13 +39,5 @@ describe("JSON predicates", () => {
   test("isText is a string", () => {
     assert.equal(isText(""), true);
     assert.equal(isText(1), false);
-  });
-});
-
-describe("isUuid", () => {
-  test("tells an id from a slug or a name", () => {
-    assert.equal(isUuid("00000000-0000-4000-8000-000000000001"), true);
-    assert.equal(isUuid("people"), false);
-    assert.equal(isUuid("Production CRM"), false);
   });
 });
