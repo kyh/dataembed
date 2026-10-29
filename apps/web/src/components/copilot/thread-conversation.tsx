@@ -13,7 +13,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { AgentThread, AiProvider } from "@repo/contract/ai/ai-schema";
 import { usePageContext } from "@/components/app/page-context";
-import { useIsWorkspaceAdminOnceKnown } from "@/hooks/use-is-workspace-admin";
+import { useMayCallOnceKnown } from "@/hooks/use-may-call";
 import { ASK_ADMIN_FOR_AI_CREDENTIALS } from "@/lib/ai-setup-copy";
 import { errorToShow, showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
@@ -86,9 +86,10 @@ const ConversationError = ({
   retryLabel: string;
 }) => {
   // Credentials are fixed in the AI settings, by an admin: members are asked to go to one.
-  const admin = useIsWorkspaceAdminOnceKnown();
-  const toSettings = notice.linkToSettings && admin;
-  const message = notice.linkToSettings && !admin ? ASK_ADMIN_FOR_AI_CREDENTIALS : notice.message;
+  const mayChangeAi = useMayCallOnceKnown(["ai", "updateSettings"]);
+  const toSettings = notice.linkToSettings && mayChangeAi;
+  const message =
+    notice.linkToSettings && !mayChangeAi ? ASK_ADMIN_FOR_AI_CREDENTIALS : notice.message;
   return (
     <CopilotError message={message} retryLabel={retryLabel} onRetry={onRetry}>
       {toSettings ? (

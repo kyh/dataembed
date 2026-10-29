@@ -21,18 +21,14 @@ import { view } from "@repo/db/drizzle-schema";
 import { resolveFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertScope } from "../workspace/workspace-context";
+import { isLive, isSortable } from "./capabilities";
 import { mergeConfigPatch } from "./config-patch";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, ObjectRow, ViewRow } from "./dto";
 import { toView } from "./dto";
 import { badRequest, notFound, parseOrBadRequest } from "./errors";
 import { keptCondition } from "./filter-operators";
-import {
-  isColumnAttribute,
-  loadAttributeRows,
-  requireObjectRow,
-  resolveAttribute,
-} from "./metadata";
+import { loadAttributeRows, requireObjectRow, resolveAttribute } from "./metadata";
 
 /**
  * Drops references to attributes the object no longer has, filters that can no longer run (on
@@ -48,7 +44,7 @@ const sanitizeViewConfig = (
   const byId = new Map(attributes.map((row) => [row.id, row]));
   const sortable = (attributeId: string) => {
     const row = byId.get(attributeId);
-    return row !== undefined && isColumnAttribute(row);
+    return row !== undefined && isSortable(row);
   };
   const kept = (condition: FilterCondition): FilterCondition[] => {
     const row = byId.get(condition.attributeId);
@@ -56,8 +52,7 @@ const sanitizeViewConfig = (
     if (row === undefined || variant === undefined) {
       return [];
     }
-    const filterable = row.storage === "overlay" || isColumnAttribute(row);
-    const still = filterable ? keptCondition(row, variant, condition) : null;
+    const still = isLive(row) ? keptCondition(row, variant, condition) : null;
     return still ? [still] : [];
   };
   return {

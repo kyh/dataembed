@@ -13,7 +13,7 @@ import { toast } from "@repo/ui/components/sonner";
 import { staleToastDescription } from "@/components/app/stale-tab-notice-message";
 
 import { cachedWorkspaceName } from "./cached-workspace-name";
-import { isWriteProcedure } from "./procedure-kind";
+import { isWriteProcedure } from "./procedure-access";
 import { createQueryClient } from "./query-client";
 import { createStaleTabGuard, storeStaleTabNotice } from "./stale-tab-guard";
 import { trackTyping, unsavedWork } from "./unsaved-work";

@@ -50,7 +50,7 @@ import {
 import { usePluginCatalog } from "@/components/plugins/use-plugins";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
-import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
+import { useIsWorkspaceAdmin, useMayCall } from "@/hooks/use-may-call";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
@@ -209,13 +209,13 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
 };
 
 const FieldsTable = ({
-  admin,
   attributes,
+  mayDelete,
   object,
 }: {
-  /** Deleting a field is for admins only. */
-  admin: boolean;
   attributes: Attribute[];
+  /** The viewer may delete fields (`attributes.delete`). */
+  mayDelete: boolean;
   object: CrmObject;
 }) => {
   const queryClient = useQueryClient();
@@ -405,7 +405,7 @@ const FieldsTable = ({
                           {attribute.isHidden ? "Show everywhere" : "Hide everywhere"}
                         </TooltipContent>
                       </Tooltip>
-                      {!admin || attribute.isSystem || attribute.isPrimaryKey ? null : (
+                      {!mayDelete || attribute.isSystem || attribute.isPrimaryKey ? null : (
                         <Tooltip>
                           <TooltipTrigger
                             render={
@@ -523,11 +523,13 @@ const DangerZone = ({
 /**
  * One object's settings: names and icon, the record-name field, its fields, and deletion. The page
  * prefetches the object; its Suspense fallback is the skeleton. Deleting the object or a field and
- * choosing a record key are for admins only.
+ * choosing a record key are offered to those who may do it (owners and admins).
  */
 export const ObjectSettings = ({ slug }: { slug: string }) => {
   const schema = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
-  const admin = useIsWorkspaceAdmin();
+  const mayDeleteObject = useMayCall(["objects", "delete"]);
+  const mayDeleteFields = useMayCall(["attributes", "delete"]);
+  const maySetKey = useIsWorkspaceAdmin();
   // The id, not a flag: an object made again under the same slug is a different one.
   const [deletedId, setDeletedId] = useState<string | null>(null);
   const { attributes, object } = schema.data;
@@ -567,12 +569,12 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
         </Button>
       }
     >
-      {admin && object.origin === "introspected" && object.primaryKey === null ? (
+      {maySetKey && object.origin === "introspected" && object.primaryKey === null ? (
         <RecordKeyForm object={object} attributes={attributes} />
       ) : null}
       <GeneralForm key={JSON.stringify(object)} object={object} attributes={attributes} />
-      <FieldsTable admin={admin} object={object} attributes={attributes} />
-      {admin ? (
+      <FieldsTable mayDelete={mayDeleteFields} object={object} attributes={attributes} />
+      {mayDeleteObject ? (
         <DangerZone object={object} slug={slug} onDeleted={() => setDeletedId(object.id)} />
       ) : (
         <AdminOnlyNote>Only workspace admins can delete this object or its fields.</AdminOnlyNote>

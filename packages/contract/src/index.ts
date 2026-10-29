@@ -28,6 +28,13 @@ export const contract = {
   workspace: workspaceContract,
 };
 
+type Contract = typeof contract;
+
+/** The path of a procedure of the contract, checked when compiled: `["records", "list"]`. */
+export type ContractPath = {
+  [Namespace in keyof Contract]: readonly [Namespace, keyof Contract[Namespace] & string];
+}[keyof Contract];
+
 /**
  * The access the procedure at `path` (`["records", "list"]`) declares (`./access`); undefined
  * when there is no such procedure.

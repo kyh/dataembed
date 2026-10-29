@@ -15,7 +15,7 @@ const Gated = async () => {
   await requireUser("/home");
   prefetch(orpc.objects.list.queryOptions({ input: {} }));
   // Settled before rendering: the "Get started" steps depend on the viewer's role
-  // (useIsWorkspaceAdmin).
+  // (useMayCall).
   await prefetchSettled(orpc.workspace.get.queryOptions({ input: {} }));
   return (
     <HydrateClient>

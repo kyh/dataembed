@@ -73,7 +73,7 @@ export const resolveActionTarget = async (
   const schema = await loadObjectSchema(db, workspace.organizationId, target.object);
   const object = toCrmObject(schema.object, schema.dataSource);
   assertCapabilities(action, object);
-  const attributes = schema.attributes.map(toAttribute);
+  const attributes = schema.attributes.map((row) => toAttribute(row, object));
   let attribute: Attribute | null = null;
   if (target.attributeId) {
     attribute = resolveAttribute(object.labelPlural, attributes, target.attributeId);

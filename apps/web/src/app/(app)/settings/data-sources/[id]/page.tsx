@@ -26,7 +26,7 @@ const Gated = async ({ params }: PageProps) => {
   const { id } = await params;
   await requireUser(`/settings/data-sources/${id}`);
   prefetch(orpc.objects.list.queryOptions({ input: {} }));
-  // workspace.get settles first: the admin-only controls render from it (useIsWorkspaceAdmin).
+  // workspace.get settles first: the admin-only controls render from it (useMayCall).
   const [source] = await Promise.all([
     fetchOrMissing(orpc.dataSources.get.queryOptions({ input: { dataSource: id } })),
     prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),

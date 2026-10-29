@@ -19,7 +19,7 @@ import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { showError } from "@/lib/show-error";
-import { isAdminRole } from "@/lib/workspace-role";
+import { mayCall } from "@/orpc/procedure-access";
 import { orpc } from "@/orpc/react";
 
 import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
@@ -160,26 +160,22 @@ const DangerZone = ({
 export const WorkspaceGeneral = () => {
   const { workspace } = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} })).data;
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const mayRename = mayCall(["workspace", "rename"], workspace.role);
+  const mayDelete = mayCall(["workspace", "delete"], workspace.role);
   // A refused rename re-reads the viewer's role; the form may go with focus in it.
-  useFocusHeadingWhenControlsGo(headingRef, isAdminRole(workspace.role));
+  useFocusHeadingWhenControlsGo(headingRef, mayRename);
   return (
     <SettingsSection
       headingRef={headingRef}
       title="General"
-      description={
-        workspace.role === "owner"
-          ? "The workspace's name, and deleting it."
-          : "The workspace's name."
-      }
+      description={mayDelete ? "The workspace's name, and deleting it." : "The workspace's name."}
     >
-      {isAdminRole(workspace.role) ? (
+      {mayRename ? (
         <RenameForm headingRef={headingRef} workspace={workspace} />
       ) : (
         <ReadOnlyName workspace={workspace} />
       )}
-      {workspace.role === "owner" ? (
-        <DangerZone headingRef={headingRef} workspace={workspace} />
-      ) : null}
+      {mayDelete ? <DangerZone headingRef={headingRef} workspace={workspace} /> : null}
     </SettingsSection>
   );
 };

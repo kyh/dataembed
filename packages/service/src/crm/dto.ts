@@ -10,6 +10,8 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordEvent } from "@repo/contract/record/record-schema";
 import type { attribute, crmObject, dataSource, recordEvent, view } from "@repo/db/drizzle-schema";
 
+import { capabilitiesOf } from "./capabilities";
+
 export type AttributeRow = typeof attribute.$inferSelect;
 export type DataSourceRow = typeof dataSource.$inferSelect;
 export type ObjectRow = typeof crmObject.$inferSelect;
@@ -45,8 +47,13 @@ export const toCrmObject = (row: ObjectRow, source: Pick<DataSourceRow, "accessM
   return object;
 };
 
-export const toAttribute = (row: AttributeRow) => {
+/**
+ * An attribute as clients see it on its object (`toCrmObject`'s projection), with what its values
+ * allow there (`capabilitiesOf`).
+ */
+export const toAttribute = (row: AttributeRow, object: CrmObject) => {
   const projected: Attribute = {
+    ...capabilitiesOf(row, object),
     columnName: row.columnName,
     config: row.config,
     description: row.description,

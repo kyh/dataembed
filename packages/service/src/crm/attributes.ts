@@ -135,10 +135,11 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
   if (!outcome.result) {
     throw attributeSlugConflict(object, outcome.taken ?? input.slug ?? label);
   }
-  const created = toAttribute(outcome.result);
+  const projected = toCrmObject(object, source);
+  const created = toAttribute(outcome.result, projected);
   announceAfterResponse({
     name: "attribute.created",
-    payload: { attribute: created, object: toCrmObject(object, source) },
+    payload: { attribute: created, object: projected },
     workspace,
   });
   return { attribute: created };
@@ -146,8 +147,16 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
 
 /** An attribute of an object, both named as an input names them; NOT_FOUND / BAD_REQUEST. */
 const requireAttributeOf = async (organizationId: string, input: AttributeRefInput) => {
-  const { attributes, object } = await loadObjectSchema(db, organizationId, input.object);
-  return { object, row: resolveAttribute(object.labelPlural, attributes, input.attribute) };
+  const { attributes, dataSource, object } = await loadObjectSchema(
+    db,
+    organizationId,
+    input.object,
+  );
+  return {
+    dataSource,
+    object,
+    row: resolveAttribute(object.labelPlural, attributes, input.attribute),
+  };
 };
 
 const optionValues = (config: AttributeConfig) =>
@@ -186,7 +195,7 @@ const nextConfig = (
 /** Renames, describes, hides or reconfigures an attribute (its config by patch). */
 export const updateAttribute = async (workspace: WorkspaceContext, input: UpdateAttributeInput) => {
   assertScope(workspace, "schema:write");
-  const { object, row } = await requireAttributeOf(workspace.organizationId, input);
+  const { dataSource, object, row } = await requireAttributeOf(workspace.organizationId, input);
   const label =
     input.label === undefined ? row.label : storableLabel(input.label, "A field's name");
   let updated: AttributeRow | undefined;
@@ -210,7 +219,7 @@ export const updateAttribute = async (workspace: WorkspaceContext, input: Update
   if (!updated) {
     throw notFound("No such attribute in this workspace.");
   }
-  return { attribute: toAttribute(updated) };
+  return { attribute: toAttribute(updated, toCrmObject(object, dataSource)) };
 };
 
 /**

@@ -7,7 +7,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
-import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
+import { useMayCall } from "@/hooks/use-may-call";
 
 import { ApiKeysPanel } from "./api-keys-panel";
 import { ConnectAgent } from "./connect-agent";
@@ -19,7 +19,9 @@ export const AiSettingsView = ({ serverOrigin }: { serverOrigin: string }) => {
   // Where this app is served, for snippets: until hydrated, the origin the server rendered with
   // (from the request), so the server and the hydrating client render the same snippet.
   const origin = useIsHydrated() ? window.location.origin : serverOrigin;
-  const admin = useIsWorkspaceAdmin();
+  const mayChangeModel = useMayCall(["ai", "updateSettings"]);
+  // The page prefetches the keys for the same people (`mayCall`).
+  const mayManageKeys = useMayCall(["apiKeys", "list"]);
   return (
     <SettingsSection
       title="AI & agents"
@@ -30,7 +32,7 @@ export const AiSettingsView = ({ serverOrigin }: { serverOrigin: string }) => {
         description="Used for every AI feature in this workspace. Changes apply to the next model call."
       >
         <Suspense fallback={<Skeleton className="h-72" />}>
-          <ModelSettings readOnly={!admin} />
+          <ModelSettings readOnly={!mayChangeModel} />
         </Suspense>
       </SettingsPanel>
       <SettingsPanel
@@ -40,7 +42,7 @@ export const AiSettingsView = ({ serverOrigin }: { serverOrigin: string }) => {
         <Suspense fallback={<Skeleton className="h-24" />}>
           <ConnectedAppsPanel />
         </Suspense>
-        {admin ? (
+        {mayManageKeys ? (
           <Suspense fallback={<Skeleton className="h-32" />}>
             <ApiKeysPanel origin={origin} />
           </Suspense>

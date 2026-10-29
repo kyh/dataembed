@@ -91,9 +91,10 @@ export const getObject = async (
     loadSchemaOf(db, object),
     loadViewRows(db, workspace.organizationId, [object.id]),
   ]);
+  const projected = toCrmObject(object, source);
   return {
-    attributes: attributes.map(toAttribute),
-    object: toCrmObject(object, source),
+    attributes: attributes.map((row) => toAttribute(row, projected)),
+    object: projected,
     views: toViews(viewRows, attributes),
   };
 };
@@ -148,9 +149,10 @@ export const createObject = async (
   if (!created) {
     throw conflict(`Another object already uses the slug "${outcome.taken ?? input.slug ?? ""}".`);
   }
+  const projected = toCrmObject(created.object, source);
   return {
-    attributes: created.attributes.map(toAttribute),
-    object: toCrmObject(created.object, source),
+    attributes: created.attributes.map((row) => toAttribute(row, projected)),
+    object: projected,
     views: await listViews(db, workspace.organizationId, created.object.id, created.attributes),
   };
 };

@@ -26,7 +26,7 @@ const PROVIDER_DESCRIPTIONS: Record<AiProvider, string> = {
 };
 
 /** Ready, or why model calls can't run (worded for this page, and for who is reading it). */
-const AiStatus = ({ admin, settings }: { admin: boolean; settings: AiSettings }) =>
+const AiStatus = ({ mayChange, settings }: { mayChange: boolean; settings: AiSettings }) =>
   settings.ready ? (
     <p className="flex items-center gap-2 text-sm">
       <CircleCheckIcon className="size-4 text-emerald-500" aria-hidden="true" />
@@ -36,7 +36,7 @@ const AiStatus = ({ admin, settings }: { admin: boolean; settings: AiSettings })
   ) : (
     <p className="flex items-start gap-2 text-sm">
       <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
-      {aiSettingsPageStatus(settings, admin)}
+      {aiSettingsPageStatus(settings, mayChange)}
     </p>
   );
 
@@ -346,7 +346,7 @@ export const ModelSettings = ({ readOnly }: { readOnly: boolean }) => {
   const { settings } = useSuspenseQuery(orpc.ai.getSettings.queryOptions({ input: {} })).data;
   return (
     <div className="flex flex-col gap-5">
-      <AiStatus admin={!readOnly} settings={settings} />
+      <AiStatus mayChange={!readOnly} settings={settings} />
       <ModelForm
         key={`${settings.provider}:${settings.model}:${String(settings.hasApiKey)}`}
         readOnly={readOnly}

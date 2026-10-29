@@ -9,7 +9,7 @@ import { Button } from "@repo/ui/components/button";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { pluralNoun } from "@repo/contract/text";
 import { SettingsSection } from "@/components/settings/settings-nav";
-import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
+import { useMayCall } from "@/hooks/use-may-call";
 import { formatCount } from "@/lib/format";
 import { orpc } from "@/orpc/react";
 
@@ -37,15 +37,14 @@ const ConnectionSummary = ({ source }: { source: DataSource }) => {
 export const DataSourceList = () => {
   const [connecting, setConnecting] = useState(false);
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: {} }));
-  // Connecting a database is for admins only.
-  const admin = useIsWorkspaceAdmin();
+  const mayConnect = useMayCall(["dataSources", "create"]);
 
   return (
     <SettingsSection
       title="Data sources"
       description="Where your records live. The built-in database holds the objects you create here; connect your own Postgres to work on its tables in place — rows are read live, never copied."
       actions={
-        admin ? (
+        mayConnect ? (
           <Button size="sm" onClick={() => setConnecting(true)}>
             <PlusIcon />
             Connect Postgres
@@ -83,7 +82,7 @@ export const DataSourceList = () => {
           ))}
         </ul>
       ) : null}
-      {admin ? <ConnectionDialog open={connecting} onOpenChange={setConnecting} /> : null}
+      {mayConnect ? <ConnectionDialog open={connecting} onOpenChange={setConnecting} /> : null}
     </SettingsSection>
   );
 };

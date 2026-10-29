@@ -9,7 +9,7 @@ import type { ActionTargetKind, PluginInfo } from "@repo/contract/plugin/plugin-
 import { AppIcon } from "@/components/app/app-icon";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
-import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
+import { useMayCall } from "@/hooks/use-may-call";
 import { aiSetupMessageFor, pointsToAiSettings } from "@/lib/ai-setup-copy";
 import { orpc } from "@/orpc/react";
 import { getPluginApp } from "@/plugins/registry";
@@ -84,7 +84,10 @@ const BackLink = () => (
 /** A plugin's page: switch, readiness, its own panel, settings, secrets and what it adds. */
 export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const { plugin } = useSuspenseQuery(orpc.plugins.get.queryOptions({ input: { pluginId } })).data;
-  const admin = useIsWorkspaceAdmin();
+  const mayToggle = useMayCall(["plugins", "setEnabled"]);
+  const mayChangeSettings = useMayCall(["plugins", "updateSettings"]);
+  const maySetSecrets = useMayCall(["plugins", "setSecrets"]);
+  const mayChangeAi = useMayCall(["ai", "updateSettings"]);
   const toggle = usePluginToggle(plugin);
   // The plugin's own panel, from its app module.
   const PluginPanel = getPluginApp(plugin.id)?.SettingsPanel;
@@ -105,7 +108,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
         actions={
           <label className="flex items-center gap-2 text-sm">
             {toggle.enabled ? "On" : "Off"}
-            <PluginEnabledSwitch admin={admin} plugin={plugin} toggle={toggle} />
+            <PluginEnabledSwitch plugin={plugin} toggle={toggle} />
           </label>
         }
       >
@@ -113,7 +116,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
           <Badge variant="secondary">{CATEGORY_LABELS[plugin.category]}</Badge>
           <PluginStatusBadge enabled={toggle.enabled} plugin={plugin} />
         </div>
-        {admin ? null : (
+        {mayToggle ? null : (
           <AdminOnlyNote>
             Only workspace admins can turn this plugin on or off and change its settings.
           </AdminOnlyNote>
@@ -128,9 +131,9 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
             <span>
               {plugin.statusMessage === null
                 ? "This plugin needs configuration before it can run."
-                : aiSetupMessageFor(plugin.statusMessage, admin)}{" "}
-              {/* A plugin that needs the workspace's model: admins fix it in the AI settings. */}
-              {admin && pointsToAiSettings(plugin.statusMessage) ? (
+                : aiSetupMessageFor(plugin.statusMessage, mayChangeAi)}{" "}
+              {/* A plugin that needs the workspace's model: fixed in the AI settings. */}
+              {mayChangeAi && pointsToAiSettings(plugin.statusMessage) ? (
                 <Link href="/settings/ai" className="font-medium underline underline-offset-2">
                   Open AI settings
                 </Link>
@@ -144,7 +147,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
             <PluginSettingsForm
               key={JSON.stringify(plugin.settings)}
               plugin={plugin}
-              readOnly={!admin}
+              readOnly={!mayChangeSettings}
             />
           </SettingsPanel>
         ) : null}
@@ -153,7 +156,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
             title="API keys"
             description="Stored encrypted and never shown again. A key set for the whole deployment is used when the workspace has none."
           >
-            <PluginSecrets plugin={plugin} readOnly={!admin} />
+            <PluginSecrets plugin={plugin} readOnly={!maySetSecrets} />
           </SettingsPanel>
         ) : null}
         <PluginContributions plugin={plugin} />

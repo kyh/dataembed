@@ -16,6 +16,7 @@ export const makeAttribute = (overrides: Partial<Attribute> & { slug: string }):
   config: {},
   description: null,
   drift: "ok",
+  filterVariant: "text",
   id: `attr-${overrides.slug}`,
   isArray: false,
   isHidden: false,
@@ -27,8 +28,10 @@ export const makeAttribute = (overrides: Partial<Attribute> & { slug: string }):
   objectId: "object-1",
   pgType: "text",
   position: 0,
+  sortable: true,
   storage: "column",
   type: "text",
+  writable: { create: true, update: true },
   ...overrides,
 });
 

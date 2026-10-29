@@ -24,7 +24,7 @@ interface PageProps {
 const Gated = async ({ params }: PageProps) => {
   const { slug } = await params;
   await requireUser(`/settings/objects/${slug}`);
-  // workspace.get settles first: the admin-only controls render from it (useIsWorkspaceAdmin).
+  // workspace.get settles first: the admin-only controls render from it (useMayCall).
   const [schema] = await Promise.all([
     fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } })),
     prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),

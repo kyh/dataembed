@@ -7,13 +7,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { AppIcon } from "@/components/app/app-icon";
-import { useIsWorkspaceAdminOnceKnown } from "@/hooks/use-is-workspace-admin";
+import { useMayCallOnceKnown } from "@/hooks/use-may-call";
 import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
 
 /** "Setup needed" for the plugins `pluginsNeedingSetup` picked, with where to fix each. */
 export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
   // Members can't change the AI settings: they're asked to go to an admin, with no link there.
-  const admin = useIsWorkspaceAdminOnceKnown();
+  const mayChangeAi = useMayCallOnceKnown(["ai", "updateSettings"]);
   if (plugins.length === 0) {
     return null;
   }
@@ -44,13 +44,13 @@ export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
               <p className="text-xs text-muted-foreground">
                 {plugin.statusMessage === null
                   ? "This plugin needs configuration before it can run."
-                  : aiSetupMessageFor(plugin.statusMessage, admin)}
+                  : aiSetupMessageFor(plugin.statusMessage, mayChangeAi)}
               </p>
             </div>
           </div>
         ))}
         <div className="flex justify-end gap-2">
-          {admin ? (
+          {mayChangeAi ? (
             <Button
               variant="outline"
               size="xs"

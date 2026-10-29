@@ -80,6 +80,8 @@ import {
 } from "./bookkeeping-plan";
 import { scheduleSweep } from "./bookkeeping-recovery";
 import { loadWorkspaceObject, requireWorkspaceObjectRow } from "./bootstrap";
+import type { WriteMode } from "./capabilities";
+import { isLive, isSortable, valueWriteRefusal } from "./capabilities";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject, toRecordEvent } from "./dto";
 import type { ColumnLabeler } from "./errors";
@@ -205,9 +207,6 @@ const fieldTypeOf = (row: AttributeRow): FieldTypeDefinition => {
 /** The attribute a reference (id, slug or label) names; BAD_REQUEST listing slugs otherwise. */
 const requireAttribute = (scope: RecordScope, ref: string) =>
   resolveAttribute(scope.object.labelPlural, scope.attributes, ref);
-
-/** Live attributes: overlay ones, and column ones whose column still exists. */
-const isLive = (row: AttributeRow) => row.storage === "overlay" || isColumnAttribute(row);
 
 /**
  * The attributes a read returns: those named (each once), plus the object's label attribute,
@@ -462,7 +461,7 @@ const adapterSortsOf = (scope: RecordScope, sorts: readonly SortItem[]): Adapter
   }
   return sorts.map((sort) => {
     const target = requireAttribute(scope, sort.attributeId);
-    if (!isColumnAttribute(target)) {
+    if (!isSortable(target)) {
       throw badRequest(`${target.label} can't be sorted: only values stored in the table can.`);
     }
     return { column: target.columnName, direction: sort.direction };
@@ -691,21 +690,20 @@ const columnValues = (writes: ValueWrites) =>
 
 /**
  * Splits and validates written values (keyed by attribute id, slug or label; one attribute named
- * twice is BAD_REQUEST) into column and overlay writes.
+ * twice is BAD_REQUEST) into column and overlay writes, refusing an attribute a write of `mode`
+ * can't set (`valueWriteRefusal`).
  */
 const splitValues = (
   scope: RecordScope,
   values: Readonly<Record<string, JsonValue>>,
-  mode: "create" | "update",
+  mode: WriteMode,
 ): ValueWrites => {
   const writes: ValueWrites = { columns: [], overlay: [] };
   const named = resolveKeyedAttributes(scope.object.labelPlural, scope.attributes, values);
   for (const { attribute: target, value: raw } of named) {
-    if (target.isSystem || target.isReadOnly) {
-      throw badRequest(`${target.label} is read-only.`);
-    }
-    if (mode === "update" && target.isPrimaryKey) {
-      throw badRequest(`${target.label} is part of the record's key and can't be changed.`);
+    const refusal = valueWriteRefusal(target, mode);
+    if (refusal !== null) {
+      throw badRequest(refusal);
     }
     const value = parseFieldValue(
       fieldTypeOf(target),
@@ -714,10 +712,8 @@ const splitValues = (
     );
     if (isColumnAttribute(target)) {
       writes.columns.push({ target, value });
-    } else if (target.storage === "overlay") {
-      writes.overlay.push({ target, value });
     } else {
-      throw badRequest(`${target.label} no longer exists in the source table.`);
+      writes.overlay.push({ target, value });
     }
   }
   return writes;
@@ -1617,7 +1613,7 @@ export const relatedRecords = async (
         },
       );
       return {
-        attribute: toAttribute(owning),
+        attribute: toAttribute(owning, owner.dto),
         object: owner.dto,
         rows: await toRecordRows(owner, page.rows, requested),
         total: total.count,

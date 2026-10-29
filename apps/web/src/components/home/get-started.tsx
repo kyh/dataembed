@@ -18,7 +18,7 @@ import { cn } from "cn";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { setCopilotOpen } from "@/components/copilot/copilot-store";
-import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
+import { useMayCall } from "@/hooks/use-may-call";
 import { orpc } from "@/orpc/react";
 
 const CARD_CLASS =
@@ -210,9 +210,9 @@ const MemberSteps = ({ firstObject }: { firstObject: CrmObject | undefined }) =>
 };
 
 /**
- * The home page's "Get started" steps, for the viewer's role: admins set the workspace up,
- * members get going in it. The role comes from `workspace.get`, which the home page settles on
- * the server, so both renders agree.
+ * The home page's "Get started" steps, for the viewer's role: those who may set the workspace up
+ * (connect a database, the first step) get the setup steps, the others get going in it. The role
+ * comes from `workspace.get`, which the home page settles on the server, so both renders agree.
  */
 export const GetStarted = ({
   dataSourceCount,
@@ -220,11 +220,9 @@ export const GetStarted = ({
 }: {
   dataSourceCount: number;
   objects: readonly CrmObject[];
-}) => {
-  const admin = useIsWorkspaceAdmin();
-  return admin ? (
+}) =>
+  useMayCall(["dataSources", "create"]) ? (
     <AdminSteps dataSourceCount={dataSourceCount} />
   ) : (
     <MemberSteps firstObject={objects[0]} />
   );
-};

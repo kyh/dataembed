@@ -154,7 +154,30 @@ export type AttributeConfigPatch = z.infer<typeof attributeConfigPatchSchema>;
 export const ATTRIBUTE_DRIFTS = ["ok", "missing"] as const;
 type AttributeDrift = (typeof ATTRIBUTE_DRIFTS)[number];
 
-export interface Attribute {
+/**
+ * What an attribute's values allow, decided by the rules the record service enforces
+ * (`crm/capabilities.ts` in `@repo/service`), so the grid, record pages and agents offer exactly
+ * that.
+ */
+export interface AttributeCapabilities {
+  /**
+   * How filters on it run: the operators `operatorsFor` its type and this variant lists. Null when
+   * it can't be filtered: its column is gone, its type is no longer registered, or its values are
+   * stored in dataembed for an object without a key.
+   */
+  filterVariant: FilterVariant | null;
+  /** Records can be sorted by it: only values stored in a column of the table that still exists. */
+  sortable: boolean;
+  /**
+   * Whether a record write may set its value now: when a record is created (its key included),
+   * and when one is updated (never its key). Never for system, read-only or missing columns, nor
+   * on an object without a key; column values follow the object's `canInsert` / `canUpdate`,
+   * while values stored in dataembed update even on a read-only source.
+   */
+  writable: { create: boolean; update: boolean };
+}
+
+export interface Attribute extends AttributeCapabilities {
   config: AttributeConfig;
   description: string | null;
   drift: AttributeDrift;

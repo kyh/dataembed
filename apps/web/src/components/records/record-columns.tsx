@@ -15,13 +15,8 @@ import { SELECT_COLUMN_ID } from "@repo/datagrid/lib/data-grid-columns";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { PluginTypeInfo } from "@/lib/attribute-types";
 import { getAppIcon } from "@/components/app/app-icon";
-import {
-  canEditAttribute,
-  cellOptsOf,
-  isAddressableRecordId,
-  isSortable,
-  typeIconOf,
-} from "@/lib/attribute-types";
+import { cellOptsOf, isAddressableRecordId, typeIconOf } from "@/lib/attribute-types";
+import { jsonText } from "@/lib/record-values";
 
 import { PluginCell, ReferenceCell } from "./grid-cells";
 
@@ -54,9 +49,11 @@ const defaultWidthOf = (attribute: Attribute): number => {
   }
 };
 
-/** JSON values show as compact JSON text in the (read-only) long-text cell. */
-const jsonText = (value: JsonValue | undefined): JsonValue =>
-  value === undefined || value === null ? null : JSON.stringify(value);
+/** JSON values edit as compact JSON text in the long-text cell (`groupCellUpdates` parses it). */
+const jsonCellValue = (value: JsonValue | undefined): JsonValue => {
+  const text = jsonText(value);
+  return text === "" ? null : text;
+};
 
 const openColumn = (object: CrmObject): RecordColumn => ({
   cell: ({ row }) =>
@@ -108,15 +105,15 @@ const addFieldColumn = (onAddField: () => void): RecordColumn => ({
 
 const attributeColumn = (
   attribute: Attribute,
-  object: CrmObject,
   pluginTypeInfo: (type: string) => PluginTypeInfo | null,
 ): RecordColumn => {
-  const editable = canEditAttribute(attribute, object);
   const base: RecordColumn = {
     accessorFn: (row) =>
-      attribute.type === "json" ? jsonText(row.values[attribute.id]) : row.values[attribute.id],
-    enableCellEditing: editable,
-    enableSorting: isSortable(attribute),
+      attribute.type === "json"
+        ? jsonCellValue(row.values[attribute.id])
+        : row.values[attribute.id],
+    enableCellEditing: attribute.writable.update,
+    enableSorting: attribute.sortable,
     id: attribute.id,
     meta: {
       icon: getAppIcon(typeIconOf(attribute.type, pluginTypeInfo(attribute.type))),
@@ -159,6 +156,6 @@ export const buildRecordColumns = ({
 }: RecordColumnsOptions): RecordColumn[] => [
   getDataGridSelectColumn<RecordRow>({ showRowNumbers: true }),
   openColumn(object),
-  ...attributes.map((attribute) => attributeColumn(attribute, object, pluginTypeInfo)),
+  ...attributes.map((attribute) => attributeColumn(attribute, pluginTypeInfo)),
   ...(onAddField ? [addFieldColumn(onAddField)] : []),
 ];

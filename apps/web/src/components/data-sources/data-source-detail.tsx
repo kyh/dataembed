@@ -17,7 +17,7 @@ import { AppIcon } from "@/components/app/app-icon";
 import { TimeAgo } from "@/components/app/time-ago";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
-import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
+import { useMayCall } from "@/hooks/use-may-call";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/react";
 
@@ -60,10 +60,10 @@ const ObjectLinks = ({ objects }: { objects: CrmObject[] }) =>
     </ul>
   );
 
-const ConnectionCard = ({ admin, source }: { admin: boolean; source: DataSource }) => {
-  // Where the database lives and how dataembed signs in to it: admins only (the server leaves the
-  // fields out for members).
-  const address = admin ? connectionAddress(source) : null;
+const ConnectionCard = ({ source }: { source: DataSource }) => {
+  // Where the database lives and how dataembed signs in to it: the server leaves it out for those
+  // who may not change the connection.
+  const address = connectionAddress(source);
   return (
     <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
       {address ? (
@@ -101,7 +101,21 @@ const ConnectionCard = ({ admin, source }: { admin: boolean; source: DataSource 
   );
 };
 
-const PostgresActions = ({ source }: { source: DataSource }) => {
+/** Which of a connected database's actions the viewer may take. */
+interface PostgresActionAccess {
+  disconnect: boolean;
+  edit: boolean;
+  sync: boolean;
+}
+
+const usePostgresActionAccess = (): PostgresActionAccess => ({
+  disconnect: useMayCall(["dataSources", "delete"]),
+  edit: useMayCall(["dataSources", "updateConnection"]),
+  sync: useMayCall(["dataSources", "sync"]),
+});
+
+/** Edit, sync and disconnect a connected database: each as the viewer may. */
+const PostgresActions = ({ may, source }: { may: PostgresActionAccess; source: DataSource }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -143,39 +157,39 @@ const PostgresActions = ({ source }: { source: DataSource }) => {
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-        <PencilIcon />
-        Edit
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        loading={sync.isPending}
-        onClick={() => sync.mutate({ dataSource: source.id })}
-      >
-        <RefreshCwIcon />
-        Sync
-      </Button>
-      <Button variant="destructive" size="sm" onClick={confirmDisconnect}>
-        <UnplugIcon />
-        Disconnect
-      </Button>
-      <ConnectionDialog open={editing} onOpenChange={setEditing} source={source} />
+      {may.edit ? (
+        <>
+          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+            <PencilIcon />
+            Edit
+          </Button>
+          <ConnectionDialog open={editing} onOpenChange={setEditing} source={source} />
+        </>
+      ) : null}
+      {may.sync ? (
+        <Button
+          variant="outline"
+          size="sm"
+          loading={sync.isPending}
+          onClick={() => sync.mutate({ dataSource: source.id })}
+        >
+          <RefreshCwIcon />
+          Sync
+        </Button>
+      ) : null}
+      {may.disconnect ? (
+        <Button variant="destructive" size="sm" onClick={confirmDisconnect}>
+          <UnplugIcon />
+          Disconnect
+        </Button>
+      ) : null}
     </>
   );
 };
 
-/** The tables to import as objects; browsing them (introspection) is for admins only. */
-const ImportTables = ({
-  admin,
-  dataSource,
-  objects,
-}: {
-  admin: boolean;
-  dataSource: DataSource;
-  objects: CrmObject[];
-}) =>
-  admin ? (
+/** The tables to import as objects, for those who may browse them (introspection). */
+const ImportTables = ({ dataSource, objects }: { dataSource: DataSource; objects: CrmObject[] }) =>
+  useMayCall(["dataSources", "introspect"]) ? (
     <TablePicker dataSourceId={dataSource.id} objects={objects} />
   ) : (
     <AdminOnlyNote>
@@ -192,7 +206,7 @@ const ImportTables = ({
 export const DataSourceDetail = ({ id }: { id: string }) => {
   const source = useSuspenseQuery(orpc.dataSources.get.queryOptions({ input: { dataSource: id } }));
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
-  const admin = useIsWorkspaceAdmin();
+  const may = usePostgresActionAccess();
 
   const { dataSource } = source.data;
   const ownObjects = objects.data.objects.filter((object) => object.dataSourceId === dataSource.id);
@@ -215,14 +229,18 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
           ? "Built into every workspace: a schema in dataembed's own Postgres. Objects you create here get real tables in it, with real columns for their fields. It can't be disconnected."
           : "A Postgres database you connected. Records are read live; dataembed never copies rows or alters your tables — fields you add are stored in dataembed."
       }
-      actions={managed || !admin ? null : <PostgresActions source={dataSource} />}
+      actions={
+        managed || !(may.edit || may.sync || may.disconnect) ? null : (
+          <PostgresActions may={may} source={dataSource} />
+        )
+      }
     >
-      {managed ? null : <ConnectionCard admin={admin} source={dataSource} />}
+      {managed ? null : <ConnectionCard source={dataSource} />}
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Objects</h3>
         <ObjectLinks objects={ownObjects} />
       </section>
-      {managed ? null : <ImportTables admin={admin} dataSource={dataSource} objects={ownObjects} />}
+      {managed ? null : <ImportTables dataSource={dataSource} objects={ownObjects} />}
     </SettingsSection>
   );
 };

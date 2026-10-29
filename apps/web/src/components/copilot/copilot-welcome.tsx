@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowRightIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 
-import { useIsWorkspaceAdminOnceKnown } from "@/hooks/use-is-workspace-admin";
+import { useMayCallOnceKnown } from "@/hooks/use-may-call";
 import { ASK_ADMIN_FOR_AI } from "@/lib/ai-setup-copy";
 
 const SUGGESTIONS = [
@@ -18,14 +18,14 @@ const SUGGESTIONS = [
  * a link to the AI settings; members, who can't change them, are asked to go to an admin.
  */
 export const AiSetupNotice = ({ message }: { message: string | null }) => {
-  const admin = useIsWorkspaceAdminOnceKnown();
+  const mayChangeAi = useMayCallOnceKnown(["ai", "updateSettings"]);
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm">
       <p className="flex items-center gap-2 font-medium">
         <TriangleAlertIcon className="size-4 text-amber-500" aria-hidden="true" />
         Set up AI to use the copilot
       </p>
-      {admin ? (
+      {mayChangeAi ? (
         <>
           <p className="text-muted-foreground">
             {message ??

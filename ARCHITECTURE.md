@@ -339,7 +339,7 @@ Core types (registered through the same registry plugins use, `packages/service/
 | `email` / `phone`  | `text`                           | short-text            | text                                      |
 | `url`              | `text`                           | url                   | text                                      |
 | `record_reference` | `uuid` + FK (`config.reference`) | relation chip         | none + record ids (`REFERENCE_OPERATORS`) |
-| `json`             | `jsonb`                          | long-text (read-only) | none                                      |
+| `json`             | `jsonb`                          | long-text (JSON text) | none                                      |
 
 Plugin types are namespaced: `ai-enrich/ai` is an overlay attribute whose `config.plugin` carries
 the prompt, output type and grounding.

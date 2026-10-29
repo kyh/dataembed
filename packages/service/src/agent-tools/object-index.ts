@@ -32,7 +32,7 @@ export const openObjectIndex = async (
 ): Promise<ObjectIndex> => {
   const schema = await loadObjectSchema(db, organizationId, reference);
   const object = toCrmObject(schema.object, schema.dataSource);
-  const attributes = schema.attributes.map(toAttribute);
+  const attributes = schema.attributes.map((row) => toAttribute(row, object));
   return {
     attributes,
     labelAttribute:

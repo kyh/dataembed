@@ -36,11 +36,16 @@ export type ShortenedPart = "config" | "description" | "options";
 export interface DescribedAttribute {
   /** A plugin type's own config (an AI field's prompt, …). */
   config?: JsonValue;
+  /**
+   * Set when a record is created, never changed after: a key column, or a column the database
+   * lets dataembed insert but not update.
+   */
+  createOnly?: true;
   /** ISO 4217 code of a `currency` attribute. */
   currency?: string;
   description?: string;
-  /** Which operators `filterOperators` lists for it. */
-  filter: DescribedFilter;
+  /** Which operators `filterOperators` lists for it; left out when it can't be filtered. */
+  filter?: DescribedFilter;
   /** Hidden everywhere in the app; still readable and writable. */
   hidden?: true;
   label: string;
@@ -53,14 +58,17 @@ export interface DescribedAttribute {
   multiple?: true;
   /** Select options as `value` or `value (label)`; values are what records store. */
   options?: string[];
-  /** Can't be written (a system or generated column). */
+  /**
+   * Can't be written: a system, generated or missing column, or one the object's source doesn't
+   * let dataembed write (see the object's `canCreate` and `canUpdate`).
+   */
   readOnly?: true;
   /** The slug of the object a reference points at; values are that object's record ids. */
   references?: string;
   /** A record can't be created without it. */
   required?: true;
   slug: string;
-  /** Stored in dataembed rather than the table: filterable, not sortable. */
+  /** Records can't be sorted by it: it is stored in dataembed, or its column is gone. */
   sortable?: false;
   /**
    * What the workspace overview shortened: its description or config cut at 300 characters, its

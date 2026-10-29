@@ -6,6 +6,7 @@ import { functionalUpdate } from "@tanstack/react-table";
 import type { RowSelectionState, Updater } from "@tanstack/react-table";
 import { ActionBarItem } from "@repo/ui/components/action-bar";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup } from "@repo/contract/crm/filter-schema";
@@ -36,7 +37,7 @@ import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 import { actionAppliesTo } from "@/components/plugins/use-plugins";
-import { canEditAttribute, isVisibleAttribute } from "@/lib/attribute-types";
+import { isVisibleAttribute } from "@/lib/attribute-types";
 
 import { ActiveRuns } from "./active-runs";
 import { groupCellUpdates, useGridFields } from "./grid-fields";
@@ -207,8 +208,7 @@ export const ObjectRecords = ({
   const createRecord = list.create;
   const canInsert = object.canInsert && object.primaryKey !== null;
   const focusColumnId =
-    object.labelAttributeId ??
-    attributes.find((attribute) => canEditAttribute(attribute, object))?.id;
+    object.labelAttributeId ?? attributes.find((attribute) => attribute.writable.update)?.id;
   const addRecord = async () => {
     const {
       records: [record],
@@ -238,7 +238,19 @@ export const ObjectRecords = ({
     enablePaste: true,
     getRowId: (row) => row.id,
     manualSorting: true,
-    onCellsUpdate: (updates) => list.updateMany.mutate(groupCellUpdates(updates)),
+    onCellsUpdate: (cells) => {
+      const { notJson, updates } = groupCellUpdates(cells, attributesById);
+      const [first] = notJson;
+      if (first) {
+        toast.error(
+          notJson.length === 1 ? `${first.label} takes JSON` : `${notJson.length} fields take JSON`,
+          { description: 'Write a JSON value, like {"plan": "pro"}, ["a", "b"] or "text".' },
+        );
+      }
+      if (updates.length > 0) {
+        list.updateMany.mutate(updates);
+      }
+    },
     onColumnOrderChange: (updater) =>
       update((previous) => withLayout(previous, "columnOrder", updater, attributeIds)),
     onColumnPinningChange: (updater) =>

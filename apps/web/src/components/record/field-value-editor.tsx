@@ -29,7 +29,6 @@ import { GenericOverlayValue } from "@/components/records/grid-cells";
 import { RecordPicker } from "@/components/records/record-picker";
 import { ReferenceChip, referenceIdOf } from "@/components/records/reference-chip";
 import { referenceLabelOf } from "@/components/records/records-context";
-import { canEditAttribute } from "@/lib/attribute-types";
 import { formatAttributeValue, formatAttributeValueForViewer } from "@/lib/format-value";
 import { valueText } from "@/lib/record-values";
 import { getFieldTypeApp } from "@/plugins/registry";
@@ -328,7 +327,7 @@ export const FieldValueEditor = (props: FieldValueEditorProps) => {
     referenceLabels,
     value,
   } = props;
-  const editable = canEditAttribute(attribute, object);
+  const editable = attribute.writable.update;
   const hydrated = useIsHydrated();
 
   if (!isCoreAttributeType(attribute.type)) {
@@ -398,7 +397,7 @@ export const FieldValueEditor = (props: FieldValueEditorProps) => {
       display={formatAttributeValue(attribute, value)}
       label={attribute.label}
       type={attribute.type}
-      multiline={attribute.type === "long_text"}
+      multiline={attribute.type === "long_text" || attribute.type === "json"}
       value={value}
       onCommit={onCommit}
     />

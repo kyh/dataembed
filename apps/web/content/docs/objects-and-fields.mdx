@@ -1,7 +1,7 @@
 ---
 title: Objects and fields
 description: Field types, where each value is stored, and how views, filters and sorts work.
-lastModified: 2026-10-28
+lastModified: 2026-10-29
 ---
 
 An **object** is a kind of record — People, Companies, Deals, or anything you define. Every object is backed by a table: a managed one Dataembed creates, or a table of a database you connected. **Fields** (attributes) are the columns of that table, plus fields only Dataembed stores.
@@ -33,7 +33,7 @@ Built-in types register through the same registry plugin types use.
 | Email, Phone | text with that meaning                       | text                         |
 | URL          | a link or domain                             | text                         |
 | Reference    | a link to a record of another object         | empty / not empty            |
-| JSON         | structured JSON (read-only in the grid)      | empty / not empty            |
+| JSON         | structured JSON (edited as JSON text)        | empty / not empty            |
 
 Plugins add more types. **AI** (from the AI attributes plugin) computes its value from a prompt — see [Plugins](./plugins.mdx#ai-attributes).
 

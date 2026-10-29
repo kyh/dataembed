@@ -29,7 +29,7 @@ const Gated = async ({ params }: PageProps) => {
   await requireUser(`/objects/${slug}`);
   prefetch(orpc.objects.list.queryOptions({ input: {} }));
   // workspace.get settles first: the admin-only column menu items render from it
-  // (useIsWorkspaceAdmin).
+  // (useMayCall).
   const [schema] = await Promise.all([
     fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } })),
     prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),

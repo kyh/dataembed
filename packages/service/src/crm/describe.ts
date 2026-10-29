@@ -28,7 +28,6 @@ import type {
 import { db } from "@repo/db/drizzle-client";
 
 import { listPluginActionsByTarget } from "../plugins/runtime";
-import { resolveFieldType } from "../plugins/registry";
 import type { EngineOptions } from "../runs/engine";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
@@ -55,7 +54,10 @@ const TEXT_LIMIT = 300;
  */
 type AttributeDetail = "full" | "overview";
 
-/** The flags that hold for an attribute, left out when they don't. */
+/**
+ * The flags that hold for an attribute, left out when they don't. What its values allow is the
+ * attribute's own (`writable`, `sortable`), as the record service decides it.
+ */
 const flagsOf = (attribute: Attribute): Partial<DescribedAttribute> => {
   const flags: Partial<DescribedAttribute> = {};
   if (attribute.drift === "missing") {
@@ -64,8 +66,11 @@ const flagsOf = (attribute: Attribute): Partial<DescribedAttribute> => {
   if (attribute.isHidden) {
     flags.hidden = true;
   }
-  if (attribute.isReadOnly || attribute.isSystem) {
+  const { create, update } = attribute.writable;
+  if (!create && !update) {
     flags.readOnly = true;
+  } else if (!update) {
+    flags.createOnly = true;
   }
   if (!attribute.isNullable && !attribute.isSystem) {
     flags.required = true;
@@ -73,10 +78,18 @@ const flagsOf = (attribute: Attribute): Partial<DescribedAttribute> => {
   if (attribute.isArray) {
     flags.multiple = true;
   }
-  if (attribute.storage === "overlay") {
+  if (!attribute.sortable) {
     flags.sortable = false;
   }
   return flags;
+};
+
+/** Which operators it takes (`filterOperators`); null when it can't be filtered. */
+const describedFilterOf = ({ filterVariant, type }: Attribute) => {
+  if (filterVariant === null) {
+    return null;
+  }
+  return type === "record_reference" ? "reference" : filterVariant;
 };
 
 /**
@@ -128,15 +141,17 @@ export const describeAttribute = (
   slugsById: ReadonlyMap<string, string>,
   detail: AttributeDetail,
 ): DescribedAttribute => {
-  const variant = resolveFieldType(attribute.type)?.filterVariant ?? "none";
   const described: DescribedAttribute = {
-    filter: attribute.type === "record_reference" ? "reference" : variant,
     label: attribute.label,
     slug: attribute.slug,
     type: attribute.type,
     ...flagsOf(attribute),
     ...longPartsOf(attribute, detail),
   };
+  const filter = describedFilterOf(attribute);
+  if (filter !== null) {
+    described.filter = filter;
+  }
   const { currency, reference } = attribute.config;
   if (reference) {
     described.references = slugsById.get(reference.targetObjectId) ?? reference.targetObjectId;
@@ -256,7 +271,7 @@ const schemasOf = async (
   );
   const views = await listViewsByObject(db, workspace.organizationId, attributes);
   return objects.map((object) => ({
-    attributes: (attributes.get(object.id) ?? []).map(toAttribute),
+    attributes: (attributes.get(object.id) ?? []).map((row) => toAttribute(row, object)),
     object,
     views: views.get(object.id) ?? [],
   }));

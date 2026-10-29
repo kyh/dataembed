@@ -20,11 +20,12 @@ export const pointsToAiSettings = (message: string | null): boolean =>
   message?.includes(AI_SETTINGS_LOCATION) ?? false;
 
 /**
- * A service message about AI setup, for this viewer: admins get it as is (it says where to fix
- * it), members the ask-an-admin copy. Other messages pass through.
+ * A service message about AI setup, for this viewer: one who may change the AI settings
+ * (`ai.updateSettings`) gets it as is (it says where to fix it), anyone else the ask-an-admin
+ * copy. Other messages pass through.
  */
-export const aiSetupMessageFor = (message: string, admin: boolean): string =>
-  admin || !pointsToAiSettings(message) ? message : ASK_ADMIN_FOR_AI;
+export const aiSetupMessageFor = (message: string, mayChange: boolean): string =>
+  mayChange || !pointsToAiSettings(message) ? message : ASK_ADMIN_FOR_AI;
 
 type AiStatus = Pick<AiSettings, "gatewayAvailable" | "hasApiKey" | "provider" | "ready">;
 
@@ -32,12 +33,13 @@ type AiStatus = Pick<AiSettings, "gatewayAvailable" | "hasApiKey" | "provider" |
  * Why AI can't run, worded for the AI settings page itself, where the form to fix it sits right
  * below (the service's message points at this very page); null when it can run. A provider key
  * that is stored but doesn't make AI ready can't be read anymore (the encryption key changed).
+ * `mayChange`: the viewer may change the AI settings.
  */
-export const aiSettingsPageStatus = (settings: AiStatus, admin: boolean): string | null => {
+export const aiSettingsPageStatus = (settings: AiStatus, mayChange: boolean): string | null => {
   if (settings.ready) {
     return null;
   }
-  if (!admin) {
+  if (!mayChange) {
     return ASK_ADMIN_FOR_AI;
   }
   if (settings.provider === "gateway") {

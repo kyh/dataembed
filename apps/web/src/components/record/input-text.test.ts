@@ -34,6 +34,17 @@ test("keeps text as typed and trims the others", () => {
   assert.equal(valueToCommit("email", " a@b.co ", ""), "a@b.co");
 });
 
+test("edits a JSON field as indented JSON and keeps it when the text isn't JSON", () => {
+  const kind = inputKindOf("json");
+  const initial = toInputText(kind, { plan: "pro", tags: ["a"] });
+  assert.equal(initial, '{\n  "plan": "pro",\n  "tags": [\n    "a"\n  ]\n}');
+  assert.deepEqual(valueToCommit(kind, '{"plan": "team"}', initial), { plan: "team" });
+  assert.equal(valueToCommit(kind, '"text"', initial), "text");
+  assert.equal(valueToCommit(kind, "{plan: team", initial), undefined);
+  assert.equal(valueToCommit(kind, "", initial), null);
+  assert.equal(toInputText(kind, null), "");
+});
+
 test("reads and writes a timestamp in the viewer's zone", () => {
   assert.equal(toInputText("datetime-local", "2026-03-10T18:30:00.000Z"), "2026-03-10T11:30");
   assert.equal(

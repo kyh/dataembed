@@ -4,7 +4,7 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { requireUser } from "@/auth/require-user";
 import { pageOrigin } from "@/lib/agent/page-origin";
-import { isAdminRole } from "@/lib/workspace-role";
+import { mayCall } from "@/orpc/procedure-access";
 import { fetchQuery, HydrateClient, orpc, prefetch } from "@/orpc/server";
 
 import { AiSettingsView } from "./_components/ai-settings-view";
@@ -23,7 +23,7 @@ const Gated = async () => {
     fetchQuery(orpc.workspace.get.queryOptions({ input: {} })),
     pageOrigin(),
   ]);
-  if (isAdminRole(workspace.role)) {
+  if (mayCall(["apiKeys", "list"], workspace.role)) {
     prefetch(orpc.apiKeys.list.queryOptions({ input: {} }));
   }
   return (

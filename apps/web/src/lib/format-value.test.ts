@@ -13,6 +13,7 @@ const attribute = (type: string, config: Attribute["config"] = {}): Attribute =>
   config,
   description: null,
   drift: "ok",
+  filterVariant: "text",
   id: "00000000-0000-4000-8000-000000000001",
   isArray: false,
   isHidden: false,
@@ -25,8 +26,10 @@ const attribute = (type: string, config: Attribute["config"] = {}): Attribute =>
   pgType: null,
   position: 0,
   slug: "field",
+  sortable: true,
   storage: "column",
   type,
+  writable: { create: true, update: true },
 });
 
 describe("formatAttributeValue", () => {

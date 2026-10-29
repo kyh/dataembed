@@ -1,15 +1,11 @@
 /**
  * Client-side knowledge of attribute types: their labels and icons (`CORE_TYPE_META` for core
- * types), and how each attribute maps onto the grid — cell variant, filter variant, sortability
- * and editability.
+ * types), and the grid cell each attribute renders in. What an attribute's values allow —
+ * writing, sorting, filtering — the server says on the attribute itself (`writable`, `sortable`,
+ * `filterVariant`).
  */
-import type {
-  Attribute,
-  CoreAttributeType,
-  FilterVariant,
-} from "@repo/contract/crm/attribute-schema";
+import type { Attribute, CoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import { CORE_TYPE_META, isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { CellOpts, CellSelectOption } from "@repo/datagrid/lib/data-grid-types";
 
 /** Core types offered when adding a field, in menu order (JSON is import-only). */
@@ -106,35 +102,8 @@ export const cellOptsOf = (attribute: Attribute): CellOpts | null => {
   }
 };
 
-/** Filter variant for an attribute. Plugin types filter as text (their values are strings). */
-export const filterVariantOf = (attribute: Attribute): FilterVariant =>
-  isCoreAttributeType(attribute.type) ? CORE_TYPE_META[attribute.type].filterVariant : "text";
-
-/** Overlay attributes, references and JSON can't be sorted by the server. */
-export const isSortable = (attribute: Attribute): boolean =>
-  attribute.storage === "column" &&
-  attribute.type !== "json" &&
-  attribute.type !== "record_reference";
-
 /** Attributes the grid and record page show (hidden attributes stay in the schema only). */
 export const isVisibleAttribute = (attribute: Attribute): boolean => !attribute.isHidden;
-
-/**
- * Whether a person can write this attribute's values. Overlay values live in our database, so
- * they stay writable on read-only sources; column values follow the object's `canUpdate`.
- */
-export const canEditAttribute = (attribute: Attribute, object: CrmObject): boolean => {
-  if (object.primaryKey === null) {
-    return false;
-  }
-  if (attribute.isSystem || attribute.isReadOnly || attribute.isPrimaryKey) {
-    return false;
-  }
-  if (attribute.drift === "missing" || attribute.type === "json") {
-    return false;
-  }
-  return attribute.storage === "overlay" || object.canUpdate;
-};
 
 /** Record ids starting with `~` are display-only ids of keyless tables. */
 export const isAddressableRecordId = (recordId: string): boolean => !recordId.startsWith("~");

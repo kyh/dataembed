@@ -12,6 +12,7 @@ export const makeAiAttribute = (slug: string, plugin: JsonObject): Attribute =>
     config: { plugin },
     pgType: null,
     slug,
+    sortable: false,
     storage: "overlay",
     type: AI_ATTRIBUTE_TYPE,
   });
