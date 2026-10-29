@@ -82,7 +82,7 @@ export const loadViewRows = (
   executor
     .select()
     .from(view)
-    .where(and(eq(view.organizationId, organizationId), inArray(view.objectId, [...objectIds])))
+    .where(and(eq(view.organizationId, organizationId), inArray(view.objectId, objectIds)))
     .orderBy(asc(view.position), asc(view.createdAt));
 
 /**

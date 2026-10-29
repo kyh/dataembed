@@ -1528,7 +1528,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
       await until(async () => {
         const [row] = await app().unsafe(
           `SELECT count(*)::int AS n FROM pg_stat_activity
-           WHERE $1::int = ANY (pg_blocking_pids(pid)) AND query ~ 'FROM public\\.attribute'`,
+           WHERE $1::int = ANY (pg_blocking_pids(pid)) AND query ~ 'from "attribute"'`,
           [Number(self?.pid)],
         );
         return Number(row?.n) > 0;
