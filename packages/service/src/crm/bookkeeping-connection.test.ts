@@ -77,31 +77,64 @@ const CELL_UPSERT = /insert into "record_value"/u;
 const INTENT_INSERT = /INSERT INTO public\.record_write_intent/u;
 const CELL_READ = /from "record_value" where/u;
 /**
- * Removes a test workspace, again while its delete meets a delivery clearing its events'
- * announcement marks: this file's sessions default to REPEATABLE READ, where the delete's cascade
- * fails on a row changed since its snapshot (40001) instead of waiting for it.
+ * What a workspace's removal meets from the writes and DDL around it, and tries again on: a
+ * serialization failure (this file's sessions default to REPEATABLE READ, where the delete's
+ * cascade fails on a row a delivery clearing its events' announcement marks changed since its
+ * snapshot, instead of waiting for it) or a deadlock (with another suite's trigger DDL).
  */
-const removeWorkspace = async (owner: TestWorkspace, tries = 5) => {
-  try {
-    await owner.remove();
-  } catch (error) {
-    const failure = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-    const serialization = failure instanceof postgres.PostgresError && failure.code === "40001";
-    if (!serialization || tries <= 1) {
-      throw error;
+const REMOVAL_RETRIED: ReadonlySet<string> = new Set(["40001", "40P01"]);
+/** How long a workspace's removal keeps trying again. */
+const REMOVAL_RETRY_MS = 20_000;
+/**
+ * How long the suite's cleanup waits on a connection before it ends them all, so whatever waits
+ * on one fails at once and the cleanup goes on.
+ */
+const CLEANUP_STALL_MS = 60_000;
+
+/** Removes a test workspace, again on a serialization failure or a deadlock, for a while. */
+const removeWorkspace = async (owner: TestWorkspace) => {
+  const deadline = Date.now() + REMOVAL_RETRY_MS;
+  for (;;) {
+    try {
+      await owner.remove();
+      return;
+    } catch (error) {
+      const failure = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+      const retried =
+        failure instanceof postgres.PostgresError && REMOVAL_RETRIED.has(failure.code);
+      if (!retried || Date.now() > deadline) {
+        throw error;
+      }
     }
     await sleep(200);
-    await removeWorkspace(owner, tries - 1);
   }
 };
 
 /**
- * Removes a connected fixture: its workspace again on a 40001 (`removeWorkspace`), then the rest
- * once, as its own `remove` ends its customer connection whether or not the delete went through.
+ * Removes a connected fixture: its workspace (`removeWorkspace`), then the rest whether or not
+ * that went through, as its own `remove` ends its customer connection in any case.
  */
 const removeFixture = async (connected: ConnectedFixture) => {
-  await removeWorkspace(connected.owner);
-  await connected.remove();
+  try {
+    await removeWorkspace(connected.owner);
+  } finally {
+    await connected.remove();
+  }
+};
+
+/** Runs every cleanup step in turn, whichever failed before it, then throws what failed. */
+const runAll = async (...steps: readonly (() => Promise<void> | void)[]) => {
+  const failures: unknown[] = [];
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(failures, "Cleaning up failed.");
+  }
 };
 
 /** Collects uncaught exceptions while `work` runs. */
@@ -253,15 +286,27 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     appProxy?.clearRules();
   });
 
+  /** Ends the suite's pools and its connection to the customer database. */
+  const endConnections = () => runAll(closeTestPools, () => fixture.customer.end({ timeout: 1 }));
+
+  // Whatever fails or stalls in it, the cleanup ends every connection and the proxy, so the
+  // process exits.
   after(async () => {
     appProxy?.clearRules();
     appProxy?.releaseStuck();
+    // A removal waiting on a lock for good fails once its connection is ended, and the cleanup
+    // goes on. Its way out may open a pool again, so this repeats until the cleanup is done.
+    const watchdog = setInterval(() => {
+      endConnections().catch(() => null);
+    }, CLEANUP_STALL_MS);
     try {
-      await removeWorkspace(managed);
-      await removeFixture(fixture);
+      await runAll(
+        () => removeWorkspace(managed),
+        () => removeFixture(fixture),
+      );
     } finally {
-      await closeTestPools();
-      await appProxy?.close();
+      clearInterval(watchdog);
+      await runAll(endConnections, () => appProxy?.close());
     }
   });
 
@@ -877,10 +922,14 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
       assert.ok(cells.ms < BOOKKEEPING_BUDGET_MS, `booked after ${cells.ms} ms`);
       assert.equal(await orphan(), false);
     } finally {
-      await direct.unsafe(`SELECT pg_terminate_backend(pid) ${ORPHAN}`);
-      await direct.end({ timeout: 1 });
-      appProxy?.releaseStuck();
-      await removeFixture(other);
+      await runAll(
+        async () => {
+          await direct.unsafe(`SELECT pg_terminate_backend(pid) ${ORPHAN}`);
+        },
+        () => direct.end({ timeout: 1 }),
+        () => appProxy?.releaseStuck(),
+        () => removeFixture(other),
+      );
     }
   });
 
