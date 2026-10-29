@@ -119,7 +119,7 @@ const handleHeaderArrow = <TData extends RowData>(
   focusHeaderAt: (offset: number) => void,
 ) => {
   const table = controller.tableRef.current;
-  const isNext = (event.key === "ArrowRight") !== (controller.dir === "rtl");
+  const isNext = event.key === "ArrowRight";
   if (!table) {
     return;
   }
@@ -276,7 +276,7 @@ const handleContextMenuKeyDown = <TData extends RowData>(
     container && getCellElement(container, focusedCell.rowId, focusedCell.columnId);
   if (cellElement) {
     const rect = cellElement.getBoundingClientRect();
-    table.openContextMenu({ x: controller.dir === "rtl" ? rect.right : rect.left, y: rect.bottom });
+    table.openContextMenu({ x: rect.left, y: rect.bottom });
   }
   return true;
 };
@@ -372,22 +372,15 @@ const getVerticalDirection = (event: KeyboardEvent, isUp: boolean): NavigationDi
   return isUp ? "up" : "down";
 };
 
-const getHorizontalDirection = (
-  event: KeyboardEvent,
-  isLeft: boolean,
-  isRtl: boolean,
-): NavigationDirection => {
+const getHorizontalDirection = (event: KeyboardEvent, isLeft: boolean): NavigationDirection => {
   if (!getIsModifierPressed(event)) {
     return isLeft ? "left" : "right";
   }
-  return isLeft === isRtl ? "end" : "home";
+  return isLeft ? "home" : "end";
 };
 
 /** The navigation a key asks for, or `null` when it is not a navigation key. */
-const getNavigationDirection = (
-  event: KeyboardEvent,
-  isRtl: boolean,
-): NavigationDirection | null => {
+const getNavigationDirection = (event: KeyboardEvent): NavigationDirection | null => {
   const isModifierPressed = getIsModifierPressed(event);
   switch (event.key) {
     case "ArrowUp":
@@ -396,7 +389,7 @@ const getNavigationDirection = (
     }
     case "ArrowLeft":
     case "ArrowRight": {
-      return getHorizontalDirection(event, event.key === "ArrowLeft", isRtl);
+      return getHorizontalDirection(event, event.key === "ArrowLeft");
     }
     case "Home": {
       return isModifierPressed ? "ctrl+home" : "home";
@@ -442,7 +435,7 @@ const handleNavigationKeyDown = <TData extends RowData>(
     handleEscapeKeyDown(controller, event);
     return;
   }
-  const direction = getNavigationDirection(event, controller.dir === "rtl");
+  const direction = getNavigationDirection(event);
   if (!direction) {
     return;
   }

@@ -48,10 +48,9 @@ const getIsPointOnScrollbar = (
     return false;
   }
   const rect = container.getBoundingClientRect();
-  const isRtl = getComputedStyle(container).direction === "rtl";
 
   if (container.scrollHeight > container.clientHeight) {
-    const edgeDistance = isRtl ? clientX - rect.left : rect.right - clientX;
+    const edgeDistance = rect.right - clientX;
     if (edgeDistance >= 0 && edgeDistance <= SCROLLBAR_HITBOX_SIZE) {
       return true;
     }
@@ -74,7 +73,6 @@ export const getIsEventOnScrollbar = (event: React.MouseEvent<HTMLElement>): boo
 
 interface ScrollCellIntoViewParams<TData extends RowData> {
   container: HTMLElement;
-  isRtl: boolean;
   table: Table<DataGridFeatures, TData>;
   targetCell: HTMLElement;
   viewportOffset: number;
@@ -83,7 +81,6 @@ interface ScrollCellIntoViewParams<TData extends RowData> {
 /** Scrolls horizontally so a cell is fully visible between the pinned column groups. */
 export const scrollCellIntoView = <TData extends RowData>({
   container,
-  isRtl,
   table,
   targetCell,
   viewportOffset,
@@ -95,14 +92,8 @@ export const scrollCellIntoView = <TData extends RowData>({
 
   const containerRect = container.getBoundingClientRect();
   const cellRect = targetCell.getBoundingClientRect();
-  const isActuallyRtl = isRtl || container.scrollLeft < 0;
-  const startPinnedWidth = table.getStartTotalSize();
-  const endPinnedWidth = table.getEndTotalSize();
-
-  const viewportLeft =
-    containerRect.left + (isActuallyRtl ? endPinnedWidth : startPinnedWidth) + viewportOffset;
-  const viewportRight =
-    containerRect.right - (isActuallyRtl ? startPinnedWidth : endPinnedWidth) - viewportOffset;
+  const viewportLeft = containerRect.left + table.getStartTotalSize() + viewportOffset;
+  const viewportRight = containerRect.right - table.getEndTotalSize() - viewportOffset;
 
   if (cellRect.right > viewportRight) {
     container.scrollLeft += cellRect.right - viewportRight;
@@ -226,8 +217,7 @@ export const moveCaretToEnd = (element: HTMLElement): void => {
   range.collapse(false);
   selection?.removeAllRanges();
   selection?.addRange(range);
-  element.scrollLeft =
-    getComputedStyle(element).direction === "rtl" ? -element.scrollWidth : element.scrollWidth;
+  element.scrollLeft = element.scrollWidth;
 };
 
 /**

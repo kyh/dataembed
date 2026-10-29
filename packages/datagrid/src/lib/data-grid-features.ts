@@ -60,7 +60,6 @@ import type {
   ContextMenuState,
   DataGridColumnMeta,
   DataGridNotice,
-  Direction,
   NavigationDirection,
   PasteDialogState,
 } from "./data-grid-types";
@@ -210,7 +209,6 @@ interface TableState_DataGridNavigation {
 }
 
 interface TableOptions_DataGridNavigation {
-  dir?: Direction;
   onCellFocus?: (cell: CellPosition) => void;
   onFocusedHeaderColumnIdChange?: OnChangeFn<string | null>;
 }
@@ -663,13 +661,12 @@ const dataGridDataFeature: TableFeature = {
 // --- Keyboard navigation ----------------------------------------------------------------------
 
 const getHorizontalTarget = (
-  table: DataGridTable,
   from: CellPosition,
   direction: "left" | "right",
   ids: string[],
 ): string => {
   const columnIndex = ids.indexOf(from.columnId);
-  const step = (direction === "right") === (table.options.dir === "rtl") ? -1 : 1;
+  const step = direction === "right" ? 1 : -1;
   const adjacent = ids[columnIndex + step];
   return columnIndex !== -1 && adjacent ? adjacent : from.columnId;
 };
@@ -742,7 +739,7 @@ const getNavigationIndexes = (
     case "left":
     case "right": {
       const ids = options.extend ? dataColumnIds : columnIds;
-      return { ...stay, columnId: getHorizontalTarget(table, from, direction, ids) };
+      return { ...stay, columnId: getHorizontalTarget(from, direction, ids) };
     }
     case "home": {
       return { ...stay, columnId: firstDataColumnId };

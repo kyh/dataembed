@@ -167,7 +167,6 @@ interface ColumnVirtualizerParams<TData extends RowData> {
   columnVirtualizerRef: React.RefObject<GridVirtualizer | null>;
   dataGridRef: React.RefObject<HTMLDivElement | null>;
   enabled: boolean;
-  isRtl: boolean;
   table: GridTable<TData>;
 }
 
@@ -176,7 +175,6 @@ const useColumnWindow = <TData extends RowData>({
   columnVirtualizerRef,
   dataGridRef,
   enabled,
-  isRtl,
   table,
 }: ColumnVirtualizerParams<TData>) => {
   const startColumns = table.getStartVisibleLeafColumns();
@@ -213,7 +211,6 @@ const useColumnWindow = <TData extends RowData>({
     getItemKey: (index) => centerColumns[index]?.id ?? index,
     getScrollElement: () => dataGridRef.current,
     horizontal: true,
-    isRtl,
     overscan: COLUMN_OVERSCAN,
     paddingStart: startWidth,
     rangeExtractor,
@@ -430,7 +427,6 @@ const DataGridViewport = <TData extends RowData>({
   completePendingFocus,
   dataGridBodyProps,
   dataGridRef,
-  dir,
   emptyState,
   footerRef,
   headerRef,
@@ -460,7 +456,6 @@ const DataGridViewport = <TData extends RowData>({
     columnVirtualizerRef,
     dataGridRef,
     enabled: headerGroups.length === 1,
-    isRtl: dir === "rtl",
     table,
   });
   const isScrolling = rowVirtualizer.isScrolling || columnVirtualizer.isScrolling;
@@ -554,11 +549,7 @@ const DataGridViewport = <TData extends RowData>({
  * empty states, infinite loading, column menu items) are passed alongside.
  */
 export const DataGrid = <TData extends RowData>({ className, ...props }: DataGridProps<TData>) => (
-  <div
-    data-slot="data-grid-wrapper"
-    dir={props.dir}
-    className={cn("relative flex w-full flex-col", className)}
-  >
+  <div data-slot="data-grid-wrapper" className={cn("relative flex w-full flex-col", className)}>
     <DataGridContextMenu table={props.table} dataGridRef={props.dataGridRef} />
     <DataGridPasteDialog table={props.table} />
     <DataGridViewport {...props} />

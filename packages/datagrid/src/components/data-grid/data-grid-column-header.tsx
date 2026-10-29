@@ -188,18 +188,13 @@ const ColumnSortItems = <TData extends RowData>({ column }: ColumnMenuItemsProps
 };
 
 interface ColumnPinItemProps<TData extends RowData> extends ColumnMenuItemsProps<TData> {
-  /** The screen edge the item names. */
-  edge: "left" | "right";
-  /** The pinning region at that edge (`start` is the right edge in RTL). */
+  /** The pinning region: `start` is the left edge, `end` the right one. */
   side: "end" | "start";
 }
 
-const ColumnPinItem = <TData extends RowData>({
-  column,
-  edge,
-  side,
-}: ColumnPinItemProps<TData>) => {
+const ColumnPinItem = <TData extends RowData>({ column, side }: ColumnPinItemProps<TData>) => {
   const isPinned = column.getIsPinned() === side;
+  const edge = side === "start" ? "left" : "right";
   return (
     <DropdownMenuItem onClick={() => column.pin(isPinned ? false : side)}>
       {isPinned ? <PinOffIcon /> : <PinIcon />}
@@ -234,11 +229,9 @@ export const DataGridColumnHeader = <TData extends RowData>({
   const pinned = column.getIsPinned();
   const extraItems = renderMenuItems?.(column);
 
-  // "Left" is the start in LTR and the end in RTL. Pinned columns stay put (unpin to move them).
-  const isRtl = table.options.dir === "rtl";
-  const leftStep = isRtl ? 1 : -1;
-  const canMoveLeft = !pinned && getColumnMoveTarget(table, column.id, leftStep) !== null;
-  const canMoveRight = !pinned && getColumnMoveTarget(table, column.id, -leftStep) !== null;
+  // Pinned columns stay put (unpin to move them).
+  const canMoveLeft = !pinned && getColumnMoveTarget(table, column.id, -1) !== null;
+  const canMoveRight = !pinned && getColumnMoveTarget(table, column.id, 1) !== null;
 
   const onTriggerPointerDown = React.useCallback(
     (event: React.PointerEvent<HTMLButtonElement>) => {
@@ -275,8 +268,8 @@ export const DataGridColumnHeader = <TData extends RowData>({
           {column.getCanPin() && (
             <>
               {column.getCanSort() && <DropdownMenuSeparator />}
-              <ColumnPinItem column={column} edge="left" side={isRtl ? "end" : "start"} />
-              <ColumnPinItem column={column} edge="right" side={isRtl ? "start" : "end"} />
+              <ColumnPinItem column={column} side="start" />
+              <ColumnPinItem column={column} side="end" />
             </>
           )}
           {column.getCanOrder() && (
@@ -284,14 +277,14 @@ export const DataGridColumnHeader = <TData extends RowData>({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 disabled={!canMoveLeft}
-                onClick={() => moveColumnBy(table, column.id, leftStep)}
+                onClick={() => moveColumnBy(table, column.id, -1)}
               >
                 <ArrowLeftIcon className="text-muted-foreground" />
                 Move left
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={!canMoveRight}
-                onClick={() => moveColumnBy(table, column.id, -leftStep)}
+                onClick={() => moveColumnBy(table, column.id, 1)}
               >
                 <ArrowRightIcon className="text-muted-foreground" />
                 Move right

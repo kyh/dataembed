@@ -6,8 +6,6 @@ import type * as React from "react";
 
 import type { DataGridFeatures } from "./data-grid-features";
 
-export type Direction = "ltr" | "rtl";
-
 export type NavigationDirection =
   | "up"
   | "down"

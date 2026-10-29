@@ -211,18 +211,17 @@ const getEdgeDelta = (position: number, start: number, end: number): number => {
   return position > end ? getAutoScrollSpeed(position - end) : 0;
 };
 
-/** The column under the pointer while drag-selecting, accounting for pinned regions and RTL. */
+/** The column under the pointer while drag-selecting, accounting for pinned regions. */
 const getColumnIdAtPointer = <TData extends RowData>(
   table: GridTable<TData>,
   container: HTMLElement,
   layout: AutoScrollLayout,
   pointerX: number,
-  isRtl: boolean,
 ): string | undefined => {
   const { rect } = layout;
   const relativeX = Math.max(0, Math.min(pointerX, rect.right) - rect.left);
-  const leftZone = isRtl ? layout.endPinnedWidth : layout.startPinnedWidth;
-  const rightZone = isRtl ? layout.startPinnedWidth : layout.endPinnedWidth;
+  const leftZone = layout.startPinnedWidth;
+  const rightZone = layout.endPinnedWidth;
 
   const pickColumn = (
     columns: ReturnType<GridTable<TData>["getStartVisibleLeafColumns"]>,
@@ -239,24 +238,15 @@ const getColumnIdAtPointer = <TData extends RowData>(
   };
 
   if (relativeX < leftZone) {
-    return pickColumn(
-      isRtl ? table.getEndVisibleLeafColumns() : table.getStartVisibleLeafColumns(),
-      relativeX,
-    );
+    return pickColumn(table.getStartVisibleLeafColumns(), relativeX);
   }
   if (relativeX > rect.width - rightZone) {
-    return pickColumn(
-      isRtl ? table.getStartVisibleLeafColumns() : table.getEndVisibleLeafColumns(),
-      relativeX - (rect.width - rightZone),
-    );
+    return pickColumn(table.getEndVisibleLeafColumns(), relativeX - (rect.width - rightZone));
   }
-
-  const distanceFromLeft = relativeX - leftZone;
-  const centerWidth = rect.width - leftZone - rightZone;
-  const scrollFromStart = isRtl
-    ? Math.abs(container.scrollLeft) + (centerWidth - distanceFromLeft)
-    : container.scrollLeft + distanceFromLeft;
-  return pickColumn(table.getCenterVisibleLeafColumns(), scrollFromStart);
+  return pickColumn(
+    table.getCenterVisibleLeafColumns(),
+    container.scrollLeft + (relativeX - leftZone),
+  );
 };
 
 /**
@@ -297,7 +287,6 @@ export const useDataGridDragSelection = <TData extends RowData>(
       current: AutoScrollLayout,
       x: number,
       y: number,
-      isRtl: boolean,
     ) => {
       const now = performance.now();
       const anchor = table.atoms.cellDragAnchor.get();
@@ -314,7 +303,7 @@ export const useDataGridDragSelection = <TData extends RowData>(
       );
       const rowId = rows[rowIndex]?.id;
       const edge = getSelectionEdgePosition(table.atoms.cellSelection.get());
-      const columnId = getColumnIdAtPointer(table, container, current, x, isRtl) ?? edge?.columnId;
+      const columnId = getColumnIdAtPointer(table, container, current, x) ?? edge?.columnId;
       if (rowId && columnId && !getIsSameCell(edge, { columnId, rowId })) {
         controller.selectRange(anchor, { columnId, rowId });
         lastSelectionTime = now;
@@ -327,7 +316,6 @@ export const useDataGridDragSelection = <TData extends RowData>(
       if (!container || !pointer || !layout) {
         return;
       }
-      const isRtl = controller.dir === "rtl" || container.scrollLeft < 0;
       const { rect } = layout;
       const deltaY = getEdgeDelta(
         pointer.y,
@@ -336,15 +324,15 @@ export const useDataGridDragSelection = <TData extends RowData>(
       );
       const deltaX = getEdgeDelta(
         pointer.x,
-        rect.left + (isRtl ? layout.endPinnedWidth : layout.startPinnedWidth),
-        rect.right - (isRtl ? layout.startPinnedWidth : layout.endPinnedWidth),
+        rect.left + layout.startPinnedWidth,
+        rect.right - layout.endPinnedWidth,
       );
       if (deltaX === 0 && deltaY === 0) {
         return;
       }
       container.scrollTop += deltaY;
       container.scrollLeft += deltaX;
-      extendSelectionToPointer(container, layout, pointer.x, pointer.y, isRtl);
+      extendSelectionToPointer(container, layout, pointer.x, pointer.y);
     };
 
     let listeners: AbortController | null = null;

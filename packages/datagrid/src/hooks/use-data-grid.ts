@@ -17,7 +17,6 @@ import type {
 import type { Virtualizer } from "@tanstack/react-virtual";
 import * as React from "react";
 
-import { useDirection } from "@repo/ui/components/direction";
 import { toast } from "@repo/ui/components/sonner";
 
 import {
@@ -33,7 +32,7 @@ import { getCellElement, getCellFocusTarget, scrollCellIntoView } from "../lib/d
 import { dataGridFeatures } from "../lib/data-grid-features";
 import type { DataGridFeatures } from "../lib/data-grid-features";
 import { getCellRange, getFocusedCellPosition, getIsSameCell } from "../lib/data-grid-layout";
-import type { CellPosition, DataGridNotice, Direction } from "../lib/data-grid-types";
+import type { CellPosition, DataGridNotice } from "../lib/data-grid-types";
 import type {
   DataGridController,
   PendingFocus,
@@ -98,7 +97,6 @@ export interface UseDataGridReturn<TData extends RowData> {
   completePendingFocus: () => void;
   dataGridBodyProps: React.ComponentProps<"div">;
   dataGridRef: React.RefObject<HTMLDivElement | null>;
-  dir: Direction;
   footerRef: React.RefObject<HTMLDivElement | null>;
   headerRef: React.RefObject<HTMLDivElement | null>;
   onRowAdd?: (
@@ -157,12 +155,9 @@ const getRowSelectionRanges = <TData extends RowData>(
 export const useDataGrid = <TData extends RowData>({
   columns,
   data,
-  dir: dirProp,
   onRowAdd: onRowAddProp,
   ...props
 }: UseDataGridProps<TData>): UseDataGridReturn<TData> => {
-  const contextDir = useDirection();
-  const dir = dirProp ?? contextDir;
   const dataGridRef = React.useRef<HTMLDivElement>(null);
   const headerRef = React.useRef<HTMLDivElement>(null);
   const footerRef = React.useRef<HTMLDivElement>(null);
@@ -219,7 +214,6 @@ export const useDataGrid = <TData extends RowData>({
       if (shouldScroll) {
         scrollCellIntoView({
           container,
-          isRtl: dir === "rtl",
           table,
           targetCell: cellElement,
           viewportOffset: VIEWPORT_OFFSET,
@@ -230,7 +224,7 @@ export const useDataGrid = <TData extends RowData>({
       }
       return true;
     },
-    [dir],
+    [],
   );
 
   const focusCellElement = React.useCallback(
@@ -319,7 +313,6 @@ export const useDataGrid = <TData extends RowData>({
       },
       canAddRow,
       dataGridRef,
-      dir,
       focusCell,
       focusCellElement,
       footerRef,
@@ -353,7 +346,6 @@ export const useDataGrid = <TData extends RowData>({
     [
       addRow,
       canAddRow,
-      dir,
       focusCell,
       focusCellElement,
       getColumnIds,
@@ -433,12 +425,10 @@ export const useDataGrid = <TData extends RowData>({
     {
       ...props,
       autoResetCellSelection: false,
-      columnResizeDirection: dir,
       columnResizeMode: "onChange",
       columns: tableColumns,
       data,
       defaultColumn,
-      dir,
       features: dataGridFeatures,
       onCellFocus: (cell) => focusCellElement(cell),
       onColumnVisibilityChange,
@@ -495,7 +485,6 @@ export const useDataGrid = <TData extends RowData>({
     completePendingFocus,
     dataGridBodyProps,
     dataGridRef,
-    dir,
     footerRef,
     headerRef,
     onRowAdd: canAddRow ? onRowAdd : undefined,

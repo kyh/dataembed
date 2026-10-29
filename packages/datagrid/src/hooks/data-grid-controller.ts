@@ -3,7 +3,7 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import type * as React from "react";
 
 import type { DataGridFeatures } from "../lib/data-grid-features";
-import type { CellPosition, Direction } from "../lib/data-grid-types";
+import type { CellPosition } from "../lib/data-grid-types";
 
 /** The cell (and column, when it is a different one) to focus after a row was added. */
 export interface RowAddResult {
@@ -53,7 +53,6 @@ export interface DataGridController<TData extends RowData> {
   /** Whether `onRowAdd` is set (Shift+Enter inserts a row, the footer shows "Add row"). */
   canAddRow: boolean;
   dataGridRef: React.RefObject<HTMLDivElement | null>;
-  dir: Direction;
   focusCell: (rowId: string, columnId: string) => void;
   focusCellElement: (cell: CellPosition, shouldScroll?: boolean) => void;
   footerRef: React.RefObject<HTMLDivElement | null>;
