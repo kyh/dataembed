@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import { orpc } from "@/orpc/client";
-import { isRefusal } from "@/orpc/mutation-effects";
+import { isRefusal, readsRefreshed } from "@/orpc/mutation-effects";
 
 import { focusHeadingIfDropped } from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
@@ -18,15 +19,29 @@ import type { HeadingRef } from "./use-focus-heading-when-controls-go";
  * stops offering what they can't do.
  */
 
+/** The team as its pages show it: the viewer's role, the members, the pending invitations. */
+const TEAM_PAGES = [
+  orpc.workspace.get.key(),
+  orpc.workspace.members.key(),
+  orpc.workspace.invitations.key(),
+];
+
 /**
- * A team change's `onSettled`: after a refusal's re-read settled, focus the page dropped (the
- * control that had it went) moves to the page's heading.
+ * A team change's `onSettled`, which keeps it pending until the page shows how it ended. Done,
+ * until `shows` (the reads it shows in) were read again; refused because the viewer's standing
+ * changed, until the team was, and then focus the page dropped (the control that had it went)
+ * moves to the page's heading.
  */
-export const refocusAfterRefusal = (headingRef: HeadingRef) => (error: Error | null) => {
-  if (error !== null && isRefusal(error)) {
-    void focusHeadingIfDropped(headingRef);
-  }
-};
+export const settleTeamChange =
+  (headingRef: HeadingRef, shows: readonly QueryKey[] = []) =>
+  async (error: Error | null, queryClient: QueryClient) => {
+    if (error === null) {
+      await readsRefreshed(queryClient, shows);
+    } else if (isRefusal(error)) {
+      await readsRefreshed(queryClient, TEAM_PAGES);
+      void focusHeadingIfDropped(headingRef);
+    }
+  };
 
 /**
  * Invites an address, or sends its pending invitation again for another full term (an expired one
@@ -44,14 +59,15 @@ export const useRevokeInvitation = () =>
   useMutation(orpc.workspace.revokeInvitation.mutationOptions());
 
 /**
- * Gives a member another role. `headingRef`: the members heading, where focus goes if a refusal
- * takes the picker away.
+ * Gives a member another role: pending until the members list shows it, as the picker shows the
+ * role asked for meanwhile. `headingRef`: the members heading, where focus goes if a refusal takes
+ * the picker away.
  */
 export const useUpdateMemberRole = (headingRef: HeadingRef) => {
-  const refocus = refocusAfterRefusal(headingRef);
+  const settle = settleTeamChange(headingRef, [orpc.workspace.members.key()]);
   return useMutation(
     orpc.workspace.updateMemberRole.mutationOptions({
-      onSettled: (_answer, error) => refocus(error),
+      onSettled: (_answer, error, _input, _onMutateResult, { client }) => settle(error, client),
     }),
   );
 };
@@ -62,10 +78,10 @@ export const useUpdateMemberRole = (headingRef: HeadingRef) => {
  * button away.
  */
 export const useRemoveMember = (headingRef: HeadingRef) => {
-  const refocus = refocusAfterRefusal(headingRef);
+  const settle = settleTeamChange(headingRef);
   return useMutation(
     orpc.workspace.removeMember.mutationOptions({
-      onSettled: (_answer, error) => refocus(error),
+      onSettled: (_answer, error, _input, _onMutateResult, { client }) => settle(error, client),
     }),
   );
 };

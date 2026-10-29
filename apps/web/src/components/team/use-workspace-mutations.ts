@@ -9,7 +9,7 @@ import { orpc } from "@/orpc/client";
 import { isRefusal } from "@/orpc/mutation-effects";
 
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
-import { refocusAfterRefusal } from "./use-team-mutations";
+import { settleTeamChange } from "./use-team-mutations";
 
 /*
  * Workspace changes go through the `workspace.*` procedures. Every page names its workspace in
@@ -39,13 +39,14 @@ export const useCreateWorkspace = () => {
 
 /**
  * Renames the workspace; the sidebar and the switcher read the new name. Its slug, and so every
- * link to it, stays as it was.
+ * link to it, stays as it was. Pending until the page reads the new name, which the form then
+ * shows in place of what was typed.
  */
 export const useRenameWorkspace = (headingRef: HeadingRef) => {
-  const refocus = refocusAfterRefusal(headingRef);
+  const settle = settleTeamChange(headingRef, [orpc.workspace.get.key()]);
   return useMutation(
     orpc.workspace.rename.mutationOptions({
-      onSettled: (_answer, error) => refocus(error),
+      onSettled: (_answer, error, _input, _onMutateResult, { client }) => settle(error, client),
     }),
   );
 };
@@ -58,7 +59,7 @@ export const useRenameWorkspace = (headingRef: HeadingRef) => {
  */
 export const useDeleteWorkspace = (headingRef: HeadingRef) => {
   const router = useRouter();
-  const refocus = refocusAfterRefusal(headingRef);
+  const settle = settleTeamChange(headingRef);
   return useMutation(
     orpc.workspace.delete.mutationOptions({
       meta: { errorToast: false },
@@ -67,7 +68,7 @@ export const useDeleteWorkspace = (headingRef: HeadingRef) => {
           showError(error);
         }
       },
-      onSettled: (_answer, error) => refocus(error),
+      onSettled: (_answer, error, _input, _onMutateResult, { client }) => settle(error, client),
       onSuccess: () => {
         router.replace(APP_ENTRY_PATH);
       },

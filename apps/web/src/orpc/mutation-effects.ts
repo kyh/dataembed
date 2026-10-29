@@ -2,9 +2,10 @@
  * What each write does to the reads the app has cached: one table, from every write procedure of
  * the contract to its effects, applied in one place. The query client's MutationCache
  * (`query-client.ts`) applies a mutation's effects when it settles, found by the mutation key oRPC
- * gives it (`[["records", "update"], { type: "mutation" }]`); the copilot applies a finished tool
- * call's by the tool's procedure (`copilot-writes.ts`). A mutation hook declares only what is its
- * own: where to go after it, what it says, what its rows look like meanwhile.
+ * gives it (`[["records", "update"], { type: "mutation" }]`), without holding up the mutation's
+ * promise; the copilot applies a finished tool call's by the tool's procedure
+ * (`copilot-writes.ts`). A mutation hook declares only what is its own: where to go after it, what
+ * it says, what its rows look like meanwhile, and the reads it waits for (`readsRefreshed`).
  *
  * Every key is oRPC's partial-match `.key()`: a family (`orpc.records.list.key()`), or the reads
  * of one entity (`orpc.dataSources.get.key({ input: { dataSource } })`). Nothing refreshes
@@ -250,7 +251,15 @@ export const MUTATION_EFFECTS = {
     invalidate: () => [orpc.objects.get.key()],
     refused: () => [orpc.objects.get.key()],
   },
-  "attributes.update": { invalidate: () => schemaReads() },
+  // A new name or description shows only where the field's definition does: its object's schema,
+  // and the related records, which carry their fields. Records read the same until its config or
+  // visibility changes.
+  "attributes.update": {
+    invalidate: ({ input }) =>
+      input.config === undefined && input.isHidden === undefined
+        ? [orpc.objects.get.key(), orpc.records.related.key()]
+        : schemaReads(),
+  },
   // An app's keys are revoked with it.
   "connectedApps.revoke": {
     invalidate: () => [orpc.connectedApps.list.key(), orpc.apiKeys.list.key()],
@@ -509,7 +518,9 @@ export const createMutationEffects = () => {
   return {
     /**
      * A mutation settled: its effects apply, and the last of overlapping ones refreshes. All of
-     * it is recorded before the first await, so a write settling meanwhile finds it.
+     * it is recorded, its retired reads' requests cancelled and its refetches started, before the
+     * first await: a write settling meanwhile finds it, and a caller waiting for its reads
+     * (`readsRefreshed`) joins those refetches. Resolves once they are done.
      */
     settled: async (queryClient: QueryClient, { data, error, mutation, variables }: Settled) => {
       const key = procedureOfMutation(mutation.options.mutationKey);
@@ -530,10 +541,10 @@ export const createMutationEffects = () => {
         effects === undefined
           ? new Set<Query>()
           : record(queryClient, batch, effects, { data, error, mutation, variables });
-      await retire(queryClient, ended);
-      if (running === 0) {
-        await refresh(queryClient, batch);
-      }
+      await Promise.all([
+        retire(queryClient, ended),
+        running === 0 ? refresh(queryClient, batch) : undefined,
+      ]);
     },
 
     /** A mutation started. */
@@ -544,6 +555,22 @@ export const createMutationEffects = () => {
       }
     },
   };
+};
+
+/**
+ * Resolves once the reads under `keys` that a page shows were read again: joins the refetch a
+ * write's effects started, else starts one. The effects don't hold up the write's promise (a
+ * dialog closes as soon as the server answered); a mutation whose page goes on with what it
+ * changed (a control showing the value asked for until the page has it, a form compared with
+ * what's stored, a list it then picks from) returns this from its own `onSettled`, which runs
+ * after the effects started and keeps the mutation pending until then.
+ */
+export const readsRefreshed = async (queryClient: QueryClient, keys: readonly QueryKey[]) => {
+  await Promise.all(
+    keys.map((queryKey) =>
+      queryClient.refetchQueries({ queryKey, type: "active" }, { cancelRefetch: false }),
+    ),
+  );
 };
 
 /** A tool call of the copilot's that finished: the procedure it called, with the input it took. */

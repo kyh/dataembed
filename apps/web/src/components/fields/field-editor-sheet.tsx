@@ -377,10 +377,15 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
         { onSuccess: onDone },
       );
     } else {
+      // The settings only when they changed: a rename alone leaves the records reading as they
+      // did, so their lists aren't read again (`mutation-effects.ts`).
+      const config = configOf(type, draft);
+      const configChanged =
+        JSON.stringify(config) !== JSON.stringify(configOf(type, draftOf(attribute)));
       save.update.mutate(
         {
           attribute: attribute.id,
-          config: configOf(type, draft) ?? undefined,
+          config: config !== null && configChanged ? config : undefined,
           description: description === "" ? null : description,
           label: draft.label.trim(),
           object: object.id,

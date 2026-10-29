@@ -29,7 +29,7 @@ import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
 import { IconPicker } from "./icon-picker";
-import { NAME_TAKEN_IN_FORM } from "./name-taken-in-form";
+import { NAME_TAKEN_IN_FORM, settleNameForm } from "./name-taken-in-form";
 
 /** "Companies" → "Company", "Deals" → "Deal": a starting point the person can correct. */
 const singularOf = (plural: string): string => {
@@ -78,6 +78,8 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
   const create = useMutation(
     orpc.objects.create.mutationOptions({
       ...NAME_TAKEN_IN_FORM,
+      onSettled: (_answer, error, _input, _onMutateResult, { client }) =>
+        settleNameForm(error, client),
       onSuccess: ({ object }) => {
         toast.success(`${object.labelPlural} created`);
         onOpenChange(false);

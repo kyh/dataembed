@@ -17,9 +17,20 @@ import { cn } from "cn";
 import type { AgentThread } from "@repo/contract/ai/ai-schema";
 import { TimeAgo } from "@/components/app/time-ago";
 import { orpc } from "@/orpc/client";
+import { readsRefreshed } from "@/orpc/mutation-effects";
 
 const RenameInput = ({ onDone, thread }: { onDone: () => void; thread: AgentThread }) => {
-  const rename = useMutation(orpc.agent.renameThread.mutationOptions({ onSettled: onDone }));
+  // The input closes once the list shows the new title, so the old one never shows in between.
+  const rename = useMutation(
+    orpc.agent.renameThread.mutationOptions({
+      onSettled: async (_answer, error, _input, _onMutateResult, { client }) => {
+        if (error === null) {
+          await readsRefreshed(client, [orpc.agent.listThreads.key()]);
+        }
+        onDone();
+      },
+    }),
+  );
   const save = (title: string) => {
     const trimmed = title.trim();
     if (trimmed.length === 0 || trimmed === thread.title) {

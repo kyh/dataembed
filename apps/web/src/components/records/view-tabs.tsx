@@ -24,6 +24,7 @@ import { cn } from "cn";
 
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { orpc } from "@/orpc/client";
+import { readsRefreshed } from "@/orpc/mutation-effects";
 
 import { savableConfig } from "./view-config";
 
@@ -94,12 +95,17 @@ export const ViewTabs = ({
   renamingId,
   views,
 }: ViewTabsProps) => {
-  const create = useMutation(orpc.views.create.mutationOptions());
+  // Pending until the object's views are read again, so the new view's tab is there to open.
+  const create = useMutation(
+    orpc.views.create.mutationOptions({
+      onSettled: (_answer, error, _input, _onMutateResult, { client }) =>
+        error === null ? readsRefreshed(client, [orpc.objects.get.key()]) : undefined,
+    }),
+  );
   const rename = useMutation(orpc.views.update.mutationOptions());
   const remove = useMutation(orpc.views.delete.mutationOptions());
 
-  // The new view opens, ready to name, once it settled: its effects have read the object's
-  // views again by then, so the tab is there.
+  // The new view opens, ready to name, once it settled (its tab is there by then).
   const addView = (name: string) =>
     create.mutate(
       { config: savableConfig(currentConfig), name, object: objectId },

@@ -8,6 +8,7 @@ import type { MutationOptions, QueryClient, QueryKey } from "@tanstack/react-que
 import { toast } from "@repo/ui/components/sonner";
 
 import { accessAt, contract } from "@repo/contract";
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
@@ -19,6 +20,7 @@ import {
   MUTATION_EFFECTS,
   procedureOfMutation,
   READ_PROCEDURES,
+  readsRefreshed,
 } from "./mutation-effects";
 import { createQueryClient } from "./query-client";
 
@@ -52,12 +54,56 @@ const showRead = async <TData>(queryClient: QueryClient, queryKey: QueryKey, dat
   };
 };
 
-/** Runs a mutation through the query client's cache, as `useMutation` does. */
-const run = <TData, TVariables>(
+/**
+ * A read a page shows whose refetches wait for `release()`: the first load answers at once, every
+ * later request stays in flight until then.
+ */
+const heldRead = async (queryClient: QueryClient, queryKey: QueryKey) => {
+  let fetches = 0;
+  const held: (() => void)[] = [];
+  const observer = new QueryObserver(queryClient, {
+    queryFn: () => {
+      fetches += 1;
+      return fetches === 1
+        ? {}
+        : // oxlint-disable-next-line promise/avoid-new -- a read the test answers when it chooses
+          new Promise((resolve) => {
+            held.push(() => resolve({}));
+          });
+    },
+    queryKey,
+  });
+  const unsubscribe = observer.subscribe(() => null);
+  await settle();
+  return {
+    fetches: () => fetches - 1,
+    fetching: () =>
+      queryClient.getQueryCache().find({ exact: true, queryKey })?.state.fetchStatus === "fetching",
+    release: async () => {
+      for (const answerRead of held.splice(0)) {
+        answerRead();
+      }
+      await settle();
+    },
+    unsubscribe,
+  };
+};
+
+/**
+ * Runs a mutation through the query client's cache, as `useMutation` does, and then lets its
+ * effects' refetches land: they run behind the mutation, which resolves without them.
+ */
+const run = async <TData, TVariables>(
   queryClient: QueryClient,
   options: MutationOptions<TData, Error, TVariables, unknown>,
   variables: TVariables,
-) => new MutationObserver(queryClient, options).mutate(variables);
+) => {
+  try {
+    return await new MutationObserver(queryClient, options).mutate(variables);
+  } finally {
+    await settle();
+  }
+};
 
 /** A mutation's answer, as its procedure's client returns it. */
 const answer =
@@ -104,6 +150,30 @@ const allDeals: View = {
   name: "All",
   objectId: deals.id,
   position: 0,
+};
+
+const stage: Attribute = {
+  columnName: "stage",
+  config: {},
+  description: null,
+  drift: "ok",
+  filterVariant: "text",
+  id: "a1",
+  isArray: false,
+  isHidden: false,
+  isNullable: true,
+  isPrimaryKey: false,
+  isReadOnly: false,
+  isSystem: false,
+  label: "Stage",
+  objectId: deals.id,
+  pgType: "text",
+  position: 0,
+  slug: "stage",
+  sortable: true,
+  storage: "column",
+  type: "text",
+  writable: { create: true, update: true },
 };
 
 describe("the effects table", () => {
@@ -393,6 +463,100 @@ describe("a mutation's effects", () => {
       }),
     );
     assert.equal(record.fetches(), 1);
+  });
+
+  test("a write resolves once the server answered, while its reads are still being read again", async () => {
+    const queryClient = createQueryClient();
+    const schema = await heldRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+    );
+
+    // A field deleted from a dialog: the dialog closes when the mutation resolves.
+    const deleted = run(
+      queryClient,
+      orpc.attributes.delete.mutationOptions({ mutationFn: answer({ deleted: true }) }),
+      { attribute: stage.id, object: deals.id },
+    );
+    await settle();
+    assert.equal(queryClient.isMutating(), 0, "the write resolved");
+    assert.equal(schema.fetching(), true, "the schema is read again behind it");
+
+    await schema.release();
+    await deleted;
+    assert.equal(schema.fetching(), false);
+    assert.equal(schema.fetches(), 1);
+  });
+
+  test("a mutation that waits for its reads stays pending until they were read again, once", async () => {
+    const queryClient = createQueryClient();
+    const schema = await heldRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+    );
+
+    const created = run(
+      queryClient,
+      orpc.views.create.mutationOptions({
+        mutationFn: answer({ view: { ...allDeals, id: "v2", name: "Mine" } }),
+        onSettled: (_answer, _error, _input, _onMutateResult, { client }) =>
+          readsRefreshed(client, [orpc.objects.get.key()]),
+      }),
+      { name: "Mine", object: deals.id },
+    );
+    await settle();
+    assert.equal(queryClient.isMutating(), 1, "pending: the new view's tab isn't read yet");
+
+    await schema.release();
+    await created;
+    assert.equal(queryClient.isMutating(), 0);
+    assert.equal(schema.fetches(), 1, "it joined the refetch its effects started");
+  });
+
+  test("renaming a field reads its schema again, not the records; a config change reads both", async () => {
+    const queryClient = createQueryClient();
+    const schema = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+    );
+    const grid = await showRead(
+      queryClient,
+      orpc.records.list.queryKey({ input: { object: "deals" } }),
+    );
+    const record = await showRead(
+      queryClient,
+      orpc.records.get.queryKey({ input: { object: "deals", recordId: "7" } }),
+    );
+    // Related records carry their fields, labels included.
+    const related = await showRead(
+      queryClient,
+      orpc.records.related.queryKey({ input: { object: "companies", recordId: "3" } }),
+    );
+    const update = (change: {
+      config?: { options: never[] };
+      isHidden?: boolean;
+      label?: string;
+    }) =>
+      run(
+        queryClient,
+        orpc.attributes.update.mutationOptions({ mutationFn: answer({ attribute: stage }) }),
+        { attribute: stage.id, object: deals.id, ...change },
+      );
+
+    await update({ label: "Phase" });
+    assert.deepEqual(
+      [schema.fetches(), related.fetches(), grid.fetches(), record.fetches()],
+      [1, 1, 0, 0],
+    );
+
+    await update({ isHidden: true });
+    assert.deepEqual(
+      [schema.fetches(), related.fetches(), grid.fetches(), record.fetches()],
+      [2, 2, 1, 1],
+    );
+
+    await update({ config: { options: [] } });
+    assert.deepEqual([grid.fetches(), record.fetches()], [2, 2]);
   });
 });
 

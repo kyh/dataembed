@@ -40,6 +40,10 @@ type QueryClientEnvironment = "browser" | "server";
  * (`mutation-effects.ts`, by the mutation key oRPC gives it), its failure as an error toast unless
  * it shows that itself (`meta.errorToast: false`), and a write's warning. A mutation's own
  * callbacks only add what is its own.
+ *
+ * The reads refresh behind the mutation rather than before it resolves: a dialog closes as soon
+ * as the server answered. A mutation whose page needs them first waits for them in its own
+ * `onSettled` (`readsRefreshed`).
  */
 const createMutationCache = () => {
   const effects = createMutationEffects();
@@ -52,8 +56,9 @@ const createMutationCache = () => {
     onMutate: (_variables, mutation) => {
       effects.started(mutation);
     },
-    onSettled: (data, error, variables, _onMutateResult, mutation, { client }) =>
-      effects.settled(client, { data, error, mutation, variables }),
+    onSettled: (data, error, variables, _onMutateResult, mutation, { client }) => {
+      void effects.settled(client, { data, error, mutation, variables });
+    },
     onSuccess: (data) => {
       const answer = answerWithWarning.safeParse(data);
       if (answer.success) {

@@ -15,6 +15,7 @@ import { AI_PROVIDER_LABELS, aiProviderSchema } from "@repo/contract/ai/ai-schem
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { aiSettingsPageStatus } from "@/lib/ai-setup-copy";
 import { orpc } from "@/orpc/client";
+import { readsRefreshed } from "@/orpc/mutation-effects";
 
 import { MODEL_SUGGESTIONS, modelFitsProvider } from "./model-options";
 
@@ -144,14 +145,27 @@ const ModelForm = ({ readOnly, settings }: ModelFormProps) => {
   const [model, setModel] = useState(settings.model);
   const [apiKey, setApiKey] = useState("");
 
-  // Its effects read the settings again, and the AI plugins whose readiness follows them.
+  // Its effects read the settings again, and the AI plugins whose readiness follows them. Saving
+  // stays busy until the page has the settings, which the form compares its fields with.
   const saved = () => {
     setApiKey("");
     toast.success("AI settings saved");
   };
-  const update = useMutation(orpc.ai.updateSettings.mutationOptions({ onSuccess: saved }));
+  const update = useMutation(
+    orpc.ai.updateSettings.mutationOptions({
+      onSettled: (_answer, error, _input, _onMutateResult, { client }) =>
+        error === null ? readsRefreshed(client, [orpc.ai.getSettings.key()]) : undefined,
+      onSuccess: saved,
+    }),
+  );
   // A new key is tried with one model call first, and stored only when that works.
-  const setKey = useMutation(orpc.ai.setApiKey.mutationOptions({ onSuccess: saved }));
+  const setKey = useMutation(
+    orpc.ai.setApiKey.mutationOptions({
+      onSettled: (_answer, error, _input, _onMutateResult, { client }) =>
+        error === null ? readsRefreshed(client, [orpc.ai.getSettings.key()]) : undefined,
+      onSuccess: saved,
+    }),
+  );
   // Tests the provider and model the form shows with the stored key; saving stays its own step.
   // Its result, a failure included, shows under the form.
   const test = useMutation(orpc.ai.testSettings.mutationOptions({ meta: { errorToast: false } }));

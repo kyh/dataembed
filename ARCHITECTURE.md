@@ -842,6 +842,9 @@ table's keys to the contract's access meta (`kind`). An entry says:
   until the refetched schema drops it). Record writes refresh the reads that show records and
   the activity feed (`records.activity`, the home page's own read), not the workspace summary;
   deleting an object or a data source refreshes the feed too (their records' events leave it).
+  An entry reads the write's input: a field renamed (its label or description alone) refreshes
+  its object's schema and the related records that carry their fields, not the record lists,
+  which a change of its config or visibility refreshes.
 - **what it retired**: a deleted entity's reads, and a cached "not found" of the slug a create
   took. Their requests are cancelled; a read no page shows is removed, and one a page still shows
   while it leaves is marked stale without a refetch; the families refreshed with them leave them
@@ -854,7 +857,12 @@ table's keys to the contract's access meta (`kind`). An entry says:
 
 The query client's MutationCache (`orpc/query-client.ts`) applies it once for every mutation,
 found by the mutation key oRPC sets (`[["records", "update"], { type: "mutation" }]`), after the
-mutation's own callbacks and before it resolves. Writes of one procedure that overlap refresh
+mutation's own `onSuccess`/`onError`. Its refetches start then but don't hold the mutation up: it
+resolves once the server answered, so a dialog closes at once and the page's reads catch up
+behind it. A mutation whose page goes on with what the write changed (a control showing the value
+asked for until the page has it, a form compared with what's stored, a list it then picks from)
+returns `readsRefreshed(client, keys)` from its own `onSettled`, which joins those refetches and
+keeps it pending until they land. Writes of one procedure that overlap refresh
 once, after the last settles (a refetch between them would show the older values); a write whose
 outcome is unknown (`OUTCOME_UNKNOWN`) refreshes as if it landed. The cache also shows every
 failure as a toast unless the mutation shows it itself (`meta: { errorToast: false }`), and a
