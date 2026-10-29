@@ -37,9 +37,13 @@ describe("writableLabelAttribute", () => {
     assert.equal(writableLabelAttribute(makeObject(), [name], null)?.id, name.id);
   });
 
-  it("skips read-only, non-text and URL label attributes", () => {
+  it("skips label attributes a new record can't set, non-text and URL ones", () => {
     const object = makeObject();
-    assert.equal(writableLabelAttribute(object, [{ ...name, isReadOnly: true }], null), null);
+    // What the server reports for a read-only label column, and for one gone from the table.
+    for (const patch of [{ isReadOnly: true }, { drift: "missing" as const }]) {
+      const unwritable = { ...name, ...patch, writable: { create: false, update: false } };
+      assert.equal(writableLabelAttribute(object, [unwritable], null), null);
+    }
     assert.equal(writableLabelAttribute(object, [{ ...name, type: "number" }], null), null);
     assert.equal(writableLabelAttribute(object, [name], { attribute: name, format: "url" }), null);
     assert.equal(

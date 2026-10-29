@@ -23,15 +23,17 @@ const field = (type: ExtractField["type"], options: string[] = []): ExtractField
 
 describe("extractableFields", () => {
   it("keeps writable core text-ish attributes", () => {
+    // What the server reports for a read-only, system or missing column: no write sets it.
+    const unwritable = { writable: { create: false, update: false } };
     const fields = extractableFields([
       makeAttribute({ slug: "name" }),
       makeAttribute({ slug: "employees", type: "number" }),
       makeAttribute({ isPrimaryKey: true, slug: "id" }),
-      makeAttribute({ isReadOnly: true, slug: "computed" }),
-      makeAttribute({ isSystem: true, slug: "created_at", type: "timestamp" }),
+      makeAttribute({ isReadOnly: true, slug: "computed", ...unwritable }),
+      makeAttribute({ isSystem: true, slug: "created_at", type: "timestamp", ...unwritable }),
       makeAttribute({ isHidden: true, slug: "secret" }),
       makeAttribute({ isArray: true, slug: "tags" }),
-      makeAttribute({ drift: "missing", slug: "gone" }),
+      makeAttribute({ drift: "missing", slug: "gone", ...unwritable }),
       makeAttribute({ slug: "score", type: "ai-enrich/ai" }),
       makeAttribute({ slug: "owner", type: "record_reference" }),
       makeAttribute({ slug: "stage", type: "select" }),

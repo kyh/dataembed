@@ -38,7 +38,8 @@ const WEB_IDENTITY_SLUGS = new Set(["domain", "homepage", "url", "website"]);
  * The attribute holding a record's web identity (its website, or its domain): a `url` attribute
  * with a website-like slug, else the first `url` attribute, else a text attribute slugged
  * website/domain/url/homepage. Only single-valued attributes whose column is there count, and with
- * `writableOnly` only those a plugin may write (not read-only, not system). Null when there is none.
+ * `writableOnly` only those a new record can be given (`writable.create`, as the server reports
+ * it). Null when there is none.
  */
 export const findWebIdentityAttribute = (
   attributes: readonly Attribute[],
@@ -49,7 +50,7 @@ export const findWebIdentityAttribute = (
       (attribute) =>
         !attribute.isArray &&
         attribute.drift === "ok" &&
-        (!options.writableOnly || (!attribute.isReadOnly && !attribute.isSystem)),
+        (!options.writableOnly || attribute.writable.create),
     )
     .toSorted((a, b) => a.position - b.position);
   const urlTyped = candidates.filter((attribute) => attribute.type === "url");

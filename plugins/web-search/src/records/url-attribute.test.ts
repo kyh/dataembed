@@ -35,7 +35,14 @@ describe("findUrlAttribute", () => {
   it("ignores unrelated text and read-only attributes", () => {
     assert.equal(findUrlAttribute([makeAttribute({ slug: "notes" })]), null);
     assert.equal(
-      findUrlAttribute([makeAttribute({ isReadOnly: true, slug: "website", type: "url" })]),
+      findUrlAttribute([
+        makeAttribute({
+          isReadOnly: true,
+          slug: "website",
+          type: "url",
+          writable: { create: false, update: false },
+        }),
+      ]),
       null,
     );
   });

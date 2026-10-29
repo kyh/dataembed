@@ -50,7 +50,12 @@ describe("findWebIdentityAttribute", () => {
     const list = makeAttribute({ isArray: true, slug: "website", type: "url" });
     const missing = makeAttribute({ drift: "missing", slug: "website", type: "url" });
     assert.equal(findWebIdentityAttribute([list, missing], readable), null);
-    const readOnly = makeAttribute({ isReadOnly: true, slug: "website", type: "url" });
+    const readOnly = makeAttribute({
+      isReadOnly: true,
+      slug: "website",
+      type: "url",
+      writable: { create: false, update: false },
+    });
     assert.equal(findWebIdentityAttribute([readOnly], readable), readOnly);
     assert.equal(findWebIdentityAttribute([readOnly], writable), null);
   });

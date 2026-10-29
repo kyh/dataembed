@@ -39,20 +39,19 @@ const TEXT_MAX_CHARS = 10_000;
 const MIN_PHONE_DIGITS = 5;
 
 /**
- * Attributes a new record can take from a page: core text-ish types, writable, visible and
- * single-valued (selects need options to choose from).
+ * Attributes a new record can take from a page: core text-ish types a new record can be given
+ * (`writable.create`), visible, single-valued and not its key (selects need options to choose
+ * from).
  */
 export const extractableFields = (attributes: readonly Attribute[]): ExtractField[] =>
   attributes.flatMap((attribute) => {
     const type = extractableTypeSchema.safeParse(attribute.type);
     if (
       !type.success ||
-      attribute.isReadOnly ||
-      attribute.isSystem ||
+      !attribute.writable.create ||
       attribute.isPrimaryKey ||
       attribute.isHidden ||
-      attribute.isArray ||
-      attribute.drift !== "ok"
+      attribute.isArray
     ) {
       return [];
     }

@@ -55,7 +55,10 @@ export type CandidateOutcome =
   /** The step's time ran out before anything was written: take the candidate again. */
   | { kind: "interrupted" };
 
-/** The label attribute when a name can be written to it (text, writable, not the URL). */
+/**
+ * The label attribute when a new record's name can be written to it (text, `writable.create`,
+ * not the URL).
+ */
 export const writableLabelAttribute = (
   object: CrmObject,
   attributes: readonly Attribute[],
@@ -65,8 +68,7 @@ export const writableLabelAttribute = (
   if (
     !label ||
     label.id === urlAttribute?.attribute.id ||
-    label.isReadOnly ||
-    label.isSystem ||
+    !label.writable.create ||
     !LABEL_TYPES.has(label.type)
   ) {
     return null;
