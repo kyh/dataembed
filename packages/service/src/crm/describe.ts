@@ -14,6 +14,7 @@ import {
 } from "@repo/contract/crm/filter-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import { truncate } from "@repo/contract/text";
 import type {
   DescribedAction,
   DescribedAttribute,
@@ -29,7 +30,6 @@ import { db } from "@repo/db/drizzle-client";
 import { listPluginActionsByTarget } from "../plugins/runtime";
 import { resolveFieldType } from "../plugins/registry";
 import type { EngineOptions } from "../runs/engine";
-import { truncate } from "../text";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import { listDataSources } from "./data-sources";

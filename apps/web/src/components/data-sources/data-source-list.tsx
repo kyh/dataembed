@@ -7,6 +7,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { pluralNoun } from "@repo/contract/text";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { formatCount } from "@/lib/format";
@@ -74,8 +75,7 @@ export const DataSourceList = () => {
                   <ConnectionSummary source={source} />
                 </span>
                 <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">
-                  {formatCount(source.objectCount)}{" "}
-                  {source.objectCount === 1 ? "object" : "objects"}
+                  {formatCount(source.objectCount)} {pluralNoun(source.objectCount, "object")}
                 </span>
                 <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
               </Link>

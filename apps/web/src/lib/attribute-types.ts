@@ -138,6 +138,3 @@ export const canEditAttribute = (attribute: Attribute, object: CrmObject): boole
 
 /** Record ids starting with `~` are display-only ids of keyless tables. */
 export const isAddressableRecordId = (recordId: string): boolean => !recordId.startsWith("~");
-
-export const recordHref = (objectSlug: string, recordId: string): string =>
-  `/objects/${objectSlug}/${encodeURIComponent(recordId)}`;

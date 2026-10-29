@@ -1,5 +1,6 @@
 import { accessAt } from "@repo/contract";
 import { SCOPES } from "@repo/contract/access";
+import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import { appRouter } from "@repo/service";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { ZodToJsonSchemaConverter } from "@orpc/zod";
@@ -16,7 +17,7 @@ const generator = new OpenAPIGenerator({
 const DESCRIPTION = [
   `The ${siteConfig.name} API: the CRM's whole surface — objects and their attributes, records, saved views, data sources, plugins and their runs, settings, API keys and the team — the same operations the app and its copilot use.`,
   "Every operation is a POST with a JSON body; errors are JSON with `code` and `message`.",
-  "Authenticate scripts and agents with a workspace API key (`Authorization: Bearer de_…`, created in Settings → AI & agents). A key acts in its own workspace for the person who made it, with their role now and the scopes it was given (listed under the `apiKey` scheme); changes are recorded under the key's name.",
+  `Authenticate scripts and agents with a workspace API key (\`Authorization: Bearer de_…\`, created in ${AI_SETTINGS_LOCATION}). A key acts in its own workspace for the person who made it, with their role now and the scopes it was given (listed under the \`apiKey\` scheme); changes are recorded under the key's name.`,
   "Each operation's `x-dataembed-access` says who may call it: `callers` (`agents`: API keys too; `people`: only someone signed in), the least `role` of the person it acts for, and the `scope` a key needs (null: none).",
   "The few `people` operations — a person's copilot threads, their workspaces, an invitation sent to them, the workspace pick of an app's sign-in — need the session cookie (the `sessionCookie` scheme) and refuse API keys.",
   "Agents that speak MCP can use the same API key at /api/mcp instead, or connect there by signing in (OAuth); the access tokens of apps connected that way work only at /api/mcp.",

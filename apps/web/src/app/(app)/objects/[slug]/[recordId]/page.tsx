@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { recordHref } from "@repo/contract/record/record-schema";
 import { requireUser } from "@/auth/require-user";
 import { NotFoundState } from "@/components/app/error-state";
 import { RecordView, RecordViewSkeleton } from "@/components/record/record-view";
@@ -18,7 +19,7 @@ interface PageProps {
 // unknown object or record renders its not-found state here, on the server.
 const Gated = async ({ params }: PageProps) => {
   const { recordId, slug } = await params;
-  await requireUser(`/objects/${slug}/${encodeURIComponent(recordId)}`);
+  await requireUser(recordHref(slug, recordId));
   prefetch(orpc.objects.list.queryOptions({ input: {} }));
   const schema = await fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } }));
   if (schema.missing !== undefined) {

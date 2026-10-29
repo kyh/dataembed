@@ -99,6 +99,8 @@ describe("coercion", () => {
     assert.equal(coerceDate("2025-01-31T09:30:00Z"), "2025-01-31");
     assert.equal(coerceDate("2025-02-30"), null);
     assert.equal(coerceDate("31/01/2025"), null);
+    assert.equal(coerceDate("2024-02-29"), "2024-02-29");
+    assert.equal(coerceDate("0050-01-01"), "0050-01-01");
   });
 });
 

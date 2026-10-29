@@ -5,6 +5,8 @@
  *
  * @see https://orpc.dev/docs/context
  */
+import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+
 import type { ApiKeyPrincipal } from "./api-keys/api-key-auth";
 import { authenticateApiKey, bearerToken, isApiKeyToken } from "./api-keys/api-key-auth";
 import type { Session } from "./auth/auth";
@@ -35,11 +37,9 @@ export interface CopilotRequestPrincipal {
   userId: string;
 }
 
-const NOT_AN_API_KEY =
-  "Authenticate with a dataembed API key: Authorization: Bearer de_… (create one in Settings → AI & agents).";
+const NOT_AN_API_KEY = `Authenticate with a dataembed API key: Authorization: Bearer de_… (create one in ${AI_SETTINGS_LOCATION}).`;
 
-const NOT_FOR_THIS_API =
-  "This OAuth access token is for the MCP server (/api/mcp) only. This API takes a dataembed API key: Authorization: Bearer de_… (create one in Settings → AI & agents).";
+const NOT_FOR_THIS_API = `This OAuth access token is for the MCP server (/api/mcp) only. This API takes a dataembed API key: Authorization: Bearer de_… (create one in ${AI_SETTINGS_LOCATION}).`;
 
 const bearerPrincipal = async (token: string): Promise<RequestPrincipal> => {
   if (isOAuthToken(token)) {

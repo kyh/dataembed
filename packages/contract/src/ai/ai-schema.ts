@@ -19,6 +19,18 @@ export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
   openai: "OpenAI",
 };
 
+/**
+ * Where a workspace's AI is set up (its model and provider key) and agents are connected (API
+ * keys, connected apps), as messages name it.
+ */
+export const AI_SETTINGS_LOCATION = "Settings → AI & agents";
+
+/**
+ * What a person reads when the AI Gateway refuses the deployment's credentials: those are the
+ * deployment's (`AI_GATEWAY_API_KEY`), not a setting, so it names both ways out.
+ */
+export const REJECTED_GATEWAY_CREDENTIALS = `The AI Gateway rejected this deployment's credentials. Ask whoever runs dataembed to check AI_GATEWAY_API_KEY, or add your own Anthropic or OpenAI key in ${AI_SETTINGS_LOCATION}.`;
+
 const GATEWAY_MODEL_ID = /^[^/\s]+\/[^/\s]+$/u;
 
 /**

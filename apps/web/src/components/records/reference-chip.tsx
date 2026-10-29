@@ -3,8 +3,8 @@ import { z } from "zod";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { recordHref } from "@repo/contract/record/record-schema";
 import { AppIcon } from "@/components/app/app-icon";
-import { recordHref } from "@/lib/attribute-types";
 
 const referenceValueSchema = z.union([z.string().min(1), z.number()]);
 

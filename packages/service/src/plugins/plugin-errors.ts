@@ -5,12 +5,12 @@
  * our own database (whose messages carry the query and its parameters) become a fixed sentence.
  * Anything longer than a line is cut, and the full error is logged server-side by the caller.
  */
+import { firstLine } from "@repo/contract/text";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 
 import { describeModelError } from "../ai/model-errors";
 import { toClientError } from "../crm/errors";
-import { firstLine } from "../text";
 import { DeadlineError } from "./deadline";
 
 const MAX_MESSAGE_CHARS = 500;

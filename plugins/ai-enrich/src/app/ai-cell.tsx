@@ -6,7 +6,11 @@ import { cn } from "cn";
 import { z } from "zod";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { formatDateForDisplay, getUrlHref } from "@repo/datagrid/lib/data-grid-values";
+import {
+  formatDateForDisplay,
+  formatNumberCellValue,
+  getUrlHref,
+} from "@repo/datagrid/lib/data-grid-values";
 import type { FieldCellProps } from "@repo/plugin-sdk/app";
 import { ShimmerText } from "@repo/ui/components/ai/shimmer-text";
 import { Badge } from "@repo/ui/components/badge";
@@ -64,7 +68,7 @@ const renderValue = (outputType: OutputType, value: JsonValue): ReactElement | n
     case "number": {
       const number = numberSchema.safeParse(value);
       return number.success ? (
-        <span className="truncate tabular-nums">{number.data.toLocaleString()}</span>
+        <span className="truncate tabular-nums">{formatNumberCellValue(number.data)}</span>
       ) : null;
     }
     default: {

@@ -7,8 +7,9 @@
 import { isDeepStrictEqual } from "node:util";
 
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
-import { selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
+import { newOptionColor } from "@repo/contract/crm/attribute-schema";
 import type { ImportTablesInput } from "@repo/contract/data-source/data-source-schema";
+import { humanize } from "@repo/contract/text";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
@@ -26,7 +27,7 @@ import { loadAttributeRowsByObject, requireDataSourceRef, sameColumns } from "./
 import type { NewAttributeRow } from "./metadata-store";
 import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";
 import { freeName, withSuffix } from "./names";
-import { humanize, singularize, toSlug, uniqueSlug } from "./slugs";
+import { singularize, toSlug, uniqueSlug } from "./slugs";
 import { insertDefaultView } from "./views";
 
 /** Column names that make a good record label, best first. */
@@ -40,7 +41,6 @@ const LABEL_COLUMNS = [
   "subject",
   "email",
 ];
-const OPTION_COLORS = selectOptionColorSchema.options.filter((color) => color !== "gray");
 
 /** A column's type without its reference (references are linked in a second pass). */
 const plainTypeOf = (column: IntrospectedColumnDetail): AttributeType =>
@@ -57,7 +57,7 @@ const configOf = (column: IntrospectedColumnDetail, type: AttributeType): Attrib
   if ((type === "select" || type === "multi_select") && column.enumValues) {
     return {
       options: column.enumValues.map((value, index) => ({
-        color: OPTION_COLORS[index % OPTION_COLORS.length] ?? "gray",
+        color: newOptionColor(index),
         label: value,
         value,
       })),

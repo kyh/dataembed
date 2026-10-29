@@ -18,7 +18,6 @@ import {
   parseNumberCellText,
   parsePastedCellValue,
   parseTsv,
-  pluralize,
   quoteTsvField,
   serializeCellValue,
 } from "./data-grid-values";
@@ -120,6 +119,12 @@ describe("cell value coercion", () => {
     assert.equal(date?.getDate(), 29);
     assert.equal(parseLocalDate("2023-02-29"), null);
     assert.equal(parseLocalDate("not a date"), null);
+    // Years before 100 stay as written (`new Date(50, 0, 1)` would be 1950).
+    const early = parseLocalDate("0050-01-01");
+    assert.equal(early?.getFullYear(), 50);
+    assert.equal(early?.getMonth(), 0);
+    assert.equal(early?.getDate(), 1);
+    assert.equal(early?.getHours(), 0);
   });
 
   it("refuses dangerous URLs and adds a scheme to bare domains", () => {
@@ -170,11 +175,6 @@ describe("clipboard", () => {
     ]);
     assert.deepEqual(parseTsv('"line 1\nline 2"\tx', 2), [["line 1\nline 2", "x"]]);
     assert.deepEqual(parseTsv("single", 3), [["single"]]);
-  });
-
-  it("counts cells and rows for notices", () => {
-    assert.equal(pluralize(1, "cell"), "1 cell");
-    assert.equal(pluralize(3, "row"), "3 rows");
   });
 
   it("re-joins unquoted multi-line fields and drops lines that never fill a row", () => {

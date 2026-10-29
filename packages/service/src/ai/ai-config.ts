@@ -4,7 +4,7 @@
  * settings gets the defaults: the AI Gateway with `AI_DEFAULT_MODEL`.
  */
 import type { AiProvider, AiSettings } from "@repo/contract/ai/ai-schema";
-import { AI_PROVIDER_LABELS } from "@repo/contract/ai/ai-schema";
+import { AI_PROVIDER_LABELS, AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import { db } from "@repo/db/drizzle-client";
 
 import { openSecret, SecretBoxError } from "../crypto/secret-box";
@@ -60,15 +60,15 @@ export const aiUnavailableReason = (config: AiConfig): string | null => {
   if (config.provider === "gateway") {
     return config.gatewayAvailable
       ? null
-      : "AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in Settings → AI & agents.";
+      : `AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in ${AI_SETTINGS_LOCATION}.`;
   }
   const name = AI_PROVIDER_LABELS[config.provider];
   if (config.apiKeyState === "unreadable") {
-    return `The stored ${name} API key can't be read anymore (the encryption key changed). Enter it again in Settings → AI & agents.`;
+    return `The stored ${name} API key can't be read anymore (the encryption key changed). Enter it again in ${AI_SETTINGS_LOCATION}.`;
   }
   return config.apiKeyState === "set"
     ? null
-    : `AI is not configured: add your ${name} API key in Settings → AI & agents.`;
+    : `AI is not configured: add your ${name} API key in ${AI_SETTINGS_LOCATION}.`;
 };
 
 /** The settings DTO: never the key itself, only whether one is stored. */

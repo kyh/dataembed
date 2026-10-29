@@ -7,10 +7,12 @@
  */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
+import { isJsonObject, isText } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ReferenceLabels, WriteWarning } from "@repo/contract/record/record-schema";
+import { recordHref } from "@repo/contract/record/record-schema";
+import { truncate } from "@repo/contract/text";
 
-import { truncate } from "../text";
 import type { ObjectIndex } from "./object-index";
 
 /** Text values are cut to this many characters in lists and write results. */
@@ -26,11 +28,6 @@ const ARRAY_ITEM_LIMIT = 25;
 const OBJECT_KEY_LIMIT = 50;
 /** ...and nesting deeper than this becomes cut JSON text. */
 const NESTING_LIMIT = 4;
-
-const isText = (value: JsonValue): value is string => typeof value === "string";
-
-const isJsonObject = (value: JsonValue): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * A value bounded for a model: strings cut to `limit` characters, arrays and objects shortened
@@ -100,10 +97,7 @@ export const recordUrl = (
   origin: string,
   object: Pick<CrmObject, "primaryKey" | "slug">,
   recordId: string,
-) =>
-  object.primaryKey === null
-    ? null
-    : `${origin}/objects/${object.slug}/${encodeURIComponent(recordId)}`;
+) => (object.primaryKey === null ? null : `${origin}${recordHref(object.slug, recordId)}`);
 
 /** A reference value with the target record's label: `{ id, label }`. */
 const referenceValue = (

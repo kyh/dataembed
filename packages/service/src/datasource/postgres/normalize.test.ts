@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 
 import type { ColumnBinding, ColumnKind } from "../adapter";
 import {
-  isIsoDate,
   isIsoTimestamp,
   numberFromText,
   timestampFromText,
@@ -127,11 +126,11 @@ describe("writing values", () => {
 });
 
 describe("date and time validation", () => {
-  test("isIsoDate checks the calendar", () => {
-    assert.equal(isIsoDate("2024-02-29"), true);
-    assert.equal(isIsoDate("2023-02-29"), false);
-    assert.equal(isIsoDate("2024-13-01"), false);
-    assert.equal(isIsoDate("2024-1-01"), false);
+  test("dates are checked against the calendar, early years included", () => {
+    // Years before 100 once failed: Date.UTC reads a two-digit year as 19xx.
+    assert.equal(valueToParam(column("date", "date"), "0050-01-01"), "0050-01-01");
+    assert.equal(isIsoTimestamp("0050-01-01T00:00:00Z"), true);
+    assert.throws(() => valueToParam(column("date", "date"), "2023-02-29"));
   });
 
   test("isIsoTimestamp accepts ISO forms and the Postgres text form", () => {

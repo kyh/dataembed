@@ -4,13 +4,7 @@ import { describe, test } from "node:test";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
-import {
-  canEditAttribute,
-  cellOptsOf,
-  filterVariantOf,
-  isSortable,
-  recordHref,
-} from "./attribute-types";
+import { canEditAttribute, cellOptsOf, filterVariantOf, isSortable } from "./attribute-types";
 
 const attribute = (patch: Partial<Attribute>): Attribute => ({
   columnName: "c",
@@ -114,8 +108,4 @@ describe("canEditAttribute", () => {
       assert.equal(canEditAttribute(attribute(patch), object()), false, JSON.stringify(patch));
     }
   });
-});
-
-test("record links escape composite ids", () => {
-  assert.equal(recordHref("orders", '["a","b"]'), "/objects/orders/%5B%22a%22%2C%22b%22%5D");
 });

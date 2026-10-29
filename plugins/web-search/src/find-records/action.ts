@@ -1,3 +1,4 @@
+import { truncate } from "@repo/contract/text";
 import type { ActionDefinition } from "@repo/plugin-sdk/server";
 
 import { parseSettings } from "../settings";
@@ -6,9 +7,6 @@ import { FIND_RECORDS_JOB_ID } from "./job";
 import type { FindRecordsJobInput } from "./job";
 
 const TITLE_QUERY_CHARS = 60;
-
-const shorten = (text: string): string =>
-  text.length > TITLE_QUERY_CHARS ? `${text.slice(0, TITLE_QUERY_CHARS - 1)}…` : text;
 
 export const findRecordsAction: ActionDefinition<typeof findRecordsActionInput> = {
   description:
@@ -30,7 +28,7 @@ export const findRecordsAction: ActionDefinition<typeof findRecordsActionInput> 
       input: jobInput,
       jobId: FIND_RECORDS_JOB_ID,
       objectId: object.id,
-      title: `Find ${object.labelPlural.toLowerCase()}: ${shorten(input.query)}`,
+      title: `Find ${object.labelPlural.toLowerCase()}: ${truncate(input.query, TITLE_QUERY_CHARS)}`,
     });
     return { kind: "run", run };
   },

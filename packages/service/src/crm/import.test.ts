@@ -167,6 +167,11 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     assert.equal(reference.type, "record_reference");
     assert.equal(reference.config.reference?.targetObjectId, accounts.object.id);
     assert.equal(attributeOf(accounts, "tier").type, "select");
+    assert.deepEqual(
+      attributeOf(accounts, "tier").config.options?.map((option) => option.color),
+      ["blue", "green", "amber"],
+      "an enum's values take the colors new options take, in turn",
+    );
     assert.equal(attributeOf(accounts, "arr").type, "currency");
     assert.equal(attributeOf(accounts, "website").type, "url");
 

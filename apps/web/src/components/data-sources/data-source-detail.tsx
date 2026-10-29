@@ -12,6 +12,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { pluralize } from "@repo/contract/text";
 import { AppIcon } from "@/components/app/app-icon";
 import { TimeAgo } from "@/components/app/time-ago";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
@@ -111,7 +112,7 @@ const PostgresActions = ({ source }: { source: DataSource }) => {
         toast.success(
           added === 0 && missing === 0
             ? "Already up to date"
-            : `${added} new ${added === 1 ? "column" : "columns"}, ${missing} missing`,
+            : `${pluralize(added, "new column")}, ${missing} missing`,
         );
         await refreshDataSources(queryClient);
       },

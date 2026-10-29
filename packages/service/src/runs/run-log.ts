@@ -1,9 +1,9 @@
 /** The run log (`run_event`): what a run did, written by the engine and by jobs (`run.log`). */
+import { oneLine } from "@repo/contract/text";
 import { db } from "@repo/db/drizzle-client";
 import { runEvent } from "@repo/db/drizzle-schema";
 
 import type { RunLogLevel } from "../plugins/context";
-import { oneLine } from "../text";
 
 const MAX_MESSAGE_CHARS = 2000;
 

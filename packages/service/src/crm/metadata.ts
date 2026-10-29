@@ -3,20 +3,16 @@
  * the data-source layer: `bindingOf` turns an object's column attributes into the
  * `ObjectBinding` the adapter checks every identifier against.
  */
+import { isUuid } from "@repo/contract/crm/ref-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
-import { z } from "zod";
 
 import type { ObjectBinding } from "../datasource/adapter";
 import { bindColumn } from "../datasource/postgres/type-map";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { badRequest, listSome, notFound } from "./errors";
-
-const uuidSchema = z.uuid();
-
-const isUuid = (text: string) => uuidSchema.safeParse(text).success;
 
 /** An attribute stored in a real column that still exists in the source table. */
 export type ColumnAttributeRow = AttributeRow & { columnName: string; pgType: string };

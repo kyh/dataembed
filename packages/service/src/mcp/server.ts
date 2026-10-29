@@ -15,6 +15,7 @@
  * no server-to-client stream: POST carries JSON-RPC and is answered with JSON; GET and DELETE
  * are 405.
  */
+import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
   CallToolRequestSchema,
@@ -143,8 +144,7 @@ const unauthorized = (message: string, refusal: Refusal | null) => {
   return jsonRpcError(401, message, { "www-authenticate": challenge });
 };
 
-const NO_CREDENTIAL =
-  "Sign in: add this server's URL to your MCP client and connect it (OAuth), or send a dataembed API key: Authorization: Bearer de_… (Settings → AI & agents).";
+const NO_CREDENTIAL = `Sign in: add this server's URL to your MCP client and connect it (OAuth), or send a dataembed API key: Authorization: Bearer de_… (${AI_SETTINGS_LOCATION}).`;
 
 type Authenticated = { ok: true; principal: McpPrincipal } | ({ ok: false } & Refusal);
 

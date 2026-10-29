@@ -6,12 +6,11 @@ import {
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { isText } from "@repo/contract/crm/value-schema";
 
 import { numberFormatOf } from "./attribute-types";
 import { formatDate, formatDateTime } from "./format";
 import { valueText } from "./record-values";
-
-const isText = (value: JsonValue): value is string => typeof value === "string";
 
 /** A select value as its option's label; anything but a string as its plain text. */
 const optionText = (attribute: Attribute, value: JsonValue) =>

@@ -5,6 +5,7 @@
  * tokens pinned to that session (`agent-token.ts`). Threads belong to the person who started them.
  */
 import type { AgentThread, AgentToken, StartThreadInput } from "@repo/contract/ai/ai-schema";
+import { displayName } from "@repo/contract/workspace/display-name";
 import { and, desc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentThread } from "@repo/db/drizzle-schema";
@@ -18,7 +19,6 @@ import { APP_URL, withProtectionBypass } from "../auth/app-url";
 import { forbidden, notFound } from "../crm/errors";
 import { env } from "../env";
 import { scheduleBackground } from "../runs/background";
-import { oneLine } from "../text";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { mintAgentToken } from "./agent-token";
 
@@ -145,7 +145,7 @@ export const startThread = async (
   }
   const [created] = await db
     .insert(agentThread)
-    .values({ ...person, title: oneLine(input.message, MAX_TITLE_CHARS) })
+    .values({ ...person, title: displayName(input.message, MAX_TITLE_CHARS) })
     .returning();
   if (!created) {
     throw new Error("The thread could not be created.");

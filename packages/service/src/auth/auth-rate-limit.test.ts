@@ -11,6 +11,7 @@ import { member, oauthClient, organization, rateLimit, user } from "@repo/db/dri
 
 import { parseEnv } from "../env";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { cookieOf } from "../testing/people";
 import { APP_URL } from "./app-url";
 import { getAuth } from "./auth";
 import { clientIpConfig } from "./client-ip";
@@ -93,11 +94,7 @@ const signUp = async () => {
     forwardedFor: freshIp(),
   });
   assert.equal(response.status, 200);
-  const cookie = response.headers
-    .getSetCookie()
-    .map((line) => line.split(";")[0] ?? "")
-    .join("; ");
-  return { cookie, email };
+  return { cookie: cookieOf(response).get("cookie") ?? "", email };
 };
 
 describe("auth rate limits", { skip: dbSuiteSkip }, () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { pluralize } from "@repo/contract/text";
 import { Subscribe } from "@tanstack/react-table";
 import type { RowData, Table } from "@tanstack/react-table";
 import * as React from "react";
@@ -29,7 +30,7 @@ const PasteDialog = <TData extends RowData>({
 }: DataGridPasteDialogProps<TData> & { rowsNeeded: number }) => {
   const id = React.useId();
   const expandRef = React.useRef<HTMLInputElement>(null);
-  const rows = `${rowsNeeded} row${rowsNeeded === 1 ? "" : "s"}`;
+  const rows = pluralize(rowsNeeded, "row");
 
   const onOpenChange = React.useCallback(
     (open: boolean) => {

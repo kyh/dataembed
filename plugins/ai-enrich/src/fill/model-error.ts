@@ -1,3 +1,4 @@
+import { AI_SETTINGS_LOCATION, REJECTED_GATEWAY_CREDENTIALS } from "@repo/contract/ai/ai-schema";
 import type { ModelErrorKind } from "@repo/plugin-sdk/model-error";
 import { classifyModelError } from "@repo/plugin-sdk/model-error";
 
@@ -10,14 +11,11 @@ import type { AiConfig } from "../config";
  */
 export const MODEL_ERROR_MESSAGES = {
   failed: "The model call failed. Try again.",
-  modelNotFound:
-    "The model isn't available from its provider. Check the model in Settings → AI & agents.",
-  noKey: "No API key is configured for the model provider. Add one in Settings → AI & agents.",
+  modelNotFound: `The model isn't available from its provider. Check the model in ${AI_SETTINGS_LOCATION}.`,
+  noKey: `No API key is configured for the model provider. Add one in ${AI_SETTINGS_LOCATION}.`,
   rateLimited: "The model provider is rate limiting requests. Try again in a few minutes.",
-  /** The AI Gateway's credentials are the deployment's (`AI_GATEWAY_API_KEY`), not a setting. */
-  rejectedGatewayKey:
-    "The AI Gateway rejected this deployment's credentials. Ask whoever runs dataembed to check AI_GATEWAY_API_KEY, or add your own Anthropic or OpenAI key in Settings → AI & agents.",
-  rejectedKey: "The model provider rejected the API key. Check Settings → AI & agents.",
+  rejectedGatewayKey: REJECTED_GATEWAY_CREDENTIALS,
+  rejectedKey: `The model provider rejected the API key. Check ${AI_SETTINGS_LOCATION}.`,
   timedOut: "The model took too long to answer.",
   unreachable: "Couldn't reach the model provider. Try again.",
 } as const satisfies Record<Exclude<ModelErrorKind, "format">, string>;

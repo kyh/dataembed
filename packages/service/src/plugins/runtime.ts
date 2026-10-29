@@ -22,6 +22,7 @@ import type {
   SetPluginSecretsInput,
   UpdatePluginSettingsInput,
 } from "@repo/contract/plugin/plugin-schema";
+import { truncate } from "@repo/contract/text";
 import { db } from "@repo/db/drizzle-client";
 import { ORPCError } from "@orpc/server";
 
@@ -31,7 +32,6 @@ import { loadObjectSchema } from "../crm/metadata";
 import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-import { truncate } from "../text";
 import { assertScope } from "../workspace/workspace-context";
 import { missingCapability, resolveActionTarget } from "./action-target";
 import { withDeadline } from "./deadline";

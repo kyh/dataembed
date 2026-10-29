@@ -7,6 +7,8 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordEventKind } from "@repo/contract/record/record-schema";
+import { recordHref } from "@repo/contract/record/record-schema";
+import { pluralNoun } from "@repo/contract/text";
 import { AppIcon } from "@/components/app/app-icon";
 import { PageHeader } from "@/components/app/page-header";
 import { TimeAgo } from "@/components/app/time-ago";
@@ -79,7 +81,7 @@ export const HomeView = () => {
           <h2 className="text-xl font-semibold tracking-tight">{workspace.name}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {formatCount(summary.data.objectCount)} objects across {formatCount(dataSourceCount)}{" "}
-            {dataSourceCount === 1 ? "data source" : "data sources"}
+            {pluralNoun(dataSourceCount, "data source")}
           </p>
         </div>
 
@@ -135,7 +137,7 @@ export const HomeView = () => {
                     <span className="min-w-0 flex-1 truncate">
                       {canOpen ? (
                         <Link
-                          href={`/objects/${object.slug}/${encodeURIComponent(event.recordId)}`}
+                          href={recordHref(object.slug, event.recordId)}
                           className="outline-none hover:underline focus-visible:underline"
                         >
                           {label}

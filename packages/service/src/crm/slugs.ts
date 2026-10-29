@@ -81,16 +81,6 @@ export const createWithSlug = async <T>(
   return outcome;
 };
 
-/** "deal_notes" / "dealNotes" → "Deal notes". */
-export const humanize = (name: string) => {
-  const words = name
-    .replaceAll(/(?<=[a-z0-9])(?=[A-Z])/gu, " ")
-    .replaceAll(/[_\-\s]+/gu, " ")
-    .trim()
-    .toLowerCase();
-  return words === "" ? name : `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
-};
-
 /** Plurals the suffix rules below get wrong. */
 const IRREGULAR_PLURALS = new Map([
   ["children", "child"],

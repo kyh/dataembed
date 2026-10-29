@@ -1,9 +1,8 @@
 import { agentToolNamed, callTitle, maskWriteOnly } from "@repo/contract/agent-catalog";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import { humanize } from "@repo/contract/text";
 import { z } from "zod";
-
-import { humanizeKey } from "@/lib/humanize";
 
 /**
  * How a copilot tool call reads in the conversation, built from the contract's agent catalog
@@ -35,7 +34,7 @@ export type ToolIcon = "read" | "add" | "change" | "outside" | "tool";
 export const describeToolCall = (toolName: string, input?: JsonValue): ToolDisplay => {
   const tool = agentToolNamed(toolName);
   if (!tool) {
-    const name = humanizeKey(toolName) || "Tool";
+    const name = humanize(toolName) || "Tool";
     return {
       approval: `Allow ${name}?`,
       denied: `Didn't run ${name}`,

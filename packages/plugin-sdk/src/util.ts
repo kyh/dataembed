@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { isCalendarDate } from "@repo/contract/crm/value-schema";
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
 
@@ -93,11 +94,7 @@ export const coerceBoolean = (raw: JsonValue): boolean | null =>
  */
 export const coerceDate = (text: string): string | null => {
   const date = DATE_PATTERN.exec(text.trim())?.groups?.date;
-  if (!date) {
-    return null;
-  }
-  const parsed = new Date(`${date}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date) ? date : null;
+  return date !== undefined && isCalendarDate(date) ? date : null;
 };
 
 /**

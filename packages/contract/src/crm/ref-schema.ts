@@ -26,6 +26,11 @@ export const attributeRefSchema = z
   .max(200)
   .describe('Attribute id, slug (e.g. "email") or label');
 
+const uuidSchema = z.uuid();
+
+/** Whether `text` is a UUID: a ref that names something by its id rather than a slug or a name. */
+export const isUuid = (text: string) => uuidSchema.safeParse(text).success;
+
 /** A record of an object: its key's value (a JSON array of the values for a composite key). */
 export const recordIdSchema = z
   .string()

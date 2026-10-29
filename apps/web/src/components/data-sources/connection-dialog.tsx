@@ -23,14 +23,14 @@ import type {
 } from "@repo/contract/data-source/data-source-schema";
 import { client, orpc } from "@/orpc/react";
 
-import type { ConnectionDraft } from "./connection-form";
+import type { ConnectionDraft, ConnectionErrors } from "./connection-draft";
 import {
-  ConnectionFields,
   connectionOf,
   draftOfSource,
   EMPTY_CONNECTION,
-  TestResultPanel,
-} from "./connection-form";
+  namedConnectionOf,
+} from "./connection-draft";
+import { ConnectionFields, TestResultPanel } from "./connection-form";
 import { refreshDataSources } from "./refresh-data-sources";
 
 interface ConnectionDialogProps {
@@ -86,6 +86,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
   const [draft, setDraft] = useState<ConnectionDraft>(() =>
     source ? draftOfSource(source) : EMPTY_CONNECTION,
   );
+  const [errors, setErrors] = useState<ConnectionErrors>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [result, setResult] = useState<TestConnectionResult | null>(null);
 
@@ -130,6 +131,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
 
   const change = (patch: Partial<ConnectionDraft>) => {
     setDraft((previous) => ({ ...previous, ...patch }));
+    setErrors({});
     setResult(null);
     setProblem(null);
   };
@@ -145,27 +147,22 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
       }
       return;
     }
-    const { connection, error } = connectionOf(draft);
-    if (connection) {
-      testConnection.mutate(connection);
-    } else {
-      setProblem(error);
+    const checked = connectionOf(draft);
+    setErrors(checked.errors ?? {});
+    if (checked.connection) {
+      testConnection.mutate(checked.connection);
     }
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setProblem(null);
-    const { connection, error } = connectionOf(draft);
-    if (!connection) {
-      setProblem(error);
+    const checked = namedConnectionOf(draft);
+    setErrors(checked.errors ?? {});
+    if (!checked.connection) {
       return;
     }
-    const name = draft.name.trim();
-    if (name === "") {
-      setProblem("Give the connection a name.");
-      return;
-    }
+    const { name, ...connection } = checked.connection;
     if (source) {
       const moved = draft.password !== "" || !sameEndpoint(connection, source);
       if (moved && draft.password === "") {
@@ -179,7 +176,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
         source,
       });
     } else {
-      create.mutate({ ...connection, name });
+      create.mutate(checked.connection);
     }
   };
 
@@ -195,6 +192,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
       <div className="-mx-6 min-h-0 overflow-y-auto px-6">
         <ConnectionFields
           draft={draft}
+          errors={errors}
           onChange={change}
           disabled={busy}
           passwordSet={source?.hasPassword ?? false}

@@ -13,13 +13,13 @@ import { createHash, randomBytes } from "node:crypto";
 
 import type { Scope } from "@repo/contract/access";
 import { isScope } from "@repo/contract/access";
+import { isUuid } from "@repo/contract/crm/ref-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { SQL } from "@repo/db";
 import { and, eq, isNull, lt, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
 import { member, user } from "@repo/db/drizzle-schema-auth";
-import { z } from "zod";
 
 import { isBanActive } from "../workspace/membership";
 import { strongestRole } from "../workspace/workspace-context";
@@ -181,7 +181,7 @@ export const authenticateApiKey = async (token: string): Promise<ApiKeyAuthResul
  * applies to a presented token (for work a key started earlier, such as a run).
  */
 export const apiKeyStillValid = async (keyId: string, organizationId: string) => {
-  if (!z.uuid().safeParse(keyId).success) {
+  if (!isUuid(keyId)) {
     return false;
   }
   const found = await loadKey(eq(apiKey.id, keyId));

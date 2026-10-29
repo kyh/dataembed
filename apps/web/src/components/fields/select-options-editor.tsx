@@ -13,24 +13,10 @@ import {
 import { Input } from "@repo/ui/components/input";
 
 import type { SelectOption, SelectOptionColor } from "@repo/contract/crm/attribute-schema";
-import { selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
+import { newOptionColor, selectOptionColorSchema } from "@repo/contract/crm/attribute-schema";
 import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
 
 const COLORS = selectOptionColorSchema.options;
-
-/** New options cycle through these, starting with the most distinct colors. */
-const NEW_OPTION_COLORS: readonly SelectOptionColor[] = [
-  "blue",
-  "green",
-  "amber",
-  "purple",
-  "pink",
-  "teal",
-  "orange",
-  "red",
-  "indigo",
-  "gray",
-];
 
 const Swatch = ({ color }: { color: SelectOptionColor }) => (
   <SelectOptionBadge color={color} className="size-4 rounded-full p-0" aria-hidden />
@@ -64,9 +50,6 @@ export const optionsError = (drafts: DraftOption[]): string | null => {
   return new Set(values).size === values.length ? null : "Each option needs a different name.";
 };
 
-const nextColor = (count: number): SelectOptionColor =>
-  NEW_OPTION_COLORS[count % NEW_OPTION_COLORS.length] ?? "gray";
-
 interface SelectOptionsEditorProps {
   disabled?: boolean;
   onChange: (next: DraftOption[]) => void;
@@ -85,7 +68,7 @@ export const SelectOptionsEditor = ({ disabled, onChange, value }: SelectOptions
     onChange([
       ...value,
       {
-        color: nextColor(value.length),
+        color: newOptionColor(value.length),
         key: `new-${counter.current}`,
         label: "",
         locked: false,

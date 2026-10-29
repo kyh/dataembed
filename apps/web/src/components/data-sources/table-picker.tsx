@@ -18,6 +18,7 @@ import { cn } from "cn";
 
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { pluralize, pluralNoun } from "@repo/contract/text";
 import { AppIcon } from "@/components/app/app-icon";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { formatCount } from "@/lib/format";
@@ -188,7 +189,7 @@ export const TablePicker = ({
       onSuccess: async ({ objects: imported }) => {
         setCreated(imported);
         setSelected(new Set());
-        toast.success(`Imported ${imported.length} ${imported.length === 1 ? "table" : "tables"}`);
+        toast.success(`Imported ${pluralize(imported.length, "table")}`);
         await refreshDataSources(queryClient);
       },
     }),
@@ -253,8 +254,7 @@ export const TablePicker = ({
             loading={importTables.isPending}
             onClick={submit}
           >
-            Import {selected.size > 0 ? selected.size : ""}{" "}
-            {selected.size === 1 ? "table" : "tables"}
+            Import {selected.size > 0 ? selected.size : ""} {pluralNoun(selected.size, "table")}
           </Button>
         </div>
       </div>

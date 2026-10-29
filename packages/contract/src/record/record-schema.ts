@@ -17,6 +17,15 @@ const attributeIds = z
   .optional()
   .describe("Only these attributes (default: all); the label attribute always comes back");
 
+/** Whether `timeZone` names an IANA time zone this runtime knows ("Europe/Berlin", "UTC"). */
+export const isKnownTimeZone = (timeZone: string) => {
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone }).resolvedOptions().timeZone !== "";
+  } catch {
+    return false;
+  }
+};
+
 export const listRecordsInput = z.object({
   attributeIds,
   /** Opaque keyset cursor from a previous page's `nextCursor`. */
@@ -45,15 +54,7 @@ export const listRecordsInput = z.object({
   timeZone: z
     .string()
     .max(64)
-    .refine((zone) => {
-      try {
-        return (
-          new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone !== ""
-        );
-      } catch {
-        return false;
-      }
-    }, "Unknown time zone")
+    .refine(isKnownTimeZone, "Unknown time zone")
     .optional()
     .describe(
       'IANA time zone date filters are read in, e.g. "Europe/Berlin": which day "today" or "2026-10-25" is (default UTC)',
@@ -64,6 +65,13 @@ export const listRecordsInput = z.object({
 export type ListRecordsInput = z.infer<typeof listRecordsInput>;
 
 export const recordRefInput = z.object({ object: objectRefSchema, recordId: recordIdSchema });
+
+/**
+ * A record's page in the app, as a path: `/objects/<object slug>/<record id>`, the id escaped (a
+ * composite key's id is JSON). Prefix the app's origin for a link that leaves the app.
+ */
+export const recordHref = (objectSlug: string, recordId: string): `/objects/${string}` =>
+  `/objects/${objectSlug}/${encodeURIComponent(recordId)}`;
 
 export const getRecordInput = recordRefInput.extend({ attributeIds });
 

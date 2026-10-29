@@ -14,6 +14,7 @@
  * are built from them. A name made of nothing else (or of marks and blank letters such as the
  * Hangul fillers) renders blank, though: `hasVisibleText` tells, and such a name is refused.
  */
+import { truncate } from "../text";
 
 /** Longest workspace name, in UTF-16 code units (what a text input's `maxLength` counts). */
 export const WORKSPACE_NAME_MAX_LENGTH = 60;
@@ -34,27 +35,11 @@ const LINE_BREAKING = /[\s\p{Cc}\u200B]+/gu;
 export const collapseDisplayText = (text: string) =>
   text.replaceAll(INVISIBLE, "").replaceAll(LINE_BREAKING, " ").normalize("NFC").trim();
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
 /**
  * `text` on one line (see `collapseDisplayText`), cut to at most `max` code units with "…" when
- * longer. Cuts between characters as a reader sees them (never inside an emoji sequence or a
- * letter with its marks and joiners).
+ * longer (`truncate`: between characters as a reader sees them).
  */
-export const displayName = (text: string, max: number) => {
-  const collapsed = collapseDisplayText(text);
-  if (collapsed.length <= max) {
-    return collapsed;
-  }
-  let kept = "";
-  for (const { segment } of graphemes.segment(collapsed)) {
-    if (kept.length + segment.length > max - 1) {
-      break;
-    }
-    kept += segment;
-  }
-  return `${kept.trimEnd()}…`;
-};
+export const displayName = (text: string, max: number) => truncate(collapseDisplayText(text), max);
 
 /**
  * What renders as nothing on its own: default-ignorable characters (joiners, variation selectors,
@@ -70,6 +55,19 @@ const INVISIBLE_ON_ITS_OWN =
  */
 export const hasVisibleText = (text: string) =>
   text.replaceAll(INVISIBLE_ON_ITS_OWN, "").length > 0;
+
+/**
+ * Why a workspace name, already collapsed as it is stored (`collapseDisplayText`), can't be
+ * saved, or null when it can: a name with nothing a reader sees (only joiners, say:
+ * `hasVisibleText`) is as empty as no name, and one longer than `WORKSPACE_NAME_MAX_LENGTH` is
+ * too long. The workspace forms and the service decide by it.
+ */
+export const workspaceNameProblem = (collapsed: string): "empty" | "too-long" | null => {
+  if (!hasVisibleText(collapsed)) {
+    return "empty";
+  }
+  return collapsed.length > WORKSPACE_NAME_MAX_LENGTH ? "too-long" : null;
+};
 
 /**
  * Characters nobody sees or types wherever they sit: default-ignorable ones (joiners, variation

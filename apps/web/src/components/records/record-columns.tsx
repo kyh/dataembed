@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { recordHref } from "@repo/contract/record/record-schema";
 import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/data-grid-select-column";
 import { SELECT_COLUMN_ID } from "@repo/datagrid/lib/data-grid-columns";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
@@ -19,7 +20,6 @@ import {
   cellOptsOf,
   isAddressableRecordId,
   isSortable,
-  recordHref,
   typeIconOf,
 } from "@/lib/attribute-types";
 

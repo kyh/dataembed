@@ -60,6 +60,27 @@ export const selectOptionColorSchema = z.enum([
 ]);
 export type SelectOptionColor = z.infer<typeof selectOptionColorSchema>;
 
+/** The colors new options take in turn, the most distinct first. */
+const NEW_OPTION_COLORS: readonly SelectOptionColor[] = [
+  "blue",
+  "green",
+  "amber",
+  "purple",
+  "pink",
+  "teal",
+  "orange",
+  "red",
+  "indigo",
+  "gray",
+];
+
+/**
+ * The color of the option at `index` of a new list (one a person adds in the field editor, an
+ * imported enum's values): the colors in turn, the most distinct first.
+ */
+export const newOptionColor = (index: number): SelectOptionColor =>
+  NEW_OPTION_COLORS[index % NEW_OPTION_COLORS.length] ?? "gray";
+
 const selectOptionSchema = z.object({
   color: selectOptionColorSchema.default("gray"),
   label: z.string().trim().min(1).max(80),

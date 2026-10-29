@@ -32,6 +32,7 @@ import {
   displayName,
   hasVisibleText,
   WORKSPACE_NAME_MAX_LENGTH,
+  workspaceNameProblem,
 } from "@repo/contract/workspace/display-name";
 import type {
   InvitationDetails,
@@ -281,12 +282,11 @@ export const getInvitation = async (
 
 /**
  * A workspace name as stored: on one line (`collapseDisplayText`); BAD_REQUEST when that leaves it
- * with nothing visible (only joiners, say: `hasVisibleText`) or longer than
- * `WORKSPACE_NAME_MAX_LENGTH`.
+ * empty or too long (`workspaceNameProblem`).
  */
 const storableWorkspaceName = (name: string) => {
   const normalized = collapseDisplayText(name);
-  if (!hasVisibleText(normalized) || normalized.length > WORKSPACE_NAME_MAX_LENGTH) {
+  if (workspaceNameProblem(normalized) !== null) {
     throw badRequest(`Workspace names must be 1 to ${WORKSPACE_NAME_MAX_LENGTH} characters.`);
   }
   return normalized;

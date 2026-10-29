@@ -1,5 +1,5 @@
 import type { AiSettings } from "@repo/contract/ai/ai-schema";
-import { AI_PROVIDER_LABELS } from "@repo/contract/ai/ai-schema";
+import { AI_PROVIDER_LABELS, AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 
 /**
  * What a member reads wherever AI can't run: only admins can change the AI settings, so the
@@ -12,12 +12,12 @@ export const ASK_ADMIN_FOR_AI =
 export const ASK_ADMIN_FOR_AI_CREDENTIALS =
   "The model provider rejected this workspace's AI credentials. Ask a workspace admin to check the AI settings.";
 
-/** The service's pointer to the AI settings page, part of its AI-is-not-configured messages. */
-const AI_SETTINGS_HINT = "Settings → AI & agents";
-
-/** Whether a service message (a plugin's status, a failed call) is fixed in the AI settings. */
+/**
+ * Whether a service message (a plugin's status, a failed call) is fixed in the AI settings: it
+ * names them (`AI_SETTINGS_LOCATION`).
+ */
 export const pointsToAiSettings = (message: string | null): boolean =>
-  message?.includes(AI_SETTINGS_HINT) ?? false;
+  message?.includes(AI_SETTINGS_LOCATION) ?? false;
 
 /**
  * A service message about AI setup, for this viewer: admins get it as is (it says where to fix

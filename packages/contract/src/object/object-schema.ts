@@ -35,6 +35,12 @@ export interface CrmObject {
   sourceTable: string;
 }
 
+/** A count of an object's records in its own words, lowercase: "1 company", "3 companies". */
+export const recordCount = (
+  object: Pick<CrmObject, "labelPlural" | "labelSingular">,
+  count: number,
+) => `${count} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
+
 export interface ObjectWithSchema {
   attributes: Attribute[];
   object: CrmObject;

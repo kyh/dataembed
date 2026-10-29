@@ -1,4 +1,5 @@
 import { SCOPE_IDS } from "@repo/contract/access";
+import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
 
 import { siteConfig } from "@/lib/site-config";
 
@@ -37,7 +38,7 @@ export const whenToUse = (origin: string): ProseListItem[] => [
   },
   {
     label: "Letting your own agent operate the CRM",
-    text: `point an MCP client at ${origin}/api/mcp and sign in (or give it a workspace API key from Settings → AI & agents), or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json with a key`,
+    text: `point an MCP client at ${origin}/api/mcp and sign in (or give it a workspace API key from ${AI_SETTINGS_LOCATION}), or call the JSON API at ${origin}/api/v1 described by ${origin}/openapi.json with a key`,
   },
   {
     label: "Not a fit",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SearchIcon, XIcon } from "lucide-react";
 import {
   InputGroup,
@@ -9,7 +9,7 @@ import {
   InputGroupInput,
 } from "@repo/ui/components/input-group";
 
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useDebouncedCallback } from "@repo/datagrid/hooks/use-debounced-callback";
 
 interface SearchBoxProps {
   onChange: (value: string) => void;
@@ -22,11 +22,12 @@ interface SearchBoxProps {
  */
 export const SearchBox = ({ onChange, placeholder }: SearchBoxProps) => {
   const [text, setText] = useState("");
-  const debounced = useDebouncedValue(text, 300);
+  const report = useDebouncedCallback(onChange, 300);
 
-  useEffect(() => {
-    onChange(debounced);
-  }, [debounced, onChange]);
+  const change = (next: string) => {
+    setText(next);
+    report(next);
+  };
 
   return (
     <InputGroup className="h-8 w-48 md:w-56">
@@ -38,17 +39,17 @@ export const SearchBox = ({ onChange, placeholder }: SearchBoxProps) => {
         maxLength={200}
         placeholder={placeholder}
         aria-label={placeholder}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => change(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Escape" && text !== "") {
             event.preventDefault();
-            setText("");
+            change("");
           }
         }}
       />
       {text === "" ? null : (
         <InputGroupAddon align="inline-end">
-          <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => setText("")}>
+          <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => change("")}>
             <XIcon />
           </InputGroupButton>
         </InputGroupAddon>

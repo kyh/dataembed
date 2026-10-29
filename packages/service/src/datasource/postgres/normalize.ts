@@ -10,7 +10,7 @@
  * statement casts back (`$n::text::<cast>`); arrays become array literals.
  */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { isCalendarDate, isText, jsonValueSchema } from "@repo/contract/crm/value-schema";
 
 import type { ColumnBinding, ColumnKind } from "../adapter";
 import { validationError } from "../errors";
@@ -19,7 +19,6 @@ import { arrayLiteral } from "./sql";
 
 const INTEGER_TEXT = /^[+-]?\d+$/u;
 const DECIMAL_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
-const DATE_TEXT = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u;
 const ISO_TIMESTAMP_INPUT =
   /^(?<date>\d{4}-\d{2}-\d{2})(?:[Tt ](?<hour>\d{2}):(?<minute>\d{2})(?::(?<second>\d{2})(?:\.\d{1,9})?)?(?:[Zz]|[+-](?<offsetHour>\d{2})(?::?(?<offsetMinute>\d{2}))?)?)?$/u;
 const PG_TIMESTAMP_TEXT =
@@ -29,24 +28,8 @@ const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 /** Doubles hold every decimal of up to 15 significant digits exactly enough to round-trip. */
 const MAX_EXACT_DIGITS = 15;
 
-const isText = (value: JsonValue): value is string => typeof value === "string";
 const isNumber = (value: JsonValue): value is number => typeof value === "number";
 const isBoolean = (value: JsonValue): value is boolean => typeof value === "boolean";
-
-/** True for a valid ISO calendar date `YYYY-MM-DD`. */
-export const isIsoDate = (text: string) => {
-  const parts = DATE_TEXT.exec(text)?.groups;
-  if (!parts) {
-    return false;
-  }
-  const { day = "", month = "", year = "" } = parts;
-  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  return (
-    date.getUTCFullYear() === Number(year) &&
-    date.getUTCMonth() === Number(month) - 1 &&
-    date.getUTCDate() === Number(day)
-  );
-};
 
 const inRange = (text: string | undefined, max: number) =>
   text === undefined || Number(text) <= max;
@@ -59,7 +42,7 @@ export const isIsoTimestamp = (text: string) => {
   const parts = ISO_TIMESTAMP_INPUT.exec(text)?.groups;
   return (
     parts !== undefined &&
-    isIsoDate(parts.date ?? "") &&
+    isCalendarDate(parts.date ?? "") &&
     inRange(parts.hour, 23) &&
     inRange(parts.minute, 59) &&
     inRange(parts.second, 60) &&
@@ -236,7 +219,7 @@ const scalarToText = (column: ColumnBinding, value: JsonValue): string => {
       return textForBoolean(column, value);
     }
     case "date": {
-      return textForString(column, value, isIsoDate);
+      return textForString(column, value, isCalendarDate);
     }
     case "timestamp": {
       return textForString(column, value, isIsoTimestamp);

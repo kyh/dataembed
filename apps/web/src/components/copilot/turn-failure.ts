@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import type { AiProvider } from "@repo/contract/ai/ai-schema";
-import { AI_PROVIDER_LABELS } from "@repo/contract/ai/ai-schema";
+import {
+  AI_PROVIDER_LABELS,
+  AI_SETTINGS_LOCATION,
+  REJECTED_GATEWAY_CREDENTIALS,
+} from "@repo/contract/ai/ai-schema";
 
 /** What eve reports on `turn.failed` / `session.failed`. */
 const turnFailureSchema = z.object({
@@ -63,9 +67,8 @@ export const isAuthFailure = (failure: TurnFailure): boolean => {
 
 /** A rejected credential, when the workspace runs on the gateway or its provider isn't known yet. */
 const REJECTED_CREDENTIALS = {
-  gateway:
-    "The AI Gateway rejected this deployment's credentials. Ask whoever runs dataembed to check AI_GATEWAY_API_KEY, or add your own Anthropic or OpenAI key in Settings → AI & agents.",
-  unknown: "The model provider rejected the credentials. Check Settings → AI & agents.",
+  gateway: REJECTED_GATEWAY_CREDENTIALS,
+  unknown: `The model provider rejected the credentials. Check ${AI_SETTINGS_LOCATION}.`,
 };
 
 export interface FailureNotice {
@@ -92,7 +95,7 @@ export const describeFailure = (
   if (isAuthFailure(failure)) {
     return {
       linkToSettings: true,
-      message: `Your ${AI_PROVIDER_LABELS[provider]} key was rejected. Update it in Settings → AI & agents, then start a new conversation.`,
+      message: `Your ${AI_PROVIDER_LABELS[provider]} key was rejected. Update it in ${AI_SETTINGS_LOCATION}, then start a new conversation.`,
     };
   }
   const upstream = failureDetailsSchema.safeParse(failure.details).data?.upstreamMessage;

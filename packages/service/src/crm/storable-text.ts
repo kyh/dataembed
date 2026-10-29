@@ -5,7 +5,8 @@
  * `parseFieldValue`); text a plugin reports about its work (a cell's error and provenance, often
  * model or web text) is cleaned instead.
  */
-import type { JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
+import type { JsonValue, Provenance } from "@repo/contract/crm/value-schema";
+import { isJsonObject, isText } from "@repo/contract/crm/value-schema";
 
 const NUL = "\u0000";
 
@@ -18,11 +19,6 @@ const textProblem = (text: string): UnstorableText | null => {
   }
   return text.isWellFormed() ? null : "malformed";
 };
-
-const isText = (value: JsonValue): value is string => typeof value === "string";
-
-const isJsonObject = (value: JsonValue): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The first problem with any string in a value, json object keys included; null when none. */
 export const findUnstorableText = (value: JsonValue): UnstorableText | null => {

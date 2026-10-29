@@ -1,4 +1,5 @@
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { isCalendarDate } from "@repo/contract/crm/value-schema";
 
 import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
 
@@ -9,8 +10,7 @@ import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-
  */
 
 const DOMAIN_PATTERN = /^[\w.-]+\.[a-z]{2,}(?:\/\S*)?$/iu;
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}.*)?$/u;
-const CALENDAR_DATE_PATTERN = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u;
+const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u;
 const TIME_OF_DAY_PATTERN = /^(?<hours>\d{2}):(?<minutes>\d{2})(?::\d{2}(?:\.\d+)?)?$/u;
 const UNSAFE_PROTOCOL_PATTERN = /^(?:javascript|data|vbscript|file):/iu;
 const TSV_SPECIAL_PATTERN = /[\t\n\r]/u;
@@ -26,10 +26,6 @@ const isTextValue = (value: CellValue): value is string => typeof value === "str
 const isNumberValue = (value: CellValue): value is number => typeof value === "number";
 
 const isBooleanValue = (value: CellValue): value is boolean => typeof value === "boolean";
-
-/** `"1 cell"`, `"3 rows"`: a count with its noun, for notices. */
-export const pluralize = (count: number, noun: string): string =>
-  `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 /** Normalizes a read value for writing: a missing value is `null`. */
 export const toJsonValue = (value: CellValue): JsonValue => value ?? null;
@@ -166,15 +162,15 @@ export const parseLocalDate = (value: CellValue): Date | null => {
   if (!isTextValue(value) || value === "") {
     return null;
   }
-  const parts = CALENDAR_DATE_PATTERN.exec(value)?.groups;
-  if (parts) {
-    const [year, month, day] = [Number(parts.year), Number(parts.month), Number(parts.day)];
-    const date = new Date(year, month - 1, day);
-    const isValid =
-      date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
-    return isValid ? date : null;
+  if (isCalendarDate(value)) {
+    const [year = 0, month = 1, day = 1] = value.split("-").map(Number);
+    // Set on a Date rather than built with `new Date(year, …)`, which reads years 0–99 as 19xx.
+    const date = new Date(0);
+    date.setFullYear(year, month - 1, day);
+    date.setHours(0, 0, 0, 0);
+    return date;
   }
-  if (!ISO_DATE_PATTERN.test(value)) {
+  if (!ISO_TIMESTAMP_PATTERN.test(value)) {
     return null;
   }
   const date = new Date(value);
@@ -209,8 +205,8 @@ export const formatDateForDisplay = (
   if (!date) {
     return isTextValue(value) ? value : "";
   }
-  const isCalendarDate = isTextValue(value) && CALENDAR_DATE_PATTERN.test(value);
-  return options?.withTime && !isCalendarDate
+  const isDay = isTextValue(value) && isCalendarDate(value);
+  return options?.withTime && !isDay
     ? date.toLocaleString(undefined, DATE_TIME_FORMAT)
     : date.toLocaleDateString(undefined, DATE_FORMAT);
 };

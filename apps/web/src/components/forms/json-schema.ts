@@ -7,8 +7,7 @@ import { z } from "zod";
 
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
-
-import { humanizeKey } from "@/lib/humanize";
+import { humanize } from "@repo/contract/text";
 
 const enumValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 
@@ -80,7 +79,7 @@ const toField = (key: string, property: PropertySchema, required: boolean): Sche
     defaultValue: property.default,
     description: property.description ?? null,
     key,
-    label: property.title ?? humanizeKey(key),
+    label: property.title ?? humanize(key),
     required,
   };
   if (property.enum && property.enum.length > 0) {

@@ -12,6 +12,7 @@ import type { FilterGroup } from "@repo/contract/crm/filter-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
+import { recordCount } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
@@ -85,9 +86,6 @@ const withLayout = <K extends keyof GridColumnLayout>(
   const next = { ...current, [key]: functionalUpdate(updater, current[key]) };
   return { ...config, columns: getViewColumns(next, attributeIds) };
 };
-
-const deleteNoun = (object: CrmObject, count: number) =>
-  `${count} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
 
 interface ObjectRecordsProps {
   objectsById: ReadonlyMap<string, CrmObject>;
@@ -219,7 +217,7 @@ export const ObjectRecords = ({
   };
 
   const confirmDelete = (recordIds: string[]) =>
-    alertDialog.open(`Delete ${deleteNoun(object, recordIds.length)}?`, {
+    alertDialog.open(`Delete ${recordCount(object, recordIds.length)}?`, {
       action: {
         label: "Delete",
         onClick: async () => {

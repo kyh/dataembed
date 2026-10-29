@@ -14,7 +14,7 @@ import {
 import { Input } from "@repo/ui/components/input";
 import { toast } from "@repo/ui/components/sonner";
 
-import { collapseDisplayText } from "@repo/contract/workspace/display-name";
+import { collapseDisplayText, workspaceNameProblem } from "@repo/contract/workspace/display-name";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
@@ -26,7 +26,7 @@ import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";
 import { useFocusHeadingWhenControlsGo } from "./use-focus-heading-when-controls-go";
 import type { HeadingRef } from "./use-focus-heading-when-controls-go";
 import { useRenameWorkspace } from "./use-workspace-mutations";
-import { WORKSPACE_NAME_TOO_LONG, workspaceNameProblem } from "./workspace-name";
+import { WORKSPACE_NAME_TOO_LONG } from "./workspace-name";
 
 /**
  * Renames the workspace. The field holds the saved name until the person edits it (and again

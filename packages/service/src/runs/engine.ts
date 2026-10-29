@@ -31,6 +31,8 @@ import type { Scope } from "@repo/contract/access";
 import { isScope } from "@repo/contract/access";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { Run } from "@repo/contract/plugin/plugin-schema";
+import { oneLine } from "@repo/contract/text";
+import { displayName } from "@repo/contract/workspace/display-name";
 import { and, eq, inArray, isNull, lt, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { run } from "@repo/db/drizzle-schema";
@@ -50,7 +52,6 @@ import { withDeadline } from "../plugins/deadline";
 import { isPermanentFailure, pluginFailureMessage } from "../plugins/plugin-errors";
 import type { LoadedPlugin, PluginRegistry, RegisteredJob } from "../plugins/registry";
 import { registryOf } from "../plugins/registry";
-import { oneLine } from "../text";
 import { personHasStanding } from "../workspace/membership";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { scheduleBackground, startBackground } from "./background";
@@ -147,7 +148,7 @@ export const startRun = async (
       pluginId: request.pluginId,
       scopes: workspace.scopes === "all" ? null : [...workspace.scopes],
       startedBy: workspace.actor,
-      title: oneLine(request.title, MAX_TITLE_CHARS) || found.plugin.manifest.name,
+      title: displayName(request.title, MAX_TITLE_CHARS) || found.plugin.manifest.name,
     })
     .onConflictDoNothing({
       target: [run.organizationId, run.pluginId, run.key],

@@ -18,6 +18,7 @@ import { getAccess, isAdminScope } from "./access";
 import type { JsonObject, JsonValue } from "./crm/value-schema";
 import { jsonObjectSchema, jsonValueSchema } from "./crm/value-schema";
 import { contract } from "./index";
+import { pluralize, truncate } from "./text";
 
 /** A procedure's place in the contract: `["records", "updateMany"]`. */
 export type ProcedurePath = readonly [namespace: string, procedure: string];
@@ -222,9 +223,6 @@ const COUNTED_FIELDS = {
 
 const MAX_SUBJECT_PART = 80;
 
-const shortened = (text: string) =>
-  text.length > MAX_SUBJECT_PART ? `${text.slice(0, MAX_SUBJECT_PART - 1)}…` : text;
-
 const textSchema = z.string().trim().min(1);
 const flagSchema = z.boolean();
 const listSchema = z.array(jsonValueSchema);
@@ -233,7 +231,7 @@ const listSchema = z.array(jsonValueSchema);
 const subjectPart = (field: (typeof SUBJECT_FIELDS)[number], value: JsonValue | undefined) => {
   const text = textSchema.safeParse(value);
   if (text.success) {
-    return shortened(text.data);
+    return truncate(text.data, MAX_SUBJECT_PART);
   }
   const flag = flagSchema.safeParse(value);
   if (!flag.success) {
@@ -256,7 +254,7 @@ const subjectParts = (fields: Readonly<JsonObject>): string[] => {
   for (const [field, noun] of Object.entries(COUNTED_FIELDS)) {
     const count = listSchema.safeParse(fields[field]).data?.length ?? 0;
     if (count > 0) {
-      parts.push(`${count} ${noun}${count === 1 ? "" : "s"}`);
+      parts.push(pluralize(count, noun));
     }
   }
   return parts;

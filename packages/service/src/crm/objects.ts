@@ -19,6 +19,7 @@ import {
   recordWriteIntent,
 } from "@repo/db/drizzle-schema";
 import { ORPCError } from "@orpc/server";
+import { pluralize } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
 import type { KeyCheck, ObjectBinding } from "../datasource/adapter";
@@ -218,8 +219,6 @@ const assertKeyChangeable = async (executor: DbExecutor, object: ObjectRow) => {
   }
 };
 
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
-
 /** The adapter's key check, with a timeout reported as `timeoutMessage()`. */
 const scanKey = async (
   source: DataSourceRow,
@@ -258,12 +257,12 @@ const verifyKey = async (
   });
   if (check.duplicates > 0) {
     throw badRequest(
-      `${subject} ${single ? "has" : "have"} ${plural(check.duplicates, "duplicate value")} — choose columns that are unique together.`,
+      `${subject} ${single ? "has" : "have"} ${pluralize(check.duplicates, "duplicate value")} — choose columns that are unique together.`,
     );
   }
   if (check.nulls > 0) {
     throw badRequest(
-      `${subject} ${single ? "has" : "have"} ${plural(check.nulls, "empty value")} — a key needs a value in every row.`,
+      `${subject} ${single ? "has" : "have"} ${pluralize(check.nulls, "empty value")} — a key needs a value in every row.`,
     );
   }
 };

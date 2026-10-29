@@ -9,8 +9,9 @@
 import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import type { FilterCondition } from "@repo/contract/crm/filter-schema";
 import { operatorsFor } from "@repo/contract/crm/filter-schema";
+import { isCalendarDate } from "@repo/contract/crm/value-schema";
 
-import { isIsoDate, isIsoTimestamp, isNumericText } from "../datasource/postgres/normalize";
+import { isIsoTimestamp, isNumericText } from "../datasource/postgres/normalize";
 import { badRequest } from "./errors";
 import { optionList } from "./field-types";
 
@@ -23,7 +24,7 @@ interface FilterTarget {
 
 const VALUE_CHECKS: Partial<Record<FilterVariant, (text: string) => boolean>> = {
   boolean: (text) => text === "true" || text === "false",
-  date: (text) => isIsoDate(text) || isIsoTimestamp(text),
+  date: (text) => isCalendarDate(text) || isIsoTimestamp(text),
   number: (text) => isNumericText(text.trim()),
 };
 

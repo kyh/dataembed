@@ -23,6 +23,8 @@
  */
 import type { FilterOperator } from "@repo/contract/crm/filter-schema";
 import { parseRelativeDate } from "@repo/contract/crm/filter-schema";
+import { isCalendarDate } from "@repo/contract/crm/value-schema";
+import { isKnownTimeZone } from "@repo/contract/record/record-schema";
 
 import type {
   AdapterCondition,
@@ -36,7 +38,7 @@ import { validationError } from "../errors";
 import { decodeRecordId } from "../record-id";
 import type { Comparable } from "./binding";
 import { columnOf, keyColumnsOf, keyComparableOf } from "./binding";
-import { isIsoDate, isIsoTimestamp, isNumericText, isUuidText } from "./normalize";
+import { isIsoTimestamp, isNumericText, isUuidText } from "./normalize";
 import type { ParamList } from "./sql";
 import { escapeLike, LIKE_ESCAPE, quoteIdent } from "./sql";
 
@@ -96,14 +98,6 @@ export const createFilterContext = (
       return placeholder;
     },
   };
-};
-
-const isKnownTimeZone = (timeZone: string) => {
-  try {
-    return new Intl.DateTimeFormat("en-US", { timeZone }).resolvedOptions().timeZone.length > 0;
-  } catch {
-    return false;
-  }
 };
 
 /** Validates an IANA time zone name; unknown zones are rejected before Postgres sees them. */
@@ -363,7 +357,7 @@ const booleanCondition = (
 type DateValue = { day: string; kind: "day" } | { instant: string; kind: "instant" };
 
 const parseDateValue = (column: ColumnBinding, text: string): DateValue => {
-  if (isIsoDate(text)) {
+  if (isCalendarDate(text)) {
     return { day: text, kind: "day" };
   }
   if (column.kind === "timestamp" && isIsoTimestamp(text)) {
@@ -514,7 +508,7 @@ const isBooleanText = (text: string) => text === "true" || text === "false";
 /** Per-kind validation for texts that will be cast to a column's type. */
 const TEXT_CHECKS: Partial<Record<ColumnKind, TextCheck>> = {
   boolean: { check: isBooleanText, expected: "true or false" },
-  date: { check: isIsoDate, expected: "a date (YYYY-MM-DD)" },
+  date: { check: isCalendarDate, expected: "a date (YYYY-MM-DD)" },
   number: { check: isNumericText, expected: "a number" },
   timestamp: { check: isIsoTimestamp, expected: "an ISO date-time" },
   uuid: { check: isUuidText, expected: "a UUID" },

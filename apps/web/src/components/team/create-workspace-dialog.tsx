@@ -13,10 +13,10 @@ import {
 import { Field, FieldError, FieldGroup, FieldLabel } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
 
-import { collapseDisplayText } from "@repo/contract/workspace/display-name";
+import { collapseDisplayText, workspaceNameProblem } from "@repo/contract/workspace/display-name";
 
 import { useCreateWorkspace } from "./use-workspace-mutations";
-import { WORKSPACE_NAME_TOO_LONG, workspaceNameProblem } from "./workspace-name";
+import { WORKSPACE_NAME_TOO_LONG } from "./workspace-name";
 
 interface CreateWorkspaceDialogProps {
   onOpenChange: (open: boolean) => void;

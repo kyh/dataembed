@@ -6,6 +6,7 @@ import { CircleCheckIcon, CircleXIcon, TriangleAlertIcon } from "lucide-react";
 import {
   Field,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -17,87 +18,11 @@ import { cn } from "cn";
 import type {
   AccessMode,
   ConnectionErrorKind,
-  ConnectionInput,
-  DataSource,
   SslMode,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
 
-export interface ConnectionDraft {
-  accessMode: AccessMode;
-  database: string;
-  host: string;
-  name: string;
-  password: string;
-  port: string;
-  schemas: string;
-  sslMode: SslMode;
-  username: string;
-}
-
-export const EMPTY_CONNECTION: ConnectionDraft = {
-  accessMode: "read_only",
-  database: "",
-  host: "",
-  name: "",
-  password: "",
-  port: "5432",
-  schemas: "public",
-  sslMode: "verify-full",
-  username: "",
-};
-
-/** A stored source as an editable draft; the password is write-only, so it starts blank. */
-export const draftOfSource = (source: DataSource): ConnectionDraft => ({
-  accessMode: source.accessMode,
-  database: source.database ?? "",
-  host: source.host ?? "",
-  name: source.name,
-  password: "",
-  port: String(source.port ?? 5432),
-  schemas: source.schemas.join(", "),
-  sslMode: source.sslMode ?? EMPTY_CONNECTION.sslMode,
-  username: source.username ?? "",
-});
-
-const schemasOf = (text: string): string[] =>
-  text
-    .split(",")
-    .map((schema) => schema.trim())
-    .filter((schema) => schema !== "");
-
-/** The connection details to send, or the first thing missing from them. */
-export const connectionOf = (
-  draft: ConnectionDraft,
-): { connection: ConnectionInput; error: null } | { connection: null; error: string } => {
-  const port = Number(draft.port);
-  const schemas = schemasOf(draft.schemas);
-  if (draft.host.trim() === "") {
-    return { connection: null, error: "Enter the host." };
-  }
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-    return { connection: null, error: "The port is a number from 1 to 65535." };
-  }
-  if (draft.database.trim() === "" || draft.username.trim() === "") {
-    return { connection: null, error: "Enter the database and the user." };
-  }
-  if (schemas.length === 0) {
-    return { connection: null, error: "List at least one schema." };
-  }
-  return {
-    connection: {
-      accessMode: draft.accessMode,
-      database: draft.database.trim(),
-      host: draft.host.trim(),
-      password: draft.password,
-      port,
-      schemas,
-      sslMode: draft.sslMode,
-      username: draft.username.trim(),
-    },
-    error: null,
-  };
-};
+import type { ConnectionDraft, ConnectionErrors } from "./connection-draft";
 
 const SSL_MODES: { description: string; label: string; value: SslMode }[] = [
   {
@@ -185,6 +110,8 @@ const ChoiceGroup = <T extends string>({
 interface ConnectionFieldsProps {
   disabled: boolean;
   draft: ConnectionDraft;
+  /** What is wrong with each field (`connectionOf`), shown under it. */
+  errors: ConnectionErrors;
   onChange: (patch: Partial<ConnectionDraft>) => void;
   /** Editing a stored source: the password may stay blank to keep it, on the same endpoint. */
   passwordSet: boolean;
@@ -194,6 +121,7 @@ interface ConnectionFieldsProps {
 export const ConnectionFields = ({
   disabled,
   draft,
+  errors,
   onChange,
   passwordSet,
 }: ConnectionFieldsProps) => {
@@ -204,7 +132,7 @@ export const ConnectionFields = ({
     extra: ReactNode = null,
     props = {},
   ) => (
-    <Field>
+    <Field data-invalid={errors[key] !== undefined}>
       <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
       <Input
         id={`${id}-${key}`}
@@ -212,10 +140,12 @@ export const ConnectionFields = ({
         disabled={disabled}
         autoComplete="off"
         spellCheck={false}
+        aria-invalid={errors[key] !== undefined}
         onChange={(event) => onChange({ [key]: event.target.value })}
         {...props}
       />
       {extra}
+      {errors[key] === undefined ? null : <FieldError>{errors[key]}</FieldError>}
     </Field>
   );
   return (

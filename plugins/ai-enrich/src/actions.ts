@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { recordCount } from "@repo/contract/object/object-schema";
 import type {
   ActionDefinition,
   ActionOutcome,
@@ -20,9 +21,6 @@ import { resolveFillScope } from "./fill/scope";
 const INLINE_CELL_LIMIT = 3;
 
 const notCancellable = () => Promise.resolve(false);
-
-const countOf = (count: number, object: CrmObject): string =>
-  `${count} ${(count === 1 ? object.labelSingular : object.labelPlural).toLowerCase()}`;
 
 /** Computes a handful of cells in the request itself and reports how it went. */
 const fillInline = async (
@@ -110,7 +108,7 @@ export const runCellsAction: ActionDefinition<typeof noInput> = {
       ctx,
       object,
       recordIds,
-      title: `Fill ${attribute.label} for ${countOf(recordIds.length, object)}`,
+      title: `Fill ${attribute.label} for ${recordCount(object, recordIds.length)}`,
     });
   },
   icon: "sparkles",
@@ -140,7 +138,7 @@ export const enrichRecordsAction: ActionDefinition<typeof noInput> = {
       ctx,
       object,
       recordIds,
-      title: `Enrich ${countOf(recordIds.length, object)}`,
+      title: `Enrich ${recordCount(object, recordIds.length)}`,
     });
   },
   icon: "wand-sparkles",

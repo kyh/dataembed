@@ -18,6 +18,7 @@ import type {
   ReferenceLabels,
   WriteWarning,
 } from "@repo/contract/record/record-schema";
+import { pluralize } from "@repo/contract/text";
 import { showWriteWarning } from "@/lib/show-error";
 import { client, orpc } from "@/orpc/react";
 
@@ -173,7 +174,7 @@ export const useRecordList = (params: RecordListParams) => {
             return index === 0 ? withTotal(next, -deleted) : next;
           }),
         );
-        toast.success(`Deleted ${deleted} ${deleted === 1 ? "record" : "records"}`);
+        toast.success(`Deleted ${pluralize(deleted, "record")}`);
         showWriteWarning(warning);
         await invalidateRecordReads(queryClient, { lists: "stale" });
       },

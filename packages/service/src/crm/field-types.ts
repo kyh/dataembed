@@ -19,11 +19,11 @@ import {
   isCoreAttributeType,
 } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { isCalendarDate, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { z } from "zod";
 
 import type { ManagedDdlType } from "../datasource/adapter";
-import { isIsoDate, isIsoTimestamp, isNumericText } from "../datasource/postgres/normalize";
+import { isIsoTimestamp, isNumericText } from "../datasource/postgres/normalize";
 import type { ConfigValue } from "./config-patch";
 import { badRequest, listSome, parseOrBadRequest } from "./errors";
 import { findUnstorableText } from "./storable-text";
@@ -222,7 +222,7 @@ const CORE_TYPES: Record<CoreAttributeType, CoreTypeSpec> = {
   },
   date: {
     managedColumn: "date",
-    valueSchema: () => z.string().trim().refine(isIsoDate, "Use a date like 2025-01-31"),
+    valueSchema: () => z.string().trim().refine(isCalendarDate, "Use a date like 2025-01-31"),
   },
   email: {
     managedColumn: "text",

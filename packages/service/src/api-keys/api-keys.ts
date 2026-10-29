@@ -15,13 +15,13 @@
  */
 import type { Scope } from "@repo/contract/access";
 import { isScope, SCOPE_IDS } from "@repo/contract/access";
+import { isUuid } from "@repo/contract/crm/ref-schema";
 import type { ApiKey, CreateApiKeyInput } from "@repo/contract/ai/ai-schema";
 import type { SQL } from "@repo/db";
 import { and, count, desc, eq, inArray, isNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { apiKey } from "@repo/db/drizzle-schema";
 import { oauthConsent, user } from "@repo/db/drizzle-schema-auth";
-import { z } from "zod";
 
 import type { DbExecutor } from "../crm/db-executor";
 import { badRequest, forbidden, notFound } from "../crm/errors";
@@ -301,8 +301,6 @@ export const revokeKeysBeyondGrants = async (executor: DbExecutor, userId: strin
     )`,
   );
 };
-
-const isUuid = (text: string) => z.uuid().safeParse(text).success;
 
 /**
  * The id of the key `ref` names: its id, or its name (case-insensitively) when one unrevoked key

@@ -7,6 +7,7 @@ import { Badge } from "@repo/ui/components/badge";
 import { Switch } from "@repo/ui/components/switch";
 
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import { pluralize } from "@repo/contract/text";
 import { AppIcon } from "@/components/app/app-icon";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
@@ -39,12 +40,8 @@ export const PluginEnabledSwitch = ({
 const PluginCard = ({ admin, plugin }: { admin: boolean; plugin: PluginInfo }) => {
   const toggle = usePluginToggle(plugin);
   const adds = [
-    plugin.actions.length > 0
-      ? `${plugin.actions.length} ${plugin.actions.length === 1 ? "action" : "actions"}`
-      : null,
-    plugin.fieldTypes.length > 0
-      ? `${plugin.fieldTypes.length} field ${plugin.fieldTypes.length === 1 ? "type" : "types"}`
-      : null,
+    plugin.actions.length > 0 ? pluralize(plugin.actions.length, "action") : null,
+    plugin.fieldTypes.length > 0 ? pluralize(plugin.fieldTypes.length, "field type") : null,
   ].filter((part) => part !== null);
   return (
     <li className="flex flex-col gap-3 rounded-lg border bg-card p-4">

@@ -1,3 +1,5 @@
+import { AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+import { firstLine } from "@repo/contract/text";
 import type { ModelErrorKind } from "@repo/plugin-sdk/model-error";
 import { classifyModelError } from "@repo/plugin-sdk/model-error";
 import { z } from "zod";
@@ -9,19 +11,17 @@ import { z } from "zod";
  * error, and the raw error goes to the server log through `warnRaw`.
  */
 
-/** Where a person fixes the workspace model's key. */
-const MODEL_KEY_LOCATION = "Settings → AI & agents";
 /** The AI Gateway's credentials belong to the deployment, not to a workspace's settings. */
 const GATEWAY_KEY_FIX = "ask whoever runs dataembed to check AI_GATEWAY_API_KEY";
 
 export const MODEL_FAILURES = {
   failed: "the model call failed",
   format: "the model's answer didn't fit the expected format",
-  modelNotFound: `the model isn't available from its provider — check ${MODEL_KEY_LOCATION}`,
-  noKey: `no API key is configured for the model provider — add one in ${MODEL_KEY_LOCATION}`,
+  modelNotFound: `the model isn't available from its provider — check ${AI_SETTINGS_LOCATION}`,
+  noKey: `no API key is configured for the model provider — add one in ${AI_SETTINGS_LOCATION}`,
   rateLimited: "the model provider is rate limiting requests",
-  rejectedGatewayKey: `the AI Gateway rejected this deployment's credentials — ${GATEWAY_KEY_FIX}, or add your own Anthropic or OpenAI key in ${MODEL_KEY_LOCATION}`,
-  rejectedKey: `the model provider rejected the API key — check ${MODEL_KEY_LOCATION}`,
+  rejectedGatewayKey: `the AI Gateway rejected this deployment's credentials — ${GATEWAY_KEY_FIX}, or add your own Anthropic or OpenAI key in ${AI_SETTINGS_LOCATION}`,
+  rejectedKey: `the model provider rejected the API key — check ${AI_SETTINGS_LOCATION}`,
   timedOut: "the model took too long",
   unreachable: "couldn't reach the model provider",
 } as const satisfies Record<ModelErrorKind, string>;
@@ -69,11 +69,6 @@ export const describeProviderError = (
 
 const MESSAGE_MAX_CHARS = 300;
 
-const firstLine = (text: string) => {
-  const [line = ""] = text.trim().split("\n");
-  return line.length > MESSAGE_MAX_CHARS ? `${line.slice(0, MESSAGE_MAX_CHARS - 1)}…` : line;
-};
-
 /**
  * Why turning a search result into a record failed: the app's own message for a refused read or
  * write (a value that doesn't fit the field), the category of a failed model call, or "unexpected
@@ -82,7 +77,7 @@ const firstLine = (text: string) => {
 export const describeCandidateError = (cause: unknown): string => {
   const service = serviceError.safeParse(cause);
   if (service.success && service.data.message.trim()) {
-    return firstLine(service.data.message);
+    return firstLine(service.data.message, MESSAGE_MAX_CHARS);
   }
   const { kind, model } = classifyModelError(cause);
   if (model || kind === "timedOut") {

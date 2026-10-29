@@ -24,6 +24,7 @@ import type {
   RelatedRecords,
   WriteWarning,
 } from "@repo/contract/record/record-schema";
+import { pluralNoun } from "@repo/contract/text";
 import { and, desc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, recordEvent, recordValue } from "@repo/db/drizzle-schema";
@@ -843,7 +844,7 @@ const sourceWriteError = (scope: RecordScope, cause: unknown, recordIds: readonl
     return new ORPCError("OUTCOME_UNKNOWN", {
       cause,
       data: { recordIds: [...recordIds] },
-      message: `Couldn't confirm the change reached ${source}: the connection broke while it was saving. Check ${recordIds.length === 1 ? "record" : "records"} ${listSome(recordIds, 10)} before making the change again; if it was saved, its activity is recorded once ${source} answers.`,
+      message: `Couldn't confirm the change reached ${source}: the connection broke while it was saving. Check ${pluralNoun(recordIds.length, "record")} ${listSome(recordIds, 10)} before making the change again; if it was saved, its activity is recorded once ${source} answers.`,
     });
   }
   return clientErrorOf(scope, cause);

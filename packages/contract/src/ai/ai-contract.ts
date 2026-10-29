@@ -6,6 +6,7 @@ import type { PeopleAccess } from "../access";
 import { access } from "../access";
 import type { AgentThread, AgentToken, AiSettings, ApiKey } from "./ai-schema";
 import {
+  AI_SETTINGS_LOCATION,
   apiKeyRefInput,
   createApiKeyInput,
   renameThreadInput,
@@ -32,8 +33,7 @@ export const aiContract = {
   setApiKey: oc
     .meta(
       openapi({
-        description:
-          "Stores the workspace's own Anthropic or OpenAI key with the provider and model it serves, after one tiny test call with that model (nothing is stored when it fails); null clears the stored key. The key is never returned. A key typed in a conversation passes through it: offer Settings → AI & agents too.",
+        description: `Stores the workspace's own Anthropic or OpenAI key with the provider and model it serves, after one tiny test call with that model (nothing is stored when it fails); null clears the stored key. The key is never returned. A key typed in a conversation passes through it: offer ${AI_SETTINGS_LOCATION} too.`,
         summary: "Set the AI provider key",
       }),
       access({

@@ -7,6 +7,8 @@ import {
   displayName,
   emailLocalPart,
   hasVisibleText,
+  WORKSPACE_NAME_MAX_LENGTH,
+  workspaceNameProblem,
 } from "@repo/contract/workspace/display-name";
 
 /**
@@ -127,5 +129,23 @@ describe("confirmsWorkspaceName", () => {
     assert.equal(confirmsWorkspaceName("\u200D", "\u200D"), false);
     assert.equal(confirmsWorkspaceName("Acm", "Acme"), false);
     assert.equal(confirmsWorkspaceName("acme", "Acme"), false);
+  });
+});
+
+describe("workspaceNameProblem", () => {
+  test("names are checked as stored: empty, too long, or fine", () => {
+    assert.equal(workspaceNameProblem(collapseDisplayText(" \t ")), "empty");
+    assert.equal(workspaceNameProblem("a".repeat(WORKSPACE_NAME_MAX_LENGTH)), null);
+    assert.equal(workspaceNameProblem("a".repeat(WORKSPACE_NAME_MAX_LENGTH + 1)), "too-long");
+    // Whitespace that collapses doesn't count against the limit.
+    const padded = `${"a".repeat(30)}${" ".repeat(20)}${"b".repeat(29)}`;
+    assert.equal(workspaceNameProblem(collapseDisplayText(padded)), null);
+  });
+
+  test("a name with nothing a reader sees is as empty as no name", () => {
+    for (const name of ["\u200D", "\u{E0041}\u{E0042}", "\uFE0F", "\u3164"]) {
+      assert.equal(workspaceNameProblem(collapseDisplayText(name)), "empty", JSON.stringify(name));
+    }
+    assert.equal(workspaceNameProblem(collapseDisplayText("Acme\u200D")), null);
   });
 });

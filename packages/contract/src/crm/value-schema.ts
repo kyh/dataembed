@@ -22,6 +22,23 @@ export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
 
 export const jsonObjectSchema: z.ZodType<JsonObject> = z.record(z.string(), jsonValueSchema);
 
+/** Whether a JSON value is text. */
+export const isText = (value: JsonValue): value is string => typeof value === "string";
+
+/** Whether a JSON value is an object (not an array, not null). */
+export const isJsonObject = (value: JsonValue): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const calendarDateSchema = z.iso.date();
+
+/**
+ * Whether `text` is a calendar day written `YYYY-MM-DD` that exists ("2024-02-29" does,
+ * "2023-02-29" and "2024-13-01" don't), in a year from 0001 to 9999: the calendar has no year 0,
+ * and Postgres refuses one.
+ */
+export const isCalendarDate = (text: string) =>
+  calendarDateSchema.safeParse(text).success && !text.startsWith("0000");
+
 /**
  * Who did something: a person, the copilot, a plugin, an external agent (its API key, or an app
  * connected over OAuth: `id` is the grant, `name` "Claude via Ada"), or core.
