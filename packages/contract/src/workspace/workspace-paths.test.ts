@@ -43,7 +43,7 @@ describe("workspace paths", () => {
       "/acme-k3x9q0/settings/members",
     );
     assert.equal(objectHref("acme-k3x9q0", "deals"), "/acme-k3x9q0/objects/deals");
-    assert.equal(settingsHref("acme-k3x9q0"), "/acme-k3x9q0/settings");
+    assert.equal(settingsHref("acme-k3x9q0", "members"), "/acme-k3x9q0/settings/members");
     assert.equal(
       settingsHref("acme-k3x9q0", "objects/deals"),
       "/acme-k3x9q0/settings/objects/deals",

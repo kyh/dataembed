@@ -57,6 +57,25 @@ describe("protected routes", () => {
     }
   });
 
+  it("negotiates markdown for pages, never for the files with one representation", () => {
+    const headers = { accept: "text/markdown" };
+    for (const url of ["/", "/docs/getting-started", "/about"]) {
+      assert.equal(unstable_doesMiddlewareMatch({ config, headers, url }), true, url);
+    }
+    for (const url of [
+      "/favicon.ico",
+      "/icon.svg",
+      "/apple-icon.png",
+      "/manifest.webmanifest",
+      "/favicon/web-app-manifest-192x192.png",
+      "/robots.txt",
+      "/opengraph-image",
+      "/api/orpc/workspace/list",
+    ]) {
+      assert.equal(unstable_doesMiddlewareMatch({ config, headers, url }), false, url);
+    }
+  });
+
   it("sends signed-out visitors to login with an encoded next", () => {
     assert.equal(
       loginPathFor("/acme-k3x9q0/objects/deals"),

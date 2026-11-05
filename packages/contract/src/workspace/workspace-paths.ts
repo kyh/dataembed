@@ -36,9 +36,12 @@ export const workspacePath = (workspace: string, path: `/${string}` | "" = ""): 
 export const objectHref = (workspace: string, objectSlug: string): `/${string}` =>
   workspacePath(workspace, `/objects/${objectSlug}`);
 
-/** The workspace's settings, or one section of them (`members`, `objects/companies`). */
-export const settingsHref = (workspace: string, section?: string): `/${string}` =>
-  workspacePath(workspace, section === undefined ? "/settings" : `/settings/${section}`);
+/**
+ * One section of the workspace's settings (`members`, `objects/companies`). Nothing links to the
+ * bare `/<slug>/settings`: `next.config.ts` redirects it to General (`workspace`).
+ */
+export const settingsHref = (workspace: string, section: string): `/${string}` =>
+  workspacePath(workspace, `/settings/${section}`);
 
 /** The workspace a path of the app is in: its first segment, when that is a slug; else null. */
 export const workspaceOfPath = (pathname: string): string | null => {
