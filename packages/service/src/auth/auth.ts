@@ -63,8 +63,10 @@ export const DISABLED_ORGANIZATION_PATHS = Object.values(workspaces.endpoints).m
 const createAuth = () =>
   betterAuth({
     advanced: {
-      // What better-auth defers (the reset email, pruning the rate-limit table) runs after the
-      // response (`after()`), so a reset request's time doesn't tell whether the account exists.
+      // What better-auth hands off (the reset email, pruning the rate-limit table, revoking the
+      // OAuth tokens tied to a session that ends) starts at once but isn't awaited by the response:
+      // `startBackground` keeps it alive past it (`after()`). So a reset request's time doesn't
+      // tell whether the account exists.
       backgroundTasks: {
         handler: (task) => {
           startBackground(async () => {

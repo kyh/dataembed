@@ -800,9 +800,10 @@ workspace; everyone works with records, views and the copilot.
   20/h, connection tests, connects and reconnects 30/min together.
 - **Passwords** are at least 8 characters (`PASSWORD_MIN_LENGTH`, `@repo/contract/password`, set
   as better-auth's `minPasswordLength`); the sign-up and new-password forms state it and check it
-  before sending. What better-auth defers (the reset email, pruning the rate-limit table) runs
-  after the response (its background tasks, through `startBackground`), so a reset request's time
-  doesn't tell whether the account exists.
+  before sending. better-auth's background tasks (the reset email, pruning the rate-limit table,
+  revoking the OAuth tokens tied to a session that ends) aren't awaited by the response;
+  `startBackground` keeps them alive past it. So a reset request's time doesn't tell whether the
+  account exists.
 
 ## Web app
 

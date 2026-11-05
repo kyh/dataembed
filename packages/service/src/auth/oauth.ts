@@ -62,7 +62,10 @@ type OAuthProviderPath = OAuthProviderEndpoints[keyof OAuthProviderEndpoints]["p
  * adds, renames or drops an endpoint fails typecheck here until it is classified.
  */
 const OAUTH_PROVIDER_PATHS = {
-  "/.well-known/oauth-authorization-server": "server-only",
+  // The endpoint is server-only (the path-inserted discovery route calls it), but the provider's
+  // request hook answers this path with the same metadata: the issuer's path-appended form.
+  "/.well-known/oauth-authorization-server": "served",
+  // The request hook answers it only with the `openid` scope, which isn't offered.
   "/.well-known/openid-configuration": "server-only",
   "/admin/oauth2/create-client": "server-only",
   "/admin/oauth2/resources": "server-only",
