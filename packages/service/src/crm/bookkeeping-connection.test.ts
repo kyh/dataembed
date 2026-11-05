@@ -299,15 +299,14 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
     const watchdog = setInterval(() => {
       endConnections().catch(() => null);
     }, CLEANUP_STALL_MS);
-    try {
-      await runAll(
-        () => removeWorkspace(managed),
-        () => removeFixture(fixture),
-      );
-    } finally {
-      clearInterval(watchdog);
-      await runAll(endConnections, () => appProxy?.close());
-    }
+    // Every step runs and every failure is reported, a removal's too when closing fails as well.
+    await runAll(
+      () => removeWorkspace(managed),
+      () => removeFixture(fixture),
+      () => clearInterval(watchdog),
+      endConnections,
+      () => appProxy?.close(),
+    );
   });
 
   /** Sets connected record `recordId`'s name and note. */

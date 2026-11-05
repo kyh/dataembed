@@ -12,6 +12,7 @@ import { getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { isPluginEnabled } from "../plugins/installation-store";
 import { getPluginRegistry } from "../plugins/registry";
+import { withTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { closeTestPools } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -130,36 +131,24 @@ describe("workspace bootstrap", { skip: dbSuiteSkip }, () => {
 
   test("a workspace whose setup fails isn't created: no row, no membership, no schema", async () => {
     const name = `Doomed ${randomUUID()}`;
+    let failedId: string | undefined;
     // A trigger fails the setup of this one workspace at its first default view, once its
     // schema and tables exist; its message names the workspace, which the creation never returns.
-    const failSetup = `fail_doomed_setup_${randomUUID().replaceAll("-", "")}`;
-    await db.execute(
-      sql.raw(`
-        CREATE FUNCTION ${failSetup}() RETURNS trigger AS $$
-        BEGIN
-          IF EXISTS (SELECT 1 FROM organization WHERE id = NEW.organization_id AND name = '${name}') THEN
-            RAISE EXCEPTION 'setup of % fails', NEW.organization_id;
-          END IF;
-          RETURN NEW;
-        END $$ LANGUAGE plpgsql`),
+    await withTrigger(
+      "view",
+      {
+        body: `IF EXISTS (SELECT 1 FROM public.organization WHERE id = NEW.organization_id AND name = '${name}') THEN
+                 RAISE EXCEPTION 'setup of % fails', NEW.organization_id;
+               END IF;`,
+      },
+      () =>
+        assert.rejects(createWorkspace({ id: userId, name: "Bea" }, name), (error: Error) => {
+          failedId = /setup of (?<id>\S+) fails/u.exec(
+            error.cause instanceof Error ? error.cause.message : error.message,
+          )?.groups?.id;
+          return failedId !== undefined;
+        }),
     );
-    await db.execute(
-      sql.raw(
-        `CREATE TRIGGER ${failSetup} BEFORE INSERT ON "view" FOR EACH ROW EXECUTE FUNCTION ${failSetup}()`,
-      ),
-    );
-    let failedId: string | undefined;
-    try {
-      await assert.rejects(createWorkspace({ id: userId, name: "Bea" }, name), (error: Error) => {
-        failedId = /setup of (?<id>\S+) fails/u.exec(
-          error.cause instanceof Error ? error.cause.message : error.message,
-        )?.groups?.id;
-        return failedId !== undefined;
-      });
-    } finally {
-      await db.execute(sql.raw(`DROP TRIGGER ${failSetup} ON "view"`));
-      await db.execute(sql.raw(`DROP FUNCTION ${failSetup}()`));
-    }
     assert.ok(failedId);
     assert.equal(await schemaExists(failedId), false, "its managed schema was dropped again");
     assert.equal(await db.$count(organization, eq(organization.id, failedId)), 0);

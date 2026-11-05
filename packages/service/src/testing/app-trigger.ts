@@ -55,11 +55,12 @@ type TriggerTiming = "AFTER" | "BEFORE";
 /**
  * Runs `work` while our database runs `body` (plpgsql, which may read the row as `NEW`) before
  * (or, with `timing: "AFTER"`, after) each row inserted into `table` that `when` (SQL on `NEW`)
- * holds for: what keeps it to the suite's own rows. Most suites want `withAppTrigger`.
+ * holds for, or each row without one. `when` keeps it to the suite's own rows; a condition that
+ * reads another table (which `when` can't) goes in `body`. Most suites want `withAppTrigger`.
  */
 export const withTrigger = async <T>(
-  table: "attribute" | "object" | "organization" | "record_event" | "record_value",
-  { body, timing = "BEFORE", when }: { body: string; timing?: TriggerTiming; when: string },
+  table: "attribute" | "object" | "organization" | "record_event" | "record_value" | "view",
+  { body, timing = "BEFORE", when }: { body: string; timing?: TriggerTiming; when?: string },
   work: () => Promise<T>,
 ): Promise<T> => {
   const name = quoteIdent(`test_trigger_${randomBytes(4).toString("hex")}`);
@@ -68,7 +69,7 @@ export const withTrigger = async <T>(
     await alterSharedTable(
       `CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN ${body} RETURN NEW; END $$;
        CREATE TRIGGER ${name} ${timing} INSERT ON public.${table} FOR EACH ROW
-       WHEN (${when}) EXECUTE FUNCTION public.${name}()`,
+       ${when ? `WHEN (${when})` : ""} EXECUTE FUNCTION public.${name}()`,
     );
     return await work();
   } finally {
