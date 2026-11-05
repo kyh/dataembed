@@ -53,7 +53,7 @@ import { useIsWorkspaceAdmin, useMayCall } from "@/hooks/use-may-call";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
-import { readsRefreshed } from "@/orpc/mutation-effects";
+import { isRefusal, readsRefreshed } from "@/orpc/mutation-effects";
 
 import { IconPicker } from "./icon-picker";
 import { NAME_TAKEN_IN_FORM, settleNameForm } from "./name-taken-in-form";
@@ -237,9 +237,12 @@ const FieldsTable = ({
             : error,
         );
       },
-      // The arrows wait for the order the move left: the next move starts from it.
-      onSettled: (_answer, _error, _input, _onMutateResult, { client }) =>
-        readsRefreshed(client, [orpc.objects.get.key()]),
+      // The arrows wait for the order the move (or its refusal) left: the next move starts from
+      // it. Any other failure changed nothing.
+      onSettled: (_answer, error, _input, _onMutateResult, { client }) =>
+        error === null || isRefusal(error)
+          ? readsRefreshed(client, [orpc.objects.get.key()])
+          : undefined,
     }),
   );
   const move = (index: number, delta: number) => {

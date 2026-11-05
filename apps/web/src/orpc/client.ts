@@ -71,12 +71,12 @@ const link = new RPCLink<CallContext>({
   // refuses: a call to the server's own origin would carry none of the viewer's cookies, so it
   // could only be refused. The server reads in-process instead (`@/orpc/server`).
   origin: () => {
-    if (typeof window === "undefined") {
-      throw new TypeError(
-        "The browser RPC link doesn't run on the server: prefetch this read in the page (@/orpc/server).",
-      );
+    if (typeof window !== "undefined") {
+      return window.location.origin;
     }
-    return window.location.origin;
+    throw new Error(
+      "The browser RPC link doesn't run on the server: prefetch this read in the page (@/orpc/server).",
+    );
   },
   url: "/api/orpc",
 });
