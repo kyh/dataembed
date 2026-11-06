@@ -7,6 +7,7 @@ import type { TemplateObject } from "@repo/plugin-sdk/contributions/templates";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 
+import { MANAGED_SYSTEM_COLUMNS } from "../datasource/managed/schema-manager";
 import { createPluginRegistry, getPluginRegistry, registeredFieldType } from "../plugins/registry";
 import { parseAttributeConfig, parseFieldValue } from "./field-types";
 import type { RegisteredTemplate } from "./templates";
@@ -30,6 +31,12 @@ const salesWith = (
   objects,
 });
 
+/** Companies with one more field, labelled `label`. */
+const companiesLabelling = (label: string): TemplateObject => ({
+  ...companies,
+  fields: [...companies.fields, { label, slug: "website", type: "url" }],
+});
+
 /** Deals with these views instead of its own. */
 const dealsViewing = (views: TemplateObject["views"]) =>
   salesWith([companies, people, { ...deals, views }]);
@@ -42,12 +49,16 @@ const refuses = (template: RegisteredTemplate, message: RegExp) =>
     pluginId: "crm-starter",
   });
 
-/** A plugin `id` whose template `templateId` binds one object, Notes (slug `notes`). */
-const notesPlugin = (id: string, templateId: string) => {
+/** A plugin `id` whose template `templateId` binds one object, Notes (slug `notes`) by default. */
+const notesPlugin = (
+  id: string,
+  templateId: string,
+  { labelPlural = "Notes", slug = "notes" } = {},
+) => {
   const manifest = definePluginManifest({
     category: "data",
     contributes: {
-      templates: [{ description: "Notes.", id: templateId, objects: ["notes"], title: "Notes" }],
+      templates: [{ description: "Notes.", id: templateId, objects: [slug], title: "Notes" }],
     },
     description: "A test plugin.",
     icon: "box",
@@ -62,14 +73,24 @@ const notesPlugin = (id: string, templateId: string) => {
           description: "Notes.",
           fields: [{ isLabel: true, label: "Title", slug: "title", type: "text" }],
           icon: "box",
-          labelPlural: "Notes",
+          labelPlural,
           labelSingular: "Note",
-          slug: "notes",
+          slug,
         },
       ],
     }),
   );
   return { manifest, server };
+};
+
+/** A registry of core-fields and these plugins. */
+const registryOf = (...plugins: readonly ReturnType<typeof notesPlugin>[]) => {
+  const coreFields = BUNDLED_MANIFESTS.find((plugin) => plugin.id === "core-fields");
+  assert.ok(coreFields);
+  return createPluginRegistry([coreFields, ...plugins.map(({ manifest }) => manifest)], {
+    "core-fields": BUNDLED_SERVERS["core-fields"],
+    ...Object.fromEntries(plugins.map(({ manifest, server }) => [manifest.id, server])),
+  });
 };
 
 describe("templates", () => {
@@ -111,6 +132,41 @@ describe("templates", () => {
       ],
     };
     refuses(salesWith([ownColumn, people, deals]), /the field slug "created_at" is taken/u);
+  });
+
+  test("an object's name is used once, compared as its unique index compares it", () => {
+    for (const labelPlural of ["COMPANIES", "companies", "Com‍panies", "Ｃｏｍｐａｎｉｅｓ"]) {
+      refuses(
+        salesWith([companies, { ...people, labelPlural }, deals]),
+        new RegExp(`object "people": the name "${labelPlural}" is another object's`, "u"),
+      );
+    }
+  });
+
+  test("a field's label is used once in its object, compared as its unique index compares it", () => {
+    for (const label of ["DOMAIN", "domain", "Do‍main"]) {
+      refuses(
+        salesWith([companiesLabelling(label), people, deals]),
+        new RegExp(`object "companies": the field label "${label}" is taken`, "u"),
+      );
+    }
+    assert.doesNotThrow(() =>
+      validateTemplate(salesWith([companiesLabelling("Website"), people, deals]), registry),
+    );
+  });
+
+  test("a field isn't labelled like a system column of its object", () => {
+    const own = MANAGED_SYSTEM_COLUMNS.map(({ label }) => label);
+    assert.deepEqual(own, ["Record ID", "Created", "Updated"]);
+    for (const label of [...own, ...own.map((name) => name.toUpperCase()), "record id"]) {
+      refuses(
+        salesWith([companiesLabelling(label), people, deals]),
+        new RegExp(
+          `the field label "${label}" is taken, whatever its case \\(every object has Record ID, Created, Updated\\)`,
+          "u",
+        ),
+      );
+    }
   });
 
   test("a slug names a managed table or column: the slug rule, and no Postgres system column", () => {
@@ -264,21 +320,26 @@ describe("templates", () => {
   test("createPluginRegistry refuses an object slug two templates bind", () => {
     const first = notesPlugin("zz-notes", "notes");
     const second = notesPlugin("zz-more-notes", "more");
-    const coreFields = BUNDLED_MANIFESTS.find((plugin) => plugin.id === "core-fields");
-    assert.ok(coreFields);
-    const load = (...plugins: (typeof first)[]) =>
-      createPluginRegistry([coreFields, ...plugins.map(({ manifest }) => manifest)], {
-        "core-fields": BUNDLED_SERVERS["core-fields"],
-        ...Object.fromEntries(plugins.map(({ manifest, server }) => [manifest.id, server])),
-      });
     assert.deepEqual(
-      load(first).templates.map((template) => template.id),
+      registryOf(first).templates.map((template) => template.id),
       ["zz-notes/notes"],
     );
-    assert.throws(() => load(first, second), {
+    assert.throws(() => registryOf(first, second), {
       code: "bad_template",
       message:
         /template "zz-more-notes\/more" binds the object "notes", which template "zz-notes\/notes" binds too/u,
+      name: "PluginLoadError",
+      pluginId: "zz-more-notes",
+    });
+  });
+
+  test("createPluginRegistry refuses an object name two templates bind, whatever its case", () => {
+    const first = notesPlugin("zz-notes", "notes");
+    const second = notesPlugin("zz-more-notes", "more", { labelPlural: "NOTES", slug: "memos" });
+    assert.throws(() => registryOf(first, second), {
+      code: "bad_template",
+      message:
+        /template "zz-more-notes\/more" binds the object name "notes", which template "zz-notes\/notes" binds too/u,
       name: "PluginLoadError",
       pluginId: "zz-more-notes",
     });

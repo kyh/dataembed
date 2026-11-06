@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { CellWrite } from "@repo/contract/crm/value-schema";
+import { attributeErrorData } from "@repo/contract/error-data";
 import { mapWithConcurrency } from "@repo/plugin-sdk/util";
 
 import { aiConfigOf } from "../config";
@@ -26,6 +27,17 @@ interface BatchOutcome {
 
 const INVALID_CONFIG =
   "This AI attribute's configuration is invalid; edit the attribute to fix it.";
+const UNFIT_ANSWER = "The model's answer doesn't fit this field.";
+
+/**
+ * How the record service refuses a cell for its field (see `RecordsApi.setCells`): a value the
+ * field doesn't take as it is now, or a field that is gone. Every other error is a real failure.
+ */
+const fieldRefusal = z.object({
+  code: z.literal("BAD_REQUEST"),
+  data: attributeErrorData,
+  message: z.string(),
+});
 
 /** Writes that mark cells waiting for a run, clearing any earlier error. */
 export const queuedWrites = (cells: readonly CellRef[]): CellWrite[] =>
@@ -35,12 +47,49 @@ export const queuedWrites = (cells: readonly CellRef[]): CellWrite[] =>
 export const cellsOf = (recordIds: readonly string[], attributeIds: readonly string[]): CellRef[] =>
   recordIds.flatMap((recordId) => attributeIds.map((attributeId) => ({ attributeId, recordId })));
 
+/** Writes one cell; answers why when its field refused it, null when it was written. */
+const writeCell = async (scope: FillScope, write: CellWrite): Promise<string | null> => {
+  try {
+    await scope.ctx.records.setCells({ cells: [write], object: scope.object.id });
+    return null;
+  } catch (error) {
+    const refusal = fieldRefusal.safeParse(error);
+    if (!refusal.success) {
+      throw error;
+    }
+    return refusal.data.message;
+  }
+};
+
+/**
+ * Marks a cell `running`, computes it and writes the result. A value its field refuses (the field
+ * changed since the run read it) fails this cell alone, its old value kept, with the refusal's
+ * words. Answers the write that stuck, or null when even a status is refused: the field is gone,
+ * and the cell with it.
+ */
+const fillCell = async (
+  scope: FillScope,
+  { cell, task }: { cell: CellRef; task: CellTask },
+): Promise<CellWrite | null> => {
+  if ((await writeCell(scope, { ...cell, error: null, status: "running" })) !== null) {
+    return null;
+  }
+  const write = await computeCell(scope, task);
+  const refusal = await writeCell(scope, write);
+  if (refusal === null) {
+    return write;
+  }
+  const failed: CellWrite = { ...cell, error: `${UNFIT_ANSWER} ${refusal}`, status: "failed" };
+  return (await writeCell(scope, failed)) === null ? failed : null;
+};
+
 /**
  * Fills a batch of cells: loads their records, marks each `running` as it starts, computes it
  * (see `computeCell`) and writes `done`/`failed` as soon as it finishes, with up to
- * {@link FILL_CONCURRENCY} model calls at once. `isCancelled` is checked before each cell. When a
- * cell's write throws, no further cell starts, and the batch throws once the cells in flight have
- * finished, so nothing it started outlives the step.
+ * {@link FILL_CONCURRENCY} model calls at once. `isCancelled` is checked before each cell. A cell
+ * its field refuses settles alone (see `fillCell`). When any other write fails, no further cell
+ * starts, and the batch throws once the cells in flight have finished, so nothing it started
+ * outlives the step.
  */
 export const fillCells = async (options: {
   cells: readonly CellRef[];
@@ -81,17 +130,15 @@ export const fillCells = async (options: {
     outcome.firstError = INVALID_CONFIG;
   }
 
-  const writes = await mapWithConcurrency(tasks, FILL_CONCURRENCY, async ({ cell, task }) => {
+  const writes = await mapWithConcurrency(tasks, FILL_CONCURRENCY, async (entry) => {
     if (await isCancelled()) {
-      outcome.unstarted.push(cell);
+      outcome.unstarted.push(entry.cell);
       return null;
     }
-    await ctx.records.setCells({
-      cells: [{ ...cell, error: null, status: "running" }],
-      object: object.id,
-    });
-    const write = await computeCell(scope, task);
-    await ctx.records.setCells({ cells: [write], object: object.id });
+    const write = await fillCell(scope, entry);
+    if (!write) {
+      outcome.skipped += 1;
+    }
     return write;
   });
   for (const write of writes) {

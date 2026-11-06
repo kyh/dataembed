@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, describe, test } from "node:test";
+import { after, before, describe, mock, test } from "node:test";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
@@ -28,6 +28,12 @@ import { getObject, listObjects } from "./objects";
 import { listRecords } from "./records";
 import { createWorkspace } from "./team";
 
+/**
+ * Sample dates are days from today, and seeding and these assertions each read today: the clock
+ * holds still so midnight UTC can't fall between them.
+ */
+const PINNED_NOW = Date.parse("2026-03-31T23:59:59.000Z");
+
 /** Whether the managed schema of workspace `organizationId` exists. */
 const schemaExists = async (organizationId: string) => {
   const [row] = await db.execute<{ found: boolean }>(
@@ -51,6 +57,7 @@ describe("workspace bootstrap", { skip: dbSuiteSkip }, () => {
   let workspace: WorkspaceContext;
 
   before(async () => {
+    mock.timers.enable({ apis: ["Date"], now: PINNED_NOW });
     await db.insert(user).values({ email: `${userId}@example.com`, id: userId, name: "Bea" });
     const created = await createWorkspace({ id: userId, name: "Bea" }, "Bootstrap");
     organizations.push(created.id);
@@ -72,6 +79,7 @@ describe("workspace bootstrap", { skip: dbSuiteSkip }, () => {
     }
     await db.delete(user).where(eq(user.id, userId));
     await closeTestPools();
+    mock.timers.reset();
   });
 
   test("a new workspace has its managed source, and crm-starter's Companies, People and Deals", async () => {

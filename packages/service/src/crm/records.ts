@@ -101,7 +101,9 @@ import { assertConditionAllowed } from "./filter-operators";
 import type { ColumnAttributeRow, LoadObjectRows } from "./metadata";
 import {
   bindingOf,
+  findAttribute,
   loadObjectSchema,
+  noSuchAttribute,
   requireObjectRow,
   resolveAttribute,
   resolveAttributes,
@@ -1396,13 +1398,26 @@ const cellProvenance = (
   });
 };
 
+/**
+ * The attribute a cell write names; otherwise BAD_REQUEST with the reference in `data`
+ * (`attributeErrorData`), so a writer that read it before it was deleted tells that from a failure.
+ */
+const cellAttribute = (scope: RecordScope, ref: string) => {
+  const found = findAttribute(scope.attributes, ref);
+  if (!found) {
+    const { attributes, object } = scope;
+    throw badValue({ id: ref, label: ref }, noSuchAttribute(object.labelPlural, attributes, ref));
+  }
+  return found;
+};
+
 /** A caller's cell write, validated (see `cellWriteSchema`) and resolved to what is stored. */
 const toOverlayWrite = (
   scope: RecordScope,
   cell: CellWrite,
   workspace: WorkspaceContext,
 ): OverlayWrite => {
-  const target = requireAttribute(scope, cell.attributeId);
+  const target = cellAttribute(scope, cell.attributeId);
   if (target.storage !== "overlay") {
     throw badRequest(`${target.label} is stored in the table: update the record instead.`);
   }
@@ -1466,8 +1481,10 @@ const releasesUnderCanonicalIds = async (scope: RecordScope, writes: readonly Ov
  * status adds an `enriched` event to its record's timeline. The records are proved, and the
  * write's `seq` taken, in one source transaction (`proveRecords`): cells are stored under each
  * record's canonical id, and cells of records that don't exist, or that a delete ended after the
- * prove, are dropped. Each part of a cell (value, status) lands over those of writes ordered
- * before it, whatever order they book in. When the bookkeeping fails nothing was saved and it
+ * prove, are dropped. A cell naming no attribute of the object, or a value its field doesn't take,
+ * is BAD_REQUEST with the attribute in `data` (`attributeErrorData`), nothing written. Each part
+ * of a cell (value, status) lands over those of writes ordered before it, whatever order they
+ * book in. When the bookkeeping fails nothing was saved and it
  * fails (GATEWAY_TIMEOUT or SERVICE_UNAVAILABLE), as it does when the source can't be reached.
  * No `record.updated` is announced, so enrichment can't trigger itself. A write of more than
  * `MAX_CELLS_PER_WRITE` cells is refused (BAD_REQUEST) before anything is written.

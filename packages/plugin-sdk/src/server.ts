@@ -72,7 +72,13 @@ export interface RecordsApi {
   get: (options: { object: string; recordId: string }) => Promise<RecordRow | null>;
   getMany: (options: { object: string; recordIds: string[] }) => Promise<RecordRow[]>;
   list: (options: ListRecordsOptions) => Promise<RecordPage>;
-  /** Writes overlay cells (status, value, provenance) for overlay attributes. */
+  /**
+   * Writes overlay cells (status, value, provenance) for overlay attributes, all or none. A value
+   * is checked against its field as it is now, however long ago this context read the field. A
+   * cell refused for its field (a value it doesn't take, a field since deleted) rejects with a
+   * BAD_REQUEST whose `data` parses as `attributeErrorData` (`@repo/contract/error-data`) and whose
+   * message is written for people; every other rejection is a failure to retry or report.
+   */
   setCells: (options: SetCellsOptions) => Promise<void>;
   update: (options: {
     object: string;

@@ -542,6 +542,9 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
       tsx:
         specifier: 'catalog:'
         version: 4.23.15

@@ -71,14 +71,14 @@ const PluginCard = ({
         {control}
       </div>
       {children}
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <div className="mt-auto flex items-center justify-between gap-2 border-t pt-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {footer}
           {adds === null ? null : <span>{adds}</span>}
         </div>
         <Link
           href={settingsHref(workspace, `plugins/${plugin.id}`)}
-          className="flex items-center gap-0.5 rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex shrink-0 items-center gap-0.5 rounded-sm text-sm font-medium whitespace-nowrap outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {plugin.tier === "core" ? "Details" : "Configure"}
           <span className="sr-only"> {plugin.name}</span>

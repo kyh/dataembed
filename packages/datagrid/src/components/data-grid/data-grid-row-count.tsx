@@ -13,6 +13,8 @@ const numberFormat = new Intl.NumberFormat("en-US");
 const ROW_NOUN = { one: "row", other: "rows" };
 
 interface DataGridRowCountProps<TData extends RowData> extends React.ComponentProps<"p"> {
+  /** The list hasn't answered yet: there is nothing to count, and 0 would call it empty. */
+  isLoading?: boolean;
   /** Whether `total` is an estimate (shown as "~1,200"). */
   isTotalEstimate?: boolean;
   /** Label for one row / many rows. Defaults to "row" / "rows". */
@@ -24,10 +26,12 @@ interface DataGridRowCountProps<TData extends RowData> extends React.ComponentPr
 
 /**
  * "50 of ~1,200 rows · 3 selected". Pair `total` with the list query's (estimated) count;
- * without it the loaded count is shown.
+ * without it the loaded count is shown. While `isLoading` it stays empty rather than unmounting,
+ * so its live region is there to announce the count when it arrives.
  */
 export const DataGridRowCount = <TData extends RowData>({
   className,
+  isLoading = false,
   isTotalEstimate = false,
   noun = ROW_NOUN,
   table,
@@ -50,8 +54,12 @@ export const DataGridRowCount = <TData extends RowData>({
       className={cn("text-sm text-muted-foreground tabular-nums", className)}
       {...props}
     >
-      {loadedText}
-      {selectedRowCount > 0 ? ` · ${numberFormat.format(selectedRowCount)} selected` : null}
+      {isLoading ? null : (
+        <>
+          {loadedText}
+          {selectedRowCount > 0 ? ` · ${numberFormat.format(selectedRowCount)} selected` : null}
+        </>
+      )}
     </p>
   );
 };

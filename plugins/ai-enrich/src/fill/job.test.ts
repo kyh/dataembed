@@ -157,6 +157,78 @@ describe("fillJob", () => {
       [`3:${shout.id}`]: "idle",
     });
   });
+
+  it("fails only the cell whose value its field refuses, and fills the rest", async () => {
+    const reason = "shout: Pick one of: ACME, GAMMA";
+    const store = makeCellStore(rows, (cell) => (cell.value === "BETA" ? reason : null));
+    const { log, run } = makeRun();
+    const result = await runToEnd(contextWith(store.records), explicit(["1", "2", "3"]), run);
+    assert.deepEqual(result, { cancelled: false, failed: 1, filled: 2, processed: 3 });
+    assert.deepEqual(store.statuses(), {
+      [`1:${shout.id}`]: "done",
+      [`2:${shout.id}`]: "failed",
+      [`3:${shout.id}`]: "done",
+    });
+    const error = `The model's answer doesn't fit this field. ${reason}`;
+    assert.equal(store.rows[1]?.cells[shout.id]?.error, error);
+    assert.equal(store.rows[1]?.values[shout.id], "ALREADY");
+    assert.deepEqual(log, [`warn: 1 cell(s) failed: ${error}`, "info: Done: 2 filled, 1 failed."]);
+  });
+
+  it("skips the cells of a field that is gone, and fills the rest", async () => {
+    const store = makeCellStore(rows, (cell) =>
+      cell.recordId === "2" ? 'Companies has no attribute "shout".' : null,
+    );
+    const { log, run } = makeRun();
+    const result = await runToEnd(contextWith(store.records), explicit(["1", "2", "3"]), run);
+    assert.deepEqual(result, { cancelled: false, failed: 0, filled: 2, processed: 3 });
+    assert.deepEqual(store.statuses(), { [`1:${shout.id}`]: "done", [`3:${shout.id}`]: "done" });
+    assert.deepEqual(log, ["info: Done: 2 filled, 0 failed."]);
+  });
+
+  it("spends no model call on a cell whose field is gone", async () => {
+    const asked: string[] = [];
+    const model = echoModel((recordName) => {
+      asked.push(recordName);
+      return Promise.resolve();
+    });
+    const store = makeCellStore(rows, (cell) => (cell.recordId === "2" ? "gone" : null));
+    const { run } = makeRun();
+    await runToEnd(contextWith(store.records, model), explicit(["1", "2", "3"]), run);
+    assert.deepEqual(asked.toSorted(), ["acme", "gamma"]);
+  });
+
+  it("throws what isn't a refusal typed for the cell's field", async () => {
+    const failures = [
+      new Error("connection reset"),
+      Object.assign(new Error("A write of shout isn't a valid cell write."), {
+        code: "BAD_REQUEST",
+      }),
+      Object.assign(new Error("Our database isn't available."), {
+        code: "SERVICE_UNAVAILABLE",
+        data: { attributeId: shout.id },
+      }),
+    ];
+    for (const failure of failures) {
+      const store = makeCellStore(rows);
+      const { run } = makeRun();
+      await assert.rejects(
+        fillJob.step({
+          ctx: contextWith({
+            ...store.records,
+            setCells: (options) =>
+              options.cells[0]?.status === "done"
+                ? Promise.reject(failure)
+                : store.records.setCells(options),
+          }),
+          input: explicit(["1", "2", "3"]),
+          run,
+          state: null,
+        }),
+        failure,
+      );
+    }
+  });
 });
 
 describe("fillJob.onAbandon", () => {

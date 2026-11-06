@@ -161,7 +161,12 @@ export const RecordsGrid = ({ savedColumns }: { savedColumns: ViewColumn[] }) =>
         <DataGridSortMenu fields={FIELDS} value={sorts} onChange={setSorts} />
         <DataGridRowHeightMenu table={grid.table} />
         <DataGridViewMenu table={grid.table} />
-        <DataGridRowCount table={grid.table} total={total} className="ms-auto" />
+        <DataGridRowCount
+          table={grid.table}
+          isLoading={isPending}
+          total={total}
+          className="ms-auto"
+        />
       </div>
       <DataGrid
         {...grid}
