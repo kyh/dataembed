@@ -18,7 +18,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
-import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-types";
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import { ErrorState } from "@/components/app/error-state";
 import { routeErrorKind } from "@/components/app/route-error-kind";
 import { PageHeader } from "@/components/app/page-header";

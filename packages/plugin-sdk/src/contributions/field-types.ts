@@ -1,22 +1,15 @@
 /**
- * Field types: declared in the manifest (`contributes.fieldTypes`), bound on the server
- * (`api.fieldTypes.bind`: config normalizing and value validation) and in the app
- * (`definePluginApp(manifest, { fieldTypes })`: grid cell, editor, config form, plain text).
+ * Field types: declared in the manifest (`contributes.fieldTypes`) and bound on the server
+ * (`api.fieldTypes.bind`: config normalizing and value validation). The app half (grid cell,
+ * editor, config form, plain text) is `field-type-app.ts`, which only app code imports, so what
+ * the manifest and server entries reach stays free of browser modules.
  */
-import type { ComponentType } from "react";
 import type { z } from "zod";
 
-import type { CellOpts } from "@repo/datagrid/lib/data-grid-types";
-import type {
-  Attribute,
-  AttributeConfig,
-  AttributeConfigInput,
-  FilterVariant,
-} from "@repo/contract/crm/attribute-schema";
+import type { AttributeConfig, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import type { ManagedDdlType } from "@repo/contract/crm/field-type-schema";
-import type { CellMeta, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { IconName } from "@repo/contract/icon";
-import type { CrmObject } from "@repo/contract/object/object-schema";
 
 export type FieldStorage =
   /** Always stored in dataembed. */
@@ -57,63 +50,4 @@ export interface FieldTypeServerBinding {
   config?: z.ZodType<AttributeConfig>;
   /** Validates one written non-null value from the field's config; its output is stored. Default: any JSON. */
   value?: (config: AttributeConfig) => z.ZodType<JsonValue>;
-}
-
-export interface FieldValueContext {
-  labelOf: (targetObjectId: string, recordId: string) => string;
-  object: CrmObject;
-  objects: ReadonlyMap<string, CrmObject>;
-  rememberLabel: (targetObjectId: string, recordId: string, label: string) => void;
-}
-
-export interface FieldCellProps {
-  attribute: Attribute;
-  context: FieldValueContext;
-  /** In a grid cell that edits in place (grid.editsInCell) and may be written; null elsewhere. */
-  editing: {
-    active: boolean;
-    cancel: () => void;
-    commit: (value: JsonValue, label?: string) => void;
-  } | null;
-  meta: CellMeta | null;
-  onRun: (() => void) | null;
-  recordId: string;
-  value: JsonValue;
-}
-
-export interface FieldEditorProps extends Omit<FieldCellProps, "editing"> {
-  onCommit: (value: JsonValue, label?: string) => void;
-}
-
-export interface FieldConfigFormProps {
-  attribute: Attribute | null;
-  attributes: readonly Attribute[];
-  disabled: boolean;
-  object: CrmObject;
-  onChange: (next: AttributeConfigInput) => void;
-  value: AttributeConfigInput;
-}
-
-export interface FieldGridBinding {
-  builtin?: (attribute: Attribute) => CellOpts;
-  codec?: {
-    expected: { example: string; name: string };
-    fromCell: (cell: JsonValue) => JsonValue | undefined;
-    toCell: (value: JsonValue | undefined) => JsonValue;
-  };
-  defaultWidth: number;
-  editsInCell?: true;
-}
-
-export interface FieldTypeAppBinding {
-  Cell?: ComponentType<FieldCellProps>;
-  ConfigForm?: ComponentType<FieldConfigFormProps>;
-  Editor?: ComponentType<FieldEditorProps>;
-  /** Plain text of a value; `viewer`: once hydrated, the viewer's locale and zone. Default: valueText. */
-  format?: (attribute: Attribute, value: JsonValue, options: { viewer: boolean }) => string;
-  grid: FieldGridBinding;
-  /** Too long for one line: left out of compact rows, clamped on cards. */
-  multiline?: true;
-  /** First problem with a draft config, or null. Default: the declared config's first issue on `plugin`. */
-  validateConfig?: (config: AttributeConfigInput, context: { creating: boolean }) => string | null;
 }

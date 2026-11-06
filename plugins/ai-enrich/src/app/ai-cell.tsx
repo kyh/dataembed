@@ -11,7 +11,7 @@ import {
   formatNumberCellValue,
   getUrlHref,
 } from "@repo/datagrid/lib/data-grid-values";
-import type { FieldCellProps } from "@repo/plugin-sdk/contributions/field-types";
+import type { FieldCellProps } from "@repo/plugin-sdk/contributions/field-type-app";
 import { ShimmerText } from "@repo/ui/components/ai/shimmer-text";
 import { Badge } from "@repo/ui/components/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";

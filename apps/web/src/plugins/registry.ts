@@ -16,10 +16,8 @@ import { contributionId } from "@repo/contract/plugin/type-id";
 import type { ActionFormProps, PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { ComponentBinding } from "@repo/plugin-sdk/contributions/base";
 import type { DataSourceKindAppBinding } from "@repo/plugin-sdk/contributions/data-source-kinds";
-import type {
-  FieldTypeAppBinding,
-  FieldTypeContribution,
-} from "@repo/plugin-sdk/contributions/field-types";
+import type { FieldTypeAppBinding } from "@repo/plugin-sdk/contributions/field-type-app";
+import type { FieldTypeContribution } from "@repo/plugin-sdk/contributions/field-types";
 import type {
   HostPanelOptionsFormProps,
   HostPanelProps,

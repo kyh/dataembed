@@ -5,7 +5,7 @@ import type { KeyboardEvent } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 
-import type { FieldConfigFormProps } from "@repo/plugin-sdk/contributions/field-types";
+import type { FieldConfigFormProps } from "@repo/plugin-sdk/contributions/field-type-app";
 import { findWebIdentityAttribute } from "@repo/plugin-sdk/util";
 import { Badge, badgeVariants } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";

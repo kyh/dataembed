@@ -27,7 +27,7 @@ import { mayCall } from "@repo/contract/procedure-access";
 import type { MemberRole, WorkspaceSummary } from "@repo/contract/workspace/workspace-schema";
 
 import type { DataSourceKindAppBinding } from "./contributions/data-source-kinds";
-import type { FieldTypeAppBinding, FieldValueContext } from "./contributions/field-types";
+import type { FieldTypeAppBinding, FieldValueContext } from "./contributions/field-type-app";
 import type {
   HostPanelOptionsFormProps,
   HostPanelProps,

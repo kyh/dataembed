@@ -26,7 +26,7 @@ import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-op
 import { GenericOverlayValue } from "@/components/records/grid-cells";
 import { RecordPicker } from "@/components/records/record-picker";
 import { ReferenceChip, referenceIdOf } from "@/components/records/reference-chip";
-import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-types";
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import { formatAttributeValue, formatAttributeValueForViewer } from "@/lib/format-value";
 import { valueText } from "@/lib/record-values";
 import { appRegistry } from "@/plugins/registry";

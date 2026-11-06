@@ -10,7 +10,7 @@ import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import type { AppBindings } from "./app";
 import { definePluginApp, useHost } from "./app";
 import type { DataSourceKindAppBinding } from "./contributions/data-source-kinds";
-import type { FieldTypeAppBinding } from "./contributions/field-types";
+import type { FieldTypeAppBinding } from "./contributions/field-type-app";
 import type { PanelContribution, PanelProps } from "./contributions/panels";
 import type { ViewTypeProps } from "./contributions/view-types";
 import { definePluginManifest } from "./manifest";
