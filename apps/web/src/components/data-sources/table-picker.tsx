@@ -22,8 +22,8 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { formatCount, pluralize, pluralNoun } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { orpc } from "@/orpc/client";
+import { appRegistry } from "@/plugins/registry";
 
 const KIND_LABELS: Record<IntrospectedTable["kind"], string> = {
   foreign_table: "Foreign table",
@@ -73,10 +73,11 @@ const ColumnsPreview = ({ table }: { table: IntrospectedTable }) => (
             <td className="py-1 pr-4">
               <span className="flex items-center gap-1.5">
                 <Icon
-                  name={typeIconOf(column.attributeType)}
+                  name={appRegistry.fieldType(column.attributeType)?.declaration.icon}
                   className="size-3 text-muted-foreground"
                 />
-                {typeLabelOf(column.attributeType)}
+                {appRegistry.fieldType(column.attributeType)?.declaration.label ??
+                  column.attributeType}
                 {column.isGenerated ? (
                   <span className="text-muted-foreground">(read-only)</span>
                 ) : null}

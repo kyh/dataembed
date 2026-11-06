@@ -58,7 +58,11 @@ const requireFieldType = (type: string) => {
   return definition;
 };
 
+/** A plugin type needs its plugin on; a core type is always available. */
 const assertPluginEnabled = async (organizationId: string, definition: RegisteredFieldType) => {
+  if (definition.core) {
+    return;
+  }
   if (!(await isPluginEnabled(organizationId, definition.pluginId))) {
     throw badRequest(
       `Turn on the ${definition.pluginName} plugin to add ${definition.label} attributes.`,
@@ -81,7 +85,7 @@ export const createAttribute = async (workspace: WorkspaceContext, input: Create
   const definition = requireFieldType(input.type);
   await assertPluginEnabled(workspace.organizationId, definition);
   const asColumn = isManagedObject(object) && definition.managedColumn !== null;
-  if (definition.type === "record_reference" && !asColumn) {
+  if (definition.columnOnly && !asColumn) {
     throw badRequest(
       "References on connected tables come from their foreign keys; they can't be added here.",
     );

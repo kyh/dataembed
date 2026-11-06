@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+
 import type { AiConfig } from "./config";
 import { DEFAULT_CONFIG } from "./config";
-import { buildOutputSchema, coerceOutputValue } from "./output";
+import { buildOutputSchema, coerceOutputValue, storedAiValueSchema } from "./output";
 
 const configFor = (outputType: AiConfig["outputType"], options: string[] = []): AiConfig => ({
   ...DEFAULT_CONFIG,
@@ -87,5 +89,53 @@ describe("coerceOutputValue", () => {
     assert.equal(coerceOutputValue(config, "no-match"), "no_match");
     assert.equal(coerceOutputValue(config, "maybe"), "unknown");
     assert.equal(coerceOutputValue(config, null), "unknown");
+  });
+});
+
+/** Whether an AI field with `config` stores `value` as written. */
+const accepts = (config: AiConfig | null, value: JsonValue) =>
+  storedAiValueSchema(config).safeParse(value).success;
+
+describe("storedAiValueSchema", () => {
+  it("refuses a value that isn't of the field's output type", () => {
+    assert.equal(accepts(configFor("number"), 42), true);
+    assert.equal(accepts(configFor("number"), "42"), false);
+    assert.equal(accepts(configFor("checkbox"), true), true);
+    assert.equal(accepts(configFor("checkbox"), "yes"), false);
+    assert.equal(accepts(configFor("verdict"), "partial"), true);
+    assert.equal(accepts(configFor("verdict"), "maybe"), false);
+    assert.equal(accepts(configFor("date"), "2026-02-28"), true);
+    assert.equal(accepts(configFor("date"), "2026-02-30"), false);
+    assert.equal(accepts(configFor("url"), "https://acme.com/pricing"), true);
+    assert.equal(accepts(configFor("url"), "not a url"), false);
+    assert.equal(accepts(configFor("text"), "Sells software"), true);
+    assert.equal(accepts(configFor("text"), 7), false);
+  });
+
+  it("takes only a select's options, and says which", () => {
+    const schema = storedAiValueSchema(configFor("select", ["Seed", "Series A"]));
+    assert.equal(schema.safeParse("Seed").success, true);
+    assert.equal(
+      schema.safeParse("Series B").error?.issues[0]?.message,
+      "Pick one of: Seed, Series A",
+    );
+  });
+
+  it("keeps whatever the model writes once coerced", () => {
+    const select = configFor("select", ["Seed"]);
+    for (const [config, raw] of [
+      [configFor("verdict"), "No match"],
+      [configFor("number"), "1,200"],
+      [configFor("date"), "On 2026-01-31."],
+      [configFor("url"), "acme.com"],
+      [select, " seed "],
+    ] as const) {
+      const value = coerceOutputValue(config, raw);
+      assert.ok(value === null || accepts(config, value), `${config.outputType}: ${raw}`);
+    }
+  });
+
+  it("keeps any JSON when the config no longer parses", () => {
+    assert.equal(accepts(null, { anything: [1] }), true);
   });
 });

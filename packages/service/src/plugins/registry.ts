@@ -47,7 +47,7 @@ import { z } from "zod";
 
 import { firstIssueText, parseOrBadRequest } from "../crm/errors";
 import type { RegisteredFieldType } from "../crm/field-types";
-import { CORE_FIELDS_PLUGIN_ID, coreFieldTypes, toRegisteredFieldType } from "../crm/field-types";
+import { toRegisteredFieldType } from "../crm/field-types";
 import type { RegisteredTemplate } from "../crm/templates";
 import type { RegisteredViewType } from "../crm/view-types";
 import { toRegisteredViewType } from "../crm/view-types";
@@ -470,12 +470,6 @@ class RegistryBuilder {
   /** 5–7 for field types: column storage is core's; each is bound; its cell action exists. */
   addFieldTypes({ fieldTypes, plugin }: Collected) {
     const { manifest } = plugin;
-    if (manifest.id === CORE_FIELDS_PLUGIN_ID) {
-      for (const fieldType of coreFieldTypes(manifest)) {
-        this.claim("fieldTypes", manifest.id, fieldType.type);
-        this.fieldTypes.set(fieldType.type, fieldType);
-      }
-    }
     for (const declaration of manifest.contributes.fieldTypes ?? []) {
       const { id } = baseOf(plugin, "fieldTypes", declaration.id);
       this.claim("fieldTypes", manifest.id, id);

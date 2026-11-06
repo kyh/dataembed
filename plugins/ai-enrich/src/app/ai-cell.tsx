@@ -20,7 +20,7 @@ import type { OutputType, Verdict } from "../config";
 import { readConfigDraft, verdictSchema } from "../config";
 import { ProvenancePopover, hasProvenance } from "./provenance-popover";
 
-const VERDICT_STYLES: Record<Verdict, { className: string; label: string }> = {
+export const VERDICT_STYLES: Record<Verdict, { className: string; label: string }> = {
   match: { className: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400", label: "Match" },
   no_match: { className: "bg-red-500/15 text-red-700 dark:text-red-400", label: "No match" },
   partial: { className: "bg-amber-500/15 text-amber-700 dark:text-amber-400", label: "Partial" },

@@ -33,13 +33,6 @@ export const useRecordsGrid = (): RecordsGridContextValue => {
   return value;
 };
 
-/** The label of a referenced record, falling back to its id. */
-export const referenceLabelOf = (
-  labels: ReferenceLabels,
-  targetObjectId: string,
-  recordId: string,
-): string => labels[targetObjectId]?.[recordId] ?? recordId;
-
 /**
  * Reference labels as loaded plus labels picked in reference pickers since, so a newly linked
  * record shows its name before the next refetch brings it.

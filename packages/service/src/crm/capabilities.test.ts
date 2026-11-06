@@ -88,9 +88,12 @@ describe("writable", () => {
 });
 
 describe("sortable and filterVariant", () => {
-  test("every live column sorts (JSON by its text, references by the id they hold)", () => {
-    for (const type of ["text", "json", "record_reference"]) {
+  test("live columns sort, but not JSON, references or a type no longer registered", () => {
+    for (const type of ["text", "number", "date", "select"]) {
       assert.equal(capabilitiesOf(row({ type }), writable).sortable, true, type);
+    }
+    for (const type of ["json", "record_reference", "gone/type"]) {
+      assert.equal(capabilitiesOf(row({ type }), writable).sortable, false, type);
     }
     assert.equal(capabilitiesOf(overlay(), writable).sortable, false);
     assert.equal(capabilitiesOf(row({ drift: "missing" }), writable).sortable, false);
@@ -201,7 +204,8 @@ describe("the record service does what attributes report", { skip: dbSuiteSkip }
       ),
     );
     const sortable = attributes.filter((attribute) => attribute.sortable).map(({ slug }) => slug);
-    assert.deepEqual(sortable.toSorted(), ["id", "meta", "name", "owner_id"]);
+    // The JSON column and the reference (its foreign key) aren't sortable.
+    assert.deepEqual(sortable.toSorted(), ["id", "name"]);
   });
 
   test("a JSON column reported writable takes a JSON value; its key doesn't change", async () => {

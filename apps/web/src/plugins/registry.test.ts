@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
+import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
@@ -57,6 +58,7 @@ describe("plugin app registry", () => {
     assert.equal(ai?.pluginId, "ai-enrich");
     assert.ok(ai?.binding.Cell);
     assert.ok(ai.binding.ConfigForm);
+    assert.ok(ai.binding.Editor);
     assert.equal(ai.binding.grid.defaultWidth, 220);
     assert.equal(appRegistry.fieldType("ai-enrich/missing"), null);
     assert.deepEqual(
@@ -67,6 +69,20 @@ describe("plugin app registry", () => {
         ),
       ),
     );
+  });
+
+  test("binds every core type under its bare id, with an editor and a grid width", () => {
+    for (const type of CORE_ATTRIBUTE_TYPES) {
+      const fieldType = appRegistry.fieldType(type);
+      assert.equal(fieldType?.pluginId, "core-fields", type);
+      assert.equal(fieldType.core, true, type);
+      assert.ok(fieldType.binding.Editor, type);
+      assert.ok(fieldType.binding.grid.defaultWidth > 0, type);
+    }
+    const reference = appRegistry.fieldType("record_reference")?.binding;
+    assert.ok(reference?.Cell);
+    assert.equal(reference.grid.editsInCell, true);
+    assert.equal(appRegistry.fieldType("json")?.declaration.offered, false);
   });
 
   test("finds custom action forms, and nothing for schema-driven actions", () => {

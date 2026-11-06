@@ -5,20 +5,26 @@ import { useQuery } from "@tanstack/react-query";
 import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RelatedRecords as RelatedGroup } from "@repo/contract/record/record-schema";
-import { recordHref } from "@repo/contract/record/record-schema";
+import { isAddressableRecordId, recordHref } from "@repo/contract/record/record-schema";
 import { formatCount } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { isAddressableRecordId } from "@/lib/attribute-types";
-import { formatAttributeValue } from "@/lib/format-value";
+import { formatFieldValue } from "@/components/fields/format-field-value";
 import { orpc } from "@/orpc/client";
+import { appRegistry } from "@/plugins/registry";
 
 import { recordTitle } from "./record-title";
 
 /** Columns shown per related record besides its label. */
 const DETAIL_COLUMNS = 3;
+
+/** Values that fit a compact row: no references (their ids) and nothing too long for one line. */
+const fitsOneLine = (attribute: Attribute) =>
+  attribute.config.reference === undefined &&
+  appRegistry.fieldType(attribute.type)?.binding.multiline !== true;
 
 const detailAttributes = (group: RelatedGroup) =>
   group.attributes
@@ -28,9 +34,7 @@ const detailAttributes = (group: RelatedGroup) =>
         !attribute.isSystem &&
         attribute.id !== group.object.labelAttributeId &&
         attribute.id !== group.attribute.id &&
-        attribute.type !== "record_reference" &&
-        attribute.type !== "json" &&
-        attribute.type !== "long_text",
+        fitsOneLine(attribute),
     )
     .slice(0, DETAIL_COLUMNS);
 
@@ -87,7 +91,7 @@ const RelatedGroupTable = ({ group }: { group: RelatedGroup }) => {
                     key={attribute.id}
                     className="max-w-48 truncate px-3 py-1.5 text-muted-foreground"
                   >
-                    {formatAttributeValue(attribute, row.values[attribute.id])}
+                    {formatFieldValue(attribute, row.values[attribute.id])}
                   </td>
                 ))}
               </tr>

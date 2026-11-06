@@ -243,3 +243,13 @@ export interface RecordSearchResult {
   id: string;
   label: string;
 }
+
+/** The label of a referenced record, falling back to its id. */
+export const referenceLabelOf = (
+  labels: ReferenceLabels,
+  targetObjectId: string,
+  recordId: string,
+): string => labels[targetObjectId]?.[recordId] ?? recordId;
+
+/** Record ids starting with `~` are display-only ids of keyless tables: no page, no writes. */
+export const isAddressableRecordId = (recordId: string): boolean => !recordId.startsWith("~");

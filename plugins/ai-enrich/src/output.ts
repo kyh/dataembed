@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { isCalendarDate, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import {
   coerceBoolean,
   coerceDate,
@@ -115,6 +116,45 @@ export const coerceOutputValue = (config: AiConfig, raw: JsonValue): JsonValue =
     default: {
       const text = coerceText(raw);
       return text === null ? null : fromText(config, text);
+    }
+  }
+};
+
+/**
+ * What an AI field stores, by its output type: the record service checks every written value
+ * against it, the model's (`coerceOutputValue` always fits) and a person's alike. Null clears
+ * the value before this is asked; with a config that no longer parses, any JSON is kept.
+ */
+export const storedAiValueSchema = (config: AiConfig | null): z.ZodType<JsonValue> => {
+  if (!config) {
+    return jsonValueSchema;
+  }
+  switch (config.outputType) {
+    case "number": {
+      return z.number({ error: "Enter a number" });
+    }
+    case "checkbox": {
+      return z.boolean({ error: "Enter true or false" });
+    }
+    case "select": {
+      const expected = `Pick one of: ${config.options.join(", ")}`;
+      return z
+        .string({ error: expected })
+        .refine((value) => config.options.includes(value), expected);
+    }
+    case "verdict": {
+      return z.enum(VERDICTS, { error: `Pick one of: ${VERDICTS.join(", ")}` });
+    }
+    case "date": {
+      return z.string().trim().refine(isCalendarDate, "Use a date like 2025-01-31");
+    }
+    case "url": {
+      return z
+        .string()
+        .refine((text) => parseWebUrl(text) !== null, "Enter a web address like https://acme.com");
+    }
+    default: {
+      return z.string().max(TEXT_MAX_CHARS);
     }
   }
 };

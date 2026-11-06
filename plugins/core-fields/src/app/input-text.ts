@@ -2,41 +2,18 @@
 import { getNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonFromText, jsonText, valueText } from "@/lib/record-values";
+import { jsonFromText, jsonText, valueText } from "@repo/contract/crm/value-text";
 
-type InputKind = "text" | "email" | "tel" | "url" | "number" | "date" | "datetime-local" | "json";
-
-/** The input a core attribute type edits in. */
-export const inputKindOf = (type: string): InputKind => {
-  switch (type) {
-    case "email": {
-      return "email";
-    }
-    case "phone": {
-      return "tel";
-    }
-    case "url": {
-      return "url";
-    }
-    case "number":
-    case "currency":
-    case "rating": {
-      return "number";
-    }
-    case "date": {
-      return "date";
-    }
-    case "timestamp": {
-      return "datetime-local";
-    }
-    case "json": {
-      return "json";
-    }
-    default: {
-      return "text";
-    }
-  }
-};
+/** The input a core field edits in: its HTML input type, or a number or JSON text. */
+export type InputKind =
+  | "text"
+  | "email"
+  | "tel"
+  | "url"
+  | "number"
+  | "date"
+  | "datetime-local"
+  | "json";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 

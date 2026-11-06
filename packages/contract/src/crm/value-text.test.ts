@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { isIsoTimestamp, isNumericText } from "./value-text";
+import { isIsoTimestamp, isNumericText, jsonFromText, jsonText, valueText } from "./value-text";
 
 describe("date and time validation", () => {
   test("isIsoTimestamp checks the date against the calendar, early years included", () => {
@@ -43,5 +43,30 @@ describe("isNumericText", () => {
     for (const text of ["", "-", "1,000", "0x10", "NaN", "1e", " 1", "9".repeat(101)]) {
       assert.equal(isNumericText(text), false, text);
     }
+  });
+});
+
+describe("valueText", () => {
+  test("turns any JSON value into text", () => {
+    assert.equal(valueText(["a", 1, true]), "a, 1, true");
+    assert.equal(valueText({ a: 1 }), '{"a":1}');
+    assert.equal(valueText([{ a: 1 }, null]), '{"a":1}, ');
+    assert.equal(valueText(null), "");
+    assert.equal(valueText(false), "false");
+  });
+});
+
+describe("jsonText and jsonFromText", () => {
+  test("a JSON field's value is edited as JSON text, indented when asked", () => {
+    assert.equal(jsonText({ plan: "pro", tags: ["a"] }), '{"plan":"pro","tags":["a"]}');
+    assert.equal(jsonText({ plan: "pro" }, 2), '{\n  "plan": "pro"\n}');
+    assert.equal(jsonText(null), "");
+  });
+
+  test("text reads back as its JSON: empty clears, text that isn't JSON is no value", () => {
+    assert.deepEqual(jsonFromText(' {"plan": "team"} '), { plan: "team" });
+    assert.equal(jsonFromText('"text"'), "text");
+    assert.equal(jsonFromText("  "), null);
+    assert.equal(jsonFromText("{plan: team"), undefined);
   });
 });

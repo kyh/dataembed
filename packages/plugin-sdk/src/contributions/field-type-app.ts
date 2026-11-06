@@ -61,7 +61,10 @@ export interface FieldTypeAppBinding {
   Cell?: ComponentType<FieldCellProps>;
   ConfigForm?: ComponentType<FieldConfigFormProps>;
   Editor?: ComponentType<FieldEditorProps>;
-  /** Plain text of a value; `viewer`: once hydrated, the viewer's locale and zone. Default: valueText. */
+  /**
+   * Plain text of a value, never an empty one (null or ""): the host reads those as "" first.
+   * `viewer`: once hydrated, the viewer's locale and zone. Default: valueText.
+   */
   format?: (attribute: Attribute, value: JsonValue, options: { viewer: boolean }) => string;
   grid: FieldGridBinding;
   /** Too long for one line: left out of compact rows, clamped on cards. */

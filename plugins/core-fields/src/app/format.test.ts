@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { formatDateForDisplay } from "@repo/datagrid/lib/data-grid-values";
+import { makeAttribute } from "@repo/plugin-sdk/testing";
+
+import {
+  formatCheckbox,
+  formatCurrency,
+  formatDate,
+  formatMultiSelect,
+  formatNumber,
+  formatSelect,
+  formatTimestamp,
+} from "./format";
+
+const field = (type: string, config: Attribute["config"] = {}) =>
+  makeAttribute({ config, slug: "field", type });
+
+const pinned = { viewer: false };
+const viewer = { viewer: true };
+
+describe("core values as text", () => {
+  test("formats money in the field's currency, numbers with separators", () => {
+    assert.equal(
+      formatCurrency(field("currency", { currency: "EUR" }), 1234.5, pinned),
+      "€1,234.50",
+    );
+    assert.equal(formatCurrency(field("currency"), "2500", pinned), "$2,500.00");
+    assert.equal(formatNumber(field("number"), 1_250_000, pinned), "1,250,000");
+    assert.equal(formatNumber(field("number"), "not a number", pinned), "not a number");
+  });
+
+  test("shows option labels for selects", () => {
+    const options = [
+      { color: "blue" as const, label: "Qualified", value: "qualified" },
+      { color: "green" as const, label: "Won", value: "won" },
+    ];
+    assert.equal(formatSelect(field("select", { options }), "won", pinned), "Won");
+    assert.equal(
+      formatMultiSelect(field("multi_select", { options }), ["qualified", "other"], pinned),
+      "Qualified, other",
+    );
+  });
+
+  test("pins dates to UTC so the server and the first client render agree", () => {
+    assert.equal(formatDate(field("date"), "2026-01-31", pinned), "1/31/2026");
+    assert.equal(
+      formatTimestamp(field("timestamp"), "2026-01-31T09:30:00Z", pinned),
+      "Jan 31, 2026, 9:30 AM UTC",
+    );
+  });
+
+  test("once hydrated, dates read as the grid shows them, in the viewer's zone", () => {
+    const instant = "2026-10-21T04:30:00.000Z";
+    assert.equal(
+      formatTimestamp(field("timestamp"), instant, viewer),
+      formatDateForDisplay(instant, { withTime: true }),
+    );
+    assert.equal(
+      formatDate(field("date"), "2026-10-15", viewer),
+      formatDateForDisplay("2026-10-15"),
+    );
+  });
+
+  test("checkboxes read as words", () => {
+    assert.equal(formatCheckbox(field("checkbox"), true, pinned), "Yes");
+    assert.equal(formatCheckbox(field("checkbox"), false, pinned), "No");
+  });
+});

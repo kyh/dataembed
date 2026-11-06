@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import { CORE_ATTRIBUTE_TYPES, CORE_TYPE_META } from "@repo/contract/crm/attribute-schema";
+import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
-import { registeredFieldType } from "../plugins/registry";
+import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
 import { parseAttributeConfig, parseFieldValue } from "./field-types";
 import { findUnstorableText, toStorableProvenance, toStorableText } from "./storable-text";
 
@@ -63,11 +65,45 @@ describe("core field types", () => {
       timestamp: "timestamptz",
       url: "text",
     });
+    const filterVariants = Object.fromEntries(
+      CORE_ATTRIBUTE_TYPES.map((type) => [type, fieldType(type).filterVariant]),
+    );
+    assert.deepEqual(filterVariants, {
+      checkbox: "boolean",
+      currency: "number",
+      date: "date",
+      email: "text",
+      json: "none",
+      long_text: "text",
+      multi_select: "multiSelect",
+      number: "number",
+      phone: "text",
+      rating: "number",
+      record_reference: "none",
+      select: "select",
+      text: "text",
+      timestamp: "date",
+      url: "text",
+    });
     for (const type of CORE_ATTRIBUTE_TYPES) {
-      assert.equal(fieldType(type).filterVariant, CORE_TYPE_META[type].filterVariant);
       assert.equal(fieldType(type).pluginId, "core-fields");
       assert.equal(fieldType(type).core, true);
     }
+  });
+
+  test("are exactly what the core-fields plugin declares, bare ids in its order", () => {
+    const manifests: readonly PluginManifest[] = BUNDLED_MANIFESTS;
+    const coreFields = manifests.find((manifest) => manifest.id === "core-fields");
+    assert.deepEqual(
+      coreFields?.contributes.fieldTypes?.map((declaration) => declaration.id),
+      [...CORE_ATTRIBUTE_TYPES],
+    );
+    assert.deepEqual(
+      [...getPluginRegistry().fieldTypes.values()]
+        .filter((definition) => definition.core)
+        .map((definition) => definition.type),
+      [...CORE_ATTRIBUTE_TYPES],
+    );
   });
 
   test("references need a column; json and references don't sort; json is import-only", () => {
@@ -95,6 +131,28 @@ describe("core field types", () => {
     assert.throws(() => parseAttributeConfig(fieldType("record_reference"), {}), {
       code: "BAD_REQUEST",
     });
+  });
+
+  test("a plugin type's config is its declared schema's, refused in the type's words", () => {
+    assert.throws(() => parseAttributeConfig(fieldType("ai-enrich/ai"), { plugin: {} }), {
+      code: "BAD_REQUEST",
+      message: "AI settings: Write a prompt.",
+    });
+    assert.deepEqual(
+      parseAttributeConfig(fieldType("ai-enrich/ai"), {
+        currency: "EUR",
+        plugin: { prompt: "Hi" },
+      }),
+      {
+        plugin: {
+          autoRun: false,
+          grounding: "none",
+          options: [],
+          outputType: "text",
+          prompt: "Hi",
+        },
+      },
+    );
   });
 });
 

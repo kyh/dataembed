@@ -31,7 +31,8 @@ export interface DraftOption {
   value: string;
 }
 
-export const draftOptionsOf = (options: SelectOption[] | undefined): DraftOption[] =>
+/** The stored options as drafts: each keeps its value. */
+export const draftOptionsOf = (options: readonly SelectOption[] | undefined): DraftOption[] =>
   (options ?? []).map((option) => ({ ...option, key: option.value, locked: true }));
 
 /** New options store their label as their value; existing ones keep the value they have. */
@@ -43,12 +44,6 @@ export const toSelectOptions = (drafts: DraftOption[]): SelectOption[] =>
       label: draft.label.trim(),
       value: draft.locked ? draft.value : draft.label.trim(),
     }));
-
-/** The first problem with the options, or null. */
-export const optionsError = (drafts: DraftOption[]): string | null => {
-  const values = toSelectOptions(drafts).map((option) => option.value);
-  return new Set(values).size === values.length ? null : "Each option needs a different name.";
-};
 
 interface SelectOptionsEditorProps {
   disabled?: boolean;

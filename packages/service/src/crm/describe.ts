@@ -7,6 +7,7 @@
  * described is told in full.
  */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { selectOptionText } from "@repo/contract/crm/select-options";
 import {
   OPERATORS_BY_VARIANT,
   REFERENCE_OPERATORS,
@@ -33,7 +34,6 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import { listDataSources } from "./data-sources";
 import { toAttribute } from "./dto";
-import { optionText } from "./field-types";
 import { loadAttributeRowsByObject } from "./metadata";
 import { getObject, listObjects } from "./objects";
 import { listViewsByObject } from "./views";
@@ -113,7 +113,7 @@ const longPartsOf = (
   const { options, plugin } = attribute.config;
   if (options && options.length > 0) {
     const told = short ? options.slice(0, MAX_OPTIONS) : options;
-    parts.options = told.map(optionText);
+    parts.options = told.map(selectOptionText);
     if (told.length < options.length) {
       shortened.push("options");
     }

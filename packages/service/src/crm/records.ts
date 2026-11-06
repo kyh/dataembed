@@ -26,7 +26,7 @@ import type {
   WriteWarning,
   WrittenRecord,
 } from "@repo/contract/record/record-schema";
-import { pluralNoun } from "@repo/contract/text";
+import { listSome, pluralNoun } from "@repo/contract/text";
 import { and, desc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, recordEvent, recordValue } from "@repo/db/drizzle-schema";
@@ -92,7 +92,6 @@ import {
   badValue,
   databaseUnavailable,
   forbidden,
-  listSome,
   notFound,
   toClientError,
 } from "./errors";
@@ -464,7 +463,11 @@ const sourceSortsOf = (scope: RecordScope, sorts: readonly SortItem[]): SourceSo
   return sorts.map((sort) => {
     const target = requireAttribute(scope, sort.attributeId);
     if (!isSortable(target)) {
-      throw badRequest(`${target.label} can't be sorted: only values stored in the table can.`);
+      throw badRequest(
+        isColumnAttribute(target)
+          ? `${target.label} can't be sorted: ${definitionOf(target).label} fields don't sort.`
+          : `${target.label} can't be sorted: only values stored in the table can.`,
+      );
     }
     return { column: target.columnName, direction: sort.direction };
   });

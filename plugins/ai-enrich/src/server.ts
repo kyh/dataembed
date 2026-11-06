@@ -2,9 +2,10 @@ import { definePluginServer } from "@repo/plugin-sdk/server";
 
 import { enrichRecordsAction, runCellsAction, runColumnAction } from "./actions";
 import { autoRunOnCreate } from "./auto-run";
-import { AI_ATTRIBUTE_TYPE, AI_FIELD_TYPE } from "./config";
+import { AI_ATTRIBUTE_TYPE, AI_FIELD_TYPE, parseAiConfig } from "./config";
 import { fillJob } from "./fill/job";
 import { manifest } from "./manifest";
+import { storedAiValueSchema } from "./output";
 
 const AGENT_NOTE = [
   `AI fields (type ${AI_ATTRIBUTE_TYPE}) are filled by the workspace model from a prompt per record; each cell has a status (idle, queued, running, done, failed) and evidence.`,
@@ -14,7 +15,10 @@ const AGENT_NOTE = [
 ].join(" ");
 
 export default definePluginServer(manifest, (api) => {
-  api.fieldTypes.bind(AI_FIELD_TYPE, {});
+  // A value is the output type's, whoever writes it (the model, or a person editing it).
+  api.fieldTypes.bind(AI_FIELD_TYPE, {
+    value: (config) => storedAiValueSchema(parseAiConfig(config.plugin)),
+  });
   api.actions.register(runCellsAction);
   api.actions.register(runColumnAction);
   api.actions.register(enrichRecordsAction);

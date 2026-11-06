@@ -59,7 +59,24 @@ describe("bundled plugins", () => {
   });
 
   test("full ids are API: each one is pinned, so a removed or renamed id fails here", () => {
-    assert.deepEqual(fullIds("fieldTypes"), ["ai-enrich/ai"]);
+    assert.deepEqual(fullIds("fieldTypes"), [
+      "text",
+      "long_text",
+      "number",
+      "currency",
+      "rating",
+      "checkbox",
+      "date",
+      "timestamp",
+      "select",
+      "multi_select",
+      "email",
+      "phone",
+      "url",
+      "record_reference",
+      "json",
+      "ai-enrich/ai",
+    ]);
     assert.deepEqual(fullIds("viewTypes"), []);
     assert.deepEqual(fullIds("dataSourceKinds"), []);
     assert.deepEqual(fullIds("panels"), []);
