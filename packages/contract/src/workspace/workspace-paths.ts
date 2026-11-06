@@ -6,6 +6,8 @@
  * that leaves the app. Client-safe.
  */
 
+import type { IconName } from "../icon";
+
 /**
  * The pattern of a workspace's slug (`acme-k3x9q0`), as its source: the name's ASCII slug (or
  * `workspace`), a hyphen, then six random base-36 characters (`workspaceSlug` in
@@ -42,6 +44,26 @@ export const objectHref = (workspace: string, objectSlug: string): `/${string}` 
  */
 export const settingsHref = (workspace: string, section: string): `/${string}` =>
   workspacePath(workspace, `/settings/${section}`);
+
+/** One settings page: its icon, its name, and its `section` of `settingsHref`. */
+export interface SettingsSectionLink {
+  icon: IconName;
+  label: string;
+  section: string;
+}
+
+/**
+ * The settings pages, in order, as the settings tabs, the sidebar and the command menu list them:
+ * each at `settingsHref(workspace, section)`.
+ */
+export const SETTINGS_SECTIONS: readonly SettingsSectionLink[] = [
+  { icon: "settings", label: "General", section: "workspace" },
+  { icon: "users", label: "Members", section: "members" },
+  { icon: "database", label: "Data sources", section: "data-sources" },
+  { icon: "layers", label: "Objects", section: "objects" },
+  { icon: "plug", label: "Plugins", section: "plugins" },
+  { icon: "bot", label: "AI & agents", section: "ai" },
+];
 
 /** The workspace a path of the app is in: its first segment, when that is a slug; else null. */
 export const workspaceOfPath = (pathname: string): string | null => {
