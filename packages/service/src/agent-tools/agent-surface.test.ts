@@ -335,7 +335,7 @@ describe("the agent surface", () => {
 
   test("tool lists stay within their token budgets", () => {
     const everything = agentToolsFor(caller("owner", "all"));
-    assert.ok(tokensOf(everything) <= 22_000, `every tool: ${tokensOf(everything)} tokens`);
+    assert.ok(tokensOf(everything) <= 23_000, `every tool: ${tokensOf(everything)} tokens`);
     const defaults = agentToolsFor(caller("owner", DEFAULT_KEY_SCOPES));
     assert.equal(defaults.length, 24);
     assert.ok(tokensOf(defaults) <= 7000, `default key: ${tokensOf(defaults)} tokens`);

@@ -19,7 +19,6 @@ import {
 } from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
-import { presentAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import { createViewInput, updateViewInput } from "@repo/contract/crm/view-schema";
 import { createApiKeyInput } from "@repo/contract/ai/ai-schema";

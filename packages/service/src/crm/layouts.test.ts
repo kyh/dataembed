@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
+import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import { layoutChangedData } from "@repo/contract/error-data";
 import type {
@@ -113,7 +114,7 @@ const extras = definePluginManifest({
 });
 
 const registry = createPluginRegistry([coreFields, pages, extras], {
-  "core-fields": null,
+  "core-fields": BUNDLED_SERVERS["core-fields"],
   "test-extras": null,
   "test-pages": null,
 });

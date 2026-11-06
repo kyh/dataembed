@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
+import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import type { Contributes } from "@repo/plugin-sdk/manifest";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
@@ -29,7 +30,7 @@ const withViewTypes = (viewTypes: NonNullable<Contributes["viewTypes"]>) =>
         tier: "default",
       }),
     ],
-    { "core-fields": null, "test-views": null },
+    { "core-fields": BUNDLED_SERVERS["core-fields"], "test-views": null },
   );
 
 const viewType = (options: z.ZodObject) => ({
