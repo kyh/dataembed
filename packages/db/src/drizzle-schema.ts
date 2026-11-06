@@ -412,8 +412,11 @@ export const pluginInstallation = pgTable.withRLS(
   "plugin_installation",
   {
     createdAt: createdAt(),
-    enabled: boolean("enabled").notNull(),
-    id: uuid("id").defaultRandom().primaryKey(),
+    /**
+     * Turned on or off by an admin; null until then: the plugin follows its tier (a `default`
+     * plugin is on). Core plugins are always on and never get a value.
+     */
+    enabled: boolean("enabled"),
     organizationId: organizationId(),
     pluginId: text("plugin_id").notNull(),
     /** AES-256-GCM envelope of a JSON object of secret values. Write-only over the API. */
@@ -421,9 +424,7 @@ export const pluginInstallation = pgTable.withRLS(
     settings: jsonb("settings").$type<JsonObject>().default({}).notNull(),
     updatedAt: updatedAt(),
   },
-  (table) => [
-    uniqueIndex("plugin_installation_org_plugin_idx").on(table.organizationId, table.pluginId),
-  ],
+  (table) => [primaryKey({ columns: [table.organizationId, table.pluginId] })],
 );
 
 export const pluginKv = pgTable.withRLS(

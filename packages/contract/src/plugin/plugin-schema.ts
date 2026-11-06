@@ -3,13 +3,12 @@ import { z } from "zod";
 import { attributeRefSchema, objectRefSchema, recordIdSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
 import { jsonObjectSchema } from "../crm/value-schema";
+import type { DataSourceCapabilities } from "../data-source/kind";
+import type { IconName } from "../icon";
 import { MAX_RECORDS_PER_WRITE } from "../record/record-schema";
-
-/** A plugin id: kebab-case, also the namespace for its field types, actions and storage. */
-export const pluginIdSchema = z
-  .string()
-  .regex(/^[a-z][a-z0-9-]*$/u)
-  .max(60);
+import type { SlotId } from "./slots";
+import type { PluginTier } from "./type-id";
+import { pluginIdSchema } from "./type-id";
 
 /** What an action operates on, which decides where the UI offers it. */
 const actionTargetKindSchema = z.enum(["workspace", "object", "records", "attribute"]);
@@ -62,31 +61,6 @@ export const listActionsInput = z.object({
     .describe("The actions for this object's records and attributes; omit for workspace actions"),
 });
 
-/** Readiness, independent of `enabled`: a disabled plugin can still report what it needs. */
-const pluginStatusSchema = z.enum(["ready", "needs_configuration"]);
-export type PluginStatus = z.infer<typeof pluginStatusSchema>;
-
-type PluginSettingType = "string" | "text" | "number" | "boolean" | "select";
-
-export interface PluginSettingInfo {
-  default: JsonValue;
-  description: string | null;
-  /** True for `number` settings that take whole numbers only. */
-  integer: boolean;
-  key: string;
-  label: string;
-  /** Bounds for `number` settings. */
-  max: number | null;
-  /** The longest value `string` and `text` settings take. */
-  maxLength: number | null;
-  min: number | null;
-  options: { label: string; value: string }[] | null;
-  /** Hint for `string` / `text` settings. */
-  placeholder: string | null;
-  type: PluginSettingType;
-  value: JsonValue;
-}
-
 export interface PluginSecretInfo {
   description: string | null;
   /** True when the deployment provides the value through an environment variable. */
@@ -119,36 +93,68 @@ export interface PluginActionInfo {
   title: string;
 }
 
-export interface PluginFieldTypeInfo {
-  /** Action id that computes a single cell, when the type supports running cells. */
-  cellAction: string | null;
-  /** JSON Schema of the type's `config.plugin`. */
-  config: JsonObject;
-  description: string;
-  icon: string;
-  label: string;
-  pluginId: string;
-  /** Full type id, `<pluginId>/<type>`. */
-  type: string;
+/** Where a plugin is listed. */
+const PLUGIN_CATEGORIES = ["agents", "ai", "data", "views"] as const;
+export type PluginCategory = (typeof PLUGIN_CATEGORIES)[number];
+
+/**
+ * Whether a plugin works in this workspace now: `disabled` is off (never for core);
+ * `needs_configuration` is on but lacking something (`stateMessage`). On = not `disabled`.
+ */
+export type PluginState = "enabled" | "disabled" | "needs_configuration";
+
+interface ContributionInfoBase {
+  description: string | null;
+  icon: IconName;
+  /** Full id (`text`, `table`, `kanban/board`, `core-record/fields`). */
+  id: string;
+  title: string;
 }
 
-/** Where a plugin is listed. */
-const PLUGIN_CATEGORIES = ["agents", "ai", "data", "integrations", "productivity"] as const;
-export type PluginCategory = (typeof PLUGIN_CATEGORIES)[number];
+export type PluginContributionInfo =
+  | (ContributionInfoBase & {
+      cellAction: string | null;
+      /** JSON Schema of the type's `config.plugin`; null when it takes none (every core type). */
+      config: JsonObject | null;
+      kind: "fieldTypes";
+    })
+  | (ContributionInfoBase & {
+      attributeTypes: string[];
+      kind: "viewTypes";
+      /** JSON Schema (input side) of the options a view of this type takes. */
+      options: JsonObject;
+    })
+  | (ContributionInfoBase & {
+      attributeTypes: string[];
+      /** Placed by default at this order; null: offered in "Add section", not placed. */
+      default: { order: number } | null;
+      kind: "panels";
+      /** JSON Schema (input side) of its options; null when it takes none. */
+      options: JsonObject | null;
+      slot: SlotId;
+    })
+  | (ContributionInfoBase & { capabilities: DataSourceCapabilities; kind: "dataSourceKinds" })
+  | (ContributionInfoBase & { kind: "templates"; objects: string[] });
 
 export interface PluginInfo {
   actions: PluginActionInfo[];
   category: PluginCategory;
+  /** Everything it adds, field types included, in kind order then declaration order. */
+  contributions: PluginContributionInfo[];
   description: string;
-  enabled: boolean;
-  fieldTypes: PluginFieldTypeInfo[];
-  icon: string;
+  /** True while its on/off is the tier's default (nobody turned it on or off here); always for core. */
+  followsDefault: boolean;
+  icon: IconName;
   id: string;
   name: string;
   secrets: PluginSecretInfo[];
-  settings: PluginSettingInfo[];
-  status: PluginStatus;
-  statusMessage: string | null;
+  /** The settings form: its JSON Schema (input side, defaults) and the current values. */
+  settings: { schema: JsonObject; values: JsonObject };
+  /** The one source of truth for on/off: on is `state !== "disabled"`. */
+  state: PluginState;
+  /** What a plugin that needs configuration lacks; null otherwise. */
+  stateMessage: string | null;
+  tier: PluginTier;
 }
 
 export const RUN_STATUSES = ["queued", "running", "completed", "failed", "cancelled"] as const;

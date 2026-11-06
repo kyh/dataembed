@@ -32,7 +32,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "One plugin with its state in this workspace: on or off, ready or what it needs, its settings, which secrets are set (never their values), its actions and field types.",
+          "One plugin with its tier (core: built in and always on; default: on until an admin turns it off) and its state in this workspace (enabled, disabled, or needs_configuration with what it lacks), its settings (their JSON Schema and values), which secrets are set (never their values), its actions, and what it contributes (field types, view types, page sections, data-source kinds, templates) with their config and option schemas.",
         summary: "Get a plugin",
       }),
       access(browse),
@@ -44,7 +44,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Every plugin with its state in this workspace (on or off, ready or what it needs), settings, which secrets are set (never their values), actions and field types with their config schemas (what attributes_create takes for a plugin type).",
+          "Every plugin with its tier (core or default) and state in this workspace (enabled, disabled, or needs_configuration with what it lacks), settings (JSON Schema and values), which secrets are set (never their values), actions, and contributions with their config and option schemas: a field type's config schema is what attributes_create takes in config.plugin.",
         summary: "List plugins",
       }),
       access(browse),
@@ -87,7 +87,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Turns a plugin on or off for the workspace. An enabled plugin's automations act with every scope; turning one off ends its runs and hides its actions and field types.",
+          "Turns a plugin on or off for the workspace. An enabled plugin's automations act with every scope; turning one off ends its runs and hides its actions and field types. Built-in plugins are always on and refuse.",
         summary: "Enable or disable a plugin",
       }),
       access({
@@ -125,7 +125,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "Updates a plugin's settings for this workspace: the keys given change, null resets one. The copilot instructions plugin's text is read by every agent of the workspace.",
+          "Updates a plugin's settings for this workspace: the keys given change, null resets one; each value must fit the setting's JSON Schema (plugins_get).",
         summary: "Update plugin settings",
       }),
       access({

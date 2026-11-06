@@ -107,7 +107,7 @@ export const attributeContract = {
     .meta(
       openapi({
         description:
-          "Adds an attribute (a field) to an object: a real column on managed objects, a field stored in dataembed on a connected database. A reference names the object it points at (config.reference.targetObject); a select lists its options. Plugin types (an AI field is ai-enrich/ai) take their own config in config.plugin: plugins_list gives every field type with its config schema.",
+          "Adds an attribute (a field) to an object: a real column on managed objects, a field stored in dataembed on a connected database. A reference names the object it points at (config.reference.targetObject); a select lists its options. Its type is one of the core types (text, number, select, record_reference, …) or a plugin type (ai-enrich/ai), whose own config goes in config.plugin; plugins_list gives each with its config schema.",
         summary: "Create an attribute",
       }),
       access({ callers: "agents", kind: "write", role: "member", scope: "schema:write" }),

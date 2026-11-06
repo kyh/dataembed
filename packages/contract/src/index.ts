@@ -44,6 +44,15 @@ export const accessAt = (path: readonly string[]): Access | undefined => {
   return procedure instanceof ProcedureContract ? getAccess(procedure) : undefined;
 };
 
+/**
+ * What a call tells the link besides its input: the workspace it acts in, by slug (the page's
+ * URL names it), sent as `WORKSPACE_HEADER`. A call outside any workspace (the person's
+ * workspaces, an invitation) names none.
+ */
+export interface CallContext {
+  workspace?: string;
+}
+
 /** A client of the contract; `TClientContext` is what each call may tell its link. */
 export type ContractClient<TClientContext extends ClientContext = object> = RouterContractClient<
   typeof contract,

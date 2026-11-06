@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { mayCall } from "@repo/contract/procedure-access";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { pageOrigin } from "@/lib/agent/page-origin";
-import { mayCall } from "@/orpc/procedure-access";
 import { fetchQuery, HydrateClient, prefetch } from "@/orpc/server";
 
 import { AiSettingsView } from "./_components/ai-settings-view";
