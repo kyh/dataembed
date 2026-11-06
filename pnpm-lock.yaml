@@ -1021,6 +1021,9 @@ importers:
 
   plugins/crm-starter:
     dependencies:
+      '@repo/contract':
+        specifier: workspace:^
+        version: link:../../packages/contract
       '@repo/plugin-sdk':
         specifier: workspace:^
         version: link:../../packages/plugin-sdk

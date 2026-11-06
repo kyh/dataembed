@@ -91,7 +91,7 @@ describe("bundled plugins", () => {
       "core-nav/settings",
       "ai-enrich/evidence",
     ]);
-    assert.deepEqual(fullIds("templates"), []);
+    assert.deepEqual(fullIds("templates"), ["crm-starter/sales"]);
   });
 
   test("a plugin that owns a bare type id is core", () => {

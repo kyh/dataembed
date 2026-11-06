@@ -49,6 +49,7 @@ import { firstIssueText, parseOrBadRequest } from "../crm/errors";
 import type { RegisteredFieldType } from "../crm/field-types";
 import { toRegisteredFieldType } from "../crm/field-types";
 import type { RegisteredTemplate } from "../crm/templates";
+import { validateTemplate } from "../crm/templates";
 import type { RegisteredViewType } from "../crm/view-types";
 import { toRegisteredViewType } from "../crm/view-types";
 import { settingsJsonSchema } from "./plugin-settings";
@@ -614,6 +615,10 @@ export const createPluginRegistry = (
     builder.addTemplatesAndKinds(collected);
   }
   builder.checkFieldTypeNames();
+  // 7: a template is checked once every plugin's field and view types are in (it may name any).
+  for (const template of builder.templates) {
+    validateTemplate(template, builder);
+  }
   return builder.build();
 };
 

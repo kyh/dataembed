@@ -2,16 +2,196 @@
  * Templates as the service resolves them (`registry.templates`): what a plugin's manifest declares
  * (the plugin card's view of it) joined with the body its server entry binds (objects, fields,
  * views and sample rows), in bundled order.
+ *
+ * Every new workspace gets every template (`bootstrapWorkspace`), so a body that can't be applied
+ * would fail every sign-up: `validateTemplate` refuses it when the registry loads instead, with
+ * `bad_template`. Templates name everything by slug: an object's references and rows name earlier
+ * objects of the same template, and its views and rows name its own fields.
  */
+import type { RefAttribute } from "@repo/contract/crm/attribute-ref";
+import { resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
+import { viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
 import type {
   TemplateContribution,
+  TemplateField,
   TemplateObject,
+  TemplateView,
 } from "@repo/plugin-sdk/contributions/templates";
+import { PluginLoadError } from "@repo/plugin-sdk/errors";
 
-import type { RegisteredContributionBase } from "../plugins/registry";
+import type { PluginRegistry, RegisteredContributionBase } from "../plugins/registry";
+import { firstIssueText } from "./errors";
 
 export interface RegisteredTemplate extends RegisteredContributionBase {
   declaration: TemplateContribution;
   /** The bound body's objects, in creation order. */
   objects: readonly TemplateObject[];
 }
+
+/** What a template is checked against: the field and view types every plugin registered. */
+type TemplateTypes = Pick<PluginRegistry, "fieldTypes" | "viewTypes">;
+
+/** Refuses with one sentence of what is wrong. */
+type Fail = (detail: string) => PluginLoadError;
+
+/** The columns every managed object has of its own (`createManagedObject`): no field takes them. */
+const OWN_COLUMNS: ReadonlySet<string> = new Set(["id", "created_at", "updated_at"]);
+
+const listed = (slugs: readonly string[]) => (slugs.length === 0 ? "none" : slugs.join(", "));
+
+/** A field as a view option's attribute reference sees it: named by its slug, which is its id here. */
+const refAttribute = (field: TemplateField): RefAttribute => ({
+  id: field.slug,
+  label: field.label,
+  slug: field.slug,
+  type: field.type,
+});
+
+/** A non-reference field's type is one people add as a column (json is import-only). */
+const checkFieldType = (
+  field: TemplateField,
+  earlier: ReadonlyMap<string, ReadonlySet<string>>,
+  types: TemplateTypes,
+  fail: Fail,
+) => {
+  if (field.type === "record_reference") {
+    if (!earlier.has(field.references)) {
+      throw fail(
+        `the field "${field.slug}" references "${field.references}", which isn't an object made before it`,
+      );
+    }
+    return;
+  }
+  const definition = types.fieldTypes.get(field.type);
+  if (!definition?.managedColumn || !definition.offered) {
+    throw fail(
+      `the field "${field.slug}" is ${definition?.label ?? field.type}: a template's fields are types people add as columns`,
+    );
+  }
+};
+
+/** Its type is registered, its config names fields of the object, its options parse. */
+const checkView = (
+  view: TemplateView,
+  fields: ReadonlyMap<string, TemplateField>,
+  types: TemplateTypes,
+  fail: Fail,
+) => {
+  const what = `the view "${view.name}"`;
+  const viewType = types.viewTypes.get(view.type);
+  if (!viewType) {
+    throw fail(`${what} is of the type "${view.type}", which no plugin declares`);
+  }
+  const config = viewSharedConfigSchema.safeParse(view.config ?? {});
+  if (!config.success) {
+    throw fail(`${what}: ${firstIssueText(config.error)}`);
+  }
+  const { columns, filter, sorts } = config.data;
+  const unknown = [...columns, ...filter.conditions, ...sorts].find(
+    ({ attributeId }) => !fields.has(attributeId),
+  );
+  if (unknown) {
+    throw fail(`${what} names "${unknown.attributeId}", which is no field of it`);
+  }
+  const resolved = resolveAttributeRefs(
+    view.options ?? {},
+    viewType.attributeRefs,
+    [...fields.values()].map(refAttribute),
+  );
+  if (!resolved.ok) {
+    throw fail(
+      `${what}'s ${resolved.key} names "${resolved.name}", ${resolved.reason === "unknown" ? "which is no field of it" : "a field of a type it doesn't take"}`,
+    );
+  }
+  const options = viewType.declaration.options.safeParse(resolved.options);
+  if (!options.success) {
+    throw fail(`${what}: ${firstIssueText(options.error)}`);
+  }
+};
+
+/**
+ * Its rows' keys are unique; values name its fields, dates its date fields, and refs its
+ * reference fields, each naming a row key of the object it points at. Returns its row keys.
+ */
+const checkRows = (
+  object: TemplateObject,
+  fields: ReadonlyMap<string, TemplateField>,
+  earlier: ReadonlyMap<string, ReadonlySet<string>>,
+  types: TemplateTypes,
+  fail: Fail,
+): ReadonlySet<string> => {
+  const keys = new Set<string>();
+  const isDate = (field: TemplateField | undefined) =>
+    field !== undefined && types.fieldTypes.get(field.type)?.filterVariant === "date";
+  for (const row of object.rows ?? []) {
+    if (row.key !== undefined) {
+      if (keys.has(row.key)) {
+        throw fail(`the row key "${row.key}" is used twice`);
+      }
+      keys.add(row.key);
+    }
+    for (const slug of Object.keys(row.values)) {
+      const field = fields.get(slug);
+      if (!field || field.type === "record_reference") {
+        throw fail(
+          `a row's values name "${slug}", which is no field of it (references go in refs)`,
+        );
+      }
+    }
+    for (const slug of Object.keys(row.dates ?? {})) {
+      if (!isDate(fields.get(slug))) {
+        throw fail(`a row's dates name "${slug}", which is no date field of it`);
+      }
+    }
+    for (const [slug, key] of Object.entries(row.refs ?? {})) {
+      const field = fields.get(slug);
+      if (field?.type !== "record_reference") {
+        throw fail(`a row's refs name "${slug}", which is no reference field of it`);
+      }
+      if (!earlier.get(field.references)?.has(key)) {
+        throw fail(`a row's ${slug} names "${key}", which is no row key of ${field.references}`);
+      }
+    }
+  }
+  return keys;
+};
+
+/**
+ * Refuses (`PluginLoadError` "bad_template") a template bootstrap couldn't apply: bound objects
+ * that aren't the declared slugs in order; a slug used twice; a reference to an object that isn't
+ * made before it; a field type people can't add as a column; a view of an unknown type or naming
+ * an unknown field; a row key used twice, or a row naming an unknown field or row key.
+ */
+export const validateTemplate = (template: RegisteredTemplate, types: TemplateTypes) => {
+  const failIn =
+    (where: string): Fail =>
+    (detail) =>
+      new PluginLoadError("bad_template", template.pluginId, `${where}: ${detail}`);
+  const fail = failIn(`template "${template.localId}"`);
+  const slugs = template.objects.map((object) => object.slug);
+  const declared = template.declaration.objects;
+  const twice = slugs.find((slug, index) => slugs.indexOf(slug) !== index);
+  if (twice !== undefined) {
+    throw fail(`it binds the object "${twice}" twice`);
+  }
+  if (slugs.length !== declared.length || slugs.some((slug, index) => slug !== declared[index])) {
+    throw fail(`it binds ${listed(slugs)}, but its manifest declares ${listed(declared)}`);
+  }
+  /** The objects made so far, with their row keys: what a reference may point at. */
+  const earlier = new Map<string, ReadonlySet<string>>();
+  for (const object of template.objects) {
+    const failOn = failIn(`template "${template.localId}", object "${object.slug}"`);
+    const fields = new Map<string, TemplateField>();
+    for (const field of object.fields) {
+      if (fields.has(field.slug) || OWN_COLUMNS.has(field.slug)) {
+        throw failOn(`the field slug "${field.slug}" is taken`);
+      }
+      fields.set(field.slug, field);
+      checkFieldType(field, earlier, types, failOn);
+    }
+    for (const view of object.views ?? []) {
+      checkView(view, fields, types, failOn);
+    }
+    earlier.set(object.slug, checkRows(object, fields, earlier, types, failOn));
+  }
+};
