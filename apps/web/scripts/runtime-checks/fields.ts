@@ -27,7 +27,7 @@ const objectOf = z.object({
   object: z.object({ id: z.string() }),
 });
 
-export const objectBySlug = (person: Person, slug: string, object: string) =>
+const objectBySlug = (person: Person, slug: string, object: string) =>
   rpcOk(person, "objects/get", { object }, objectOf, slug);
 
 /** Starts a new field of `type` on the object settings page, named `name`. */

@@ -6,8 +6,8 @@
  * Start a server (`next dev`, or `next build` then `next start`) with
  * `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`, then run this:
  *
- *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F web runtime:checks
- *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F web runtime:checks --only=4,10
+ *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks
+ *   RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks --only=4,10
  *
  * `RUNTIME_ORIGIN` names the server (default http://localhost:3000). A line per check, then the
  * process exits non-zero if any failed. A check fails too if the console logged an error or a
