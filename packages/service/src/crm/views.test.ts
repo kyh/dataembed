@@ -379,17 +379,17 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("an object keeps a view everyone sees", async () => {
-    const schema = await getObject(fixture.workspace, "deals");
+    const schema = await getObject(fixture.workspace, "companies");
     const shared = schema.views.filter((view) => !view.personal);
     assert.equal(shared.length, 1);
     const [only] = shared;
     assert.ok(only);
     await assert.rejects(
-      deleteView(fixture.workspace, { object: "deals", view: only.id }),
+      deleteView(fixture.workspace, { object: "companies", view: only.id }),
       (error: Error) => hasCode("BAD_REQUEST")(error) && error.message.includes("last shared view"),
     );
     await assert.rejects(
-      updateView(fixture.workspace, { object: "deals", personal: true, view: only.id }),
+      updateView(fixture.workspace, { object: "companies", personal: true, view: only.id }),
       (error: Error) => hasCode("BAD_REQUEST")(error) && error.message.includes("everyone sees"),
     );
   });

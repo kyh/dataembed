@@ -836,7 +836,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     });
     const { view } = presented.parse(
       await ok(copilot, "views_create", {
-        name: "Pipeline",
+        name: "Stages",
         object: "deals",
         options: { groupBy: "stage" },
         type: "kanban/board",
@@ -862,14 +862,14 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     assert.equal(board?.options.groupBy, "stage");
 
     const table = presented.parse(
-      await ok(copilot, "views_update", { object: "deals", type: "table", view: "Pipeline" }),
+      await ok(copilot, "views_update", { object: "deals", type: "table", view: "Stages" }),
     );
     assert.deepEqual([table.view.type, table.view.options], ["table", {}]);
     const back = presented.parse(
       await ok(copilot, "views_update", {
         object: "deals",
         type: "kanban/board",
-        view: "Pipeline",
+        view: "Stages",
       }),
     );
     assert.equal(back.view.options.groupBy, "stage");
@@ -881,7 +881,7 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       type: "kanban/board",
     });
     assert.match(notSelect, /stage/u);
-    await ok(copilot, "views_delete", { object: "deals", view: "Pipeline" });
+    await ok(copilot, "views_delete", { object: "deals", view: "Stages" });
   });
 
   test("long text: lists and write results cut it and say so; records_get reads it whole", async () => {
