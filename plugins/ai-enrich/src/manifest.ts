@@ -1,14 +1,29 @@
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 
+import { AI_ENRICH_ID, AI_FIELD_TYPE, aiConfigSchema } from "./config";
+
 export const manifest = definePluginManifest({
   category: "ai",
-  defaultEnabled: true,
+  contributes: {
+    fieldTypes: [
+      {
+        cellAction: "run-cells",
+        config: aiConfigSchema,
+        description:
+          "A value the workspace model computes per record from your prompt, optionally reading the record's website.",
+        filterVariant: "text",
+        icon: "sparkles",
+        id: AI_FIELD_TYPE,
+        label: "AI",
+        storage: "overlay",
+      },
+    ],
+  },
   description:
-    "AI attributes: write a prompt once and the workspace model fills a value for every record, with the evidence and sources it used.",
+    "AI fields: write a prompt once and the workspace model fills a value for every record, with the evidence and sources it used.",
   icon: "sparkles",
-  id: "ai-enrich",
-  name: "AI attributes",
+  id: AI_ENRICH_ID,
+  name: "AI fields",
   requiresAi: true,
-  secrets: {},
-  settings: {},
+  tier: "default",
 });

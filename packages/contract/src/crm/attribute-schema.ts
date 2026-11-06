@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { qualifiedIdSchema } from "../plugin/type-id";
 import { objectRefSchema } from "./ref-schema";
 import { jsonObjectSchema } from "./value-schema";
 
@@ -28,15 +29,8 @@ export const CORE_ATTRIBUTE_TYPES = [
 export const coreAttributeTypeSchema = z.enum(CORE_ATTRIBUTE_TYPES);
 export type CoreAttributeType = z.infer<typeof coreAttributeTypeSchema>;
 
-/**
- * A plugin attribute type id: `<pluginId>/<type>`, the plugin's id (kebab-case), then its local
- * type (lowercase letters, digits, `-` and `_`).
- */
-const pluginAttributeTypeSchema = z
-  .string()
-  .regex(/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-_]*$/u, "Expected <pluginId>/<type>");
-
-export const attributeTypeSchema = z.union([coreAttributeTypeSchema, pluginAttributeTypeSchema]);
+/** A core type, or a plugin's `<pluginId>/<type>` (`qualifiedIdSchema`). */
+export const attributeTypeSchema = z.union([coreAttributeTypeSchema, qualifiedIdSchema]);
 export type AttributeType = z.infer<typeof attributeTypeSchema>;
 
 export const isCoreAttributeType = (type: string): type is CoreAttributeType =>

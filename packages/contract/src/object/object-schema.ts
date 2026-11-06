@@ -7,6 +7,7 @@ import {
   attributeTypeSchema,
 } from "../crm/attribute-schema";
 import { attributeRefSchema, objectRefSchema } from "../crm/ref-schema";
+import { objectIconSchema } from "../icon";
 import type { View } from "../crm/view-schema";
 
 /** Where an object's table came from: created by dataembed, or imported from a database. */
@@ -53,25 +54,19 @@ export interface ObjectWithSchema {
   views: View[];
 }
 
-const slugSchema = z
+/** An object's or attribute's slug: lowercase, set when it is made and never changed. */
+export const slugSchema = z
   .string()
   .trim()
   .min(1)
   .max(63)
   .regex(/^[a-z][a-z0-9_]*$/u, "Lowercase letters, digits and underscores, starting with a letter");
 
-/** Lucide icon name in kebab-case. */
-const iconSchema = z
-  .string()
-  .trim()
-  .max(60)
-  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u, "Icon names are kebab-case");
-
 export const objectRefInput = z.object({ object: objectRefSchema });
 
 export const createObjectInput = z.object({
   description: z.string().max(500).optional(),
-  icon: iconSchema.default("box").describe("A Lucide icon name in kebab-case"),
+  icon: objectIconSchema.default("box"),
   labelPlural: z.string().trim().min(1).max(80),
   labelSingular: z.string().trim().min(1).max(80),
   /** Derived from the plural label when omitted. */
@@ -81,7 +76,7 @@ export type CreateObjectInput = z.infer<typeof createObjectInput>;
 
 export const updateObjectInput = z.object({
   description: z.string().max(500).nullable().optional(),
-  icon: iconSchema.optional(),
+  icon: objectIconSchema.optional(),
   labelAttribute: attributeRefSchema
     .nullable()
     .optional()

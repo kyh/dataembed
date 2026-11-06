@@ -14,12 +14,12 @@ import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { pluralize } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { AppIcon } from "@/components/app/app-icon";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
-import { useMayCall } from "@/hooks/use-may-call";
 import { orpc } from "@/orpc/client";
 
 import { ConnectionDialog } from "./connection-dialog";

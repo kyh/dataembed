@@ -3,10 +3,10 @@ import { z } from "zod";
 import type { ActionDefinition } from "@repo/plugin-sdk/server";
 
 import { warnRaw } from "./lib/safe-error";
+import type { WebSearchSettings } from "./manifest";
 import { fuseRankedLists } from "./search/fusion";
 import { NO_PROVIDER_MESSAGE, resolveProviders } from "./search/providers/resolve-providers";
 import { searchAll } from "./search/search-all";
-import { parseSettings } from "./settings";
 
 const DEFAULT_LIMIT = 10;
 
@@ -25,7 +25,7 @@ const webSearchActionInput = z.object({
  * A read-only search for agents: every configured provider, rank-fused and deduped, returned
  * inline as `{ title, url, snippet, providers }[]`. Nothing is written.
  */
-export const webSearchAction: ActionDefinition<typeof webSearchActionInput> = {
+export const webSearchAction: ActionDefinition<typeof webSearchActionInput, WebSearchSettings> = {
   description:
     "Searches the web with every configured provider and returns the rank-fused results (title, url, snippet, providers). Writes nothing.",
   execute: async ({ ctx, input }) => {
@@ -33,7 +33,7 @@ export const webSearchAction: ActionDefinition<typeof webSearchActionInput> = {
     if (providers.length === 0) {
       return { data: [], kind: "result", message: NO_PROVIDER_MESSAGE };
     }
-    const { maxResults } = parseSettings(ctx.settings);
+    const { maxResults } = ctx.settings;
     const limit = Math.min(input.limit ?? DEFAULT_LIMIT, maxResults);
     const { failures, lists } = await searchAll({
       limit,

@@ -5,7 +5,7 @@ import type { KeyboardEvent } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 
-import type { FieldConfigFormProps } from "@repo/plugin-sdk/app";
+import type { FieldConfigFormProps } from "@repo/plugin-sdk/contributions/field-types";
 import { findWebIdentityAttribute } from "@repo/plugin-sdk/util";
 import { Badge, badgeVariants } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
@@ -130,8 +130,9 @@ export const AiConfigForm = ({ attributes, object, onChange, value }: FieldConfi
   const autoRunId = useId();
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
-  const config = readConfigDraft(value);
-  const update = (patch: Partial<AiConfig>) => onChange({ ...config, ...patch });
+  const config = readConfigDraft(value.plugin ?? {});
+  const update = (patch: Partial<AiConfig>) =>
+    onChange({ ...value, plugin: { ...config, ...patch } });
 
   const referenceable = attributes.filter((attribute) => !attribute.isHidden);
   const known = new Set(attributes.map((attribute) => attribute.slug));

@@ -3,32 +3,21 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-/**
- * What the viewer is looking at, for the copilot: the object and view of a records grid (and the
- * rows selected in it), or the record of a record page. Pages publish it with
- * `useSetPageContext`; the copilot panel reads it with `usePageContext`.
- */
-export interface PageContext {
-  objectId: string | null;
-  objectSlug: string | null;
-  recordId: string | null;
-  selectedRecordIds: string[];
-  viewId: string | null;
-}
+import type { PageContext } from "@repo/plugin-sdk/app";
+import { EMPTY_PAGE_CONTEXT, PageContextValue } from "@repo/plugin-sdk/app";
 
-export const EMPTY_PAGE_CONTEXT: PageContext = {
-  objectId: null,
-  objectSlug: null,
-  recordId: null,
-  selectedRecordIds: [],
-  viewId: null,
-};
+/*
+ * What the viewer is looking at, for the copilot: the kind of page, the object and view of a
+ * records grid (and the rows selected in it), the record of a record page, and the sections the
+ * page shows. Pages publish it with `useSetPageContext`; plugin UI reads it with the SDK's
+ * `usePageContext`.
+ */
 
 type SetPageContext = (update: (previous: PageContext) => PageContext) => void;
 
-const PageContextValue = createContext<PageContext>(EMPTY_PAGE_CONTEXT);
 const PageContextSetter = createContext<SetPageContext | null>(null);
 
+/** Provides the SDK's page context (`PageContextValue`) and lets pages publish into it. */
 export const PageContextProvider = ({ children }: { children: ReactNode }) => {
   const [context, setContext] = useState<PageContext>(EMPTY_PAGE_CONTEXT);
   return (
@@ -38,11 +27,56 @@ export const PageContextProvider = ({ children }: { children: ReactNode }) => {
   );
 };
 
-/** The current page context (empty outside a page that publishes one). */
-export const usePageContext = (): PageContext => useContext(PageContextValue);
-
-// Record ids never contain NUL, so it can join them into one comparable dependency.
+// Record and section ids never contain NUL, so it can join them into one comparable dependency.
 const ID_SEPARATOR = "\u0000";
+
+/** A list of ids as one comparable value (undefined stays undefined), and back. */
+export const joinIds = (ids?: readonly string[]) => ids?.join(ID_SEPARATOR);
+export const splitIds = (joined: string): string[] =>
+  joined === "" ? [] : joined.split(ID_SEPARATOR);
+
+/** The part of the context one call publishes, and what it puts back when it stops. */
+const ownedParts = (patch: {
+  objectId?: string | null;
+  objectSlug?: string | null;
+  page?: PageContext["page"];
+  recordId?: string | null;
+  sectionsKey?: string;
+  selectedKey?: string;
+  viewId?: string | null;
+}) => {
+  const set: Partial<PageContext> = {};
+  const reset: Partial<PageContext> = {};
+  if (patch.objectId !== undefined) {
+    set.objectId = patch.objectId;
+    reset.objectId = null;
+  }
+  if (patch.objectSlug !== undefined) {
+    set.objectSlug = patch.objectSlug;
+    reset.objectSlug = null;
+  }
+  if (patch.page !== undefined) {
+    set.page = patch.page;
+    reset.page = null;
+  }
+  if (patch.recordId !== undefined) {
+    set.recordId = patch.recordId;
+    reset.recordId = null;
+  }
+  if (patch.viewId !== undefined) {
+    set.viewId = patch.viewId;
+    reset.viewId = null;
+  }
+  if (patch.sectionsKey !== undefined) {
+    set.sections = splitIds(patch.sectionsKey);
+    reset.sections = [];
+  }
+  if (patch.selectedKey !== undefined) {
+    set.selectedRecordIds = splitIds(patch.selectedKey);
+    reset.selectedRecordIds = [];
+  }
+  return { cleared: reset, owned: set };
+};
 
 /**
  * Publishes part of the page context while the calling component is mounted. Fields left
@@ -51,35 +85,14 @@ const ID_SEPARATOR = "\u0000";
  */
 export const useSetPageContext = (patch: Partial<PageContext>) => {
   const setContext = useContext(PageContextSetter);
-  const { objectId, objectSlug, recordId, selectedRecordIds, viewId } = patch;
-  const selectedKey = selectedRecordIds?.join(ID_SEPARATOR);
+  const { objectId, objectSlug, page, recordId, viewId } = patch;
+  const sectionsKey = joinIds(patch.sections);
+  const selectedKey = joinIds(patch.selectedRecordIds);
 
-  // What this call publishes, and what it puts back when it stops publishing.
-  const { cleared, owned } = useMemo(() => {
-    const set: Partial<PageContext> = {};
-    const reset: Partial<PageContext> = {};
-    if (objectId !== undefined) {
-      set.objectId = objectId;
-      reset.objectId = null;
-    }
-    if (objectSlug !== undefined) {
-      set.objectSlug = objectSlug;
-      reset.objectSlug = null;
-    }
-    if (recordId !== undefined) {
-      set.recordId = recordId;
-      reset.recordId = null;
-    }
-    if (viewId !== undefined) {
-      set.viewId = viewId;
-      reset.viewId = null;
-    }
-    if (selectedKey !== undefined) {
-      set.selectedRecordIds = selectedKey === "" ? [] : selectedKey.split(ID_SEPARATOR);
-      reset.selectedRecordIds = [];
-    }
-    return { cleared: reset, owned: set };
-  }, [objectId, objectSlug, recordId, selectedKey, viewId]);
+  const { cleared, owned } = useMemo(
+    () => ownedParts({ objectId, objectSlug, page, recordId, sectionsKey, selectedKey, viewId }),
+    [objectId, objectSlug, page, recordId, sectionsKey, selectedKey, viewId],
+  );
 
   useEffect(() => {
     if (!setContext) {

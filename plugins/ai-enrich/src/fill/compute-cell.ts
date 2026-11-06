@@ -2,10 +2,10 @@ import { Output, generateText } from "ai";
 import type { LanguageModel } from "ai";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { Provenance, RecordRow } from "@repo/contract/crm/value-schema";
+import type { CellWrite, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { classifyModelError, describeModelError } from "@repo/plugin-sdk/model-error";
-import type { CellWrite, PluginContext } from "@repo/plugin-sdk/server";
+import type { PluginContext } from "@repo/plugin-sdk/server";
 
 import type { AiConfig } from "../config";
 import { OUTPUT_TYPE_GUIDANCE, buildOutputSchema, coerceOutputValue } from "../output";

@@ -27,24 +27,6 @@ import { isOutcomeUnknown } from "@/lib/show-error";
 
 import { orpc } from "./client";
 
-/** What a mutation may say about itself (`meta`), on top of its procedure's effects. */
-// oxlint-disable-next-line typescript/consistent-type-definitions -- TanStack's `Register` takes a meta type assignable to Record<string, unknown>, which an interface isn't
-type MutationMeta = {
-  /** The caller shows the failure itself (next to a form's button, in a dialog): no error toast. */
-  errorToast?: false;
-  /**
-   * Queries the caller already wrote the answer into (a grid's own rows): marked stale but not
-   * refetched when their family refreshes, so the rows a person just touched stay where they are.
-   */
-  updated?: readonly QueryKey[];
-};
-
-declare module "@tanstack/react-query" {
-  interface Register {
-    mutationMeta: MutationMeta;
-  }
-}
-
 type Inputs = InferClientInputs<ContractClient>;
 type Outputs = InferClientOutputs<ContractClient>;
 

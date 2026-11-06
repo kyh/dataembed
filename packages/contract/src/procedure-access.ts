@@ -1,11 +1,11 @@
 /*
- * What a procedure's declared access (`@repo/contract/access`) means for the web app, read from
- * the contract rather than restated here.
+ * What a procedure's declared access (`./access`) means for a person's controls (the app's pages
+ * and plugin UI), read from the contract rather than restated where it is used.
  */
-import type { ContractPath } from "@repo/contract";
-import { accessAt } from "@repo/contract";
-import { roleReaches } from "@repo/contract/access";
-import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import type { ContractPath } from "./index";
+import { accessAt } from "./index";
+import { roleReaches } from "./access";
+import type { MemberRole } from "./workspace/workspace-schema";
 
 /**
  * Whether a person signed in with `role` in the workspace may call the procedure at `path`: their

@@ -93,6 +93,7 @@ const presentedObjectOf = z.object({
   views: z.array(z.object({ config: z.unknown(), id: z.string() }).loose()),
 });
 const runOf = z.object({ run: z.object({ id: z.string(), status: z.string() }).loose() });
+const pluginOf = z.object({ plugin: z.object({ state: z.string(), tier: z.string() }) });
 const invitationOf = z.object({
   invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }),
 });
@@ -123,6 +124,8 @@ const readTheWorkspace = async (owner: Agent) => {
   await callOk(owner, "workspace_members");
   await callOk(owner, "plugins_list");
   await callOk(owner, "plugins_get", { pluginId: "web-search" });
+  const builtIn = pluginOf.parse(await callOk(owner, "plugins_get", { pluginId: "core-views" }));
+  assert.deepEqual(builtIn.plugin, { state: "enabled", tier: "core" }, "a built-in plugin");
   await callOk(owner, "plugins_list_actions");
   aiSettingsOf.parse(await callOk(owner, "ai_get_settings"));
 };
@@ -381,6 +384,20 @@ const configureAi = async (owner: Agent) => {
 const runPlugins = async (owner: Agent, object: string) => {
   await callOk(owner, "plugins_set_enabled", { enabled: false, pluginId: "web-search" });
   await callOk(owner, "plugins_set_enabled", { enabled: true, pluginId: "web-search" });
+  await callFails(
+    owner,
+    "plugins_set_enabled",
+    { enabled: false, pluginId: "core-views" },
+    /built in/iu,
+  );
+  await callOk(owner, "plugins_set_enabled", { enabled: false, pluginId: "kanban" });
+  await callOk(owner, "plugins_set_enabled", { enabled: true, pluginId: "kanban" });
+  await callFails(
+    owner,
+    "plugins_update_settings",
+    { pluginId: "web-search", settings: { maxQueries: 2.5 } },
+    /Queries per run/u,
+  );
   await callOk(owner, "plugins_update_settings", {
     pluginId: "copilot-instructions",
     settings: { instructions: "Projects are tracked in E2E projects." },

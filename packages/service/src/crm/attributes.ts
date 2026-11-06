@@ -21,13 +21,13 @@ import { ORPCError } from "@orpc/server";
 
 import { announceAfterResponse } from "../plugins/events";
 import { isPluginEnabled } from "../plugins/installation-store";
-import { getPlugin, resolveFieldType } from "../plugins/registry";
+import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { mergeConfigPatch } from "./config-patch";
 import type { AttributeRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, notFound } from "./errors";
-import type { FieldTypeDefinition } from "./field-types";
+import type { RegisteredFieldType } from "./field-types";
 import { parseAttributeConfig } from "./field-types";
 import {
   addManagedColumnAttribute,
@@ -51,17 +51,18 @@ import { createWithSlug } from "./slugs";
 
 /** A field type by id; BAD_REQUEST for types nothing registered. */
 const requireFieldType = (type: string) => {
-  const definition = resolveFieldType(type);
+  const definition = registeredFieldType(type);
   if (!definition) {
     throw badRequest(`Unknown attribute type "${type}".`);
   }
   return definition;
 };
 
-const assertPluginEnabled = async (organizationId: string, definition: FieldTypeDefinition) => {
-  if (definition.pluginId && !(await isPluginEnabled(organizationId, definition.pluginId))) {
-    const name = getPlugin(definition.pluginId)?.manifest.name ?? definition.pluginId;
-    throw badRequest(`Turn on the ${name} plugin to add ${definition.label} attributes.`);
+const assertPluginEnabled = async (organizationId: string, definition: RegisteredFieldType) => {
+  if (!(await isPluginEnabled(organizationId, definition.pluginId))) {
+    throw badRequest(
+      `Turn on the ${definition.pluginName} plugin to add ${definition.label} attributes.`,
+    );
   }
 };
 

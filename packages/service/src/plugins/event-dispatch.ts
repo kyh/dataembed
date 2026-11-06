@@ -1,5 +1,5 @@
 /**
- * Fans workspace events (`plugins/events.ts`) out to plugins' `api.events.on` handlers: the
+ * Fans a workspace event (`plugins/events.ts`) out to plugins' `api.events.on` handlers: the
  * handlers of plugins enabled in the event's workspace, each with its own context, concurrently;
  * the delivery settles once every handler did (each has `HANDLER_TIMEOUT_MS`), which is when an
  * at-least-once record event counts as delivered (`crm/announcements.ts`). Enabling a plugin authorizes its
@@ -15,8 +15,7 @@ import { createRuntimeContext } from "../runs/engine";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { withDeadline } from "./deadline";
 import type { WorkspaceEvent } from "./events";
-import { onWorkspaceEvent } from "./events";
-import { loadInstallations } from "./installation-store";
+import { isEnabled, loadInstallations } from "./installation-store";
 import { pluginFailureMessage } from "./plugin-errors";
 import type { PluginRegistry } from "./registry";
 import { registryOf } from "./registry";
@@ -89,8 +88,8 @@ const deliver = async <TName extends PluginEventName>(
       if (!plugin) {
         return;
       }
-      const installation = installationOf(plugin.manifest);
-      if (!installation.enabled) {
+      const installation = installationOf(plugin.manifest.id);
+      if (!isEnabled(plugin.manifest, installation)) {
         return;
       }
       try {
@@ -116,21 +115,10 @@ const deliver = async <TName extends PluginEventName>(
   );
 };
 
-let stopDefault: (() => void) | null = null;
-
 /**
- * Subscribes plugin handlers to workspace events. Without a registry it installs the app's
- * dispatch once per process (idempotent); with one (tests) it adds a separate subscription.
- * Returns the unsubscribe function.
+ * Delivers one event to the handlers of the plugins on in its workspace, of the registry the
+ * options name (tests run their own: `onWorkspaceEvent((event) => dispatchWorkspaceEvent(event,
+ * options))`), else the app's.
  */
-export const startPluginEventDispatch = (options: EngineOptions = {}) => {
-  const subscribe = () => {
-    const registry = registryOf(options);
-    return onWorkspaceEvent((event) => deliver(registry, event, options));
-  };
-  if (options.registry) {
-    return subscribe();
-  }
-  stopDefault ??= subscribe();
-  return stopDefault;
-};
+export const dispatchWorkspaceEvent = (event: WorkspaceEvent, options: EngineOptions = {}) =>
+  deliver(registryOf(options), event, options);

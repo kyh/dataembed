@@ -1,23 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronRightIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 import { Switch } from "@repo/ui/components/switch";
 
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
-import { pluralize } from "@repo/contract/text";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { AppIcon } from "@/components/app/app-icon";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
-import { useMayCall } from "@/hooks/use-may-call";
 import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
 import { orpc } from "@/orpc/client";
 
-import { CATEGORY_LABELS, PluginStatusBadge } from "./plugin-badges";
+import { BuiltInBadge, CATEGORY_LABELS, PluginStateBadge } from "./plugin-badges";
+import { addsLine } from "./plugin-contributions";
 import { usePluginToggle } from "./plugin-mutations";
 import type { PluginToggle } from "./plugin-mutations";
 
@@ -40,14 +41,20 @@ export const PluginEnabledSwitch = ({
   );
 };
 
-const PluginCard = ({ plugin }: { plugin: PluginInfo }) => {
+/** A plugin's card: icon, name, category and description, with `control` beside them. */
+const PluginCard = ({
+  children,
+  control,
+  footer,
+  plugin,
+}: {
+  children?: ReactNode;
+  control?: ReactNode;
+  footer: ReactNode;
+  plugin: PluginInfo;
+}) => {
   const workspace = useWorkspaceSlug();
-  const toggle = usePluginToggle(plugin);
-  const mayChangeAi = useMayCall(["ai", "updateSettings"]);
-  const adds = [
-    plugin.actions.length > 0 ? pluralize(plugin.actions.length, "action") : null,
-    plugin.fieldTypes.length > 0 ? pluralize(plugin.fieldTypes.length, "field type") : null,
-  ].filter((part) => part !== null);
+  const adds = addsLine(plugin);
   return (
     <li className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <div className="flex items-start gap-3">
@@ -61,24 +68,20 @@ const PluginCard = ({ plugin }: { plugin: PluginInfo }) => {
           </div>
           <p className="text-sm text-muted-foreground">{plugin.description}</p>
         </div>
-        <PluginEnabledSwitch plugin={plugin} toggle={toggle} />
+        {control}
       </div>
-      {/* A plugin that's off needs nothing yet; its readiness shows once it's turned on. */}
-      {toggle.enabled && plugin.status === "needs_configuration" && plugin.statusMessage ? (
-        <p className="text-xs text-amber-700 dark:text-amber-400">
-          {aiSetupMessageFor(plugin.statusMessage, mayChangeAi)}
-        </p>
-      ) : null}
+      {children}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <PluginStatusBadge enabled={toggle.enabled} plugin={plugin} />
-          {adds.length > 0 ? <span>Adds {adds.join(" and ")}</span> : null}
+          {footer}
+          {adds === null ? null : <span>{adds}</span>}
         </div>
         <Link
           href={settingsHref(workspace, `plugins/${plugin.id}`)}
           className="flex items-center gap-0.5 rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          Configure<span className="sr-only"> {plugin.name}</span>
+          {plugin.tier === "core" ? "Details" : "Configure"}
+          <span className="sr-only"> {plugin.name}</span>
           <ChevronRightIcon className="size-4" aria-hidden="true" />
         </Link>
       </div>
@@ -86,25 +89,64 @@ const PluginCard = ({ plugin }: { plugin: PluginInfo }) => {
   );
 };
 
-/** Every available plugin with its switch, readiness and a link to its settings. */
+/** A plugin a workspace turns on or off: its switch, state, and whether it follows its default. */
+const SwitchedPluginCard = ({ plugin }: { plugin: PluginInfo }) => {
+  const toggle = usePluginToggle(plugin);
+  const mayChangeAi = useMayCall(["ai", "updateSettings"]);
+  return (
+    <PluginCard
+      plugin={plugin}
+      control={<PluginEnabledSwitch plugin={plugin} toggle={toggle} />}
+      footer={
+        <>
+          <PluginStateBadge state={toggle.state} />
+          {plugin.followsDefault && !toggle.pending ? <span>On by default</span> : null}
+        </>
+      }
+    >
+      {/* A plugin that's off needs nothing yet; its readiness shows once it's turned on. */}
+      {toggle.state === "needs_configuration" && plugin.stateMessage ? (
+        <p className="text-xs text-amber-700 dark:text-amber-400">
+          {aiSetupMessageFor(plugin.stateMessage, mayChangeAi)}
+        </p>
+      ) : null}
+    </PluginCard>
+  );
+};
+
+/**
+ * Every plugin: those a workspace turns on or off ("Plugins", with their switches and readiness),
+ * then what the app is made of ("Built-in", always on), each linking to its page.
+ */
 export const PluginList = () => {
   const { data } = useSuspenseQuery(orpc.plugins.list.queryOptions({ input: {} }));
   const mayToggle = useMayCall(["plugins", "setEnabled"]);
+  const switched = data.plugins.filter((plugin) => plugin.tier !== "core");
+  const builtIn = data.plugins.filter((plugin) => plugin.tier === "core");
   return (
-    <SettingsSection
-      title="Plugins"
-      description="Features ship as plugins on the same API the core uses. Turn them on per workspace, then give them what they need — keys, settings — on their page."
-    >
-      {mayToggle ? null : (
-        <AdminOnlyNote>
-          Only workspace admins can turn plugins on or off and configure them.
-        </AdminOnlyNote>
-      )}
-      <ul aria-label="Plugins" className="grid gap-3 md:grid-cols-2">
-        {data.plugins.map((plugin) => (
-          <PluginCard key={plugin.id} plugin={plugin} />
-        ))}
-      </ul>
-    </SettingsSection>
+    <>
+      <SettingsSection
+        title="Plugins"
+        description="Features ship as plugins on the same API the core uses. Turn them on or off per workspace, then give them what they need — keys, settings — on their page."
+      >
+        {mayToggle ? null : (
+          <AdminOnlyNote>
+            Only workspace admins can turn plugins on or off and configure them.
+          </AdminOnlyNote>
+        )}
+        <ul aria-label="Plugins" className="grid gap-3 md:grid-cols-2">
+          {switched.map((plugin) => (
+            <SwitchedPluginCard key={plugin.id} plugin={plugin} />
+          ))}
+        </ul>
+      </SettingsSection>
+      <SettingsSection title="Built-in" description="What the app is made of. Always on.">
+        <ul aria-label="Built-in" className="grid gap-3 md:grid-cols-2">
+          {builtIn.map((plugin) => (
+            <PluginCard key={plugin.id} plugin={plugin} footer={<BuiltInBadge />} />
+          ))}
+        </ul>
+      </SettingsSection>
+    </>
   );
 };

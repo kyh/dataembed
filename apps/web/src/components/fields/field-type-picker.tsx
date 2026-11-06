@@ -2,7 +2,7 @@
 
 import type { CoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import { CORE_TYPE_META } from "@repo/contract/crm/attribute-schema";
-import type { PluginFieldTypeInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginFieldTypeInfo } from "@/components/plugins/use-plugins";
 import { AppIcon } from "@/components/app/app-icon";
 import { CREATABLE_CORE_TYPES } from "@/lib/attribute-types";
 

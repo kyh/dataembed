@@ -8,8 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { AppIcon } from "@/components/app/app-icon";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useMayCallOnceKnown } from "@/hooks/use-may-call";
 import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
 
 /** "Setup needed" for the plugins `pluginsNeedingSetup` picked, with where to fix each. */
@@ -45,9 +45,9 @@ export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
             <div className="flex flex-col gap-1">
               <p className="text-sm font-medium">{plugin.name}</p>
               <p className="text-xs text-muted-foreground">
-                {plugin.statusMessage === null
+                {plugin.stateMessage === null
                   ? "This plugin needs configuration before it can run."
-                  : aiSetupMessageFor(plugin.statusMessage, mayChangeAi)}
+                  : aiSetupMessageFor(plugin.stateMessage, mayChangeAi)}
               </p>
             </div>
           </div>

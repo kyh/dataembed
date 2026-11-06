@@ -12,14 +12,13 @@ describe("workspaceInstructions", () => {
     );
   });
 
-  it("returns null for blank, missing or non-text settings", () => {
+  it("returns null for blank instructions, the default", () => {
     assert.equal(workspaceInstructions({ instructions: "   \n\t" }), null);
-    assert.equal(workspaceInstructions({}), null);
-    assert.equal(workspaceInstructions({ instructions: 42 }), null);
-    assert.equal(workspaceInstructions({ instructions: null }), null);
+    assert.equal(workspaceInstructions(manifest.settings.parse({})), null);
   });
 
   it("is a setting no longer than the maximum length, which the runtime holds it to", () => {
-    assert.equal(manifest.settings.instructions.maxLength, MAX_INSTRUCTIONS_LENGTH);
+    const tooLong = "x".repeat(MAX_INSTRUCTIONS_LENGTH + 1);
+    assert.equal(manifest.settings.safeParse({ instructions: tooLong }).success, false);
   });
 });

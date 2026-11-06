@@ -28,7 +28,7 @@ import { db } from "@repo/db/drizzle-client";
 import { ORPCError } from "@orpc/server";
 
 import { toCrmObject } from "../crm/dto";
-import { forbidden, notFound } from "../crm/errors";
+import { badRequest, forbidden, notFound } from "../crm/errors";
 import { loadObjectSchema } from "../crm/metadata";
 import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
@@ -37,6 +37,7 @@ import { missingCapability, resolveActionTarget } from "./action-target";
 import { withDeadline } from "./deadline";
 import type { InstallationState } from "./installation-store";
 import {
+  isEnabled,
   loadInstallation,
   loadInstallations,
   lockInstallation,
@@ -96,13 +97,15 @@ const requestContext = (call: RequestCall, origin: string, timeoutMs: number) =>
 const readinessOf = (call: RequestCall) =>
   pluginReadiness(call.plugin, requestContext(call, "status", STATUS_TIMEOUT_MS));
 
+/** The plugin as the API shows it; one that is off gets no readiness check. */
 const infoOf = async (call: RequestCall) =>
-  toPluginInfo(
-    call.plugin,
-    call.workspace.organizationId,
-    call.installation,
-    await readinessOf(call),
-  );
+  toPluginInfo({
+    installation: call.installation,
+    organizationId: call.workspace.organizationId,
+    plugin: call.plugin,
+    readiness: isEnabled(call.plugin.manifest, call.installation) ? await readinessOf(call) : null,
+    registry: registryOf(call.options),
+  });
 
 // ─── browsing ───────────────────────────────────────────────────────────────
 
@@ -114,7 +117,7 @@ export const listPlugins = async (
   const installationOf = await loadInstallations(workspace.organizationId);
   return Promise.all(
     [...registryOf(options).plugins.values()].map((plugin) =>
-      infoOf({ installation: installationOf(plugin.manifest), options, plugin, workspace }),
+      infoOf({ installation: installationOf(plugin.manifest.id), options, plugin, workspace }),
     ),
   );
 };
@@ -125,7 +128,7 @@ export const getPluginInfo = async (
   options: EngineOptions = {},
 ): Promise<PluginInfo> => {
   const plugin = requirePlugin(registryOf(options), pluginId);
-  const installation = await loadInstallation(workspace.organizationId, plugin.manifest);
+  const installation = await loadInstallation(workspace.organizationId, pluginId);
   return infoOf({ installation, options, plugin, workspace });
 };
 
@@ -184,7 +187,7 @@ export const listPluginActionsByTarget = async (
     if (known) {
       return known;
     }
-    const installation = installationOf(plugin.manifest);
+    const installation = installationOf(plugin.manifest.id);
     const checked = readinessOf({ installation, options, plugin, workspace });
     readiness.set(plugin.manifest.id, checked);
     return checked;
@@ -194,11 +197,14 @@ export const listPluginActionsByTarget = async (
       const perPlugin = await Promise.all(
         plugins.map(async (plugin) => {
           const actions = offeredActions(workspace, plugin, on);
-          if (actions.length === 0 || !installationOf(plugin.manifest).enabled) {
+          if (
+            actions.length === 0 ||
+            !isEnabled(plugin.manifest, installationOf(plugin.manifest.id))
+          ) {
             return [];
           }
           const state = await readinessOnce(plugin);
-          return state.status === "ready" ? actions.map(toActionInfo) : [];
+          return state.ready ? actions.map(toActionInfo) : [];
         }),
       );
       return perPlugin.flat();
@@ -235,18 +241,16 @@ const requireUsable = async (
   options: EngineOptions,
 ): Promise<RequestCall> => {
   const { name } = plugin.manifest;
-  const installation = await loadInstallation(workspace.organizationId, plugin.manifest);
-  if (!installation.enabled) {
+  const installation = await loadInstallation(workspace.organizationId, plugin.manifest.id);
+  if (!isEnabled(plugin.manifest, installation)) {
     throw new ORPCError("PRECONDITION_FAILED", {
       message: `${name} is turned off for this workspace. Turn it on in Settings → Plugins.`,
     });
   }
   const call = { installation, options, plugin, workspace };
   const readiness = await readinessOf(call);
-  if (readiness.status !== "ready") {
-    throw new ORPCError("PRECONDITION_FAILED", {
-      message: readiness.statusMessage ?? `${name} needs configuration.`,
-    });
+  if (!readiness.ready) {
+    throw new ORPCError("PRECONDITION_FAILED", { message: readiness.message });
   }
   return call;
 };
@@ -286,15 +290,21 @@ export const runPluginAction = async (
 
 // ─── configuring ────────────────────────────────────────────────────────────
 
-/** Turns a plugin on or off for the workspace. */
+/**
+ * Turns a plugin on or off for the workspace, storing the choice (from then on it no longer
+ * follows its tier's default). A core plugin is always on and refuses.
+ */
 export const setPluginEnabled = async (
   workspace: WorkspaceContext,
   input: { enabled: boolean; pluginId: string },
   options: EngineOptions = {},
 ): Promise<PluginInfo> => {
   const plugin = requirePlugin(registryOf(options), input.pluginId);
+  if (plugin.manifest.tier === "core") {
+    throw badRequest(`${plugin.manifest.name} is built in and always on.`);
+  }
   const installation = await db.transaction(async (tx) => {
-    const state = await lockInstallation(tx, workspace.organizationId, plugin.manifest);
+    const state = await lockInstallation(tx, workspace.organizationId, input.pluginId);
     const next = { ...state, enabled: input.enabled };
     await saveInstallation(tx, workspace.organizationId, plugin.manifest.id, next);
     return next;
@@ -312,7 +322,7 @@ export const updatePluginSettings = async (
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const { manifest } = plugin;
   const installation = await db.transaction(async (tx) => {
-    const state = await lockInstallation(tx, organizationId, manifest);
+    const state = await lockInstallation(tx, organizationId, manifest.id);
     const next = {
       ...state,
       settings: applySettingsUpdate(manifest, state.settings, input.settings),
@@ -336,7 +346,7 @@ export const setPluginSecrets = async (
   const plugin = requirePlugin(registryOf(options), input.pluginId);
   const { manifest } = plugin;
   const installation = await db.transaction(async (tx) => {
-    const state = await lockInstallation(tx, organizationId, manifest);
+    const state = await lockInstallation(tx, organizationId, manifest.id);
     const secrets = sealPluginSecrets(
       applySecretsUpdate(
         manifest,
@@ -369,8 +379,8 @@ export const collectPluginInstructions = async (
   const installationOf = await loadInstallations(workspace.organizationId);
   const sections = await Promise.all(
     plugins.map(async (plugin) => {
-      const installation = installationOf(plugin.manifest);
-      if (!installation.enabled) {
+      const installation = installationOf(plugin.manifest.id);
+      if (!isEnabled(plugin.manifest, installation)) {
         return null;
       }
       try {

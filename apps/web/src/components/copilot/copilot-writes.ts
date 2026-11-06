@@ -1,12 +1,9 @@
 import { useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
-import type { QueryClient } from "@tanstack/react-query";
 import type { EveMessage } from "eve/react";
 
 import { agentToolNamed } from "@repo/contract/agent-catalog";
-import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
-import { applyToolCallEffects, effectsOf } from "@/orpc/mutation-effects";
+import type { AgentCall } from "@repo/plugin-sdk/app";
+import { useHost } from "@repo/plugin-sdk/app";
 
 interface FinishedCall {
   callId: string;
@@ -49,41 +46,20 @@ export const createFinishedCallTracker = () => {
   };
 };
 
-/** Whether a finished call of `toolName` took the person out of the workspace (left or deleted it). */
-export const leavesWorkspace = (toolName: string): boolean => {
-  const tool = agentToolNamed(toolName);
-  return tool !== undefined && effectsOf(tool.path.join("."))?.leavesWorkspace === true;
-};
+/** The procedures the calls ran, by the catalog's tool names; a tool it doesn't know is left out. */
+export const agentCallsOf = (calls: readonly FinishedCall[]): AgentCall[] =>
+  calls.flatMap((call) => {
+    const tool = agentToolNamed(call.toolName);
+    return tool === undefined ? [] : [{ input: call.input, path: tool.path }];
+  });
 
 /**
- * Applies the effects of the copilot's finished calls to the page's reads, the way the app's own
- * mutations of the same procedures do (`mutation-effects.ts`). A read, or a tool the catalog
- * doesn't know, changes nothing.
- */
-export const applyCopilotWrites = async (
-  queryClient: QueryClient,
-  calls: readonly FinishedCall[],
-) => {
-  await Promise.all(
-    calls.flatMap((call) => {
-      const tool = agentToolNamed(call.toolName);
-      return tool === undefined
-        ? []
-        : [applyToolCallEffects(queryClient, { input: call.input, path: tool.path })];
-    }),
-  );
-};
-
-/**
- * Keeps the page beside the copilot up to date with its writes: the copilot calls the app's
- * procedures on the server, so nothing on the page knows of them otherwise. Each finished write
- * applies its procedure's effects; one that left or deleted the workspace opens the app's entry.
+ * Keeps the page beside the copilot up to date with its writes (`useHost().applyAgentCalls`).
  * The calls already done when the conversation finished loading (its history) are skipped: only
  * what the copilot does while it is open counts.
  */
 export const useCopilotWrites = (messages: readonly EveMessage[], loading: boolean) => {
-  const queryClient = useQueryClient();
-  const router = useRouter();
+  const { applyAgentCalls } = useHost();
   const tracker = useRef<ReturnType<typeof createFinishedCallTracker> | null>(null);
   useEffect(() => {
     if (loading) {
@@ -95,11 +71,6 @@ export const useCopilotWrites = (messages: readonly EveMessage[], loading: boole
       tracker.current(messages);
       return;
     }
-    const fresh = tracker.current(messages);
-    if (fresh.some((call) => leavesWorkspace(call.toolName))) {
-      router.replace(APP_ENTRY_PATH);
-      return;
-    }
-    void applyCopilotWrites(queryClient, fresh);
-  }, [loading, messages, queryClient, router]);
+    void applyAgentCalls(agentCallsOf(tracker.current(messages)));
+  }, [applyAgentCalls, loading, messages]);
 };

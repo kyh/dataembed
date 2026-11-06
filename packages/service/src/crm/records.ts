@@ -48,7 +48,7 @@ import type {
 import { DataSourceError } from "../datasource/errors";
 import { escapeLike, LIKE_ESCAPE } from "../datasource/postgres/sql";
 import { assertWritableRecordId, decodeRecordId } from "../datasource/record-id";
-import { resolveFieldType } from "../plugins/registry";
+import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { hasScope } from "../workspace/workspace-context";
 import { adapterForDataSource } from "./adapters";
@@ -95,7 +95,7 @@ import {
   notFound,
   toClientError,
 } from "./errors";
-import type { FieldTypeDefinition } from "./field-types";
+import type { RegisteredFieldType } from "./field-types";
 import { parseFieldValue } from "./field-types";
 import { assertConditionAllowed } from "./filter-operators";
 import type { ColumnAttributeRow, LoadObjectRows } from "./metadata";
@@ -196,8 +196,8 @@ const checkRecordId = (scope: RecordScope, recordId: string) => {
   }
 };
 
-const fieldTypeOf = (row: AttributeRow): FieldTypeDefinition => {
-  const definition = resolveFieldType(row.type);
+const definitionOf = (row: AttributeRow): RegisteredFieldType => {
+  const definition = registeredFieldType(row.type);
   if (!definition) {
     throw badRequest(`${row.label} has an unknown type "${row.type}".`);
   }
@@ -415,7 +415,7 @@ const adapterFilterOf = async (
   // Every condition is checked before any overlay one is evaluated (in parallel, in our database).
   const checked = filter.conditions.map((condition) => {
     const target = requireAttribute(scope, condition.attributeId);
-    const { filterVariant } = fieldTypeOf(target);
+    const { filterVariant } = definitionOf(target);
     assertConditionAllowed(target, filterVariant, condition);
     if (isColumnAttribute(target)) {
       const column: AdapterCondition = {
@@ -471,7 +471,7 @@ const adapterSortsOf = (scope: RecordScope, sorts: readonly SortItem[]): Adapter
 /** Text-ish column attributes free-text search runs across. */
 const searchColumnsOf = (scope: RecordScope) =>
   columnAttributes(scope.attributes)
-    .filter((row) => !row.isArray && SEARCHABLE_VARIANTS.has(fieldTypeOf(row).filterVariant))
+    .filter((row) => !row.isArray && SEARCHABLE_VARIANTS.has(definitionOf(row).filterVariant))
     .slice(0, SEARCH_COLUMN_LIMIT)
     .map((row) => row.columnName);
 
@@ -712,7 +712,7 @@ const splitValues = (
       throw badValue(target, refusal);
     }
     const value = parseFieldValue(
-      fieldTypeOf(target),
+      definitionOf(target),
       {
         config: target.config,
         id: target.id,
@@ -1367,7 +1367,7 @@ const toOverlayWrite = (
     recordId: cell.recordId,
     status: cell.status,
     value: parseFieldValue(
-      fieldTypeOf(target),
+      definitionOf(target),
       { config: target.config, id: target.id, isNullable: true, label: target.label },
       cell.value,
     ),

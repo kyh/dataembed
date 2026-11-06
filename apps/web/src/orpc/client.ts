@@ -8,18 +8,9 @@ import { RPCLink } from "@orpc/client/fetch";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { ContractClient } from "@repo/contract";
+import type { CallContext, ContractClient } from "@repo/contract";
 import { notAMemberData } from "@repo/contract/error-data";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
-
-/**
- * What a call tells the link besides its input: the workspace it acts in, by slug (the page's
- * URL names it), sent as `WORKSPACE_HEADER`. A call outside any workspace (the person's
- * workspaces, an invitation) names none.
- */
-export interface CallContext {
-  workspace?: string;
-}
 
 /** The context of a raw `client` call in `workspace`: `client.agent.token(input, inWorkspace(slug))`. */
 export const inWorkspace = (workspace: string) =>

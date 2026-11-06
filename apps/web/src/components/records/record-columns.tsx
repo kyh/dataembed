@@ -17,6 +17,7 @@ import type { PluginTypeInfo } from "@/lib/attribute-types";
 import { getAppIcon } from "@/components/app/app-icon";
 import { cellOptsOf, isAddressableRecordId, typeIconOf } from "@/lib/attribute-types";
 import { jsonText } from "@/lib/record-values";
+import { appRegistry } from "@/plugins/registry";
 
 import { PluginCell, ReferenceCell } from "./grid-cells";
 
@@ -44,7 +45,7 @@ const defaultWidthOf = (attribute: Attribute): number => {
       return 260;
     }
     default: {
-      return attribute.type.includes("/") ? 220 : 180;
+      return appRegistry.fieldType(attribute.type)?.binding.grid.defaultWidth ?? 180;
     }
   }
 };

@@ -1,20 +1,10 @@
-import { z } from "zod";
-
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-
-const settingsSchema = z.object({ instructions: z.string() });
+import type { CopilotInstructionsSettings } from "./manifest";
 
 /**
  * The workspace's instructions as the copilot should see them: trimmed (the runtime keeps them
- * within the setting's `maxLength`), or null when nothing useful is set.
+ * within the setting's maximum length), or null when nothing useful is set.
  */
-export const workspaceInstructions = (
-  settings: Readonly<Record<string, JsonValue>>,
-): string | null => {
-  const parsed = settingsSchema.safeParse(settings);
-  if (!parsed.success) {
-    return null;
-  }
-  const text = parsed.data.instructions.trim();
+export const workspaceInstructions = (settings: CopilotInstructionsSettings): string | null => {
+  const text = settings.instructions.trim();
   return text.length > 0 ? text : null;
 };

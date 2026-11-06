@@ -22,7 +22,7 @@ import { and, asc, eq, inArray, max } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { view } from "@repo/db/drizzle-schema";
 
-import { resolveFieldType } from "../plugins/registry";
+import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { mergeConfigPatch } from "./config-patch";
 import type { DbExecutor } from "./db-executor";
@@ -33,7 +33,7 @@ import { loadAttributeRows, requireObjectRow, resolveAttribute } from "./metadat
 
 /** The config as the object's attributes now stand (a plugin type no longer loaded filters none). */
 const sanitized = (config: ViewConfig, attributes: readonly AttributeRow[]) =>
-  sanitizeViewConfig(config, attributes, (row) => resolveFieldType(row.type)?.filterVariant);
+  sanitizeViewConfig(config, attributes, (row) => registeredFieldType(row.type)?.filterVariant);
 
 /**
  * A config as given, its attributes named by id: BAD_REQUEST for a reference that names none of

@@ -1,26 +1,20 @@
 /**
- * Whether a plugin can work in a workspace, independent of whether it is enabled: AI configured
- * (`requiresAi`), at least one of its `requiresAnySecret` keys available (stored or env), and its
- * own `status.check`s. The first unmet requirement is the status message.
+ * Whether a plugin that is on can work in a workspace: AI configured (`requiresAi`), at least one
+ * of its `requiresAnySecret` keys available (stored or env), and its own `status.check`s. The
+ * first unmet requirement is the message. Only plugins that are on are checked, and readiness never
+ * decides whether one is available (its sections stay and say what is missing).
  */
-import type { PluginStatus } from "@repo/contract/plugin/plugin-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
 import { aiUnavailableReason, loadAiConfig } from "../ai/ai-config";
 import { withDeadline } from "./deadline";
 import type { LoadedPlugin } from "./registry";
 
-export interface PluginReadinessState {
-  status: PluginStatus;
-  statusMessage: string | null;
-}
+export type PluginReadinessState = { ready: true } | { message: string; ready: false };
 
-const READY: PluginReadinessState = { status: "ready", statusMessage: null };
+const READY: PluginReadinessState = { ready: true };
 
-const needs = (statusMessage: string): PluginReadinessState => ({
-  status: "needs_configuration",
-  statusMessage,
-});
+const needs = (message: string): PluginReadinessState => ({ message, ready: false });
 
 const missingSecretsMessage = (plugin: LoadedPlugin, keys: readonly string[]) => {
   const labels = keys.map((key) => plugin.manifest.secrets[key]?.label ?? key);

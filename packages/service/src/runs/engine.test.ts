@@ -138,14 +138,12 @@ const inRequestScope = async <T>(work: () => Promise<T>): Promise<T> => {
 };
 
 const manifest = definePluginManifest({
-  category: "productivity",
-  defaultEnabled: true,
+  category: "data",
   description: "Jobs for engine tests.",
-  icon: "timer",
+  icon: "activity",
   id: "jobs-kit",
   name: "Jobs kit",
-  secrets: {},
-  settings: {},
+  tier: "default",
 });
 
 const jobsKit = definePluginServer(manifest, (api) => {
@@ -264,7 +262,7 @@ const jobsKit = definePluginServer(manifest, (api) => {
   });
 });
 
-const registry = createPluginRegistry([jobsKit]);
+const registry = createPluginRegistry([manifest], { "jobs-kit": jobsKit });
 
 /** POSTs to the continue route handler, optionally with a bearer. */
 const postContinue = (runId: string, token?: string) =>

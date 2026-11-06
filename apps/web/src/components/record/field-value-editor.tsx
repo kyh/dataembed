@@ -22,16 +22,14 @@ import { z } from "zod";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import { isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import type { CellMeta, JsonValue } from "@repo/contract/crm/value-schema";
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { SelectOptionBadge } from "@repo/datagrid/components/data-grid/select-option-badge";
 import { GenericOverlayValue } from "@/components/records/grid-cells";
 import { RecordPicker } from "@/components/records/record-picker";
 import { ReferenceChip, referenceIdOf } from "@/components/records/reference-chip";
-import { referenceLabelOf } from "@/components/records/records-context";
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-types";
 import { formatAttributeValue, formatAttributeValueForViewer } from "@/lib/format-value";
 import { valueText } from "@/lib/record-values";
-import { getFieldTypeApp } from "@/plugins/registry";
+import { appRegistry } from "@/plugins/registry";
 
 import { inputKindOf, toInputText, valueToCommit } from "./input-text";
 
@@ -241,29 +239,27 @@ const MultiSelectEditor = ({
 
 const ReferenceEditor = ({
   attribute,
+  context,
   editable,
-  objectsById,
   onCommit,
-  referenceLabels,
   value,
 }: {
   attribute: Attribute;
+  context: FieldValueContext;
   editable: boolean;
-  objectsById: ReadonlyMap<string, CrmObject>;
   onCommit: (value: JsonValue, label?: string) => void;
-  referenceLabels: ReferenceLabels;
   value: JsonValue | undefined;
 }) => {
   const [open, setOpen] = useState(false);
   const targetId = attribute.config.reference?.targetObjectId ?? "";
-  const target = objectsById.get(targetId) ?? null;
+  const target = context.objects.get(targetId) ?? null;
   const recordId = referenceIdOf(value);
   const chip =
     recordId === null ? null : (
       <ReferenceChip
         target={target}
         recordId={recordId}
-        label={referenceLabelOf(referenceLabels, targetId, recordId)}
+        label={context.labelOf(targetId, recordId)}
       />
     );
   if (!editable || !target) {
@@ -298,15 +294,14 @@ const ReferenceEditor = ({
 
 interface FieldValueEditorProps {
   attribute: Attribute;
+  /** The record's object, the others (references), and the labels of referenced records. */
+  context: FieldValueContext;
   meta: CellMeta | null;
-  object: CrmObject;
-  objectsById: ReadonlyMap<string, CrmObject>;
   /** Saves a new value; `label` names a newly linked record for references. */
   onCommit: (value: JsonValue, label?: string) => void;
   /** Runs the plugin cell action for this field; null when it has none. */
   onRun: (() => void) | null;
   recordId: string;
-  referenceLabels: ReferenceLabels;
   value: JsonValue | undefined;
 }
 
@@ -316,29 +311,20 @@ interface FieldValueEditorProps {
  * cell (e.g. AI values with run/rerun and evidence); read-only fields render as text.
  */
 export const FieldValueEditor = (props: FieldValueEditorProps) => {
-  const {
-    attribute,
-    meta,
-    object,
-    objectsById,
-    onCommit,
-    onRun,
-    recordId,
-    referenceLabels,
-    value,
-  } = props;
+  const { attribute, context, meta, onCommit, onRun, recordId, value } = props;
   const editable = attribute.writable.update;
   const hydrated = useIsHydrated();
 
   if (!isCoreAttributeType(attribute.type)) {
-    const plugin = getFieldTypeApp(attribute.type);
+    const Cell = appRegistry.fieldType(attribute.type)?.binding.Cell;
     return (
       <div className="flex min-h-8 items-center px-2 text-sm">
-        {plugin?.Cell ? (
-          createElement(plugin.Cell, {
+        {Cell ? (
+          createElement(Cell, {
             attribute,
+            context,
+            editing: null,
             meta,
-            objectId: object.id,
             onRun,
             recordId,
             value: value ?? null,
@@ -353,9 +339,8 @@ export const FieldValueEditor = (props: FieldValueEditorProps) => {
     return (
       <ReferenceEditor
         attribute={attribute}
+        context={context}
         editable={editable}
-        objectsById={objectsById}
-        referenceLabels={referenceLabels}
         value={value}
         onCommit={onCommit}
       />

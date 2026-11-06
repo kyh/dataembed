@@ -16,8 +16,9 @@ import {
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { badRequest, isUniqueViolation, nameTaken, withClientErrors } from "./errors";
-import type { FieldTypeDefinition } from "./field-types";
-import { getRegisteredFieldType, parseAttributeConfig } from "./field-types";
+import { registeredFieldType } from "../plugins/registry";
+import type { RegisteredFieldType } from "./field-types";
+import { parseAttributeConfig } from "./field-types";
 import type { NewAttributeRow } from "./metadata-store";
 import {
   attributeNamesOf,
@@ -67,7 +68,7 @@ const undoDdl = async (work: () => Promise<void>) => {
 };
 
 /** Column metadata for a managed column of `definition`'s type. */
-const managedColumnOf = (definition: FieldTypeDefinition, column: string) => {
+const managedColumnOf = (definition: RegisteredFieldType, column: string) => {
   if (!definition.managedColumn) {
     throw badRequest(`${definition.label} values can't be stored in a column.`);
   }
@@ -103,7 +104,7 @@ interface ManagedColumnOptions {
   referenceTo?: ObjectRow;
   slug: string;
   source: DataSourceRow;
-  type: FieldTypeDefinition;
+  type: RegisteredFieldType;
 }
 
 /**
@@ -237,12 +238,9 @@ const timestampAttributes = (object: ObjectRow, position: number): NewAttributeR
     type: "timestamp",
   }));
 
-const fieldTypeOf = (type: CoreAttributeType) => {
-  const definition = getRegisteredFieldType(type);
-  if (!definition) {
-    throw new Error(`Core field type "${type}" is not registered.`);
-  }
-  return definition;
+/** A core type is always registered (core-fields); reaching here is a bug. */
+const coreTypeMissing = (type: CoreAttributeType): never => {
+  throw new Error(`Core field type "${type}" is not registered.`);
 };
 
 const writeManagedObjectRows = async (
@@ -285,7 +283,7 @@ const writeManagedObjectRows = async (
       referenceTo: spec.referenceTo,
       slug: attributeSlug,
       source,
-      type: fieldTypeOf(spec.type),
+      type: registeredFieldType(spec.type) ?? coreTypeMissing(spec.type),
     });
     attributes.push(row);
     if (spec.isLabel) {

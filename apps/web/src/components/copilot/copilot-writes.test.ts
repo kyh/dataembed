@@ -1,20 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { setImmediate as settle } from "node:timers/promises";
 
-import { QueryObserver } from "@tanstack/react-query";
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { EveMessage } from "eve/react";
 
-import { orpc } from "@/orpc/client";
-import { createQueryClient } from "@/orpc/query-client";
-
-import {
-  applyCopilotWrites,
-  createFinishedCallTracker,
-  finishedCallsIn,
-  leavesWorkspace,
-} from "./copilot-writes";
+import { agentCallsOf, createFinishedCallTracker, finishedCallsIn } from "./copilot-writes";
 
 const assistant = (parts: EveMessage["parts"]): EveMessage => ({
   id: crypto.randomUUID(),
@@ -37,21 +26,6 @@ const toolPart = (
 };
 
 const names = (calls: readonly { toolName: string }[]) => calls.map((call) => call.toolName);
-
-/** A read the page beside the copilot shows; `fetches` counts its requests after its load. */
-const showRead = async (queryClient: QueryClient, queryKey: QueryKey) => {
-  let fetches = 0;
-  const observer = new QueryObserver(queryClient, {
-    queryFn: () => {
-      fetches += 1;
-      return {};
-    },
-    queryKey,
-  });
-  observer.subscribe(() => null);
-  await settle();
-  return () => fetches - 1;
-};
 
 describe("finishedCallsIn", () => {
   test("finds the calls whose output arrived, with their input, and only those", () => {
@@ -104,51 +78,18 @@ describe("createFinishedCallTracker", () => {
   });
 });
 
-describe("leavesWorkspace", () => {
-  test("leaving or deleting the workspace takes the person out of it; nothing else does", () => {
-    assert.equal(leavesWorkspace("workspace_leave"), true);
-    assert.equal(leavesWorkspace("workspace_delete"), true);
-    assert.equal(leavesWorkspace("workspace_rename"), false);
-    assert.equal(leavesWorkspace("workspace_members"), false);
-    assert.equal(leavesWorkspace("not_a_tool"), false);
-  });
-});
-
-describe("applyCopilotWrites", () => {
-  test("a finished write refreshes what its procedure's mutation would; reads change nothing", async () => {
-    const queryClient = createQueryClient();
-    const list = await showRead(
-      queryClient,
-      orpc.records.list.queryKey({ input: { object: "companies" } }),
+describe("agentCallsOf", () => {
+  test("names each call's procedure by its tool, leaving out a tool the catalog doesn't know", () => {
+    assert.deepEqual(
+      agentCallsOf([
+        { callId: "leave-1", input: {}, toolName: "workspace_leave" },
+        { callId: "unknown-1", input: { a: 1 }, toolName: "not_a_tool" },
+        { callId: "update-1", input: { object: "companies" }, toolName: "records_update" },
+      ]),
+      [
+        { input: {}, path: ["workspace", "leave"] },
+        { input: { object: "companies" }, path: ["records", "update"] },
+      ],
     );
-    const summary = await showRead(queryClient, orpc.workspace.get.queryKey({ input: {} }));
-    const schema = await showRead(
-      queryClient,
-      orpc.objects.get.queryKey({ input: { object: "companies" } }),
-    );
-
-    await applyCopilotWrites(queryClient, [
-      { callId: "list-1", input: { object: "companies" }, toolName: "records_list" },
-      { callId: "unknown-1", input: {}, toolName: "not_a_tool" },
-    ]);
-    assert.deepEqual([list(), summary(), schema()], [0, 0, 0]);
-
-    await applyCopilotWrites(queryClient, [
-      {
-        callId: "update-1",
-        input: { object: "companies", recordId: "7", values: { name: "Acme" } },
-        toolName: "records_update",
-      },
-    ]);
-    assert.deepEqual([list(), summary(), schema()], [1, 0, 0]);
-
-    await applyCopilotWrites(queryClient, [
-      {
-        callId: "field-1",
-        input: { label: "Region", object: "companies", type: "text" },
-        toolName: "attributes_create",
-      },
-    ]);
-    assert.deepEqual([list(), summary(), schema()], [2, 0, 1]);
   });
 });

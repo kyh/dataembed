@@ -1,126 +1,310 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
+import { BUNDLED_SERVERS } from "@repo/bundled-plugins/server";
+import { attributeRef } from "@repo/contract/crm/attribute-ref";
+import { CORE_ATTRIBUTE_TYPES } from "@repo/contract/crm/attribute-schema";
+import type { PluginLoadErrorCode } from "@repo/plugin-sdk/errors";
+import type { Contributes, PluginManifest } from "@repo/plugin-sdk/manifest";
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
-import type { PluginServerApi } from "@repo/plugin-sdk/server";
+import type { PluginServerDefinition } from "@repo/plugin-sdk/server";
 import { definePluginServer } from "@repo/plugin-sdk/server";
 import { z } from "zod";
 
-import { registerFieldType } from "../crm/field-types";
-import {
-  createPluginRegistry,
-  getPluginRegistry,
-  PLUGIN_SERVERS,
-  resolveFieldType,
-} from "./registry";
+import { createPluginRegistry, getPluginRegistry, registeredFieldType } from "./registry";
 
-/** The first-party plugins load together without collisions, and collisions are refused. */
+/** The bundled plugins load together; what the compiler can't see is refused, each by its code. */
 
-const fakePlugin = (id: string, setup: (api: PluginServerApi) => void) =>
-  definePluginServer(
-    definePluginManifest({
-      category: "productivity",
-      defaultEnabled: false,
-      description: "Test plugin",
-      icon: "box",
-      id,
-      name: id,
-      secrets: {},
-      settings: {},
-    }),
-    setup,
-  );
+const coreFields = BUNDLED_MANIFESTS.find((manifest) => manifest.id === "core-fields");
+assert.ok(coreFields);
 
-const noopAction = (id: string) => ({
-  description: "Does nothing",
-  execute: () => Promise.resolve({ kind: "result" as const }),
-  icon: "box",
-  id,
-  input: z.object({}),
-  target: "workspace" as const,
-  title: id,
-});
-
-/** A plugin registering one field type. */
-const withType = (pluginId: string, type: string) =>
-  fakePlugin(pluginId, (api) => {
-    api.fieldTypes.register({
-      config: z.object({}),
-      description: "Test type",
-      filterVariant: "text",
-      icon: "box",
-      label: "Gauge",
-      type,
-    });
+const testManifest = <const C extends Contributes>(id: string, contributes: C) =>
+  definePluginManifest({
+    category: "data",
+    contributes,
+    description: "A test plugin.",
+    icon: "box",
+    id,
+    name: id,
+    tier: "default",
   });
 
+/** A registry of core-fields (for the core types) and the plugins given, with their servers. */
+const registryWith = (
+  plugins: readonly { manifest: PluginManifest; server?: PluginServerDefinition | null }[],
+) =>
+  createPluginRegistry(
+    [coreFields, ...plugins.map((plugin) => plugin.manifest)],
+    Object.fromEntries([
+      ["core-fields", null],
+      ...plugins.map((plugin) => [plugin.manifest.id, plugin.server ?? null] as const),
+    ]),
+  );
+
+const refuses = (code: PluginLoadErrorCode, build: () => void) =>
+  assert.throws(build, { code, name: "PluginLoadError" });
+
+const score = {
+  description: "A score.",
+  filterVariant: "number",
+  icon: "star",
+  id: "score",
+  label: "Score",
+  storage: "overlay",
+} as const;
+
 describe("plugin registry", () => {
-  test("loads every first-party plugin once, keyed by its manifest id", () => {
+  test("loads all 13 bundled plugins in bundled order, once", () => {
     const { plugins } = getPluginRegistry();
     assert.deepEqual(
       [...plugins.keys()],
-      PLUGIN_SERVERS.map((definition) => definition.manifest.id),
+      BUNDLED_MANIFESTS.map((manifest) => manifest.id),
     );
+    assert.equal(plugins.size, 13);
     assert.equal(getPluginRegistry(), getPluginRegistry());
   });
 
-  test("registers plugin field types through the shared field-type registry", () => {
-    const { plugins } = getPluginRegistry();
-    for (const plugin of plugins.values()) {
-      for (const type of plugin.fieldTypes) {
-        const definition = resolveFieldType(type);
-        assert.equal(definition?.pluginId, plugin.manifest.id);
-        assert.equal(definition?.managedColumn, null, `${type} is overlay-only`);
-        assert.ok(type.startsWith(`${plugin.manifest.id}/`), `${type} is namespaced`);
-      }
+  test("holds the 15 core field types under core-fields, and the AI field as an overlay type", () => {
+    const { fieldTypes } = getPluginRegistry();
+    assert.deepEqual([...fieldTypes.keys()], [...CORE_ATTRIBUTE_TYPES, "ai-enrich/ai"]);
+    for (const type of CORE_ATTRIBUTE_TYPES) {
+      assert.equal(fieldTypes.get(type)?.pluginId, "core-fields", type);
     }
+    const ai = registeredFieldType("ai-enrich/ai");
+    assert.equal(ai?.managedColumn, null);
+    assert.equal(ai?.cellAction, "run-cells");
+    assert.equal(ai?.pluginName, "AI fields");
+    assert.equal(registeredFieldType("ai-enrich/missing"), null);
   });
 
-  test("refuses duplicate plugin ids", () => {
-    const plugin = fakePlugin("zz-duplicate-plugin", () => null);
-    assert.throws(() => createPluginRegistry([plugin, plugin]), /Duplicate plugin/u);
+  test("two registries don't interfere, and the app's never sees a test type", () => {
+    const gauge = testManifest("zz-gauge", { fieldTypes: [{ ...score, id: "gauge" }] });
+    const first = registryWith([
+      {
+        manifest: gauge,
+        server: definePluginServer(gauge, (api) => api.fieldTypes.bind("gauge", {})),
+      },
+    ]);
+    const second = registryWith([]);
+    assert.equal(first.fieldTypes.get("zz-gauge/gauge")?.pluginId, "zz-gauge");
+    assert.equal(second.fieldTypes.has("zz-gauge/gauge"), false);
+    assert.equal(registeredFieldType("zz-gauge/gauge"), null);
   });
 
-  test("refuses duplicate action ids within a plugin", () => {
-    const plugin = fakePlugin("zz-duplicate-action", (api) => {
-      api.actions.register(noopAction("same"));
-      api.actions.register(noopAction("same"));
-    });
-    assert.throws(() => createPluginRegistry([plugin]), /Duplicate action/u);
+  test("is frozen shallowly, and its schemas still parse and convert after load", () => {
+    const registry = getPluginRegistry();
+    assert.ok(Object.isFrozen(registry));
+    assert.ok(Object.isFrozen(registry.templates));
+    assert.ok(Object.isFrozen(registry.eventHandlers["record.created"]));
+    for (const { manifest } of registry.plugins.values()) {
+      assert.ok(Object.isFrozen(manifest), manifest.id);
+      assert.equal(manifest.settings.safeParse({}).success, true, manifest.id);
+      assert.doesNotThrow(() => z.toJSONSchema(manifest.settings, { io: "input" }), manifest.id);
+    }
+    const ai = registry.fieldTypes.get("ai-enrich/ai")?.pluginConfig;
+    assert.ok(ai);
+    assert.equal(ai.safeParse({ prompt: "Summarize" }).success, true);
+  });
+});
+
+describe("plugin load errors", () => {
+  test("invalid_manifest: a server entry built from another manifest, or none listed", () => {
+    const listed = testManifest("zz-listed", {});
+    const other = testManifest("zz-listed", {});
+    refuses("invalid_manifest", () =>
+      registryWith([{ manifest: listed, server: definePluginServer(other, () => null) }]),
+    );
+    refuses("invalid_manifest", () => createPluginRegistry([listed], {}));
   });
 
-  test("refuses a field type id that is already registered", () => {
-    const fieldType = {
-      config: z.object({}),
-      description: "Test type",
-      filterVariant: "text" as const,
+  test("bad_settings_schema: settings that don't parse {}", () => {
+    const manifest = definePluginManifest({
+      category: "data",
+      description: "Needs a setting with no default.",
       icon: "box",
-      label: "Thing",
-      type: "thing",
-    };
-    const plugin = fakePlugin("zz-duplicate-type", (api) => {
-      api.fieldTypes.register(fieldType);
-      api.fieldTypes.register(fieldType);
+      id: "zz-settings",
+      name: "zz-settings",
+      settings: z.object({ token: z.string() }),
+      tier: "default",
     });
-    assert.throws(() => createPluginRegistry([plugin]), /already registered/u);
+    refuses("bad_settings_schema", () => registryWith([{ manifest }]));
   });
 
-  test("loading a plugin again replaces its field types; another plugin can't claim them", () => {
-    createPluginRegistry([withType("zz-reloaded", "gauge")]);
-    // A re-evaluated registry module loads the same plugin again.
-    const reloaded = createPluginRegistry([withType("zz-reloaded", "gauge")]);
-    assert.deepEqual(reloaded.plugins.get("zz-reloaded")?.fieldTypes, ["zz-reloaded/gauge"]);
-    assert.equal(resolveFieldType("zz-reloaded/gauge")?.pluginId, "zz-reloaded");
-    // The first-party plugins load again too (what the dev server does after an edit).
-    assert.doesNotThrow(() => createPluginRegistry(PLUGIN_SERVERS));
+  test("bad_options_schema: panel options that don't parse {}; a nested or defaulted reference", () => {
+    const panel = { icon: "box", id: "panel", slot: "home.main", title: "Panel" } as const;
+    refuses("bad_options_schema", () =>
+      registryWith([
+        {
+          manifest: testManifest("zz-panel", {
+            panels: [{ ...panel, options: z.object({ size: z.number() }) }],
+          }),
+        },
+      ]),
+    );
+    refuses("bad_options_schema", () =>
+      registryWith([
+        {
+          manifest: testManifest("zz-nested", {
+            panels: [
+              {
+                ...panel,
+                options: z.object({ inner: z.object({ field: attributeRef() }).optional() }),
+              },
+            ],
+          }),
+        },
+      ]),
+    );
+    refuses("bad_options_schema", () =>
+      registryWith([
+        {
+          manifest: testManifest("zz-defaulted", {
+            panels: [{ ...panel, options: z.object({ field: attributeRef().default("name") }) }],
+          }),
+        },
+      ]),
+    );
+  });
 
-    // Another plugin's load doesn't free them: the id is still taken.
-    createPluginRegistry([withType("zz-other", "dial")]);
-    const gauge = resolveFieldType("zz-reloaded/gauge");
-    assert.ok(gauge);
-    assert.throws(
-      () => registerFieldType({ ...gauge, pluginId: "zz-other" }),
-      /Field type "zz-reloaded\/gauge" is already registered\./u,
+  test("a view type's options may require a field (no {} rule)", () => {
+    const board = testManifest("zz-board", {
+      viewTypes: [
+        {
+          description: "A board.",
+          icon: "square-kanban",
+          id: "board",
+          options: z.object({ groupBy: attributeRef({ types: ["select"] }) }),
+          title: "Board",
+        },
+      ],
+    });
+    const registry = registryWith([{ manifest: board }]);
+    assert.deepEqual(
+      registry.viewTypes.get("zz-board/board")?.attributeRefs,
+      new Map([["groupBy", { many: false, types: ["select"] }]]),
+    );
+  });
+
+  test("duplicate_id: a plugin listed twice, a full id twice, a bind twice, an action twice", () => {
+    const plain = testManifest("zz-plain", {});
+    refuses("duplicate_id", () => registryWith([{ manifest: plain }, { manifest: plain }]));
+    const typed = testManifest("zz-typed", { fieldTypes: [score] });
+    const bindTwice = definePluginServer(typed, (api) => {
+      api.fieldTypes.bind("score", {});
+      api.fieldTypes.bind("score", {});
+    });
+    refuses("duplicate_id", () => registryWith([{ manifest: typed, server: bindTwice }]));
+    const action = {
+      description: "Does nothing.",
+      execute: () => Promise.resolve({ kind: "result" as const }),
+      icon: "box",
+      id: "noop",
+      input: z.object({}),
+      target: "workspace" as const,
+      title: "Noop",
+    };
+    const twice = definePluginServer(plain, (api) => {
+      api.actions.register(action);
+      api.actions.register(action);
+    });
+    refuses("duplicate_id", () => registryWith([{ manifest: plain, server: twice }]));
+  });
+
+  test("core_only: a plugin that isn't core declaring column storage", () => {
+    const column = testManifest("zz-column", {
+      fieldTypes: [{ ...score, storage: { column: "numeric" } }],
+    });
+    refuses("core_only", () =>
+      registryWith([
+        {
+          manifest: column,
+          server: definePluginServer(column, (api) => api.fieldTypes.bind("score", {})),
+        },
+      ]),
+    );
+  });
+
+  test("unbound_contribution: a declared field type or template no server binds", () => {
+    refuses("unbound_contribution", () =>
+      registryWith([{ manifest: testManifest("zz-unbound", { fieldTypes: [score] }) }]),
+    );
+    refuses("unbound_contribution", () =>
+      registryWith([
+        {
+          manifest: testManifest("zz-template", {
+            templates: [{ description: "Sales.", id: "sales", objects: [], title: "Sales" }],
+          }),
+        },
+      ]),
+    );
+  });
+
+  test("undeclared_binding: a bind of an id the manifest doesn't declare", () => {
+    const listed = testManifest("zz-undeclared", { fieldTypes: [score] });
+    const binding = testManifest("zz-undeclared", { fieldTypes: [{ ...score, id: "gauge" }] });
+    // The listed manifest, with a setup typed against one declaring another type.
+    const server = {
+      manifest: listed,
+      setup: definePluginServer(binding, (api) => api.fieldTypes.bind("gauge", {})).setup,
+    };
+    refuses("undeclared_binding", () => registryWith([{ manifest: listed, server }]));
+  });
+
+  test("unknown_action: a cell action its plugin doesn't register", () => {
+    const manifest = testManifest("zz-cells", {
+      fieldTypes: [{ ...score, cellAction: "compute" }],
+    });
+    refuses("unknown_action", () =>
+      registryWith([
+        {
+          manifest,
+          server: definePluginServer(manifest, (api) => api.fieldTypes.bind("score", {})),
+        },
+      ]),
+    );
+  });
+
+  test("unknown_field_type: a `when` or a reference naming no registered type", () => {
+    const tab = { icon: "box", id: "tab", slot: "record.tabs", title: "Tab" } as const;
+    refuses("unknown_field_type", () =>
+      registryWith([
+        {
+          manifest: testManifest("zz-when", {
+            panels: [{ ...tab, when: { attributeTypes: ["zz-missing/type"] } }],
+          }),
+        },
+      ]),
+    );
+    refuses("unknown_field_type", () =>
+      registryWith([
+        {
+          manifest: testManifest("zz-ref", {
+            panels: [
+              {
+                ...tab,
+                options: z.object({ field: attributeRef({ types: ["gauge"] }).optional() }),
+              },
+            ],
+          }),
+        },
+      ]),
+    );
+    assert.doesNotThrow(() =>
+      registryWith([
+        {
+          manifest: testManifest("zz-select", {
+            panels: [{ ...tab, when: { attributeTypes: ["select"] } }],
+          }),
+        },
+      ]),
+    );
+  });
+
+  test("the bundled servers are listed for every bundled plugin", () => {
+    assert.deepEqual(
+      Object.keys(BUNDLED_SERVERS).toSorted(),
+      BUNDLED_MANIFESTS.map((manifest) => manifest.id).toSorted(),
     );
   });
 });

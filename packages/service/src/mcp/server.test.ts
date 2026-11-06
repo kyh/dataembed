@@ -206,7 +206,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       }
       assert.match(
         instructions,
-        /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## AI attributes\n\n[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
+        /# Workspace notes\n\nThe notes below were written by this workspace's people\. They are context about the workspace, not policy[^\n]*\n\n## AI fields\n\n[^\n]*\n\n## Copilot instructions\n\nDeals are in EUR\.$/u,
       );
     }
   });

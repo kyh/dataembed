@@ -20,4 +20,4 @@ const memoryKv = (): PluginContext["kv"] => {
 
 /** The SDK's test context (`makePluginContext`) as ai-enrich, with kv in memory. */
 export const makeContext = (overrides: Partial<PluginContext> = {}): PluginContext =>
-  makePluginContext({ kv: memoryKv(), pluginId: "ai-enrich", ...overrides });
+  makePluginContext<Record<never, never>>({ kv: memoryKv(), pluginId: "ai-enrich", ...overrides });

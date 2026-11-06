@@ -1,28 +1,21 @@
-import { CircleCheckIcon, PowerOffIcon, TriangleAlertIcon } from "lucide-react";
+import { BlocksIcon, CircleCheckIcon, PowerOffIcon, TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 
-import type { PluginCategory, PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginCategory, PluginState } from "@repo/contract/plugin/plugin-schema";
 
 export const CATEGORY_LABELS = {
   agents: "Agents",
   ai: "AI",
   data: "Data",
-  integrations: "Integrations",
-  productivity: "Productivity",
+  views: "Views",
 } as const satisfies Record<PluginCategory, string>;
 
 /**
- * Off, or — once turned on — ready or still needing configuration. `enabled` is the state the page
- * shows (the requested one while a change saves), not necessarily `plugin.enabled` yet.
+ * Off, ready, or on but still needing configuration. `state` is what the page shows: the requested
+ * on/off while a change saves (`usePluginToggle`), not necessarily the stored one yet.
  */
-export const PluginStatusBadge = ({
-  enabled,
-  plugin,
-}: {
-  enabled: boolean;
-  plugin: PluginInfo;
-}) => {
-  if (!enabled) {
+export const PluginStateBadge = ({ state }: { state: PluginState }) => {
+  if (state === "disabled") {
     return (
       <Badge variant="secondary" className="text-muted-foreground">
         <PowerOffIcon data-icon="inline-start" />
@@ -30,7 +23,7 @@ export const PluginStatusBadge = ({
       </Badge>
     );
   }
-  return plugin.status === "ready" ? (
+  return state === "enabled" ? (
     <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400">
       <CircleCheckIcon data-icon="inline-start" />
       Ready
@@ -42,3 +35,11 @@ export const PluginStatusBadge = ({
     </Badge>
   );
 };
+
+/** A core plugin: part of the app, always on. */
+export const BuiltInBadge = () => (
+  <Badge variant="secondary">
+    <BlocksIcon data-icon="inline-start" />
+    Built-in
+  </Badge>
+);

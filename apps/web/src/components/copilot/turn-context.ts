@@ -1,6 +1,6 @@
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
-import type { PageContext } from "@/components/app/page-context";
+import type { PageContext } from "@repo/plugin-sdk/app";
 
 /**
  * What the copilot is told about the page with each message (eve's per-turn `clientContext`: in

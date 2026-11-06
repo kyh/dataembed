@@ -16,9 +16,9 @@ import { toast } from "@repo/ui/components/sonner";
 
 import { collapseDisplayText, workspaceNameProblem } from "@repo/contract/workspace/display-name";
 import type { Workspace } from "@repo/contract/workspace/workspace-schema";
+import { mayCall } from "@repo/contract/procedure-access";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
-import { mayCall } from "@/orpc/procedure-access";
 import { orpc } from "@/orpc/client";
 
 import { DeleteWorkspaceDialog } from "./delete-workspace-dialog";

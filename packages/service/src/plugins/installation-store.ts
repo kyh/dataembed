@@ -1,7 +1,10 @@
 /**
- * Reads and writes of `plugin_installation` for the runtime: enablement, settings and the secret
- * envelope of a plugin in a workspace. A workspace without a row for a plugin behaves as the
- * manifest's defaults until someone changes something (which stores its row).
+ * Reads and writes of `plugin_installation` for the runtime: whether a plugin is on, its settings
+ * and the secret envelope of a plugin in a workspace. A workspace without a row for a plugin has
+ * nothing stored: the plugin follows its tier (on) until an admin turns it off.
+ *
+ * On/off is `isEnabled`: a core plugin always; a default one unless an admin turned it off.
+ * Readiness (keys, AI) is a separate question (`readiness.ts`) and never decides availability.
  */
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { and, eq } from "@repo/db";
@@ -10,10 +13,12 @@ import { pluginInstallation } from "@repo/db/drizzle-schema";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
 import type { DbExecutor } from "../crm/db-executor";
-import { getPlugin } from "./registry";
+import type { PluginRegistry } from "./registry";
+import { getPluginRegistry } from "./registry";
 
 export interface InstallationState {
-  enabled: boolean;
+  /** Null: follows the tier (never written for core). */
+  enabled: boolean | null;
   /** AES-GCM envelope of the secret map, or null. */
   secrets: string | null;
   settings: JsonObject;
@@ -21,53 +26,76 @@ export interface InstallationState {
 
 type InstallationRow = typeof pluginInstallation.$inferSelect;
 
-const stateOf = (manifest: PluginManifest, row: InstallationRow | undefined): InstallationState =>
-  row
-    ? { enabled: row.enabled, secrets: row.secrets, settings: row.settings }
-    : { enabled: manifest.defaultEnabled, secrets: null, settings: {} };
+const NOTHING_STORED: InstallationState = { enabled: null, secrets: null, settings: {} };
+
+const stateOf = (row: InstallationRow | undefined): InstallationState =>
+  row ? { enabled: row.enabled, secrets: row.secrets, settings: row.settings } : NOTHING_STORED;
+
+/** Whether the plugin is on: core always, a default plugin unless an admin turned it off. */
+export const isEnabled = (manifest: PluginManifest, installation: InstallationState) =>
+  manifest.tier === "core" || (installation.enabled ?? true);
+
+/** Whether its on/off is still the tier's default (nobody turned it on or off here). */
+export const followsDefault = (manifest: PluginManifest, installation: InstallationState) =>
+  manifest.tier === "core" || installation.enabled === null;
 
 /** One plugin's state in a workspace. */
 export const loadInstallation = async (
   organizationId: string,
-  manifest: PluginManifest,
-): Promise<InstallationState> => {
-  const row = await db.query.pluginInstallation.findFirst({
-    where: { organizationId, pluginId: manifest.id },
-  });
-  return stateOf(manifest, row);
+  pluginId: string,
+): Promise<InstallationState> =>
+  stateOf(await db.query.pluginInstallation.findFirst({ where: { organizationId, pluginId } }));
+
+/** Every plugin's state in a workspace, read in one query: the state of the plugin named. */
+export const loadInstallations = async (
+  organizationId: string,
+): Promise<(pluginId: string) => InstallationState> => {
+  const rows = await db.query.pluginInstallation.findMany({ where: { organizationId } });
+  const byPlugin = new Map(rows.map((row) => [row.pluginId, row]));
+  return (pluginId) => stateOf(byPlugin.get(pluginId));
 };
 
-/** Whether `pluginId` is on for the workspace (false for unknown plugins). */
-export const isPluginEnabled = async (organizationId: string, pluginId: string) => {
-  const plugin = getPlugin(pluginId);
+/** The plugins that are on in the workspace (core always; readiness ignored). */
+export const enabledPluginIds = async (
+  organizationId: string,
+  registry: PluginRegistry = getPluginRegistry(),
+): Promise<ReadonlySet<string>> => {
+  const installationOf = await loadInstallations(organizationId);
+  return new Set(
+    [...registry.plugins.values()]
+      .filter(({ manifest }) => isEnabled(manifest, installationOf(manifest.id)))
+      .map(({ manifest }) => manifest.id),
+  );
+};
+
+/** Whether `pluginId` is on for the workspace (false for unknown plugins; core without a read). */
+export const isPluginEnabled = async (
+  organizationId: string,
+  pluginId: string,
+  registry: PluginRegistry = getPluginRegistry(),
+) => {
+  const plugin = registry.plugins.get(pluginId);
   if (!plugin) {
     return false;
   }
-  const installation = await loadInstallation(organizationId, plugin.manifest);
-  return installation.enabled;
-};
-
-/** Every plugin's state in a workspace, read in one query: the state of the plugin given. */
-export const loadInstallations = async (
-  organizationId: string,
-): Promise<(manifest: PluginManifest) => InstallationState> => {
-  const rows = await db.query.pluginInstallation.findMany({ where: { organizationId } });
-  const byPlugin = new Map(rows.map((row) => [row.pluginId, row]));
-  return (manifest) => stateOf(manifest, byPlugin.get(manifest.id));
+  return (
+    plugin.manifest.tier === "core" ||
+    isEnabled(plugin.manifest, await loadInstallation(organizationId, pluginId))
+  );
 };
 
 /**
- * Locks the plugin's row for an update inside `tx`, creating it with the manifest's defaults
- * first if the workspace has none.
+ * Locks the plugin's row for an update inside `tx`, creating it first if the workspace has none:
+ * with nothing stored, so a plugin nobody turned on or off still follows its tier.
  */
 export const lockInstallation = async (
   tx: DbExecutor,
   organizationId: string,
-  manifest: PluginManifest,
+  pluginId: string,
 ): Promise<InstallationState> => {
   await tx
     .insert(pluginInstallation)
-    .values({ enabled: manifest.defaultEnabled, organizationId, pluginId: manifest.id })
+    .values({ organizationId, pluginId })
     .onConflictDoNothing({
       target: [pluginInstallation.organizationId, pluginInstallation.pluginId],
     });
@@ -77,11 +105,11 @@ export const lockInstallation = async (
     .where(
       and(
         eq(pluginInstallation.organizationId, organizationId),
-        eq(pluginInstallation.pluginId, manifest.id),
+        eq(pluginInstallation.pluginId, pluginId),
       ),
     )
     .for("update");
-  return stateOf(manifest, row);
+  return stateOf(row);
 };
 
 /** Writes a plugin's state (the row must exist: lock it first). */

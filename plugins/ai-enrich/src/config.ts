@@ -3,11 +3,11 @@ import { z } from "zod";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
-import { manifest } from "./manifest";
-
-/** Local field type id, registered as `ai-enrich/ai`. */
+/** The plugin's id (its manifest's), which namespaces its field type. */
+export const AI_ENRICH_ID = "ai-enrich";
+/** Local field type id; its full id is `ai-enrich/ai`. */
 export const AI_FIELD_TYPE = "ai";
-export const AI_ATTRIBUTE_TYPE = `${manifest.id}/${AI_FIELD_TYPE}`;
+export const AI_ATTRIBUTE_TYPE = `${AI_ENRICH_ID}/${AI_FIELD_TYPE}`;
 
 export const PROMPT_MAX_CHARS = 4000;
 /** Bounds of a select's options, shared with the config form. */

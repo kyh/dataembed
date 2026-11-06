@@ -6,8 +6,9 @@
  *   the work, so an API key without `records:write` can't write through a plugin's action either.
  *   Event handlers are the exception: they start from an initiator with every scope (see
  *   `event-dispatch.ts`), since enabling a plugin authorizes its automations.
- * - `settings` are the manifest defaults merged with the workspace's values; `secrets.get`
- *   decrypts the workspace's value, else reads the manifest's env fallback.
+ * - `settings` are the workspace's, parsed with the manifest's schema (a stored value that no
+ *   longer fits reads as its default); `secrets.get` decrypts the workspace's value, else reads
+ *   the manifest's env fallback.
  * - `records` / `objects` are the record and metadata services, the same code path as the API,
  *   each call held to the access of the procedure doing the same work (`runs.start` to running
  *   an action's), with the plugin's scopes: this is where plugin code's access is checked. An

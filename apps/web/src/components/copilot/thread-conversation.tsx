@@ -12,10 +12,9 @@ import { buttonVariants } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { AgentThread, AiProvider } from "@repo/contract/ai/ai-schema";
-import { usePageContext } from "@/components/app/page-context";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCallOnceKnown, usePageContext } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useMayCallOnceKnown } from "@/hooks/use-may-call";
 import { ASK_ADMIN_FOR_AI_CREDENTIALS } from "@/lib/ai-setup-copy";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";

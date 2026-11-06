@@ -28,7 +28,8 @@ import {
   closeTestPools,
   createTestWorkspace,
 } from "../testing/workspace-fixture";
-import { startPluginEventDispatch } from "./event-dispatch";
+import { dispatchWorkspaceEvent } from "./event-dispatch";
+import { onWorkspaceEvent } from "./events";
 import { createPluginKv } from "./plugin-kv";
 import { createPluginRegistry } from "./registry";
 
@@ -39,14 +40,12 @@ import { createPluginRegistry } from "./registry";
  * `startedBy`.
  */
 const manifest = definePluginManifest({
-  category: "productivity",
-  defaultEnabled: true,
+  category: "data",
   description: "Listens to record events.",
-  icon: "radar",
+  icon: "activity",
   id: "event-probe",
   name: "Event probe",
-  secrets: {},
-  settings: {},
+  tier: "default",
 });
 
 const probe = definePluginServer(manifest, (api) => {
@@ -72,7 +71,7 @@ const probe = definePluginServer(manifest, (api) => {
   });
 });
 
-const registry = createPluginRegistry([probe]);
+const registry = createPluginRegistry([manifest], { "event-probe": probe });
 const seenSchema = z.object({ actor: z.string(), attributes: z.number(), runId: z.uuid() });
 
 describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
@@ -84,7 +83,8 @@ describe("plugin event dispatch", { skip: dbSuiteSkip }, () => {
     fixture = await createTestWorkspace();
     await bootstrapTestWorkspace(fixture.organizationId);
     companies = await getObject(fixture.workspace, "companies");
-    stop = startPluginEventDispatch({ handOff: () => Promise.resolve(), registry });
+    const options = { handOff: () => Promise.resolve(), registry };
+    stop = onWorkspaceEvent((event) => dispatchWorkspaceEvent(event, options));
   });
 
   after(async () => {

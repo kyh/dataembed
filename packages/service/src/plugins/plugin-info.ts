@@ -1,24 +1,25 @@
 /**
- * Plugin → `PluginInfo` DTO: manifest metadata, the workspace's state (enabled, readiness,
- * settings with values, secrets as set/unset flags only), and the plugin's actions and field
- * types with their input/config schemas as JSON Schema — the shape forms, the copilot and MCP
- * render. Schemas are converted once per action/type and cached.
+ * Plugin → `PluginInfo` DTO: manifest metadata, the workspace's state (on or off, and for one that
+ * is on, ready or what it needs), the settings form (its JSON Schema and the current values),
+ * secrets as set/unset flags only, its actions, and everything it contributes with the schemas
+ * forms, the copilot and MCP render. Schemas are converted once and cached.
  */
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 import type {
   PluginActionInfo,
-  PluginFieldTypeInfo,
+  PluginContributionInfo,
   PluginInfo,
 } from "@repo/contract/plugin/plugin-schema";
+import { contributionId } from "@repo/contract/plugin/type-id";
 import { z } from "zod";
 
-import { resolveFieldType } from "./registry";
-import type { LoadedPlugin, RegisteredAction } from "./registry";
 import type { InstallationState } from "./installation-store";
+import { followsDefault, isEnabled } from "./installation-store";
 import { openPluginSecrets, secretInfos } from "./plugin-secrets";
-import { settingInfos } from "./plugin-settings";
+import { effectiveSettings, settingsJsonSchema } from "./plugin-settings";
 import type { PluginReadinessState } from "./readiness";
+import type { LoadedPlugin, PluginRegistry, RegisteredAction } from "./registry";
 
 const schemaCache = new WeakMap<z.ZodType, JsonObject>();
 
@@ -50,45 +51,105 @@ export const toActionInfo = (action: RegisteredAction): PluginActionInfo => ({
   title: action.title,
 });
 
-const fieldTypeInfos = (plugin: LoadedPlugin): PluginFieldTypeInfo[] =>
-  plugin.fieldTypes.flatMap((type) => {
-    const definition = resolveFieldType(type);
-    if (!definition) {
-      return [];
-    }
-    return [
-      {
-        cellAction: definition.cellAction,
-        config: definition.pluginConfig ? toJsonSchema(definition.pluginConfig) : {},
-        description: definition.description,
-        icon: definition.icon,
-        label: definition.label,
-        pluginId: plugin.manifest.id,
-        type,
-      },
-    ];
-  });
-
-export const toPluginInfo = (
+/** Everything a plugin adds, in kind order (CONTRIBUTION_KINDS) then declaration order. */
+const contributionsOf = (
   plugin: LoadedPlugin,
-  organizationId: string,
-  installation: InstallationState,
-  readiness: PluginReadinessState,
-): PluginInfo => {
+  registry: PluginRegistry,
+): PluginContributionInfo[] => {
+  const { manifest } = plugin;
+  const own = <T extends { pluginId: string }>(entries: Iterable<T>) =>
+    [...entries].filter((entry) => entry.pluginId === manifest.id);
+  return [
+    ...(manifest.contributes.dataSourceKinds ?? []).map((kind): PluginContributionInfo => ({
+      capabilities: kind.capabilities,
+      description: kind.description,
+      icon: kind.icon,
+      id: contributionId(manifest, "dataSourceKinds", kind.id),
+      kind: "dataSourceKinds",
+      title: kind.title,
+    })),
+    ...own(registry.fieldTypes.values()).map((fieldType): PluginContributionInfo => ({
+      cellAction: fieldType.cellAction,
+      config: fieldType.pluginConfig ? toJsonSchema(fieldType.pluginConfig) : null,
+      description: fieldType.description,
+      icon: fieldType.icon,
+      id: fieldType.type,
+      kind: "fieldTypes",
+      title: fieldType.label,
+    })),
+    ...own(registry.panels.values()).map(
+      ({ declaration, id, optionsSchema }): PluginContributionInfo => ({
+        attributeTypes: [...(declaration.when?.attributeTypes ?? [])],
+        default: declaration.default ?? null,
+        description: declaration.description ?? null,
+        icon: declaration.icon,
+        id,
+        kind: "panels",
+        options: optionsSchema,
+        slot: declaration.slot,
+        title: declaration.title,
+      }),
+    ),
+    ...(manifest.contributes.templates ?? []).map((template): PluginContributionInfo => ({
+      description: template.description,
+      icon: manifest.icon,
+      id: contributionId(manifest, "templates", template.id),
+      kind: "templates",
+      objects: [...template.objects],
+      title: template.title,
+    })),
+    ...own(registry.viewTypes.values()).map(
+      ({ declaration, id, optionsSchema, when }): PluginContributionInfo => ({
+        attributeTypes: [...(when?.attributeTypes ?? [])],
+        description: declaration.description,
+        icon: declaration.icon,
+        id,
+        kind: "viewTypes",
+        options: optionsSchema,
+        title: declaration.title,
+      }),
+    ),
+  ];
+};
+
+/** What `toPluginInfo` reads: a plugin's installation, and its readiness when it is on. */
+export interface PluginInfoSource {
+  installation: InstallationState;
+  organizationId: string;
+  plugin: LoadedPlugin;
+  /** Null for a plugin that is off: it gets no readiness check. */
+  readiness: PluginReadinessState | null;
+  registry: PluginRegistry;
+}
+
+const stateOf = ({ installation, plugin, readiness }: PluginInfoSource) => {
+  if (!isEnabled(plugin.manifest, installation) || readiness === null) {
+    return { state: "disabled", stateMessage: null } as const;
+  }
+  return readiness.ready
+    ? ({ state: "enabled", stateMessage: null } as const)
+    : ({ state: "needs_configuration", stateMessage: readiness.message } as const);
+};
+
+export const toPluginInfo = (source: PluginInfoSource): PluginInfo => {
+  const { installation, organizationId, plugin, registry } = source;
   const { manifest } = plugin;
   const secrets = openPluginSecrets(installation.secrets, organizationId, manifest.id);
   return {
     actions: [...plugin.actions.values()].map(toActionInfo),
     category: manifest.category,
+    contributions: contributionsOf(plugin, registry),
     description: manifest.description,
-    enabled: installation.enabled,
-    fieldTypes: fieldTypeInfos(plugin),
+    followsDefault: followsDefault(manifest, installation),
     icon: manifest.icon,
     id: manifest.id,
     name: manifest.name,
     secrets: secretInfos(manifest, secrets),
-    settings: settingInfos(manifest, installation.settings),
-    status: readiness.status,
-    statusMessage: readiness.statusMessage,
+    settings: {
+      schema: settingsJsonSchema(manifest.settings),
+      values: effectiveSettings(manifest, installation.settings),
+    },
+    ...stateOf(source),
+    tier: manifest.tier,
   };
 };
