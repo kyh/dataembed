@@ -5,6 +5,7 @@ import { apiKeysRouter } from "./routers/api-keys-router";
 import { attributesRouter } from "./routers/attributes-router";
 import { connectedAppsRouter } from "./routers/connected-apps-router";
 import { dataSourcesRouter } from "./routers/data-sources-router";
+import { layoutsRouter } from "./routers/layouts-router";
 import { objectsRouter } from "./routers/objects-router";
 import { pluginsRouter } from "./routers/plugins-router";
 import { recordsRouter } from "./routers/records-router";
@@ -20,6 +21,7 @@ export const appRouter = os.router({
   attributes: attributesRouter,
   connectedApps: connectedAppsRouter,
   dataSources: dataSourcesRouter,
+  layouts: layoutsRouter,
   objects: objectsRouter,
   plugins: pluginsRouter,
   records: recordsRouter,

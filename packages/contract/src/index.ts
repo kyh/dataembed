@@ -5,6 +5,7 @@ import type { Access } from "./access";
 import { getAccess } from "./access";
 import { agentContract, aiContract, apiKeyContract } from "./ai/ai-contract";
 import { dataSourceContract } from "./data-source/data-source-contract";
+import { layoutContract } from "./layout/layout-contract";
 import { connectedAppsContract } from "./oauth/connected-apps-contract";
 import { attributeContract, objectContract } from "./object/object-contract";
 import { pluginContract, runContract } from "./plugin/plugin-contract";
@@ -20,6 +21,7 @@ export const contract = {
   attributes: attributeContract,
   connectedApps: connectedAppsContract,
   dataSources: dataSourceContract,
+  layouts: layoutContract,
   objects: objectContract,
   plugins: pluginContract,
   records: recordContract,

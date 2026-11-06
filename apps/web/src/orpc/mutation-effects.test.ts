@@ -11,7 +11,9 @@ import { accessAt, contract } from "@repo/contract";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
+import type { Layout } from "@repo/contract/layout/layout-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
 
 import { orpc } from "./client";
 import {
@@ -186,6 +188,37 @@ const stage: Attribute = {
   writable: { create: true, update: true },
 };
 
+/** The board views plugin as turning it off answers it. */
+const kanban: PluginInfo = {
+  actions: [],
+  category: "views",
+  contributions: [],
+  description: "Boards of records grouped by a select field.",
+  followsDefault: false,
+  icon: "square-kanban",
+  id: "kanban",
+  name: "Board views",
+  secrets: [],
+  settings: { schema: {}, values: {} },
+  state: "disabled",
+  stateMessage: null,
+  tier: "default",
+};
+
+/** Deals' record page layout as a save answers it, at `revision` of the viewer's layer. */
+const dealsLayout = (revision: number): Layout => ({
+  contributions: [],
+  diagnostics: [],
+  layers: {
+    everyone: { customized: false, doc: { items: {}, order: {} }, revision: 0 },
+    me: { customized: revision > 0, doc: { items: {}, order: {} }, revision },
+  },
+  object: { id: deals.id, labelPlural: deals.labelPlural, slug: deals.slug },
+  offered: [],
+  slots: [],
+  surface: "record",
+});
+
 describe("the effects table", () => {
   test("has an entry for every write procedure, and lists every read as one", () => {
     assert.deepEqual(Object.keys(MUTATION_EFFECTS).toSorted(), proceduresOfKind("write"));
@@ -206,7 +239,7 @@ describe("the effects table", () => {
     for (const code of ["CONFLICT", "FORBIDDEN", "NOT_FOUND"]) {
       assert.equal(isRefusal(new ORPCError(code)), true, code);
     }
-    const changed = new ORPCError("BAD_REQUEST", { data: { reason: "attributes-changed" } });
+    const changed = new ORPCError("BAD_REQUEST", { data: { reason: "list-changed" } });
     assert.equal(isRefusal(changed), true);
     for (const error of [
       new ORPCError("BAD_REQUEST"),
@@ -350,6 +383,112 @@ describe("a mutation's effects", () => {
     assert.equal(closed.query(), undefined, "a read no page shows goes");
     assert.equal(shown.fetches(), 0);
     assert.equal(other.fetches(), 2);
+  });
+
+  test("deleting an object retires its record page's layout, read by the slug it was called with", async () => {
+    const queryClient = createQueryClient();
+    const dealsPage = await showRead(
+      queryClient,
+      orpc.layouts.get.queryKey({ input: { object: "deals", surface: "record" } }),
+    );
+    const peoplePage = await showRead(
+      queryClient,
+      orpc.layouts.get.queryKey({ input: { object: "people", surface: "record" } }),
+    );
+    const home = await showRead(
+      queryClient,
+      orpc.layouts.get.queryKey({ input: { surface: "home" } }),
+    );
+    await run(
+      queryClient,
+      orpc.objects.delete.mutationOptions({ mutationFn: answer({ deleted: true }) }),
+      { object: "deals" },
+    );
+    assert.equal(dealsPage.fetches(), 0);
+    assert.equal(dealsPage.query()?.state.isInvalidated, true);
+    assert.equal(peoplePage.fetches(), 1, "record layouts follow the fields their options name");
+    assert.equal(home.fetches(), 0);
+  });
+
+  test("a layout save writes its answer into its page's read; only that surface's history is read again", async () => {
+    const queryClient = createQueryClient();
+    const target = { object: "deals", surface: "record" as const };
+    const page = await showRead(queryClient, orpc.layouts.get.queryKey({ input: target }));
+    const people = await showRead(
+      queryClient,
+      orpc.layouts.get.queryKey({ input: { object: "people", surface: "record" } }),
+    );
+    const home = await showRead(
+      queryClient,
+      orpc.layouts.get.queryKey({ input: { surface: "home" } }),
+    );
+    const history = await showRead(
+      queryClient,
+      orpc.layouts.history.queryKey({ input: { ...target, audience: "me" } }),
+    );
+    const homeHistory = await showRead(
+      queryClient,
+      orpc.layouts.history.queryKey({ input: { audience: "me", surface: "home" } }),
+    );
+    const saved = { layout: dealsLayout(1) };
+    const save = (mutationFn: () => Promise<{ layout: Layout }>) =>
+      run(queryClient, orpc.layouts.update.mutationOptions({ mutationFn }), {
+        ...target,
+        audience: "me" as const,
+        ops: [{ id: "core-record/related", op: "hide" as const }],
+        revision: 0,
+      });
+
+    await save(answer(saved));
+    assert.equal(page.fetches(), 0, "the page shows the answer, not a refetch");
+    assert.deepEqual(page.query()?.state.data, saved);
+    assert.deepEqual([people.fetches(), home.fetches()], [0, 0]);
+    assert.deepEqual([history.fetches(), homeHistory.fetches()], [1, 0]);
+
+    // Someone saved it meanwhile: the surface's layouts and history are read again.
+    await assert.rejects(
+      save(refusal(new ORPCError("CONFLICT", { data: { reason: "layout-changed" } }))),
+    );
+    assert.deepEqual([page.fetches(), people.fetches(), home.fetches()], [1, 1, 0]);
+    assert.deepEqual([history.fetches(), homeHistory.fetches()], [2, 0]);
+  });
+
+  test("turning a plugin on or off reads layouts and objects again; a move of objects reads their order", async () => {
+    const queryClient = createQueryClient();
+    const shell = await showRead(
+      queryClient,
+      orpc.layouts.get.queryKey({ input: { surface: "shell" } }),
+    );
+    const schema = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+    );
+    const list = await showRead(queryClient, orpc.objects.list.queryKey({ input: {} }));
+    await run(
+      queryClient,
+      orpc.plugins.setEnabled.mutationOptions({ mutationFn: answer({ plugin: kanban }) }),
+      {
+        enabled: false,
+        pluginId: "kanban",
+      },
+    );
+    assert.deepEqual([shell.fetches(), schema.fetches(), list.fetches()], [1, 1, 0]);
+    await run(
+      queryClient,
+      orpc.objects.reorder.mutationOptions({ mutationFn: answer({ ok: true }) }),
+      { objects: ["deals", "people"] },
+    );
+    assert.deepEqual([shell.fetches(), schema.fetches(), list.fetches()], [1, 2, 1]);
+    await assert.rejects(
+      run(
+        queryClient,
+        orpc.objects.reorder.mutationOptions({
+          mutationFn: refusal(new ORPCError("BAD_REQUEST", { data: { reason: "list-changed" } })),
+        }),
+        { objects: ["deals"] },
+      ),
+    );
+    assert.deepEqual([schema.fetches(), list.fetches()], [2, 2]);
   });
 
   test("creating an object drops a cached 'not found' of its slug", async () => {

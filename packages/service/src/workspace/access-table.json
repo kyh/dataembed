@@ -204,6 +204,34 @@
     "role": "admin",
     "scope": "credentials:manage"
   },
+  "layouts.get": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "schema:read"
+  },
+  "layouts.history": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "read",
+    "role": "member",
+    "scope": "schema:read"
+  },
+  "layouts.restore": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
+  },
+  "layouts.update": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
+  },
   "objects.create": {
     "callers": "agents",
     "kind": "write",
@@ -231,6 +259,13 @@
     "kind": "read",
     "role": "member",
     "scope": "schema:read"
+  },
+  "objects.reorder": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
   },
   "objects.update": {
     "callers": "agents",

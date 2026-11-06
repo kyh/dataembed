@@ -8,6 +8,7 @@ import type {
   CreateObjectInput,
   ListedObject,
   ObjectWithSchema,
+  ReorderObjectsInput,
   UpdateObjectInput,
 } from "@repo/contract/object/object-schema";
 import { and, asc, count, eq, exists, inArray, ne, sql } from "@repo/db";
@@ -28,6 +29,7 @@ import { DataSourceError } from "../datasource/errors";
 import type { KeyCheck, ObjectBinding, SourceTypeMap } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin } from "../workspace/workspace-context";
+import { listChanged } from "./attributes";
 import { findManagedSource } from "./bootstrap";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
@@ -51,7 +53,7 @@ import { createWithSlug } from "./slugs";
 import { openSource, typeMapOf } from "./sources";
 import { listViews, loadViewRows, toViews } from "./views";
 
-/** Every object of the workspace, in sidebar order, with how many fields it shows. */
+/** Every object of the workspace, in its order (`reorderObjects`), with how many fields it shows. */
 export const listObjects = async (workspace: WorkspaceContext) => {
   const [rows, sources, fieldCounts] = await Promise.all([
     db
@@ -473,4 +475,55 @@ export const deleteObject = async (workspace: WorkspaceContext, ref: string) => 
       );
   });
   return { deleted: true };
+};
+
+/**
+ * Sets the workspace's object order (the sidebar, the home page and lists follow it): the `i`-th
+ * object named gets position `i`. Every object must be named, each once, by id or slug. A list
+ * that names an object twice is BAD_REQUEST (the list's own mistake); one that names an object the
+ * workspace doesn't have, or not as many as it has (one came or went since the caller read them),
+ * is BAD_REQUEST `listChanged`.
+ */
+export const reorderObjects = async (workspace: WorkspaceContext, input: ReorderObjectsInput) => {
+  const rows = await db
+    .select({ id: crmObject.id, labelPlural: crmObject.labelPlural, slug: crmObject.slug })
+    .from(crmObject)
+    .where(eq(crmObject.organizationId, workspace.organizationId))
+    .orderBy(asc(crmObject.position), asc(crmObject.createdAt));
+  const seen = new Set<string>();
+  const ordered = input.objects.map((ref) => {
+    const name = ref.trim();
+    const row = rows.find(
+      (candidate) => candidate.id === name || candidate.slug === name.toLowerCase(),
+    );
+    if (!row) {
+      throw listChanged(
+        `No object "${name}" in this workspace. Its objects' slugs: ${rows.map((candidate) => candidate.slug).join(", ")}.`,
+      );
+    }
+    if (seen.has(row.id)) {
+      throw badRequest(`${row.labelPlural} is given more than once.`);
+    }
+    seen.add(row.id);
+    return row;
+  });
+  if (ordered.length !== rows.length) {
+    throw listChanged(
+      `Name every object of the workspace in its new order: ${pluralize(rows.length, "object")}, not ${ordered.length}.`,
+    );
+  }
+  const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
+  await db
+    .update(crmObject)
+    .set({ position: sql`(CASE ${crmObject.id} ${sql.join(positions, sql` `)} END)::integer` })
+    .where(
+      and(
+        eq(crmObject.organizationId, workspace.organizationId),
+        inArray(
+          crmObject.id,
+          ordered.map((row) => row.id),
+        ),
+      ),
+    );
+  return { ok: true };
 };

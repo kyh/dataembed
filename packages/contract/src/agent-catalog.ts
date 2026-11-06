@@ -206,10 +206,12 @@ export const toolDescription = (tool: AgentToolInfo) =>
 export const SUBJECT_FIELDS = [
   "pluginId",
   "actionId",
+  "surface",
   "object",
   "attribute",
   "attributeId",
   "view",
+  "audience",
   "label",
   "labelPlural",
   "dataSource",
@@ -228,10 +230,13 @@ export const SUBJECT_FIELDS = [
 
 /** Inputs whose list length is the subject ("3 records"). */
 const COUNTED_FIELDS = {
+  objects: "object",
+  ops: "change",
   recordIds: "record",
   records: "record",
   tables: "table",
   updates: "record",
+  views: "view",
 };
 
 const MAX_SUBJECT_PART = 80;

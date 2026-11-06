@@ -128,6 +128,8 @@ export const member = pgTable.withRLS(
     // One membership per person and workspace: better-auth's invitation checks aren't atomic, so
     // two accepted invitations could otherwise add someone twice (and removing one would leave
     // them in). Hand-added, like every index here; it also serves lookups by workspace.
+    // `layout_member_fk` and `view_owner_member_fk` reference this index: keep it when
+    // regenerating.
     uniqueIndex("member_org_user_uidx").on(table.organizationId, table.userId),
   ],
 );

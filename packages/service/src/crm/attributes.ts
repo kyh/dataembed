@@ -6,7 +6,7 @@
  * named by id, slug or label, on an object named by id or slug.
  */
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import { ATTRIBUTES_CHANGED_REASON } from "@repo/contract/error-data";
+import { LIST_CHANGED_REASON } from "@repo/contract/error-data";
 import type {
   AttributeRefInput,
   CreateAttributeInput,
@@ -286,16 +286,19 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
   return { deleted: true };
 };
 
-/** The BAD_REQUEST of an attribute order that isn't the object's attributes as they are now. */
-const attributesChanged = (message: string) =>
-  new ORPCError("BAD_REQUEST", { data: { reason: ATTRIBUTES_CHANGED_REASON }, message });
+/**
+ * The BAD_REQUEST of an order (of attributes, objects or views) that isn't the list it orders as it
+ * is now: one was added or deleted since the caller read them (`data.reason` `LIST_CHANGED_REASON`).
+ */
+export const listChanged = (message: string) =>
+  new ORPCError("BAD_REQUEST", { data: { reason: LIST_CHANGED_REASON }, message });
 
 /**
  * Sets an object's attribute order: the `i`-th attribute named gets position `i`. Every attribute
  * of the object must be named, each once. A list that names an attribute twice is BAD_REQUEST
  * (the list's own mistake, whatever its length). One that names an attribute the object doesn't
  * have, or not as many as it has (one was deleted or added since the caller read them), is
- * BAD_REQUEST with `data.reason` `ATTRIBUTES_CHANGED_REASON`.
+ * BAD_REQUEST with `data.reason` `LIST_CHANGED_REASON` (`listChanged`).
  */
 export const reorderAttributes = async (
   workspace: WorkspaceContext,
@@ -304,11 +307,11 @@ export const reorderAttributes = async (
   const { attributes, object } = await loadObjectSchema(db, workspace.organizationId, input.object);
   const unknown = input.attributes.find((ref) => findAttribute(attributes, ref) === undefined);
   if (unknown !== undefined) {
-    throw attributesChanged(noSuchAttribute(object.labelPlural, attributes, unknown));
+    throw listChanged(noSuchAttribute(object.labelPlural, attributes, unknown));
   }
   const ordered = resolveAttributes(object.labelPlural, attributes, input.attributes);
   if (ordered.length !== attributes.length) {
-    throw attributesChanged(
+    throw listChanged(
       `Name every attribute of ${object.labelPlural} in its new order: ${attributes.length} of them, not ${ordered.length}.`,
     );
   }

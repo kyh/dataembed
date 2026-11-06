@@ -38,7 +38,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 import { cn } from "cn";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { attributesChangedData } from "@repo/contract/error-data";
+import { listChangedData } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
@@ -240,11 +240,11 @@ const FieldsTable = ({
   const reorder = useMutation(
     orpc.attributes.reorder.mutationOptions({
       meta: { errorToast: false },
-      // A move names every field the page shows: refused (`attributesChangedData`) when a field
+      // A move names every field the page shows: refused (`listChangedData`) when a field
       // was added or deleted elsewhere since; its effects re-read them, so the next move works.
       onError: (error) => {
         showError(
-          error instanceof ORPCError && attributesChangedData.safeParse(error.data).success
+          error instanceof ORPCError && listChangedData.safeParse(error.data).success
             ? "The fields changed in the meantime. Try again."
             : error,
         );
