@@ -7,7 +7,7 @@
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
 import { aiUnavailableReason, loadAiConfig } from "../ai/ai-config";
-import { withDeadline } from "./deadline";
+import { withDeadline } from "../deadline";
 import type { LoadedPlugin } from "./registry";
 
 export type PluginReadinessState = { ready: true } | { message: string; ready: false };

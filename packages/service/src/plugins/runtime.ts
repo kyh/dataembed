@@ -34,7 +34,7 @@ import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { missingCapability, resolveActionTarget } from "./action-target";
-import { withDeadline } from "./deadline";
+import { withDeadline } from "../deadline";
 import type { InstallationState } from "./installation-store";
 import {
   isEnabled,

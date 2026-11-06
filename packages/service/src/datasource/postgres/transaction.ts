@@ -36,12 +36,12 @@ import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
 import { LIVENESS_SETTINGS, localSetting } from "@repo/db/session-limits";
 import postgres from "postgres";
 
+import { withDeadline } from "../../deadline";
 import { DataSourceError, queryError, timeoutError, validationError } from "../errors";
 import type { DataSourceSql, SideTarget } from "./pool-cache";
 import { endpointOf } from "./pool-cache";
 import type { TextRow } from "./compile";
 import { isConnectionFailure } from "./connect";
-import { withDeadline } from "./deadline";
 import { toDataSourceError } from "./driver-error";
 import {
   DEADLINE_GRACE_MS,
@@ -411,11 +411,14 @@ const transact = async <T>(
   );
 
   try {
-    await withDeadline(transaction, options.statementTimeoutMs + DEADLINE_GRACE_MS, () => {
-      state.abandoned = true;
-      for (const pending of inflight) {
-        pending.cancel();
-      }
+    await withDeadline(transaction, options.statementTimeoutMs + DEADLINE_GRACE_MS, {
+      error: timeoutError,
+      onExpire: () => {
+        state.abandoned = true;
+        for (const pending of inflight) {
+          pending.cancel();
+        }
+      },
     });
   } catch (error) {
     return await afterFailure(target, opening, state, error);

@@ -11,7 +11,7 @@ import { describeModelError } from "@repo/plugin-sdk/model-error";
 import { z } from "zod";
 
 import { toClientError } from "../crm/errors";
-import { DeadlineError } from "./deadline";
+import { DeadlineError } from "../deadline";
 
 const MAX_MESSAGE_CHARS = 500;
 
