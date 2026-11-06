@@ -1,5 +1,5 @@
-import type { RecordRow } from "@repo/contract/crm/value-schema";
-import type { CellWrite, PluginContext, RunHandle } from "@repo/plugin-sdk/server";
+import type { CellWrite, RecordRow } from "@repo/contract/crm/value-schema";
+import type { PluginContext, RunHandle } from "@repo/plugin-sdk/server";
 
 const unavailable = () => Promise.reject(new Error("Not available in this test"));
 

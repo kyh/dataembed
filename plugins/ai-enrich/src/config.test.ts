@@ -122,5 +122,9 @@ describe("manifest", () => {
     assert.equal(manifest.id, "ai-enrich");
     assert.equal(manifest.requiresAi, true);
     assert.equal(AI_ATTRIBUTE_TYPE, "ai-enrich/ai");
+    assert.deepEqual(
+      manifest.contributes.fieldTypes.map((type) => [type.id, type.cellAction, type.storage]),
+      [["ai", "run-cells", "overlay"]],
+    );
   });
 });

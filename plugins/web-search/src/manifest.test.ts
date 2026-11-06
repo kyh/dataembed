@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { z } from "zod";
+
 import { manifest } from "./manifest";
 
 describe("manifest", () => {
@@ -17,8 +19,16 @@ describe("manifest", () => {
     );
   });
 
-  it("declares whole-number limits, so the runtime refuses 2.5 queries", () => {
-    assert.equal(manifest.settings.maxQueries.integer, true);
-    assert.equal(manifest.settings.maxResults.integer, true);
+  it("declares whole-number limits with bounds, so the runtime refuses 2.5 queries", () => {
+    const limit = z.object({ maximum: z.number(), minimum: z.number(), type: z.string() });
+    const { properties } = z
+      .object({ properties: z.object({ maxQueries: limit, maxResults: limit }) })
+      .parse(z.toJSONSchema(manifest.settings, { io: "input" }));
+    assert.deepEqual(properties, {
+      maxQueries: { maximum: 8, minimum: 1, type: "integer" },
+      maxResults: { maximum: 100, minimum: 1, type: "integer" },
+    });
+    assert.equal(manifest.settings.shape.maxQueries.safeParse(2.5).success, false);
+    assert.deepEqual(manifest.settings.parse({}), { maxQueries: 4, maxResults: 25 });
   });
 });

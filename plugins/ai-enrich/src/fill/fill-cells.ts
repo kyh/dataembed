@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { CellWrite } from "@repo/plugin-sdk/server";
+import type { CellWrite } from "@repo/contract/crm/value-schema";
 import { mapWithConcurrency } from "@repo/plugin-sdk/util";
 
 import { aiConfigOf } from "../config";

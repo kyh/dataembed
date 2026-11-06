@@ -3,6 +3,7 @@ import type { ObjectSchema, PluginContext, RunHandle } from "@repo/plugin-sdk/se
 import { makePluginContext } from "@repo/plugin-sdk/testing";
 
 import { manifest } from "../manifest";
+import type { WebSearchSettings } from "../manifest";
 
 const unavailable = () => Promise.reject(new Error("Not available in this test"));
 
@@ -69,8 +70,8 @@ export const makeRun = (options: { isCancelled?: () => boolean } = {}) => {
  * settings, an empty record store and `objects.get` answering `schema` (null without one).
  */
 export const makeContext = (
-  overrides: Partial<PluginContext> & { schema?: ObjectSchema } = {},
-): PluginContext => {
+  overrides: Partial<PluginContext<WebSearchSettings>> & { schema?: ObjectSchema } = {},
+): PluginContext<WebSearchSettings> => {
   const { schema, ...rest } = overrides;
   return makePluginContext({
     objects: {
@@ -80,10 +81,7 @@ export const makeContext = (
     },
     pluginId: "web-search",
     records: makeRecordStore().records,
-    settings: {
-      maxQueries: manifest.settings.maxQueries.default,
-      maxResults: manifest.settings.maxResults.default,
-    },
+    settings: manifest.settings.parse({}),
     ...rest,
   });
 };

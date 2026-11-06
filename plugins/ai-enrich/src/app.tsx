@@ -2,16 +2,16 @@ import { definePluginApp } from "@repo/plugin-sdk/app";
 
 import { AiCell } from "./app/ai-cell";
 import { AiConfigForm } from "./app/ai-config-form";
-import { AI_FIELD_TYPE, validateConfigDraft } from "./config";
+import { validateConfigDraft } from "./config";
 import { manifest } from "./manifest";
 
 export default definePluginApp(manifest, {
-  fieldTypes: [
-    {
+  fieldTypes: {
+    ai: {
       Cell: AiCell,
       ConfigForm: AiConfigForm,
-      type: AI_FIELD_TYPE,
-      validateConfig: validateConfigDraft,
+      grid: { defaultWidth: 220 },
+      validateConfig: (config) => validateConfigDraft(config.plugin ?? {}),
     },
-  ],
+  },
 });

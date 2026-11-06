@@ -12,6 +12,7 @@ import { MODEL_ERROR_MESSAGES } from "@repo/plugin-sdk/model-error";
 import type { PluginContext, RunHandle } from "@repo/plugin-sdk/server";
 import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 
+import type { WebSearchSettings } from "../manifest";
 import { makeContext, makeRecordStore, makeRun } from "../testing/context";
 import { processCandidate } from "./extract";
 import type { FindRecordsJobInput } from "./job";
@@ -122,7 +123,7 @@ const abortedSignal = () => {
  * copied and re-parsed — between steps.
  */
 const stepToEnd = async (options: {
-  context: (step: AbortController) => PluginContext;
+  context: (step: AbortController) => PluginContext<WebSearchSettings>;
   input: FindRecordsJobInput;
   run: RunHandle;
   state?: JsonValue;

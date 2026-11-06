@@ -9,6 +9,7 @@ import type {
 } from "@repo/plugin-sdk/server";
 
 import { warnRaw } from "../lib/safe-error";
+import type { WebSearchSettings } from "../manifest";
 import { extractableFields } from "../records/fields";
 import { dedupeMode, findUrlAttribute } from "../records/url-attribute";
 import type { FusedResult } from "../search/fusion";
@@ -16,7 +17,6 @@ import { fuseRankedLists, fusedResultSchema } from "../search/fusion";
 import { NO_PROVIDER_MESSAGE, resolveProviders } from "../search/providers/resolve-providers";
 import type { ProviderFailure } from "../search/search-all";
 import { searchAll } from "../search/search-all";
-import { parseSettings } from "../settings";
 import type { CandidateOutcome, ExtractTarget } from "./extract";
 import { processCandidate, writableLabelAttribute } from "./extract";
 import { MAX_LIMIT, MAX_QUERY_CHARS } from "./input";
@@ -135,7 +135,7 @@ const initialState = (plan: SearchPlan): FindRecordsState => ({
 });
 
 const planStep = async (
-  ctx: PluginContext,
+  ctx: PluginContext<WebSearchSettings>,
   input: FindRecordsJobInput,
   run: RunHandle,
 ): Promise<StepResult> => {
@@ -148,14 +148,12 @@ const planStep = async (
     return { done: true, failure: target.failure, state: unplanned };
   }
   const { fields, object } = target;
-  const settings = parseSettings(ctx.settings);
-
   let plan = fallbackPlan(input.query);
   if (model) {
     try {
       plan = await planSearch({
         fields,
-        maxQueries: settings.maxQueries,
+        maxQueries: ctx.settings.maxQueries,
         model,
         object,
         query: input.query,
@@ -462,7 +460,11 @@ const extractStep = async (
  * without a retry, when every provider call failed (with their reasons), or once the object is
  * gone, stops accepting records or has no search provider left.
  */
-export const findRecordsJob: JobDefinition<typeof findRecordsJobInput, typeof findRecordsState> = {
+export const findRecordsJob: JobDefinition<
+  typeof findRecordsJobInput,
+  typeof findRecordsState,
+  WebSearchSettings
+> = {
   id: FIND_RECORDS_JOB_ID,
   input: findRecordsJobInput,
   state: findRecordsState,

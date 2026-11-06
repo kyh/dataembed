@@ -1,8 +1,7 @@
 import { z } from "zod";
 
-import type { CellStatus, JsonValue } from "@repo/contract/crm/value-schema";
+import type { CellStatus, CellWrite, JsonValue } from "@repo/contract/crm/value-schema";
 import type {
-  CellWrite,
   JobDefinition,
   JobStepResult,
   PluginContext,
