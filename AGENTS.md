@@ -16,7 +16,7 @@ There is no bootstrap script: you bring your own Postgres.
 pnpm install
 cp .env.example .env
 # then edit .env:
-#   POSTGRES_URL       → a Postgres you are already running
+#   POSTGRES_URL       → a Postgres (15+) you are already running
 #   BETTER_AUTH_SECRET → openssl rand -base64 32
 pnpm db:push          # push the Drizzle schema into that database
 pnpm dev:web          # → http://localhost:3000
@@ -28,8 +28,10 @@ Liveness (no database needed — the auth pages don't touch it):
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:3000/auth/login   # 200
 ```
 
-Requires Node 24 and pnpm 12. There is no `db:seed`: every workspace is set up as it is made (a
-managed schema `ws_…` with People, Companies and Deals and a few sample rows).
+Requires Node 24, pnpm 12 and PostgreSQL 15+ for our own database (the `layout` table's unique key
+is `NULLS NOT DISTINCT`). There is no `db:seed`: every workspace is set up as it is made (a managed
+schema `ws_…` with People, Companies and Deals, a few sample rows and a Pipeline board of deals by
+stage).
 
 ## Fresh clone & remote sessions
 
@@ -212,16 +214,18 @@ pnpm verify           # typecheck · lint · format · test
   `PageProps<"/[workspace]/objects/[slug]">`, `LayoutProps<…>` or `RouteContext<…>`, and props
   that don't fit the route fail typecheck, not only `next build`.
 - **Tests are `node:test` + tsx** in `packages/service`, `packages/contract`,
-  `packages/plugin-sdk`, `packages/datagrid`, `plugins/*` and `apps/web`. Database suites run when
-  `TEST_POSTGRES_URL` points at a Postgres with the schema pushed (CI sets it) and skip
-  otherwise; `TEST_DATASOURCE_URL` optionally points the external-source suites at a separate
-  "customer" database. turbo passes both through to `test`. Never module-mock — test against a
-  real Postgres.
+  `packages/plugin-sdk`, `packages/bundled-plugins`, `packages/datagrid`, `plugins/*` and
+  `apps/web`. Database suites run when `TEST_POSTGRES_URL` points at a Postgres with the schema
+  pushed (CI sets it) and skip otherwise; `TEST_DATASOURCE_URL` optionally points the
+  external-source suites at a separate "customer" database. turbo passes both through to `test`.
+  Never module-mock — test against a real Postgres.
 - **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets (`core`, `react`,
-  `anti-slop`, and `next` for `apps/web` and `packages/service`); every rule is an error.
-  `no-await-in-loop` is the one deliberate override. Prefer fixing code over `oxlint-disable`;
-  when a rule is genuinely wrong for a line, disable that line with a `-- reason`. A directive
-  that no longer suppresses anything is an error too.
+  `anti-slop`, and `next` for `apps/web` and `packages/service`); every rule is an error. It adds
+  two import fences: the plugin boundary on `plugins/**` (see "Rules that matter") and, on
+  `packages/service/src/datasource/kinds/**`, the network and driver modules a kind reaches only
+  through its engine. `no-await-in-loop` is the one rule turned off. Prefer fixing code over
+  `oxlint-disable`; when a rule is genuinely wrong for a line, disable that line with a
+  `-- reason`. A directive that no longer suppresses anything is an error too.
 
 Runtime — drive the real UI. Playwright and Chromium are available in most agent sandboxes
 (`require("playwright")`, `chromium.launch()`); `agent-browser` works too where installed.
@@ -230,7 +234,11 @@ Runtime — drive the real UI. Playwright and Chromium are available in most age
 1. Sign up (curl above), keep the cookie.
 2. `/workspaces` opens the workspace (`/<slug>`, its home, set up already);
    `/<slug>/objects/companies` is the records grid (edit a cell, filter, sort, add a field, save a
-   view); a row opens `/<slug>/objects/companies/<id>`.
+   view); a row opens `/<slug>/objects/companies/<id>`. An object's views are the tabs above its
+   records (`?view=<id>` links one): New view adds a table or a board, each tab's menu renames,
+   moves, changes type, shares or deletes, and `/<slug>/objects/deals` has the Pipeline board (drag
+   a card to another stage). Customize on the home and record pages, and Customize sidebar, start
+   edit mode (from `md` up): show, hide, move and configure sections, for Just me or Everyone.
 3. `/<slug>/settings/data-sources` connects a Postgres (a local one needs
    `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`), introspects it and imports tables as objects.
 4. `/<slug>/settings/plugins` enables plugins and stores their secrets; `/<slug>/settings/ai` sets
@@ -258,13 +266,14 @@ or, when the exchange carried a `DPoP` proof header (RFC 9449, `token_type: DPoP
 `Authorization: DPoP deo_…` with a fresh proof of the same key on each request (`dpopKey()` in
 that file signs one).
 
-**Every agent tool, end to end.** `apps/web/scripts/mcp-e2e.ts` drives all 64 tools against a
+**Every agent tool, end to end.** `apps/web/scripts/mcp-e2e.ts` drives all 70 tools against a
 running dev server the way agents reach it (`@modelcontextprotocol/client` over Streamable HTTP,
 and Playwright for the browser steps): keys with every scope, an admin's, a credentials-only and a
 default one; an app connecting over OAuth (registration, the workspace picker, the consent page
 with its admin permissions unticked, PKCE, a Bearer token, then a token bound to the app's DPoP
-key, minting a key, disconnecting); `/api/v1` refusals; and the copilot's approvals in the
-browser. Its clients speak both protocol eras: the default key and the app's first sign-in run the
+key, minting a key, disconnecting); `/api/v1` refusals; and the copilot in the browser (its
+approvals, a key typed to `ai_set_api_key` masked on the approval card, the copilot turned off).
+Its clients speak both protocol eras: the default key and the app's first sign-in run the
 2025 `initialize` handshake, the others negotiate the 2026-07-28 revision. It needs no model key —
 it serves a stand-in for Anthropic's API at `ANTHROPIC_BASE_URL`, and the copilot runs on eve's
 mock model — but the dev server must get both, so start it with `pnpm -F web dev` (turbo's
@@ -274,7 +283,7 @@ mock model — but the dev server must get both, so start it with `pnpm -F web d
 ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 EVE_MOCK_AUTHORED_MODELS=1 \
   DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true pnpm -F web dev
 MCP_E2E_ORIGIN=http://localhost:3000 ANTHROPIC_BASE_URL=http://127.0.0.1:4318/v1 \
-  pnpm -F web mcp:e2e   # ✓ MCP e2e passed: all 64 tools called.
+  pnpm -F web mcp:e2e   # ✓ MCP e2e passed: all 70 tools called.
 ```
 
 It signs up five people (`e2e-<run>-…@dataembed.local`) from an address of its own: every
@@ -286,6 +295,9 @@ OAuth registration (10 an hour) limits. It connects a scratch schema of the dev 
 owner's second workspace stay. It fails on any step that doesn't behave, and when a tool went
 uncalled: a new procedure needs a step in `scripts/mcp-e2e/mcp-leg.ts`. A run takes a few
 minutes, most of it the dev server compiling pages the first time.
+
+**The UI, end to end.** `apps/web/scripts/runtime-checks.ts` (`pnpm -F @repo/web runtime:checks`)
+drives the UI checks with Playwright against a running server.
 
 Don't stop at typecheck — open the flow and look at it.
 
@@ -321,9 +333,14 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
   verified principal (`requireWorkspace`: for someone signed in, the slug the page's URL or its
   calls' `x-dataembed-workspace` header names, once they are checked to be a member), never from
   input.
-- **Plugins never import `@repo/service` or `@repo/db`.** They get capabilities through
-  `PluginContext` (`@repo/plugin-sdk/server`). Core types register through the same field-type
-  registry plugin types do.
+- **Plugins reach the app only through the SDK:** `PluginContext` on the server
+  (`@repo/plugin-sdk/server`), the host API in the browser (`useHost`, `FieldValue`, `RecordLink`
+  from `@repo/plugin-sdk/app`). Of our packages a plugin imports only `plugin-sdk`, `contract`,
+  `ui` and `datagrid`: never `@repo/service`, `@repo/db`, `@repo/bundled-plugins`, another plugin,
+  `@/…` or `next`. `oxlint.config.ts` fences those imports, and
+  `packages/bundled-plugins/src/boundaries.test.ts` adds what lint can't see: a plugin's
+  dependencies, its exports, and that its only raw `.call(` is the copilot's token read. The core
+  field types are a plugin too (`core-fields`), on the same registry as every other type.
 - **Customer databases.** No DDL against them, ever; read-only by default; every identifier comes
   from our metadata and every value is a bound parameter (`datasource/postgres/compile*.ts`).
 - **Mutations go through oRPC or the better-auth client — never Next Server Actions.** What each
@@ -343,8 +360,8 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
   for the paths in `src/auth/protected-routes.ts` (`/workspaces` and any `/<slug>/…`) and its
   literal matcher. Links within a workspace start with its slug (`useWorkspaceSlug()` and the
   builders in `@repo/contract/workspace/workspace-paths`); queries and mutations act in the
-  workspace of their query client, and a raw `client` call (`@/orpc/client`; never a write) passes
-  `inWorkspace(slug)`.
+  workspace of their query client. The browser's one raw call is the copilot's stream token
+  (`host.orpc.agent.token.call`, which mustn't be cached), naming the workspace in its context.
 - **Cache Components and Partial Prefetching are on** (`apps/web/next.config.ts`). Request data
   (`headers()`, the session, `params`, `searchParams`, `usePathname`) sits inside `<Suspense>`;
   route segment `dynamic`/`revalidate` exports are not allowed.
@@ -353,8 +370,27 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
 - **`pnpm db:push` is destructive on a dirty database.** `pnpm db:push-remote` targets production;
   never run it from an agent session.
 - **Dates.** Record and grid values use `formatDateForDisplay` from
-  `@repo/datagrid/lib/data-grid-values` (the viewer's locale and time zone, 4-digit year).
-  `apps/web/src/lib/format.ts` is for pinned-UTC text, such as an API key's expiry.
+  `@repo/datagrid/lib/data-grid-values` (the viewer's locale and time zone, 4-digit year). Text
+  that mustn't depend on the viewer (an API key's expiry, what the server renders until the
+  viewer's date replaces it) uses `formatPinnedDate` or `formatPinnedDateTime` from the same
+  module (en-US, UTC).
+
+## Adding a plugin
+
+Plugins are first-party and compiled in; a workspace only turns the `default` tier on or off
+(`core` is always on).
+
+1. **The package.** `plugins/<id>`, named `@repo/plugin-<id>` (`plugins/kanban`'s `package.json`
+   and `tsconfig.json` are a start). Its `./manifest` exports `manifest` (`definePluginManifest`).
+   Add `./server` (`definePluginServer`) and `./app` (`definePluginApp`), each a default export,
+   only when it has server code or UI. Dependencies stay on the list in `boundaries.test.ts`, at
+   `catalog:` or `workspace:` versions.
+2. **The composition root.** In `packages/bundled-plugins`: a dependency in `package.json`, the
+   manifest in `BUNDLED_MANIFESTS` (`src/manifests.ts`; display order, core first), and the id in
+   `BUNDLED_SERVERS` (`src/server.ts`) and `BUNDLED_APPS` (`src/app.ts`), `null` for an entry it
+   doesn't have. A missing id fails typecheck.
+3. **`pnpm install`, then `pnpm verify`.** `boundaries.test.ts` holds the package to the plugin
+   boundary; `bundled.test.ts` pins every contribution's full id, so a new one is added there.
 
 ## Map
 
@@ -366,21 +402,27 @@ apps/web/src/app/
   (auth)/oauth/     an MCP client's sign-in: workspace picker · consent
   .well-known/      OAuth discovery (protected resource, authorization server)
   (auth)/workspaces the app's entry (opens the workspace used last) · new (make one)
-  (app)/[workspace]/ a workspace, by slug: home · objects/[slug] (grid) ·
+  (app)/[workspace]/ a workspace, by slug: home · objects/[slug] (its views) ·
                     objects/[slug]/[recordId] · settings/*
   (docs)/docs/      fumadocs, content in apps/web/content/docs
   api/              auth · orpc · v1 (OpenAPI) · mcp · runs/[runId]/continue · search (docs) ·
                     markdown (pages as Markdown) · [...path] (JSON 404 for any other path)
   og/               social cards: docs and prose pages (opengraph-image is the site's)
-apps/web/agent/     the eve copilot: instructions, tools, channel auth
-packages/contract/  the oRPC contract + shared CRM schemas (values, filters, views, attributes)
+apps/web/src/plugins/ the app's plugin host: registry, host provider, the in-app table binding
+apps/web/src/components/layout/ slots and edit mode
+apps/web/agent/     the eve copilot: instructions, tools, channel auth (its UI: plugins/copilot)
+packages/contract/  the oRPC contract + shared CRM schemas (values, filters, views, attributes),
+                    page layouts (layout/) and the slot catalog (plugin/slots.ts)
 packages/service/   routers, auth, OAuth, data sources, record service, plugin runtime, run engine,
                     AI model factory, API keys, agent tools, MCP server
-packages/plugin-sdk/ plugin authoring API (manifest · server · app)
+packages/plugin-sdk/ plugin authoring API (manifest · server · app · errors · contributions/*)
+packages/bundled-plugins/ the composition root: every plugin's manifest, server and app entry,
+                    and the two manifest-only plugins (core-views, managed-source)
 packages/db/        Drizzle schema + client
 packages/ui/        shadcn base-vega components + AI components (components/ai)
 packages/datagrid/  tablecn data grid (TanStack Table v9)
-plugins/            web-search · ai-enrich · copilot-instructions
+plugins/            core-fields · core-record · core-home · core-nav · postgres-source ·
+                    crm-starter · kanban · copilot · ai-enrich · web-search · copilot-instructions
 ```
 
 `CLAUDE.md` carries the Claude-specific conventions and the short command list.

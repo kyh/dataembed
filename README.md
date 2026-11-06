@@ -15,9 +15,9 @@ is customizable:
   key; or connect your own agent (Claude Code, Cursor, anything that speaks MCP) to `/api/mcp`
   by signing in (OAuth) or with a workspace API key.
 - **Your features.** Plugins add field types, actions, background jobs and copilot instructions on
-  the same API core uses. Built in: **AI attributes** (AI columns with evidence and sources),
+  the same API core uses. On by default: **AI fields** (AI columns with evidence and sources),
   **Web search** (find new records from the web across Exa, Parallel, Firecrawl and the AI
-  Gateway) and **Copilot instructions**.
+  Gateway), **Board views**, the **Copilot** and **Copilot instructions**.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how it fits together.
 
@@ -29,7 +29,7 @@ cd dataembed
 pnpm install
 
 cp .env.example .env
-# set POSTGRES_URL (any Postgres) and BETTER_AUTH_SECRET; optionally AI_GATEWAY_API_KEY
+# set POSTGRES_URL (PostgreSQL 15+) and BETTER_AUTH_SECRET; optionally AI_GATEWAY_API_KEY
 
 pnpm db:push   # create tables
 pnpm dev       # app + copilot on one dev server
@@ -37,7 +37,7 @@ pnpm dev       # app + copilot on one dev server
 
 Sign up at http://localhost:3000/auth/register. You land in your workspace, at its own address
 (`/<workspace>`), with People, Companies and Deals ready. Connect a database at **Settings → Data
-sources**, turn plugins on at **Settings → Plugins**, and set up models, API keys and MCP at
+sources**, turn plugins on or off at **Settings → Plugins**, and set up models, API keys and MCP at
 **Settings → AI & agents**. Full reference: [AGENTS.md](AGENTS.md#environment).
 
 ## Deployment
