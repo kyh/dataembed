@@ -1,0 +1,154 @@
+/** What holds across the app: the phone layout, and what the server renders against the page. */
+import assert from "node:assert/strict";
+
+import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import type { Page } from "playwright";
+
+import type { Person } from "../mcp-e2e/people";
+import type { Check, Run } from "./harness";
+import {
+  absent,
+  assertNoSidewaysScroll,
+  DESKTOP,
+  gone,
+  gridRowId,
+  open,
+  PHONE,
+  reload,
+  serverHtml,
+  shown,
+  visit,
+} from "./harness";
+import { saveLayout, sectionAction, startCustomizing } from "./layouts";
+
+/** The shared workspace's pages, read by everyone. */
+const pagesOf = (slug: string) => [
+  `/${slug}`,
+  `/${slug}/objects/companies`,
+  `/${slug}/objects/people`,
+  `/${slug}/objects/deals`,
+  ...SETTINGS_SECTIONS.map(({ section }) => settingsHref(slug, section)),
+  settingsHref(slug, "objects/companies"),
+  settingsHref(slug, "plugins/web-search"),
+];
+
+export const mobile: Check = {
+  id: 13,
+  run: async (run) => {
+    const { slug } = run.shared;
+    const { page } = await open(run, run.owner, `/${slug}/objects/companies`);
+    const globex = await gridRowId(page, "Globex");
+    const record = `/${slug}/objects/companies/${globex}`;
+    await visit(run, page, record);
+    await startCustomizing(page);
+    await sectionAction(page, "Related records", "Move to tabs");
+    await saveLayout(page);
+
+    await page.setViewportSize(PHONE);
+    await reload(page);
+    await absent(page.getByRole("button", { exact: true, name: "Customize" }));
+
+    const aside = page.getByRole("main").locator("aside");
+    const tabs = page.getByRole("main").getByRole("tablist");
+    const asideBox = await aside.boundingBox();
+    const tabsBox = await tabs.boundingBox();
+    assert.ok(asideBox && tabsBox, "the aside and the tabs show");
+    assert.ok(asideBox.y + asideBox.height <= tabsBox.y, "the aside sits above the tabs");
+    const overflow = await tabs.evaluate((element) => getComputedStyle(element).overflowX);
+    assert.equal(overflow, "auto", "the tabs scroll");
+    await assertNoSidewaysScroll(page);
+
+    const chip = page.getByText("Customized for you");
+    await shown(chip);
+    await page.getByRole("button", { exact: true, name: "Reset" }).click();
+    await gone(chip);
+    await shown(page.getByRole("main").locator("aside").getByRole("heading", { name: "Deals" }));
+
+    for (const path of pagesOf(slug)) {
+      await visit(run, page, path);
+      await assertNoSidewaysScroll(page);
+    }
+    await page.setViewportSize(DESKTOP);
+  },
+  title: "Mobile (390px)",
+};
+
+/** A control that hangs on the viewer's role, as the server's HTML and the page each name it. */
+interface GatedControl {
+  html: string;
+  name: string;
+  shows: (page: Page) => Promise<boolean>;
+}
+
+const buttonNamed = (name: string) => (page: Page) =>
+  page.getByRole("button", { exact: true, name }).first().isVisible();
+
+const GATED_ON_HOME: readonly GatedControl[] = [
+  { html: ">Customize</button>", name: "Customize", shows: buttonNamed("Customize") },
+  {
+    html: 'aria-label="New object"',
+    name: "New object",
+    shows: buttonNamed("New object"),
+  },
+  {
+    html: "Connect your database",
+    name: "the setup steps of Get started",
+    shows: (page) => page.getByText("Connect your database", { exact: true }).isVisible(),
+  },
+];
+
+/** Compares what the server rendered with the hydrated page, on a first and a second request. */
+const assertGatedControls = async (run: Run, person: Person) => {
+  const path = `/${run.shared.slug}`;
+  const { close, page } = await open(run, person, path);
+  for (const request of ["first", "second"]) {
+    const html = await serverHtml(person, path);
+    for (const control of GATED_ON_HOME) {
+      assert.equal(
+        html.includes(control.html),
+        await control.shows(page),
+        `${control.name} renders on the server as on the page (${person.email}, ${request} request)`,
+      );
+    }
+    await reload(page);
+  }
+  await close();
+};
+
+/** The icon of an object's sidebar link, in the server's HTML: its link's first `<svg>`. */
+const sidebarIcon = (html: string, href: string) => {
+  const link = html.indexOf(`href="${href}"`);
+  assert.notEqual(link, -1, `the server renders the sidebar's link to ${href}`);
+  const end = html.indexOf("</a>", link);
+  return html.slice(link, end);
+};
+
+export const consoleIconsHydration: Check = {
+  id: 14,
+  run: async (run) => {
+    const { slug } = run.shared;
+    const html = await serverHtml(run.owner, `/${slug}`);
+    for (const object of ["companies", "people", "deals"]) {
+      const icon = sidebarIcon(html, `/${slug}/objects/${object}`);
+      assert.match(icon, /<svg[^>]*>.*<path d="/su, `${object}'s icon is an SVG path`);
+    }
+
+    await assertGatedControls(run, run.owner);
+    await assertGatedControls(run, run.member);
+
+    const owner = await open(run, run.owner, `/${slug}`);
+    for (const path of new Set([...pagesOf(slug), ...run.visited])) {
+      await visit(run, owner.page, path);
+      await reload(owner.page);
+    }
+    await owner.close();
+
+    const member = await open(run, run.member, `/${slug}`);
+    for (const path of pagesOf(slug)) {
+      await visit(run, member.page, path);
+      await reload(member.page);
+    }
+    await member.close();
+  },
+  title: "Console, icons and hydration",
+};

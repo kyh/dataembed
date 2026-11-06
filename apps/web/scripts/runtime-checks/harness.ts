@@ -1,0 +1,255 @@
+/**
+ * What every runtime check stands on: the run (one owner, one member), a workspace per check that
+ * changes the workspace's shape, people's browsers, and the log of everything the console said.
+ */
+import assert from "node:assert/strict";
+import { setTimeout } from "node:timers/promises";
+
+import type { Browser, BrowserContext, ConsoleMessage, Locator, Page } from "playwright";
+import { z } from "zod";
+
+import { browserFor } from "../mcp-e2e/browser";
+import type { Person } from "../mcp-e2e/people";
+import { browserFetch, rpcOk } from "../mcp-e2e/people";
+import { membershipOf } from "../mcp-e2e/shapes";
+
+/** A first request to a page of `next dev` compiles it. */
+const NAVIGATION_TIMEOUT_MS = 180_000;
+const ACTION_TIMEOUT_MS = 30_000;
+const EVENTUALLY_TIMEOUT_MS = 30_000;
+const STAYS_ABSENT_MS = 500;
+
+export const DESKTOP = { height: 800, width: 1280 };
+export const PHONE = { height: 844, width: 390 };
+
+export interface Workspace {
+  id: string;
+  slug: string;
+}
+
+/** Something the console said that it shouldn't have. */
+export interface ConsoleProblem {
+  check: string;
+  text: string;
+  url: string;
+}
+
+/** A failed response a check provokes on purpose (Chromium logs each one as a console error). */
+interface ExpectedFailure {
+  path: string;
+  status: number;
+}
+
+export interface Run {
+  /** What the run undoes after its last check. */
+  atEnd: (() => Promise<void>)[];
+  browser: Browser;
+  /** The check running now, which console problems are charged to. */
+  check: string;
+  /** Failed responses the running check provokes on purpose. */
+  expectedFailures: ExpectedFailure[];
+  member: Person;
+  /** What `next dev` and `next start` do differently: production refuses TLS Off. */
+  mode: "development" | "production";
+  origin: string;
+  owner: Person;
+  problems: ConsoleProblem[];
+  /** The workspace sign-up made, shared by the checks that leave it as they found it. */
+  shared: Workspace;
+  /** The browsers the running check opened: closed when it ends, whatever happened. */
+  sessions: Session[];
+  /** Paths the checks opened, which the console check requests again. */
+  visited: Set<string>;
+}
+
+export interface Check {
+  id: number;
+  run: (run: Run) => Promise<void>;
+  title: string;
+}
+
+const invitationOf = z.object({ invitation: z.object({ id: z.string() }) });
+
+const isExpected = (run: Run, message: ConsoleMessage) => {
+  const { url } = message.location();
+  return (
+    message.text().startsWith("Failed to load resource") &&
+    run.expectedFailures.some(
+      ({ path, status }) => url.includes(path) && message.text().includes(`status of ${status}`),
+    )
+  );
+};
+
+const isProblem = (message: ConsoleMessage) =>
+  message.type() === "error" || (message.type() === "warning" && /hydrat/iu.test(message.text()));
+
+/** Keeps what the context's pages log as errors and hydration warnings, and what they throw. */
+const watch = (run: Run, context: BrowserContext) => {
+  context.on("console", (message) => {
+    if (isProblem(message) && !isExpected(run, message)) {
+      run.problems.push({
+        check: run.check,
+        text: message.text(),
+        url: message.location().url || (message.page()?.url() ?? ""),
+      });
+    }
+  });
+  context.on("weberror", (error) => {
+    run.problems.push({
+      check: run.check,
+      text: error.error().message,
+      url: error.page()?.url() ?? "",
+    });
+  });
+};
+
+/** Waits until the page's requests are done: its pickers then hold what they will. */
+export const settled = (page: Page) => page.waitForLoadState("networkidle");
+
+export interface Session {
+  close: () => Promise<void>;
+  context: BrowserContext;
+  page: Page;
+}
+
+/** Opens `path` in the page, as a first request. */
+export const visit = async (run: Run, page: Page, path: string) => {
+  await page.goto(path);
+  await settled(page);
+  run.visited.add(path);
+};
+
+/** A browser of `person`, at `path`, its console watched. */
+export const open = async (
+  run: Run,
+  person: Person,
+  path: string,
+  viewport = DESKTOP,
+): Promise<Session> => {
+  const context = await browserFor(run.browser, person);
+  context.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
+  context.setDefaultTimeout(ACTION_TIMEOUT_MS);
+  watch(run, context);
+  const page = await context.newPage();
+  await page.setViewportSize(viewport);
+  const session: Session = { close: () => context.close(), context, page };
+  run.sessions.push(session);
+  await visit(run, page, path);
+  return session;
+};
+
+/** Reloads the page, as a second request. */
+export const reload = async (page: Page) => {
+  await page.reload();
+  await settled(page);
+};
+
+/** Retries `assertion` until it holds, for what the page shows some time after a click. */
+export const eventually = async (
+  assertion: () => Promise<void>,
+  timeout = EVENTUALLY_TIMEOUT_MS,
+) => {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    try {
+      await assertion();
+      return;
+    } catch (error) {
+      if (Date.now() > deadline) {
+        throw error;
+      }
+      await setTimeout(200, 0);
+    }
+  }
+};
+
+/** Waits for the locator's first match to show. */
+export const shown = (locator: Locator) => locator.first().waitFor();
+
+/** Waits until nothing the locator matches shows. */
+export const gone = async (locator: Locator) => {
+  await eventually(async () => {
+    assert.equal(await locator.filter({ visible: true }).count(), 0, `${locator} still shows`);
+  });
+};
+
+/** Asserts that what the locator matches doesn't show (now, without waiting). */
+export const absent = async (locator: Locator) => {
+  assert.equal(await locator.filter({ visible: true }).count(), 0, `${locator} shows`);
+};
+
+/** The toast that says `text`. */
+export const toast = (page: Page, text: string | RegExp) =>
+  page.locator("[data-sonner-toast]").filter({ hasText: text });
+
+/** The page scrolls sideways when its content is wider than the window. */
+export const assertNoSidewaysScroll = async (page: Page) => {
+  const { client, scroll } = await page.evaluate(() => ({
+    client: document.documentElement.clientWidth,
+    scroll: document.documentElement.scrollWidth,
+  }));
+  assert.ok(scroll <= client, `${page.url()} scrolls sideways: ${scroll}px in ${client}px`);
+};
+
+/** Asserts that what the locator matches doesn't appear: a key press may take a moment to act. */
+export const staysAbsent = async (locator: Locator) => {
+  await setTimeout(STAYS_ABSENT_MS, 0);
+  await absent(locator);
+};
+
+/** The id of the grid's row whose name is `row`: a row's id is its record's. */
+export const gridRowId = async (page: Page, row: string) => {
+  const name = page.getByRole("gridcell").filter({ hasText: row }).first();
+  const rowId = await name.getAttribute("data-row-id");
+  assert.ok(rowId, `the grid has a row ${row}`);
+  return rowId;
+};
+
+/** What the server sends for `path`, without the comments React puts between text nodes. */
+export const serverHtml = async (person: Person, path: string) => {
+  const answer = await browserFetch(person, path);
+  assert.equal(answer.status, 200, `${path} answers`);
+  const html = await answer.text();
+  return html.replaceAll("<!-- -->", "");
+};
+
+/** Runs `steps` while the responses they provoke on purpose don't count as console errors. */
+export const expectingFailures = async <T>(
+  run: Run,
+  failures: readonly ExpectedFailure[],
+  steps: () => Promise<T>,
+): Promise<T> => {
+  run.expectedFailures.push(...failures);
+  try {
+    return await steps();
+  } finally {
+    run.expectedFailures.length = 0;
+  }
+};
+
+/** Invites `person` into the workspace as `role`, and accepts as them. */
+export const join = async (
+  run: Run,
+  person: Person,
+  slug: string,
+  role: "admin" | "member" = "member",
+) => {
+  const { invitation } = await rpcOk(
+    run.owner,
+    "workspace/invite",
+    { email: person.email, role },
+    invitationOf,
+    slug,
+  );
+  await rpcOk(person, "workspace/acceptInvitation", { id: invitation.id }, membershipOf);
+};
+
+/**
+ * A workspace of its own for a check that changes what others read (each is set up as sign-up's
+ * is), with the member in it. New workspaces are limited to 10 an hour per person.
+ */
+export const ownWorkspace = async (run: Run, name: string): Promise<Workspace> => {
+  const { workspace } = await rpcOk(run.owner, "workspace/create", { name }, membershipOf);
+  await join(run, run.member, workspace.slug);
+  return workspace;
+};
