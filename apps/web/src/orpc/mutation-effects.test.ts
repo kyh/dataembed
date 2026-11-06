@@ -324,6 +324,31 @@ describe("a mutation's effects", () => {
     assert.equal(records.fetches(), 0);
   });
 
+  test("a save or delete of a view gone meanwhile reads the object's views again", async () => {
+    // Another member deleted it, or its owner kept it to themselves: the server answers NOT_FOUND.
+    const queryClient = createQueryClient();
+    const schema = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+    );
+    const gone = refusal(new ORPCError("NOT_FOUND", { message: `Deals has no view "v1".` }));
+    await assert.rejects(
+      run(queryClient, orpc.views.update.mutationOptions({ mutationFn: gone }), {
+        config: { rowHeight: "tall" },
+        object: deals.id,
+        view: allDeals.id,
+      }),
+    );
+    assert.equal(schema.fetches(), 1, "the page drops the view's tab and opens another");
+    await assert.rejects(
+      run(queryClient, orpc.views.delete.mutationOptions({ mutationFn: gone }), {
+        object: deals.id,
+        view: allDeals.id,
+      }),
+    );
+    assert.equal(schema.fetches(), 2);
+  });
+
   test("a board's card move reads none of its columns again: it wrote the two it changed", async () => {
     const queryClient = createQueryClient();
     const columns = await Promise.all(

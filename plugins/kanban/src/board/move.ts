@@ -71,9 +71,41 @@ export const compareRows = (sorts: readonly SortItem[]) => (a: RecordRow, b: Rec
   return 0;
 };
 
+/** Whether the server has cards of the column past its loaded pages ("Load more"). */
+const hasMore = (data: ColumnPages) => (data.pages.at(-1)?.nextCursor ?? null) !== null;
+
+/**
+ * Where among the loaded pages a card goes: first without `compare`, else before the first loaded
+ * card that sorts after it, else last. Null when it sorts past every loaded card of a column with
+ * more: the page that holds it brings it, in its place. (A card that ties with the last loaded one
+ * stays: the server breaks ties by key, so it may be behind the column's cursor already.)
+ */
+const placeOf = (
+  data: ColumnPages,
+  row: RecordRow,
+  compare: ((a: RecordRow, b: RecordRow) => number) | null,
+) => {
+  if (compare === null) {
+    return { page: 0, row: 0 };
+  }
+  for (const [pageIndex, page] of data.pages.entries()) {
+    const rowIndex = page.rows.findIndex((existing) => compare(row, existing) < 0);
+    if (rowIndex !== -1) {
+      return { page: pageIndex, row: rowIndex };
+    }
+  }
+  const lastLoaded = data.pages.flatMap((page) => page.rows).at(-1);
+  if (hasMore(data) && (lastLoaded === undefined || compare(row, lastLoaded) > 0)) {
+    return null;
+  }
+  const last = data.pages.length - 1;
+  return { page: last, row: data.pages[last]?.rows.length ?? 0 };
+};
+
 /**
  * The column's pages with the card added, its total one more: at its sorted place among the
- * loaded cards when `compare` is given (the sorts' fields are loaded), else first.
+ * loaded cards when `compare` is given (the sorts' fields are loaded), else first. A card that
+ * sorts past the loaded cards of a column with more is only counted (`placeOf`).
  */
 export const withCard = (
   data: ColumnPages | undefined,
@@ -83,31 +115,32 @@ export const withCard = (
   if (!data || data.pages.length === 0) {
     return data;
   }
-  const { pages } = data;
-  const at = (() => {
-    if (compare === null) {
-      return { page: 0, row: 0 };
-    }
-    for (const [pageIndex, page] of pages.entries()) {
-      const rowIndex = page.rows.findIndex((existing) => compare(row, existing) < 0);
-      if (rowIndex !== -1) {
-        return { page: pageIndex, row: rowIndex };
-      }
-    }
-    const last = pages.length - 1;
-    return { page: last, row: pages[last]?.rows.length ?? 0 };
-  })();
+  const at = placeOf(data, row, compare);
   return {
     ...data,
-    pages: pages.map((page, index) => {
+    pages: data.pages.map((page, index) => {
       const rows =
-        index === at.page
+        index === at?.page
           ? [...page.rows.slice(0, at.row), row, ...page.rows.slice(at.row)]
           : page.rows;
       const next = { ...page, rows };
       return index === 0 ? withTotal(next, 1) : next;
     }),
   };
+};
+
+/**
+ * A column's cards, in order, each once. The server's cursor doesn't know about a card the board
+ * put into the loaded pages (moved or added), so the next page may bring it again: it stays where
+ * it was put, with the values read last.
+ */
+export const cardsOf = (data: ColumnPages | undefined): RecordRow[] => {
+  // A Map keeps each id where it first came, with the value set last.
+  const byId = new Map<string, RecordRow>();
+  for (const row of data?.pages.flatMap((page) => page.rows) ?? []) {
+    byId.set(row.id, row);
+  }
+  return [...byId.values()];
 };
 
 export interface CardMove {

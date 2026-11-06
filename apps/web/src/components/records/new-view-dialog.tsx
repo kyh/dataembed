@@ -114,9 +114,14 @@ const DialogBody = ({
     if (!valid || pending) {
       return;
     }
-    const { view } = await save();
-    onDone(view.id);
-    onOpenChange(false);
+    try {
+      const { view } = await save();
+      onDone(view.id);
+      onOpenChange(false);
+    } catch {
+      // Refused (the plugin was turned off, the field deleted meanwhile): the mutation's toast
+      // says why, and the dialog stays open.
+    }
   };
 
   const { title } = viewType.declaration;

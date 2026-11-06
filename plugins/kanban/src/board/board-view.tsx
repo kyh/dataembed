@@ -45,7 +45,7 @@ import {
   withGroupHidden,
 } from "./columns";
 import type { ColumnPages } from "./move";
-import { compareRows } from "./move";
+import { cardsOf, compareRows } from "./move";
 import { NewCard, useAddCard } from "./new-card";
 import type { ColumnListParams } from "./use-board-column";
 import {
@@ -80,8 +80,6 @@ const DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
 
 const isSelect = (attribute: Attribute) =>
   attribute.filterVariant === "select" && !attribute.isHidden;
-
-const rowsOf = (data: ColumnPages | undefined) => data?.pages.flatMap((page) => page.rows) ?? [];
 
 const cardId = (card: RecordRow) => card.id;
 
@@ -336,7 +334,7 @@ const Board = ({
   const shown = shownColumns(columns, options, totalOf);
 
   const cached: Cards = Object.fromEntries(
-    loaded.map((column, index) => [columnKeyOf(column.column), rowsOf(data[index])]),
+    loaded.map((column, index) => [columnKeyOf(column.column), cardsOf(data[index])]),
   );
   const [dragging, setDragging] = useState<Cards | null>(null);
   const draggingRef = useRef<Cards | null>(null);

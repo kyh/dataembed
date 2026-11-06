@@ -356,16 +356,22 @@ export const MUTATION_EFFECTS = {
   "records.updateMany": recordWrite,
   "runs.cancel": { invalidate: () => [orpc.runs.list.key(), orpc.runs.get.key()] },
   "views.create": { invalidate: () => [orpc.objects.get.key()] },
-  "views.delete": { invalidate: () => [orpc.objects.get.key()] },
+  // Refused (NOT_FOUND) when the view went meanwhile: another member deleted it, or its owner kept
+  // it to themselves. The page then drops its tab and opens another.
+  "views.delete": {
+    invalidate: () => [orpc.objects.get.key()],
+    refused: () => [orpc.objects.get.key()],
+  },
   // A view's place among the tabs; refused (list-changed) when a view came or went meanwhile.
   "views.reorder": {
     invalidate: () => [orpc.objects.get.key()],
     refused: () => [orpc.objects.get.key()],
   },
   // A view's config saves as the grid edits it: the saved view goes into the object's cached
-  // schema, which isn't read again for it.
+  // schema, which isn't read again for it. Refused, like a delete, when the view went meanwhile.
   "views.update": {
     invalidate: () => [],
+    refused: () => [orpc.objects.get.key()],
     update: {
       reads: [orpc.objects.get.key()],
       write: (queryClient, { output: { view } }) => {

@@ -25,6 +25,23 @@ export const SLOT_FRAMES = {
   "shell.sidebar": "bare",
 } as const satisfies Record<SlotId, "bare" | "tabs" | "titled">;
 
+/**
+ * How edit mode lays out a slot's frames: a tab bar's as a row of chips that move left and right
+ * (a single row, like the tabs, so a drag and the arrow keys move along it), the others as a
+ * column.
+ */
+const EDIT_LAYOUTS = {
+  bare: { className: "flex flex-col gap-2", orientation: "vertical" },
+  tabs: { className: "flex gap-2 overflow-x-auto *:shrink-0", orientation: "horizontal" },
+  titled: { className: "flex flex-col gap-2", orientation: "vertical" },
+} as const satisfies Record<
+  (typeof SLOT_FRAMES)[SlotId],
+  { className: string; orientation: "horizontal" | "vertical" }
+>;
+
+/** How edit mode lays out the frames of `slot` (`EDIT_LAYOUTS`). */
+export const editLayoutOf = (slot: SlotId) => EDIT_LAYOUTS[SLOT_FRAMES[slot]];
+
 /** A slot the page arranges (the side panel is the shell's `ShellAside`). */
 type PageSlot = Exclude<SlotId, "shell.aside">;
 
@@ -94,9 +111,11 @@ const EditSlot = <S extends PageSlot>({
   const { dispatch, draft } = useLayoutEditorContext();
   const ids = resolved.sections.map((section) => section.id);
   const configuring = resolved.sections.find((section) => section.id === draft?.configuring);
+  const { className, orientation } = editLayoutOf(slot);
   return (
     <div className="flex flex-col gap-2">
       <Sortable
+        orientation={orientation}
         value={resolved.sections}
         getItemValue={(section) => section.id}
         onValueChange={(sections) => {
@@ -109,7 +128,7 @@ const EditSlot = <S extends PageSlot>({
           }
         }}
       >
-        <SortableContent className="flex flex-col gap-2">
+        <SortableContent className={className}>
           {resolved.sections.map((section, index) => (
             <SectionFrame
               key={section.id}
