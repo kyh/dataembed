@@ -515,11 +515,42 @@ const pageAndCount = (scope: RecordScope, query: RowsQuery, page: PageQuery) =>
 type ListRecordsOptions = Omit<ListRecordsInput, "limit"> & { limit?: number };
 
 /**
+ * The condition of one column of a board (`records.list` `group`) on its select field: the
+ * records holding that option, or, for `null`, those holding none of its options (empty, or an
+ * option since removed). BAD_REQUEST for a field that isn't a select.
+ */
+const groupConditionOf = (
+  scope: RecordScope,
+  group: NonNullable<ListRecordsInput["group"]>,
+): FilterGroup => {
+  const target = requireAttribute(scope, group.attributeId);
+  if (definitionOf(target).filterVariant !== "select") {
+    throw badRequest(`group takes a select field; ${target.label} isn't one.`);
+  }
+  const values = (target.config.options ?? []).map((option) => option.value);
+  let condition: FilterGroup["conditions"][number];
+  if (group.value !== null) {
+    condition = { attributeId: target.id, operator: "eq", value: group.value };
+  } else if (values.length === 0) {
+    condition = { attributeId: target.id, operator: "isEmpty", value: "" };
+  } else {
+    condition = { attributeId: target.id, operator: "notInArray", value: values };
+  }
+  return { conditions: [condition], join: "and" };
+};
+
+/** Both filters, the second nested in the first's `and` (either may be none). */
+const bothFilters = (first: SourceFilter | null, second: SourceFilter | null) =>
+  first && second ? { conditions: [first, second], join: "and" as const } : (first ?? second);
+
+/**
  * A page of records: a saved view's filter and sorts unless the input overrides them,
  * keyset-paged, with the labels of referenced records. The first page (no cursor) carries the
  * query's capped total (null when counting ran out of its time); the pages a cursor continues
  * don't count again (null). Date filters (column and overlay alike, and the count) mean calendar
- * days in `input.timeZone` (default UTC), relative ones counted from one moment of the call.
+ * days in `input.timeZone` (default UTC), relative ones counted from one moment of the call. A
+ * `group` (one column of a board) narrows the filter to the records holding one option of a
+ * select field, and is counted with it.
  */
 export const listRecords = async (
   workspace: WorkspaceContext,
@@ -528,12 +559,16 @@ export const listRecords = async (
 ): Promise<RecordPage> => {
   const [scope, viewRow] = await Promise.all([
     openScope(workspace, input.object, load),
-    input.viewId ? requireViewRow(workspace.organizationId, input.viewId) : null,
+    input.viewId ? requireViewRow(workspace, input.viewId) : null,
   ]);
   const view = viewRow ? objectViewConfig(viewRow, scope.object.id, scope.attributes) : null;
   const requested = requestedAttributes(scope, input.attributeIds);
   const moment = { now: new Date(), timeZone: input.timeZone ?? DEFAULT_TIME_ZONE };
-  const filter = await sourceFilterOf(scope, input.filter ?? view?.filter ?? null, moment);
+  const [viewFilter, groupFilter] = await Promise.all([
+    sourceFilterOf(scope, input.filter ?? view?.filter ?? null, moment),
+    input.group ? sourceFilterOf(scope, groupConditionOf(scope, input.group), moment) : null,
+  ]);
+  const filter = bothFilters(viewFilter, groupFilter);
   const searchText = (input.search ?? "").trim();
   const search = searchText ? { columns: searchColumnsOf(scope), text: searchText } : null;
   const query = { ...moment, filter, search };

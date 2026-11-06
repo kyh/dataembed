@@ -7,7 +7,7 @@ import type { z } from "zod";
 
 import type { AttributeConfigInput, CoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import type { viewConfigSchema } from "@repo/contract/crm/view-schema";
+import type { viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
 import type { IconName } from "@repo/contract/icon";
 
 /** Declared in the (client-safe) manifest. */
@@ -55,7 +55,7 @@ export type TemplateField =
     };
 
 export interface TemplateView {
-  config?: z.input<typeof viewConfigSchema>;
+  config?: z.input<typeof viewSharedConfigSchema>;
   name: string;
   options?: JsonObject;
   type: string;

@@ -424,6 +424,53 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
     });
   });
 
+  describe("board columns (group)", () => {
+    test("a select field stored in dataembed groups a connected object's records", async () => {
+      const { attribute: temperature } = await createAttribute(workspace(), {
+        config: {
+          options: [
+            { color: "red", label: "Hot", value: "hot" },
+            { color: "blue", label: "Cold", value: "cold" },
+          ],
+        },
+        label: "Temperature",
+        object: "deals",
+        type: "select",
+      });
+      assert.equal(temperature.storage, "overlay");
+      const { rows } = await listRecords(workspace(), { object: "deals" });
+      const [first, second] = rows;
+      assert.ok(first && second);
+      await updateRecord(workspace(), {
+        object: "deals",
+        recordId: first.id,
+        values: { [temperature.id]: "hot" },
+      });
+      await updateRecord(workspace(), {
+        object: "deals",
+        recordId: second.id,
+        values: { [temperature.id]: "cold" },
+      });
+      const column = (value: string | null) =>
+        listRecords(workspace(), {
+          group: { attributeId: "temperature", value },
+          object: "deals",
+        });
+      const hot = await column("hot");
+      assert.deepEqual(
+        hot.rows.map((row) => row.id),
+        [first.id],
+      );
+      assert.equal(hot.total?.count, 1);
+      const none = await column(null);
+      assert.deepEqual(
+        none.rows.map((row) => row.id),
+        rows.slice(2).map((row) => row.id),
+      );
+      assert.equal(none.total?.count, rows.length - 2);
+    });
+  });
+
   describe("sync after an upstream type change", () => {
     test("re-types the attribute and drops view conditions that no longer apply", async () => {
       const score = attributeOf(deals, "score");
@@ -438,6 +485,8 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
         },
         name: "Scored",
         object: deals.object.id,
+        personal: false,
+        type: "table",
       });
       await fixture.customer.unsafe(
         `ALTER TABLE ${fixture.S}.deals ALTER COLUMN score TYPE int USING score::int`,

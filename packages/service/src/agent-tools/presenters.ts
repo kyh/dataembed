@@ -15,7 +15,9 @@ import type { ProcedurePath } from "@repo/contract/agent-catalog";
 import { inputSchemaOf, procedureAt } from "@repo/contract/agent-catalog";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
-import type { ViewConfig } from "@repo/contract/crm/view-schema";
+import { presentAttributeRefs } from "@repo/contract/crm/attribute-ref";
+import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
+import { createViewInput, updateViewInput } from "@repo/contract/crm/view-schema";
 import { createApiKeyInput } from "@repo/contract/ai/ai-schema";
 import { importTablesInput, introspectInput } from "@repo/contract/data-source/data-source-schema";
 import { attributeErrorData } from "@repo/contract/error-data";
@@ -24,7 +26,7 @@ import type {
   IntrospectedTable,
 } from "@repo/contract/data-source/data-source-schema";
 import { objectRefInput } from "@repo/contract/object/object-schema";
-import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
 import {
   getRunInput,
   listRunsInput,
@@ -49,12 +51,14 @@ import type {
   WrittenRecord,
 } from "@repo/contract/record/record-schema";
 import { invitationLink, inviteInput } from "@repo/contract/workspace/workspace-schema";
+import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { call, getRouter, ORPCError, Procedure } from "@orpc/server";
 import { z } from "zod";
 
 import { describeAttribute } from "../crm/describe";
 import { resolveAttributes } from "../crm/metadata";
 import type { ORPCContext } from "../orpc-context";
+import { getPluginRegistry } from "../plugins/registry";
 import { appRouter } from "../root-router";
 import type { RecordLinks } from "./compact";
 import {
@@ -312,7 +316,7 @@ const presentEvent = (slugs: ReadonlyMap<string, string>, event: RecordEvent): J
   return presented;
 };
 
-/** A view's config with attributes named by slug, as `views_update` takes it back. */
+/** A view's shared config with attributes named by slug, as `views_update` takes it back. */
 const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string>) => {
   const slug = (attributeId: string) => slugs.get(attributeId) ?? attributeId;
   return toJson({
@@ -333,11 +337,45 @@ const presentViewConfig = (config: ViewConfig, slugs: ReadonlyMap<string, string
   });
 };
 
+/**
+ * A view as agents use it: its type (with `typeState` only when the type can't show, so it shows
+ * as a table), whether it is theirs alone, its shared config and its type's options with
+ * attributes by slug, and its link in the app.
+ */
+const presentView = (
+  view: View,
+  {
+    links,
+    object,
+    slugs,
+  }: { links: RecordLinks; object: Pick<CrmObject, "slug">; slugs: ReadonlyMap<string, string> },
+): JsonObject => {
+  const refs = getPluginRegistry().viewTypes.get(view.type)?.attributeRefs ?? new Map();
+  const presented: JsonObject = {
+    config: presentViewConfig(view.config, slugs),
+    id: view.id,
+    name: view.name,
+    options: presentAttributeRefs(view.config.options[view.type] ?? {}, refs, (id) =>
+      slugs.get(id),
+    ),
+    type: view.type,
+    url: `${links.origin}${objectHref(links.workspace, object.slug)}?view=${view.id}`,
+  };
+  if (view.personal) {
+    presented.personal = true;
+  }
+  if (view.typeState !== "available") {
+    presented.typeState = view.typeState;
+  }
+  return presented;
+};
+
 /** An object with its attributes as `workspace_describe` names them and views by slug. */
 const presentObject = async (
   { attributes, object, views }: ObjectWithSchema,
-  { organizationId }: PresentView,
+  presentFor: PresentView,
 ): Promise<JsonObject> => {
+  const { organizationId } = presentFor;
   const slugsById = await objectSlugs(organizationId);
   const attributeSlugs = new Map(attributes.map((attribute) => [attribute.id, attribute.slug]));
   const label = attributes.find((attribute) => attribute.id === object.labelAttributeId);
@@ -360,11 +398,9 @@ const presentObject = async (
       slug: object.slug,
       table: `${object.sourceSchema}.${object.sourceTable}`,
     },
-    views: views.map((view) => ({
-      config: presentViewConfig(view.config, attributeSlugs),
-      id: view.id,
-      name: view.name,
-    })),
+    views: views.map((view) =>
+      presentView(view, { links: presentFor, object, slugs: attributeSlugs }),
+    ),
   };
 };
 
@@ -452,6 +488,18 @@ const answerWithIndex = async <TResult>(
     throw read.reason;
   }
   return { index: read.value, result: result.value };
+};
+
+/** A view `views_create` or `views_update` answered, presented with its object's slugs. */
+const presentAnsweredView = async (
+  answer: Promise<{ view: View }>,
+  presentFor: PresentView,
+  object: string,
+): Promise<JsonValue> => {
+  const { index, result } = await answerWithIndex(answer, presentFor, object);
+  return {
+    view: presentView(result.view, { links: presentFor, object: index.object, slugs: index.slugs }),
+  };
 };
 
 const presentRecordList = async (
@@ -691,6 +739,12 @@ const presenters = {
     const { nextCursor, runs } = await call(appRouter.runs.list, input, { context });
     return { nextCursor, runs: runs.map(compactRun) };
   }),
+  "views.create": presenter(createViewInput, (input, { context, view }) =>
+    presentAnsweredView(call(appRouter.views.create, input, { context }), view, input.object),
+  ),
+  "views.update": presenter(updateViewInput, (input, { context, view }) =>
+    presentAnsweredView(call(appRouter.views.update, input, { context }), view, input.object),
+  ),
   "workspace.invitations": presenter(z.object({}), async (_input, { context, view }) => {
     const { invitations } = await call(appRouter.workspace.invitations, {}, { context });
     return {

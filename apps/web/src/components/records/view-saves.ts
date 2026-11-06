@@ -1,19 +1,42 @@
-import type { ViewConfig } from "@repo/contract/crm/view-schema";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
+import type { ViewConfig, ViewSharedConfig } from "@repo/contract/crm/view-schema";
 
-import { changesSavedView, savableConfig } from "./view-config";
+import { changesOptions, changesSharedConfig, savableConfig, sharedConfigOf } from "./view-config";
+
+/** What one save sends (`views.update`): the shared parts, the view type's options, or both. */
+export interface ViewSave {
+  config?: ViewSharedConfig;
+  options?: JsonObject;
+}
 
 /**
- * What to send for a draft, given the config last sent for the view: its savable form, or `null`
- * when the view would store the same thing (an unfinished filter row, a search, a change undone).
+ * What to send for a draft of a view of `type`, given the config last sent for the view: the
+ * savable shared parts when they changed, the type's options when they did, or `null` when the
+ * view would store the same thing (an unfinished filter row, a search, a change undone).
  */
-export const nextViewSave = (lastSent: ViewConfig, draft: ViewConfig): ViewConfig | null =>
-  changesSavedView(lastSent, draft) ? savableConfig(draft) : null;
+export const nextViewSave = (
+  lastSent: ViewConfig,
+  draft: ViewConfig,
+  type: string,
+): ViewSave | null => {
+  const savable = savableConfig(draft);
+  const save: ViewSave = {};
+  if (changesSharedConfig(lastSent, savable)) {
+    save.config = sharedConfigOf(savable);
+  }
+  if (changesOptions(lastSent, savable, type)) {
+    save.options = savable.options[type] ?? {};
+  }
+  return save.config === undefined && save.options === undefined ? null : save;
+};
 
 interface ViewSavesOptions {
   /** What the view stores when the draft starts. */
   saved: ViewConfig;
-  /** Sends one config to the server; rejects when it isn't saved (and says why itself). */
-  send: (config: ViewConfig) => Promise<void>;
+  /** Sends one save to the server; rejects when it isn't saved (and says why itself). */
+  send: (save: ViewSave) => Promise<void>;
+  /** The view's type: the options a draft changes are this type's. */
+  type: string;
 }
 
 /**
@@ -24,19 +47,19 @@ interface ViewSavesOptions {
  *
  * Returns `save(draft)`, which resolves once that draft (and every one before it) has settled.
  */
-export const createViewSaves = ({ saved, send }: ViewSavesOptions) => {
+export const createViewSaves = ({ saved, send, type }: ViewSavesOptions) => {
   let lastSent = saved;
   let queue: Promise<void> = Promise.resolve();
 
   const run = async (draft: ViewConfig) => {
-    const config = nextViewSave(lastSent, draft);
-    if (config === null) {
+    const save = nextViewSave(lastSent, draft, type);
+    if (save === null) {
       return;
     }
     const previous = lastSent;
-    lastSent = config;
+    lastSent = savableConfig(draft);
     try {
-      await send(config);
+      await send(save);
     } catch {
       // The view keeps what it had; the save's mutation showed why.
       lastSent = previous;

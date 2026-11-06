@@ -40,6 +40,21 @@ export const listRecordsInput = z.object({
     .describe("nextCursor from the previous page, to continue the same query"),
   /** Overrides the view's filter when given. */
   filter: filterGroupSchema.optional(),
+  /** One column of a board: on top of the filter, the records whose select field holds `value`. */
+  group: z
+    .object({
+      attributeId: attributeRefSchema.describe("A select field of the object"),
+      value: z
+        .string()
+        .min(1)
+        .max(200)
+        .nullable()
+        .describe("One of its option values; null for records holding none of them"),
+    })
+    .optional()
+    .describe(
+      "Only the records in one column of a board: their select field holds this option; applied on top of the filter",
+    ),
   limit: z.number().int().min(1).max(200).default(50),
   /** Object id or slug. */
   object: objectRefSchema,

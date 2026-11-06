@@ -815,6 +815,65 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
     await ok(copilot, "views_delete", { object: "people", view: "Agent view" });
   });
 
+  test("one views_create makes a board of Deals by stage; a table and back keeps its options", async () => {
+    const presented = z.object({
+      view: z.object({
+        id: z.string(),
+        options: z.record(z.string(), z.json()),
+        type: z.string(),
+        url: z.string(),
+      }),
+    });
+    const { view } = presented.parse(
+      await ok(copilot, "views_create", {
+        name: "Pipeline",
+        object: "deals",
+        options: { groupBy: "stage" },
+        type: "kanban/board",
+      }),
+    );
+    assert.equal(view.type, "kanban/board");
+    assert.equal(view.options.groupBy, "stage");
+    assert.ok(view.url.startsWith(ORIGIN));
+    assert.ok(view.url.endsWith(`/objects/deals?view=${view.id}`));
+    const deals = z
+      .object({
+        views: z.array(
+          z.object({
+            id: z.string(),
+            options: z.record(z.string(), z.json()),
+            type: z.string(),
+          }),
+        ),
+      })
+      .parse(await ok(copilot, "objects_get", { object: "deals" }));
+    const board = deals.views.find((candidate) => candidate.id === view.id);
+    assert.equal(board?.type, "kanban/board");
+    assert.equal(board?.options.groupBy, "stage");
+
+    const table = presented.parse(
+      await ok(copilot, "views_update", { object: "deals", type: "table", view: "Pipeline" }),
+    );
+    assert.deepEqual([table.view.type, table.view.options], ["table", {}]);
+    const back = presented.parse(
+      await ok(copilot, "views_update", {
+        object: "deals",
+        type: "kanban/board",
+        view: "Pipeline",
+      }),
+    );
+    assert.equal(back.view.options.groupBy, "stage");
+
+    const notSelect = await refused(copilot, "views_create", {
+      name: "By name",
+      object: "deals",
+      options: { groupBy: "name" },
+      type: "kanban/board",
+    });
+    assert.match(notSelect, /stage/u);
+    await ok(copilot, "views_delete", { object: "deals", view: "Pipeline" });
+  });
+
   test("long text: lists and write results cut it and say so; records_get reads it whole", async () => {
     const { attribute } = await createAttribute(fixture.workspace, {
       config: {},

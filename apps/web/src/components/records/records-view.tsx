@@ -9,7 +9,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { PageHeader } from "@/components/app/page-header";
 import { orpc } from "@/orpc/client";
 
-import { ObjectRecords } from "./object-records";
+import { ObjectView } from "./object-view";
 
 export const RecordsViewSkeleton = () => (
   <>
@@ -34,12 +34,12 @@ const selectView = (viewId: string) => {
 };
 
 /**
- * The records page of one object: picks the view from `?view=` (else the first), and renders
- * the grid for it.
+ * The records page of one object: picks the view from `?view=` (else the first in the object's
+ * order) and renders it, remounting when the view or its type changes.
  */
 export const RecordsView = ({ slug }: { slug: string }) => {
   const searchParams = useSearchParams();
-  // Above the grid, which remounts per view: "New view" switches to the view, then renames it.
+  // Above the view, which remounts per view: "New view" switches to the view, then renames it.
   const [renamingViewId, setRenamingViewId] = useState<string | null>(null);
   // Both are prefetched by the page; its Suspense fallback is the skeleton, an unknown slug
   // reaches the (app) error boundary.
@@ -54,15 +54,28 @@ export const RecordsView = ({ slug }: { slug: string }) => {
     return map;
   }, [objects.data, schema.data]);
 
-  const views = schema.data.views.toSorted((a, b) => a.position - b.position);
+  // The server lists them in order; sorting keeps it after a cached view's position changed.
+  const views = useMemo(
+    () => schema.data.views.toSorted((a, b) => a.position - b.position),
+    [schema.data.views],
+  );
   const requested = searchParams.get("view");
   const view = views.find((candidate) => candidate.id === requested) ?? views[0] ?? null;
 
+  if (!view) {
+    return (
+      <>
+        <PageHeader title={schema.data.object.labelPlural} />
+        <p className="p-4 text-sm text-muted-foreground">This object has no view you can see.</p>
+      </>
+    );
+  }
   return (
-    <ObjectRecords
-      key={view?.id ?? "no-view"}
+    <ObjectView
+      key={`${view.id}:${view.type}`}
       schema={schema.data}
       view={view}
+      views={views}
       objectsById={objectsById}
       onSelectView={selectView}
       renamingViewId={renamingViewId}

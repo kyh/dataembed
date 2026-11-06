@@ -77,7 +77,7 @@ describe("bundled plugins", () => {
       "json",
       "ai-enrich/ai",
     ]);
-    assert.deepEqual(fullIds("viewTypes"), []);
+    assert.deepEqual(fullIds("viewTypes"), ["table", "kanban/board"]);
     assert.deepEqual(fullIds("dataSourceKinds"), []);
     assert.deepEqual(fullIds("panels"), []);
     assert.deepEqual(fullIds("templates"), []);

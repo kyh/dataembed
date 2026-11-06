@@ -9,7 +9,7 @@ import type { z } from "zod";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
-import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
+import type { View, ViewConfig, ViewSharedConfig } from "@repo/contract/crm/view-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ContributionWhen } from "@repo/contract/plugin/when";
 
@@ -47,8 +47,10 @@ export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
   Header: ComponentType<ViewHeaderProps>;
   object: CrmObject;
   objects: ReadonlyMap<string, CrmObject>;
-  onConfigChange: (change: (previous: ViewConfig) => ViewConfig) => void;
+  /** Changes the parts every type shares (columns, filter, sorts, row height). */
+  onConfigChange: (change: (previous: ViewSharedConfig) => ViewSharedConfig) => void;
   onEditField: (attribute: Attribute | null) => void;
+  /** Replaces this type's options (merged into the stored ones by the save). */
   onOptionsChange: (options: z.input<O>) => void;
   onSelectionChange: (recordIds: readonly string[]) => void;
   /** This type's options parsed; null when the stored ones no longer parse (e.g. their field is gone). */

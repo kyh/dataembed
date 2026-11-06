@@ -308,6 +308,11 @@ export const MUTATION_EFFECTS = {
   "runs.cancel": { invalidate: () => [orpc.runs.list.key(), orpc.runs.get.key()] },
   "views.create": { invalidate: () => [orpc.objects.get.key()] },
   "views.delete": { invalidate: () => [orpc.objects.get.key()] },
+  // A view's place among the tabs; refused (list-changed) when a view came or went meanwhile.
+  "views.reorder": {
+    invalidate: () => [orpc.objects.get.key()],
+    refused: () => [orpc.objects.get.key()],
+  },
   // A view's config saves as the grid edits it: the saved view goes into the object's cached
   // schema, which isn't read again for it.
   "views.update": {

@@ -102,6 +102,33 @@ const presentedObjectOf = z.object({
 });
 const runOf = z.object({ run: z.object({ id: z.string(), status: z.string() }).loose() });
 const pluginOf = z.object({ plugin: z.object({ state: z.string(), tier: z.string() }) });
+const contributionsOf = z.object({
+  plugin: z.object({
+    contributions: z.array(
+      z.object({ id: z.string(), kind: z.string(), options: z.json().optional() }).loose(),
+    ),
+  }),
+});
+/** A board's options as JSON Schema: its group-by field names a select field. */
+const boardOptionsOf = z.object({
+  properties: z.object({
+    groupBy: z.object({ "x-dataembed-attribute": z.object({ types: z.array(z.string()) }) }),
+  }),
+  required: z.array(z.string()),
+});
+const presentedViewOf = z.object({
+  view: z.object({
+    id: z.string(),
+    options: z.object({ groupBy: z.string().optional() }).loose(),
+    type: z.string(),
+    url: z.string(),
+  }),
+});
+const listedViewsOf = z.object({
+  views: z.array(
+    z.object({ id: z.string(), name: z.string(), typeState: z.string().optional() }).loose(),
+  ),
+});
 const invitationOf = z.object({
   invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }),
 });
@@ -132,8 +159,20 @@ const readTheWorkspace = async (owner: Agent) => {
   await callOk(owner, "workspace_members");
   await callOk(owner, "plugins_list");
   await callOk(owner, "plugins_get", { pluginId: "web-search" });
-  const builtIn = pluginOf.parse(await callOk(owner, "plugins_get", { pluginId: "core-views" }));
+  const coreViews = await callOk(owner, "plugins_get", { pluginId: "core-views" });
+  const builtIn = pluginOf.parse(coreViews);
   assert.deepEqual(builtIn.plugin, { state: "enabled", tier: "core" }, "a built-in plugin");
+  assert.ok(
+    contributionsOf
+      .parse(coreViews)
+      .plugin.contributions.some((each) => each.kind === "viewTypes" && each.id === "table"),
+    "the table is core-views' view type",
+  );
+  const [board] = contributionsOf.parse(await callOk(owner, "plugins_get", { pluginId: "kanban" }))
+    .plugin.contributions;
+  const boardOptions = boardOptionsOf.parse(board?.options);
+  assert.deepEqual(boardOptions.properties.groupBy["x-dataembed-attribute"].types, ["select"]);
+  assert.ok(boardOptions.required.includes("groupBy"), "a board needs its group-by field");
   await callOk(owner, "plugins_list_actions");
   aiSettingsOf.parse(await callOk(owner, "ai_get_settings"));
 };
@@ -199,12 +238,63 @@ const connectDataSource = async (owner: Agent, defaults: Agent) => {
 };
 
 interface MadeSchema {
+  board: string;
   object: string;
   view: string;
 }
 
-/** 2.3: an object with fields of every kind the agent may need, its label, a view. */
-const buildSchema = async (owner: Agent): Promise<MadeSchema> => {
+/**
+ * 2.3, views: a board of the projects by stage that a switch to a table and back keeps, one only
+ * its maker sees, and an order everyone sees. `other` is a key acting for another member.
+ */
+const arrangeViews = async (owner: Agent, other: Agent, object: string) => {
+  const board = presentedViewOf.parse(
+    await callOk(owner, "views_create", {
+      name: "Pipeline",
+      object,
+      options: { groupBy: "stage" },
+      type: "kanban/board",
+    }),
+  ).view;
+  assert.equal(board.type, "kanban/board");
+  assert.equal(board.options.groupBy, "stage", "the board is grouped by its stage");
+  assert.ok(board.url.endsWith(`?view=${board.id}`), `a link to the board: ${board.url}`);
+  await callOk(owner, "views_update", { object, type: "table", view: "Pipeline" });
+  const back = presentedViewOf.parse(
+    await callOk(owner, "views_update", { object, type: "kanban/board", view: "Pipeline" }),
+  ).view;
+  assert.equal(back.options.groupBy, "stage", "a table and back keeps the board's options");
+  await callFails(
+    owner,
+    "views_create",
+    { name: "By notes", object, options: { groupBy: "notes" }, type: "kanban/board" },
+    /it takes a Select field: stage/u,
+  );
+  const seenBy = async (agent: Agent) =>
+    listedViewsOf
+      .parse(await callOk(agent, "objects_get", { object }))
+      .views.map((view) => view.name);
+  await callOk(owner, "views_create", { name: "Mine", object, personal: true });
+  const ownersViews = await seenBy(owner);
+  const othersViews = await seenBy(other);
+  assert.ok(ownersViews.includes("Mine"), "its maker sees a personal view");
+  assert.ok(!othersViews.includes("Mine"), "no one else does");
+  await callOk(owner, "views_delete", { object, view: "Mine" });
+  const order = await seenBy(owner);
+  const reordered = ["Pipeline", ...order.filter((name) => name !== "Pipeline")];
+  await callOk(owner, "views_reorder", { object, views: reordered });
+  assert.deepEqual(await seenBy(other), reordered, "everyone sees the views' new order");
+  await callFails(
+    owner,
+    "views_reorder",
+    { object, views: reordered.slice(1) },
+    /Name every view/u,
+  );
+  return "Pipeline";
+};
+
+/** 2.3: an object with fields of every kind the agent may need, its label, its views. */
+const buildSchema = async (owner: Agent, other: Agent): Promise<MadeSchema> => {
   const { object } = objectOf.parse(
     await callOk(owner, "objects_create", {
       labelPlural: "E2E projects",
@@ -285,7 +375,8 @@ const buildSchema = async (owner: Agent): Promise<MadeSchema> => {
   assert.match(config, /"join":"or"/u, "the view's filter join changed");
   assert.match(config, /"stage"/u, "its condition stayed");
   assert.match(config, /"name"/u, "and so did its columns");
-  return { object: object.slug, view: "Won projects" };
+  const board = await arrangeViews(owner, other, object.slug);
+  return { board, object: object.slug, view: "Won projects" };
 };
 
 /** 2.4: records, from a batch create to a comment. Returns the records made. */
@@ -302,6 +393,14 @@ const workWithRecords = async (owner: Agent, object: string, workspace: string) 
   assert.equal(created.count, 2, "one call creates both records");
   const [alpha, beta] = created.records;
   assert.ok(alpha && beta);
+  const wonColumn = recordListOf.parse(
+    await callOk(owner, "records_list", { group: { attributeId: "stage", value: "won" }, object }),
+  );
+  assert.deepEqual(
+    wonColumn.records.map((record) => record.label),
+    ["Beta"],
+    "a board's Won column lists the won project",
+  );
   const [company] = recordListOf.parse(
     await callOk(owner, "records_list", { limit: 1, object: "companies" }),
   ).records;
@@ -403,6 +502,12 @@ const runPlugins = async (owner: Agent, object: string) => {
     /built in/iu,
   );
   await callOk(owner, "plugins_set_enabled", { enabled: false, pluginId: "kanban" });
+  const offViews = listedViewsOf.parse(await callOk(owner, "objects_get", { object })).views;
+  assert.equal(
+    offViews.find((view) => view.name === "Pipeline")?.typeState,
+    "plugin_off",
+    "with Board views off, the board says so",
+  );
   await callOk(owner, "plugins_set_enabled", { enabled: true, pluginId: "kanban" });
   await callFails(
     owner,
@@ -498,6 +603,7 @@ const manageKeys = async (leg: McpLeg) => {
 const deleteWhatWasMade = async (owner: Agent, made: MadeSchema, records: string[]) => {
   await callOk(owner, "records_delete", { object: made.object, recordIds: records });
   await callOk(owner, "views_delete", { object: made.object, view: made.view });
+  await callOk(owner, "views_delete", { object: made.object, view: made.board });
   await callOk(owner, "attributes_delete", { attribute: "budget", object: made.object });
   await callOk(owner, "objects_delete", { object: made.object });
   await callOk(owner, "data_sources_delete", { dataSource: SOURCE });
@@ -511,7 +617,7 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   console.log("  connect a data source");
   await connectDataSource(owner, leg.defaultKey.agent);
   console.log("  build a schema");
-  const made = await buildSchema(owner);
+  const made = await buildSchema(owner, leg.adminKey.agent);
   console.log("  work with records");
   const records = await workWithRecords(owner, made.object, leg.workspace.slug);
   console.log("  configure AI");
@@ -571,7 +677,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   );
   const demoted = await leg.adminKey.agent.toolNames();
   assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scopes), "demoted: member tools");
-  assert.equal(demoted.length, 37);
+  assert.equal(demoted.length, 38);
   await rpcOk(
     leg.owner,
     "workspace/updateMemberRole",

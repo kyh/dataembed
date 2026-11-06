@@ -7,6 +7,8 @@ import { contributionId } from "@repo/contract/plugin/type-id";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 
+import { TableView } from "@/components/records/table-view";
+
 import { appRegistry, createAppRegistry, PLUGIN_APPS } from "./registry";
 
 const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
@@ -89,6 +91,19 @@ describe("plugin app registry", () => {
     assert.ok(appRegistry.actionForm("web-search", "find-records"));
     assert.equal(appRegistry.actionForm("ai-enrich", "run-column"), null);
     assert.equal(appRegistry.actionForm("missing", "find-records"), null);
+  });
+
+  test("binds the table eagerly and a board lazily, each once", () => {
+    assert.equal(appRegistry.viewType("table")?.Component, TableView);
+    const board = appRegistry.viewType("kanban/board");
+    assert.ok(board);
+    assert.notEqual(board.Component, TableView);
+    assert.equal(appRegistry.viewType("kanban/board")?.Component, board.Component);
+    assert.deepEqual(
+      appRegistry.viewTypes.map((viewType) => viewType.type),
+      ["table", "kanban/board"],
+    );
+    assert.deepEqual([...(board.spec.attributeRefs.get("groupBy")?.types ?? [])], ["select"]);
   });
 
   test("an id no bundled plugin binds is null", () => {

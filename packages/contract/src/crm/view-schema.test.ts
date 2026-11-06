@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { attributeRef, attributeRefFields } from "./attribute-ref";
 import type { FilterVariant } from "./attribute-schema";
 import { isFilterableAttribute } from "./attribute-schema";
-import type { ViewAttribute, ViewConfig } from "./view-schema";
-import { sanitizeViewConfig } from "./view-schema";
+import type { ViewAttribute, ViewConfig, ViewTypeSpec } from "./view-schema";
+import {
+  createViewInput,
+  emptyViewConfig,
+  reorderViewsInput,
+  sanitizeViewConfig,
+  viewConfigPatchSchema,
+  viewConfigSchema,
+} from "./view-schema";
+import { z } from "zod";
 
 const NAME = "00000000-0000-4000-8000-000000000001";
 const STAGE = "00000000-0000-4000-8000-000000000002";
@@ -12,12 +21,15 @@ const SCORE = "00000000-0000-4000-8000-000000000003";
 const NOTE = "00000000-0000-4000-8000-000000000004";
 const GONE = "00000000-0000-4000-8000-000000000005";
 const DRIFTED = "00000000-0000-4000-8000-000000000006";
+const PRIORITY = "00000000-0000-4000-8000-000000000007";
 
 const column = (id: string, type: string, extra: Partial<ViewAttribute> = {}): ViewAttribute => ({
   columnName: id,
   config: {},
   drift: "ok",
   id,
+  label: id,
+  slug: id,
   sourceType: "text",
   storage: "column",
   type,
@@ -37,9 +49,10 @@ const attributes: ViewAttribute[] = [
   column(SCORE, "number"),
   { ...column(NOTE, "ai-enrich/ai"), columnName: null, sourceType: null, storage: "overlay" },
   column(DRIFTED, "text", { drift: "missing" }),
+  column(PRIORITY, "select"),
 ];
 
-/** The core types' filter variants these attributes use; plugin types filter as text. */
+/** The filter variants of the types these attributes use; plugin types filter as text. */
 const VARIANTS = new Map<string, FilterVariant>([
   ["number", "number"],
   ["select", "select"],
@@ -48,15 +61,21 @@ const VARIANTS = new Map<string, FilterVariant>([
 const variantOf = (attribute: ViewAttribute): FilterVariant =>
   VARIANTS.get(attribute.type) ?? "text";
 
-const sanitize = (config: ViewConfig) => sanitizeViewConfig(config, attributes, variantOf);
+/** A board's options, as the kanban plugin declares them. */
+const BOARD: ViewTypeSpec = {
+  attributeRefs: attributeRefFields(
+    z.object({
+      groupBy: attributeRef({ types: ["select"] }),
+      shown: z.array(attributeRef()).default([]),
+    }),
+  ),
+};
+const viewTypeOf = (type: string) => (type === "kanban/board" ? BOARD : undefined);
 
-const config = (parts: Partial<ViewConfig>): ViewConfig => ({
-  columns: [],
-  filter: { conditions: [], join: "and" },
-  rowHeight: "short",
-  sorts: [],
-  ...parts,
-});
+const sanitize = (config: ViewConfig, kept: readonly ViewAttribute[] = attributes) =>
+  sanitizeViewConfig(config, kept, { filterVariantOf: variantOf, viewTypeOf });
+
+const config = (parts: Partial<ViewConfig>): ViewConfig => ({ ...emptyViewConfig(), ...parts });
 
 describe("sanitizeViewConfig", () => {
   it("drops every reference to a deleted attribute: its column, conditions and sorts", () => {
@@ -86,6 +105,7 @@ describe("sanitizeViewConfig", () => {
         conditions: [{ attributeId: NAME, operator: "isNotEmpty", value: "" }],
         join: "or",
       },
+      options: {},
       rowHeight: "tall",
       sorts: [{ attributeId: NAME, direction: "asc" }],
     });
@@ -150,9 +170,75 @@ describe("sanitizeViewConfig", () => {
         filter: { conditions: [{ attributeId: NOTE, operator: "iLike", value: "x" }], join: "and" },
       }),
       attributes,
-      (attribute) => (attribute.id === NOTE ? undefined : variantOf(attribute)),
+      {
+        filterVariantOf: (attribute) => (attribute.id === NOTE ? undefined : variantOf(attribute)),
+        viewTypeOf,
+      },
     );
     assert.deepEqual(filter.conditions, []);
+  });
+
+  it("drops a type's reference to a deleted attribute, and one whose type it no longer takes", () => {
+    const stored = config({
+      options: { "kanban/board": { groupBy: STAGE, hideEmptyGroups: true, shown: [NAME, GONE] } },
+    });
+    assert.deepEqual(sanitize(stored).options, {
+      "kanban/board": { groupBy: STAGE, hideEmptyGroups: true, shown: [NAME] },
+    });
+    // Stage deleted: the board has no group-by field left; the rest of its options stay.
+    const withoutStage = attributes.filter((attribute) => attribute.id !== STAGE);
+    assert.deepEqual(sanitize(stored, withoutStage).options, {
+      "kanban/board": { hideEmptyGroups: true, shown: [NAME] },
+    });
+    // Stage retyped to text: a board groups by select fields only.
+    const retyped = attributes.map((attribute) =>
+      attribute.id === STAGE ? { ...attribute, type: "text" } : attribute,
+    );
+    assert.deepEqual(sanitize(stored, retyped).options, {
+      "kanban/board": { hideEmptyGroups: true, shown: [NAME] },
+    });
+  });
+
+  it("keeps a type this build doesn't know verbatim", () => {
+    const stored = config({ options: { "acme/gantt": { start: GONE, zoom: "week" } } });
+    assert.deepEqual(sanitize(stored).options, stored.options);
+  });
+});
+
+describe("view config schemas", () => {
+  it("options default to {}, so a config stored before a type had any still reads", () => {
+    const parsed = viewConfigSchema.parse({});
+    assert.deepEqual(parsed, emptyViewConfig());
+  });
+
+  it("a patch changes only the shared parts: options aren't one of its keys", () => {
+    assert.deepEqual(Object.keys(viewConfigPatchSchema.shape).toSorted(), [
+      "columns",
+      "filter",
+      "rowHeight",
+      "sorts",
+    ]);
+    assert.deepEqual(viewConfigPatchSchema.parse({ options: { table: {} } }), {});
+  });
+
+  it("a new view is a shared table unless it says otherwise", () => {
+    assert.deepEqual(createViewInput.parse({ name: "Mine", object: "deals" }), {
+      name: "Mine",
+      object: "deals",
+      personal: false,
+      type: "table",
+    });
+    assert.equal(
+      createViewInput.safeParse({ name: "x", object: "deals", type: "/board" }).success,
+      false,
+    );
+  });
+
+  it("a reorder names one to 500 views", () => {
+    assert.equal(reorderViewsInput.safeParse({ object: "deals", views: [] }).success, false);
+    assert.equal(reorderViewsInput.safeParse({ object: "deals", views: ["All"] }).success, true);
+    const many = Array.from({ length: 501 }, (_, index) => `View ${index}`);
+    assert.equal(reorderViewsInput.safeParse({ object: "deals", views: many }).success, false);
   });
 });
 
@@ -160,7 +246,7 @@ describe("isFilterableAttribute", () => {
   it("takes overlay attributes and live columns, not a column gone from its table", () => {
     assert.deepEqual(
       attributes.filter(isFilterableAttribute).map((attribute) => attribute.id),
-      [NAME, STAGE, SCORE, NOTE],
+      [NAME, STAGE, SCORE, NOTE, PRIORITY],
     );
   });
 });

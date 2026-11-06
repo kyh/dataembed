@@ -123,6 +123,13 @@ const toastsSince = (before: number) =>
 
 const recordInput = { object: "companies", recordId: "7" };
 
+/** One column of a board of deals by stage: its records, as the board reads them a page at a time. */
+const boardColumn = (value: string | null) =>
+  orpc.records.list.infiniteKey({
+    initialPageParam: undefined,
+    input: () => ({ group: { attributeId: "stage", value }, object: "deals" }),
+  });
+
 const deals: CrmObject = {
   approxRows: null,
   canDelete: true,
@@ -149,7 +156,10 @@ const allDeals: View = {
   id: "v1",
   name: "All",
   objectId: deals.id,
+  personal: false,
   position: 0,
+  type: "table",
+  typeState: "available",
 };
 
 const stage: Attribute = {
@@ -257,6 +267,49 @@ describe("a mutation's effects", () => {
       object: deals,
       views: [saved, mine],
     });
+  });
+
+  test("reordering an object's views reads its schema again, and nothing of its records", async () => {
+    const queryClient = createQueryClient();
+    const schema = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+    );
+    const records = await showRead(
+      queryClient,
+      orpc.records.list.queryKey({ input: { object: "deals" } }),
+    );
+    await run(
+      queryClient,
+      orpc.views.reorder.mutationOptions({ mutationFn: answer({ ok: true }) }),
+      {
+        object: "deals",
+        views: ["v2", "v1"],
+      },
+    );
+    assert.equal(schema.fetches(), 1);
+    assert.equal(records.fetches(), 0);
+  });
+
+  test("a board's card move reads none of its columns again: it wrote the two it changed", async () => {
+    const queryClient = createQueryClient();
+    const columns = await Promise.all(
+      ["lead", "won", null].map((value) => showRead(queryClient, boardColumn(value))),
+    );
+    const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
+    await run(
+      queryClient,
+      orpc.records.update.mutationOptions({
+        meta: { updated: ["lead", "won", null].map(boardColumn) },
+        mutationFn: answer({ record: { id: "7", readBack: false as const } }),
+      }),
+      { object: "deals", recordId: "7", values: { stage: "won" } },
+    );
+    assert.deepEqual(
+      columns.map((read) => read.fetches()),
+      [0, 0, 0],
+    );
+    assert.equal(record.fetches(), 1, "the record's own page shows the new stage");
   });
 
   test("deleting an object retires its reads: the page's is kept stale, a cached one dropped", async () => {

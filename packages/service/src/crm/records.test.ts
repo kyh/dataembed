@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
+import type { FilterGroup } from "@repo/contract/crm/filter-schema";
 import type { CellWrite, JsonValue } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { eq } from "@repo/db";
@@ -17,7 +18,7 @@ import {
   createTestWorkspace,
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { createAttribute, deleteAttribute } from "./attributes";
+import { createAttribute, deleteAttribute, updateAttribute } from "./attributes";
 import { createObject, deleteObject, getObject } from "./objects";
 import { createPluginApis } from "./plugin-apis";
 import { createView, deleteView, updateView } from "./views";
@@ -456,6 +457,8 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
         config: config(["name", "00000000-0000-4000-8000-000000000000"]),
         name: "Retail",
         object: "companies",
+        personal: false,
+        type: "table",
       }),
       (error: Error) =>
         hasCode("BAD_REQUEST")(error) &&
@@ -468,6 +471,8 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
         config: config(["name", company("name")]),
         name: "Retail",
         object: "companies",
+        personal: false,
+        type: "table",
       }),
       (error: Error) =>
         hasCode("BAD_REQUEST")(error) &&
@@ -478,6 +483,8 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       config: config(["name"]),
       name: "Retail",
       object: "companies",
+      personal: false,
+      type: "table",
     });
     assert.deepEqual(
       view.config.columns.map((column) => column.attributeId),
@@ -508,7 +515,12 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       view: view.id,
     });
     assert.equal(renamed.name, "Shops");
-    await createView(fixture.workspace, { name: "shops", object: "companies" });
+    await createView(fixture.workspace, {
+      name: "shops",
+      object: "companies",
+      personal: false,
+      type: "table",
+    });
     await assert.rejects(
       deleteView(fixture.workspace, { object: "companies", view: "SHOPS" }),
       hasCode("BAD_REQUEST"),
@@ -681,5 +693,93 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
       ]),
       [["teams", "parent", [storage.id], 1]],
     );
+  });
+
+  // A workspace of its own: its deals are the samples, as a new workspace has them.
+  describe("one column of a board (group)", () => {
+    let samples: TestWorkspace;
+    let deals: ObjectWithSchema;
+
+    const deal = (slug: string) => attributeId(deals, slug);
+    const column = async (value: string | null, filter?: FilterGroup) => {
+      const page = await listRecords(samples.workspace, {
+        filter,
+        group: { attributeId: "stage", value },
+        object: "deals",
+      });
+      return {
+        names: page.rows.map((row) => row.values[deal("name")]).toSorted(),
+        total: page.total?.count,
+      };
+    };
+
+    before(async () => {
+      samples = await createTestWorkspace();
+      await bootstrapTestWorkspace(samples.organizationId);
+      deals = await getObject(samples.workspace, "deals");
+    });
+
+    after(async () => {
+      await samples.remove();
+    });
+
+    test("an option's column holds its records, each column with its own total", async () => {
+      assert.deepEqual(await column("won"), { names: ["Initech expansion (sample)"], total: 1 });
+      assert.deepEqual(await column("proposal"), {
+        names: ["Acme annual plan (sample)"],
+        total: 1,
+      });
+      assert.deepEqual(await column("lead"), { names: [], total: 0 });
+    });
+
+    test("the column of no option holds empty values and options since removed", async () => {
+      await createRecord(samples.workspace, {
+        object: "deals",
+        values: { [deal("name")]: "Loose" },
+      });
+      await createRecord(samples.workspace, {
+        object: "deals",
+        values: { [deal("name")]: "Gone", [deal("stage")]: "lost" },
+      });
+      const stage = deals.attributes.find((attribute) => attribute.slug === "stage");
+      await updateAttribute(samples.workspace, {
+        attribute: "stage",
+        config: { options: stage?.config.options?.filter((option) => option.value !== "lost") },
+        object: "deals",
+      });
+      assert.deepEqual(await column(null), { names: ["Gone", "Loose"], total: 2 });
+    });
+
+    test("it narrows the view's filter, an `or` one included", async () => {
+      const either: FilterGroup = {
+        conditions: [
+          { attributeId: "name", operator: "iLike", value: "Acme" },
+          { attributeId: "name", operator: "iLike", value: "Initech" },
+        ],
+        join: "or",
+      };
+      assert.deepEqual(await column("won", either), {
+        names: ["Initech expansion (sample)"],
+        total: 1,
+      });
+      assert.deepEqual(await column("qualified", either), { names: [], total: 0 });
+    });
+
+    test("only a select field groups, by one of its options", async () => {
+      await assert.rejects(
+        listRecords(samples.workspace, {
+          group: { attributeId: "name", value: "x" },
+          object: "deals",
+        }),
+        hasCode("BAD_REQUEST", "group takes a select field; Name isn't one."),
+      );
+      await assert.rejects(
+        listRecords(samples.workspace, {
+          group: { attributeId: "stage", value: "nope" },
+          object: "deals",
+        }),
+        hasCode("BAD_REQUEST", /^Stage has no option "nope"/u),
+      );
+    });
   });
 });
