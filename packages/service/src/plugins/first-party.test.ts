@@ -36,6 +36,8 @@ const AI_NOT_CONFIGURED =
   "AI is not configured for this workspace. Choose a model in Settings → AI & agents, then run the cells again.";
 const NO_PROVIDER =
   "Add an Exa, Parallel or Firecrawl API key, or run the workspace model on the AI Gateway, to search the web.";
+const NO_AI =
+  "AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in Settings → AI & agents.";
 
 describe("first-party plugins without AI or search keys", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
@@ -63,22 +65,28 @@ describe("first-party plugins without AI or search keys", { skip: dbSuiteSkip },
     await closeTestPools();
   });
 
-  test("each plugin says what it needs", async () => {
+  test("each plugin, in bundled order, is on and says what it needs", async () => {
     const plugins = await listPlugins(fixture.workspace);
     assert.deepEqual(
-      plugins.map((plugin) => [plugin.id, plugin.enabled, plugin.status, plugin.statusMessage]),
+      plugins.map((plugin) => [plugin.id, plugin.tier, plugin.state, plugin.stateMessage]),
       [
-        ["web-search", true, "needs_configuration", NO_PROVIDER],
-        [
-          "ai-enrich",
-          true,
-          "needs_configuration",
-          "AI is not configured: this deployment has no AI Gateway key. Add your own Anthropic or OpenAI key in Settings → AI & agents.",
-        ],
-        ["copilot-instructions", true, "ready", null],
+        ["core-fields", "core", "enabled", null],
+        ["core-views", "core", "enabled", null],
+        ["core-record", "core", "enabled", null],
+        ["core-home", "core", "enabled", null],
+        ["core-nav", "core", "enabled", null],
+        ["managed-source", "core", "enabled", null],
+        ["postgres-source", "core", "enabled", null],
+        ["crm-starter", "core", "enabled", null],
+        ["kanban", "default", "enabled", null],
+        ["copilot", "default", "needs_configuration", NO_AI],
+        ["ai-enrich", "default", "needs_configuration", NO_AI],
+        ["web-search", "default", "needs_configuration", NO_PROVIDER],
+        ["copilot-instructions", "default", "enabled", null],
       ],
     );
-    const [webSearch] = plugins;
+    assert.ok(plugins.every((plugin) => plugin.followsDefault));
+    const webSearch = plugins.find((plugin) => plugin.id === "web-search");
     assert.deepEqual(
       webSearch?.secrets.map((secret) => [secret.key, secret.isSet, secret.envFallback]),
       [
@@ -93,18 +101,13 @@ describe("first-party plugins without AI or search keys", { skip: dbSuiteSkip },
   test("each action says which object capabilities it needs", async () => {
     const plugins = await listPlugins(fixture.workspace);
     assert.deepEqual(
-      plugins.map((plugin) => [
-        plugin.id,
-        plugin.actions.map((action) => [action.id, action.target, action.requires]),
-      ]),
+      plugins
+        .filter((plugin) => plugin.actions.length > 0)
+        .map((plugin) => [
+          plugin.id,
+          plugin.actions.map((action) => [action.id, action.target, action.requires]),
+        ]),
       [
-        [
-          "web-search",
-          [
-            ["find-records", "object", ["insert"]],
-            ["web-search", "workspace", []],
-          ],
-        ],
         [
           "ai-enrich",
           [
@@ -113,7 +116,13 @@ describe("first-party plugins without AI or search keys", { skip: dbSuiteSkip },
             ["enrich-records", "records", []],
           ],
         ],
-        ["copilot-instructions", []],
+        [
+          "web-search",
+          [
+            ["find-records", "object", ["insert"]],
+            ["web-search", "workspace", []],
+          ],
+        ],
       ],
     );
   });
@@ -135,7 +144,7 @@ describe("first-party plugins without AI or search keys", { skip: dbSuiteSkip },
     try {
       const plugins = await listPlugins(fixture.workspace);
       const webSearch = plugins.find((plugin) => plugin.id === "web-search");
-      assert.equal(webSearch?.status, "ready");
+      assert.equal(webSearch?.state, "enabled");
       assert.equal(
         webSearch?.secrets.find((secret) => secret.key === "exaApiKey")?.envFallback,
         true,
@@ -204,7 +213,7 @@ describe("first-party plugins without AI or search keys", { skip: dbSuiteSkip },
       settings: { instructions: "Always answer in British English." },
     });
     const text = await collectPluginInstructions(fixture.workspace);
-    assert.match(text, /^## AI attributes\n\nAI attributes \(type ai-enrich\/ai\)/u);
+    assert.match(text, /^## AI fields\n\nAI fields \(type ai-enrich\/ai\)/u);
     assert.match(text, /\n\n## Copilot instructions\n\nAlways answer in British English\.$/u);
   });
 });

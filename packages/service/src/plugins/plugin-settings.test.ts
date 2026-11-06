@@ -2,42 +2,38 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
+import { z } from "zod";
 
-import { effectiveSettings } from "./plugin-settings";
+import { applySettingsUpdate, effectiveSettings, settingsJsonSchema } from "./plugin-settings";
 
 /**
- * What a plugin reads as `ctx.settings`: every declared key, a stored value only while it fits its
- * descriptor. Plugins rely on this and don't re-check their settings.
+ * What a plugin reads as `ctx.settings`: every key of its schema, a stored value only while it
+ * fits, key by key. Plugins rely on this and don't re-check their settings.
  */
 const manifest = definePluginManifest({
-  category: "productivity",
-  defaultEnabled: true,
-  description: "Declares one setting of each kind.",
+  category: "data",
+  description: "Declares a few settings.",
   icon: "settings",
   id: "settings-kit",
   name: "Settings kit",
-  secrets: {},
-  settings: {
-    limit: { default: 25, integer: true, label: "Limit", max: 100, min: 1, type: "number" },
-    mode: {
-      default: "fast",
-      label: "Mode",
-      options: [
-        { label: "Fast", value: "fast" },
-        { label: "Slow", value: "slow" },
-      ],
-      type: "select",
-    },
-    note: { label: "Note", maxLength: 5, type: "string" },
-  },
+  settings: z.object({
+    limit: z.number().int().min(1).max(100).default(25).meta({ title: "Limit" }),
+    mode: z.enum(["fast", "slow"]).default("fast").meta({ title: "Mode" }),
+    note: z
+      .string()
+      .max(5)
+      .optional()
+      .meta({ examples: ["hi"], title: "Note" }),
+  }),
+  tier: "default",
 });
 
 describe("effectiveSettings", () => {
-  test("gives every declared setting its default, or null without one", () => {
-    assert.deepEqual(effectiveSettings(manifest, {}), { limit: 25, mode: "fast", note: null });
+  test("gives every setting its default, leaving an optional one out", () => {
+    assert.deepEqual(effectiveSettings(manifest, {}), { limit: 25, mode: "fast" });
   });
 
-  test("reads stored values that fit their descriptor", () => {
+  test("reads stored values that fit", () => {
     assert.deepEqual(effectiveSettings(manifest, { limit: 60, mode: "slow", note: "hi" }), {
       limit: 60,
       mode: "slow",
@@ -45,13 +41,54 @@ describe("effectiveSettings", () => {
     });
   });
 
-  test("reads a stored value that no longer fits (the manifest changed) as the default", () => {
+  test("falls back key by key, keeping the other keys", () => {
     for (const limit of [0, 500, 2.5, "lots", null]) {
-      assert.equal(effectiveSettings(manifest, { limit }).limit, 25, String(limit));
+      assert.deepEqual(
+        effectiveSettings(manifest, { limit, mode: "slow" }),
+        { limit: 25, mode: "slow" },
+        String(limit),
+      );
     }
     assert.deepEqual(
       effectiveSettings(manifest, { mode: "warp", note: "too long", removed: true }),
-      { limit: 25, mode: "fast", note: null },
+      { limit: 25, mode: "fast" },
+    );
+  });
+});
+
+describe("applySettingsUpdate", () => {
+  test("keeps what fits, resets on null, and stores only declared keys", () => {
+    assert.deepEqual(
+      applySettingsUpdate(manifest, { limit: 60, removed: 1 }, { mode: "slow", note: null }),
+      { limit: 60, mode: "slow" },
+    );
+    assert.deepEqual(applySettingsUpdate(manifest, { limit: 60 }, { limit: null }), {});
+  });
+
+  test("refuses an undeclared key, and a value that doesn't fit by the setting's title", () => {
+    assert.throws(() => applySettingsUpdate(manifest, {}, { color: "red" }), {
+      code: "BAD_REQUEST",
+      message: 'Settings kit has no setting "color".',
+    });
+    assert.throws(() => applySettingsUpdate(manifest, {}, { limit: 2.5 }), {
+      code: "BAD_REQUEST",
+      message: /^Limit: /u,
+    });
+  });
+});
+
+describe("settingsJsonSchema", () => {
+  test("is the input side, with titles and examples, converted once", () => {
+    const schema = settingsJsonSchema(manifest.settings);
+    assert.equal(schema, settingsJsonSchema(manifest.settings));
+    assert.equal(Object.hasOwn(schema, "required"), false, "every setting is optional to send");
+    assert.deepEqual(
+      z
+        .object({
+          properties: z.object({ note: z.object({ examples: z.array(z.string()) }).loose() }),
+        })
+        .parse(schema).properties.note.examples,
+      ["hi"],
     );
   });
 });

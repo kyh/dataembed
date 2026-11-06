@@ -1,130 +1,98 @@
 /**
- * Plugin settings: the non-secret values a manifest declares (`settings: { key: descriptor }`),
- * stored per workspace in `plugin_installation.settings`. Reads apply the manifest's defaults and
- * drop stored values that no longer fit their descriptor (a manifest changed since); writes are
- * validated against the descriptors.
+ * Plugin settings: the non-secret values a manifest's zod schema declares (every key defaulted or
+ * optional, titled with `.meta`), stored per workspace in `plugin_installation.settings`. Reads
+ * parse key by key, so one stored value that no longer fits (the schema changed since) falls back
+ * to its default without losing the others [herdr]; writes are validated with the same schema.
  */
-import type { PluginSettingInfo } from "@repo/contract/plugin/plugin-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import type { PluginManifest, SettingDescriptor } from "@repo/plugin-sdk/manifest";
+import type { JsonObject } from "@repo/contract/crm/value-schema";
+import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
+import type { PluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
 import { badRequest } from "../crm/errors";
 
-const MAX_STRING_CHARS = 1000;
-const MAX_TEXT_CHARS = 20_000;
-const WHOLE_NUMBER = "must be a whole number";
+const jsonSchemas = new WeakMap<z.ZodObject, JsonObject>();
 
-/** The longest value a `string` or `text` setting takes; null for other types. */
-const maxLengthOf = (descriptor: SettingDescriptor): number | null => {
-  switch (descriptor.type) {
-    case "string": {
-      return descriptor.maxLength ?? MAX_STRING_CHARS;
-    }
-    case "text": {
-      return descriptor.maxLength ?? MAX_TEXT_CHARS;
-    }
-    default: {
-      return null;
-    }
+/** A settings schema as JSON Schema (input side: defaults make fields optional), converted once. */
+export const settingsJsonSchema = (schema: z.ZodObject): JsonObject => {
+  const known = jsonSchemas.get(schema);
+  if (known) {
+    return known;
   }
+  const json = jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" }));
+  jsonSchemas.set(schema, json);
+  return json;
 };
 
-/** The schema a stored or submitted value must satisfy. */
-const valueSchemaOf = (descriptor: SettingDescriptor): z.ZodType<JsonValue> => {
-  switch (descriptor.type) {
-    case "string":
-    case "text": {
-      const maxLength = maxLengthOf(descriptor) ?? MAX_TEXT_CHARS;
-      return z.string().max(maxLength, `must be at most ${maxLength} characters`);
-    }
-    case "number": {
-      const { integer, max, min } = descriptor;
-      return z
-        .number()
-        .refine((value) => !integer || Number.isInteger(value), WHOLE_NUMBER)
-        .refine((value) => min === undefined || value >= min, `must be at least ${min}`)
-        .refine((value) => max === undefined || value <= max, `must be at most ${max}`);
-    }
-    case "boolean": {
-      return z.boolean();
-    }
-    case "select": {
-      const values = descriptor.options.map((option) => option.value);
-      return z
-        .string()
-        .refine((value) => values.includes(value), `must be one of ${values.join(", ")}`);
-    }
-    default: {
-      const unknownType: never = descriptor;
-      return unknownType;
-    }
-  }
+const titledSchema = z.object({
+  properties: z.record(z.string(), z.object({ title: z.string().optional() }).loose()),
+});
+
+/** A setting's title (its `.meta({ title })`), or its key without one. */
+const titleOf = (manifest: PluginManifest, key: string) => {
+  const parsed = titledSchema.safeParse(settingsJsonSchema(manifest.settings));
+  return (parsed.success ? parsed.data.properties[key]?.title : undefined) ?? key;
 };
 
-const defaultOf = (descriptor: SettingDescriptor): JsonValue => descriptor.default ?? null;
+/** Stored values that fell back to their default, already warned about (once per process). */
+const warned = new Set<string>();
 
-/** Every declared setting's value for the workspace: stored when valid, else the default. */
-export const effectiveSettings = (manifest: PluginManifest, stored: JsonObject): JsonObject =>
+/** The stored values that still fit their setting's schema; the others are dropped. */
+const fittingValues = (manifest: PluginManifest, stored: JsonObject): JsonObject =>
   Object.fromEntries(
-    Object.entries(manifest.settings).map(([key, descriptor]) => {
-      const parsed = valueSchemaOf(descriptor).safeParse(stored[key]);
-      return [key, parsed.success ? parsed.data : defaultOf(descriptor)];
+    Object.entries(manifest.settings.shape).flatMap(([key, schema]) => {
+      const value = stored[key];
+      if (value === undefined) {
+        return [];
+      }
+      if (schema.safeParse(value).success) {
+        return [[key, value]];
+      }
+      const warning = `${manifest.id}/${key}`;
+      if (!warned.has(warning)) {
+        warned.add(warning);
+        console.warn(
+          `[plugins] ${manifest.id}: the stored "${key}" setting no longer fits; its default applies`,
+        );
+      }
+      return [];
     }),
   );
 
-/** The settings as the plugins API lists them, with their current values. */
-export const settingInfos = (manifest: PluginManifest, stored: JsonObject): PluginSettingInfo[] => {
-  const values = effectiveSettings(manifest, stored);
-  return Object.entries(manifest.settings).map(([key, descriptor]) => ({
-    default: defaultOf(descriptor),
-    description: descriptor.description ?? null,
-    integer: descriptor.type === "number" && descriptor.integer === true,
-    key,
-    label: descriptor.label,
-    max: descriptor.type === "number" ? (descriptor.max ?? null) : null,
-    maxLength: maxLengthOf(descriptor),
-    min: descriptor.type === "number" ? (descriptor.min ?? null) : null,
-    options: descriptor.type === "select" ? descriptor.options : null,
-    placeholder:
-      descriptor.type === "string" || descriptor.type === "text"
-        ? (descriptor.placeholder ?? null)
-        : null,
-    type: descriptor.type,
-    value: values[key] ?? null,
-  }));
-};
+/**
+ * Every setting's value for the workspace, as `ctx.settings` and the settings form read it: the
+ * stored value while it fits, else the default (key by key).
+ */
+export const effectiveSettings = (manifest: PluginManifest, stored: JsonObject): JsonObject =>
+  jsonObjectSchema.parse(manifest.settings.parse(fittingValues(manifest, stored)));
 
 /**
- * Applies a partial settings update to the stored values: each key must be declared and its
- * value valid (BAD_REQUEST otherwise); `null` resets a setting to its default.
+ * Applies a partial settings update to the stored values: each key must be declared and its value
+ * fit the setting (BAD_REQUEST naming the setting otherwise); `null` resets a setting to its
+ * default. Only declared keys are kept, so values of removed settings don't linger.
  */
 export const applySettingsUpdate = (
   manifest: PluginManifest,
   stored: JsonObject,
   update: JsonObject,
 ): JsonObject => {
+  const declared = manifest.settings.shape;
   const next = new Map(Object.entries(stored));
   for (const [key, value] of Object.entries(update)) {
-    const descriptor = Object.hasOwn(manifest.settings, key) ? manifest.settings[key] : undefined;
-    if (!descriptor) {
+    const schema = Object.hasOwn(declared, key) ? declared[key] : undefined;
+    if (!schema) {
       throw badRequest(`${manifest.name} has no setting "${key}".`);
     }
     if (value === null) {
       next.delete(key);
       continue;
     }
-    const parsed = valueSchemaOf(descriptor).safeParse(value);
+    const parsed = schema.safeParse(value);
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message ?? "invalid value";
-      throw badRequest(
-        message === WHOLE_NUMBER
-          ? `${descriptor.label} ${WHOLE_NUMBER}.`
-          : `${descriptor.label}: ${message}.`,
-      );
+      throw badRequest(`${titleOf(manifest, key)}: ${message}.`);
     }
-    next.set(key, parsed.data);
+    next.set(key, value);
   }
-  // Keep only declared keys, so values of removed settings don't linger.
-  return Object.fromEntries([...next].filter(([key]) => Object.hasOwn(manifest.settings, key)));
+  return Object.fromEntries([...next].filter(([key]) => Object.hasOwn(declared, key)));
 };

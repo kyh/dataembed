@@ -51,7 +51,7 @@ import { oauthGrantStillValid } from "../oauth/oauth-auth";
 import type { PluginContextOptions, RunLogLevel, StartJobRequest } from "../plugins/context";
 import { createPluginContext } from "../plugins/context";
 import type { InstallationState } from "../plugins/installation-store";
-import { loadInstallation } from "../plugins/installation-store";
+import { isEnabled, loadInstallation } from "../plugins/installation-store";
 import { withDeadline } from "../plugins/deadline";
 import { isPermanentFailure, pluginFailureMessage } from "../plugins/plugin-errors";
 import type { LoadedPlugin, PluginRegistry, RegisteredJob } from "../plugins/registry";
@@ -371,7 +371,7 @@ const abandonRun = async (request: AbandonRequest) => {
   }
   try {
     const signal = stepSignal(options);
-    const installation = await loadInstallation(row.organizationId, plugin.manifest);
+    const installation = await loadInstallation(row.organizationId, plugin.manifest.id);
     const { ctx } = runContext(row, plugin, installation, signal, options);
     const cleanup = onAbandon({
       ctx,
@@ -579,8 +579,9 @@ const starterHasAccess = async (row: RunRow): Promise<boolean> => {
  * workspace, which the step's context is built from.
  */
 const stepRefusal = async (invocation: Invocation, row: RunRow) => {
-  const installation = await loadInstallation(row.organizationId, invocation.plugin.manifest);
-  if (!installation.enabled && row.cancelRequestedAt === null) {
+  const { manifest } = invocation.plugin;
+  const installation = await loadInstallation(row.organizationId, manifest.id);
+  if (!isEnabled(manifest, installation) && row.cancelRequestedAt === null) {
     return {
       installation,
       refusal: `${invocation.plugin.manifest.name} was turned off for this workspace.`,
@@ -661,7 +662,7 @@ export const cleanUpCancelledRun = async (row: RunRow, options: EngineOptions = 
   if (!found) {
     return;
   }
-  const installation = await loadInstallation(row.organizationId, found.plugin.manifest);
+  const installation = await loadInstallation(row.organizationId, found.plugin.manifest.id);
   const outcome = await runStep({
     ...found,
     installation,

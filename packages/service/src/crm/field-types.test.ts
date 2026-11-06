@@ -5,18 +5,14 @@ import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { CORE_ATTRIBUTE_TYPES, CORE_TYPE_META } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
-import {
-  getRegisteredFieldType,
-  parseAttributeConfig,
-  parseFieldValue,
-  registerFieldType,
-} from "./field-types";
+import { registeredFieldType } from "../plugins/registry";
+import { parseAttributeConfig, parseFieldValue } from "./field-types";
 import { findUnstorableText, toStorableProvenance, toStorableText } from "./storable-text";
 
 /** Core field types: registration, managed column types, config defaults and write validation. */
 
 const fieldType = (type: string) => {
-  const definition = getRegisteredFieldType(type);
+  const definition = registeredFieldType(type);
   assert.ok(definition, `${type} is registered`);
   return definition;
 };
@@ -69,12 +65,24 @@ describe("core field types", () => {
     });
     for (const type of CORE_ATTRIBUTE_TYPES) {
       assert.equal(fieldType(type).filterVariant, CORE_TYPE_META[type].filterVariant);
-      assert.equal(fieldType(type).pluginId, null);
+      assert.equal(fieldType(type).pluginId, "core-fields");
+      assert.equal(fieldType(type).core, true);
     }
   });
 
-  test("refuse a second registration of an id", () => {
-    assert.throws(() => registerFieldType(fieldType("text")), /already registered/u);
+  test("references need a column; json and references don't sort; json is import-only", () => {
+    assert.deepEqual(
+      CORE_ATTRIBUTE_TYPES.filter((type) => fieldType(type).columnOnly),
+      ["record_reference"],
+    );
+    assert.deepEqual(
+      CORE_ATTRIBUTE_TYPES.filter((type) => !fieldType(type).sortable),
+      ["record_reference", "json"],
+    );
+    assert.deepEqual(
+      CORE_ATTRIBUTE_TYPES.filter((type) => !fieldType(type).offered),
+      ["json"],
+    );
   });
 
   test("apply config defaults and reject bad configs", () => {

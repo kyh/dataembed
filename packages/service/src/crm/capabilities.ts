@@ -9,7 +9,7 @@ import type { AttributeCapabilities } from "@repo/contract/crm/attribute-schema"
 import { isColumnAttribute, isFilterableAttribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 
-import { resolveFieldType } from "../plugins/registry";
+import { registeredFieldType } from "../plugins/registry";
 import type { AttributeRow } from "./dto";
 import type { ColumnAttributeRow } from "./metadata";
 
@@ -65,7 +65,7 @@ export const capabilitiesOf = (row: AttributeRow, object: ObjectAccess): Attribu
   const filterable =
     isColumnAttribute(row) || (row.storage === "overlay" && object.primaryKey !== null);
   return {
-    filterVariant: filterable ? (resolveFieldType(row.type)?.filterVariant ?? null) : null,
+    filterVariant: filterable ? (registeredFieldType(row.type)?.filterVariant ?? null) : null,
     sortable: isSortable(row),
     writable: {
       create: isWritable(row, object, "create"),

@@ -10,7 +10,7 @@ import { getAiSettings } from "../ai/ai-settings";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { getManagedPool } from "../datasource/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
-import { isPluginEnabled } from "../plugins/installation-store";
+import { isEnabled, loadInstallation } from "../plugins/installation-store";
 import { getPluginRegistry } from "../plugins/registry";
 import { withTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -96,13 +96,11 @@ describe("workspace bootstrap", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("has each plugin on as its manifest says, and the AI Gateway as its model provider", async () => {
+  test("has every plugin on, following its tier, and the AI Gateway as its model provider", async () => {
     for (const { manifest } of getPluginRegistry().plugins.values()) {
-      assert.equal(
-        await isPluginEnabled(workspace.organizationId, manifest.id),
-        manifest.defaultEnabled,
-        manifest.id,
-      );
+      const installation = await loadInstallation(workspace.organizationId, manifest.id);
+      assert.equal(installation.enabled, null, manifest.id);
+      assert.equal(isEnabled(manifest, installation), true, manifest.id);
     }
     const settings = await getAiSettings(workspace.organizationId);
     assert.equal(settings.provider, "gateway");

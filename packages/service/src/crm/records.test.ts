@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { CellWrite, JsonValue } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
-import type { CellWrite } from "@repo/plugin-sdk/server";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordValue } from "@repo/db/drizzle-schema";

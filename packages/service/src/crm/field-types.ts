@@ -1,11 +1,15 @@
 /**
- * The field-type registry. Core types register here through `registerFieldType` — the same
- * function the plugin runtime calls for `api.fieldTypes.register` — so every type, built in or
- * not, is described, configured and validated one way.
+ * Field types as the record service uses them: every type, built in or a plugin's, in one
+ * registered form (`RegisteredFieldType`), resolved through the plugin registry
+ * (`registeredFieldType`). A plugin declares a type in its manifest and binds its server half
+ * (`api.fieldTypes.bind`); `toRegisteredFieldType` joins the two.
  *
  * A type decides where its values can live (`managedColumn`: the column type on managed objects,
  * or null for overlay-only types), which filter menu it gets, how `attribute.config` is
  * normalized, and how written values are validated.
+ *
+ * The core types are built here, from their table and `CORE_TYPE_META`, under the `core-fields`
+ * plugin (`coreFieldTypes`), until that plugin declares and binds them itself.
  */
 import type {
   AttributeConfig,
@@ -15,69 +19,113 @@ import type {
 } from "@repo/contract/crm/attribute-schema";
 import {
   attributeConfigSchema,
+  CORE_ATTRIBUTE_TYPES,
   CORE_TYPE_META,
-  isCoreAttributeType,
 } from "@repo/contract/crm/attribute-schema";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
-import { isCalendarDate, jsonValueSchema } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+import { isCalendarDate, jsonObjectSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
+import type { IconName } from "@repo/contract/icon";
+import { iconNameSchema } from "@repo/contract/icon";
+import type { PluginTier } from "@repo/contract/plugin/type-id";
+import { contributionId } from "@repo/contract/plugin/type-id";
+import type {
+  FieldTypeContribution,
+  FieldTypeServerBinding,
+} from "@repo/plugin-sdk/contributions/field-types";
 import { z } from "zod";
 
 import type { ManagedDdlType } from "../datasource/adapter";
 import type { ConfigValue } from "./config-patch";
-import { badRequest, badValue, listSome, parseOrBadRequest } from "./errors";
+import { badRequest, badValue, firstIssueText, listSome, parseOrBadRequest } from "./errors";
 import { findUnstorableText } from "./storable-text";
 
-export interface FieldTypeDefinition {
-  /** Action that computes one cell (plugin types), the grid's "run cell". */
+export interface RegisteredFieldType {
+  /** A written "" is a value (text types), not a clear. */
+  blankIsValue: boolean;
+  /** An action of its plugin that computes one cell (the grid's "run cell"); null for none. */
   cellAction: string | null;
+  /** Its values need a column (and its foreign key): never stored in dataembed. */
+  columnOnly: boolean;
+  /** Normalizes `attribute.config` once the contract's shape parsed it (defaults, refusals). */
+  config: z.ZodType<AttributeConfig>;
+  /** Its plugin is core: always available. */
+  core: boolean;
   description: string;
   filterVariant: FilterVariant;
-  icon: string;
+  icon: IconName;
   label: string;
-  /** Column type on managed objects; null for types that are always overlay-stored. */
+  /** Column type on managed objects; null for types that are always stored in dataembed. */
   managedColumn: ManagedDdlType | null;
-  /** Normalizes `attribute.config` (defaults applied, foreign parts dropped); throws BAD_REQUEST. */
-  parseConfig: (config: AttributeConfig) => AttributeConfig;
-  /** Validates `config.plugin` for plugin types (also the source of its JSON Schema). */
-  pluginConfig: z.ZodType<JsonObject> | null;
-  /** The owning plugin, or null for core types. */
-  pluginId: string | null;
-  /** Full type id: a core type or `<pluginId>/<type>`. */
+  /** Offered when a person adds a field (json is import-only). */
+  offered: boolean;
+  /** Validates `config.plugin` for plugin types: plugins_list's config JSON Schema source. */
+  pluginConfig: z.ZodObject | null;
+  pluginId: string;
+  /** Its plugin's name, for messages ("Turn on the AI fields plugin…"). */
+  pluginName: string;
+  /** Records sort by it when its values are a live column. */
+  sortable: boolean;
+  /** Full id: a core type (`text`) or `<pluginId>/<type>`. */
   type: string;
   /** Validator for a written, non-null value; its output is what gets stored. */
-  valueSchema: (config: AttributeConfig) => z.ZodType<JsonValue>;
+  value: (config: AttributeConfig) => z.ZodType<JsonValue>;
 }
 
-const registry = new Map<string, FieldTypeDefinition>();
+/** What a type's plugin is, as its registered form needs it. */
+interface FieldTypePlugin {
+  id: string;
+  name: string;
+  tier: PluginTier;
+}
 
-/** Registers a type. Ids are unique: a second registration of one id throws. */
-export const registerFieldType = (definition: FieldTypeDefinition) => {
-  if (registry.has(definition.type)) {
-    throw new Error(`Field type "${definition.type}" is already registered.`);
-  }
-  registry.set(definition.type, definition);
-};
-
-/**
- * Removes every type `pluginId` registered, so its server entry can register them again: the
- * plugin registry calls it before loading a plugin, which keeps a re-evaluated registry module
- * (Next's dev server does that) from colliding with the types its previous evaluation left here.
- * Types of core and of other plugins stay, so their ids still can't be claimed twice.
- */
-export const unregisterPluginFieldTypes = (pluginId: string) => {
-  for (const [type, definition] of registry) {
-    if (definition.pluginId === pluginId) {
-      registry.delete(type);
+/** The default config of a plugin type: `{ plugin }`, parsed with the declared schema. */
+const pluginConfigOf = (label: string, schema: z.ZodObject | undefined) =>
+  attributeConfigSchema.transform((config, ctx): AttributeConfig => {
+    if (!schema) {
+      return {};
     }
-  }
-};
+    const parsed = schema.safeParse(config.plugin ?? {});
+    if (!parsed.success) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${label} settings: ${firstIssueText(parsed.error)}`,
+      });
+      return z.NEVER;
+    }
+    // A config schema describes JSON (it converts to JSON Schema), so what it parses to is JSON.
+    return { plugin: jsonObjectSchema.parse(parsed.data) };
+  });
 
-/**
- * The registered definition of a type. Plugin types are only present once the plugin registry
- * has loaded — resolve through `plugins/registry` (`resolveFieldType`) outside this module.
- */
-export const getRegisteredFieldType = (type: string) => registry.get(type) ?? null;
+const anyValue = () => jsonValueSchema;
+
+/** A declared field type joined with its server binding. */
+export const toRegisteredFieldType = (
+  plugin: FieldTypePlugin,
+  declaration: FieldTypeContribution,
+  binding: FieldTypeServerBinding,
+): RegisteredFieldType => {
+  const { storage } = declaration;
+  return {
+    blankIsValue: binding.blankIsValue === true,
+    cellAction: declaration.cellAction ?? null,
+    columnOnly: storage !== "overlay" && storage.only === true,
+    config: binding.config ?? pluginConfigOf(declaration.label, declaration.config),
+    core: plugin.tier === "core",
+    description: declaration.description,
+    filterVariant: declaration.filterVariant,
+    icon: declaration.icon,
+    label: declaration.label,
+    managedColumn: storage === "overlay" ? null : storage.column,
+    offered: declaration.offered ?? true,
+    pluginConfig: declaration.config ?? null,
+    pluginId: plugin.id,
+    pluginName: plugin.name,
+    sortable: declaration.sortable ?? true,
+    type: contributionId(plugin, "fieldTypes", declaration.id),
+    value: binding.value ?? anyValue,
+  };
+};
 
 // ─── value validators ───────────────────────────────────────────────────────
 
@@ -178,34 +226,41 @@ const multiSelectValue = (config: AttributeConfig) => {
 
 // ─── config normalizers ─────────────────────────────────────────────────────
 
-const assertUniqueOptions = (options: readonly SelectOption[]) => {
-  const values = options.map((option) => option.value);
-  if (new Set(values).size !== values.length) {
-    throw badRequest("Each option needs a distinct value.");
-  }
-  return [...options];
-};
+const distinctValues = (options: readonly SelectOption[]) =>
+  new Set(options.map((option) => option.value)).size === options.length;
 
-const noConfig = (): AttributeConfig => ({});
+/** A select's options: kept in order, each value once. */
+const optionsConfig = attributeConfigSchema
+  .refine((config) => distinctValues(config.options ?? []), "Each option needs a distinct value.")
+  .transform((config): AttributeConfig => ({ options: config.options ?? [] }));
 
-const CONFIG_BY_TYPE: Partial<
-  Record<CoreAttributeType, (config: AttributeConfig) => AttributeConfig>
-> = {
-  currency: (config) => ({ currency: config.currency ?? DEFAULT_CURRENCY }),
-  multi_select: (config) => ({ options: assertUniqueOptions(config.options ?? []) }),
-  rating: (config) => ({ max: config.max ?? DEFAULT_RATING_MAX }),
-  record_reference: (config) => {
+/** A type that takes no config: anything given is dropped. */
+const noConfig = attributeConfigSchema.transform((): AttributeConfig => ({}));
+
+const CONFIG_BY_TYPE: Partial<Record<CoreAttributeType, z.ZodType<AttributeConfig>>> = {
+  currency: attributeConfigSchema.transform((config): AttributeConfig => ({
+    currency: config.currency ?? DEFAULT_CURRENCY,
+  })),
+  multi_select: optionsConfig,
+  rating: attributeConfigSchema.transform((config): AttributeConfig => ({
+    max: config.max ?? DEFAULT_RATING_MAX,
+  })),
+  record_reference: attributeConfigSchema.transform((config, ctx): AttributeConfig => {
     if (!config.reference) {
-      throw badRequest("A reference needs a target object (config.reference.targetObjectId).");
+      ctx.addIssue({
+        code: "custom",
+        message: "A reference needs a target object (config.reference.targetObjectId).",
+      });
+      return z.NEVER;
     }
     return { reference: config.reference };
-  },
-  select: (config) => ({ options: assertUniqueOptions(config.options ?? []) }),
+  }),
+  select: optionsConfig,
 };
 
 // ─── core types ─────────────────────────────────────────────────────────────
 
-/** What the registry adds to a core type's `CORE_TYPE_META` (its name, icon and filter variant). */
+/** What a core type adds to its `CORE_TYPE_META` (its name, icon and filter variant). */
 interface CoreTypeSpec {
   managedColumn: ManagedDdlType;
   valueSchema: (config: AttributeConfig) => z.ZodType<JsonValue>;
@@ -276,28 +331,60 @@ const CORE_TYPES: Record<CoreAttributeType, CoreTypeSpec> = {
   },
 };
 
-for (const [type, spec] of Object.entries(CORE_TYPES)) {
-  if (!isCoreAttributeType(type)) {
-    continue;
-  }
-  registerFieldType({
-    ...CORE_TYPE_META[type],
-    cellAction: null,
-    managedColumn: spec.managedColumn,
-    parseConfig: CONFIG_BY_TYPE[type] ?? noConfig,
-    pluginConfig: null,
-    pluginId: null,
-    type,
-    valueSchema: spec.valueSchema,
-  });
-}
+/** Text types keep a written "": it is a value, not a clear. */
+const BLANK_IS_VALUE: ReadonlySet<CoreAttributeType> = new Set(["long_text", "text"]);
+/** Imported from databases (jsonb), never offered when a person adds a field. */
+const NOT_OFFERED: ReadonlySet<CoreAttributeType> = new Set(["json"]);
+/** Records never sort by these, even as a live column (O18). */
+const NOT_SORTABLE: ReadonlySet<CoreAttributeType> = new Set(["json", "record_reference"]);
+/** Values that need a column and its foreign key: never stored in dataembed. */
+const COLUMN_ONLY: ReadonlySet<CoreAttributeType> = new Set(["record_reference"]);
+
+/** The plugin that owns the core types. */
+export const CORE_FIELDS_PLUGIN_ID = "core-fields";
+
+/** A core type's declaration, as the core-fields manifest will hold it. */
+const coreDeclaration = (type: CoreAttributeType): FieldTypeContribution => {
+  const meta = CORE_TYPE_META[type];
+  const column = CORE_TYPES[type].managedColumn;
+  return {
+    description: meta.description,
+    filterVariant: meta.filterVariant,
+    icon: iconNameSchema.parse(meta.icon),
+    id: type,
+    label: meta.label,
+    offered: !NOT_OFFERED.has(type),
+    sortable: !NOT_SORTABLE.has(type),
+    storage: COLUMN_ONLY.has(type) ? { column, only: true } : { column },
+  };
+};
+
+/** Every core type, registered under its plugin (core-fields). */
+export const coreFieldTypes = (plugin: FieldTypePlugin): RegisteredFieldType[] =>
+  CORE_ATTRIBUTE_TYPES.map((type) =>
+    toRegisteredFieldType(plugin, coreDeclaration(type), {
+      blankIsValue: BLANK_IS_VALUE.has(type) ? true : undefined,
+      config: CONFIG_BY_TYPE[type] ?? noConfig,
+      value: CORE_TYPES[type].valueSchema,
+    }),
+  );
 
 /**
  * Normalizes a full config object (contract shape first, then the type's own rules); BAD_REQUEST
  * naming what is wrong.
  */
-export const parseAttributeConfig = (definition: FieldTypeDefinition, config: ConfigValue) =>
-  definition.parseConfig(parseOrBadRequest(attributeConfigSchema, config, "config"));
+export const parseAttributeConfig = (
+  definition: RegisteredFieldType,
+  config: ConfigValue,
+): AttributeConfig => {
+  const normalized = definition.config.safeParse(
+    parseOrBadRequest(attributeConfigSchema, config, "config"),
+  );
+  if (!normalized.success) {
+    throw badRequest(firstIssueText(normalized.error));
+  }
+  return normalized.data;
+};
 
 /**
  * What a value is validated against: the attribute's type, config and nullability, and its id and
@@ -310,26 +397,24 @@ interface ValueTarget {
   label: string;
 }
 
-const TEXT_TYPES: ReadonlySet<string> = new Set(["text", "long_text"]);
-
 /**
  * Validates one written value for an attribute and returns what to store. `""` clears non-text
  * fields (the grid sends it when a cell is emptied). Throws BAD_REQUEST naming the attribute
  * (`badValue`).
  */
 export const parseFieldValue = (
-  definition: FieldTypeDefinition,
+  definition: RegisteredFieldType,
   target: ValueTarget,
   value: JsonValue,
 ): JsonValue => {
-  const cleared = value === null || (value === "" && !TEXT_TYPES.has(definition.type));
+  const cleared = value === null || (value === "" && !definition.blankIsValue);
   if (cleared) {
     if (!target.isNullable) {
       throw badValue(target, `${target.label} is required.`);
     }
     return null;
   }
-  const parsed = definition.valueSchema(target.config).safeParse(value);
+  const parsed = definition.value(target.config).safeParse(value);
   if (!parsed.success) {
     throw badValue(
       target,

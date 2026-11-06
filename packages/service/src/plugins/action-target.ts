@@ -11,9 +11,9 @@
  */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { ActionTarget } from "@repo/contract/plugin/plugin-schema";
+import type { ActionTarget, ObjectCapability } from "@repo/contract/plugin/plugin-schema";
 import { db } from "@repo/db/drizzle-client";
-import type { ObjectCapability, ResolvedTarget } from "@repo/plugin-sdk/server";
+import type { ResolvedTarget } from "@repo/plugin-sdk/server";
 
 import { toAttribute, toCrmObject } from "../crm/dto";
 import { badRequest } from "../crm/errors";
