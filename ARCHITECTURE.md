@@ -11,9 +11,10 @@ This file is the map. `AGENTS.md` is the runnable guide; `CLAUDE.md` the Claude 
 ## Principles
 
 1. **Core uses the same API as plugins.** A plugin capability that performs a core action is the
-   path core uses for that action (borrowed from bb). Built-in field types register through the
-   same field-type registry plugin field types do; agent tools, MCP tools, the OpenAPI surface
-   and the UI all go through one record service.
+   path core uses for that action (borrowed from bb). Core's field types, table, record page, home,
+   sidebar, data sources and starter objects are plugins themselves, declared in manifests on the
+   same SDK as any other; agent tools, MCP tools, the OpenAPI surface and the UI all go through one
+   record service.
 2. **Every UI feature is agent-callable.** Anything a person can do in the grid, the built-in
    copilot, an external agent over MCP, or a script over `/api/v1` can do too, through the same
    authorization.
@@ -33,42 +34,64 @@ This file is the map. `AGENTS.md` is the runnable guide; `CLAUDE.md` the Claude 
 ```
 apps/web/                 Next.js 16 app (cacheComponents) + fumadocs docs + the eve copilot
                           under agent/
-packages/contract/        oRPC contract: zod inputs, type-only outputs, CRM value/filter/view schemas
+packages/contract/        oRPC contract: zod inputs, type-only outputs, CRM value/filter/view
+                          schemas, layouts (layout/), the slot catalog (plugin/slots.ts)
 packages/db/              Drizzle schema (auth + app metadata tables) and the app client (every
                           transaction opens arming its idle timeout and keepalives)
 packages/service/         implements the contract: routers, auth, data sources, record service,
-                          plugin runtime, run engine, AI model factory, API keys, MCP server
-packages/plugin-sdk/      plugin authoring types + define helpers (manifest, server and app
-                          subpaths), plus shared helpers (model-error, util, testing)
+                          layouts, plugin runtime, run engine, AI model factory, API keys, MCP
+                          server
+packages/plugin-sdk/      plugin authoring: define helpers (manifest, server and app subpaths),
+                          contribution types (contributions/*), load errors (errors), shared
+                          helpers (model-error, util, testing)
+packages/bundled-plugins/ the composition root: every bundled plugin's manifest, server and app
+                          entry, by id
 packages/ui/              shadcn base-vega primitives + AI components (message, prompt input, trace,
                           approval card, shimmer text, loading state)
 packages/datagrid/        tablecn data-grid + data-table filter/sort menus (vendored, Base UI)
+plugins/core-fields/      the core field types
+plugins/core-record/      the record page's sections: fields, related records, activity
+plugins/core-home/        the home page's sections: objects, get started, recent activity
+plugins/core-nav/         the sidebar's sections: home, objects, settings
+plugins/crm-starter/      the Sales template: Companies, People and Deals, with a Pipeline board
+plugins/postgres-source/  the connect form and details of the postgres data-source kind
+plugins/kanban/           the board view type
+plugins/copilot/          the copilot's panel: chat, approvals, the page's context
+plugins/ai-enrich/        AI field type: prompt → value per record, with evidence
 plugins/web-search/       "Find records" from the web (Exa, Parallel, Firecrawl, gateway search)
-plugins/ai-enrich/        AI attribute type: prompt → value per record, with evidence
 plugins/copilot-instructions/  workspace notes for the built-in copilot and MCP clients
 ```
 
-Dependency direction: `db → contract`, `plugin-sdk → contract`, `datagrid → contract, ui`,
-`plugins/* → plugin-sdk, contract, ui, datagrid`, `service → contract, db, plugin-sdk, plugins/*
-(server entries)`, `web → everything`. Plugins never import `@repo/service` or `@repo/db`; they get
-capabilities through the `PluginContext` the runtime hands them.
+Two of the 13 bundled plugins have no package: `core-views` and `managed-source` are manifests in
+`packages/bundled-plugins/src/core`, since what they contribute lives in the app and the service.
+[Plugins](#plugins) lists all 13.
+
+Dependency direction: `db → contract`, `ui → contract`, `datagrid → contract, ui`,
+`plugin-sdk → contract, datagrid`, `plugins/* → plugin-sdk, contract, ui, datagrid`,
+`bundled-plugins → contract, plugin-sdk, plugins/*`, `service → bundled-plugins, contract, db,
+plugin-sdk`, `web → everything`. Plugins never import `@repo/service`, `@repo/db` or the web app:
+they get capabilities through the `PluginContext` the runtime hands them and the host the app
+hands them.
 
 ## Data model (our database)
 
 All tables are `pgTable.withRLS`; the app's are keyed by `organization_id → organization.id on
-delete cascade`.
+delete cascade`. Our own database needs PostgreSQL 15 or later: `layout`'s unique key is
+`NULLS NOT DISTINCT`.
 
 | Table                 | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data_source`         | A Postgres the workspace's objects live in. `kind: managed \| postgres`. `name` (unique in the workspace: `name_key`), connection fields + `secret` (AES-256-GCM envelope of the password; never projected to clients), `ssl_mode`, `access_mode: read_only \| read_write`, `schemas[]`, `managed_schema`, status.                                                                                                                                  |
-| `object`              | A table exposed as a CRM object (People, Companies, Deals, or anything introspected). `source_schema/source_table`, `primary_key[]` (null ⇒ read-only, no record pages, no overlay), labels (the plural one, its name, unique in the workspace: `name_key`), icon, `label_attribute_id`, `can_insert/update/delete`, `approx_rows`, `origin: managed \| introspected`.                                                                              |
-| `attribute`           | A field on an object. `label` (unique in its object: `label_key`), `type` (core type id or `<pluginId>/<type>`), `storage: column \| overlay`, `column_name`/`pg_type`/`is_array` for column storage, flags (`is_nullable`, `is_primary_key`, `is_read_only`, `is_system`, `is_hidden`), `config` jsonb (per-type: select options, currency code, relation target, AI prompt…), `drift`.                                                            |
+| `data_source`         | A Postgres the workspace's objects live in. `kind: managed \| postgres`, the data-source kinds plugins contribute. `name` (unique in the workspace: `name_key`), `connection` jsonb (the kind's settings, never a secret), `secrets` (AES-256-GCM envelope of the kind's credentials; never projected to clients), `secret_version`, `access_mode: read_only \| read_write`, `schemas[]`, status.                                                   |
+| `object`              | A table exposed as a CRM object (People, Companies, Deals, or anything introspected). `source_schema/source_table`, `primary_key[]` (null ⇒ read-only, no record pages, no overlay), labels (the plural one, its name, unique in the workspace: `name_key`), icon, `label_attribute_id`, `can_insert/update/delete`, `approx_rows`, `origin: managed \| introspected`, `position` (one order for the sidebar, home and lists).                      |
+| `attribute`           | A field on an object. `label` (unique in its object: `label_key`), `type` (core type id or `<pluginId>/<type>`), `storage: column \| overlay`, `column_name`/`source_type` (the column's type as its kind spells it)/`is_array` for column storage, flags (`is_nullable`, `is_primary_key`, `is_read_only`, `is_system`, `is_hidden`), `config` jsonb (per-type: select options, currency code, relation target, AI prompt…), `drift`.              |
 | `record_value`        | The overlay: `(attribute_id, record_id)` → `value` jsonb + `status` (`idle/queued/running/done/failed`) + `error` + `provenance` (actor, sources, evidence, model). AI and plugin attribute values live here for every source kind.                                                                                                                                                                                                                 |
 | `record_event`        | Activity timeline + audit log per record: `created/updated/deleted/enriched/comment`, actor (`user/agent/plugin/api_key/oauth/system`), `changes[]` (a value a later edit replaced first is `superseded`), `announce_at` (plugins still to be told, at least once).                                                                                                                                                                                 |
 | `record_write_intent` | The outbox of source writes not booked yet (see Records): `write_id`, its `seq` and `seq_at`, the bookkeeping `plan`, the source transaction's `source_xid` and `source_identity`, `clears`, and the sweep's `next_attempt_at` (lease or backoff), `attempts` and `last_error`. Inserted right before the source COMMIT; booking the write deletes it.                                                                                              |
-| `view`                | Saved table view per object: `config` jsonb (`ViewConfig`: columns, filter, sorts, row height).                                                                                                                                                                                                                                                                                                                                                     |
-| `plugin_installation` | Per-workspace plugin state: `enabled`, `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API). No row: the manifest's defaults (`defaultEnabled`), until a change stores one.                                                                                                                                                                                                                               |
+| `view`                | Saved view per object: `type` (`table`, or a plugin's: `kanban/board`), `config` jsonb (`ViewConfig`: columns, filter, sorts, row height, and `options` per view type), `owner_user_id` (a personal view's owner; null: shared), `position`. See [Views](#views).                                                                                                                                                                                   |
+| `plugin_installation` | Per-workspace plugin state, keyed by `(organization_id, plugin_id)`: `enabled` (null: the plugin follows its tier; core plugins never get a value), `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API). No row: the manifest's defaults, until a change stores one.                                                                                                                                     |
 | `plugin_kv`           | Small per-workspace plugin storage `(organization_id, plugin_id, key) → jsonb`.                                                                                                                                                                                                                                                                                                                                                                     |
+| `layout`              | One layer of a page's layout: `surface`, `object_id` (the record page's object; null for the shell and home), `user_id` (a member's layer; null: everyone's), `doc` (the layer's changes to the defaults), `revision`. See [Layouts and slots](#layouts-and-slots).                                                                                                                                                                                 |
+| `layout_revision`     | A layer's saved versions, keyed by `(layout_id, revision)`: `doc`, `change`, `actor`. The last 50 per layer are kept.                                                                                                                                                                                                                                                                                                                               |
 | `run` / `run_event`   | Long-running plugin work (enrich a column, find records): status, progress, cursor `state`, lease + heartbeat, result, an optional idempotency `key` (one run per plugin and key); events are the run log.                                                                                                                                                                                                                                          |
 | `ai_settings`         | Workspace model config: `provider: gateway \| anthropic \| openai`, `model`, encrypted BYO key. No row: the AI Gateway with `AI_DEFAULT_MODEL`.                                                                                                                                                                                                                                                                                                     |
 | `api_key`             | Workspace API keys for agents and scripts: sha256 `hash`, display `prefix`, `scopes[]`, `created_by`, `expires_at`, `last_used_at`, `revoked_at`; for a key an agent made, `issued_by_key_id` or `issued_by_consent_id` and `issued_by_name`. A key acts for its creator with their current role; removal or leaving revokes it for good, a ban pauses it, its runs fail once it loses access, and revoking it revokes every key issued through it. |
@@ -89,7 +112,7 @@ interface RecordRow {
 }
 ```
 
-Values are normalized by the adapter: numbers → `number` (or their text when a number would lose
+Values are normalized by the reader: numbers → `number` (or their text when a number would lose
 precision: an integer past the safe range, a decimal of over 15 significant digits), `date` →
 `YYYY-MM-DD`, `timestamp/timestamptz` → ISO string, arrays → arrays, json → `JsonValue`.
 
@@ -102,7 +125,7 @@ bookkeeping is booked in ours.
 - **Where the `seq` is taken.** A write with a source part (create, update, delete) takes it in
   its source transaction, once its rows are written and deferred constraints checked (a deferred
   key makes an INSERT wait for a DELETE of its key there), right before COMMIT: its
-  `beforeCommit` records the write's **intent** (`record_write_intent`: the plan, the source
+  `RecordIntent` hook records the write's **intent** (`record_write_intent`: the plan, the source
   transaction's id and the source server's identity), whose INSERT takes the `seq`, in a short
   attempt on our database (2 s, resolving a COMMIT whose reply was lost included; no booking
   slot, since waiting for one would hold the source's locks). The INSERT locks the object's row
@@ -113,7 +136,7 @@ bookkeeping is booked in ours.
   `seq` there, before that transaction ends: one autocommit `nextval` (2 s). A comment's event is
   dated by its `seq`, as a write's are (`record_event.seq` has no column default: drizzle-kit
   reads a `nextval` default as a serial column, and the next push then fails halfway).
-- **One advisory key per object orders what row locks can't** (`datasource/postgres/adapter.ts`).
+- **One advisory key per object orders what row locks can't** (`datasource/postgres/writer.ts`).
   A write's source transaction takes `pg_advisory_xact_lock[_shared](bigint)` on the object's key
   (the first 8 bytes of the sha256 of the quoted table name, so different tables, every
   workspace's managed tables in our database included, practically never share one): a create
@@ -126,8 +149,8 @@ bookkeeping is booked in ours.
   deletes and updates take it exclusively in their first statement and hold it while they meet
   rows, their waits bounded by the lock timeout. So a create and a delete of one id, a prove and
   a delete of its record, two creates of one id, and two updates of a relation that can't lock
-  rows apply in `seq` order, whether or not the source enforces the key as unique. Only
-  `read_write` sources take it (on a `read_only` one the CRM can't delete). A create whose values
+  rows apply in `seq` order, whether or not the source enforces the key as unique. A prove takes
+  it on a `read_only` source too: another source may write the same table. A create whose values
   name an id that already names a row is CONFLICT before its INSERT: no upsert of a live record
   through a view's trigger, no duplicate on a key the source doesn't enforce. An edit or a delete
   of an id that names more than one row (rows another writer added) changes nothing and fails:
@@ -274,11 +297,12 @@ bookkeeping is booked in ours.
   failed still releases what it marked.
 - **What a customer database must allow.** Writes on a `read_write` source need EXECUTE on
   `pg_advisory_xact_lock(bigint)`, `pg_advisory_xact_lock_shared(bigint)`, `txid_current()` and
-  `txid_status(bigint)` (granted to PUBLIC by default). A source that refuses one fails every
-  write before any work (FORBIDDEN, naming it and the grant), and its connection test lists it;
-  reads, and overlay values on `read_only` sources, need none of them. Telling a failover apart
-  reads `pg_control_system()`, `pg_walfile_name(pg_lsn)` and `pg_current_wal_insert_lsn()`
-  (PUBLIC on PostgreSQL 12–17). PostgreSQL checks EXECUTE before a statement runs, whatever
+  `txid_status(bigint)` (granted to PUBLIC by default). A `read_only` source needs EXECUTE on
+  `pg_advisory_xact_lock_shared(bigint)` alone, for the proves behind its overlay values and
+  comments. A source that refuses one fails the writes that need it before any work (FORBIDDEN,
+  naming it and the grant), and its connection test lists it; reads need none of them. Telling a
+  failover apart reads `pg_control_system()`, `pg_walfile_name(pg_lsn)` and
+  `pg_current_wal_insert_lsn()` (PUBLIC on PostgreSQL 12–17). PostgreSQL checks EXECUTE before a statement runs, whatever
   branch calls the function, so which of them the role can run is probed once per pool (each in
   a statement of its own) and only those are read: a role that may not run one, or a server
   without it, leaves the identity at what it can read (the endpoint for the system identifier,
@@ -325,7 +349,12 @@ bookkeeping is booked in ours.
 
 ### Attribute types
 
-Core types (registered through the same registry plugins use, `packages/service/src/crm/field-types.ts`):
+The core types are a plugin's, on the same registry other plugins' types use
+(`packages/service/src/crm/field-types.ts`): `core-fields` declares each in its manifest (storage,
+filter variant, `sortable`, `offered`), binds its config and value on the server (`server.ts`) and
+its editor, cell and format in the app (`app/bindings.tsx`). References and select options stay
+record-service semantics: foreign keys, labels, related records, `REFERENCE_OPERATORS` and enum
+import belong to the record service, whatever a type declares.
 
 | Type               | Managed column                   | Grid cell             | Filter variant                            |
 | ------------------ | -------------------------------- | --------------------- | ----------------------------------------- |
@@ -344,8 +373,16 @@ Core types (registered through the same registry plugins use, `packages/service/
 | `record_reference` | `uuid` + FK (`config.reference`) | relation chip         | none + record ids (`REFERENCE_OPERATORS`) |
 | `json`             | `jsonb`                          | long-text (JSON text) | none                                      |
 
+`json` and `record_reference` don't sort (`sortable: false`), and a saved view drops a sort on one
+(`sanitizeViewConfig`). The field picker and templates leave `json` out (`offered: false`): a JSON
+field comes from an imported `jsonb` column.
+
 Plugin types are namespaced: `ai-enrich/ai` is an overlay attribute whose `config.plugin` carries
-the prompt, output type and grounding.
+the prompt, output type and grounding. Its values are checked against the output type, whoever
+writes them. A person can set one by hand: they become its provenance, and running the field again
+replaces the value. When one AI value no longer fits its field, only that cell is marked failed
+with the reason, and the fill carries on. The evidence panel has only been run end to end on a
+value set by hand, not on a model's.
 
 Introspection maps Postgres types onto these (`packages/service/src/datasource/postgres/type-map.ts`);
 single-column foreign keys between imported tables become `record_reference` attributes; enums and
@@ -403,9 +440,54 @@ is a BAD_REQUEST saying what it takes; a saved view drops what its attribute no 
 option removed, a type changed upstream) instead of failing (`sanitizeViewConfig`, which the
 grid's unsaved draft goes through too).
 Overlay conditions are evaluated in our database first and pushed down as `pk = ANY($n)` (capped
-at 5,000 keys). Overlay attributes are not sortable in v1. Paging is keyset (`(sort cols…, pk)`,
-opaque base64url cursor; an offset for objects without a key), limit ≤ 200; counts are
-`reltuples` estimates without a filter and capped (`10,000+`) with one.
+at 5,000 keys). Overlay attributes are not sortable in v1, nor are JSON and reference fields
+(`isSortable`, `crm/capabilities.ts`). Paging is keyset (`(sort cols…, pk)`, opaque base64url
+cursor), limit ≤ 200. An object without a key pages by offset, up to 100,000 rows in: it orders by
+its sorts, then by each selected column's text (`COLLATE "C"`, where no two different texts compare
+equal), so every page sees one order, and that order is part of the cursor.
+
+`records.list` takes a `group` (`{ attributeId, value }`): the records holding that option of a
+select field, or, for `null`, those holding none of its options. It applies on top of the filter
+and is counted with it; any other field type is a BAD_REQUEST. A board's columns read through it.
+
+Only the first page is counted: `total` is `{ count, exact }` there and null on the pages a cursor
+continues. A count is the `reltuples` estimate without a filter, and capped (`10,000+`) with one.
+It has 5 s of its own: a count out of time is `total: null`, not a failed page.
+`packages/service/src/deadline.ts` (`withDeadline`) is how the app stops waiting for work past its
+budget.
+
+### Views
+
+A view is one way to show an object's records. Its `type` is `table` (`core-views`) or a plugin's
+(`kanban/board`). `config` holds what every type shares (columns, filter, sorts, row height) and,
+in `options[type]`, each type's own options (`crm/view-schema.ts`). Those stay when a view changes
+type, so a board changed to a table and back keeps its options. A type's options may require
+fields: a board's `groupBy` names its select field, which `views.create` and a type switch must
+supply. `workspace_describe` lists the view types on, with their options, for agents.
+
+A view's `typeState` says whether its type can show: `available`, `plugin_off` or `unknown`. A view
+of an off or unknown type still reads and renames, but nothing can be made or switched to that
+type: the refusal names the plugin to turn on.
+
+A view is shared, or personal to `owner_user_id`. Only its owner sees a personal view, and it goes
+with their membership. Every object keeps a shared view: the last one can't be deleted or made
+personal (`assertAnotherSharedView`, `crm/views.ts`). `views.reorder` takes every view the caller
+sees, and other members' personal views keep their positions; a list that changed since it was read
+is a BAD_REQUEST with `data.reason: "list-changed"`.
+
+The records page (`components/records/object-view.tsx`) frames every view type. It hands the type's
+component `ViewTypeProps`: `Header` (the page header and view switcher), `Toolbar` (search, filter,
+sort, notices, runs), `Original` (the table, bound to the same props), the object and its
+attributes, the query, `config` with `onConfigChange` (an updater), and `options` with
+`onOptionsChange` (`options` is null when the stored ones don't parse). A type that is off, unknown
+or crashes falls back to the table, with a notice. The table binds eagerly (`Component`), since it
+is every type's `Original`; the board binds lazily (`load`), which keeps dnd-kit out of the page's
+bundle.
+
+A board's columns are its select field's options, plus a `No <field>` column. Each reads
+`records.list` with `group`, on top of the view's filter, and pages on its own. Moving a card sets
+the field. A card moved past a column's loaded cards shows up after Load more. Each card shows once
+(`cardsOf`), titled by the contract's `recordTitle`.
 
 ## Data sources
 
@@ -414,12 +496,21 @@ packages/service/src/crypto/
   secret-box.ts            AES-256-GCM envelopes under one key: DATA_ENCRYPTION_KEY when set,
                            else HKDF(BETTER_AUTH_SECRET)
   derive-secret.ts         HKDF helpers for derived keys (agent tokens, run engine)
+packages/contract/src/data-source/
+  kind.ts                  what a kind declares: capabilities, connection schema, credentials
+  kinds.ts, kinds/*        the shipped kinds (DATA_SOURCE_KINDS), and a stored connection split
+                           from and rejoined to its kind (storedPartsOf, connectionOfStored)
 packages/service/src/datasource/
-  adapter.ts               DataSourceAdapter interface + ObjectBinding
+  source.ts                the neutral seam to a source: SourceReader (test, introspect, list,
+                           count, checkKey, getMany, matchIds), ObjectBinding, SourceTypeMap
+  handle.ts                SourceHandle: an opened source's reader, writer and commit checks
   record-id.ts             canonical record ids (single key value, or JSON array for composites)
-  pool-cache.ts            LRU of postgres.js pools keyed by dataSourceId:secretVersion
+  kinds/                   each kind's server side, by id (open, release, typeMap, ddl; evict and
+                           testConnection for a kind people connect)
   postgres/connect.ts      host parsing, SSRF guard (private ranges blocked unless
                            DATA_SOURCE_ALLOW_PRIVATE_HOSTS), pinned IP + verified TLS name
+  postgres/open.ts         opens an external or a managed source on its pool
+  postgres/pool-cache.ts   LRU of postgres.js pools keyed by dataSourceId:secretVersion
   postgres/introspect.ts   pg_catalog introspection (tables, columns, keys, FKs, enums, CHECK lists)
   postgres/type-map.ts     pg type → column kind, allowlisted cast and attribute type
   postgres/binding.ts      every identifier checked against the ObjectBinding
@@ -431,31 +522,59 @@ packages/service/src/datasource/
                            client-side deadline; one abandoned or cut off is ended on the server
   postgres/outcome.ts      a lost COMMIT's outcome: the session ended, then txid_status polled
                            on a dedicated connection (`resolveCommit`)
-  postgres/adapter.ts      test, introspect, list, count, checkKey, getMany, matchIds,
-                           proveRecords, insert, updateMany, delete, checkCommits: updates and
+  postgres/reader.ts       SourceReader on Postgres
+  postgres/writer.ts       PostgresWriter: proveRecords, insert, updateMany, delete: updates and
                            deletes lock their rows in key order first (so they never deadlock on
                            them), writes check deferred constraints before COMMIT, and one the
                            server ends to break a deadlock runs once more
   managed/schema-manager.ts  DDL for managed sources: CREATE SCHEMA ws_<…>, CREATE TABLE per
                            object, ALTER TABLE ADD/DROP COLUMN per attribute, advisory-locked
+  conformance/             what every kind's SourceReader must answer
 ```
 
+- **Kinds.** A data source's kind is a plugin contribution: `managed-source` contributes `managed`,
+  `postgres-source` contributes `postgres`. The declaration is in the contract, since clients read
+  it too (`DataSourceKindDeclaration`, `DATA_SOURCE_KINDS`): `capabilities.ddl` (dataembed owns the
+  tables, or imports them), `connect` (its credentials; null when dataembed makes the source) and
+  `connection` (its settings' schema). The kind's server side, in `datasource/kinds/`, opens
+  sources through `postgres/open.ts`; a lint fence keeps network and driver imports out of `kinds/`,
+  so host checks, TLS and pinning can't be bypassed. `openSource(row)` (`crm/sources.ts`) opens any
+  row, so the CRM names no kind. A source's settings are stored in `data_source.connection` without
+  `kind`, never a secret, and parsed by the kind's schema on every read; its credentials are sealed
+  in `secrets`. Reads go through the neutral `SourceReader`. Every shipped kind is Postgres, so
+  writes go through `PostgresWriter`, whose intent hook and transaction ids are Postgres'.
+- **Pages.** The web's data-source pages name no kind (`apps/web/src/components/data-sources/`: the
+  list, the detail page, `ConnectSourceDialog`, the table picker). A kind's app binding brings what
+  differs: `ConnectionForm` (the dialog's body, inside a `ContributionBoundary`),
+  `ConnectionDetails` and `summarize`.
 - **Managed** (`kind: managed`): every workspace gets one as it is made (`crm/bootstrap.ts`, in
   the transaction that creates the workspace) — a schema `ws_<…>` (named from the workspace id)
-  in our own Postgres, with People, Companies and Deals created as real tables. Creating objects
-  and attributes runs DDL. It uses the same Postgres adapter as a connected database
-  (`datasource/postgres/adapter.ts`), on our own database, so the code path is the same; its
-  tables are plain Postgres tables (`pg_dump -n ws_<…>` copies them). Every
-  workspace's managed source shares one pool of 4 connections, of which one workspace holds at
-  most 2 at once, handed out round-robin (`crm/adapters.ts`): one workspace's bulk writes queue
-  on its own share instead of holding up everyone's records. A transaction that waits more than
-  10 s for its share fails as a timeout before it writes anything.
+  in our own Postgres, with its templates' objects created as real tables. Creating objects and
+  attributes runs DDL. It uses the same Postgres reader and writer as a connected database, on our
+  own database, so the code path is the same; its tables are plain Postgres tables
+  (`pg_dump -n ws_<…>` copies them). Every workspace's managed source shares one pool of 4
+  connections, of which one workspace holds at most 2 at once, handed out round-robin
+  (`datasource/kinds/managed.ts`): one workspace's bulk writes queue on its own share instead of
+  holding up everyone's records. A transaction that waits more than 10 s for its share fails as a
+  timeout before it writes anything.
 - **Postgres** (`kind: postgres`): the user's database. Connect → test → introspect → pick tables
-  → objects + attributes are created from the snapshot. Read-only by default. New attributes on
-  these objects are overlay-only; DDL never runs against a customer database. A new endpoint
-  (host, port, database, user, SSL mode) goes through `dataSources.updateConnection` with its
+  → objects + attributes are created from the snapshot. Read-only by default, which still needs
+  one grant (`pg_advisory_xact_lock_shared(bigint)`, see [Records](#records)). New attributes on
+  these objects are overlay-only; DDL never runs against a customer database. A new connection
+  (host, port, database, username, TLS) goes through `dataSources.updateConnection` with its
   password, tested before it is saved, so a stored password never reaches a host it wasn't
   entered for; `dataSources.update` changes only the name, schemas and access mode.
+- **TLS.** `sslMode` is `verify-full` (shown as Verify) or `disable` (Off). Verify checks the
+  certificate chain and the host name, against the system CAs, or against `ca` alone when one is
+  set (PEM, for a private CA). Off sends everything in the clear and is refused in production.
+- **What dataembed stores.** Of a connected source: its connection settings, its sealed password
+  and its tables' metadata (objects, fields, a row estimate). Its rows stay there, and every read
+  goes to the source. Our database holds the app-only data: views, layouts, overlay values with
+  their provenance, and the activity log. That log is where source values can reach us: a write
+  made through dataembed records the before and after of the fields it changed.
+- **Conformance.** `datasource/conformance/` is what any `SourceReader` must answer: one dataset
+  and its list, filter and refusal cases. A kind runs it from a test of its own
+  (`postgres/conformance.test.ts`).
 - **Encryption key.** Passwords, plugin secrets and BYO model keys are AES-256-GCM envelopes with
   the row identity as additional data, under one key: `DATA_ENCRYPTION_KEY` when set, else one
   derived from `BETTER_AUTH_SECRET`. Set `DATA_ENCRYPTION_KEY` in production, from the start:
@@ -464,25 +583,30 @@ packages/service/src/datasource/
 
 ## Plugins
 
-First-party plugins are workspace packages compiled into the app and enabled per workspace — no
-runtime install, no third-party code in-process (that comes later via MCP/webhooks). A plugin is
-three entries from `@repo/plugin-sdk` (`apps/web/content/docs/plugins.mdx` has a complete example
-that typechecks against it):
+Every feature ships as a plugin. First-party plugins are workspace packages compiled into the app
+and turned on per workspace: no runtime install, no third-party code in-process. A plugin is three
+entries from `@repo/plugin-sdk` (`apps/web/content/docs/plugins.mdx` walks through writing one):
 
 ```ts
-// plugins/<id>/src/manifest.ts — client-safe
+// plugins/<id>/src/manifest.ts — client-safe: what the plugin is and what it contributes
 export const manifest = definePluginManifest({
-  id: "ai-enrich", name: "AI attributes", description, icon: "sparkles", category: "ai",
-  defaultEnabled: true,
+  id: "ai-enrich", name: "AI fields", description, icon: "sparkles", category: "ai",
+  tier: "default",                    // or "core": always on
   requiresAi: true,                   // or requiresAnySecret: ["exaApiKey", …]
-  settings: {},                       // { maxResults: { type: "number", label, min, max, default } }
+  settings: z.object({ maxResults: z.number().default(25).meta({ title: "Max results" }) }),
   secrets: {},                        // { exaApiKey: { label, env: "EXA_API_KEY" } }
+  contributes: {                      // also viewTypes, templates, dataSourceKinds
+    fieldTypes: [{ id: "ai", label: "AI", description, icon, filterVariant: "text",
+                   config: aiConfigSchema, cellAction: "run-cells", storage: "overlay" }],
+    panels: [{ id: "evidence", slot: "record.tabs", title, description, icon,
+               when: { attributeTypes: ["ai-enrich/ai"] } }],
+  },
 });
 
 // plugins/<id>/src/server.ts — server only
 export default definePluginServer(manifest, (api) => {
-  api.fieldTypes.register({ type: "ai", label: "AI", description, icon, filterVariant: "text",
-                            config: aiConfigSchema, cellAction: "run-cells" }); // always overlay
+  api.fieldTypes.bind("ai", { value: (config) => valueSchemaOf(config) });
+  api.templates.bind("sales", { objects });
   api.actions.register({ id: "run-column", target: "attribute", title, description, icon,
                          input: z.object({...}), destructive?, agent?,
                          requires?: ["insert" | "update" | "delete"],  // object capabilities
@@ -497,13 +621,43 @@ export default definePluginServer(manifest, (api) => {
   api.status.check(async ({ ctx }) => ({ ready, message }));
 });
 
-// plugins/<id>/src/app.tsx — client
+// plugins/<id>/src/app.tsx — client: a binding for every UI contribution, or it doesn't compile
 export default definePluginApp(manifest, {
-  fieldTypes: [{ type: "ai", Cell, ConfigForm, validateConfig }],
+  fieldTypes: { ai: { Cell, ConfigForm, Editor, grid: { defaultWidth: 220 }, validateConfig } },
+  panels: { evidence: { load: async () => (await import("./evidence-panel")).EvidencePanel } },
   actionForms: { "run-column": Form },     // optional; default is a schema-driven form
-  SettingsPanel,                            // optional; rendered above the manifest's settings form
 });
 ```
+
+**Ids.** A contribution's full id is `<pluginId>/<localId>` (`ai-enrich/ai`, `kanban/board`,
+`core-record/fields`). A core plugin's field types, view types and data-source kinds are bare
+(`text`, `table`, `postgres`): they are stored in `attribute.type`, `view.type` and
+`data_source.kind`, so they never change (`contributionId`).
+
+**Tiers and state.** A `core` plugin is always on: turning one off is refused. A `default` plugin
+is on until an admin turns it off. `plugin_installation.enabled` stays null until then, and the
+plugin follows its tier (`followsDefault`). `PluginInfo.state` is `enabled`, `disabled` or
+`needs_configuration`, and `stateMessage` says why: the first of `requiresAi`, `requiresAnySecret`
+and `api.status.check` that isn't met. Readiness never decides availability: a plugin that needs
+configuration keeps its sections, and they say what is missing.
+
+**Settings.** `settings` is a zod object, every key defaulted or optional and titled with `.meta`.
+The settings page renders a form from its JSON Schema. Reads parse key by key, so a stored value
+that no longer fits falls back to its default without losing the others. Writes are validated with
+the same schema, refuse an undeclared key, and `null` resets a key.
+
+**Bindings.** `definePluginApp` takes one map per contribution kind, exhaustive by type: a
+contribution without a binding doesn't compile. A component binds as `{ Component }`, in the page's
+bundle, or `{ load }`, loaded on its first render and out of it (the board, the copilot's dock, the
+evidence panel). `ContributionBoundary` (`apps/web/src/plugins/contribution-boundary.tsx`) wraps
+each one: a crash shows `<title> couldn't load · Retry` in its place and the page stays, a lazy one
+shows a skeleton, and one this build doesn't know (deploy skew) shows as unknown.
+
+**The host.** Plugin components reach the app through `useHost()`, stable per workspace: `orpc`,
+`components` (`FieldInput`, `FieldValue`, `Link`, `NavLink`, `RecordLink`, `TimeAgo`), `fields`
+(`format`, `type`), `navigate`, `createObject`, `showError`, `readsRefreshed`, `applyAgentCalls`
+and `slug`. What changes where it renders comes from hooks: `useWorkspaceRole`, `useMayCall`,
+`useMayCallOnceKnown`, `usePageContext`.
 
 `PluginContext` (handed to every execute/step/handler) is workspace-scoped: `workspace`, `actor`,
 `settings`, `secrets.get(key)` (falls back to the declared env var), `records` (the record
@@ -558,9 +712,131 @@ with `setCells({ onlyIfStatus: ["queued", "running"] })`, and look for work star
 saved only when `lastStepFailed`: true when the run ended after a step that threw, even if that
 step's retry was then refused.
 
-Registries: `packages/service/src/plugins/registry.ts` (server entries, static imports) and
-`apps/web/src/plugins/registry.ts` (app entries). Collisions (action ids, field types) fail
-`registry.test.ts`.
+**Registries.** `packages/bundled-plugins` is the composition root: `BUNDLED_MANIFESTS` (its order
+is the last tie-break between sections), `BUNDLED_SERVERS` and `BUNDLED_APPS`, the last two
+`satisfies Record<…>` over the bundled ids, so a plugin missing from one doesn't compile.
+`createPluginRegistry` (`packages/service/src/plugins/registry.ts`) builds the server's registry:
+pure, strict and frozen. It fails with a `PluginLoadError` for what the compiler can't see, by code:
+`invalid_manifest`, `bad_settings_schema`, `bad_options_schema`, `duplicate_id`, `core_only`,
+`unbound_contribution`, `undeclared_binding`, `unknown_action`, `unknown_field_type`, `bad_template`.
+Slots, icons, where a `when` may go and the secrets `requiresAnySecret` names are typed, so those
+are compile errors. `createAppRegistry` (`apps/web/src/plugins/registry.ts`) is the browser's and
+never throws; `registry.test.ts` holds its bindings to the manifests.
+
+**Templates.** A template is the objects, fields, views and sample rows a new workspace starts with.
+The manifest declares what its card shows (`id`, `title`, `description`, its `objects`' slugs). The
+server binds the body (`api.templates.bind`), so sample rows never ship to a browser.
+`validateTemplates` (`crm/templates.ts`) refuses a bad one at load (`bad_template`).
+
+**Icons.** `icon` takes a name from the curated set in `@repo/contract/icon` (`ICON_NAMES`; objects
+pick from `OBJECT_ICON_NAMES`). It is a type, so an unknown icon doesn't compile.
+
+**Events, not hooks.** Events are announcements after the commit (`plugins/events.ts`): a listener
+can't veto or change a write, and one that throws is logged and ignored. Pre-write hooks aren't in
+v1. `events.ts` imports the dispatch on the first event, the one late-bound edge: the services emit
+there and can't import the runtime, which builds on them.
+
+**Instructions, no skills.** Agent guidance goes through `api.instructions.contribute` only. It is
+assembled per workspace at request time: only plugins that are on contribute, and a contribution
+reads that workspace's settings. A static skills directory would say the same to every tenant, and
+MCP declares `listChanged: false`, so skills as MCP resources would need change notifications first.
+
+**Bundled plugins.**
+
+| Plugin                 | Name                 | Tier    | Contributes                                                           |
+| ---------------------- | -------------------- | ------- | --------------------------------------------------------------------- |
+| `core-fields`          | Field types          | core    | the core field types                                                  |
+| `core-views`           | Table view           | core    | the `table` view type, bound in `apps/web/src/plugins/core-views.tsx` |
+| `core-record`          | Record page          | core    | `fields`, `related` in `record.aside`; `activity` in `record.tabs`    |
+| `core-home`            | Home                 | core    | `objects`, `get-started`, `activity` in `home.main`                   |
+| `core-nav`             | Sidebar              | core    | `home`, `objects`, `settings` in `shell.sidebar`                      |
+| `managed-source`       | Workspace database   | core    | the `managed` data-source kind                                        |
+| `postgres-source`      | PostgreSQL           | core    | the `postgres` data-source kind                                       |
+| `crm-starter`          | Starter objects      | core    | the `sales` template                                                  |
+| `kanban`               | Board views          | default | the `board` view type                                                 |
+| `copilot`              | Copilot              | default | `dock` in `shell.aside`                                               |
+| `ai-enrich`            | AI fields            | default | the `ai` field type; `evidence` in `record.tabs`, offered not placed  |
+| `web-search`           | Web search           | default | the Find records and web search actions                               |
+| `copilot-instructions` | Copilot instructions | default | the workspace's notes for agents                                      |
+
+**Trust and boundaries.** First-party plugins are trusted code. Third-party ones come later, as
+remote apps or sandboxed iframes, never in-process. The boundary keeps first-party plugins honest:
+`pluginBoundary` in `oxlint.config.ts` bars `@repo/service`, `@repo/db`, `@repo/bundled-plugins`,
+other plugins, `@/…`, `next` and oRPC's client, and `packages/bundled-plugins/src/boundaries.test.ts`
+holds a plugin to an allowed list of dependencies at catalog versions and to one raw call,
+`host.orpc.agent.token.call`.
+
+## Layouts and slots
+
+A page's sections are panels plugins contribute, placed in slots. Where each goes, whether it shows
+and its options are a layout: the defaults manifests declare, plus what people and agents change.
+The catalog is closed (`SLOTS`, `packages/contract/src/plugin/slots.ts`), and a slot ships only when
+a core plugin fills it:
+
+| Slot            | Surface | Cardinality | Title          | What it holds                                                                                                                 |
+| --------------- | ------- | ----------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `shell.sidebar` | shell   | additive    | Sidebar        | Sections of the workspace sidebar, top to bottom.                                                                             |
+| `shell.aside`   | shell   | exclusive   | Side panel     | The panel docked on the right of every page, opened from the page header (⌘J): the first shown section; hide it to have none. |
+| `home.main`     | home    | additive    | Home           | Sections of the workspace home page, top to bottom.                                                                           |
+| `record.aside`  | record  | additive    | Record sidebar | Sections in the record page's left column, under its title.                                                                   |
+| `record.tabs`   | record  | additive    | Record tabs    | The record page's tabs, left to right; the first shown opens by default.                                                      |
+
+An additive slot shows every shown section, in order. An exclusive slot shows only its first shown
+section, its occupant.
+
+- **Surfaces and layers.** `shell` and `home` have one layout per workspace, `record` one per object
+  with a key. Each has two layers: everyone's, and each member's own (`me`, "Just me" in the app).
+  A layout resolves defaults → everyone → me (`resolveLayout`, in the contract). It is pure, so the
+  server, edit mode's preview and the copilot's approval card compute the same arrangement.
+- **Delta documents.** A layer stores only its changes:
+  `LayoutDoc { items: { <id>: { hidden?, options?, slot? } }, order: { <slot>: ids } }`. A section
+  nobody touched isn't in it, so a new panel appears where its manifest puts it. A panel declared
+  without a default place is offered ("Add section"), not placed, and sorts at 100. Options name
+  fields through `attributeRef`: stored by id, presented by slug. A stored document that doesn't
+  parse reads as empty, logged once.
+- **Diagnostics.** A contribution's state is `available`, `plugin_off` or `not_applicable` (its
+  `when` doesn't hold on this object). What a stored layer says that can't apply is no error: it is
+  reported and left in the document, so a plugin turned back on finds its sections where they were.
+  `UNKNOWN_SECTION`, `PLUGIN_OFF` and `NOT_APPLICABLE` are kept, not shown; `WRONG_SLOT` is ignored;
+  under `OPTIONS_INVALID` the layer below's options apply.
+- **Ops.** A change is a list of ops, applied in order (`applyLayoutOps`): `hide`, `show`, `move`
+  (`before`, `after` or `slot`), `configure`, `reset` (one section, or with no id the layer). A
+  refused op is named (`ops[2] (move): …`, BAD_REQUEST). A section moves only between additive slots
+  of one surface, so its context type never changes. At most 50 ops a call, 100 sections a document
+  and 16,000 characters of options a section.
+- **Revisions.** A write names the revision it read; a stale one is CONFLICT with
+  `data.reason: "layout-changed"`. A write that changes nothing writes nothing. Every save is a new
+  revision of its layer, with what it did and who did it, and the last 50 are kept. A reset is an
+  op, so a new revision too. A restore writes an old document as a new revision; one no longer kept
+  is NOT_FOUND.
+- **Access.** Reads need `schema:read`, writes `schema:write`, so a records-only key can't customize.
+  Any member may write either layer. `me` is the acted-for person's: FORBIDDEN for a credential
+  acting for none. A record layout needs an object with a key (else BAD_REQUEST).
+- **Tables.** `layout` is one row per layer, unique on `(organization_id, surface, object_id,
+  user_id)` `NULLS NOT DISTINCT`, so the null object (shell, home) and the null user (everyone)
+  count as values: PostgreSQL 15+. Its rows go with their object and their member.
+- **The side panel.** `shell.aside` has no `Original`: its occupant is its first shown section, and
+  hiding that shows none. Edit mode's "Show side panel" switch hides every section placed there, or
+  shows the first candidate by default order. It is part of the draft, so it applies on Save, to the
+  layer the toolbar names. The copilot's dock is the only candidate today. A second one would add a
+  typed preference, `LayoutDoc.choices`, with no backfill.
+- **View types aren't slots.** A view's type picks its renderer. See [Views](#views).
+- **Edit mode** (`apps/web/src/components/layout/`). `useLayoutEditor` keeps a draft of ops over
+  what it read, previewed through the contract's own resolver. The toolbar offers "Apply to" (Just
+  me by default, or Everyone), Undo, History, Reset, Cancel and Save. One edit mode runs at a time
+  across the app, the sidebar's and the page's (`edit-mode-store.ts`); Customize is disabled
+  meanwhile. `CustomizeButton` shows from `md` up, to whoever may call `layouts.update`; below `md`
+  the toolbar only offers Cancel. Reset and `CustomizedChip` ("Customized for you · Reset") save at
+  once. A conflict keeps the draft and says so. Escape leaves edit mode, unless a dialog, menu or
+  listbox has the key, or the side panel does. The tabs slot edits as a row of chips
+  (`editLayoutOf`).
+- **Agents.** `layouts_get`, `layouts_history`, `layouts_update` and `layouts_restore` take the same
+  ops and refuse the same way. The copilot's approval card shows a layout change as Before → After
+  (`plugins/copilot/src/layout-diff.ts`). That diff is only unit-tested: eve's mock can't write
+  arrays, so no end-to-end run has shown it.
+- **Object order isn't a layout.** `object.position` is one order for the sidebar, the home page and
+  object lists, set by `objects.reorder` (`reorderObjects`, `crm/objects.ts`), which names every
+  object once.
 
 ## Agents
 
@@ -569,8 +845,9 @@ Registries: `packages/service/src/plugins/registry.ts` (server entries, static i
 its OpenAPI summary and described by its OpenAPI description (the agent description, required),
 with MCP annotations from its access hints. `packages/service/src/agent-tools/registry.ts` builds
 them once (input schema, JSON Schema, annotations) and filters them per caller: the acted-for
-person's role now and the scopes the caller holds. A call (`agent-tools/call.ts`) validates the
-input, calls the procedure through the app router as the caller (so auth, scopes, roles,
+person's role now and the scopes the caller holds. The catalog has 70 tools: an owner's key with
+the default scopes reaches 24 of them, an admin's with every standard scope 42. A call
+(`agent-tools/call.ts`) validates the input, calls the procedure through the app router as the caller (so auth, scopes, roles,
 validation and DTO projections are the router's own), and presents the result for a model
 (`agent-tools/presenters.ts`): record values by slug, absolute links, runs with their log tail,
 invitations with their link, agent page sizes (`records_list` at most 50). Lists, activity and
@@ -580,9 +857,13 @@ a wide one). Everything else passes through whole. A read over 60,000 characters
 error naming the inputs that ask for less, never cut JSON; a data source with too many tables to
 list is listed by name. The procedures only people may call (the copilot's threads, a
 person's other workspaces and invitations, the copilot's stream token, the workspace an OAuth
-sign-in connects to) are no tool, each with the `reason` agents are told.
+sign-in connects to) are no tool, each with the `reason` agents are told. Agents arrange pages
+with `layouts_get`, `layouts_update`, `layouts_history` and `layouts_restore` (see [Layouts and
+slots](#layouts-and-slots)), and order objects and views with `objects_reorder` and
+`views_reorder`.
 
-**Built-in copilot** — the eve agent in `apps/web/agent`, a chat over the workspace:
+**Built-in copilot** — the eve agent in `apps/web/agent`, a chat over the workspace. Its panel is
+the `copilot` plugin (`plugins/copilot`), the side panel's section, loaded on its first render:
 
 - Its tools are the same agent tools (`tools/crm.ts`, an eve dynamic resolver run at the start of
   every turn, so a promotion or demotion reaches an open thread): every tool the person's role
@@ -593,8 +874,8 @@ sign-in connects to) are no tool, each with the `reason` agents are told.
   the catalog (summary and the call's subject, destructive tools in red, `writeOnly` fields
   masked). The page beside the chat applies each finished write's effects from the same table
   the app's own mutations use (`orpc/mutation-effects.ts`, see [The web app's
-  cache](#the-web-apps-cache); `components/copilot/copilot-writes.ts`), and opens the app's
-  entry (`/workspaces`) after the copilot leaves or deletes the workspace. eve's default harness
+  cache](#the-web-apps-cache); `plugins/copilot/src/copilot-writes.ts`, through the host's
+  `applyAgentCalls`), and opens the app's entry (`/workspaces`) after the copilot leaves or deletes the workspace. eve's default harness
   (shell, files, web, skills, the `agent` delegation tool) is off (`defaultTools: false` in
   `agent/agent.ts`), so the CRM tools are its only tools. eve's self-modification subagent is a
   development extension: `eve dev`, which `next dev` starts, mounts it, and no build carries it.
@@ -607,6 +888,17 @@ sign-in connects to) are no tool, each with the `reason` agents are told.
   BYO key's model exists only per step), so it and `clear` are refused. The channel also checks
   that the person is still a member of the workspace and not banned, on every request and again
   before every model step and tool call. A follow-up message marks the thread active.
+- Turning it off: every request to the channel goes through `admitCopilotRequest`
+  (`packages/service/src/agent-tools/copilot-admission.ts`), which also needs the plugin on for
+  anything that starts or continues work. With it off, creating a session, a message or an
+  approval and the stream are refused (403), as are `agent.token` and `agent.startThread`. Cancel
+  and reset stay open, since they only stop work, and `agent.deleteThread` still retires the
+  thread's session. A turn already running when the copilot is turned off isn't cut off: its next
+  request is refused.
+- Page context: each message carries the page beside the chat as `currentPage`
+  (`plugins/copilot/src/turn-context.ts`): its `path`, `page` (`home`, `object` or `record`), the
+  `sections` showing there, the object, view and record, and the selected records (at most 30
+  sections and 50 ids, with the true counts).
 - Model: `ai_settings` per workspace — the AI Gateway by default, or a BYO Anthropic/OpenAI key,
   resolved per step.
 - Notes the workspace's people write for agents (the Copilot instructions plugin, other plugins'
@@ -747,11 +1039,15 @@ workspace; everyone works with records, views and the copilot.
   change); `/workspaces`, where signing in lands, opens it while they still belong to it, else
   their oldest membership, else `/workspaces/new`, where they make one (`landingWorkspace`).
 - **Workspaces are set up as they are made.** `createWorkspace` inserts the workspace and its
-  owner and sets up its managed source with People, Companies and Deals and their views
-  (`bootstrapWorkspace`) in one transaction, then adds the sample records; if any of it fails,
-  nothing is left (the managed schema, made on its own connection, is dropped again). Sign-up
-  makes the person's first workspace in its hook; if that fails they are still signed in, and
-  land on `/workspaces/new`. A workspace's pages never wait for a first visit to set it up.
+  owner and, in one transaction, sets up its managed source and every template's objects, each
+  with an `All <plural>` table and the template's views (`bootstrapWorkspace`); if any of that
+  fails, nothing is left (the managed schema, made on its own connection, is dropped again). Once
+  it has committed, `seedWorkspace` adds the templates' sample records straight through the managed
+  writer, with no activity events or announcements. A failure there is only logged: the workspace
+  works without them. The one template today is `crm-starter`'s Sales (Companies, People and Deals,
+  with a Pipeline board). Sign-up makes the person's first workspace in its hook; if that fails they
+  are still signed in, and land on `/workspaces/new`. A workspace's pages never wait for a first
+  visit to set it up.
 
 - **Reads and changes go through oRPC** (`workspace.*`, `packages/service/src/crm/team.ts`), for
   people, the copilot and API keys alike, by each procedure's access (an agent needs
@@ -816,26 +1112,35 @@ workspace; everyone works with records, views and the copilot.
 (auth)/oauth/consent         …and what it may do (admin permissions unticked)
 (auth)/workspaces            the app's entry: opens the workspace used last
 (auth)/workspaces/new        make a workspace (for someone in none)
-(app)/[workspace]            workspace home: objects, recent activity, onboarding
-(app)/[workspace]/objects/[slug]             records grid (views, filter/sort, inline edit, AI
-                                             columns, actions)
-(app)/[workspace]/objects/[slug]/[recordId]  record page: fields, related records, activity
+(app)/[workspace]            workspace home: home.main's sections
+(app)/[workspace]/objects    opens the first object, or the home page when there is none
+(app)/[workspace]/objects/[slug]             records page: the view's type (table, board), views,
+                                             filter/sort, inline edit, AI columns, actions
+(app)/[workspace]/objects/[slug]/[recordId]  record page: record.aside beside record.tabs
 (app)/[workspace]/settings/workspace     General: rename the workspace, delete it (owners);
                                          (/<slug>/settings redirects here: next.config redirects)
 (app)/[workspace]/settings/members       members and roles, invitations, leave the workspace
-(app)/[workspace]/settings/data-sources  connect Postgres, test, import tables
-(app)/[workspace]/settings/objects       objects + fields editor
-(app)/[workspace]/settings/plugins       enable/disable, settings, secrets
+(app)/[workspace]/settings/data-sources[/id]  connect a source, test, import tables
+(app)/[workspace]/settings/objects[/slug]     objects + fields editor
+(app)/[workspace]/settings/plugins[/pluginId] turn on/off, settings, secrets
 (app)/[workspace]/settings/ai            model provider, BYO key, connected apps, API keys, MCP
 ```
 
 `[workspace]` is the workspace's slug. Its layout gates every page (`requireMember`) and wraps
 them in `WorkspaceProvider` (`components/app/workspace-provider.tsx`): the slug, which every link
 within the workspace starts with (`useWorkspaceSlug`), and that workspace's own query client,
-whose calls name it. The copilot panel docks on the right of every page of it and receives the
-current object, view and selection as client context. The sidebar's workspace menu links to the
-person's other workspaces (plain navigation: the URL changes, other tabs keep theirs) and creates
-new ones.
+whose calls name it. It settles one snapshot (`workspace.get`, `objects.list`, the shell layout)
+and hydrates the sidebar, the side panel and the workspace name from it, so the server renders
+their sections and role-gated controls as the hydrated page does.
+
+The side panel (`ShellAside`, `components/layout/shell-aside.tsx`) shows `shell.aside`'s occupant,
+the copilot plugin's dock, behind a Suspense boundary of its own: docked on the right from `md`, a
+sheet below, opened from the page header or with ⌘J. The home page settles `workspace.get` and its
+layout. The records page renders the view's type in its frame (see [Views](#views)). The record page
+is an aside plus tabs, both from core-record's panels: the title card over `record.aside` beside
+`record.tabs`, with its layout settled under the URL's slug. The sidebar's workspace menu links to
+the person's other workspaces (plain navigation: the URL changes, other tabs keep theirs) and
+creates new ones.
 
 ### The web app's cache
 
@@ -851,18 +1156,22 @@ table's keys to the contract's access meta (`kind`). An entry says:
   until the refetched schema drops it). Record writes refresh the reads that show records and
   the activity feed (`records.activity`, the home page's own read), not the workspace summary;
   deleting an object or a data source refreshes the feed too (their records' events leave it).
+  A schema change refreshes the record page's layout (`layouts.get`: its options name fields),
+  and turning a plugin on or off refreshes `layouts.get` and `objects.get`.
   An entry reads the write's input: a field renamed (its label or description alone) refreshes
   its object's schema and the related records that carry their fields, not the record lists,
   which a change of its config or visibility refreshes.
-- **what it retired**: a deleted entity's reads, and a cached "not found" of the slug a create
-  took. Their requests are cancelled; a read no page shows is removed, and one a page still shows
+- **what it retired**: a deleted entity's reads (an object's record layout among them), and a
+  cached "not found" of the slug a create took. Their requests are cancelled; a read no page shows is removed, and one a page still shows
   while it leaves is marked stale without a refetch; the families refreshed with them leave them
   out.
 - **cache writes instead of a refetch**: a view's save writes the saved view into the cached
-  `objects.get` (the grid saves its view as it is edited).
+  `objects.get` (the grid saves its view as it is edited), and a layout save writes the layout it
+  got back into that target's `layouts.get` and refreshes its history.
 - **what to refresh when refused** because what the caller read changed under it (CONFLICT,
   NOT_FOUND, FORBIDDEN, or a field order whose fields changed): a team change re-reads the team
-  and the viewer's role, so the page stops offering what they can't do.
+  and the viewer's role, so the page stops offering what they can't do; a layout save re-reads
+  that surface's layout and history; a reorder re-reads its list.
 
 The query client's MutationCache (`orpc/query-client.ts`) applies it once for every mutation,
 found by the mutation key oRPC sets (`[["records", "update"], { type: "mutation" }]`), after the
@@ -879,14 +1188,17 @@ write's `warning`. A mutation's own options add only what is its own: navigation
 its success toast, an optimistic row; a grid that wrote its answer into its rows (in its own
 `onSuccess`, which runs first) lists them in `meta.updated`, which keeps them in place (marked
 stale, not refetched) unless a write that overlapped them failed with its outcome unknown or was
-refused. The copilot applies the same table when a tool call finishes
-(`components/copilot/copilot-writes.ts`), by the tool's procedure and its input; without the
-procedure's answer (the tool's is its presentation), the cache writes fall back to refreshing.
+refused. A board's move does the same, listing its loaded columns. The copilot applies the same
+table when a tool call finishes (`applyAgentCalls`, `orpc/agent-calls.ts`, which
+`plugins/copilot/src/copilot-writes.ts` reaches through the host), by the tool's procedure and
+its input; without the procedure's answer (the tool's is its presentation), the cache writes fall
+back to refreshing: a layout change refreshes `layouts.get`.
 The page beside the copilot stays where it is, so a read of what a call deleted that the page
 still shows is read again (the record page then says "Not found") rather than kept stale.
 
 ## Not in v1
 
-Kanban/calendar views, lists (Attio-style list entries), sorting by overlay attributes,
-third-party plugin install, outbound webhooks, private-network data sources,
-real-time collaboration.
+Calendar views, dashboards, lists (Attio-style list entries), a record layer that applies to all
+objects, slot groups, options versioning, `plugins.query`, sorting by overlay attributes,
+third-party plugin install, outbound webhooks, private-network data sources, real-time
+collaboration.
