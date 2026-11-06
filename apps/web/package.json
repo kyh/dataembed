@@ -10,6 +10,7 @@
     "clean": "git clean -xdf .cache .eve .next .output .source .turbo next-env.d.ts node_modules",
     "dev": "pnpm with-env next dev",
     "mcp:e2e": "pnpm with-env tsx scripts/mcp-e2e.ts",
+    "runtime:checks": "pnpm with-env tsx scripts/runtime-checks.ts",
     "start": "pnpm with-env next start",
     "test": "POSTGRES_URL=postgresql://placeholder@127.0.0.1:5432/placeholder node --import tsx --test 'src/**/*.test.{ts,tsx}' 'agent/**/*.test.ts'",
     "typecheck": "next typegen && tsc --noEmit",
