@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { SCOPE_IDS } from "@repo/contract/access";
-import { ATTRIBUTES_CHANGED_REASON } from "@repo/contract/error-data";
+import { LIST_CHANGED_REASON } from "@repo/contract/error-data";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import { MAX_CREATE_RECORDS } from "@repo/contract/record/record-schema";
 import { ORPCError } from "@orpc/server";
@@ -216,7 +216,7 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
 
   test("reordering names every attribute; a reference names its target object", async () => {
     const { attributes } = await client.objects.get({ object: "people" });
-    const changed = { reason: ATTRIBUTES_CHANGED_REASON };
+    const changed = { reason: LIST_CHANGED_REASON };
     // Not every attribute (one added since the list was read), or one the object doesn't have
     // (deleted since): the list is out of date.
     await assert.rejects(
@@ -260,6 +260,46 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
       type: "record_reference",
     });
     assert.equal(buyer.config.reference?.targetObjectId, people.object.id);
+  });
+
+  test("reordering objects names every object once; the list follows the order", async () => {
+    const { objects } = await client.objects.list({});
+    const slugs = objects.map((object) => object.slug);
+    const changed = { reason: LIST_CHANGED_REASON };
+    await assert.rejects(client.objects.reorder({ objects: slugs.slice(1) }), {
+      code: "BAD_REQUEST",
+      data: changed,
+      message: /^Name every object of the workspace in its new order:/u,
+    });
+    await assert.rejects(client.objects.reorder({ objects: [...slugs, "gone"] }), {
+      code: "BAD_REQUEST",
+      data: changed,
+      message: /^No object "gone" in this workspace\./u,
+    });
+    await assert.rejects(
+      client.objects.reorder({ objects: [...slugs.slice(1), slugs[1] ?? ""] }),
+      (error: Error) =>
+        error instanceof ORPCError &&
+        error.code === "BAD_REQUEST" &&
+        error.data === undefined &&
+        /given more than once/u.test(error.message),
+    );
+    const reversed = slugs.toReversed();
+    await client.objects.reorder({ objects: reversed });
+    const reordered = await client.objects.list({});
+    assert.deepEqual(
+      reordered.objects.map((object) => object.slug),
+      reversed,
+    );
+  });
+
+  test("a layout input names an object exactly when it is a record page's", async () => {
+    await assert.rejects(client.layouts.get({ surface: "record" }), { code: "BAD_REQUEST" });
+    await assert.rejects(client.layouts.get({ object: "people", surface: "home" }), {
+      code: "BAD_REQUEST",
+    });
+    const { layout } = await client.layouts.get({ object: "people", surface: "record" });
+    assert.equal(layout.object?.slug, "people");
   });
 
   test("an object's label attribute is named by slug", async () => {

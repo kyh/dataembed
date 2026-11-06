@@ -190,6 +190,10 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.match(instructions, /isRelativeToToday takes/u);
       assert.match(
         instructions,
+        /are layouts of sections: layouts_get reads one, layouts_update hides, shows, moves, configures or resets sections/u,
+      );
+      assert.match(
+        instructions,
         /- Create a workspace: It creates another workspace, which a credential bound to this one could never act in\./u,
       );
       assert.match(instructions, /- Get a thread token: It mints the copilot's stream token/u);
@@ -198,7 +202,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
       assert.doesNotMatch(instructions, /\(records:read\):/u);
       // Every tool they name (plugins' notes included) is one the server has.
       const named = instructions.match(
-        /\b(?:records|objects|attributes|views|data_sources|plugins|runs|workspace|ai|api_keys)_[a-z_]+\b/gu,
+        /\b(?:records|objects|attributes|views|layouts|data_sources|plugins|runs|workspace|ai|api_keys)_[a-z_]+\b/gu,
       );
       assert.ok(named && named.length > 3);
       for (const name of named) {
@@ -287,7 +291,7 @@ describe("MCP server", { skip: dbSuiteSkip }, () => {
     for (const era of ERAS) {
       const defaults = await clientWith(`Cursor (${era})`, DEFAULT_KEY_SCOPES, { era });
       const { tools } = await defaults.listTools();
-      assert.equal(tools.length, 22, era);
+      assert.equal(tools.length, 24, era);
       assert.deepEqual(
         tools.map((tool) => tool.name),
         expected.map((tool) => tool.name),

@@ -13,6 +13,10 @@
  */
 import type { ProcedurePath } from "@repo/contract/agent-catalog";
 import { inputSchemaOf, procedureAt } from "@repo/contract/agent-catalog";
+import {
+  attributeRefFieldsOfJsonSchema,
+  presentAttributeRefs,
+} from "@repo/contract/crm/attribute-ref";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject, JsonValue, Provenance, RecordRow } from "@repo/contract/crm/value-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
@@ -23,6 +27,12 @@ import type {
   IntrospectedColumn,
   IntrospectedTable,
 } from "@repo/contract/data-source/data-source-schema";
+import type { Layout, ResolvedSection } from "@repo/contract/layout/layout-schema";
+import {
+  layoutTargetInput,
+  restoreLayoutInput,
+  updateLayoutInput,
+} from "@repo/contract/layout/layout-schema";
 import { objectRefInput } from "@repo/contract/object/object-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import {
@@ -615,6 +625,64 @@ const presentUpdatedMany = async (
     call(appRouter.records.updateMany, input, { context }),
   );
 
+/**
+ * A page layout as an agent reads it: each slot's sections in order (id, title, options with
+ * attributes by slug, whose options apply, and when not shown, who hid it or why it can't show),
+ * the sections that can be added, each section's options schema, the layers' revisions (what
+ * layouts_update takes back) and the diagnostics. `slugs` names a record page's attributes by id.
+ */
+export const presentLayout = (layout: Layout, slugs: ReadonlyMap<string, string>): JsonObject => {
+  const slugOf = (id: string) => slugs.get(id);
+  const contributions = new Map(
+    layout.contributions.map((contribution) => [contribution.id, contribution]),
+  );
+  const presentSection = (section: ResolvedSection): JsonObject => {
+    const schema = contributions.get(section.id)?.optionsSchema ?? null;
+    const fields = schema === null ? new Map() : attributeRefFieldsOfJsonSchema(schema);
+    const presented: JsonObject = {
+      id: section.id,
+      options: presentAttributeRefs(section.options, fields, slugOf),
+      optionsFrom: section.optionsFrom,
+      title: section.title,
+    };
+    if (section.hiddenBy !== null) {
+      presented.hidden = true;
+      presented.hiddenBy = section.hiddenBy;
+    }
+    if (section.state !== "available") {
+      presented.state = section.state;
+    }
+    return presented;
+  };
+  return {
+    diagnostics: toJson(layout.diagnostics),
+    object: layout.object?.slug ?? null,
+    offered: layout.offered.map((id) => ({ id, title: contributions.get(id)?.title ?? id })),
+    optionsSchemas: Object.fromEntries(
+      layout.contributions.flatMap((contribution) =>
+        contribution.optionsSchema === null ? [] : [[contribution.id, contribution.optionsSchema]],
+      ),
+    ),
+    revisions: { everyone: layout.layers.everyone.revision, me: layout.layers.me.revision },
+    slots: Object.fromEntries(
+      layout.slots.map((slot) => [slot.slot, slot.sections.map(presentSection)]),
+    ),
+    surface: layout.surface,
+  };
+};
+
+/** A layout procedure's answer, presented, with a record page's attributes by slug. */
+const presentLayoutOf = async (
+  { layout }: { layout: Layout },
+  { organizationId }: PresentView,
+): Promise<JsonObject> => {
+  if (layout.object === null) {
+    return presentLayout(layout, new Map());
+  }
+  const index = await openObjectIndex(organizationId, layout.object.id);
+  return presentLayout(layout, index.slugs);
+};
+
 const presenters = {
   "apiKeys.create": presenter(createApiKeyInput, async (input, { context }) => {
     const result = await call(appRouter.apiKeys.create, input, { context });
@@ -636,6 +704,15 @@ const presenters = {
       ? presentTableList(tables)
       : { tables: tables.map((table) => presentTable(table, true)) };
   }),
+  "layouts.get": presenter(layoutTargetInput, async (input, { context, view }) =>
+    presentLayoutOf(await call(appRouter.layouts.get, input, { context }), view),
+  ),
+  "layouts.restore": presenter(restoreLayoutInput, async (input, { context, view }) =>
+    presentLayoutOf(await call(appRouter.layouts.restore, input, { context }), view),
+  ),
+  "layouts.update": presenter(updateLayoutInput, async (input, { context, view }) =>
+    presentLayoutOf(await call(appRouter.layouts.update, input, { context }), view),
+  ),
   "objects.get": presenter(
     objectRefInput,
     async (input, { context, view }) =>
