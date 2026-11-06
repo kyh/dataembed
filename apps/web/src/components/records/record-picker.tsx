@@ -12,8 +12,8 @@ import {
   CommandList,
 } from "@repo/ui/components/command";
 import { Spinner } from "@repo/ui/components/spinner";
+import { useDebouncedValue } from "@repo/ui/hooks/use-debounced-value";
 
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { orpc } from "@/orpc/client";
 
 interface RecordPickerProps {
