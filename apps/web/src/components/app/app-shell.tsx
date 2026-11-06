@@ -8,7 +8,7 @@ import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 
 import { CopilotPanel } from "@/components/copilot/copilot-panel";
 
-import { AppSidebar, ObjectLinksSkeleton, WorkspaceNameSkeleton } from "./app-sidebar";
+import { AppSidebar, SidebarSectionsSkeleton, WorkspaceNameSkeleton } from "./app-sidebar";
 import type { SidebarSlots } from "./app-sidebar";
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu";
 
@@ -17,7 +17,7 @@ export const AppShellSkeleton = () => (
   <div className="flex h-dvh overflow-hidden bg-background">
     <aside className="hidden w-60 shrink-0 border-r border-sidebar-border bg-sidebar md:block">
       <WorkspaceNameSkeleton />
-      <ObjectLinksSkeleton />
+      <SidebarSectionsSkeleton />
     </aside>
     <div className="min-w-0 flex-1" />
   </div>

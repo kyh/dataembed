@@ -1,44 +1,33 @@
 "use client";
 
-import { Suspense } from "react";
-import type { ReactNode } from "react";
-import Link from "next/link";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
-import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { RecordEventKind } from "@repo/contract/record/record-schema";
-import { recordHref } from "@repo/contract/record/record-schema";
+import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
-import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { PageHeader } from "@/components/app/page-header";
-import { TimeAgo } from "@/components/app/time-ago";
+import { useSetPageContext } from "@/components/app/page-context";
+import { CustomizeButton } from "@/components/layout/customize-button";
+import { CustomizedChip } from "@/components/layout/customized-chip";
+import {
+  LayoutEditorProvider,
+  LayoutEditorToolbar,
+  useLayoutEditor,
+} from "@/components/layout/layout-editor";
+import { panelOptionsParser } from "@/components/layout/panel-options";
+import { Slot } from "@/components/layout/slot";
 import { orpc } from "@/orpc/client";
 
-import { GetStarted } from "./get-started";
+const HOME: LayoutTarget = { surface: "home" };
 
-const EVENT_VERBS: Record<RecordEventKind, string> = {
-  comment: "commented on",
-  created: "created",
-  deleted: "deleted",
-  enriched: "enriched",
-  updated: "updated",
-};
+/** The home page names no object: its sections' options take no fields. */
+const parseOptions = panelOptionsParser([]);
 
-const Section = ({ children, title }: { children: ReactNode; title: string }) => (
-  <section className="flex flex-col gap-3">
-    <h2 className="text-sm font-medium text-muted-foreground">{title}</h2>
-    {children}
-  </section>
-);
-
-const objectSubtitle = (object: CrmObject): string => {
-  if (object.approxRows !== null) {
-    return `~${formatCount(object.approxRows)} records`;
-  }
-  return object.origin === "managed" ? "Workspace database" : "Connected database";
-};
+/** The sections the page shows, in order (the copilot reads them from the page context). */
+const shownSections = (layout: Layout) =>
+  layout.slots.flatMap((slot) =>
+    slot.sections.filter((section) => section.shown).map((section) => section.id),
+  );
 
 export const HomeViewSkeleton = () => (
   <>
@@ -64,111 +53,39 @@ export const HomeViewSkeleton = () => (
 );
 
 /**
- * The workspace's latest record activity (`records.activity`, its own read: record writes refresh
- * it, not the workspace summary). The page prefetches it.
- */
-const RecentActivity = ({ objects, workspace }: { objects: CrmObject[]; workspace: string }) => {
-  const { activity } = useSuspenseQuery(orpc.records.activity.queryOptions({ input: {} })).data;
-  const objectsById = new Map(objects.map((object) => [object.id, object]));
-  if (activity.length === 0) {
-    return (
-      <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-        Edits, new records and notes show up here.
-      </p>
-    );
-  }
-  return (
-    <ul className="divide-y rounded-lg border">
-      {activity.map((event) => {
-        const object = objectsById.get(event.objectId);
-        const canOpen =
-          object !== undefined && object.primaryKey !== null && event.kind !== "deleted";
-        const label = (
-          <>
-            <span className="font-medium">{event.actorName}</span>{" "}
-            <span className="text-muted-foreground">{EVENT_VERBS[event.kind]}</span>{" "}
-            <span className="font-medium">a {event.objectLabel.toLowerCase()}</span>
-          </>
-        );
-        return (
-          <li key={event.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted">
-              <Icon name={object?.icon} className="size-3.5" />
-            </span>
-            <span className="min-w-0 flex-1 truncate">
-              {canOpen ? (
-                <Link
-                  href={recordHref(workspace, object.slug, event.recordId)}
-                  className="outline-none hover:underline focus-visible:underline"
-                >
-                  {label}
-                </Link>
-              ) : (
-                label
-              )}
-            </span>
-            <TimeAgo value={event.createdAt} className="shrink-0 text-xs text-muted-foreground" />
-          </li>
-        );
-      })}
-    </ul>
-  );
-};
-
-/**
- * The workspace home: objects at a glance, getting-started steps and recent record activity.
- * The page prefetches the summary, the objects and the activity; its Suspense fallback is the
- * skeleton.
+ * The workspace home: its name and size, then the sections of its layout (`home.main`: objects,
+ * getting-started steps and recent activity by default), which people customize for themselves
+ * or for everyone. The page settles the summary and the layout on the server and prefetches what
+ * the sections read; its Suspense fallback is the skeleton.
  */
 export const HomeView = () => {
   const summary = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} }));
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
-  const { dataSourceCount, workspace } = summary.data;
+  const editor = useLayoutEditor(HOME, parseOptions);
+  useSetPageContext({ page: "home", sections: shownSections(editor.layout) });
+  const { dataSourceCount, objectCount, workspace } = summary.data;
 
   return (
-    <>
-      <PageHeader title="Home" />
+    <LayoutEditorProvider editor={editor}>
+      <PageHeader
+        title="Home"
+        actions={
+          <>
+            <CustomizedChip />
+            <CustomizeButton />
+          </>
+        }
+      />
+      <LayoutEditorToolbar />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-8">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">{workspace.name}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {formatCount(summary.data.objectCount)} {pluralNoun(summary.data.objectCount, "object")}{" "}
-            across {formatCount(dataSourceCount)} {pluralNoun(dataSourceCount, "data source")}
+            {formatCount(objectCount)} {pluralNoun(objectCount, "object")} across{" "}
+            {formatCount(dataSourceCount)} {pluralNoun(dataSourceCount, "data source")}
           </p>
         </div>
-
-        <Section title="Objects">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {objects.data.objects.map((object) => (
-              <Link
-                key={object.id}
-                href={objectHref(workspace.slug, object.slug)}
-                className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5 outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50"
-              >
-                <span className="flex size-8 items-center justify-center rounded-md bg-muted">
-                  <Icon name={object.icon} className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{object.labelPlural}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {objectSubtitle(object)}
-                  </span>
-                </span>
-              </Link>
-            ))}
-          </div>
-        </Section>
-
-        <Section title="Get started">
-          <GetStarted dataSourceCount={dataSourceCount} objects={objects.data.objects} />
-        </Section>
-
-        <Section title="Recent activity">
-          <Suspense fallback={<Skeleton className="h-28" />}>
-            <RecentActivity objects={objects.data.objects} workspace={workspace.slug} />
-          </Suspense>
-        </Section>
+        <Slot slot="home.main" context={{}} />
       </div>
-    </>
+    </LayoutEditorProvider>
   );
 };
