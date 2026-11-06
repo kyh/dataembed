@@ -87,11 +87,11 @@ describe("an unavailable database", { skip: dbSuiteSkip }, () => {
 });
 
 /**
- * Failures are recognized however they arrive: raw, wrapped by drizzle or the adapter (unique
- * violations, a database that is unavailable).
+ * Failures are recognized however they arrive: raw, wrapped by drizzle or by a source
+ * (`DataSourceError`): unique violations, a database that is unavailable.
  */
 describe("unique violations", { skip: dbSuiteSkip }, () => {
-  test("are recognized raw, wrapped by drizzle, and wrapped by the adapter", async () => {
+  test("are recognized raw, wrapped by drizzle, and wrapped by a source", async () => {
     const slug = `unique-${randomUUID()}`;
     const row = { createdAt: new Date(), name: "Twice", slug };
     await db.insert(organization).values({ ...row, id: randomUUID() });

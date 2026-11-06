@@ -10,7 +10,7 @@
  *      transaction, once its rows are locked and written and right before COMMIT: its intent
  *      (`recordIntent`, below) takes it. Writes of one row wait for each other's row lock, and
  *      creates, deletes, and updates of a relation that can't lock rows wait on the object's
- *      advisory key on the source (`datasource/postgres/adapter.ts`), so `seq` order is the order
+ *      advisory key on the source (`datasource/postgres/writer.ts`), so `seq` order is the order
  *      the source applied them.
  *    - A write without one (overlay values only, `setCells`, a comment) proves its records in one
  *      `READ ONLY` transaction on the source that looks them up under the object's key, shared,

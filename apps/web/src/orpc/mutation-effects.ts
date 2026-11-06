@@ -3,9 +3,10 @@
  * the contract to its effects, applied in one place. The query client's MutationCache
  * (`query-client.ts`) applies a mutation's effects when it settles, found by the mutation key oRPC
  * gives it (`[["records", "update"], { type: "mutation" }]`), without holding up the mutation's
- * promise; the copilot applies a finished tool call's by the tool's procedure
- * (`copilot-writes.ts`). A mutation hook declares only what is its own: where to go after it, what
- * it says, what its rows look like meanwhile, and the reads it waits for (`readsRefreshed`).
+ * promise; an agent's finished calls apply theirs by the tool's procedure (`agent-calls.ts`,
+ * which the copilot reaches through the host's `applyAgentCalls`). A mutation hook declares only
+ * what is its own: where to go after it, what it says, what its rows look like meanwhile, and the
+ * reads it waits for (`readsRefreshed`).
  *
  * Every key is oRPC's partial-match `.key()`: a family (`orpc.records.list.key()`), or the reads
  * of one entity (`orpc.dataSources.get.key({ input: { dataSource } })`). Nothing refreshes

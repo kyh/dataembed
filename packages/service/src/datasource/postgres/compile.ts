@@ -1,7 +1,8 @@
 /**
- * Statements for the Postgres adapter: list (keyset paged), count (capped or estimated), get by
- * ids, insert, update and delete. Identifiers come only from the `ObjectBinding` (checked by
- * `columnOf`) and are quoted by `quoteIdent`; every value is a `$n::text::<cast>` parameter.
+ * Statements for the Postgres reader and writer: list (keyset paged), count (capped or
+ * estimated), get by ids, insert, update and delete. Identifiers come only from the
+ * `ObjectBinding` (checked by `columnOf`) and are quoted by `quoteIdent`; every value is a
+ * `$n::text::<cast>` parameter.
  *
  * Selected values use positional aliases (`v0…` values, `k0…` key texts, `s0…` sort texts) so
  * arbitrary column names never collide; `readRow` maps them back.
@@ -388,7 +389,7 @@ export const compileInsert = (
   return { params: params.values, plan, text };
 };
 
-/** `UPDATE … WHERE key = id RETURNING …`; the adapter requires exactly one row. */
+/** `UPDATE … WHERE key = id RETURNING …`; the writer requires exactly one row. */
 export const compileUpdate = (
   object: ObjectBinding,
   recordId: string,
@@ -416,7 +417,7 @@ export const compileUpdate = (
  * as an update's read locks its rows: the two never deadlock) and returns their keys, and
  * `plainRemove` then deletes them; a relation that can't lock rows (0A000, 42809) is deleted from
  * with `remove`, which locks rows in the order it meets them and returns the key of each row it
- * removed, so the adapter learns exactly what went (and can refuse a delete that matched more rows
+ * removed, so the writer learns exactly what went (and can refuse a delete that matched more rows
  * than it was asked to). A view whose `ON DELETE … DO INSTEAD` rule has no `RETURNING` (a
  * soft-delete view, say) refuses that (0A000); for it, `check` selects the keys first and
  * `plainRemove` deletes without `RETURNING`, in one transaction.

@@ -1,6 +1,6 @@
 /**
  * What an attribute's values allow — written, sorted, filtered — decided once. The record service
- * enforces these rules (`splitValues`, `adapterSortsOf`, `adapterFilterOf`), saved views keep only
+ * enforces these rules (`splitValues`, `sourceSortsOf`, `sourceFilterOf`), saved views keep only
  * what they allow (the contract's `sanitizeViewConfig`, on the same `isColumnAttribute` and
  * `isFilterableAttribute`), and `toAttribute` hands them to every client (`writable`, `sortable`,
  * `filterVariant`), so the grid, record pages and agents offer exactly what a call would take.

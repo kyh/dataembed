@@ -1,8 +1,8 @@
 /**
  * Record ids: the canonical text of a row's key. A single-column key is the value's text as
  * Postgres prints it (`col::text`, e.g. `"42"` or a uuid); a composite key is a JSON array of
- * those texts (`["7","2024-01-01"]`). The adapter selects every key column as `::text` and
- * compares ids by casting them back to the column type, so the round trip is exact.
+ * those texts (`["7","2024-01-01"]`). The Postgres reader and writer select every key column as
+ * `::text` and compare ids by casting them back to the column type, so the round trip is exact.
  */
 import { z } from "zod";
 

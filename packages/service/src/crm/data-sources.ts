@@ -224,7 +224,7 @@ const saveSource = async (
 };
 
 /**
- * Renames a connected source or changes its schemas or access mode (each call's adapter reads it
+ * Renames a connected source or changes its schemas or access mode (each call opens the source
  * from the row). The connection itself changes with `updateConnection`.
  */
 export const updateDataSource = async (
