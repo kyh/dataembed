@@ -1,7 +1,7 @@
 ---
 title: Data sources
 description: Connect your own Postgres, choose what Dataembed may do with it, and import tables as objects.
-lastModified: 2026-10-28
+lastModified: 2026-11-06
 ---
 
 Every workspace has a **managed** data source: a schema in Dataembed's own Postgres that holds People, Companies, Deals and any object you create from scratch. You can also connect **your own Postgres**. Its tables become objects you work on in the grid, and the rows stay where they are.
@@ -17,16 +17,16 @@ Connecting and managing data sources is for owners and admins. Members see each 
 
 ## Connect
 
-1. Open **Settings → Data sources** and choose **Connect Postgres**.
+1. Open **Settings → Data sources** and choose **Connect PostgreSQL**.
 2. Fill in the **host**, **port**, **database**, **user** and **password**, and the **schemas** to look at (default `public`). Put the port in its own field, not in the host.
-3. Choose the **SSL mode** and the **access mode** (below), then **Test connection**. The test reports whether the server accepts writes at all (a read replica or a read-only default refuses them) and warns when the role is a superuser or bypasses row-level security. What the role may write, table by table, is read at import (below).
+3. Choose the **encryption** and the **access** (below), then **Test connection**. The test reports whether the server accepts writes at all (a read replica or a read-only default refuses them) and warns when the role is a superuser or bypasses row-level security. What the role may write, table by table, is read at import (below).
 4. Give the connection a name no other data source of the workspace has, whatever its case, width or invisible characters (_Warehouse_ and _WAREHOUSE_ are one name), then save and pick the tables to **Import**. Each table becomes an object: its columns become fields, foreign keys become references between objects, and enum columns or `CHECK (column IN (…))` lists become select fields.
 
 When your schema changes, **Sync** on the source's page adds new columns as fields, flags fields whose column disappeared (it never deletes them), updates fields whose column type, enum or `CHECK` list changed, and links references between imported tables. New tables show up in the table picker, ready to import. **Disconnect** removes the source's objects, views, and the values and activity Dataembed stored for them; your database isn't touched.
 
 ### Pooled connections
 
-Connection poolers work, including in transaction mode (for example Supabase's pooler on port `6543`, or a Neon host with `-pooler` in its name): Dataembed uses no prepared statements, and every setting it changes is local to one transaction. Enter the pooler's host and port in the form. Dataembed keeps a small connection pool of its own per data source (at most 10 connections).
+Connection poolers work, including in transaction mode (for example Supabase's pooler on port `6543`, or a Neon host with `-pooler` in its name): Dataembed uses no prepared statements, and every setting it changes is local to one transaction. Enter the pooler's host and port in the form. Dataembed keeps a small connection pool of its own per data source, on each server instance (at most 3 connections).
 
 Every read and write is one short transaction whose first statement sets its own timeouts (`set_config(…, true)`, local to the transaction): at most 5 seconds of waiting for a lock, and 5 seconds idle in the transaction. A write also takes its place in the record's activity inside that transaction, right before it commits, with one short query to Dataembed's own database; if Dataembed's database doesn't answer within 2 seconds (or can't confirm that query within them), the write rolls back and nothing changes. When Dataembed gives up on a transaction (it took too long) or loses its connection mid-way, it ends that transaction on the server with `pg_terminate_backend`, matched by the session's process id and the transaction's start time, so it never ends anything else; its role may end its own sessions without extra privileges. When the connection breaks while a COMMIT is on its way, Dataembed asks the server what became of it (`txid_status`) on a new connection before it answers: the change is reported saved or not as it was, and only when the server can't be reached for several seconds does the write fail with "Couldn't confirm the change", naming the records to check. If the server committed it, its activity is recorded once the server answers again, the next time someone uses the workspace; until then the data source's settings page counts it among its writes still being recorded.
 
@@ -42,7 +42,9 @@ GRANT EXECUTE ON FUNCTION pg_advisory_xact_lock(bigint),
   TO dataembed_reader;
 ```
 
-The connection test lists any of them the role can't run, and until it can, every record write on the source is refused with a message naming the function. Reads, and Dataembed-only fields on a read-only source, need none of them.
+The connection test lists any of them the role can't run, and until it can, every record write on the source is refused with a message naming the function. Reads need none of them.
+
+On a _Read-only_ source, Dataembed-only fields need one: `pg_advisory_xact_lock_shared(bigint)`. The connection test warns when the role can't run it and gives the `GRANT`; until it's granted those fields can't be saved, and reads still work.
 
 Three more, also runnable by every role by default, tell a failover apart: `pg_control_system()`, `pg_current_wal_insert_lsn()` and `pg_walfile_name(pg_lsn)`. They aren't required: without the first, the server is known by its host, port and database; without the other two, a promoted replica on the same address isn't told apart from the server it replaced, and a COMMIT whose connection broke right before a failover could be reported by the wrong server.
 
@@ -50,13 +52,16 @@ Three more, also runnable by every role by default, tell a failover apart: `pg_c
 
 **Foreign tables are read-only.** A foreign table (postgres_fdw and the like) imports without creates, edits or deletes: its server commits the remote change before the local transaction ends, so a change whose connection broke couldn't be confirmed. Dataembed-only fields on it work.
 
-### SSL modes
+### Encryption
 
-| Mode                     | What it does                                                                              |
+| Encryption (TLS)         | What it does                                                                              |
 | ------------------------ | ----------------------------------------------------------------------------------------- |
 | **Verify** (recommended) | Encrypts, and checks the server's certificate and host name.                              |
-| **Encrypt only**         | Encrypts without checking who answers — open to interception.                             |
 | **Off**                  | No encryption. Only for a database on a private network you trust; refused in production. |
+
+**Verify** trusts the system's certificate authorities. If your server's certificate comes from a private CA, paste it (PEM) into **CA certificate (optional)**: when set, only this CA is trusted. The source's page shows **System CAs** or **Custom CA**, never the certificate.
+
+Changing the host, port, database, user, encryption or CA needs the password again, so a saved password never reaches a server you didn't type it for.
 
 ### A role for Dataembed
 
@@ -83,7 +88,7 @@ and choose _Read and write_ on the data source. Dataembed reads the role's privi
 
 For a connected source, Dataembed stores:
 
-- the connection details — host, port, database, user, schemas, SSL and access mode — and the **password, encrypted** with AES-256-GCM and never sent back to the browser;
+- the connection details — host, port, database, user, schemas, encryption setting, CA certificate and access — and the **password, encrypted** with AES-256-GCM and never sent back to the browser;
 - the objects and fields imported from your tables (names, types, keys, references), and your saved views;
 - values of Dataembed-only fields (AI fields and other overlay fields), with their sources;
 - the activity log of changes made through Dataembed, including the values that changed.

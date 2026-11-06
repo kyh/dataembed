@@ -10,9 +10,9 @@ Everything you can do in the app is also a **tool** an agent can call. The built
 
 Open it with the side-panel button at the top right of any page (a panel icon whose tooltip reads **Copilot**), or **⌘J** / **Ctrl+J**. It docks beside the page (a full-screen sheet on phones) and stays open as you move around. The button isn't there when an admin has turned the **Copilot** plugin off in **Settings → Plugins**, or when **Show side panel** is off in **Customize sidebar**.
 
-- **It sees your page.** Each message carries what you're looking at — the object, the view, the selected rows or the open record — so "enrich these" or "who owns this deal?" mean what you'd expect. The chip in the composer shows what it will see.
-- **It asks before it writes.** Reading and searching in the workspace run straight away. Every change — records, fields, views, settings, the team — and every call that reaches outside the workspace (any plugin action, **Search the web** included, testing a database connection or a model, an invitation email) waits for you to **Approve** or **Deny**, with what it will do shown in the card. Passwords and keys show as dots there.
-- **It can do what you can.** It has the same [tools](#tools) as connected agents, with every scope, as far as your role allows now: anyone's copilot can find and update records, add fields and save views; an admin's can also invite people and change their roles, connect a database, turn a plugin on or change the model; an owner's can delete the workspace, given its name. It can't manage its own conversations, or create or join workspaces ([why](#what-agents-cant-do)).
+- **It sees your page.** Each message carries what you're looking at — the page, its sections, the object, the view, the selected rows or the open record — so "enrich these" or "who owns this deal?" mean what you'd expect. The chip in the composer shows what it will see.
+- **It asks before it writes.** Reading and searching in the workspace run straight away. Every change — records, fields, views, page layouts, settings, the team — and every call that reaches outside the workspace (any plugin action, **Search the web** included, testing a database connection or a model, an invitation email) waits for you to **Approve** or **Deny**, with what it will do shown in the card. Passwords and keys show as dots there.
+- **It can do what you can.** It has the same [tools](#tools) as connected agents, with every scope, as far as your role allows now: anyone's copilot can find and update records, add fields, save views and arrange pages; an admin's can also invite people and change their roles, connect a database, turn a plugin on or change the model; an owner's can delete the workspace, given its name. It can't manage its own conversations, or create or join workspaces ([why](#what-agents-cant-do)).
 - **Passwords and keys.** A password or key you type into the chat passes through the model provider and stays in the conversation: the copilot says so and points you to the Settings page that takes it, and goes ahead only if you still want it to.
 - **It shows its work.** Each tool call appears as a step you can expand to see its input and result; replies link records to their pages.
 - **Conversations are kept.** The history button lists your conversations, most recently active first; rename or delete them there. **+** starts a new one. **Stop** ends the current turn.
@@ -87,7 +87,7 @@ Scripts and agents that don't speak MCP can use the JSON API with an API key —
 
 ## Scopes
 
-A key or a connected app can do only what its scopes allow, and only as far as its person's role allows **now**. The **standard scopes** cover records, the schema and plugin actions. A new API key starts with the ones marked _On_; an app that asks for them gets them ticked on the consent page.
+A key or a connected app can do only what its scopes allow, and only as far as its person's role allows **now**. The **standard scopes** cover records, the schema (with views and page layouts) and plugin actions. A new API key starts with the ones marked _On_; an app that asks for them gets them ticked on the consent page.
 
 <Scopes group="standard" />
 
@@ -99,11 +99,32 @@ An admin who grants them gives an agent everything the admin can do in Settings.
 
 ## Tools
 
-The MCP server lists the tools the key or the connected app may call: one per operation of the app, named after it (`records_update_many` is the API's `records.updateMany`). A tool appears only when the credential holds its scope and its person's role allows it now — 64 for an owner's key with every scope, 22 for a key with the default scopes, 36 for an app an admin connected with the standard scopes. The copilot has the same tools, as far as your role allows.
+The MCP server lists the tools the key or the connected app may call: one per operation of the app, named after it (`records_update_many` is the API's `records.updateMany`). A tool appears only when the credential holds its scope and its person's role allows it now — 70 for an owner's key with every scope, 24 for a key with the default scopes, 42 for an app an admin connected with the standard scopes. The copilot has the same tools, as far as your role allows.
 
 Tools name objects and fields by **slug** (or id, or a field's label), and views, data sources, API keys and connected apps by **name**, so the copilot's approval cards say what a change acts on. They return each record with its label and a link to its page, and say in their descriptions when to use which. Lists, activity and write results shorten long values and name each one they shortened (`truncated`); `records_get` reads a record whole. Long plugin actions return a run: `runs_get` waits for it to finish, up to 20 seconds a call.
 
 <AgentTools />
+
+### Views and boards
+
+`views_create` makes a view of any type `workspace_describe` lists under `viewTypes`, with its `options`: `{"type":"kanban/board","options":{"groupBy":"stage"}}` makes a board. `personal: true` keeps it to the person the agent acts for. `views_update` switches a view's `type` (each type keeps its options), and `views_reorder` sets the order, naming every view the caller sees once; other people's personal views keep their places. `records_list` takes `group` (`{"attributeId":"stage","value":"won"}`, `null` for no value) to read one column of a board. `objects_reorder` sets the order of the workspace's objects.
+
+A view says whether its type can show (`typeState`), and a plugin says whether it's on (`state`, with `stateMessage` for what's missing).
+
+### Page layouts
+
+The layout tools arrange what people [customize](./customize.mdx): `surface` is `shell`, `home` or `record` (with `object`). `layouts_get` shows the sections and their ids, `<pluginId>/<id>`, and each layer's revision. `layouts_update` takes an `audience` (`me` or `everyone`), 1 to 50 `ops` (`hide`, `show`, `move`, `configure`, `reset`) and the `revision` it read, so a change never lands on one it didn't see: on a stale revision it is refused with `CONFLICT`, and the agent reads the layout again. Options name fields by slug.
+
+```json
+{
+  "surface": "shell",
+  "audience": "me",
+  "revision": 3,
+  "ops": [{ "op": "configure", "id": "core-nav/objects", "options": { "hidden": ["deals"] } }]
+}
+```
+
+`layouts_history` lists a layer's versions and `layouts_restore` saves an old one as a new one. Reading needs `schema:read` and writing `schema:write`, for any member. The copilot's approval card shows who the change is for, each change, and each slot before and after. The `me` layer and personal views belong to a person, so they need a person or an agent acting for one.
 
 ## What agents can't do
 

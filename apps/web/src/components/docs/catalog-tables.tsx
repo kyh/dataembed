@@ -1,7 +1,7 @@
 import defaultMdxComponents from "fumadocs-ui/mdx";
 
 import type { DocCell, DocTable, Naming, ScopeGroup } from "@/lib/docs/catalog-tables";
-import { agentToolTable, excludedTable, scopeTable } from "@/lib/docs/catalog-tables";
+import { agentToolTable, excludedTable, scopeTable, slotsTable } from "@/lib/docs/catalog-tables";
 
 const Table = defaultMdxComponents.table;
 
@@ -46,3 +46,6 @@ export const AgentTools = ({ naming = "tools" }: { naming?: Naming }) => (
 
 /** `<ExcludedOperations />`: what only people signed in do, and why. */
 export const ExcludedOperations = () => <CatalogTable table={excludedTable()} />;
+
+/** `<Slots />`: every slot a panel can fill, from `SLOTS`. */
+export const Slots = () => <CatalogTable table={slotsTable()} />;

@@ -1,7 +1,7 @@
 ---
 title: API
 description: The JSON API behind the app — operations, authentication with API keys, scopes and errors.
-lastModified: 2026-10-29
+lastModified: 2026-11-06
 ---
 
 Everything the app does goes through one typed API, and the same API is open to scripts and agents. The machine-readable spec is at [`/openapi.json`](/openapi.json) (OpenAPI 3.1).
@@ -20,7 +20,7 @@ Everything the app does goes through one typed API, and the same API is open to 
 }
 ```
 
-Common codes: `BAD_REQUEST` (invalid input or a value the field rejects), `UNAUTHORIZED` (no or invalid key), `FORBIDDEN` (a missing scope, a role the key's creator doesn't have, or an operation only people signed in can call — the message says which), `NOT_FOUND`, `CONFLICT` (a name or slug another object, field or data source already uses, whatever its case, or a duplicate key value), `PRECONDITION_FAILED` (for example, a plugin that needs configuration), `TOO_MANY_REQUESTS` (more than 300 requests a minute with one key, or too many invitations, API keys or connection attempts from one person in a short time — the message says which), `BAD_GATEWAY` (a connected database couldn't be reached or failed the query).
+Common codes: `BAD_REQUEST` (invalid input or a value the field rejects), `UNAUTHORIZED` (no or invalid key), `FORBIDDEN` (a missing scope, a role the key's creator doesn't have, or an operation only people signed in can call — the message says which), `NOT_FOUND`, `CONFLICT` (a name or slug another object, field or data source already uses, whatever its case, a duplicate key value, or a page layout someone saved since you read it), `PRECONDITION_FAILED` (for example, a plugin that needs configuration), `TOO_MANY_REQUESTS` (more than 300 requests a minute with one key, or too many invitations, API keys or connection attempts from one person in a short time — the message says which), `BAD_GATEWAY` (a connected database couldn't be reached or failed the query).
 
 A body that doesn't match the operation's schema fails before it runs, with the message `Input validation failed` and one entry per problem in `data.issues` — its `path` names the field:
 
@@ -106,7 +106,7 @@ curl -X POST https://<your-dataembed>/api/v1/records/list \
 # → { "rows": [{ "id": "…", "values": { "<field id>": … }, "cells": {} }], "nextCursor": "…", ... }
 ```
 
-Pass `nextCursor` back as `cursor` for the next page (up to 200 rows a page). `sorts` takes up to five `{ "attributeId", "direction": "asc" | "desc" }`, and `viewId` starts from a saved view's filter and sorts. Date conditions (`YYYY-MM-DD`, _is relative to today_) are calendar days in `timeZone`, an IANA zone such as `"Europe/Berlin"` (default `UTC`).
+Pass `nextCursor` back as `cursor` for the next page (up to 200 rows a page). `sorts` takes up to five `{ "attributeId", "direction": "asc" | "desc" }`, and `viewId` starts from a saved view's filter and sorts. `group` narrows to one column of a board: `{ "attributeId": "stage", "value": "won" }`, or `"value": null` for records with no value, on top of the filter. Date conditions (`YYYY-MM-DD`, _is relative to today_) are calendar days in `timeZone`, an IANA zone such as `"Europe/Berlin"` (default `UTC`).
 
 Create records — up to 100 in one call, all or none:
 
@@ -117,7 +117,7 @@ curl -X POST https://<your-dataembed>/api/v1/records/create \
   -d '{"object":"companies","records":[{"values":{"name":"Acme Corp","domain":"acme.example"}}]}'
 ```
 
-Updates of a view's or a field's `config` are merged into what is stored: `{"filter":{"join":"or"}}` keeps the view's conditions and columns, and `{"plugin":{"prompt":"…"}}` keeps the rest of an AI field's settings. Lists replace as a whole.
+Updates of a view's or a field's `config` are merged into what is stored: `{"filter":{"join":"or"}}` keeps the view's conditions and columns, and `{"plugin":{"prompt":"…"}}` keeps the rest of an AI field's settings. Lists replace as a whole. A view's `type` switches it, and `options` are its type's own, kept per type: a board needs `{"type":"kanban/board","options":{"groupBy":"stage"}}`. `workspace.describe` lists the view types the workspace has on, with their options.
 
 Run a plugin action — here the web search plugin's read-only search:
 

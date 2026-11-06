@@ -1,0 +1,68 @@
+---
+title: Customize pages
+description: Arrange the sections of the sidebar, home page and record pages, for yourself or for everyone.
+lastModified: 2026-11-06
+---
+
+The sidebar, the home page and each object's record page are made of **sections**. Any member can rearrange them, for themselves or for the whole workspace.
+
+## Start
+
+- **Customize** at the top of the home page or a record page edits that page. A record page's layout belongs to its object: it applies to every record of that object.
+- **Customize sidebar**, at the bottom of the sidebar, edits the sidebar.
+
+One layout is in edit mode at a time. Customizing needs a wider screen: on a phone the buttons aren't there.
+
+## Edit
+
+Each section gets a frame while you edit. Drag it by its handle, or open its menu:
+
+- **Move up** and **Move down** (**Move left** and **Move right** on record tabs);
+- **Move to sidebar** or **Move to tabs**, on a record page, between the left column and the tabs;
+- **Hide** and **Show**;
+- **Configure…**, when the section has options;
+- **Reset this section**, when the layer you're editing changed it: that change goes.
+
+The side panel shows one section, so its sections have only **Hide** and **Show**.
+
+A section's badges say what you're looking at: **Hidden**, **Plugin off** (its plugin is turned off), **Doesn't apply here** (this object has no field of the type it needs), and which layer set it (**Set by You** or **Set by Everyone**).
+
+**Add section** (**Add tab** on record tabs) lists the sections not showing. A section whose plugin is off can't be added; owners and admins get a link to turn the plugin on.
+
+**Configure…** opens a sheet; **Apply** adds the change to your draft:
+
+- The record page's **Fields** section has a checklist of the fields to show, with arrows to order them. At least one stays ticked. When every visible field is ticked, in the object's order, fields added later show too.
+- The sidebar's **Objects** section has a checklist of the objects to show.
+
+In the sidebar, **Show side panel** turns the side panel on or off. It's there only when a plugin fills the panel, and like every change here it applies on **Save**, to the audience in **Apply to**.
+
+## Save
+
+**Apply to** chooses who a change is for: **Just me**, the default, or **Everyone**. **Undo** steps back through your draft. **Cancel** or Escape leaves; with changes unsaved, it asks first. **Save** keeps them.
+
+Someone else may save the same layout while you edit. **Save** then says "This layout changed meanwhile: check it and save again", and your draft stays.
+
+## Everyone and you
+
+A page is what its plugins put there, in their default places, then the **Everyone** layer, then your own. Each layer holds only what it changes, so a section a plugin adds later shows up by itself, and a change for everyone reaches you unless you changed that section yourself.
+
+While your own layer changes a page, the home page and record pages show **Customized for you · Reset**. **Reset** there removes your changes at once.
+
+In edit mode, **Reset** has **Reset mine** and **Reset for everyone**. They save at once, without **Save**. While you edit for **Everyone**, the toolbar also says when your own changes still apply to you.
+
+## History
+
+**History** lists the versions of the layer **Apply to** points at, yours or everyone's, with who saved each and what changed. The last 50 are kept. **Restore** saves an old version as a new one, so a restore can be undone too, and so can a reset.
+
+## What ships
+
+| Page        | Sections                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| Sidebar     | Home, Objects, Settings                                                                                             |
+| Home        | Objects, Get started, Recent activity                                                                               |
+| Record page | Fields and Related records on the left; Activity as a tab. **AI evidence** can be added on objects with an AI field |
+| Side panel  | The Copilot                                                                                                         |
+
+The first tab of a record page opens by default, and `?tab=` in the address opens another. Hiding **Settings** from the sidebar leaves the user menu's **Settings** link, so nobody loses their way there.
+
+[Plugins](./plugins.mdx#panels-and-slots) add sections of their own. Agents arrange pages too, with the [layout tools](./agents.mdx#page-layouts).

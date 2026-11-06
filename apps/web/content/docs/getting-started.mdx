@@ -8,7 +8,7 @@ lastModified: 2026-11-06
 
 Create an account at [/auth/register](/auth/register) with an email and a password of at least 8 characters (or GitHub, where the deployment has it configured). Signing up creates your **workspace** and lands you on its **Home**, at `/<workspace>` — the workspace's short name, which every page of it starts with.
 
-The workspace comes set up: a managed Postgres schema with three objects — **People**, **Companies** and **Deals** — and a few sample records you can delete once you've added your own.
+The workspace comes set up: a managed Postgres schema with three objects — **People**, **Companies** and **Deals** — a **Pipeline** board on Deals, and a few sample records you can delete once you've added your own.
 
 ## A tour of the workspace
 
@@ -16,7 +16,7 @@ The workspace comes set up: a managed Postgres schema with three objects — **P
 - **The sidebar** lists every object. Open one to see its records in the grid; the **+** next to _Objects_ creates a new object.
 - **The grid** (`/<workspace>/objects/<object>`) is where most work happens:
   - click a cell to edit it, or _Add row_ to create a record;
-  - **Filter** and **Sort** narrow the rows and the view tabs save them; the search box is your own lookup and isn't saved — _New view_ starts another;
+  - **Filter** and **Sort** narrow the rows and the view tabs save them; the search box is your own lookup and isn't saved — _New view_ starts another, as a table or a [board](./objects-and-fields.mdx#boards);
   - select rows with their checkboxes to act on several at once (delete them, or run a plugin action);
   - a column's menu edits or deletes its field and runs column actions such as _Fill AI column_; **+** at the end of the header adds a field.
 - **A record page** opens from the expand icon that appears at the start of a row when you hover it: every field, the records that reference this one (for example a company's people and deals), and the record's activity — who changed what, with comments.
@@ -46,4 +46,5 @@ The side-panel button at the top right of every page (a panel icon whose tooltip
 - Bring your team: [invite people and manage workspaces](./team-and-workspaces.mdx).
 - Bring your existing data: [connect a database](./data-sources.mdx).
 - Shape the schema: [objects and fields](./objects-and-fields.mdx).
+- Arrange your pages: [customize](./customize.mdx).
 - Add AI columns and find records on the web: [plugins](./plugins.mdx).
