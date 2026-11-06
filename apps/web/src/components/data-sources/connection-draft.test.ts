@@ -14,8 +14,10 @@ const draft = (patch: Partial<ConnectionDraft>): ConnectionDraft => ({
   ...patch,
 });
 
+const CA = "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUQ==\n-----END CERTIFICATE-----";
+
 describe("connectionOf", () => {
-  test("sends the details as the contract takes them: trimmed, the port a number", () => {
+  test("sends the details as the contract takes them: nested, trimmed, the port a number", () => {
     const { connection, errors } = connectionOf(
       draft({
         database: " crm ",
@@ -27,26 +29,28 @@ describe("connectionOf", () => {
     assert.equal(errors, null);
     assert.deepEqual(connection, {
       accessMode: "read_only",
-      database: "crm",
-      host: "db.example.com",
-      password: "secret",
-      port: 6543,
-      schemas: ["public", "sales"],
-      sslMode: "verify-full",
-      username: "reader",
+      connection: {
+        ca: null,
+        database: "crm",
+        host: "db.example.com",
+        kind: "postgres",
+        password: "secret",
+        port: 6543,
+        sslMode: "verify-full",
+        username: "reader",
+      },
     });
   });
 
   test("puts what the contract refuses under the field that holds it", () => {
     const { connection, errors } = connectionOf(
-      draft({ database: "d".repeat(64), host: "db.example.com:5432", port: "70000", schemas: " " }),
+      draft({ database: "d".repeat(64), host: "db.example.com:5432", port: "70000" }),
     );
     assert.equal(connection, null);
     assert.deepEqual(errors, {
       database: "Enter the database name, at most 63 characters.",
       host: "Put the port in the port field, not the host",
       port: "The port is a number from 1 to 65535.",
-      schemas: "List 1 to 20 schemas, separated by commas, each at most 63 characters.",
     });
   });
 
@@ -61,13 +65,30 @@ describe("connectionOf", () => {
     assert.equal(errors?.username, "Enter the user, at most 63 characters.");
   });
 
-  test("a test needs no name; saving does", () => {
+  test("a CA is sent under Verify, a blank one as none, and none at all when Off", () => {
+    assert.equal(connectionOf(draft({ ca: CA })).connection?.connection.ca, CA);
+    assert.equal(connectionOf(draft({ ca: "  \n " })).connection?.connection.ca, null);
+    assert.equal(
+      connectionOf(draft({ ca: CA, sslMode: "disable" })).connection?.connection.ca,
+      null,
+    );
+    assert.deepEqual(connectionOf(draft({ ca: "not a certificate" })).errors, {
+      ca: "Paste the CA as PEM: one or more -----BEGIN CERTIFICATE----- blocks.",
+    });
+  });
+
+  test("a test needs no name; saving does, with the schemas", () => {
     assert.equal(connectionOf(draft({ name: " " })).errors, null);
     const named = namedConnectionOf(draft({ name: " " }));
     assert.equal(named.connection, null);
     assert.deepEqual(named.errors, {
       name: "Give the connection a name, at most 80 characters.",
     });
-    assert.equal(namedConnectionOf(draft({ name: " Production " })).connection?.name, "Production");
+    const saved = namedConnectionOf(draft({ name: " Production ", schemas: "public, sales" }));
+    assert.equal(saved.connection?.name, "Production");
+    assert.deepEqual(saved.connection?.schemas, ["public", "sales"]);
+    assert.deepEqual(namedConnectionOf(draft({ schemas: " " })).errors, {
+      schemas: "List 1 to 20 schemas, separated by commas, each at most 63 characters.",
+    });
   });
 });

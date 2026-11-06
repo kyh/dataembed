@@ -8,7 +8,8 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
-import type { ConnectionErrorKind, SslMode } from "@repo/contract/data-source/data-source-schema";
+import type { ConnectionErrorKind } from "@repo/contract/data-source/data-source-schema";
+import type { PostgresSslMode } from "@repo/contract/data-source/kinds/postgres";
 import postgres from "postgres";
 
 import { connectionError, DataSourceError } from "../errors";
@@ -25,7 +26,7 @@ const CONNECTION_ERROR_MESSAGES: Record<ConnectionErrorKind, string> = {
   database_not_found: "The database does not exist on this server.",
   permission: "This user is not allowed to connect to the database.",
   timeout: "The connection timed out.",
-  tls: "The TLS connection failed. Check the SSL mode and the server certificate, and that the server accepts SSL connections.",
+  tls: "The TLS connection failed. Check that the server accepts TLS connections and that its certificate is valid for this host — for a server whose certificate comes from its own CA, add that CA certificate.",
   unknown: "Couldn't connect to the database.",
   unreachable:
     "Couldn't reach the database server. Check the host and port, and that it accepts connections from the internet.",
@@ -52,12 +53,12 @@ interface ResolveHostOptions {
 /**
  * postgres.js TLS options: `false` for plaintext, else merged into `tls.connect`. Exactly one of
  * `servername` (a DNS name: SNI + certificate check) or `host` (an IP literal: certificate check
- * against its IP SANs) names the identity to verify.
+ * against its IP SANs) names the identity to verify; `ca`, when given, is the only trust anchor.
  */
 type TlsOptions =
   | false
-  | { host: string; rejectUnauthorized: boolean }
-  | { rejectUnauthorized: boolean; servername: string };
+  | { ca?: string; host: string; rejectUnauthorized: true }
+  | { ca?: string; rejectUnauthorized: true; servername: string };
 
 const systemLookup: HostLookup = async (hostname) => {
   const results = await lookup(hostname, { all: true, order: "verbatim" });
@@ -135,24 +136,27 @@ export const resolveHost = async (host: string, options: ResolveHostOptions) => 
 };
 
 /**
- * TLS options per SSL mode. `verify-full` checks the chain against the CA store and the host's
- * identity; `require` encrypts without verifying; `disable` is refused in production. Because we
- * connect to a pinned IP, the identity is passed explicitly: the host name (also sent as SNI), or
- * the IP itself when the user gave an IP literal — never Node's `localhost` fallback.
+ * TLS options per SSL mode. `verify-full` checks the chain and the host's identity: against `ca`
+ * alone when given (it replaces the system CAs, as libpq's `sslrootcert` does), else the system
+ * CAs; `disable` is refused in production. Because we connect to a pinned IP, the identity is
+ * passed explicitly: the host name (also sent as SNI), or the IP itself when the user gave an IP
+ * literal — never Node's `localhost` fallback.
  */
 export const tlsOptionsFor = (
-  sslMode: SslMode,
+  sslMode: PostgresSslMode,
   target: Pick<ResolvedHost, "address" | "servername">,
+  ca: string | null,
   production = isProduction(),
 ): TlsOptions => {
   const identity =
     target.servername === null ? { host: target.address } : { servername: target.servername };
   switch (sslMode) {
     case "verify-full": {
-      return { rejectUnauthorized: true, ...identity };
-    }
-    case "require": {
-      return { rejectUnauthorized: false, ...identity };
+      const options: Exclude<TlsOptions, false> = { rejectUnauthorized: true, ...identity };
+      if (ca !== null) {
+        options.ca = ca;
+      }
+      return options;
     }
     case "disable": {
       if (production) {

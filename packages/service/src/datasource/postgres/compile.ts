@@ -9,9 +9,10 @@
 import { MAX_SORTS } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
-import type { AdapterRow, ColumnBinding, ListQuery, ObjectBinding } from "../adapter";
 import { validationError } from "../errors";
 import { encodeRecordId } from "../record-id";
+import type { CountQuery, ListQuery, ObjectBinding, SourceRow } from "../source";
+import type { PgColumn } from "./binding";
 import {
   columnOf,
   comparableOf,
@@ -48,11 +49,11 @@ const MAX_COUNT_CAP = 1_000_000;
 /** A result row as text: every selected expression is `::text` (or NULL). */
 export type TextRow = Readonly<Record<string, string | null>>;
 
-/** How to turn a result row back into an `AdapterRow`. */
+/** How to turn a result row back into an `SourceRow`. */
 export interface RowPlan {
   keyAliases: string[];
   sortAliases: string[];
-  values: { alias: string; column: ColumnBinding }[];
+  values: { alias: string; column: PgColumn }[];
 }
 
 interface PlannedQuery extends SqlQuery {
@@ -68,7 +69,7 @@ interface CompiledList extends PlannedQuery {
 
 const uniqueColumns = (object: ObjectBinding, names: readonly string[]) => {
   const seen = new Set<string>();
-  const columns: ColumnBinding[] = [];
+  const columns: PgColumn[] = [];
   for (const name of names) {
     if (!seen.has(name)) {
       seen.add(name);
@@ -103,8 +104,8 @@ const selectPlan = (
 
 const textOf = (row: TextRow, alias: string) => row[alias] ?? null;
 
-/** Maps a result row to an `AdapterRow` (canonical id + normalized values by column name). */
-export const readRow = (plan: RowPlan, row: TextRow): AdapterRow => {
+/** Maps a result row to an `SourceRow` (canonical id + normalized values by column name). */
+export const readRow = (plan: RowPlan, row: TextRow): SourceRow => {
   const values: Record<string, JsonValue> = {};
   for (const { alias, column } of plan.values) {
     values[column.column] = valueFromText(column, textOf(row, alias));
@@ -143,11 +144,11 @@ const orderClause = (sorts: readonly SortTerm[], key: readonly { expression: str
   return terms.length === 0 ? "" : ` ORDER BY ${terms.join(", ")}`;
 };
 
-const filterAndSearch = (
-  params: ParamList,
-  query: Pick<ListQuery, "filter" | "object" | "search" | "timeZone">,
-) => {
-  const context = createFilterContext(query.object, params, assertTimeZone(query.timeZone));
+const filterAndSearch = (params: ParamList, query: CountQuery) => {
+  const context = createFilterContext(query.object, params, {
+    now: query.now,
+    timeZone: assertTimeZone(query.timeZone),
+  });
   return [compileFilter(context, query.filter), compileSearch(context, query.search)];
 };
 
@@ -212,10 +213,7 @@ export const nextCursorOf = (compiled: CompiledList, rows: readonly TextRow[]) =
 };
 
 /** `count(*)` over at most `cap + 1` matching rows. */
-export const compileCappedCount = (
-  query: Pick<ListQuery, "filter" | "object" | "search" | "timeZone">,
-  cap: number,
-): SqlQuery => {
+export const compileCappedCount = (query: CountQuery, cap: number): SqlQuery => {
   if (!Number.isInteger(cap) || cap < 1 || cap > MAX_COUNT_CAP) {
     throw validationError(`Count cap must be between 1 and ${MAX_COUNT_CAP}.`);
   }

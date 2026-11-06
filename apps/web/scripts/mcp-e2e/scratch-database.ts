@@ -8,12 +8,13 @@ import { db } from "@repo/db/drizzle-client";
 
 export const SCRATCH_SCHEMA = "mcp_e2e";
 
-/** How a data source signs in to the dev Postgres. */
+/** How a data source signs in to the dev Postgres: the `connection` its procedures take. */
 export const scratchConnection = () => {
   const url = new URL(process.env.POSTGRES_URL ?? "");
   return {
     database: decodeURIComponent(url.pathname.slice(1)),
     host: url.hostname,
+    kind: "postgres",
     password: decodeURIComponent(url.password),
     port: Number(url.port || 5432),
     sslMode: "disable",

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
+import type { ConnectionWarning } from "@repo/contract/data-source/data-source-schema";
 import { db } from "@repo/db/drizzle-client";
 import postgres from "postgres";
 
@@ -13,12 +14,12 @@ import { dbSuiteSkip } from "../testing/db-suite";
 import { intentsOf } from "../testing/record-state";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
-import { adapterForDataSource } from "./adapters";
 import { createAttribute } from "./attributes";
 import { createDataSource, testDataSource } from "./data-sources";
 import { importTables } from "./import";
 import { getObject, updateObject } from "./objects";
 import { deleteRecords, getRecord, listRecords, setRecordCells, updateRecord } from "./records";
+import { openSource } from "./sources";
 import { createRecord } from "../testing/records";
 
 /**
@@ -30,7 +31,10 @@ const hex = randomBytes(4).toString("hex");
 const SCRATCH = `de_scratch_${hex}`;
 const ROLE = `de_writer_${hex}`;
 const PASSWORD = "writer-pass";
-const REQUIRED = ["pg_advisory_xact_lock(bigint)", "txid_status(bigint)"];
+/** What writes to the source need beyond a prove's function. */
+const WRITE_ONLY = ["pg_advisory_xact_lock(bigint)", "txid_status(bigint)"];
+/** What a prove needs (`PROVE_FUNCTIONS`): every record write takes it, overlay values too. */
+const PROVE = "pg_advisory_xact_lock_shared(bigint)";
 /** What telling a failover apart reads (the server's identity, `outcome.ts`): not required. */
 const IDENTITY = ["pg_control_system()", "pg_walfile_name(pg_lsn)", "pg_current_wal_insert_lsn()"];
 
@@ -41,6 +45,10 @@ scratchUrl.pathname = `/${SCRATCH}`;
 const writerUrl = new URL(scratchUrl);
 writerUrl.username = ROLE;
 writerUrl.password = PASSWORD;
+
+/** The functions a connection test's warnings say the role can't run. */
+const missingFunctionsOf = (warnings: readonly ConnectionWarning[]) =>
+  warnings.flatMap((warning) => (warning.code === "missing_functions" ? warning.functions : []));
 
 /** Matches a FORBIDDEN error whose message names `fn`. */
 const refusedNaming = (fn: string) => (error: Error) =>
@@ -90,14 +98,18 @@ describe("what record writes need of a source", { skip: dbSuiteSkip }, () => {
     workspaces.push(owner);
     const { dataSource } = await createDataSource(owner.workspace, {
       accessMode,
-      database: SCRATCH,
-      host: url.hostname,
+      connection: {
+        ca: null,
+        database: SCRATCH,
+        host: url.hostname,
+        kind: "postgres",
+        password: PASSWORD,
+        port: Number(url.port || "5432"),
+        sslMode: "disable",
+        username: ROLE,
+      },
       name: `Scratch ${accessMode}`,
-      password: PASSWORD,
-      port: Number(url.port || "5432"),
       schemas: ["app"],
-      sslMode: "disable",
-      username: ROLE,
     });
     await importTables(owner.workspace, {
       dataSource: dataSource.id,
@@ -111,8 +123,8 @@ describe("what record writes need of a source", { skip: dbSuiteSkip }, () => {
     return rows.map((row) => String(row.name));
   };
 
-  /** Every kind of record write on the read-write source fails, naming `fn`, before any work. */
-  const refusedEverywhere = async (fn: string) => {
+  /** Every write of a row on the read-write source fails, naming `fn`, before any work. */
+  const sourceWritesRefused = async (fn: string) => {
     const ws = writer.workspace;
     await assert.rejects(
       createRecord(ws, { object: "people", values: { [writer.nameId]: "Cara" } }),
@@ -123,17 +135,6 @@ describe("what record writes need of a source", { skip: dbSuiteSkip }, () => {
       refusedNaming(fn),
     );
     await assert.rejects(
-      updateRecord(ws, { object: "people", recordId: "1", values: { [writer.noteId]: "note" } }),
-      refusedNaming(fn),
-    );
-    await assert.rejects(
-      setRecordCells(ws, {
-        cells: [{ attributeId: writer.noteId, recordId: "2", status: "done", value: "note" }],
-        object: "people",
-      }),
-      refusedNaming(fn),
-    );
-    await assert.rejects(
       deleteRecords(ws, { object: "people", recordIds: ["2"] }),
       refusedNaming(fn),
     );
@@ -141,22 +142,51 @@ describe("what record writes need of a source", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await intentsOf(writer.objectId), []);
   };
 
-  /** A2 for `fn`: revoked, every write is refused naming it; granted again, writes work. */
-  const refusedWhileRevoked = async (fn: string) => {
+  /** Overlay values of `target`'s records: written after a prove of each record. */
+  const writeOverlay = async (target: Target, value: string) => {
+    await updateRecord(target.workspace, {
+      object: "people",
+      recordId: "1",
+      values: { [target.noteId]: value },
+    });
+    await setRecordCells(target.workspace, {
+      cells: [{ attributeId: target.noteId, recordId: "2", status: "done", value }],
+      object: "people",
+    });
+  };
+
+  /** Overlay values of `target`'s records are refused, naming `fn`. */
+  const overlayRefused = async (target: Target, fn: string) => {
+    await assert.rejects(
+      updateRecord(target.workspace, {
+        object: "people",
+        recordId: "1",
+        values: { [target.noteId]: "note" },
+      }),
+      refusedNaming(fn),
+    );
+    await assert.rejects(
+      setRecordCells(target.workspace, {
+        cells: [{ attributeId: target.noteId, recordId: "2", status: "done", value: "note" }],
+        object: "people",
+      }),
+      refusedNaming(fn),
+    );
+  };
+
+  /**
+   * A2 for `fn`: revoked, writes are refused as `refused` says, reads work and the connection
+   * test names it; granted again, writes work.
+   */
+  const refusedWhileRevoked = async (fn: string, refused: () => Promise<void>) => {
     await scratch.unsafe(`REVOKE EXECUTE ON FUNCTION pg_catalog.${fn} FROM PUBLIC`);
     try {
-      await refusedEverywhere(fn);
-      // Reads work, a read-only source over the same database still takes overlay values, and
-      // the connection test names the function.
+      await refused();
       const page = await listRecords(writer.workspace, { object: "people" });
       assert.equal(page.rows.length, 2);
-      await setRecordCells(reader.workspace, {
-        cells: [{ attributeId: reader.noteId, recordId: "1", status: "done", value: fn }],
-        object: "people",
-      });
       const tested = await testDataSource(writer.workspace, writer.dataSourceId);
       assert.ok(tested.ok);
-      assert.deepEqual(tested.missingWriteFunctions, [fn]);
+      assert.deepEqual(missingFunctionsOf(tested.warnings), [fn]);
     } finally {
       await scratch.unsafe(`GRANT EXECUTE ON FUNCTION pg_catalog.${fn} TO PUBLIC`);
     }
@@ -211,15 +241,13 @@ describe("what record writes need of a source", { skip: dbSuiteSkip }, () => {
       assert.deepEqual(await intentsOf(writer.objectId), [], "every write booked");
       const tested = await testDataSource(ws, writer.dataSourceId);
       assert.ok(tested.ok);
-      assert.deepEqual(tested.missingWriteFunctions, [], "not a function writes need");
+      assert.deepEqual(missingFunctionsOf(tested.warnings), [], "not a function writes need");
       // A status read (as a resolution reads it) names the server as the role can: the
       // endpoint for the system identifier, or no timeline.
       const [row] = await asWriter.unsafe(`SELECT txid_current()::text AS "xid"`);
       const source = await db.query.dataSource.findFirst({ where: { id: writer.dataSourceId } });
       assert.ok(source);
-      const answer = await adapterForDataSource(source).checkCommits((check) =>
-        check(String(row?.xid)),
-      );
+      const answer = await openSource(source).commitChecks((check) => check(String(row?.xid)));
       assert.equal(answer.status, "committed");
       assert.match(
         answer.identity ?? "",
@@ -261,10 +289,31 @@ describe("what record writes need of a source", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  for (const fn of REQUIRED) {
-    test(`A2 a source that doesn't let the role run ${fn} refuses every record write, naming it`, () =>
-      refusedWhileRevoked(fn));
+  /** Without `fn`, rows can't be written, but a prove (the key taken shared) still runs. */
+  const onlySourceWritesRefused = (fn: string) => async () => {
+    await sourceWritesRefused(fn);
+    await writeOverlay(writer, fn);
+    await writeOverlay(reader, fn);
+  };
+
+  for (const fn of WRITE_ONLY) {
+    test(`A2 a source that doesn't let the role run ${fn} refuses every write of a row, naming it; overlay values still prove`, () =>
+      refusedWhileRevoked(fn, onlySourceWritesRefused(fn)));
   }
+
+  test(`A2 a source that doesn't let the role run ${PROVE} refuses every record write, overlay values too, on either source`, () =>
+    refusedWhileRevoked(PROVE, async () => {
+      await sourceWritesRefused(PROVE);
+      await overlayRefused(writer, PROVE);
+      await overlayRefused(reader, PROVE);
+      const tested = await testDataSource(reader.workspace, reader.dataSourceId);
+      assert.ok(tested.ok);
+      assert.deepEqual(
+        missingFunctionsOf(tested.warnings),
+        [PROVE],
+        "a read-only source warns too",
+      );
+    }));
 
   for (const fn of IDENTITY) {
     test(`A2b a role that may not run ${fn} still writes, its identity without what that reads`, () =>

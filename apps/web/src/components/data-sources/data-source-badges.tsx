@@ -1,6 +1,9 @@
 import { cn } from "cn";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { DATA_SOURCE_KINDS } from "@repo/contract/data-source/kinds";
+
+import { postgresSettingsOf } from "./connection-draft";
 
 const PILL = "inline-flex h-5 items-center gap-1 rounded-md border px-1.5 text-xs font-medium";
 
@@ -34,11 +37,15 @@ export const PendingWritesPill = ({ source }: { source: DataSource }) =>
     </span>
   ) : null;
 
-export const KindPill = ({ source }: { source: DataSource }) => (
-  <span className={cn(PILL, "text-muted-foreground")}>
-    {source.kind === "managed" ? "Built-in" : "Postgres"}
-  </span>
-);
+/** "Built-in" for a kind nobody connects (the workspace database), else the kind's title. */
+export const KindPill = ({ source }: { source: DataSource }) => {
+  const kind = DATA_SOURCE_KINDS[source.kind];
+  return (
+    <span className={cn(PILL, "text-muted-foreground")}>
+      {kind.connect === null ? "Built-in" : kind.title}
+    </span>
+  );
+};
 
 export const AccessPill = ({ source }: { source: DataSource }) => (
   <span
@@ -54,19 +61,12 @@ export const AccessPill = ({ source }: { source: DataSource }) => (
 );
 
 /**
- * Where a connected source lives, when the viewer may see it: the server leaves the connection
- * fields out (null) for members, and for the built-in source.
+ * `user@host:port/database` for a connected database, when the viewer may see where it is (the
+ * server leaves the connection out for those who may not manage credentials).
  */
-export const connectionAddress = ({ database, host, port, sslMode, username }: DataSource) =>
-  database === null || host === null || port === null || sslMode === null || username === null
-    ? null
-    : { database, host, port, sslMode, username };
-
-/** `user@host:port/database` for a connected source; nothing when the viewer can't see it. */
 export const connectionSummary = (source: DataSource): string | null => {
-  if (source.kind === "managed") {
-    return "dataembed's own Postgres";
-  }
-  const address = connectionAddress(source);
-  return address ? `${address.username}@${address.host}:${address.port}/${address.database}` : null;
+  const settings = postgresSettingsOf(source);
+  return settings
+    ? `${settings.username}@${settings.host}:${settings.port}/${settings.database}`
+    : null;
 };

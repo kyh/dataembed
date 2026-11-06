@@ -9,13 +9,13 @@ import { isDeepStrictEqual } from "node:util";
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
 import { newOptionColor } from "@repo/contract/crm/attribute-schema";
 import type { ImportTablesInput } from "@repo/contract/data-source/data-source-schema";
+import { DATA_SOURCE_KINDS } from "@repo/contract/data-source/kinds";
 import { humanize } from "@repo/contract/text";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
-import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/adapter";
-import { mapAttributeType } from "../datasource/postgres/type-map";
+import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { introspectDetail, tableKey } from "./data-sources";
 import type { DbExecutor, DbTransaction } from "./db-executor";
@@ -28,6 +28,7 @@ import type { NewAttributeRow } from "./metadata-store";
 import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";
 import { freeName, withSuffix } from "./names";
 import { singularize, toSlug, uniqueSlug } from "./slugs";
+import { typeMapOf } from "./sources";
 import { insertDefaultView } from "./views";
 
 /** Column names that make a good record label, best first. */
@@ -42,18 +43,41 @@ const LABEL_COLUMNS = [
   "email",
 ];
 
-/** A column's type without its reference (references are linked in a second pass). */
-const plainTypeOf = (column: IntrospectedColumnDetail): AttributeType =>
-  column.attributeType === "record_reference"
-    ? mapAttributeType({
-        isArray: column.isArray,
-        kind: column.kind,
-        name: column.name,
-        udt: column.pgType,
-      })
-    : column.attributeType;
+/** A column as an import reads it: introspected, with its type before references are linked. */
+interface ImportColumn extends IntrospectedColumnDetail {
+  /** Its type without its reference (references are linked in a second pass). */
+  plainType: AttributeType;
+}
 
-const configOf = (column: IntrospectedColumnDetail, type: AttributeType): AttributeConfig => {
+interface ImportTable extends Omit<IntrospectedTableDetail, "columns"> {
+  columns: ImportColumn[];
+}
+
+/** A source's tables, read now, each column with its plain type from its kind's type map. */
+const importSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
+  const { attributeType } = typeMapOf(source);
+  const tables = await introspectDetail(source);
+  return tables.map((table) => ({
+    ...table,
+    columns: table.columns.map((column) => ({
+      ...column,
+      plainType:
+        column.attributeType === "record_reference"
+          ? attributeType({
+              isArray: column.isArray,
+              kind: column.kind,
+              name: column.name,
+              sourceType: column.sourceType,
+            })
+          : column.attributeType,
+    })),
+  }));
+};
+
+/** A column's type without its reference (references are linked in a second pass). */
+const plainTypeOf = (column: ImportColumn): AttributeType => column.plainType;
+
+const configOf = (column: ImportColumn, type: AttributeType): AttributeConfig => {
   if ((type === "select" || type === "multi_select") && column.enumValues) {
     return {
       options: column.enumValues.map((value, index) => ({
@@ -71,7 +95,7 @@ const configOf = (column: IntrospectedColumnDetail, type: AttributeType): Attrib
 
 const columnAttributeRow = (
   object: ObjectRow,
-  column: IntrospectedColumnDetail,
+  column: ImportColumn,
   place: { label: string; position: number; slug: string },
 ): NewAttributeRow => {
   const type = plainTypeOf(column);
@@ -87,9 +111,9 @@ const columnAttributeRow = (
     label,
     objectId: object.id,
     organizationId: object.organizationId,
-    pgType: column.pgType,
     position,
     slug,
+    sourceType: column.sourceType,
     storage: "column",
     type,
   };
@@ -115,7 +139,7 @@ const labelAttributeOf = (attributes: readonly AttributeRow[]) => {
 const insertColumnAttributes = (
   tx: DbTransaction,
   object: ObjectRow,
-  columns: readonly IntrospectedColumnDetail[],
+  columns: readonly ImportColumn[],
   taken: { labels: Set<string>; slugs: Set<string> },
   startPosition: number,
 ) =>
@@ -135,7 +159,7 @@ const insertColumnAttributes = (
  * local COMMIT, so a write whose COMMIT reply was lost can't be resolved from the database we
  * connect to). Its overlay values (AI and added fields) work as on any read-only relation.
  */
-const writeFlagsOf = (table: IntrospectedTableDetail) => {
+const writeFlagsOf = (table: ImportTable) => {
   const writable = table.kind !== "foreign_table";
   return {
     canDelete: writable && table.privileges.delete,
@@ -152,7 +176,7 @@ const writeFlagsOf = (table: IntrospectedTableDetail) => {
 const importTable = async (
   tx: DbTransaction,
   source: DataSourceRow,
-  table: IntrospectedTableDetail,
+  table: ImportTable,
   taken: { names: Set<string>; position: number; slugs: Set<string> },
 ) => {
   const base = humanize(table.name);
@@ -218,7 +242,7 @@ type AttributesByObject = ReadonlyMap<string, AttributeRow[]>;
 const linkReferences = async (
   tx: DbTransaction,
   objects: readonly ObjectRow[],
-  tables: ReadonlyMap<string, IntrospectedTableDetail>,
+  tables: ReadonlyMap<string, ImportTable>,
   attributesByObject: AttributesByObject,
 ) => {
   const byTable = new Map(
@@ -266,7 +290,7 @@ const linkReferences = async (
 
 /** Whether the column still has a foreign key to `reference`'s target column on `target`. */
 const stillReferences = (
-  column: IntrospectedColumnDetail,
+  column: ImportColumn,
   target: ObjectRow,
   targetColumns: readonly string[],
 ) =>
@@ -285,7 +309,7 @@ const stillReferences = (
 const unlinkReferences = async (
   tx: DbTransaction,
   objects: readonly ObjectRow[],
-  tables: ReadonlyMap<string, IntrospectedTableDetail>,
+  tables: ReadonlyMap<string, ImportTable>,
   attributesByObject: AttributesByObject,
 ) => {
   const byId = new Map(objects.map((object) => [object.id, object]));
@@ -324,7 +348,7 @@ const relinkReferences = async (
   tx: DbTransaction,
   organizationId: string,
   objects: readonly ObjectRow[],
-  tables: ReadonlyMap<string, IntrospectedTableDetail>,
+  tables: ReadonlyMap<string, ImportTable>,
 ) => {
   const attributesByObject = await loadAttributeRowsByObject(
     tx,
@@ -363,19 +387,21 @@ const inNamingTransaction = async <T>(
   }
 };
 
-/** A connected source by id or name; BAD_REQUEST for the managed one. */
-const requireConnectedSource = async (workspace: WorkspaceContext, ref: string) => {
+/** A source whose tables are imported (by id or name); BAD_REQUEST for one dataembed makes (DDL). */
+const requireImportingSource = async (workspace: WorkspaceContext, ref: string) => {
   const source = await requireDataSourceRef(db, workspace.organizationId, ref);
-  if (source.kind !== "postgres") {
-    throw badRequest("The workspace database's objects are already in dataembed.");
+  if (DATA_SOURCE_KINDS[source.kind].capabilities.ddl) {
+    throw badRequest(
+      "Objects of the workspace database are made in dataembed: there are no tables to import.",
+    );
   }
   return source;
 };
 
 /** Exposes tables of a connected database as objects (already-imported ones are returned as is). */
 export const importTables = async (workspace: WorkspaceContext, input: ImportTablesInput) => {
-  const source = await requireConnectedSource(workspace, input.dataSource);
-  const snapshot = await introspectDetail(source);
+  const source = await requireImportingSource(workspace, input.dataSource);
+  const snapshot = await importSnapshot(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
   const requested = input.tables.map((ref) => {
     const table = tables.get(tableKey(ref.schema, ref.table));
@@ -416,7 +442,7 @@ export const importTables = async (workspace: WorkspaceContext, input: ImportTab
  */
 const syncedConfig = (
   row: AttributeRow,
-  column: IntrospectedColumnDetail,
+  column: ImportColumn,
   type: AttributeType,
 ): AttributeConfig => {
   const fresh = configOf(column, type);
@@ -443,9 +469,9 @@ const syncedConfig = (
  * column's plain type again, so values the database now accepts can be written. Null when
  * nothing changes.
  */
-const typeChangeOf = (row: AttributeRow, column: IntrospectedColumnDetail) => {
+const typeChangeOf = (row: AttributeRow, column: ImportColumn) => {
   const plain = plainTypeOf(column);
-  if (row.pgType !== column.pgType || row.isArray !== column.isArray) {
+  if (row.sourceType !== column.sourceType || row.isArray !== column.isArray) {
     return { config: syncedConfig(row, column, plain), type: plain };
   }
   if (row.type !== "select" && row.type !== "multi_select") {
@@ -460,12 +486,12 @@ const typeChangeOf = (row: AttributeRow, column: IntrospectedColumnDetail) => {
 };
 
 /** Whether a column attribute already says what introspection says of its column. */
-const matchesColumn = (row: AttributeRow, column: IntrospectedColumnDetail) =>
+const matchesColumn = (row: AttributeRow, column: ImportColumn) =>
   row.drift === "ok" &&
   row.isArray === column.isArray &&
   row.isNullable === column.isNullable &&
   row.isReadOnly === !column.isUpdatable &&
-  row.pgType === column.pgType;
+  row.sourceType === column.sourceType;
 
 /**
  * Brings one imported object's attributes (`attributes`, in display order) in line with its
@@ -475,7 +501,7 @@ const syncObject = async (
   tx: DbTransaction,
   object: ObjectRow,
   attributes: readonly AttributeRow[],
-  table: IntrospectedTableDetail | undefined,
+  table: ImportTable | undefined,
 ) => {
   const columns = new Map((table?.columns ?? []).map((column) => [column.name, column]));
   let missing = 0;
@@ -504,7 +530,7 @@ const syncObject = async (
           isArray: column.isArray,
           isNullable: column.isNullable,
           isReadOnly: !column.isUpdatable,
-          pgType: column.pgType,
+          sourceType: column.sourceType,
         })
         .where(eq(attribute.id, row.id));
     }
@@ -541,8 +567,8 @@ const syncObject = async (
  * between imported tables are re-checked and linked.
  */
 export const syncDataSource = async (workspace: WorkspaceContext, ref: string) => {
-  const source = await requireConnectedSource(workspace, ref);
-  const snapshot = await introspectDetail(source);
+  const source = await requireImportingSource(workspace, ref);
+  const snapshot = await importSnapshot(source);
   const tables = new Map(snapshot.map((table) => [tableKey(table.schema, table.name), table]));
   return await inNamingTransaction(async (tx) => {
     const objects = await importedObjectsOf(tx, workspace.organizationId, source.id);

@@ -17,10 +17,10 @@ import { FieldError } from "@repo/ui/components/field";
 import { toast } from "@repo/ui/components/sonner";
 
 import type {
-  ConnectionInput,
   DataSource,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
+import type { ConnectionInput } from "@repo/contract/data-source/kinds";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -31,6 +31,7 @@ import {
   draftOfSource,
   EMPTY_CONNECTION,
   namedConnectionOf,
+  postgresSettingsOf,
 } from "./connection-draft";
 import { ConnectionFields, TestResultPanel } from "./connection-form";
 
@@ -45,13 +46,22 @@ const sameConnection = (draft: ConnectionDraft, source: DataSource) =>
   JSON.stringify({ ...draft, name: "", password: "" }) ===
   JSON.stringify({ ...draftOfSource(source), name: "", password: "" });
 
-/** Whether `connection` reaches the database `source` does, as the same user. */
-const sameEndpoint = (connection: ConnectionInput, source: DataSource) =>
-  connection.host === source.host &&
-  connection.port === source.port &&
-  connection.database === source.database &&
-  connection.username === source.username &&
-  connection.sslMode === source.sslMode;
+/**
+ * Whether `connection` reaches the database `source` does, as the same user over the same TLS
+ * (the stored password is never sent anywhere else).
+ */
+const sameEndpoint = (connection: ConnectionInput, source: DataSource) => {
+  const stored = postgresSettingsOf(source);
+  return (
+    stored !== null &&
+    connection.host === stored.host &&
+    connection.port === stored.port &&
+    connection.database === stored.database &&
+    connection.username === stored.username &&
+    connection.sslMode === stored.sslMode &&
+    connection.ca === stored.ca
+  );
+};
 
 const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogProps, "open">) => {
   const router = useRouter();
@@ -133,29 +143,16 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
     if (!checked.connection) {
       return;
     }
-    const { name, ...connection } = checked.connection;
+    const { accessMode, connection, name, schemas } = checked.connection;
     if (source) {
       const moved = draft.password !== "" || !sameEndpoint(connection, source);
       if (moved && draft.password === "") {
         setProblem("Enter the password to save the changed connection details.");
         return;
       }
-      const changes = {
-        accessMode: connection.accessMode,
-        dataSource: source.id,
-        name,
-        schemas: connection.schemas,
-      };
+      const changes = { accessMode, dataSource: source.id, name, schemas };
       if (moved) {
-        updateConnection.mutate({
-          ...changes,
-          database: connection.database,
-          host: connection.host,
-          password: connection.password,
-          port: connection.port,
-          sslMode: connection.sslMode,
-          username: connection.username,
-        });
+        updateConnection.mutate({ ...changes, connection });
       } else {
         update.mutate(changes);
       }
@@ -167,7 +164,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
   return (
     <form className="flex min-h-0 flex-col gap-5" onSubmit={handleSubmit}>
       <DialogHeader>
-        <DialogTitle>{source ? `Edit ${source.name}` : "Connect Postgres"}</DialogTitle>
+        <DialogTitle>{source ? `Edit ${source.name}` : "Connect PostgreSQL"}</DialogTitle>
         <DialogDescription>
           Records stay in your database; dataembed reads them live and never copies rows. Use a
           dedicated role with access to only the tables you want here.
@@ -179,10 +176,10 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
           errors={errors}
           onChange={change}
           disabled={busy}
-          passwordSet={source?.hasPassword ?? false}
+          secretsSet={source?.secretsSet ?? false}
         />
       </div>
-      {result ? <TestResultPanel accessMode={draft.accessMode} result={result} /> : null}
+      {result ? <TestResultPanel result={result} /> : null}
       {problem ? <FieldError>{problem}</FieldError> : null}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={runTest} loading={testing} disabled={busy}>
@@ -196,7 +193,7 @@ const ConnectionDialogBody = ({ onOpenChange, source }: Omit<ConnectionDialogPro
   );
 };
 
-/** Connects a Postgres database, or edits a stored connection, with a test before saving. */
+/** Connects a PostgreSQL database, or edits a stored connection, with a test before saving. */
 export const ConnectionDialog = ({ onOpenChange, open, source }: ConnectionDialogProps) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[minmax(0,1fr)] sm:max-w-2xl">

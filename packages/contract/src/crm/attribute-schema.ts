@@ -186,7 +186,8 @@ export interface Attribute extends AttributeCapabilities {
   objectId: string;
   /** Source column for `storage: "column"`. */
   columnName: string | null;
-  pgType: string | null;
+  /** For column storage, the column's type as its source's kind spells it (`int4`, `text`). */
+  sourceType: string | null;
   position: number;
   slug: string;
   storage: AttributeStorage;
@@ -198,13 +199,13 @@ export interface Attribute extends AttributeCapabilities {
  * filter in the source (the attribute DTO and the service's row both fit).
  */
 export const isColumnAttribute = <
-  T extends Pick<Attribute, "columnName" | "drift" | "pgType" | "storage">,
+  T extends Pick<Attribute, "columnName" | "drift" | "sourceType" | "storage">,
 >(
   attribute: T,
-): attribute is T & { columnName: string; pgType: string } =>
+): attribute is T & { columnName: string; sourceType: string } =>
   attribute.storage === "column" &&
   attribute.columnName !== null &&
-  attribute.pgType !== null &&
+  attribute.sourceType !== null &&
   attribute.drift === "ok";
 
 /**
@@ -212,7 +213,7 @@ export const isColumnAttribute = <
  * a column its table still has. A column gone from its table filters nothing.
  */
 export const isFilterableAttribute = (
-  attribute: Pick<Attribute, "columnName" | "drift" | "pgType" | "storage">,
+  attribute: Pick<Attribute, "columnName" | "drift" | "sourceType" | "storage">,
 ) => attribute.storage === "overlay" || isColumnAttribute(attribute);
 
 /** Filter variant per attribute type, shared by the grid's filter menus and the compiler. */

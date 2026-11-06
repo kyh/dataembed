@@ -44,8 +44,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import postgres from "postgres";
 import { z } from "zod";
 
-import type { DataSourceSql, SideTarget } from "../pool-cache";
-import { endpointOf, withSideConnection } from "../pool-cache";
+import type { DataSourceSql, SideTarget } from "./pool-cache";
+import { endpointOf, withSideConnection } from "./pool-cache";
 import { withDeadline } from "./deadline";
 import { postgresErrorIn } from "./driver-error";
 

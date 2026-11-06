@@ -15,7 +15,11 @@ import { generateApiKey } from "../api-keys/api-key-auth";
 import { bootstrapWorkspace, seedWorkspace } from "../crm/bootstrap";
 import { randomSlugSuffix, workspaceSlug } from "../crm/workspace-slug";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { closeExternalPools, closeManagedPool, getManagedPool } from "../datasource/pool-cache";
+import {
+  closeExternalPools,
+  closeManagedPool,
+  getManagedPool,
+} from "../datasource/postgres/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { membershipIdOf } from "../workspace/membership";
 import { createWorkspaceContext } from "../workspace/workspace-context";

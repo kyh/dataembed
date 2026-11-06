@@ -101,19 +101,25 @@ describe("describeToolCall", () => {
 
   test("secrets show as dots in the input, and never in the title", () => {
     const display = describeToolCall("data_sources_create", {
-      database: "crm",
-      host: "db.example.com",
+      connection: {
+        database: "crm",
+        host: "db.example.com",
+        kind: "postgres",
+        password: "hunter2",
+        username: "crm",
+      },
       name: "Production",
-      password: "hunter2",
-      username: "crm",
     });
     assert.equal(display.approval, "Connect a data source: Production");
     assert.deepEqual(display.input, {
-      database: "crm",
-      host: "db.example.com",
+      connection: {
+        database: "crm",
+        host: "db.example.com",
+        kind: "postgres",
+        password: WRITE_ONLY_MASK,
+        username: "crm",
+      },
       name: "Production",
-      password: WRITE_ONLY_MASK,
-      username: "crm",
     });
     const secrets = describeToolCall("plugins_set_secrets", {
       pluginId: "web-search",

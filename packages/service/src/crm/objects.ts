@@ -24,12 +24,10 @@ import { ORPCError } from "@orpc/server";
 import { pluralize } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 
-import type { KeyCheck, ObjectBinding } from "../datasource/adapter";
 import { DataSourceError } from "../datasource/errors";
-import { mapAttributeType, pgTypeInfo } from "../datasource/postgres/type-map";
+import type { KeyCheck, ObjectBinding, SourceTypeMap } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertAdmin } from "../workspace/workspace-context";
-import { adapterForDataSource } from "./adapters";
 import { findManagedSource } from "./bootstrap";
 import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
@@ -43,12 +41,14 @@ import {
   bindingOf,
   loadObjectSchema,
   loadSchemaOf,
+  requireDataSourceRef,
   requireObjectRow,
   resolveAttribute,
   sameColumns,
 } from "./metadata";
 import type { SlugAttempt } from "./slugs";
 import { createWithSlug } from "./slugs";
+import { openSource, typeMapOf } from "./sources";
 import { listViews, loadViewRows, toViews } from "./views";
 
 /** Every object of the workspace, in sidebar order, with how many fields it shows. */
@@ -226,7 +226,7 @@ const assertKeyChangeable = async (executor: DbExecutor, object: ObjectRow) => {
   }
 };
 
-/** The adapter's key check, with a timeout reported as `timeoutMessage()`. */
+/** The source's key check, with a timeout reported as `timeoutMessage()`. */
 const scanKey = async (
   source: DataSourceRow,
   binding: ObjectBinding,
@@ -234,7 +234,7 @@ const scanKey = async (
   timeoutMessage: () => string,
 ): Promise<KeyCheck> => {
   try {
-    return await adapterForDataSource(source).checkKey(binding, columns);
+    return await openSource(source).reader.checkKey(binding, columns);
   } catch (error) {
     if (error instanceof DataSourceError && error.code === "timeout") {
       throw new ORPCError("GATEWAY_TIMEOUT", { cause: error, message: timeoutMessage() });
@@ -258,7 +258,7 @@ const verifyKey = async (
   const names = columns.map((column) => `"${column}"`);
   const single = names.length === 1;
   const subject = single ? names.join("") : names.join(" + ");
-  const check = await scanKey(source, bindingOf(object, attributes), columns, () => {
+  const check = await scanKey(source, bindingOf(source, object, attributes), columns, () => {
     const verb = single ? "is" : "are";
     return `Checking that ${subject} ${verb} unique took too long: the table may be too large to scan. Try again, or choose columns with a unique index.`;
   });
@@ -395,16 +395,17 @@ const referencesTo = (executor: DbExecutor, organizationId: string, objectId: st
       ),
     );
 
-/** The type a connected column falls back to once its reference target is gone. */
-const plainTypeOf = (row: AttributeRow) =>
-  row.pgType && row.columnName
-    ? mapAttributeType({
-        isArray: row.isArray,
-        kind: pgTypeInfo(row.pgType).kind,
-        name: row.columnName,
-        udt: row.pgType,
-      })
-    : "text";
+/**
+ * The type a connected column falls back to once its reference target is gone, as its source's
+ * type map reads the column.
+ */
+const plainTypeOf = (typeMap: SourceTypeMap, row: AttributeRow) => {
+  if (!row.sourceType || !row.columnName) {
+    return "text";
+  }
+  const column = { isArray: row.isArray, name: row.columnName, sourceType: row.sourceType };
+  return typeMap.attributeType({ ...column, kind: typeMap.bindColumn(column).kind });
+};
 
 /**
  * Deletes an object. A managed object's table is dropped, and so are managed reference columns
@@ -435,6 +436,10 @@ export const deleteObject = async (workspace: WorkspaceContext, ref: string) => 
   const managedReferences = references.filter(
     (row) => referencingObjects.get(row.objectId)?.origin === "managed",
   );
+  // References link tables of one source: the deleted object's.
+  const typeMap = typeMapOf(
+    await requireDataSourceRef(db, workspace.organizationId, object.dataSourceId),
+  );
   if (object.origin === "managed") {
     // One DDL transaction: if it fails (a lock timeout), no table or column has changed.
     await dropManagedObject(
@@ -458,7 +463,7 @@ export const deleteObject = async (workspace: WorkspaceContext, ref: string) => 
     for (const row of references.filter((candidate) => !dropped.has(candidate.id))) {
       await tx
         .update(attribute)
-        .set({ config: {}, type: plainTypeOf(row) })
+        .set({ config: {}, type: plainTypeOf(typeMap, row) })
         .where(eq(attribute.id, row.id));
     }
     await tx

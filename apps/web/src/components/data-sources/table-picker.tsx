@@ -68,7 +68,7 @@ const ColumnsPreview = ({ table }: { table: IntrospectedTable }) => (
               </span>
             </td>
             <td className="py-1 pr-4 font-mono text-muted-foreground">
-              {column.pgType}
+              {column.sourceType}
               {column.isArray ? "[]" : ""}
             </td>
             <td className="py-1 pr-4">

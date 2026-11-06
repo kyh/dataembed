@@ -11,7 +11,7 @@ import { recordEvent, recordValue } from "@repo/db/drizzle-schema";
 import type postgres from "postgres";
 
 import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture, customerDatabaseUrl } from "../testing/connected-source";

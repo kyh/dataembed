@@ -81,8 +81,8 @@ const createManagedSource = async (tx: DbTransaction, organizationId: string) =>
     .insert(dataSource)
     .values({
       accessMode: "read_write",
+      connection: { schema },
       kind: "managed",
-      managedSchema: schema,
       name: MANAGED_SOURCE_NAME,
       nameKey: nameKey(MANAGED_SOURCE_NAME),
       organizationId,

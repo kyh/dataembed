@@ -21,7 +21,7 @@ import postgres from "postgres";
 import { z } from "zod";
 
 import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { MANAGED_POOL_SIZE, getManagedPool } from "../datasource/pool-cache";
+import { MANAGED_POOL_SIZE, getManagedPool } from "../datasource/postgres/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { onWorkspaceEvent } from "../plugins/events";
 import type { ConnectedFixture } from "../testing/connected-source";
@@ -49,7 +49,7 @@ import {
 } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { MANAGED_SHARE_PER_WORKSPACE } from "./adapters";
+import { MANAGED_SHARE_PER_WORKSPACE } from "../datasource/kinds/managed";
 import { BOOKKEEPING_BUDGET_MS, isRetryable, runBookkeeping } from "./bookkeeping";
 import { createdPlan, deletedPlan, enrichedPlan, updatedPlan } from "./bookkeeping-plan";
 import { sweepIntents } from "./bookkeeping-recovery";

@@ -13,30 +13,26 @@ import {
   FieldSet,
 } from "@repo/ui/components/field";
 import { Input } from "@repo/ui/components/input";
+import { Textarea } from "@repo/ui/components/textarea";
 import { cn } from "cn";
 
 import type {
   AccessMode,
   ConnectionErrorKind,
-  SslMode,
   TestConnectionResult,
 } from "@repo/contract/data-source/data-source-schema";
+import type { PostgresSslMode } from "@repo/contract/data-source/kinds/postgres";
 
 import type { ConnectionDraft, ConnectionErrors } from "./connection-draft";
 
-const SSL_MODES: { description: string; label: string; value: SslMode }[] = [
+const SSL_MODES: { description: string; label: string; value: PostgresSslMode }[] = [
   {
-    description: "Encrypts and checks the server's certificate and host name. Use this.",
+    description: "Encrypts and checks the server's certificate and host name.",
     label: "Verify (recommended)",
     value: "verify-full",
   },
   {
-    description: "Encrypts without checking who answers — open to interception.",
-    label: "Encrypt only",
-    value: "require",
-  },
-  {
-    description: "No encryption. Only for a database on a private network you trust.",
+    description: "No encryption. For development only: refused in production.",
     label: "Off",
     value: "disable",
   },
@@ -80,7 +76,7 @@ const ChoiceGroup = <T extends string>({
 }) => (
   <FieldSet className="gap-2">
     <FieldLegend variant="label">{legend}</FieldLegend>
-    <div className="grid gap-1.5 sm:grid-cols-3">
+    <div className="grid gap-1.5 sm:grid-cols-2">
       {choices.map((choice) => (
         <label
           key={choice.value}
@@ -113,8 +109,8 @@ interface ConnectionFieldsProps {
   /** What is wrong with each field (`connectionOf`), shown under it. */
   errors: ConnectionErrors;
   onChange: (patch: Partial<ConnectionDraft>) => void;
-  /** Editing a stored source: the password may stay blank to keep it, on the same endpoint. */
-  passwordSet: boolean;
+  /** Editing a source whose credentials are stored: blank keeps them, on the same endpoint. */
+  secretsSet: boolean;
 }
 
 /** The connection details of a Postgres data source. */
@@ -123,7 +119,7 @@ export const ConnectionFields = ({
   draft,
   errors,
   onChange,
-  passwordSet,
+  secretsSet,
 }: ConnectionFieldsProps) => {
   const id = useId();
   const input = (
@@ -162,13 +158,13 @@ export const ConnectionFields = ({
       {input(
         "password",
         "Password",
-        passwordSet ? (
+        secretsSet ? (
           <FieldDescription>
-            Leave blank to keep the saved password. A new host, port, database, user or SSL mode
-            needs it again.
+            Leave blank to keep the saved password. A new host, port, database, user, encryption or
+            CA needs it again.
           </FieldDescription>
         ) : null,
-        { placeholder: passwordSet ? "••••••••" : "", type: "password" },
+        { placeholder: secretsSet ? "••••••••" : "", type: "password" },
       )}
       {input(
         "schemas",
@@ -178,13 +174,34 @@ export const ConnectionFields = ({
         </FieldDescription>,
       )}
       <ChoiceGroup
-        legend="Encryption (SSL)"
+        legend="Encryption (TLS)"
         name={`${id}-ssl`}
         choices={SSL_MODES}
         value={draft.sslMode}
         disabled={disabled}
         onChange={(sslMode) => onChange({ sslMode })}
       />
+      {draft.sslMode === "verify-full" ? (
+        <Field data-invalid={errors.ca !== undefined}>
+          <FieldLabel htmlFor={`${id}-ca`}>CA certificate (optional)</FieldLabel>
+          <Textarea
+            id={`${id}-ca`}
+            value={draft.ca}
+            rows={4}
+            disabled={disabled}
+            spellCheck={false}
+            placeholder="-----BEGIN CERTIFICATE-----"
+            className="field-sizing-fixed font-mono text-xs md:text-xs"
+            aria-invalid={errors.ca !== undefined}
+            onChange={(event) => onChange({ ca: event.target.value })}
+          />
+          <FieldDescription>
+            For a server whose certificate comes from its own CA (managed providers publish theirs).
+            When set, only this CA is trusted.
+          </FieldDescription>
+          {errors.ca === undefined ? null : <FieldError>{errors.ca}</FieldError>}
+        </Field>
+      ) : null}
       <ChoiceGroup
         legend="Access"
         name={`${id}-access`}
@@ -215,18 +232,28 @@ const ERROR_TITLES: Record<ConnectionErrorKind, string> = {
 };
 
 /**
- * What a connection test found: the server and role on success, a plain reason on failure. For a
- * read-write connection, it also names the functions record writes need that the role can't run.
+ * What a connection test found: the server (and whether it only allows reads) on success, with
+ * what to mind; a plain reason on failure.
  */
-export const TestResultPanel = ({
-  accessMode,
-  result,
-}: {
-  accessMode: AccessMode;
-  result: TestConnectionResult;
-}) => {
-  if (!result.ok) {
-    return (
+export const TestResultPanel = ({ result }: { result: TestConnectionResult }) => (
+  <output aria-live="polite" className="flex flex-col gap-2">
+    {result.ok ? (
+      <>
+        <div className="flex gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm">
+          <CircleCheckIcon className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <div>
+            <p className="font-medium">Connected</p>
+            <p className="text-xs text-muted-foreground">
+              {result.server}
+              {result.readOnly ? " · the server only allows reads" : ""}
+            </p>
+          </div>
+        </div>
+        {result.warnings.map((warning) => (
+          <Warning key={warning.code}>{warning.message}</Warning>
+        ))}
+      </>
+    ) : (
       <div className="flex gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
         <CircleXIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
         <div>
@@ -234,34 +261,6 @@ export const TestResultPanel = ({
           <p className="text-xs text-muted-foreground">{result.message}</p>
         </div>
       </div>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm">
-        <CircleCheckIcon className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-        <div>
-          <p className="font-medium">Connected</p>
-          <p className="text-xs text-muted-foreground">
-            PostgreSQL {Math.floor(result.serverVersion / 10_000)}
-            {result.readOnly ? " · the server only allows reads" : ""}
-          </p>
-        </div>
-      </div>
-      {accessMode === "read_write" && result.missingWriteFunctions.length > 0 ? (
-        <Warning>
-          Record writes need functions this user can&apos;t run:{" "}
-          {result.missingWriteFunctions.join(", ")}. Grant them with{" "}
-          <code>GRANT EXECUTE ON FUNCTION … TO {"<user>"}</code>; until then, edits, new records,
-          deletes and fields stored in Dataembed fail. Reads still work.
-        </Warning>
-      ) : null}
-      {result.overprivileged ? (
-        <Warning>
-          This user is a superuser or bypasses row-level security. Create a dedicated role with
-          access to just the tables you want in dataembed.
-        </Warning>
-      ) : null}
-    </div>
-  );
-};
+    )}
+  </output>
+);

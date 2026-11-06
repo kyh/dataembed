@@ -62,13 +62,25 @@ const fieldNames = (schema: JsonValue | undefined): string[] =>
         ...fieldNames(jsonObjectSchema.safeParse(schema).data?.items),
       ];
 
-/** The dotted paths of a JSON Schema's `writeOnly` properties. */
-const writeOnlyPaths = (schema: JsonValue | undefined, prefix = ""): string[] =>
-  propertiesOf(schema).flatMap(([name, inner]) =>
-    jsonObjectSchema.safeParse(inner).data?.writeOnly === true
-      ? [`${prefix}${name}`]
-      : writeOnlyPaths(inner, `${prefix}${name}.`),
+/** The options of a JSON Schema union (`oneOf`, as a discriminated union is, or `anyOf`). */
+const unionOptionsOf = (schema: JsonValue | undefined): JsonValue[] => {
+  const object = jsonObjectSchema.safeParse(schema).data;
+  return [object?.oneOf, object?.anyOf].flatMap((options) =>
+    Array.isArray(options) ? options : [],
   );
+};
+
+/** The dotted paths of a JSON Schema's `writeOnly` properties, in every option of a union. */
+const writeOnlyPaths = (schema: JsonValue | undefined, prefix = ""): string[] => [
+  ...new Set([
+    ...unionOptionsOf(schema).flatMap((option) => writeOnlyPaths(option, prefix)),
+    ...propertiesOf(schema).flatMap(([name, inner]) =>
+      jsonObjectSchema.safeParse(inner).data?.writeOnly === true
+        ? [`${prefix}${name}`]
+        : writeOnlyPaths(inner, `${prefix}${name}.`),
+    ),
+  ]),
+];
 
 /** Every word that reads like one of our tool names (`records_list`, `workspace_describe`). */
 const NAMESPACES = [
@@ -215,13 +227,17 @@ describe("the agent surface", () => {
       { pluginId: "web-search", secrets: { exa: WRITE_ONLY_MASK, parallel: null } },
     );
     const shown = maskWriteOnly(connect, {
-      database: "crm",
-      host: "db.example.com",
+      connection: {
+        database: "crm",
+        host: "db.example.com",
+        kind: "postgres",
+        password: "hunter2",
+        username: "crm",
+      },
       name: "Prod",
-      password: "hunter2",
-      username: "crm",
     });
     assert.doesNotMatch(JSON.stringify(shown), /hunter2/u);
+    assert.match(JSON.stringify(shown), /db\.example\.com/u, "only the password is masked");
     assert.doesNotMatch(callSubject(shown), /hunter2|••/u);
   });
 

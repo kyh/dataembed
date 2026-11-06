@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { ColumnBinding, ColumnKind } from "../adapter";
+import type { ColumnKind } from "../source";
+import type { PgColumn } from "./binding";
+import { pgColumnOf } from "./binding";
 import { numberFromText, timestampFromText, valueFromText, valueToParam } from "./normalize";
 
-const column = (kind: ColumnKind, cast: string, isArray = false): ColumnBinding => ({
-  cast,
-  column: "c",
-  isArray,
-  kind,
-});
+/** A column `c` of `kind`, of the source type `sourceType` (which names its cast). */
+const column = (kind: ColumnKind, sourceType: string, isArray = false): PgColumn =>
+  pgColumnOf({ column: "c", isArray, kind, sourceType });
 
 /** A validation error naming the column `c`. */
 const VALIDATION_ERROR = { code: "validation", column: "c", name: "DataSourceError" };
@@ -87,7 +86,7 @@ describe("writing values", () => {
   });
 
   test("rejects values that do not fit, naming the column", () => {
-    const cases: [ColumnBinding, Parameters<typeof valueToParam>[1]][] = [
+    const cases: [PgColumn, Parameters<typeof valueToParam>[1]][] = [
       [column("number", "numeric"), "abc"],
       [column("number", "numeric"), Number.NaN],
       [column("number", "numeric"), Number.POSITIVE_INFINITY],

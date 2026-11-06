@@ -97,7 +97,7 @@ export const RecordKeyForm = ({
                 <span className="font-medium">{attribute.label}</span>
                 <span className="truncate font-mono text-xs text-muted-foreground">
                   {columnName}
-                  {attribute.pgType ? ` · ${attribute.pgType}` : ""}
+                  {attribute.sourceType ? ` · ${attribute.sourceType}` : ""}
                 </span>
                 {position !== -1 && picked.length > 1 ? (
                   <span className="text-xs text-muted-foreground">#{position + 1}</span>

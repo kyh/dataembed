@@ -9,7 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import postgres from "postgres";
 
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 
 /** plpgsql that refuses with an error worth retrying (a serialization failure). */

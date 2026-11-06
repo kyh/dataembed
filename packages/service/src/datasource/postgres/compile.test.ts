@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { AdapterCondition, ListQuery, ObjectBinding } from "../adapter";
+import type { ListQuery, ObjectBinding, SourceCondition, SourceFilter } from "../source";
 import {
   compileCappedCount,
   compileDelete,
@@ -27,22 +27,22 @@ import { arrayLiteral, createParamList, escapeLike, quoteIdent } from "./sql";
 
 const deals: ObjectBinding = {
   columns: [
-    { cast: "int8", column: "id", isArray: false, kind: "number" },
-    { cast: "text", column: "title", isArray: false, kind: "text" },
-    { cast: "int4", column: "score", isArray: false, kind: "number" },
-    { cast: "float8", column: "probability", isArray: false, kind: "number" },
-    { cast: "numeric", column: "amount", isArray: false, kind: "number" },
-    { cast: "bool", column: "won", isArray: false, kind: "boolean" },
-    { cast: "date", column: "due", isArray: false, kind: "date" },
-    { cast: "timestamptz", column: "closed_at", isArray: false, kind: "timestamp" },
-    { cast: "timestamp", column: "local_at", isArray: false, kind: "timestamp" },
-    { cast: "uuid", column: "owner_id", isArray: false, kind: "uuid" },
-    { cast: '"crm"."stage"', column: "stage", isArray: false, kind: "enum" },
-    { cast: "text", column: "tags", isArray: true, kind: "text" },
-    { cast: '"crm"."stage"', column: "stages", isArray: true, kind: "enum" },
-    { cast: "jsonb", column: "meta", isArray: false, kind: "json" },
-    { cast: "inet", column: "ip", isArray: false, kind: "other" },
-    { cast: "text", column: 'we"ird', isArray: false, kind: "text" },
+    { column: "id", isArray: false, kind: "number", sourceType: "int8" },
+    { column: "title", isArray: false, kind: "text", sourceType: "text" },
+    { column: "score", isArray: false, kind: "number", sourceType: "int4" },
+    { column: "probability", isArray: false, kind: "number", sourceType: "float8" },
+    { column: "amount", isArray: false, kind: "number", sourceType: "numeric" },
+    { column: "won", isArray: false, kind: "boolean", sourceType: "bool" },
+    { column: "due", isArray: false, kind: "date", sourceType: "date" },
+    { column: "closed_at", isArray: false, kind: "timestamp", sourceType: "timestamptz" },
+    { column: "local_at", isArray: false, kind: "timestamp", sourceType: "timestamp" },
+    { column: "owner_id", isArray: false, kind: "uuid", sourceType: "uuid" },
+    { column: "stage", isArray: false, kind: "enum", sourceType: '"crm"."stage"' },
+    { column: "tags", isArray: true, kind: "text", sourceType: "text" },
+    { column: "stages", isArray: true, kind: "enum", sourceType: '"crm"."stage"' },
+    { column: "meta", isArray: false, kind: "json", sourceType: "jsonb" },
+    { column: "ip", isArray: false, kind: "other", sourceType: "inet" },
+    { column: 'we"ird', isArray: false, kind: "text", sourceType: "text" },
   ],
   primaryKey: ["id"],
   schema: "crm",
@@ -51,9 +51,9 @@ const deals: ObjectBinding = {
 
 const notes: ObjectBinding = {
   columns: [
-    { cast: "int8", column: "deal_id", isArray: false, kind: "number" },
-    { cast: "date", column: "day", isArray: false, kind: "date" },
-    { cast: "text", column: "body", isArray: false, kind: "text" },
+    { column: "deal_id", isArray: false, kind: "number", sourceType: "int8" },
+    { column: "day", isArray: false, kind: "date", sourceType: "date" },
+    { column: "body", isArray: false, kind: "text", sourceType: "text" },
   ],
   primaryKey: ["deal_id", "day"],
   schema: "crm",
@@ -62,21 +62,27 @@ const notes: ObjectBinding = {
 
 const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
 
+/** The moment every query of these tests runs at. */
+const NOW = new Date("2024-03-09T12:00:00Z");
+
 const where = (
-  conditions: AdapterCondition[],
+  conditions: SourceFilter["conditions"],
   options: { join?: "and" | "or"; object?: ObjectBinding; timeZone?: string } = {},
 ) => {
   const params = createParamList();
-  const context = createFilterContext(options.object ?? deals, params, options.timeZone ?? "UTC");
+  const context = createFilterContext(options.object ?? deals, params, {
+    now: NOW,
+    timeZone: options.timeZone ?? "UTC",
+  });
   const text = compileFilter(context, { conditions, join: options.join ?? "and" });
   return { params: params.values, text };
 };
 
 const condition = (
   column: string,
-  operator: Extract<AdapterCondition, { kind: "column" }>["operator"],
+  operator: Extract<SourceCondition, { kind: "column" }>["operator"],
   value: string | string[] = "",
-): AdapterCondition => ({ column, kind: "column", operator, value });
+): SourceCondition => ({ column, kind: "column", operator, value });
 
 const one = (
   column: string,
@@ -88,6 +94,7 @@ const listQuery = (overrides: Partial<ListQuery> = {}): ListQuery => ({
   cursor: null,
   filter: null,
   limit: 2,
+  now: NOW,
   object: deals,
   search: null,
   select: ["title"],
@@ -303,13 +310,13 @@ describe("date operators", () => {
     assert.deepEqual(
       where([condition("due", "isRelativeToToday", "-2 weeks")], { timeZone: "Europe/Paris" }),
       {
-        params: ["-2", "Europe/Paris"],
-        text: `("due" >= ((now() AT TIME ZONE $2::text)::date + make_interval(weeks => $1::text::int4))::date AND "due" < (((now() AT TIME ZONE $2::text)::date + make_interval(weeks => $1::text::int4))::date + make_interval(weeks => 1))::date)`,
+        params: ["-2", NOW.toISOString(), "Europe/Paris"],
+        text: `("due" >= (($2::text::timestamptz AT TIME ZONE $3::text)::date + make_interval(weeks => $1::text::int4))::date AND "due" < ((($2::text::timestamptz AT TIME ZONE $3::text)::date + make_interval(weeks => $1::text::int4))::date + make_interval(weeks => 1))::date)`,
       },
     );
-    // "-7 days" is the single day a week ago: [today - 7, today - 7 + 1 day).
+    // "-7 days" is the single day a week ago: [today - 7, today - 7 + 1 day), today the query's.
     const weekAgo = one("due", "isRelativeToToday", "-7 days");
-    assert.deepEqual(weekAgo.params, ["-7", "UTC"]);
+    assert.deepEqual(weekAgo.params, ["-7", NOW.toISOString(), "UTC"]);
     assert.match(
       weekAgo.text ?? "",
       /make_interval\(days => \$1::text::int4\)\)::date \+ make_interval\(days => 1\)/u,
@@ -386,14 +393,37 @@ describe("groups", () => {
     assert.throws(() => one('title"; DROP TABLE x; --', "eq", "x"), VALIDATION_ERROR);
   });
 
-  test("columns with unexpected casts are rejected", () => {
+  test("a source type is never spliced: an unknown one compares as text", () => {
     const tampered: ObjectBinding = {
       ...deals,
-      columns: [{ cast: "text); DROP TABLE x; --", column: "title", isArray: false, kind: "text" }],
+      columns: [
+        { column: "title", isArray: false, kind: "other", sourceType: "text); DROP TABLE x; --" },
+      ],
     };
-    assert.throws(
-      () => where([condition("title", "eq", "x")], { object: tampered }),
-      VALIDATION_ERROR,
+    assert.deepEqual(where([condition("title", "eq", "x")], { object: tampered }), {
+      params: ["x"],
+      text: `"title"::text = $1::text`,
+    });
+  });
+
+  test("nested groups compile in parentheses, every value bound", () => {
+    assert.deepEqual(
+      where([
+        { conditions: [condition("title", "eq", "a"), condition("score", "gt", "3")], join: "or" },
+        condition("won", "eq", "true"),
+      ]),
+      {
+        params: ["a", "3"],
+        text: `(("title" = $1::text OR "score" > $2::text::int8) AND "won" IS TRUE)`,
+      },
+    );
+    // A group that constrains nothing is left out; one condition needs no parentheses.
+    assert.deepEqual(
+      where([
+        { conditions: [condition("title", "eq", "")], join: "or" },
+        condition("won", "eq", "true"),
+      ]),
+      { params: [], text: `"won" IS TRUE` },
     );
   });
 
@@ -435,7 +465,7 @@ describe("records (overlay pushdown)", () => {
 describe("search", () => {
   test("ORs a case-insensitive match across columns by their text", () => {
     const params = createParamList();
-    const text = compileSearch(createFilterContext(deals, params, "UTC"), {
+    const text = compileSearch(createFilterContext(deals, params, { now: NOW, timeZone: "UTC" }), {
       columns: ["title", "score"],
       text: " 5%_ ",
     });
@@ -447,7 +477,7 @@ describe("search", () => {
   });
 
   test("blank search is no condition", () => {
-    const context = createFilterContext(deals, createParamList(), "UTC");
+    const context = createFilterContext(deals, createParamList(), { now: NOW, timeZone: "UTC" });
     assert.equal(compileSearch(context, { columns: ["title"], text: "  " }), null);
     assert.equal(compileSearch(context, null), null);
   });
@@ -574,6 +604,7 @@ describe("other statements", () => {
     const compiled = compileCappedCount(
       {
         filter: { conditions: [condition("won", "eq", "true")], join: "and" },
+        now: NOW,
         object: deals,
         search: null,
         timeZone: "UTC",

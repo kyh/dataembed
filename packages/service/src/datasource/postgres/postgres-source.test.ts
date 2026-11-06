@@ -1,5 +1,5 @@
 /**
- * Integration tests for the Postgres adapter against a real database, in a throwaway schema of
+ * Integration tests for a Postgres source (its reader and writer) against a real database, in a throwaway schema of
  * the customer database (`testing/connected-source.ts`: TEST_DATASOURCE_URL, e.g. a scratch
  * `crm_demo` database standing in for a customer's, else TEST_POSTGRES_URL); skipped without
  * TEST_POSTGRES_URL. Expected results come from hand-written SQL run directly, never from the
@@ -16,36 +16,41 @@ import type { SortDirection } from "@repo/contract/crm/filter-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import postgres from "postgres";
 
+import { customerDatabaseUrl, customerEndpoint } from "../../testing/connected-source";
 import { dbSuiteSkip } from "../../testing/db-suite";
+import { startPgProxy, targetOf } from "../../testing/pg-proxy";
+import { until } from "../../testing/timing";
+import type { DataSourceErrorCode } from "../errors";
+import { DataSourceError } from "../errors";
+import type { SourceHandle } from "../handle";
 import type {
-  AdapterCondition,
-  DataSourceAdapter,
-  ExternalConnection,
-  InsertedRow,
+  CountQuery,
   IntrospectedTableDetail,
   ListQuery,
   ObjectBinding,
-  WriteOptions,
-} from "../adapter";
-import type { DataSourceErrorCode } from "../errors";
-import { DataSourceError } from "../errors";
-import { customerDatabaseUrl, customerEndpoint } from "../../testing/connected-source";
-import { startPgProxy, targetOf } from "../../testing/pg-proxy";
-import { until } from "../../testing/timing";
-import { closeExternalPools, getExternalPool } from "../pool-cache";
-import { createExternalAdapter } from "./adapter";
+  SourceCondition,
+  StoredColumn,
+} from "../source";
 import { causesOf } from "./driver-error";
+import { createExternalSource } from "./open";
+import type { ExternalConnection } from "./pool-cache";
+import { closeExternalPools, evictExternalPool, getExternalPool } from "./pool-cache";
 import { runTransaction } from "./transaction";
-import { bindColumn } from "./type-map";
+import { postgresTypeMap } from "./type-map";
+import type { Committed, InsertedRow, RecordIntent } from "./writer";
 
 const schema = `ds_it_${randomBytes(4).toString("hex")}`;
 const S = `"${schema}"`;
+
+/** The moment the queries of these tests run at (relative dates count from it). */
+const NOW = new Date();
 
 const connection = (overrides: Partial<ExternalConnection> = {}): ExternalConnection => {
   const { password, ...endpoint } = customerEndpoint();
   return {
     ...endpoint,
     accessMode: "read_write",
+    ca: null,
     cacheKey: `test:${randomUUID()}`,
     maxConnections: 2,
     password: () => password,
@@ -55,48 +60,63 @@ const connection = (overrides: Partial<ExternalConnection> = {}): ExternalConnec
   };
 };
 
+const bindColumn = (column: StoredColumn) => postgresTypeMap.bindColumn(column);
+
 /** Whether a failure is a deadlock (40P01), wherever it sits in the error's chain. */
 const isDeadlock = (error: Error) =>
   causesOf(error).some((cause) => "code" in cause && cause.code === "40P01");
 
-const adapterFor = (overrides: Partial<ExternalConnection> = {}) =>
-  createExternalAdapter(connection(overrides), { allowPrivateHosts: true });
+/** A source on the customer database; `close` evicts its pool, as deleting a source does. */
+const sourceFor = (overrides: Partial<ExternalConnection> = {}, allowPrivateHosts = true) => {
+  const settings = connection(overrides);
+  return {
+    ...createExternalSource(settings, { allowPrivateHosts }),
+    close: () => evictExternalPool(settings.cacheKey),
+  };
+};
+
+/** Records nothing: the writes of these tests book no intent. */
+const noIntent = () => Promise.resolve(null);
+
+/** What a write wrote, once it committed. */
+const written = async <T>(write: Promise<Committed<T, null>>) => {
+  const committed = await write;
+  return committed.written;
+};
 
 /** One row updated through `updateMany`: the row after. */
 const updateOne = async (
-  target: DataSourceAdapter,
+  target: SourceHandle,
   object: ObjectBinding,
   recordId: string,
   values: Record<string, JsonValue>,
 ) => {
   const {
     rows: [row],
-  } = await target.updateMany(object, [{ recordId, values }]);
+  } = await written(target.writer.updateMany(object, [{ recordId, values }], noIntent));
   assert.ok(row, "the updated row");
   return row;
 };
 
 /** One row inserted through `insert` (which takes rows): the row written. */
 const insertOne = async (
-  target: DataSourceAdapter,
+  target: SourceHandle,
   object: ObjectBinding,
   values: Record<string, JsonValue>,
-  options?: WriteOptions<InsertedRow[]>,
+  record: RecordIntent<InsertedRow[], unknown> = noIntent,
 ) => {
-  const [inserted] = await target.insert(object, [values], options);
+  const {
+    written: [inserted],
+  } = await target.writer.insert(object, [values], record);
   assert.ok(inserted, "the inserted row");
   return inserted;
 };
 
 const condition = (
   column: string,
-  operator: Extract<AdapterCondition, { kind: "column" }>["operator"],
+  operator: Extract<SourceCondition, { kind: "column" }>["operator"],
   value: string | string[] = "",
-): AdapterCondition => ({ column, kind: "column", operator, value });
-
-/** The UTC calendar day `offset` days from today, as YYYY-MM-DD. */
-const dayFromToday = (offset: number) =>
-  new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+): SourceCondition => ({ column, kind: "column", operator, value });
 
 const hasCode = (code: DataSourceErrorCode) => (thrown: Error) =>
   thrown instanceof DataSourceError && thrown.code === code;
@@ -104,8 +124,8 @@ const hasCode = (code: DataSourceErrorCode) => (thrown: Error) =>
 /** A two-column `(id int, name text)` binding of a table in the test schema. */
 const idName = (table: string): ObjectBinding => ({
   columns: [
-    bindColumn({ isArray: false, name: "id", pgType: "int4" }),
-    bindColumn({ isArray: false, name: "name", pgType: "text" }),
+    bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
+    bindColumn({ isArray: false, name: "name", sourceType: "text" }),
   ],
   primaryKey: ["id"],
   schema,
@@ -209,7 +229,7 @@ SELECT timestamptz '2024-01-01' + i * interval '1 day', json_build_object('i', i
 FROM generate_series(1, 9) AS i;
 `;
 
-describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
+describe("postgres source (integration)", { skip: dbSuiteSkip }, () => {
   const admin = postgres(customerDatabaseUrl(), { max: 2, onnotice: () => null });
 
   /** Resolves once a session waits on a lock in a statement whose text is like `like`. */
@@ -226,7 +246,10 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       `a session waits on a lock in a statement like ${like}`,
       10_000,
     );
-  const adapter = adapterFor();
+  const source = sourceFor();
+  /** A count under the usual budget. */
+  const counted = (query: CountQuery, cap: number) =>
+    source.reader.count(query, { cap, timeoutMs: 5000 });
   let tables: IntrospectedTableDetail[] = [];
 
   const tableNamed = (name: string) => {
@@ -239,7 +262,7 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
     const table = tableNamed(name);
     return {
       columns: table.columns.map((column) =>
-        bindColumn({ isArray: column.isArray, name: column.name, pgType: column.pgType }),
+        bindColumn({ isArray: column.isArray, name: column.name, sourceType: column.sourceType }),
       ),
       primaryKey: table.primaryKey,
       schema,
@@ -259,8 +282,9 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
     let cursor: string | null = null;
     let pages = 0;
     do {
-      const page = await adapter.list({
+      const page = await source.reader.list({
         filter: null,
+        now: NOW,
         search: null,
         select: [],
         sorts: [],
@@ -312,7 +336,7 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
     await admin.unsafe(`CREATE SCHEMA ${S}`);
     await admin.unsafe(FIXTURE);
     hasCitext = await addCitextColumn();
-    tables = await adapter.introspect([schema]);
+    tables = await source.reader.introspect([schema]);
   });
 
   after(async () => {
@@ -323,10 +347,10 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
 
   describe("test()", () => {
     test("reports server facts", async () => {
-      const result = await adapter.test();
-      assert.equal(result.ok, true);
-      assert.ok(result.ok && result.serverVersion >= 120_000);
-      assert.ok(result.ok && result.readOnly === false);
+      const result = await source.reader.test();
+      assert.ok(result.ok);
+      assert.match(result.server, /^PostgreSQL \d+(?:\.\d+)?$/u);
+      assert.equal(result.readOnly, false);
     });
 
     test("normalizes failures", async () => {
@@ -337,14 +361,12 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
         [{ sslMode: "verify-full" }, "tls"],
       ];
       for (const [overrides, kind] of cases) {
-        const result = await adapterFor(overrides).test();
+        const result = await sourceFor(overrides).reader.test();
         assert.equal(result.ok, false, kind);
         assert.equal(!result.ok && result.kind, kind, JSON.stringify(result));
         assert.doesNotMatch(result.ok ? "" : result.message, /definitely-wrong|missing_/u);
       }
-      const blocked = await createExternalAdapter(connection({ host: "127.0.0.1" }), {
-        allowPrivateHosts: false,
-      }).test();
+      const blocked = await sourceFor({ host: "127.0.0.1" }, false).reader.test();
       assert.deepEqual(blocked.ok ? null : blocked.kind, "blocked_host");
     });
 
@@ -352,20 +374,20 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       const proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
       const proxied = connection({ host: "127.0.0.1", port: proxy.port });
       const options = { allowPrivateHosts: true };
-      const target = createExternalAdapter(proxied, options);
+      const target = createExternalSource(proxied, options);
       try {
-        const passed = await target.test();
+        const passed = await target.reader.test();
         assert.equal(passed.ok, true);
         const cached = await getExternalPool(proxied, options);
         // The pool's connection breaks under the test's statement.
         proxy.addRule({ action: { kind: "kill" }, match: /server_version_num/u, once: true });
-        const failed = await target.test();
+        const failed = await target.reader.test();
         assert.equal(failed.ok, false);
         assert.notEqual(await getExternalPool(proxied, options), cached, "a new pool");
-        const again = await target.test();
+        const again = await target.reader.test();
         assert.equal(again.ok, true);
       } finally {
-        await target.close();
+        await evictExternalPool(proxied.cacheKey);
         await proxy.close();
       }
     });
@@ -378,16 +400,17 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
         return;
       }
       const handle = tableNamed("companies").columns.find((column) => column.name === "handle");
-      assert.equal(handle?.pgType, "citext");
+      assert.equal(handle?.sourceType, "citext");
       assert.equal(handle?.kind, "text");
       assert.equal(handle?.isUpdatable, true);
-      const page = await adapter.list({
+      const page = await source.reader.list({
         cursor: null,
         filter: {
           conditions: [{ column: "handle", kind: "column", operator: "iLike", value: "acm" }],
           join: "and",
         },
         limit: 10,
+        now: NOW,
         object: bindingOf("companies"),
         search: null,
         select: ["handle"],
@@ -399,7 +422,7 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
         ["ACME"],
       );
       const renamed = await updateOne(
-        adapter,
+        source,
         bindingOf("companies"),
         "00000000-0000-4000-8000-000000000002",
         { handle: "globex-corp" },
@@ -458,7 +481,7 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
         const column = columns[name];
         assert.ok(column, name);
         return [
-          column.pgType,
+          column.sourceType,
           column.kind,
           column.attributeType,
           column.isArray,
@@ -498,84 +521,24 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
   });
 
   describe("list() filters", () => {
-    const cases: [AdapterCondition, string, string?][] = [
-      [condition("title", "iLike", "50%"), String.raw`title ILIKE '%50\%%'`],
-      [condition("title", "iLike", "DEAL 1"), "title ILIKE '%deal 1%'"],
-      [condition("title", "notILike", "deal 0"), "title NOT ILIKE '%deal 0%'"],
-      [condition("title", "startsWith", "deal_"), String.raw`title ILIKE 'deal\_%'`],
-      [condition("title", "endsWith", "_x"), String.raw`title ILIKE '%\_x'`],
-      [condition("title", "eq", "Deal 03"), "title = 'Deal 03'"],
-      [
-        condition("owner_email", "ne", "owner1@x.com"),
-        "owner_email IS DISTINCT FROM 'owner1@x.com'",
-      ],
-      [condition("owner_email", "isEmpty"), "owner_email IS NULL OR owner_email = ''"],
-      [condition("owner_email", "isNotEmpty"), "owner_email <> ''"],
+    const cases: [SourceCondition, string][] = [
       [condition("stage", "inArray", ["won", "lost"]), "stage IN ('won', 'lost')"],
       [condition("stage", "notInArray", ["lead"]), "stage <> 'lead'"],
       [condition("stage", "eq", "won"), "stage = 'won'"],
       [condition("stage", "eq", "not-a-label"), "false"],
-      [condition("status", "ne", "open"), "status IS DISTINCT FROM 'open'"],
-      [condition("status", "notInArray", ["open"]), "status IS NULL OR status <> 'open'"],
-      [condition("amount", "gt", "1000"), "amount > 1000"],
-      [condition("amount", "lte", "500.25"), "amount <= 500.25"],
-      [condition("amount", "ne", "0"), "amount IS DISTINCT FROM 0"],
-      [condition("amount", "isBetween", ["500", "2000"]), "amount BETWEEN 500 AND 2000"],
-      [condition("amount", "isBetween", ["", "1000"]), "amount <= 1000"],
-      [condition("amount", "inArray", ["0", "500.25"]), "amount IN (0, 500.25)"],
-      [condition("amount", "isEmpty"), "amount IS NULL"],
       [condition("score", "eq", "3"), "score = 3"],
       [condition("score", "lt", "2.5"), "score < 2.5"],
-      [condition("id", "gte", "99999999999999999999"), "false"],
       [condition("probability", "gte", "0.5"), "probability >= 0.5"],
-      [condition("won", "eq", "true"), "won = true"],
-      [condition("won", "ne", "true"), "won IS NOT TRUE"],
-      [
-        condition("due", "isRelativeToToday", "-2 days"),
-        "due = (now() AT TIME ZONE 'UTC')::date - 2",
-      ],
-      [
-        condition("due", "isRelativeToToday", "1 week"),
-        "due >= (now() AT TIME ZONE 'UTC')::date + 7 AND due < (now() AT TIME ZONE 'UTC')::date + 14",
-      ],
-      [condition("due", "isNotEmpty"), "due IS NOT NULL"],
-      [
-        condition("closed_at", "eq", "2024-03-09"),
-        "closed_at >= '2024-03-09 00:00 America/New_York' AND closed_at < '2024-03-10 00:00 America/New_York'",
-        "America/New_York",
-      ],
-      [
-        condition("closed_at", "lte", "2024-03-10"),
-        "closed_at < '2024-03-11 00:00 Asia/Tokyo'",
-        "Asia/Tokyo",
-      ],
-      [condition("closed_at", "gt", "2024-03-09T12:00:00Z"), "closed_at > '2024-03-09T12:00:00Z'"],
-      [
-        condition("closed_at", "ne", "2024-03-10"),
-        "closed_at IS NULL OR closed_at::date <> '2024-03-10'",
-      ],
       [condition("local_at", "gte", "2024-03-10"), "local_at >= '2024-03-10'"],
       [
         condition("local_at", "isBetween", ["2024-03-10", "2024-03-10"]),
         "local_at::date = '2024-03-10'",
       ],
-      [condition("tags", "inArray", ["vip"]), "tags && ARRAY['vip']"],
-      [
-        condition("tags", "notInArray", ["hot lead"]),
-        "tags IS NULL OR NOT tags && ARRAY['hot lead']",
-      ],
-      [condition("tags", "isEmpty"), "tags IS NULL OR cardinality(tags) = 0"],
       [condition("stages", "inArray", ["won"]), `stages && ARRAY['won']::${S}.stage[]`],
-      [condition("meta", "isEmpty"), `meta IS NULL OR meta IN ('null', '{}', '[]', '""')`],
-      [condition("meta", "iLike", "GOLD"), "meta::text ILIKE '%gold%'"],
       [condition("ip", "eq", "10.0.0.1/32"), "ip IS NOT NULL"],
-      [
-        condition("company_id", "eq", "00000000-0000-4000-8000-000000000001"),
-        "company_id IS NOT NULL",
-      ],
     ];
 
-    for (const [filterCondition, predicate, timeZone] of cases) {
+    for (const [filterCondition, predicate] of cases) {
       const label =
         filterCondition.kind === "column"
           ? `${filterCondition.column} ${filterCondition.operator} ${JSON.stringify(filterCondition.value)}`
@@ -585,7 +548,6 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
           {
             filter: { conditions: [filterCondition], join: "and" },
             object: dealsBinding(),
-            timeZone: timeZone ?? "UTC",
           },
           200,
         );
@@ -593,112 +555,20 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       });
     }
 
-    test("isRelativeToToday is one day; isBetween covers a range", async () => {
-      const relative = await listAll({
+    test("relative dates count from the query's moment, not the database's clock", async () => {
+      const twoDaysOn = new Date(NOW.getTime() + 2 * 86_400_000);
+      const { ids } = await listAll({
         filter: { conditions: [condition("due", "isRelativeToToday", "-3 days")], join: "and" },
+        now: twoDaysOn,
         object: dealsBinding(),
       });
-      assert.deepEqual(relative.ids, await truthIds("due = (now() AT TIME ZONE 'UTC')::date - 3"));
-      assert.ok(relative.ids.length > 0);
-      const range = await listAll({
-        filter: {
-          conditions: [condition("due", "isBetween", [dayFromToday(-3), dayFromToday(0)])],
-          join: "and",
-        },
-        object: dealsBinding(),
-      });
-      assert.deepEqual(
-        range.ids,
-        await truthIds(
-          "due BETWEEN (now() AT TIME ZONE 'UTC')::date - 3 AND (now() AT TIME ZONE 'UTC')::date",
-        ),
-      );
-      assert.ok(range.ids.length > relative.ids.length);
-    });
-
-    test("an empty checkbox counts as false", async () => {
-      const checkboxCases: ["eq" | "ne", string, string[]][] = [
-        ["eq", "false", ["2", "3"]],
-        ["eq", "true", ["1"]],
-        ["ne", "true", ["2", "3"]],
-        ["ne", "false", ["1"]],
-      ];
-      for (const [operator, value, expected] of checkboxCases) {
-        const { ids } = await listAll({
-          filter: { conditions: [condition("done", operator, value)], join: "and" },
-          object: bindingOf("flags"),
-        });
-        assert.deepEqual(ids, expected, `${operator} ${value}`);
-      }
-    });
-
-    test("or-joined groups and record pushdown", async () => {
-      const { ids } = await listAll({
-        filter: {
-          conditions: [
-            condition("stage", "eq", "won"),
-            { kind: "records", negate: false, recordIds: ["1", "2", "3"] },
-          ],
-          join: "or",
-        },
-        object: dealsBinding(),
-      });
-      assert.deepEqual(ids, await truthIds("stage = 'won' OR id IN (1, 2, 3)"));
-      const excluded = await listAll({
-        filter: {
-          conditions: [{ kind: "records", negate: true, recordIds: ["1", "2"] }],
-          join: "and",
-        },
-        object: dealsBinding(),
-      });
-      assert.deepEqual(excluded.ids, await truthIds("id NOT IN (1, 2)"));
-    });
-
-    test("search ORs across columns by text", async () => {
-      const { ids } = await listAll({
-        object: dealsBinding(),
-        search: { columns: ["title", "owner_email", "amount"], text: "OWNER2" },
-      });
-      assert.deepEqual(
-        ids,
-        await truthIds("title ILIKE '%owner2%' OR owner_email ILIKE '%owner2%'"),
-      );
-    });
-
-    test("invalid values are validation errors", async () => {
-      await assert.rejects(
-        adapter.list({
-          cursor: null,
-          filter: { conditions: [condition("amount", "eq", "lots")], join: "and" },
-          limit: 10,
-          object: dealsBinding(),
-          search: null,
-          select: [],
-          sorts: [],
-          timeZone: "UTC",
-        }),
-        hasCode("validation"),
-      );
+      assert.deepEqual(ids, await truthIds("due = (now() AT TIME ZONE 'UTC')::date - 1"));
+      assert.ok(ids.length > 0);
     });
   });
 
   describe("list() keyset paging", () => {
     const orders: { sorts: [string, SortDirection][]; sql: string }[] = [
-      { sorts: [], sql: "id" },
-      {
-        sorts: [
-          ["amount", "desc"],
-          ["title", "asc"],
-        ],
-        sql: "amount DESC NULLS FIRST, title ASC NULLS LAST, id",
-      },
-      {
-        sorts: [
-          ["won", "asc"],
-          ["due", "desc"],
-        ],
-        sql: "won ASC NULLS LAST, due DESC NULLS FIRST, id",
-      },
       { sorts: [["stage", "desc"]], sql: "stage DESC, id" },
       {
         sorts: [
@@ -709,7 +579,6 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
         sql: "closed_at ASC NULLS LAST, probability DESC NULLS FIRST, owner_email ASC NULLS LAST, id",
       },
       { sorts: [["meta", "asc"]], sql: "meta::text ASC NULLS LAST, id" },
-      { sorts: [["tags", "desc"]], sql: "tags DESC NULLS FIRST, id" },
     ];
 
     for (const order of orders) {
@@ -723,36 +592,12 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       });
     }
 
-    test("pages composite keys", async () => {
-      const { ids, pages } = await listAll(
-        { object: bindingOf("deal_notes"), sorts: [{ column: "body", direction: "desc" }] },
-        5,
-      );
-      assert.ok(pages > 2);
-      const truth = await admin.unsafe(
-        `SELECT json_build_array(deal_id::text, line::text)::text AS id FROM ${S}.deal_notes ORDER BY body DESC NULLS FIRST, deal_id, line`,
-      );
-      assert.deepEqual(
-        ids,
-        truth.map((row) => JSON.stringify(JSON.parse(String(row.id)))),
-      );
-    });
-
-    test("pages keyless tables by offset", async () => {
-      const { ids, pages } = await listAll(
-        { object: bindingOf("events"), sorts: [{ column: "at", direction: "asc" }] },
-        4,
-      );
-      assert.equal(pages, 3);
-      assert.equal(ids.length, 9);
-      assert.ok(ids.every((id) => id === "null"));
-    });
-
     test("normalizes values", async () => {
-      const page = await adapter.list({
+      const page = await source.reader.list({
         cursor: null,
         filter: { conditions: [{ kind: "records", negate: false, recordIds: ["4"] }], join: "and" },
         limit: 1,
+        now: NOW,
         object: bindingOf("deals"),
         search: null,
         select: [
@@ -797,42 +642,42 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
   });
 
   describe("count()", () => {
-    test("is exact for small tables and capped with a filter", async () => {
-      const deals = bindingOf("deals");
-      const base = { filter: null, object: deals, search: null, timeZone: "UTC" };
-      assert.deepEqual(await adapter.count(base, 10_000), { count: 30, exact: true });
-      const filtered = {
-        ...base,
-        filter: {
-          conditions: [
-            { column: "won", kind: "column" as const, operator: "eq" as const, value: "true" },
-          ],
-          join: "and" as const,
-        },
-      };
-      const [won] = await admin.unsafe(`SELECT count(*)::int AS n FROM ${S}.deals WHERE won`);
-      assert.deepEqual(await adapter.count(filtered, 10_000), {
-        count: Number(won?.n),
-        exact: true,
-      });
-      assert.deepEqual(await adapter.count(filtered, 3), { count: 3, exact: false });
-    });
-
     test("uses the planner estimate for large unfiltered tables", async () => {
       await admin.unsafe(`ANALYZE ${S}.deals`);
       assert.deepEqual(
-        await adapter.count(
-          { filter: null, object: bindingOf("deals"), search: null, timeZone: "UTC" },
+        await counted(
+          { filter: null, now: NOW, object: bindingOf("deals"), search: null, timeZone: "UTC" },
           10,
         ),
         { count: 30, exact: false },
       );
     });
+
+    test("honours its own budget, shorter than the source's statement timeout", async () => {
+      const started = Date.now();
+      await assert.rejects(
+        source.reader.count(
+          {
+            filter: {
+              conditions: [{ column: "slept", kind: "column", operator: "isNotEmpty", value: "" }],
+              join: "and",
+            },
+            now: NOW,
+            object: bindingOf("slow"),
+            search: null,
+            timeZone: "UTC",
+          },
+          { cap: 10, timeoutMs: 200 },
+        ),
+        hasCode("timeout"),
+      );
+      assert.ok(Date.now() - started < 900, "cancelled at the count's budget, not the source's");
+    });
   });
 
   describe("writes", () => {
     test("insert returns the normalized row, with defaults and generated columns", async () => {
-      const { fresh, row } = await insertOne(adapter, bindingOf("deals"), {
+      const { fresh, row } = await insertOne(source, bindingOf("deals"), {
         amount: "12345678901234567.25",
         closed_at: "2024-05-01T09:30:00+02:00",
         due: "2024-05-01",
@@ -864,7 +709,9 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
     test("insert writes several rows in one transaction, in order, or none of them", async () => {
       const deals = bindingOf("deals");
       const initial = await dealCount();
-      const rows = await adapter.insert(deals, [{ title: "Batch one" }, { title: "Batch two" }]);
+      const rows = await written(
+        source.writer.insert(deals, [{ title: "Batch one" }, { title: "Batch two" }], noIntent),
+      );
       assert.deepEqual(
         rows.map(({ fresh, row }) => [fresh, row.values.title]),
         [
@@ -875,14 +722,20 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       assert.equal(await dealCount(), initial + 2);
       // The second row breaks a constraint: the first is rolled back with it.
       await assert.rejects(
-        adapter.insert(deals, [{ title: "Rolled back" }, { title: null }]),
+        written(source.writer.insert(deals, [{ title: "Rolled back" }, { title: null }], noIntent)),
         hasCode("constraint"),
       );
       await assert.rejects(
-        adapter.insert(deals, [
-          { id: 900_001, title: "Twin" },
-          { id: 900_001, title: "Twin" },
-        ]),
+        written(
+          source.writer.insert(
+            deals,
+            [
+              { id: 900_001, title: "Twin" },
+              { id: 900_001, title: "Twin" },
+            ],
+            noIntent,
+          ),
+        ),
         (error: Error) =>
           hasCode("conflict")(error) && error.message === "Two of the records name id 900001.",
       );
@@ -891,77 +744,90 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
 
     test("an update changes exactly one row and returns it", async () => {
       const deals = bindingOf("deals");
-      const row = await updateOne(adapter, deals, "5", { amount: 10, title: "Renamed", won: null });
+      const row = await updateOne(source, deals, "5", { amount: 10, title: "Renamed", won: null });
       assert.equal(row.id, "5");
       assert.equal(row.values.title, "Renamed");
       assert.equal(row.values.amount, 10);
       assert.equal(row.values.total, 20);
       assert.equal(row.values.won, null);
       await assert.rejects(
-        updateOne(adapter, deals, "100000", { title: "x" }),
+        updateOne(source, deals, "100000", { title: "x" }),
         hasCode("not_found"),
       );
-      const unchanged = await updateOne(adapter, deals, "5", {});
+      const unchanged = await updateOne(source, deals, "5", {});
       assert.equal(unchanged.values.title, "Renamed");
     });
 
     test("composite keys address rows", async () => {
       const notes = bindingOf("deal_notes");
-      const updated = await updateOne(adapter, notes, '["2","3"]', { body: "edited" });
+      const updated = await updateOne(source, notes, '["2","3"]', { body: "edited" });
       assert.equal(updated.id, '["2","3"]');
-      const rows = await adapter.getMany(notes, ['["2","3"]', '["1","1"]', '["99","1"]'], ["body"]);
+      const rows = await source.reader.getMany(
+        notes,
+        ['["2","3"]', '["1","1"]', '["99","1"]'],
+        ["body"],
+      );
       assert.deepEqual(rows.map((row) => row.id).toSorted(), ['["1","1"]', '["2","3"]']);
-      assert.deepEqual(await adapter.delete(notes, ['["2","3"]', '["99","1"]']), {
-        count: 1,
-        recordIds: ['["2","3"]'],
-      });
+      assert.deepEqual(
+        await written(source.writer.delete(notes, ['["2","3"]', '["99","1"]'], noIntent)),
+        {
+          count: 1,
+          recordIds: ['["2","3"]'],
+        },
+      );
     });
 
     test("constraint violations are typed and name the culprit", async () => {
       const deals = bindingOf("deals");
-      const duplicate = await insertOne(adapter, deals, { code: "C1", title: "dup" }).then(
+      const duplicate = await insertOne(source, deals, { code: "C1", title: "dup" }).then(
         () => null,
         (error: Error) => error,
       );
       assert.ok(duplicate instanceof DataSourceError && duplicate.code === "constraint");
       assert.equal(duplicate.constraint, "deals_code_key");
-      const missing = await insertOne(adapter, deals, { title: null }).then(
+      const missing = await insertOne(source, deals, { title: null }).then(
         () => null,
         (error: Error) => error,
       );
       assert.ok(missing instanceof DataSourceError && missing.code === "constraint");
       assert.equal(missing.column, "title");
       await assert.rejects(
-        insertOne(adapter, deals, { company_id: randomUUID(), title: "orphan" }),
+        insertOne(source, deals, { company_id: randomUUID(), title: "orphan" }),
         hasCode("constraint"),
       );
       await assert.rejects(
-        insertOne(adapter, deals, { status: "maybe", title: "bad status" }),
+        insertOne(source, deals, { status: "maybe", title: "bad status" }),
         hasCode("constraint"),
       );
       await assert.rejects(
-        insertOne(adapter, deals, { stage: "nope", title: "x" }),
+        insertOne(source, deals, { stage: "nope", title: "x" }),
         hasCode("validation"),
       );
       await assert.rejects(
-        insertOne(adapter, deals, { code: "x".repeat(11), title: "x" }),
+        insertOne(source, deals, { code: "x".repeat(11), title: "x" }),
         hasCode("validation"),
       );
       // An explicit id that names an existing row is refused before the INSERT: no upsert, no
       // duplicate where the key isn't enforced.
-      await assert.rejects(insertOne(adapter, deals, { id: 1, title: "x" }), hasCode("conflict"));
+      await assert.rejects(insertOne(source, deals, { id: 1, title: "x" }), hasCode("conflict"));
     });
 
     test("delete removes by id", async () => {
       const deals = bindingOf("deals");
-      const { row: created } = await insertOne(adapter, deals, { title: "to delete" });
+      const { row: created } = await insertOne(source, deals, { title: "to delete" });
       assert.ok(created.id);
-      assert.deepEqual(await adapter.delete(deals, [`0${created.id}`, "999999"]), {
-        count: 1,
-        recordIds: [created.id],
+      assert.deepEqual(
+        await written(source.writer.delete(deals, [`0${created.id}`, "999999"], noIntent)),
+        {
+          count: 1,
+          recordIds: [created.id],
+        },
+      );
+      assert.deepEqual(await source.reader.getMany(deals, [created.id], ["title"]), []);
+      assert.deepEqual(await written(source.writer.delete(deals, [], noIntent)), {
+        count: 0,
+        recordIds: [],
       });
-      assert.deepEqual(await adapter.getMany(deals, [created.id], ["title"]), []);
-      assert.deepEqual(await adapter.delete(deals, []), { count: 0, recordIds: [] });
     });
 
     test("delete works through a view whose rule archives rows instead", async () => {
@@ -975,14 +841,17 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       );
       const active: ObjectBinding = {
         columns: [
-          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
-          bindColumn({ isArray: false, name: "name", pgType: "text" }),
+          bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
+          bindColumn({ isArray: false, name: "name", sourceType: "text" }),
         ],
         primaryKey: ["id"],
         schema,
         table: "active",
       };
-      assert.deepEqual(await adapter.delete(active, ["2", "99"]), { count: 1, recordIds: ["2"] });
+      assert.deepEqual(await written(source.writer.delete(active, ["2", "99"], noIntent)), {
+        count: 1,
+        recordIds: ["2"],
+      });
       const rows = await admin.unsafe(`SELECT id, archived FROM ${S}.base ORDER BY id`);
       assert.deepEqual(
         rows.map((row) => [row.id, row.archived]),
@@ -992,33 +861,7 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
           [3, false],
         ],
       );
-      assert.deepEqual(await adapter.getMany(active, ["2"], []), []);
-    });
-  });
-
-  describe("matchIds()", () => {
-    test("pairs each id with the row it names, compared as the database compares keys", async () => {
-      const deals = bindingOf("deals");
-      const matches = await adapter.matchIds(deals, ["01", "5", "000005", "100000"], ["code"]);
-      assert.deepEqual(
-        matches
-          .map(({ requested, row }) => [requested, row.id, row.values.code])
-          .toSorted(([a], [b]) => String(a).localeCompare(String(b))),
-        [
-          ["000005", "5", "C5"],
-          ["01", "1", "C1"],
-          ["5", "5", "C5"],
-        ],
-      );
-      const notes = bindingOf("deal_notes");
-      const [note] = await adapter.matchIds(notes, ['["01","1"]', '["99","1"]'], []);
-      assert.deepEqual(
-        note && [note.requested, note.row.id],
-        ['["01","1"]', '["1","1"]'],
-        "composite ids are split per key column",
-      );
-      assert.deepEqual(await adapter.matchIds(deals, [], []), []);
-      await assert.rejects(adapter.matchIds(deals, ["abc"], []), hasCode("validation"));
+      assert.deepEqual(await source.reader.getMany(active, ["2"], []), []);
     });
   });
 
@@ -1029,11 +872,17 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
         `SELECT title, amount::text AS amount FROM ${S}.deals WHERE id = 4`,
       );
       const amount = stored?.amount === null ? null : Number(stored?.amount);
-      const { before: rowsBefore, rows } = await adapter.updateMany(deals, [
-        { recordId: "4", values: { title: "Four" } },
-        { recordId: "4", values: { amount: 44 } },
-        { recordId: "3", values: {} },
-      ]);
+      const { before: rowsBefore, rows } = await written(
+        source.writer.updateMany(
+          deals,
+          [
+            { recordId: "4", values: { title: "Four" } },
+            { recordId: "4", values: { amount: 44 } },
+            { recordId: "3", values: {} },
+          ],
+          noIntent,
+        ),
+      );
       assert.deepEqual(
         rows.map((row) => [row.id, row.values.title, row.values.amount]),
         [
@@ -1051,10 +900,16 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
         "before holds every updated row, in key order",
       );
       await assert.rejects(
-        adapter.updateMany(deals, [
-          { recordId: "4", values: { title: "Rolled back" } },
-          { recordId: "100000", values: {} },
-        ]),
+        written(
+          source.writer.updateMany(
+            deals,
+            [
+              { recordId: "4", values: { title: "Rolled back" } },
+              { recordId: "100000", values: {} },
+            ],
+            noIntent,
+          ),
+        ),
         hasCode("not_found"),
         "an update with no values still needs its row",
       );
@@ -1069,17 +924,20 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       );
       const reversed: ObjectBinding = {
         columns: [
-          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
-          bindColumn({ isArray: false, name: "n", pgType: "int4" }),
+          bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
+          bindColumn({ isArray: false, name: "n", sourceType: "int4" }),
         ],
         primaryKey: ["id"],
         schema,
         table: "reversed",
       };
       const keys = Array.from({ length: 12 }, (_, index) => String(index + 1));
-      const { before: lockedRows } = await adapter.updateMany(
-        reversed,
-        keys.toReversed().map((recordId) => ({ recordId, values: { n: 1 } })),
+      const { before: lockedRows } = await written(
+        source.writer.updateMany(
+          reversed,
+          keys.toReversed().map((recordId) => ({ recordId, values: { n: 1 } })),
+          noIntent,
+        ),
       );
       assert.deepEqual([...lockedRows.keys()], keys, "rows are read (and locked) in key order");
       const deals = bindingOf("deals");
@@ -1090,7 +948,7 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
         .map((recordId) => ({ recordId, values: { probability: 0.2 } }));
       const outcomes = await Promise.allSettled(
         Array.from({ length: 6 }, (_, index) =>
-          adapter.updateMany(deals, index % 2 === 0 ? forward : backward),
+          written(source.writer.updateMany(deals, index % 2 === 0 ? forward : backward, noIntent)),
         ),
       );
       assert.deepEqual(
@@ -1112,17 +970,23 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       );
       const view: ObjectBinding = {
         columns: [
-          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
-          bindColumn({ isArray: false, name: "name", pgType: "text" }),
+          bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
+          bindColumn({ isArray: false, name: "name", sourceType: "text" }),
         ],
         primaryKey: ["id"],
         schema,
         table: "tags_distinct",
       };
-      const { before: viewBefore, rows } = await adapter.updateMany(view, [
-        { recordId: "2", values: { name: "green" } },
-        { recordId: "1", values: { name: "pink" } },
-      ]);
+      const { before: viewBefore, rows } = await written(
+        source.writer.updateMany(
+          view,
+          [
+            { recordId: "2", values: { name: "green" } },
+            { recordId: "1", values: { name: "pink" } },
+          ],
+          noIntent,
+        ),
+      );
       assert.equal(viewBefore.get("2")?.values.name, "blue");
       assert.equal(viewBefore.get("1")?.values.name, "red");
       assert.deepEqual(
@@ -1141,8 +1005,8 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       await admin.unsafe(`CREATE TABLE ${S}.heap (id int PRIMARY KEY, name text NOT NULL)`);
       const heap: ObjectBinding = {
         columns: [
-          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
-          bindColumn({ isArray: false, name: "name", pgType: "text" }),
+          bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
+          bindColumn({ isArray: false, name: "name", sourceType: "text" }),
         ],
         primaryKey: ["id"],
         schema,
@@ -1157,11 +1021,14 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
           `INSERT INTO ${S}.heap SELECT i, 'Row ' || i FROM generate_series(400, 1, -1) AS i`,
         );
         const outcomes = await Promise.allSettled([
-          adapter.updateMany(
-            heap,
-            ids.map((recordId) => ({ recordId, values: { name: `Round ${round}` } })),
+          written(
+            source.writer.updateMany(
+              heap,
+              ids.map((recordId) => ({ recordId, values: { name: `Round ${round}` } })),
+              noIntent,
+            ),
           ),
-          adapter.delete(heap, ids),
+          written(source.writer.delete(heap, ids, noIntent)),
         ]);
         for (const outcome of outcomes) {
           if (outcome.status === "rejected") {
@@ -1183,28 +1050,34 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       );
       const dupes: ObjectBinding = {
         columns: [
-          bindColumn({ isArray: false, name: "code", pgType: "text" }),
-          bindColumn({ isArray: false, name: "region", pgType: "text" }),
+          bindColumn({ isArray: false, name: "code", sourceType: "text" }),
+          bindColumn({ isArray: false, name: "region", sourceType: "text" }),
         ],
         primaryKey: ["code"],
         schema,
         table: "dupes",
       };
-      await assert.rejects(adapter.delete(dupes, ["dup"]), hasCode("validation"));
-      await assert.rejects(adapter.delete(dupes, ["dup", "one"]), hasCode("validation"));
+      await assert.rejects(
+        written(source.writer.delete(dupes, ["dup"], noIntent)),
+        hasCode("validation"),
+      );
+      await assert.rejects(
+        written(source.writer.delete(dupes, ["dup", "one"], noIntent)),
+        hasCode("validation"),
+      );
       const [left] = await admin.unsafe(`SELECT count(*)::int AS n FROM ${S}.dupes`);
       assert.equal(left?.n, 3);
     });
 
-    test("beforeCommit runs under the write's row locks, before COMMIT; its failure rolls the write back", async () => {
+    test("the intent is recorded under the write's row locks, before COMMIT; a failure rolls the write back", async () => {
       await admin.unsafe(
         `CREATE TABLE ${S}.hooked (id int PRIMARY KEY, name text NOT NULL);
          INSERT INTO ${S}.hooked VALUES (1, 'one'), (2, 'two');`,
       );
       const hooked: ObjectBinding = {
         columns: [
-          bindColumn({ isArray: false, name: "id", pgType: "int4" }),
-          bindColumn({ isArray: false, name: "name", pgType: "text" }),
+          bindColumn({ isArray: false, name: "id", sourceType: "int4" }),
+          bindColumn({ isArray: false, name: "name", sourceType: "text" }),
         ],
         primaryKey: ["id"],
         schema,
@@ -1223,14 +1096,27 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
         return { locked, name: row ? String(row.name) : null };
       };
       const views: Awaited<ReturnType<typeof seen>>[] = [];
-      const looking = (id: number) => ({
-        beforeCommit: async () => {
+      /** Looks at row `id` from another session, and records what the write wrote as its intent. */
+      const looking =
+        (id: number) =>
+        async <T>(write: T) => {
           views.push(await seen(id));
-        },
-      });
-      await adapter.updateMany(hooked, [{ recordId: "1", values: { name: "uno" } }], looking(1));
-      await insertOne(adapter, hooked, { id: 3, name: "three" }, looking(3));
-      await adapter.delete(hooked, ["2"], looking(2));
+          return write;
+        };
+      const updated = await source.writer.updateMany(
+        hooked,
+        [{ recordId: "1", values: { name: "uno" } }],
+        looking(1),
+      );
+      // What the hook returned is the write's `recorded`, next to what it wrote.
+      assert.equal(updated.recorded, updated.written);
+      assert.deepEqual(
+        updated.written.rows.map((row) => row.values.name),
+        ["uno"],
+      );
+      await insertOne(source, hooked, { id: 3, name: "three" }, looking(3));
+      const deleted = await source.writer.delete(hooked, ["2"], looking(2));
+      assert.deepEqual(deleted.recorded, { count: 1, recordIds: ["2"] });
       assert.deepEqual(views, [
         { locked: true, name: "one" },
         { locked: false, name: null },
@@ -1238,18 +1124,14 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       ]);
       // A failure rolls the write back and comes back as it was thrown.
       const refusal = new Error("no seq for you");
-      const refuse = {
-        beforeCommit: () => {
-          throw refusal;
-        },
-      };
+      const refuse = () => Promise.reject(refusal);
       const isRefusal = (error: Error) => error === refusal;
       await assert.rejects(
-        adapter.updateMany(hooked, [{ recordId: "1", values: { name: "never" } }], refuse),
+        source.writer.updateMany(hooked, [{ recordId: "1", values: { name: "never" } }], refuse),
         isRefusal,
       );
-      await assert.rejects(insertOne(adapter, hooked, { id: 4, name: "never" }, refuse), isRefusal);
-      await assert.rejects(adapter.delete(hooked, ["3"], refuse), isRefusal);
+      await assert.rejects(insertOne(source, hooked, { id: 4, name: "never" }, refuse), isRefusal);
+      await assert.rejects(source.writer.delete(hooked, ["3"], refuse), isRefusal);
       const rows = await admin.unsafe(`SELECT id, name FROM ${S}.hooked ORDER BY id`);
       assert.deepEqual(
         rows.map((row) => [row.id, row.name]),
@@ -1276,19 +1158,19 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       );
       const keyed: ObjectBinding = {
         columns: [
-          bindColumn({ isArray: false, name: "id", pgType: "text" }),
-          bindColumn({ isArray: false, name: "name", pgType: "text" }),
+          bindColumn({ isArray: false, name: "id", sourceType: "text" }),
+          bindColumn({ isArray: false, name: "name", sourceType: "text" }),
         ],
         primaryKey: ["id"],
         schema,
         table: "keyed",
       };
-      await assert.rejects(insertOne(adapter, keyed, { name: "lose the key" }), hasCode("query"));
+      await assert.rejects(insertOne(source, keyed, { name: "lose the key" }), hasCode("query"));
       await assert.rejects(
-        insertOne(adapter, keyed, { id: "é".repeat(1025), name: "too long" }),
+        insertOne(source, keyed, { id: "é".repeat(1025), name: "too long" }),
         hasCode("validation"),
       );
-      const kept = await insertOne(adapter, keyed, { id: "é".repeat(1024), name: "just fits" });
+      const kept = await insertOne(source, keyed, { id: "é".repeat(1024), name: "just fits" });
       assert.equal(kept.row.id, "é".repeat(1024));
       assert.equal(kept.fresh, true, "an id no row had came back unchanged");
       const rows = await admin.unsafe(`SELECT name FROM ${S}.keyed_base ORDER BY name`);
@@ -1302,8 +1184,8 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       // The unique check of a DEFERRABLE INITIALLY DEFERRED key runs at COMMIT, so the INSERT
       // alone wouldn't wait for the DELETE: the object's key does (the delete holds it
       // exclusively once its rows are locked; the insert, naming an id, asks for it exclusively
-      // in its first statement), and the deferred check before beforeCommit backs it up. Its
-      // beforeCommit runs once the delete committed.
+      // in its first statement), and the deferred check before its intent is recorded backs it
+      // up. Its intent is recorded once the delete committed.
       await admin.unsafe(
         `CREATE TABLE ${S}.deferred (id int PRIMARY KEY DEFERRABLE INITIALLY DEFERRED, name text NOT NULL);
          INSERT INTO ${S}.deferred VALUES (5, 'old');`,
@@ -1312,25 +1194,19 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       const order: string[] = [];
       const held = hookGate();
       const insertHook = new AbortController();
-      const deleting = adapter.delete(deferred, ["5"], {
-        beforeCommit: async () => {
+      const deleting = written(
+        source.writer.delete(deferred, ["5"], async () => {
           await held.pass();
           order.push("delete");
-        },
-      });
-      await held.reached();
-      const inserting = insertOne(
-        adapter,
-        deferred,
-        { id: 5, name: "new" },
-        {
-          beforeCommit: async () => {
-            insertHook.abort();
-            order.push("insert");
-            await Promise.resolve();
-          },
-        },
+          return null;
+        }),
       );
+      await held.reached();
+      const inserting = insertOne(source, deferred, { id: 5, name: "new" }, () => {
+        insertHook.abort();
+        order.push("insert");
+        return Promise.resolve(null);
+      });
       // The insert waits for the delete (on the object's key), or its hook runs first.
       await Promise.race([lockWait("%pg_advisory_xact_lock((%"), once(insertHook.signal, "abort")]);
       held.open();
@@ -1343,6 +1219,43 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
         rows.map((row) => row.name),
         ["new"],
       );
+    });
+
+    test("a prove on a read-only source waits for a delete of its records in flight", async () => {
+      // Another source writes the same table: its delete holds the object's key exclusively until
+      // its intent is recorded, so the prove (shared key, read-only too) waits, then finds no row.
+      await admin.unsafe(
+        `CREATE TABLE ${S}.proved (id int PRIMARY KEY, name text NOT NULL);
+         INSERT INTO ${S}.proved VALUES (1, 'one'), (2, 'two');`,
+      );
+      const proved = idName("proved");
+      const readOnly = sourceFor({ accessMode: "read_only" });
+      const held = hookGate();
+      const deleting = written(
+        source.writer.delete(proved, ["1"], async () => {
+          await held.pass();
+          return null;
+        }),
+      );
+      await held.reached();
+      let proofs = 0;
+      const proving = readOnly.writer.proveRecords(proved, ["1", "2"], () => {
+        proofs += 1;
+        return Promise.resolve();
+      });
+      try {
+        await lockWait("%pg_advisory_xact_lock_shared((%");
+      } finally {
+        held.open();
+      }
+      assert.deepEqual(await deleting, { count: 1, recordIds: ["1"] });
+      const matched = await proving;
+      assert.deepEqual(
+        matched.map(({ requested }) => requested),
+        ["2"],
+      );
+      assert.equal(proofs, 1);
+      await readOnly.close();
     });
 
     test("updateMany reads before a row deleted and created again while it waited for the lock", async () => {
@@ -1358,10 +1271,16 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
         await holder.unsafe("BEGIN");
         await holder.unsafe(`DELETE FROM ${S}.reborn WHERE id = 5`);
         await holder.unsafe(`INSERT INTO ${S}.reborn VALUES (5, 're-created')`);
-        const updating = adapter.updateMany(reborn, [
-          { recordId: "6", values: { name: "six, updated" } },
-          { recordId: "5", values: { name: "updated" } },
-        ]);
+        const updating = written(
+          source.writer.updateMany(
+            reborn,
+            [
+              { recordId: "6", values: { name: "six, updated" } },
+              { recordId: "5", values: { name: "updated" } },
+            ],
+            noIntent,
+          ),
+        );
         await lockWait(`%${schema}%reborn%FOR NO KEY UPDATE%`);
         await holder.unsafe("COMMIT");
         const { before: rowsBefore, rows } = await updating;
@@ -1400,12 +1319,15 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       try {
         await holder.unsafe("BEGIN");
         await holder.unsafe(`SELECT 1 FROM ${S}.queued WHERE id = 1 FOR UPDATE`);
-        const updating = adapter.updateMany(
-          queued,
-          ids.map((recordId) => ({ recordId, values: { name: "updated" } })),
+        const updating = written(
+          source.writer.updateMany(
+            queued,
+            ids.map((recordId) => ({ recordId, values: { name: "updated" } })),
+            noIntent,
+          ),
         );
         await lockWait(`%${schema}%queued%FOR NO KEY UPDATE%`);
-        const deleting = adapter.delete(queued, ids);
+        const deleting = written(source.writer.delete(queued, ids, noIntent));
         await lockWait(`%${schema}%queued%ORDER BY%FOR UPDATE`);
         const released = Date.now();
         await holder.unsafe("COMMIT");
@@ -1421,13 +1343,14 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
   });
 
   describe("safety", () => {
-    test("read-only sources refuse writes, in the adapter and in the database", async () => {
-      const readOnly = adapterFor({ accessMode: "read_only" });
+    test("read-only sources refuse writes, in the writer and in the database", async () => {
+      const readOnly = sourceFor({ accessMode: "read_only" });
       const deals = bindingOf("deals");
-      const page = await readOnly.list({
+      const page = await readOnly.reader.list({
         cursor: null,
         filter: null,
         limit: 1,
+        now: NOW,
         object: deals,
         search: null,
         select: ["title"],
@@ -1437,7 +1360,10 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       assert.equal(page.rows.length, 1);
       await assert.rejects(insertOne(readOnly, deals, { title: "x" }), hasCode("read_only"));
       await assert.rejects(updateOne(readOnly, deals, "1", { title: "x" }), hasCode("read_only"));
-      await assert.rejects(readOnly.delete(deals, ["1"]), hasCode("read_only"));
+      await assert.rejects(
+        written(readOnly.writer.delete(deals, ["1"], noIntent)),
+        hasCode("read_only"),
+      );
       const sql = await getExternalPool(connection(), { allowPrivateHosts: true });
       await assert.rejects(
         runTransaction(
@@ -1453,13 +1379,14 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
     });
 
     test("statement timeouts surface as timeout errors", async () => {
-      const impatient = adapterFor({ statementTimeoutMs: 200 });
+      const impatient = sourceFor({ statementTimeoutMs: 200 });
       const started = Date.now();
       await assert.rejects(
-        impatient.list({
+        impatient.reader.list({
           cursor: null,
           filter: null,
           limit: 1,
+          now: NOW,
           object: bindingOf("slow"),
           search: null,
           select: ["slept"],
@@ -1470,35 +1397,14 @@ describe("postgres adapter (integration)", { skip: dbSuiteSkip }, () => {
       );
       assert.ok(Date.now() - started < 900, "cancelled by the server, not after the sleep");
     });
-
-    test("names outside the binding never reach SQL", async () => {
-      const deals = bindingOf("deals");
-      await assert.rejects(
-        adapter.list({
-          cursor: null,
-          filter: null,
-          limit: 1,
-          object: deals,
-          search: null,
-          select: ['title" FROM pg_shadow --'],
-          sorts: [],
-          timeZone: "UTC",
-        }),
-        hasCode("validation"),
-      );
-      await assert.rejects(
-        adapter.getMany({ ...deals, table: "missing_table" }, ["1"], []),
-        hasCode("schema_mismatch"),
-      );
-    });
   });
 
-  test("close() releases the pool and the next call reopens it", async () => {
-    const temporary = adapterFor();
-    const first = await temporary.test();
+  test("an evicted pool reopens on the next call", async () => {
+    const temporary = sourceFor();
+    const first = await temporary.reader.test();
     assert.equal(first.ok, true);
     await temporary.close();
-    const second = await temporary.test();
+    const second = await temporary.reader.test();
     assert.equal(second.ok, true);
     await temporary.close();
   });

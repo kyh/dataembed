@@ -35,7 +35,7 @@ import type {
 } from "@repo/plugin-sdk/contributions/field-types";
 import { z } from "zod";
 
-import type { ManagedDdlType } from "../datasource/adapter";
+import type { ManagedDdlType } from "@repo/contract/crm/field-type-schema";
 import type { ConfigValue } from "./config-patch";
 import { badRequest, badValue, firstIssueText, listSome, parseOrBadRequest } from "./errors";
 import { findUnstorableText } from "./storable-text";

@@ -363,8 +363,8 @@ const FieldsTable = ({
                     {attribute.storage === "column" ? (
                       <span className="font-mono">
                         {attribute.columnName}
-                        {attribute.pgType
-                          ? ` · ${attribute.pgType}${attribute.isArray ? "[]" : ""}`
+                        {attribute.sourceType
+                          ? ` · ${attribute.sourceType}${attribute.isArray ? "[]" : ""}`
                           : ""}
                       </span>
                     ) : (

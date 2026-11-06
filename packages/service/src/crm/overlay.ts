@@ -4,8 +4,8 @@
  * `(attribute, record)`.
  *
  * Filtering on an overlay attribute runs in our database first and is pushed down to the source
- * as a record-id set. The condition is compiled by the same SQL compiler the adapters use, over a
- * subquery that exposes each overlay value as a typed `"value"` column, so overlay and column
+ * as a record-id set. The condition is compiled by the same SQL compiler Postgres sources use,
+ * over a subquery that exposes each overlay value as a typed `"value"` column, so overlay and column
  * filters share one set of semantics. Records without a row count as empty: negative operators
  * (`ne`, `notILike`, `notInArray`, `isEmpty`) are evaluated as "not in the matches of the
  * positive operator", which includes them; likewise a checkbox "is false" is "not checked".
@@ -24,7 +24,7 @@ import { recordValue } from "@repo/db/drizzle-schema";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
-import type { AdapterCondition, ColumnBinding, ColumnKind } from "../datasource/adapter";
+import type { ColumnBinding, ColumnKind, SourceCondition } from "../datasource/source";
 import {
   compileFilter,
   createFilterContext,
@@ -58,8 +58,9 @@ interface OverlayColumn {
   expression: string;
 }
 
-const column = (kind: ColumnKind, cast: string, expression: string, isArray = false) => ({
-  binding: { cast, isArray, kind },
+/** An overlay column typed as a Postgres column of `sourceType` (our own database's types). */
+const column = (kind: ColumnKind, sourceType: string, expression: string, isArray = false) => ({
+  binding: { isArray, kind, sourceType },
   expression,
 });
 
@@ -161,15 +162,15 @@ const evaluatedForm = (variant: FilterVariant, condition: FilterCondition): Eval
 };
 
 /**
- * Evaluates one overlay condition and returns it as a record-id condition for the adapter, or
- * null when the condition has no value (ignored, as the grid does). BAD_REQUEST when more than
- * `MAX_RECORD_IDS` records match.
+ * Evaluates one overlay condition and returns it as a record-id condition for the source, or
+ * null when the condition has no value (ignored, as the grid does). Relative dates count from the
+ * query's `now`, in its `timeZone`. BAD_REQUEST when more than `MAX_RECORD_IDS` records match.
  */
 export const overlayCondition = async (
   target: OverlayFilterTarget,
   condition: FilterCondition,
-  timeZone: string,
-): Promise<AdapterCondition | null> => {
+  query: { now: Date; timeZone: string },
+): Promise<SourceCondition | null> => {
   const evaluated = evaluatedForm(target.filterVariant, condition);
   const overlay = overlayColumnOf(target.type, target.filterVariant);
   const params = createParamList();
@@ -183,7 +184,7 @@ export const overlayCondition = async (
       table: "",
     },
     params,
-    timeZone,
+    query,
   );
   let predicate: string | null = null;
   try {

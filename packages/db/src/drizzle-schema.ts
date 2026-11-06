@@ -13,11 +13,10 @@ import { CELL_STATUSES } from "@repo/contract/crm/value-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import {
   ACCESS_MODES,
-  DATA_SOURCE_KINDS,
   DATA_SOURCE_STATUSES,
   RELATION_KINDS,
-  SSL_MODES,
 } from "@repo/contract/data-source/data-source-schema";
+import { DATA_SOURCE_KIND_IDS } from "@repo/contract/data-source/kinds";
 import { OBJECT_ORIGINS } from "@repo/contract/object/object-schema";
 import type { RunProgress } from "@repo/contract/plugin/plugin-schema";
 import { RUN_EVENT_LEVELS, RUN_STATUSES } from "@repo/contract/plugin/plugin-schema";
@@ -57,8 +56,7 @@ const updatedAt = () =>
     .$onUpdate(() => sql`now()`)
     .notNull();
 
-export const dataSourceKindEnum = pgEnum("data_source_kind", DATA_SOURCE_KINDS);
-export const sslModeEnum = pgEnum("ssl_mode", SSL_MODES);
+export const dataSourceKindEnum = pgEnum("data_source_kind", DATA_SOURCE_KIND_IDS);
 export const accessModeEnum = pgEnum("access_mode", ACCESS_MODES);
 export const dataSourceStatusEnum = pgEnum("data_source_status", DATA_SOURCE_STATUSES);
 export const objectOriginEnum = pgEnum("object_origin", OBJECT_ORIGINS);
@@ -76,15 +74,16 @@ export const dataSource = pgTable.withRLS(
   {
     accessMode: accessModeEnum("access_mode").default("read_only").notNull(),
     checkedAt: timestamp("checked_at", { withTimezone: true }),
+    /**
+     * The kind's settings without `kind` (where it is and how to reach it, never a secret), parsed
+     * by the kind's schema on every read (`connectionOfStored`).
+     */
+    connection: jsonb("connection").$type<JsonObject>().notNull(),
     createdAt: createdAt(),
-    database: text("database"),
-    host: text("host"),
     id: uuid("id").defaultRandom().primaryKey(),
     introspectedAt: timestamp("introspected_at", { withTimezone: true }),
     kind: dataSourceKindEnum("kind").notNull(),
     lastError: text("last_error"),
-    /** `ws_<id>` schema in our own database, for `kind = managed`. */
-    managedSchema: text("managed_schema"),
     name: text("name").notNull(),
     /**
      * The name as names compare (`nameKey`: case, width and invisible characters aside): one per
@@ -92,22 +91,22 @@ export const dataSource = pgTable.withRLS(
      */
     nameKey: text("name_key").notNull(),
     organizationId: organizationId(),
-    port: integer("port"),
     schemas: text("schemas")
       .array()
       .default(sql`'{public}'::text[]`)
       .notNull(),
-    /** AES-256-GCM envelope of the password. Never projected to clients. */
-    secret: text("secret"),
     /**
-     * Bumped on every connection change (host, port, database, username, password, TLS or access
-     * mode); part of the connection-pool cache key, so an edit never reuses a stale pool.
+     * Bumped on every connection change (its settings or credentials); part of the
+     * connection-pool cache key, so an edit never reuses a stale pool.
      */
     secretVersion: integer("secret_version").default(1).notNull(),
-    sslMode: sslModeEnum("ssl_mode").default("verify-full").notNull(),
+    /**
+     * AES-256-GCM envelope of the JSON map of the kind's credentials (a password), bound to the
+     * row (`dataSourceSecretAad`). Never projected to clients; null when the kind has none.
+     */
+    secrets: text("secrets"),
     status: dataSourceStatusEnum("status").default("ok").notNull(),
     updatedAt: updatedAt(),
-    username: text("username"),
   },
   (table) => [
     uniqueIndex("data_source_org_name_key_idx").on(table.organizationId, table.nameKey),
@@ -194,9 +193,10 @@ export const attribute = pgTable.withRLS(
     labelKey: text("label_key").notNull(),
     objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
-    pgType: text("pg_type"),
     position: integer("position").default(0).notNull(),
     slug: text("slug").notNull(),
+    /** For column storage, the column's type as its source's kind spells it. */
+    sourceType: text("source_type"),
     storage: attributeStorageEnum("storage").notNull(),
     /** Core type (`text`, `select`, …) or a plugin type (`ai-enrich/ai`). */
     type: text("type").notNull(),

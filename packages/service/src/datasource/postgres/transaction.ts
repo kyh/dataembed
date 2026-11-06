@@ -18,8 +18,8 @@
  *   `withIdentity`), so a COMMIT whose reply never comes can be resolved (`outcome.ts`), and a
  *   durable COMMIT (`DURABLE_COMMIT_SQL`: never acknowledged before it is flushed, so no crash
  *   takes back a COMMIT the write was told of);
- * - for a write or a prove, which of the functions record writes need (`WRITE_FUNCTIONS`) the
- *   role may not run.
+ * - for a write, which of the functions record writes need (`WRITE_FUNCTIONS`) the role may not
+ *   run; for a prove, whether it may take the object's key shared (`PROVE_FUNCTIONS`).
  * A server that refuses one of them fails the operation before any work, naming it
  * (`refusedFunctionError`).
  *
@@ -37,8 +37,8 @@ import { LIVENESS_SETTINGS, localSetting } from "@repo/db/session-limits";
 import postgres from "postgres";
 
 import { DataSourceError, queryError, timeoutError, validationError } from "../errors";
-import type { DataSourceSql, SideTarget } from "../pool-cache";
-import { endpointOf } from "../pool-cache";
+import type { DataSourceSql, SideTarget } from "./pool-cache";
+import { endpointOf } from "./pool-cache";
 import type { TextRow } from "./compile";
 import { isConnectionFailure } from "./connect";
 import { withDeadline } from "./deadline";
@@ -72,6 +72,15 @@ export const WRITE_FUNCTIONS = [
   "txid_current()",
   "txid_status(bigint)",
 ] as const;
+
+/**
+ * The functions a prove needs, on a source of either access mode: it takes the object's key
+ * shared, so a delete of its records commits before it or waits for it.
+ */
+export const PROVE_FUNCTIONS = ["pg_advisory_xact_lock_shared(bigint)"] as const;
+
+/** The functions an operation on a source needs, by what it does (see `functionsNeeded`). */
+type NeededFunctions = readonly (typeof WRITE_FUNCTIONS)[number][];
 
 export interface TransactionOptions {
   accessMode: AccessMode;
@@ -189,11 +198,27 @@ export const takeObjectKey = (key: ObjectKey): SqlQuery => ({
 });
 
 /**
- * The `WRITE_FUNCTIONS` the role may not run (or that don't exist), comma-separated: a record
- * write or prove refuses to start on a source missing one, even one it wouldn't call itself, so
- * every write of a source works or none does.
+ * Parameterless SQL for which of `functions` the role may not run (or that don't exist),
+ * comma-separated (empty when it may run them all).
  */
-const MISSING_WRITE_FUNCTIONS_SQL = `array_to_string(ARRAY(SELECT fn FROM unnest(ARRAY[${WRITE_FUNCTIONS.map((fn) => `'${fn}'`).join(", ")}]) AS fn WHERE NOT coalesce(has_function_privilege(to_regprocedure('pg_catalog.' || fn), 'EXECUTE'), false)), ', ')`;
+export const missingFunctionsSql = (functions: readonly string[]) =>
+  `array_to_string(ARRAY(SELECT fn FROM unnest(ARRAY[${functions.map((fn) => `'${fn}'`).join(", ")}]::text[]) AS fn WHERE NOT coalesce(has_function_privilege(to_regprocedure('pg_catalog.' || fn), 'EXECUTE'), false)), ', ')`;
+
+/**
+ * The functions an operation needs before it starts: a write refuses to start on a source
+ * missing any of `WRITE_FUNCTIONS`, even one it wouldn't call itself, so every write of a source
+ * works or none does; anything else that takes a key needs only to take it (a prove, shared:
+ * `PROVE_FUNCTIONS`).
+ */
+const functionsNeeded = (opening: Opening): NeededFunctions => {
+  if (opening.write) {
+    return WRITE_FUNCTIONS;
+  }
+  if (!opening.objectKey) {
+    return [];
+  }
+  return opening.objectKey.mode === "shared" ? PROVE_FUNCTIONS : ["pg_advisory_xact_lock(bigint)"];
+};
 
 /**
  * The first statement (see the module comment): no parameters. A write's reads the identity parts
@@ -228,8 +253,9 @@ const openingStatement = (
       ...identityColumns(readable),
     );
   }
-  if (opening.write || opening.objectKey) {
-    columns.push(["missing_functions", MISSING_WRITE_FUNCTIONS_SQL]);
+  const needed = functionsNeeded(opening);
+  if (needed.length > 0) {
+    columns.push(["missing_functions", missingFunctionsSql(needed)]);
   }
   for (const [alias, expression] of Object.entries(opening.columns ?? {})) {
     if (!ALIAS.test(alias) || columns.some(([taken]) => taken === alias)) {
@@ -247,7 +273,7 @@ const openingStatement = (
 const REFUSED_FUNCTION_CODES: ReadonlySet<string> = new Set(["42501", "42883"]);
 
 /**
- * A source that won't run functions record writes need (see `WRITE_FUNCTIONS`; `fn` names one, or
+ * A source that won't run functions record writes need (see `functionsNeeded`; `fn` names one, or
  * several comma-separated): FORBIDDEN, with the grant that fixes it.
  */
 const refusedFunctionError = (fn: string, user: string, cause?: Error) =>
@@ -257,11 +283,11 @@ const refusedFunctionError = (fn: string, user: string, cause?: Error) =>
     { cause },
   );
 
-/** The required function a first statement's refusal names (the first, when it names none). */
-const refusedFunctionOf = (error: postgres.PostgresError) =>
-  WRITE_FUNCTIONS.find((fn) =>
+/** The needed function a first statement's refusal names (all of them, when it names none). */
+const refusedFunctionOf = (error: postgres.PostgresError, needed: NeededFunctions) =>
+  needed.find((fn) =>
     new RegExp(`\\b${fn.slice(0, fn.indexOf("("))}\\b`, "u").test(error.message),
-  ) ?? WRITE_FUNCTIONS.join(", ");
+  ) ?? needed.join(", ");
 
 /** A write whose COMMIT's outcome couldn't be learned (`outcome.ts`), and why (for logs). */
 const outcomeUnknownError = (cause: unknown, why: string) =>
@@ -304,13 +330,14 @@ const afterFailure = async <T>(
   } else if (lost && state.session) {
     await endSessionOn(target.side, state.session);
   }
+  const needed = functionsNeeded(opening);
   if (
     !state.opened &&
-    (opening.write || opening.objectKey) &&
+    needed.length > 0 &&
     cause instanceof postgres.PostgresError &&
     REFUSED_FUNCTION_CODES.has(cause.code)
   ) {
-    throw refusedFunctionError(refusedFunctionOf(cause), target.user, cause);
+    throw refusedFunctionError(refusedFunctionOf(cause, needed), target.user, cause);
   }
   throw toDataSourceError(cause);
 };

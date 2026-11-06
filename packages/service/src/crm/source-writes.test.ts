@@ -12,8 +12,8 @@ import { attribute as attributeTable, crmObject } from "@repo/db/drizzle-schema"
 
 import postgres from "postgres";
 
-import type { ObjectBinding } from "../datasource/adapter";
 import { objectKeyOf } from "../datasource/postgres/binding";
+import type { ObjectBinding } from "../datasource/source";
 import type { ConnectedFixture } from "../testing/connected-source";
 import {
   createConnectedFixture,
@@ -376,7 +376,7 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     }
   });
 
-  test("A3 a read-only source proves as a read-only role in one transaction, taking no key", async () => {
+  test("A3 a read-only source proves as a read-only role in one transaction, taking the object's key shared", async () => {
     // A role that may only read the table.
     const role = `de_reader_${randomBytes(4).toString("hex")}`;
     await fixture.customer.unsafe(
@@ -385,14 +385,12 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
     );
     const reader: TestWorkspace = await createTestWorkspace("Reader");
     try {
+      const replica = customerConnection(fixture.schema, { host: "127.0.0.1", port: proxy.port });
       const { dataSource } = await createDataSource(reader.workspace, {
-        ...customerConnection(fixture.schema),
+        ...replica,
         accessMode: "read_only",
-        host: "127.0.0.1",
+        connection: { ...replica.connection, password: "reader-pass", username: role },
         name: "Read replica",
-        password: "reader-pass",
-        port: proxy.port,
-        username: role,
       });
       await importTables(reader.workspace, {
         dataSource: dataSource.id,
@@ -425,7 +423,11 @@ describe("record writes on a customer's database", { skip: dbSuiteSkip }, () => 
         object: "people",
       });
       await held.promise;
-      assert.deepEqual(await keyModes("people"), [], "no key on a read-only source");
+      assert.deepEqual(
+        await keyModes("people"),
+        ["ShareLock"],
+        "another source may delete its rows",
+      );
       await cells;
       assert.equal(begins, 1, "one transaction");
       const [cell] = await cellsOf(object.id, "5");

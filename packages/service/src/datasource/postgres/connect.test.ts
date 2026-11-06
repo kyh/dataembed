@@ -200,27 +200,35 @@ describe("tlsOptionsFor", () => {
   const named = { address: "203.0.113.9", servername: "db.example.com" };
   const literal = { address: "203.0.113.9", servername: null };
 
+  const ca = "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----";
+
   test("verify-full verifies the host name (sent as SNI) or the IP literal", () => {
-    assert.deepEqual(tlsOptionsFor("verify-full", named, false), {
+    assert.deepEqual(tlsOptionsFor("verify-full", named, null, false), {
       rejectUnauthorized: true,
       servername: "db.example.com",
     });
-    assert.deepEqual(tlsOptionsFor("verify-full", literal, false), {
+    assert.deepEqual(tlsOptionsFor("verify-full", literal, null, false), {
       host: "203.0.113.9",
       rejectUnauthorized: true,
     });
   });
 
-  test("require encrypts without verifying", () => {
-    assert.deepEqual(tlsOptionsFor("require", named, false), {
-      rejectUnauthorized: false,
+  test("a CA replaces the system store, for a host name and an IP literal alike", () => {
+    assert.deepEqual(tlsOptionsFor("verify-full", named, ca, false), {
+      ca,
+      rejectUnauthorized: true,
       servername: "db.example.com",
+    });
+    assert.deepEqual(tlsOptionsFor("verify-full", literal, ca, true), {
+      ca,
+      host: "203.0.113.9",
+      rejectUnauthorized: true,
     });
   });
 
   test("disable is plaintext, and refused in production", () => {
-    assert.equal(tlsOptionsFor("disable", named, false), false);
-    assert.throws(() => tlsOptionsFor("disable", named, true), hasConnectionKind("tls"));
+    assert.equal(tlsOptionsFor("disable", named, null, false), false);
+    assert.throws(() => tlsOptionsFor("disable", named, null, true), hasConnectionKind("tls"));
   });
 });
 

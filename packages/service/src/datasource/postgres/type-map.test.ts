@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { ColumnKind } from "../adapter";
+import type { ColumnKind } from "../source";
+import { pgColumnOf } from "./binding";
 import {
-  bindColumn,
-  enumPgType,
+  enumSourceType,
   isAllowedCast,
   isWritableType,
-  mapAttributeType,
   pgTypeInfo,
+  postgresTypeMap,
 } from "./type-map";
 
-const map = (name: string, kind: ColumnKind, udt = "text", isArray = false) =>
-  mapAttributeType({ isArray, kind, name, udt });
+const { attributeType, bindColumn } = postgresTypeMap;
+
+const map = (name: string, kind: ColumnKind, sourceType = "text", isArray = false) =>
+  attributeType({ isArray, kind, name, sourceType });
 
 describe("pgTypeInfo", () => {
   test("maps builtin types to kinds and casts", () => {
@@ -35,39 +37,37 @@ describe("pgTypeInfo", () => {
       ["inet", "other", "inet"],
       ["interval", "other", "interval"],
     ] as const;
-    for (const [pgType, kind, cast] of cases) {
-      assert.deepEqual(pgTypeInfo(pgType), { cast, kind }, pgType);
+    for (const [sourceType, kind, cast] of cases) {
+      assert.deepEqual(pgTypeInfo(sourceType), { cast, kind }, sourceType);
     }
   });
 
   test("orders citext and name by their text", () => {
-    for (const pgType of ["citext", "name"]) {
-      assert.deepEqual(pgTypeInfo(pgType), { cast: "text", kind: "text", orderAsText: true });
+    for (const sourceType of ["citext", "name"]) {
+      assert.deepEqual(pgTypeInfo(sourceType), { cast: "text", kind: "text", orderAsText: true });
     }
-    assert.deepEqual(bindColumn({ isArray: false, name: "email", pgType: "citext" }), {
-      cast: "text",
+    const email = bindColumn({ isArray: false, name: "email", sourceType: "citext" });
+    assert.deepEqual(email, {
       column: "email",
       isArray: false,
       kind: "text",
-      orderAsText: true,
+      sourceType: "citext",
     });
+    assert.deepEqual(pgColumnOf(email), { ...email, cast: "text", orderAsText: true });
   });
 
   test("treats quoted qualified names as enums and anything else as other", () => {
-    const stage = enumPgType("public", 'deal "stage"');
+    const stage = enumSourceType("public", 'deal "stage"');
     assert.equal(stage, '"public"."deal ""stage"""');
     assert.deepEqual(pgTypeInfo(stage), { cast: stage, kind: "enum" });
     assert.deepEqual(pgTypeInfo("public.geometry"), { cast: "text", kind: "other" });
     assert.deepEqual(pgTypeInfo("bytea"), { cast: "text", kind: "other" });
   });
 
-  test("bindColumn rebuilds a compiler binding from stored metadata", () => {
-    assert.deepEqual(bindColumn({ isArray: true, name: "tags", pgType: "text" }), {
-      cast: "text",
-      column: "tags",
-      isArray: true,
-      kind: "text",
-    });
+  test("bindColumn rebuilds a binding from stored metadata; the cast comes from the type", () => {
+    const tags = bindColumn({ isArray: true, name: "tags", sourceType: "text" });
+    assert.deepEqual(tags, { column: "tags", isArray: true, kind: "text", sourceType: "text" });
+    assert.deepEqual(pgColumnOf(tags), { ...tags, cast: "text", orderAsText: false });
   });
 });
 
@@ -96,7 +96,7 @@ describe("casts and writability", () => {
   });
 });
 
-describe("mapAttributeType", () => {
+describe("attributeType", () => {
   test("uses name hints for text columns", () => {
     assert.equal(map("email", "text"), "email");
     assert.equal(map("workEmail", "text"), "email");

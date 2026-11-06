@@ -37,7 +37,6 @@ import { ORPCError } from "@orpc/server";
 
 import type { CommitAnswer } from "../datasource/postgres/outcome";
 import { trustedStatus, utcMicros } from "../datasource/postgres/outcome";
-import { adapterForDataSource } from "./adapters";
 import { deliverBooked, sweepAnnouncements } from "./announcements";
 import { fromNow, INTENT_LEASE_MS, inWorkspaceAttempt, runBookkeeping } from "./bookkeeping";
 import type { BookkeepingPlan } from "./bookkeeping-plan";
@@ -45,6 +44,7 @@ import { intentPlanSchema, planValueAttributeIds } from "./bookkeeping-plan";
 import type { DataSourceRow, ObjectRow, RecordEventRow } from "./dto";
 import { toCrmObject } from "./dto";
 import { loadObjectSchema } from "./metadata";
+import { openSource } from "./sources";
 import { causeOf, objectLogName } from "./write-failures";
 
 /** Due intents one sweep claims. */
@@ -285,7 +285,7 @@ const createSweep = (organizationId: string, deadline: number) => {
       }
     };
     try {
-      await adapterForDataSource(source).checkCommits(async (check) => {
+      await openSource(source).commitChecks(async (check) => {
         while (pending.length > 0 && Date.now() < deadline) {
           const [next] = pending;
           if (!next) {

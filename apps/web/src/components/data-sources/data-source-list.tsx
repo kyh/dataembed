@@ -7,6 +7,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { connectableKinds, isConnectableKind } from "@repo/contract/data-source/kinds";
 import { pluralNoun } from "@repo/contract/text";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
@@ -33,8 +34,9 @@ const ConnectionSummary = ({ source }: { source: DataSource }) => {
 };
 
 /**
- * Every data source of the workspace: the built-in one and connected Postgres databases. The page
- * prefetches the list; its Suspense fallback is the skeleton.
+ * Every data source of the workspace: the built-in one and the databases people connected, with
+ * a button to connect each kind that can be. The page prefetches the list; its Suspense fallback
+ * is the skeleton.
  */
 export const DataSourceList = () => {
   const workspace = useWorkspaceSlug();
@@ -47,12 +49,14 @@ export const DataSourceList = () => {
       title="Data sources"
       description="Where your records live. The built-in database holds the objects you create here; connect your own Postgres to work on its tables in place — rows are read live, never copied."
       actions={
-        mayConnect ? (
-          <Button size="sm" onClick={() => setConnecting(true)}>
-            <PlusIcon />
-            Connect Postgres
-          </Button>
-        ) : null
+        mayConnect
+          ? connectableKinds().map((kind) => (
+              <Button key={kind.id} size="sm" onClick={() => setConnecting(true)}>
+                <PlusIcon />
+                Connect {kind.title}
+              </Button>
+            ))
+          : null
       }
     >
       {sources.data.dataSources.length > 0 ? (
@@ -71,7 +75,7 @@ export const DataSourceList = () => {
                     <span className="truncate text-sm font-medium">{source.name}</span>
                     <KindPill source={source} />
                     <StatusPill source={source} />
-                    {source.kind === "postgres" ? <AccessPill source={source} /> : null}
+                    {isConnectableKind(source.kind) ? <AccessPill source={source} /> : null}
                     <PendingWritesPill source={source} />
                   </span>
                   <ConnectionSummary source={source} />

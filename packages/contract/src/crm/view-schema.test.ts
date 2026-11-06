@@ -18,7 +18,7 @@ const column = (id: string, type: string, extra: Partial<ViewAttribute> = {}): V
   config: {},
   drift: "ok",
   id,
-  pgType: "text",
+  sourceType: "text",
   storage: "column",
   type,
   ...extra,
@@ -35,7 +35,7 @@ const attributes: ViewAttribute[] = [
     },
   }),
   column(SCORE, "number"),
-  { ...column(NOTE, "ai-enrich/ai"), columnName: null, pgType: null, storage: "overlay" },
+  { ...column(NOTE, "ai-enrich/ai"), columnName: null, sourceType: null, storage: "overlay" },
   column(DRIFTED, "text", { drift: "missing" }),
 ];
 

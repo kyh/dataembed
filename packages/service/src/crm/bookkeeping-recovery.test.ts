@@ -17,7 +17,7 @@ import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
 
 import { createApiKey } from "../api-keys/api-keys";
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { handleMcpRequest } from "../mcp/server";
@@ -729,7 +729,7 @@ describe(
             });
             try {
               // Both COMMITs went through on the source. Two intents alone don't say so: a write
-              // records its intent before its COMMIT (in its `beforeCommit`), and a kill between
+              // records its intent before its COMMIT (in its `RecordIntent`), and a kill between
               // the two rolls the write back.
               await until(
                 async () => {

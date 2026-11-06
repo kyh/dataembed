@@ -13,13 +13,13 @@ import type { AttributeType } from "@repo/contract/crm/attribute-schema";
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
 import { z } from "zod";
 
-import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../adapter";
+import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../source";
 import { queryError, validationError } from "../errors";
 import { rowEstimatesSql } from "./compile";
 import type { TransactionScope } from "./transaction";
 import type { SqlQuery } from "./sql";
 import { arrayLiteral } from "./sql";
-import { enumPgType, isWritableType, mapAttributeType, pgTypeInfo } from "./type-map";
+import { enumSourceType, isWritableType, pgTypeInfo, postgresTypeMap } from "./type-map";
 
 const MAX_RELATIONS = 2000;
 const MAX_COLUMNS = 500;
@@ -283,10 +283,10 @@ const baseTypeOf = (types: ReadonlyMap<number, TypeRow>, oid: number) => {
   return current;
 };
 
-/** Canonical `pgType` of a (non-array, non-domain) type: see type-map.ts. */
-const pgTypeNameOf = (type: TypeRow) => {
+/** Canonical `sourceType` of a (non-array, non-domain) type: see type-map.ts. */
+const sourceTypeNameOf = (type: TypeRow) => {
   if (type.typtype === "e") {
-    return enumPgType(type.schema, type.name);
+    return enumSourceType(type.schema, type.name);
   }
   if (type.schema === "pg_catalog" || type.name === "citext") {
     return type.name;
@@ -298,23 +298,23 @@ interface ResolvedType {
   /** Enum type oid, for its labels. */
   enumOid: number | null;
   isArray: boolean;
-  pgType: string;
+  sourceType: string;
 }
 
 const resolveType = (types: ReadonlyMap<number, TypeRow>, oid: number): ResolvedType => {
   const base = baseTypeOf(types, oid);
   if (!base) {
-    return { enumOid: null, isArray: false, pgType: `oid.${oid}` };
+    return { enumOid: null, isArray: false, sourceType: `oid.${oid}` };
   }
   const isArray = base.category === "A" && base.element_oid !== 0;
   const element = isArray ? baseTypeOf(types, base.element_oid) : base;
   if (!element) {
-    return { enumOid: null, isArray, pgType: `oid.${base.element_oid}` };
+    return { enumOid: null, isArray, sourceType: `oid.${base.element_oid}` };
   }
   return {
     enumOid: element.typtype === "e" ? element.oid : null,
     isArray,
-    pgType: pgTypeNameOf(element),
+    sourceType: sourceTypeNameOf(element),
   };
 };
 
@@ -411,18 +411,18 @@ const attributeTypeOf = (
   context: ColumnContext,
   checkValues: string[] | null,
 ): AttributeType => {
-  const { kind } = pgTypeInfo(resolved.pgType);
+  const { kind } = pgTypeInfo(resolved.sourceType);
   if (context.references.get(column.name)?.single) {
     return "record_reference";
   }
   if (checkValues && !resolved.isArray) {
     return "select";
   }
-  return mapAttributeType({
+  return postgresTypeMap.attributeType({
     isArray: resolved.isArray,
     kind,
     name: column.name,
-    udt: resolved.pgType,
+    sourceType: resolved.sourceType,
   });
 };
 
@@ -431,13 +431,12 @@ const columnDetail = (
   context: ColumnContext,
 ): IntrospectedColumnDetail => {
   const resolved = resolveType(context.types, column.type_oid);
-  const { cast, kind } = pgTypeInfo(resolved.pgType);
+  const { kind } = pgTypeInfo(resolved.sourceType);
   const checkValues =
     kind === "text" && !resolved.isArray ? (context.checks.get(column.name) ?? null) : null;
   const isGenerated = column.generated !== "" || column.identity === "a";
   return {
     attributeType: attributeTypeOf(column, resolved, context, checkValues),
-    cast,
     comment: column.comment,
     defaultExpression: column.default_expression,
     enumValues:
@@ -451,11 +450,11 @@ const columnDetail = (
       column.can_update &&
       column.updatable &&
       !isGenerated &&
-      isWritableType(resolved.pgType),
+      isWritableType(resolved.sourceType),
     kind,
     name: column.name,
-    pgType: resolved.pgType,
     references: context.references.get(column.name)?.reference ?? null,
+    sourceType: resolved.sourceType,
   };
 };
 

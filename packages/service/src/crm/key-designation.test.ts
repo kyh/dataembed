@@ -7,10 +7,11 @@ import { after, before, describe, test } from "node:test";
 
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 
-import type { ObjectBinding } from "../datasource/adapter";
 import { DataSourceError } from "../datasource/errors";
-import { createExternalAdapter } from "../datasource/postgres/adapter";
-import { bindColumn } from "../datasource/postgres/type-map";
+import { createExternalSource } from "../datasource/postgres/open";
+import { evictExternalPool } from "../datasource/postgres/pool-cache";
+import { postgresTypeMap } from "../datasource/postgres/type-map";
+import type { ObjectBinding } from "../datasource/source";
 import { REFUSE, withAppTrigger } from "../testing/app-trigger";
 import type { ConnectedFixture } from "../testing/connected-source";
 import {
@@ -35,6 +36,9 @@ import { createRecord } from "../testing/records";
  * NULL in the live table, an object holding overlay values or events keeps its key, and a delete
  * that would remove more rows than asked (a key that stopped being unique) changes nothing.
  */
+/** Records nothing: these writes book no intent. */
+const noIntent = () => Promise.resolve(null);
+
 const FIXTURE = (S: string) => `
 CREATE TABLE ${S}.tickets (
   id int NOT NULL,
@@ -142,11 +146,13 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
   });
 
   test("a delete matching more rows than requested rolls back", async () => {
-    const connection = customerConnection(fixture.schema);
-    const adapter = createExternalAdapter(
+    const { connection } = customerConnection(fixture.schema);
+    const cacheKey = `test:${randomUUID()}`;
+    const source = createExternalSource(
       {
         accessMode: "read_write",
-        cacheKey: `test:${randomUUID()}`,
+        ca: null,
+        cacheKey,
         database: connection.database,
         host: connection.host,
         maxConnections: 1,
@@ -161,8 +167,8 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
     // A key designated before the duplicates appeared (the checks above prevent it now).
     const binding: ObjectBinding = {
       columns: [
-        bindColumn({ isArray: false, name: "code", pgType: "text" }),
-        bindColumn({ isArray: false, name: "label", pgType: "text" }),
+        postgresTypeMap.bindColumn({ isArray: false, name: "code", sourceType: "text" }),
+        postgresTypeMap.bindColumn({ isArray: false, name: "label", sourceType: "text" }),
       ],
       primaryKey: ["code"],
       schema: fixture.schema,
@@ -170,7 +176,7 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
     };
     try {
       await assert.rejects(
-        adapter.delete(binding, ["x"]),
+        source.writer.delete(binding, ["x"], noIntent),
         (error: Error) =>
           error instanceof DataSourceError &&
           error.code === "validation" &&
@@ -180,10 +186,14 @@ describe("designating a key", { skip: dbSuiteSkip }, () => {
         `SELECT count(*)::int AS n FROM ${fixture.S}.dupes WHERE code = 'x'`,
       );
       assert.equal(left?.n, 2);
-      assert.deepEqual(await adapter.delete(binding, ["y"]), { count: 1, recordIds: ["y"] });
-      assert.deepEqual(await adapter.checkKey(binding, ["code"]), { duplicates: 1, nulls: 0 });
+      const deleted = await source.writer.delete(binding, ["y"], noIntent);
+      assert.deepEqual(deleted.written, { count: 1, recordIds: ["y"] });
+      assert.deepEqual(await source.reader.checkKey(binding, ["code"]), {
+        duplicates: 1,
+        nulls: 0,
+      });
     } finally {
-      await adapter.close();
+      await evictExternalPool(cacheKey);
     }
   });
 });

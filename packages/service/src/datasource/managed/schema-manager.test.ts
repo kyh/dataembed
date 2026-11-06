@@ -8,14 +8,19 @@ import { after, describe, test } from "node:test";
 
 import postgres from "postgres";
 
+import type { ManagedDdlType } from "@repo/contract/crm/field-type-schema";
+
 import { dbSuiteSkip } from "../../testing/db-suite";
-import type { ManagedDdlType, ObjectBinding } from "../adapter";
-import { closeManagedPool, getManagedPool } from "../pool-cache";
-import { createManagedAdapter } from "../postgres/adapter";
-import { bindColumn } from "../postgres/type-map";
+import { createManagedSource } from "../postgres/open";
+import { closeManagedPool } from "../postgres/pool-cache";
+import { postgresTypeMap } from "../postgres/type-map";
+import type { ObjectBinding } from "../source";
 import { MANAGED_COLUMN_TYPES, managedSchemaManager, managedSchemaName } from "./schema-manager";
 
 const VALIDATION_ERROR = { code: "validation", name: "DataSourceError" };
+
+/** Records nothing: these writes book no intent. */
+const noIntent = () => Promise.resolve(null);
 
 describe("managedSchemaName", () => {
   test("is deterministic, valid and distinguishes ids that differ only by case", () => {
@@ -79,11 +84,12 @@ describe("schema manager (integration)", { skip: dbSuiteSkip }, () => {
     return rows.map((row) => `${String(row.name)}:${String(row.udt)}`);
   };
 
+  const { bindColumn } = postgresTypeMap;
   const binding = (table: string, columns: [string, ManagedDdlType][]): ObjectBinding => ({
     columns: [
-      bindColumn({ isArray: false, name: "id", pgType: "uuid" }),
-      bindColumn({ isArray: false, name: "created_at", pgType: "timestamptz" }),
-      bindColumn({ isArray: false, name: "updated_at", pgType: "timestamptz" }),
+      bindColumn({ isArray: false, name: "id", sourceType: "uuid" }),
+      bindColumn({ isArray: false, name: "created_at", sourceType: "timestamptz" }),
+      bindColumn({ isArray: false, name: "updated_at", sourceType: "timestamptz" }),
       ...columns.map(([name, ddlType]) => bindColumn({ name, ...MANAGED_COLUMN_TYPES[ddlType] })),
     ],
     primaryKey: ["id"],
@@ -158,8 +164,8 @@ describe("schema manager (integration)", { skip: dbSuiteSkip }, () => {
     ]);
   });
 
-  test("managed tables work through the managed adapter", async () => {
-    const adapter = createManagedAdapter((transaction) => transaction());
+  test("managed tables work through the managed source", async () => {
+    const { reader, writer } = createManagedSource((transaction) => transaction());
     const companies = binding("companies", [["name", "text"]]);
     const people = binding("people", [
       ["name", "text"],
@@ -167,29 +173,36 @@ describe("schema manager (integration)", { skip: dbSuiteSkip }, () => {
       ["score", "smallint"],
       ["company_id", "uuid"],
     ]);
-    const [company] = await adapter.insert(companies, [{ name: "Acme" }]);
+    const {
+      written: [company],
+    } = await writer.insert(companies, [{ name: "Acme" }], noIntent);
     assert.ok(company?.row.id);
-    const [person] = await adapter.insert(people, [
-      { company_id: company.row.id, name: "Ada", score: 5, tags: ["vip"] },
-    ]);
+    const {
+      written: [person],
+    } = await writer.insert(
+      people,
+      [{ company_id: company.row.id, name: "Ada", score: 5, tags: ["vip"] }],
+      noIntent,
+    );
     assert.ok(person?.row.id);
     assert.match(String(person.row.values.created_at), /^\d{4}-\d{2}-\d{2}T.+Z$/u);
     const before = String(person.row.values.updated_at);
     const {
-      rows: [updated],
-    } = await adapter.updateMany(people, [{ recordId: person.row.id, values: { name: "Ada L." } }]);
+      written: {
+        rows: [updated],
+      },
+    } = await writer.updateMany(
+      people,
+      [{ recordId: person.row.id, values: { name: "Ada L." } }],
+      noIntent,
+    );
     assert.equal(updated?.values.name, "Ada L.");
     assert.ok(String(updated?.values.updated_at) > before, "updated_at is bumped by the trigger");
 
-    const removed = await adapter.delete(companies, [company.row.id]);
+    const { written: removed } = await writer.delete(companies, [company.row.id], noIntent);
     assert.equal(removed.count, 1);
-    const [orphan] = await adapter.getMany(people, [person.row.id], ["company_id"]);
+    const [orphan] = await reader.getMany(people, [person.row.id], ["company_id"]);
     assert.equal(orphan?.values.company_id, null, "ON DELETE SET NULL");
-    // Closing the managed adapter leaves the shared pool open.
-    const pool = getManagedPool();
-    await adapter.close();
-    assert.equal(getManagedPool(), pool);
-    await pool`SELECT 1`;
   });
 
   test("drops columns and tables", async () => {
