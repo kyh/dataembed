@@ -427,7 +427,12 @@ export const JsonSchemaForm = ({
   const [attempted, setAttempted] = useState(false);
   const valid = fields.every((field) => fieldError(field, values[field.key]) === null);
   const submitted = submittableValues(fields, values, blank);
-  const changes = stored === undefined ? submitted : changedValues(submitted, initial);
+  // What the stored values would submit as they are: a blank that stays blank isn't a change.
+  const unchanged = useMemo(
+    () => submittableValues(fields, initial, blank),
+    [blank, fields, initial],
+  );
+  const changes = stored === undefined ? submitted : changedValues(submitted, unchanged);
   const dirty = stored === undefined || Object.keys(changes).length > 0;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
