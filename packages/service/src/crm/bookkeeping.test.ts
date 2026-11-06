@@ -2670,7 +2670,14 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
           ),
         );
         const other = await timed(newRecord(managed, "Elsewhere", "booked"));
-        return { creates: await Promise.all(creates), other };
+        const settled = await Promise.all(creates);
+        // While the lock is still held: no statement still waits on it. Scoped to what this
+        // lock blocks, so other suites' deliberate lock waits in the same database don't count.
+        const [waiting] = await tx.unsafe(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE pg_backend_pid() = ANY (pg_blocking_pids(pid))`,
+        );
+        return { creates: settled, other, waiting: Number(waiting?.n) };
       });
       for (const outcome of outcomes.creates) {
         assert.ok(
@@ -2685,11 +2692,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
         `SELECT count(*)::int AS n FROM ${connected.table} WHERE name LIKE 'Blocked %'`,
       );
       assert.equal(blocked?.n, 0, "nothing reached the source");
-      const [busy] = await holder.unsafe(
-        `SELECT count(*)::int AS n FROM pg_stat_activity
-         WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'`,
-      );
-      assert.equal(busy?.n, 0, "no connection of ours waits");
+      assert.equal(outcomes.waiting, 0, "no connection of ours waits");
     } finally {
       await holder.end();
     }

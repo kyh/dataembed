@@ -207,6 +207,25 @@ export const readerConformance = (harness: ConformanceHarness) => {
     ]);
   });
 
+  test("keyless pages of any size read the whole read's one order, tied rows included", async () => {
+    // Sorted by a column it doesn't select, so rows tie on the sort but read differently.
+    const query = {
+      object: bindingOf("events"),
+      select: ["n", "level"],
+      sorts: [{ column: "at", direction: "asc" as const }],
+    };
+    const whole = await readAll(query);
+    assert.equal(whole.rows.length, 7);
+    for (const limit of [1, 2, 3, 4, 6]) {
+      const paged = await readAll(query, limit);
+      assert.deepEqual(
+        paged.rows.map((row) => row.values),
+        whole.rows.map((row) => row.values),
+        `pages of ${limit}`,
+      );
+    }
+  });
+
   test("count is exact under its cap, and the cap past it", async () => {
     const object = bindingOf("deals");
     const budget = { cap: 100, timeoutMs: 5000 };

@@ -597,6 +597,26 @@ describe("keyset paging", () => {
     assert.deepEqual(next.params.slice(-1), ["1"]);
     assert.throws(() => compileList(listQuery({ cursor, limit: 1 })), VALIDATION_ERROR);
   });
+
+  test("keyless objects break sort ties by each selected text, in byte order", () => {
+    const keyless = { ...deals, primaryKey: null };
+    const sortedByScore = listQuery({
+      object: keyless,
+      select: ["title", "tags"],
+      sorts: [{ column: "score", direction: "desc" }],
+    });
+    assert.match(
+      compileList(sortedByScore).text,
+      / ORDER BY "score" DESC NULLS FIRST, \("title"::text\) COLLATE "C" ASC, \(array_to_json\("tags"::text\[\]\)::text\) COLLATE "C" ASC LIMIT /u,
+    );
+    // The tiebreak is part of the order a cursor was made for: another selection can't reuse it.
+    const cursor = nextCursorOf(compileList({ ...sortedByScore, limit: 1 }), [{}, {}]);
+    assert.throws(
+      () => compileList({ ...sortedByScore, cursor, select: ["title"] }),
+      VALIDATION_ERROR,
+    );
+    assert.ok(compileList({ ...sortedByScore, cursor }).text.endsWith("OFFSET $2::text::int8"));
+  });
 });
 
 describe("other statements", () => {
