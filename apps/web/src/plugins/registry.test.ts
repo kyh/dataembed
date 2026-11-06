@@ -106,6 +106,26 @@ describe("plugin app registry", () => {
     assert.deepEqual([...(board.spec.attributeRefs.get("groupBy")?.types ?? [])], ["select"]);
   });
 
+  test("binds every bundled panel: core ones eagerly, the others lazily, each once", () => {
+    for (const manifest of MANIFESTS) {
+      for (const declaration of manifest.contributes.panels ?? []) {
+        const id = contributionId(manifest, "panels", declaration.id);
+        const binding = apps.get(manifest.id)?.bindings.panels?.[declaration.id];
+        const panel = appRegistry.panel(id);
+        assert.ok(binding && panel, id);
+        assert.equal(panel.pluginId, manifest.id, id);
+        if (manifest.tier === "core") {
+          assert.ok("Component" in binding && panel.Component === binding.Component, id);
+        } else {
+          assert.ok("load" in binding, id);
+        }
+        assert.equal(appRegistry.panel(id)?.Component, panel.Component, id);
+      }
+    }
+    assert.ok(appRegistry.panel("core-record/fields")?.OptionsForm);
+    assert.ok(appRegistry.panel("ai-enrich/evidence"));
+  });
+
   test("an id no bundled plugin binds is null", () => {
     assert.equal(appRegistry.panel("core-record/missing"), null);
     assert.equal(appRegistry.viewType("kanban/missing"), null);

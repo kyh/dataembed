@@ -6,6 +6,7 @@ import { Button } from "@repo/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuLinkItem,
@@ -60,20 +61,22 @@ export const AddSectionMenu = ({ slot }: { slot: SlotId }) => {
         {slot === "record.tabs" ? "Add tab" : "Add section"}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuLabel>Not showing</DropdownMenuLabel>
-        {candidates.map((candidate) => (
-          <DropdownMenuItem
-            key={candidate.id}
-            disabled={candidate.state === "plugin_off"}
-            onClick={() => dispatch({ op: { id: candidate.id, op: "show", slot }, type: "op" })}
-          >
-            <Icon name={candidate.icon} />
-            {candidate.title}
-            {candidate.state === "plugin_off" ? (
-              <span className="ml-auto text-xs text-muted-foreground">Plugin off</span>
-            ) : null}
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Not showing</DropdownMenuLabel>
+          {candidates.map((candidate) => (
+            <DropdownMenuItem
+              key={candidate.id}
+              disabled={candidate.state === "plugin_off"}
+              onClick={() => dispatch({ op: { id: candidate.id, op: "show", slot }, type: "op" })}
+            >
+              <Icon name={candidate.icon} />
+              {candidate.title}
+              {candidate.state === "plugin_off" ? (
+                <span className="ml-auto text-xs text-muted-foreground">Plugin off</span>
+              ) : null}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
         {mayTurnOn && off.length > 0 ? (
           <>
             <DropdownMenuSeparator />

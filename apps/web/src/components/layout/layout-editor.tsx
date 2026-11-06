@@ -137,9 +137,11 @@ export const useLayoutEditor = (
   const preview = draft === null ? null : previewLayout(stored, draft, parseOptions);
   const layout = preview?.ok ? preview.layout : stored;
 
+  // Each action applies to the draft as the actions before it left it: one handler may send
+  // several (Configure's Apply adds its op, then closes the sheet).
   const dispatch = (action: DraftAction) => {
+    setDraft((current) => draftReducer(current, action));
     const next = draftReducer(draft, action);
-    setDraft(next);
     if (action.type === "op" && next) {
       const shown = previewLayout(stored, next, parseOptions);
       setAnnouncement(announcementOf(action.op, shown.ok ? shown.layout : stored));

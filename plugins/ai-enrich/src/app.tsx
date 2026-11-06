@@ -16,4 +16,13 @@ export default definePluginApp(manifest, {
       validateConfig: (config) => validateConfigDraft(config.plugin ?? {}),
     },
   },
+  // Offered, not placed: it loads on its first render, out of the record page's bundle (O38).
+  panels: {
+    evidence: {
+      load: async () => {
+        const { EvidencePanel } = await import("./app/evidence-panel");
+        return EvidencePanel;
+      },
+    },
+  },
 });

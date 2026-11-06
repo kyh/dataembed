@@ -1,6 +1,6 @@
 import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 
-import { AI_ENRICH_ID, AI_FIELD_TYPE, aiConfigSchema } from "./config";
+import { AI_ATTRIBUTE_TYPE, AI_ENRICH_ID, AI_FIELD_TYPE, aiConfigSchema } from "./config";
 
 export const manifest = definePluginManifest({
   category: "ai",
@@ -16,6 +16,17 @@ export const manifest = definePluginManifest({
         id: AI_FIELD_TYPE,
         label: "AI",
         storage: "overlay",
+      },
+    ],
+    panels: [
+      {
+        description:
+          "Where the record's AI values came from: the evidence and reasoning the model gave, and the sources it read.",
+        icon: "sparkles",
+        id: "evidence",
+        slot: "record.tabs",
+        title: "AI evidence",
+        when: { attributeTypes: [AI_ATTRIBUTE_TYPE] },
       },
     ],
   },
