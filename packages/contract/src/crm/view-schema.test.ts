@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { FilterVariant } from "./attribute-schema";
-import { CORE_TYPE_META, isCoreAttributeType, isFilterableAttribute } from "./attribute-schema";
+import { isFilterableAttribute } from "./attribute-schema";
 import type { ViewAttribute, ViewConfig } from "./view-schema";
 import { sanitizeViewConfig } from "./view-schema";
 
@@ -39,9 +39,14 @@ const attributes: ViewAttribute[] = [
   column(DRIFTED, "text", { drift: "missing" }),
 ];
 
-/** Core types by their meta; plugin types filter as text (as the grid treats them). */
+/** The core types' filter variants these attributes use; plugin types filter as text. */
+const VARIANTS = new Map<string, FilterVariant>([
+  ["number", "number"],
+  ["select", "select"],
+  ["text", "text"],
+]);
 const variantOf = (attribute: ViewAttribute): FilterVariant =>
-  isCoreAttributeType(attribute.type) ? CORE_TYPE_META[attribute.type].filterVariant : "text";
+  VARIANTS.get(attribute.type) ?? "text";
 
 const sanitize = (config: ViewConfig) => sanitizeViewConfig(config, attributes, variantOf);
 

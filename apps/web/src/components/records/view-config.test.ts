@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { CORE_TYPE_META, isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
+import type { Attribute, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 
 import { changesSavedView, sanitizeDraft, savableConfig } from "./view-config";
@@ -78,12 +77,19 @@ describe("changesSavedView", () => {
   });
 });
 
+/** The filter variants of the core types these attributes use; anything else filters as text. */
+const VARIANTS = new Map<string, FilterVariant>([
+  ["number", "number"],
+  ["select", "select"],
+  ["text", "text"],
+]);
+
 const attribute = (id: string, type: string, extra: Partial<Attribute> = {}): Attribute => ({
   columnName: id,
   config: {},
   description: null,
   drift: "ok",
-  filterVariant: isCoreAttributeType(type) ? CORE_TYPE_META[type].filterVariant : "text",
+  filterVariant: VARIANTS.get(type) ?? "text",
   id,
   isArray: false,
   isHidden: false,
