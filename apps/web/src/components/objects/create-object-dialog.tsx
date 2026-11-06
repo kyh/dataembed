@@ -25,7 +25,7 @@ import { toast } from "@repo/ui/components/sonner";
 
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
-import { objectIconSchema } from "@repo/contract/icon";
+import type { ObjectIconName } from "@repo/contract/icon";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
 
@@ -60,7 +60,7 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
   const singularId = useId();
   const [plural, setPlural] = useState("");
   const [singular, setSingular] = useState<string | null>(null);
-  const [icon, setIcon] = useState("box");
+  const [icon, setIcon] = useState<ObjectIconName>("box");
   const singularValue = singular ?? singularOf(plural);
   // Object names can't repeat in a workspace (whatever their case): said before the server does.
   const objects = useQuery({ ...orpc.objects.list.queryOptions({ input: {} }), enabled: open });
@@ -97,8 +97,7 @@ export const CreateObjectDialog = ({ onOpenChange, open }: CreateObjectDialogPro
     event.preventDefault();
     if (canSubmit) {
       create.mutate({
-        // The picker offers only object icons; anything else gets the default.
-        icon: objectIconSchema.safeParse(icon).data,
+        icon,
         labelPlural: plural.trim(),
         labelSingular: singularValue.trim(),
       });

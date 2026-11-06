@@ -12,6 +12,7 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Checkbox } from "@repo/ui/components/checkbox";
+import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 import { cn } from "cn";
@@ -20,7 +21,6 @@ import type { IntrospectedTable } from "@repo/contract/data-source/data-source-s
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { formatCount, pluralize, pluralNoun } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
-import { AppIcon } from "@/components/app/app-icon";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { orpc } from "@/orpc/client";
@@ -72,7 +72,7 @@ const ColumnsPreview = ({ table }: { table: IntrospectedTable }) => (
             </td>
             <td className="py-1 pr-4">
               <span className="flex items-center gap-1.5">
-                <AppIcon
+                <Icon
                   name={typeIconOf(column.attributeType)}
                   className="size-3 text-muted-foreground"
                 />
@@ -269,7 +269,7 @@ export const TablePicker = ({
               href={objectHref(workspace, object.slug)}
               className="flex items-center gap-1 font-medium hover:underline"
             >
-              <AppIcon name={object.icon} className="size-3.5" />
+              <Icon name={object.icon} className="size-3.5" />
               {object.labelPlural}
             </Link>
           ))}

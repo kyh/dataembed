@@ -5,12 +5,12 @@ import type { ReactNode } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronRightIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
+import { Icon } from "@repo/ui/components/icon";
 import { Switch } from "@repo/ui/components/switch";
 
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
-import { AppIcon } from "@/components/app/app-icon";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
@@ -59,7 +59,7 @@ const PluginCard = ({
     <li className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/50">
-          <AppIcon name={plugin.icon} className="size-4" />
+          <Icon name={plugin.icon} className="size-4" />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">

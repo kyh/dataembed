@@ -42,7 +42,7 @@ import { attributesChangedData } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
-import { objectIconSchema } from "@repo/contract/icon";
+import type { ObjectIconName } from "@repo/contract/icon";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { ErrorState } from "@/components/app/error-state";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -88,7 +88,8 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   const workspace = useWorkspaceSlug();
   const [plural, setPlural] = useState(object.labelPlural);
   const [singular, setSingular] = useState(object.labelSingular);
-  const [icon, setIcon] = useState(object.icon);
+  // An icon picked here; until then the form shows the stored one.
+  const [icon, setIcon] = useState<ObjectIconName>();
   const [description, setDescription] = useState(object.description ?? "");
   const [labelAttributeId, setLabelAttributeId] = useState(object.labelAttributeId);
   // Pending until the page reads the saved object, which the form compares its fields with.
@@ -120,7 +121,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
   const dirty =
     plural !== object.labelPlural ||
     singular !== object.labelSingular ||
-    icon !== object.icon ||
+    (icon !== undefined && icon !== object.icon) ||
     description !== (object.description ?? "") ||
     labelAttributeId !== object.labelAttributeId;
 
@@ -128,8 +129,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
     event.preventDefault();
     update.mutate({
       description: description.trim() === "" ? null : description.trim(),
-      // The picker offers only object icons; one it doesn't know is left as it is.
-      icon: objectIconSchema.safeParse(icon).data,
+      icon,
       labelAttribute: labelAttributeId,
       labelPlural: plural.trim(),
       labelSingular: singular.trim(),
@@ -144,7 +144,7 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
           <Field data-invalid={taken !== undefined}>
             <FieldLabel htmlFor={`${id}-plural`}>Name (plural)</FieldLabel>
             <div className="flex gap-2">
-              <IconPicker value={icon} onChange={setIcon} />
+              <IconPicker value={icon ?? object.icon} onChange={setIcon} />
               <Input
                 id={`${id}-plural`}
                 value={plural}

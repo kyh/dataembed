@@ -1,7 +1,7 @@
 import type { IconName as LucideIconName } from "lucide-react/dynamic";
 import { z } from "zod";
 
-/** Icons an object can pick, in the picker's order (was app-icon.tsx OBJECT_ICONS). */
+/** Icons an object can pick, in the picker's order. */
 export const OBJECT_ICON_NAMES = [
   "box",
   "briefcase",

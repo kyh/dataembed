@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { TriangleAlertIcon } from "lucide-react";
 import { Button, buttonVariants } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
-import { AppIcon } from "@/components/app/app-icon";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -41,7 +41,7 @@ export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
       <PopoverContent align="end" className="w-80 gap-3">
         {plugins.map((plugin) => (
           <div key={plugin.id} className="flex gap-2.5">
-            <AppIcon name={plugin.icon} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <Icon name={plugin.icon} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <div className="flex flex-col gap-1">
               <p className="text-sm font-medium">{plugin.name}</p>
               <p className="text-xs text-muted-foreground">

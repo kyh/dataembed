@@ -8,6 +8,7 @@ import { PencilIcon, RefreshCwIcon, UnplugIcon } from "lucide-react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
@@ -20,7 +21,6 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import { pluralize } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
-import { AppIcon } from "@/components/app/app-icon";
 import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
@@ -55,7 +55,7 @@ const ObjectLinks = ({ objects, workspace }: { objects: CrmObject[]; workspace: 
             href={objectHref(workspace, object.slug)}
             className="flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm hover:bg-accent/40"
           >
-            <AppIcon name={object.icon} className="size-3.5 text-muted-foreground" />
+            <Icon name={object.icon} className="size-3.5 text-muted-foreground" />
             {object.labelPlural}
           </Link>
         </li>

@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ChevronLeftIcon, TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
+import { Icon } from "@repo/ui/components/icon";
 
 import type { ActionTargetKind, PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
-import { AppIcon } from "@/components/app/app-icon";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
@@ -44,7 +44,7 @@ const PluginContributions = ({ plugin }: { plugin: PluginInfo }) => {
       <ul className="flex flex-col divide-y">
         {plugin.actions.map((action) => (
           <li key={action.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-            <AppIcon name={action.icon} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <Icon name={action.icon} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-medium">{action.title}</span>
@@ -60,7 +60,7 @@ const PluginContributions = ({ plugin }: { plugin: PluginInfo }) => {
             key={`${contribution.kind}:${contribution.id}`}
             className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"
           >
-            <AppIcon
+            <Icon
               name={contribution.icon}
               className="mt-0.5 size-4 shrink-0 text-muted-foreground"
             />
@@ -148,7 +148,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
       <SettingsSection
         title={
           <span className="flex items-center gap-2">
-            <AppIcon name={plugin.icon} className="size-5" />
+            <Icon name={plugin.icon} className="size-5" />
             {plugin.name}
           </span>
         }

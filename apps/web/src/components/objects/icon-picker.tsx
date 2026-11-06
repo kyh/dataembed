@@ -5,10 +5,12 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 import { cn } from "cn";
 
 import { OBJECT_ICON_NAMES } from "@repo/contract/icon";
+import type { ObjectIconName } from "@repo/contract/icon";
 
 interface IconPickerProps {
   disabled?: boolean;
-  onChange: (icon: string) => void;
+  onChange: (icon: ObjectIconName) => void;
+  /** The stored icon, which may be a name objects can no longer pick (shown, never offered). */
   value: string;
 }
 
