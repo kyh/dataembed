@@ -4,6 +4,8 @@ import { describe, test } from "node:test";
 import {
   agentCatalog,
   agentToolNamed,
+  callSubject,
+  callTitle,
   maskWriteOnly,
   SUBJECT_FIELDS,
   WRITE_ONLY_MASK,
@@ -54,5 +56,29 @@ describe("agent catalog", () => {
       },
       name: "Production",
     });
+  });
+
+  test("a layout change reads as its page, its audience and its count of changes; a reorder as its count", () => {
+    assert.equal(
+      callTitle(toolNamed("layouts_update"), {
+        audience: "everyone",
+        object: "companies",
+        ops: [
+          { id: "core-record/related", op: "hide" },
+          { id: "core-record/activity", op: "move", slot: "record.aside" },
+        ],
+        revision: 0,
+        surface: "record",
+      }),
+      "Change a page layout: record · companies · everyone · 2 changes",
+    );
+    assert.equal(
+      callTitle(toolNamed("objects_reorder"), { objects: ["deals", "people"] }),
+      "Reorder objects: 2 objects",
+    );
+    assert.equal(
+      callSubject({ object: "deals", views: ["Pipeline", "All deals", "Mine"] }),
+      "deals · 3 views",
+    );
   });
 });

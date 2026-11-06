@@ -11,6 +11,7 @@ import {
   createObjectInput,
   objectRefInput,
   reorderAttributesInput,
+  reorderObjectsInput,
   updateAttributeInput,
   updateObjectInput,
 } from "./object-schema";
@@ -69,7 +70,7 @@ export const objectContract = {
     .meta(
       openapi({
         description:
-          "The workspace's objects in sidebar order, with their labels, data source, row estimate, how many fields show (visibleFieldCount) and what their records allow (create, update, delete); for an agent each object's slug, name and data source. workspace_describe (object) and objects_get have their attributes.",
+          "The objects in the workspace's order (objects_reorder), with their labels, data source, row estimate, how many fields show (visibleFieldCount) and what their records allow (create, update, delete); for an agent each object's slug, name and data source. workspace_describe (object) and objects_get have their attributes.",
         summary: "List objects",
       }),
       access({
@@ -82,6 +83,24 @@ export const objectContract = {
     )
     .input(z.object({}))
     .output(type<{ objects: ListedObject[] }>()),
+
+  reorder: oc
+    .meta(
+      openapi({
+        description:
+          "Sets the order of the workspace's objects, which the sidebar, the home page and objects_list follow. Name every object once, in the new order.",
+        summary: "Reorder objects",
+      }),
+      access({
+        callers: "agents",
+        idempotent: true,
+        kind: "write",
+        role: "member",
+        scope: "schema:write",
+      }),
+    )
+    .input(reorderObjectsInput)
+    .output(type<{ ok: boolean }>()),
 
   update: oc
     .meta(

@@ -23,11 +23,19 @@ export const NAME_TAKEN_REASON = "name-taken" as const;
 export const nameTakenData = z.object({ reason: z.literal(NAME_TAKEN_REASON) });
 
 /**
- * `data.reason` of an `attributes.reorder` BAD_REQUEST whose list isn't the object's attributes
- * as they are now: one was added or deleted since the caller read them.
+ * `data.reason` of a reorder's BAD_REQUEST (`attributes.reorder`, `objects.reorder`,
+ * `views.reorder`) whose list isn't what it orders as it is now: one was added or deleted since
+ * the caller read them.
  */
-export const ATTRIBUTES_CHANGED_REASON = "attributes-changed" as const;
-export const attributesChangedData = z.object({ reason: z.literal(ATTRIBUTES_CHANGED_REASON) });
+export const LIST_CHANGED_REASON = "list-changed" as const;
+export const listChangedData = z.object({ reason: z.literal(LIST_CHANGED_REASON) });
+
+/**
+ * `data.reason` of a CONFLICT on a layout write (`layouts.update`, `layouts.restore`) whose
+ * revision isn't the layer's: someone saved it since the caller read it.
+ */
+export const LAYOUT_CHANGED_REASON = "layout-changed" as const;
+export const layoutChangedData = z.object({ reason: z.literal(LAYOUT_CHANGED_REASON) });
 
 /**
  * `data.reason` of a FORBIDDEN for a signed-in person's call in a workspace they aren't a member

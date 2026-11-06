@@ -69,12 +69,12 @@ const SCOPE_INFO: Record<Scope, Omit<ScopeInfo, "id">> = {
     label: "Change records",
   },
   "schema:read": {
-    description: "Objects, fields, views and data sources.",
+    description: "Objects, fields, views, page layouts and data sources.",
     grantRole: "member",
     label: "Read schema",
   },
   "schema:write": {
-    description: "Create and change objects, fields and views.",
+    description: "Create and change objects, fields, views and page layouts.",
     grantRole: "member",
     label: "Change schema",
   },

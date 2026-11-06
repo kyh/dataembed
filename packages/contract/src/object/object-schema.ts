@@ -143,3 +143,12 @@ export const reorderAttributesInput = z.object({
   object: objectRefSchema,
 });
 export type ReorderAttributesInput = z.infer<typeof reorderAttributesInput>;
+
+export const reorderObjectsInput = z.object({
+  objects: z
+    .array(objectRefSchema)
+    .min(1)
+    .max(500)
+    .describe("Every object of the workspace, each once, in the new order"),
+});
+export type ReorderObjectsInput = z.infer<typeof reorderObjectsInput>;

@@ -17,9 +17,11 @@ import {
   RELATION_KINDS,
 } from "@repo/contract/data-source/data-source-schema";
 import { DATA_SOURCE_KIND_IDS } from "@repo/contract/data-source/kinds";
+import type { LayoutChange, LayoutDoc } from "@repo/contract/layout/layout-schema";
 import { OBJECT_ORIGINS } from "@repo/contract/object/object-schema";
 import type { RunProgress } from "@repo/contract/plugin/plugin-schema";
 import { RUN_EVENT_LEVELS, RUN_STATUSES } from "@repo/contract/plugin/plugin-schema";
+import { LAYOUT_SURFACES } from "@repo/contract/plugin/slots";
 import type { RecordChange } from "@repo/contract/record/record-schema";
 import { RECORD_EVENT_KINDS } from "@repo/contract/record/record-schema";
 import { sql } from "drizzle-orm";
@@ -37,11 +39,12 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { oauthConsent, organization, user } from "./drizzle-schema-auth";
+import { member, oauthConsent, organization, user } from "./drizzle-schema-auth";
 
 const organizationId = () =>
   text("organization_id")
@@ -68,6 +71,7 @@ export const recordEventKindEnum = pgEnum("record_event_kind", RECORD_EVENT_KIND
 export const runStatusEnum = pgEnum("run_status", RUN_STATUSES);
 export const runEventLevelEnum = pgEnum("run_event_level", RUN_EVENT_LEVELS);
 export const aiProviderEnum = pgEnum("ai_provider", AI_PROVIDERS);
+export const layoutSurfaceEnum = pgEnum("layout_surface", LAYOUT_SURFACES);
 
 export const dataSource = pgTable.withRLS(
   "data_source",
@@ -601,5 +605,77 @@ export const agentThread = pgTable.withRLS(
     uniqueIndex("agent_thread_eve_session_idx")
       .on(table.eveSessionId)
       .where(sql`${table.eveSessionId} is not null`),
+  ],
+);
+
+/**
+ * One layer of a page's layout (`@repo/contract/layout`): the everyone layer (`user_id` null) or
+ * one member's (`user_id` set) of a surface, and for a record page its object. `doc` holds only
+ * the layer's changes to the declared defaults; `revision` counts its saves, and a write names
+ * the revision it read (a stale one is refused). A layout targets an object exactly when its
+ * surface is `record`: the service and the inputs enforce it, there is no CHECK.
+ */
+export const layout = pgTable.withRLS(
+  "layout",
+  {
+    createdAt: createdAt(),
+    doc: jsonb("doc").$type<LayoutDoc>().notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    /** The record page's object; null for the shell and home. */
+    objectId: uuid("object_id"),
+    organizationId: organizationId(),
+    revision: integer("revision").notNull(),
+    surface: layoutSurfaceEnum("surface").notNull(),
+    updatedAt: updatedAt(),
+    /** The member whose layer it is; null for the everyone layer. */
+    userId: text("user_id"),
+  },
+  (table) => [
+    // One layer per target: NULLS NOT DISTINCT makes the null object (shell, home) and the null
+    // user (everyone) count as values, so each target has one everyone row (PostgreSQL 15+).
+    unique("layout_target_key")
+      .on(table.organizationId, table.surface, table.objectId, table.userId)
+      .nullsNotDistinct(),
+    uniqueIndex("layout_org_id_idx").on(table.organizationId, table.id),
+    index("layout_object_idx").on(table.organizationId, table.objectId),
+    index("layout_member_idx").on(table.organizationId, table.userId),
+    foreignKey({
+      columns: [table.organizationId, table.objectId],
+      foreignColumns: [crmObject.organizationId, crmObject.id],
+      name: "layout_object_fk",
+    }).onDelete("cascade"),
+    // Removing the member (or their leaving) deletes their layers. It references the hand-added
+    // `member_org_user_uidx` (drizzle-schema-auth.ts): keep that index.
+    foreignKey({
+      columns: [table.organizationId, table.userId],
+      foreignColumns: [member.organizationId, member.userId],
+      name: "layout_member_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * A layer's saved versions: the document after each save, what the save did and who did it. The
+ * last `LAYOUT_HISTORY_KEPT` per layer are kept; a restore writes an old one as a new version.
+ */
+export const layoutRevision = pgTable.withRLS(
+  "layout_revision",
+  {
+    actor: jsonb("actor").$type<Actor>().notNull(),
+    change: jsonb("change").$type<LayoutChange>().notNull(),
+    createdAt: createdAt(),
+    doc: jsonb("doc").$type<LayoutDoc>().notNull(),
+    layoutId: uuid("layout_id").notNull(),
+    organizationId: organizationId(),
+    revision: integer("revision").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.layoutId, table.revision] }),
+    index("layout_revision_org_idx").on(table.organizationId),
+    foreignKey({
+      columns: [table.organizationId, table.layoutId],
+      foreignColumns: [layout.organizationId, layout.id],
+      name: "layout_revision_layout_fk",
+    }).onDelete("cascade"),
   ],
 );
