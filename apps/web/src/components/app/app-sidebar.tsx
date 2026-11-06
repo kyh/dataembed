@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { HouseIcon, PlusIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
@@ -15,7 +16,6 @@ import { SETTINGS_SECTIONS } from "@/components/settings/settings-nav";
 import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
 import { orpc } from "@/orpc/client";
 
-import { AppIcon } from "./app-icon";
 import { NavLink } from "./nav-link";
 import { useWorkspaceSlug } from "./workspace-provider";
 
@@ -87,7 +87,7 @@ export const ObjectLinks = () => {
           matchPrefix
           onNavigate={onNavigate}
         >
-          <AppIcon name={object.icon} />
+          <Icon name={object.icon} />
           <span className="truncate">{object.labelPlural}</span>
         </NavLink>
       ))}

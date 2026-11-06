@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { iconComponent } from "@repo/ui/components/icon";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
@@ -8,7 +9,6 @@ import type { SortField } from "@repo/datagrid/components/data-grid/data-grid-so
 import type { CellUpdate } from "@repo/datagrid/lib/data-grid-types";
 import { getTextCellValue } from "@repo/datagrid/lib/data-grid-values";
 import type { FilterField } from "@repo/datagrid/lib/filter-utils";
-import { getAppIcon } from "@/components/app/app-icon";
 import type { PluginTypeInfo } from "@/lib/attribute-types";
 import { selectOptionsOf, typeIconOf } from "@/lib/attribute-types";
 import { jsonFromText } from "@/lib/record-values";
@@ -28,7 +28,7 @@ export const gridFieldsOf = (
       ? []
       : [
           {
-            icon: getAppIcon(typeIconOf(attribute.type, pluginTypeInfo(attribute.type))),
+            icon: iconComponent(typeIconOf(attribute.type, pluginTypeInfo(attribute.type))),
             id: attribute.id,
             label: attribute.label,
             options: selectOptionsOf(attribute),
@@ -39,7 +39,7 @@ export const gridFieldsOf = (
   const sortFields: SortField[] = attributes
     .filter((attribute) => attribute.sortable)
     .map((attribute) => ({
-      icon: getAppIcon(typeIconOf(attribute.type)),
+      icon: iconComponent(typeIconOf(attribute.type)),
       id: attribute.id,
       label: attribute.label,
     }));

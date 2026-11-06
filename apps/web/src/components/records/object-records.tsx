@@ -6,6 +6,7 @@ import { functionalUpdate } from "@tanstack/react-table";
 import type { RowSelectionState, Updater } from "@tanstack/react-table";
 import { ActionBarItem } from "@repo/ui/components/action-bar";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
+import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -15,6 +16,7 @@ import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
 import type { CrmObject, ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { recordCount } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
+import { countLabel } from "@repo/contract/text";
 import { DataGrid } from "@repo/datagrid/components/data-grid/data-grid";
 import { DataGridActionBar } from "@repo/datagrid/components/data-grid/data-grid-action-bar";
 import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
@@ -31,7 +33,6 @@ import {
   getSortItems,
   getViewColumns,
 } from "@repo/datagrid/lib/view-layout";
-import { AppIcon } from "@/components/app/app-icon";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { useSetPageContext } from "@/components/app/page-context";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
@@ -45,7 +46,7 @@ import { groupCellUpdates, useGridFields } from "./grid-fields";
 import { buildRecordColumns, LEADING_COLUMN_IDS } from "./record-columns";
 import { RecordsGridProvider, useReferenceLabels } from "./records-context";
 import type { RecordsGridContextValue } from "./records-context";
-import { countLabel, RecordsEmptyState, RecordsHeader } from "./records-header";
+import { RecordsEmptyState, RecordsHeader } from "./records-header";
 import { SearchBox } from "./search-box";
 import { useColumnMenu } from "./use-column-menu";
 import { usePluginRunner } from "./use-plugin-runner";
@@ -381,7 +382,7 @@ export const ObjectRecords = ({
               key={`${action.pluginId}:${action.id}`}
               onClick={() => runOnSelection(action)}
             >
-              <AppIcon name={action.icon} />
+              <Icon name={action.icon} />
               {action.title}
             </ActionBarItem>
           ))}

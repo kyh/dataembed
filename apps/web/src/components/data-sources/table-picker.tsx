@@ -18,12 +18,11 @@ import { cn } from "cn";
 
 import type { IntrospectedTable } from "@repo/contract/data-source/data-source-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import { pluralize, pluralNoun } from "@repo/contract/text";
+import { formatCount, pluralize, pluralNoun } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { AppIcon } from "@/components/app/app-icon";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
-import { formatCount } from "@/lib/format";
 import { orpc } from "@/orpc/client";
 
 const KIND_LABELS: Record<IntrospectedTable["kind"], string> = {

@@ -2,16 +2,16 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RelatedRecords as RelatedGroup } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
+import { formatCount } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
-import { AppIcon } from "@/components/app/app-icon";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { isAddressableRecordId } from "@/lib/attribute-types";
-import { formatCount } from "@/lib/format";
 import { formatAttributeValue } from "@/lib/format-value";
 import { orpc } from "@/orpc/client";
 
@@ -41,7 +41,7 @@ const RelatedGroupTable = ({ group }: { group: RelatedGroup }) => {
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-center gap-2 text-sm">
-        <AppIcon name={object.icon} className="size-4 text-muted-foreground" />
+        <Icon name={object.icon} className="size-4 text-muted-foreground" />
         <h3 className="font-semibold">{object.labelPlural}</h3>
         <span className="text-xs text-muted-foreground">
           via {group.attribute.label} · {formatCount(group.total)}

@@ -7,12 +7,11 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { pluralNoun } from "@repo/contract/text";
+import { formatCount, pluralNoun } from "@repo/contract/text";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { useMayCall } from "@/hooks/use-may-call";
-import { formatCount } from "@/lib/format";
 import { orpc } from "@/orpc/client";
 
 import { ConnectionDialog } from "./connection-dialog";

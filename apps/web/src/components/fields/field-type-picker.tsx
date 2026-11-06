@@ -1,9 +1,10 @@
 "use client";
 
+import { Icon } from "@repo/ui/components/icon";
+
 import type { CoreAttributeType } from "@repo/contract/crm/attribute-schema";
 import { CORE_TYPE_META } from "@repo/contract/crm/attribute-schema";
 import type { PluginFieldTypeInfo } from "@repo/contract/plugin/plugin-schema";
-import { AppIcon } from "@/components/app/app-icon";
 import { CREATABLE_CORE_TYPES } from "@/lib/attribute-types";
 
 interface TypeOptionProps {
@@ -20,7 +21,7 @@ const TypeOption = ({ description, icon, label, onPick }: TypeOptionProps) => (
     className="flex items-start gap-3 rounded-md px-2 py-2 text-left outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
   >
     <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md border bg-background">
-      <AppIcon name={icon} className="size-3.5 text-muted-foreground" />
+      <Icon name={icon} className="size-3.5 text-muted-foreground" />
     </span>
     <span className="min-w-0">
       <span className="block text-sm font-medium">{label}</span>

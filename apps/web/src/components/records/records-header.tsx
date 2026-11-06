@@ -2,27 +2,12 @@
 
 import { LockIcon, PlusIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
-import { AppIcon } from "@/components/app/app-icon";
 import { PageHeader } from "@/components/app/page-header";
-import { formatCount } from "@/lib/format";
-
-/** "1,204", "~1,204" (an estimate) or "10,000+" (a capped count under a filter). */
-export const countLabel = (
-  total: { count: number; exact: boolean } | null,
-  filtered: boolean,
-): string | null => {
-  if (!total) {
-    return null;
-  }
-  if (total.exact) {
-    return formatCount(total.count);
-  }
-  return filtered ? `${formatCount(total.count)}+` : `~${formatCount(total.count)}`;
-};
 
 /** Why an object's records can't be edited here, or null when they can. */
 const readOnlyReason = (object: CrmObject): string | null => {
@@ -57,7 +42,7 @@ export const RecordsHeader = ({
   const readOnly = readOnlyReason(object);
   return (
     <PageHeader
-      icon={<AppIcon name={object.icon} />}
+      icon={<Icon name={object.icon} />}
       title={
         <span className="flex items-center gap-2">
           {object.labelPlural}
@@ -86,7 +71,7 @@ export const RecordsHeader = ({
               size="sm"
               onClick={() => onRunAction(action)}
             >
-              <AppIcon name={action.icon} />
+              <Icon name={action.icon} />
               <span className="hidden sm:inline">{action.title}</span>
             </Button>
           ))}

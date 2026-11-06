@@ -5,10 +5,10 @@ import Link from "next/link";
 import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
 
-import { AppIcon } from "@/components/app/app-icon";
 import { SettingsSection } from "@/components/settings/settings-nav";
-import { formatCount } from "@/lib/format";
+import { formatCount } from "@repo/contract/text";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { orpc } from "@/orpc/client";
@@ -60,7 +60,7 @@ export const ObjectList = () => {
                       href={settingsHref(workspace, `objects/${object.slug}`)}
                       className="flex items-center gap-2 font-medium outline-none focus-visible:underline"
                     >
-                      <AppIcon name={object.icon} className="size-4 text-muted-foreground" />
+                      <Icon name={object.icon} className="size-4 text-muted-foreground" />
                       {object.labelPlural}
                       <span className="font-mono text-xs font-normal text-muted-foreground">
                         {object.slug}

@@ -1,9 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { formatDateForDisplay } from "@repo/datagrid/lib/data-grid-values";
+import { formatDateForDisplay, formatPinnedDateTime } from "@repo/datagrid/lib/data-grid-values";
 
-import { formatDateTime, formatRelative } from "@/lib/format";
+import { formatRelative } from "@/lib/format";
 
 const TICK_MS = 30_000;
 
@@ -51,7 +51,7 @@ const localDateTime = (value: Date | string | number) =>
 export const TimeAgo = ({ className, value }: { className?: string; value: string }) => {
   const current = useNow();
   if (current === null) {
-    const pinned = formatDateTime(value);
+    const pinned = formatPinnedDateTime(value);
     return (
       <time dateTime={value} title={pinned} className={className}>
         {pinned}

@@ -24,6 +24,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@repo/ui/components/field";
+import { Icon } from "@repo/ui/components/icon";
 import { Input } from "@repo/ui/components/input";
 import {
   Select,
@@ -41,7 +42,6 @@ import { attributesChangedData } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
-import { AppIcon } from "@/components/app/app-icon";
 import { ErrorState } from "@/components/app/error-state";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
@@ -352,7 +352,7 @@ const FieldsTable = ({
                   </td>
                   <td className="px-3 py-1.5">
                     <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <AppIcon name={typeIconOf(attribute.type, pluginInfo)} className="size-3.5" />
+                      <Icon name={typeIconOf(attribute.type, pluginInfo)} className="size-3.5" />
                       {typeLabelOf(attribute.type, pluginInfo)}
                     </span>
                   </td>
@@ -533,7 +533,7 @@ export const ObjectSettings = ({ slug }: { slug: string }) => {
       title={
         <span className="flex items-center gap-2">
           <SettingsBackLink href={settingsHref(workspace, "objects")} label="All objects" />
-          <AppIcon name={object.icon} className="size-4" />
+          <Icon name={object.icon} className="size-4" />
           {object.labelPlural}
         </span>
       }

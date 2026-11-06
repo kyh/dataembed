@@ -1,10 +1,10 @@
 import Link from "next/link";
+import { Icon } from "@repo/ui/components/icon";
 import { z } from "zod";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
-import { AppIcon } from "@/components/app/app-icon";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
 const referenceValueSchema = z.union([z.string().min(1), z.number()]);
@@ -41,7 +41,7 @@ export const ReferenceChip = ({ label, recordId, target }: ReferenceChipProps) =
       className={`${CHIP_CLASS} outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50`}
       onClick={(event) => event.stopPropagation()}
     >
-      <AppIcon name={target.icon} className="size-3 shrink-0 text-muted-foreground" />
+      <Icon name={target.icon} className="size-3 shrink-0 text-muted-foreground" />
       <span className="truncate">{label}</span>
     </Link>
   );

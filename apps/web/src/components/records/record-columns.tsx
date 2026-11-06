@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Maximize2Icon, PlusIcon } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@repo/ui/components/button";
+import { iconComponent } from "@repo/ui/components/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -14,7 +15,6 @@ import { getDataGridSelectColumn } from "@repo/datagrid/components/data-grid/dat
 import { SELECT_COLUMN_ID } from "@repo/datagrid/lib/data-grid-columns";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import type { PluginTypeInfo } from "@/lib/attribute-types";
-import { getAppIcon } from "@/components/app/app-icon";
 import { cellOptsOf, isAddressableRecordId, typeIconOf } from "@/lib/attribute-types";
 import { jsonText } from "@/lib/record-values";
 
@@ -116,7 +116,7 @@ const attributeColumn = (
     enableSorting: attribute.sortable,
     id: attribute.id,
     meta: {
-      icon: getAppIcon(typeIconOf(attribute.type, pluginTypeInfo(attribute.type))),
+      icon: iconComponent(typeIconOf(attribute.type, pluginTypeInfo(attribute.type))),
       label: attribute.label,
     },
     size: defaultWidthOf(attribute),

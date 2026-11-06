@@ -4,13 +4,13 @@ import { useCallback } from "react";
 import { PencilIcon, Trash2Icon } from "lucide-react";
 import type { Column } from "@tanstack/react-table";
 import { DropdownMenuItem } from "@repo/ui/components/dropdown-menu";
+import { Icon } from "@repo/ui/components/icon";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
-import { AppIcon } from "@/components/app/app-icon";
 import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import { attributeActionsFor } from "@/components/plugins/use-plugins";
 import { useMayCall } from "@/hooks/use-may-call";
@@ -54,7 +54,7 @@ export const useColumnMenu = ({
               key={`${action.pluginId}:${action.id}`}
               onClick={() => onRunAction(action, attribute)}
             >
-              <AppIcon name={action.icon} />
+              <Icon name={action.icon} />
               {action.title}
             </DropdownMenuItem>
           ))}
