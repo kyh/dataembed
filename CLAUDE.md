@@ -26,15 +26,23 @@ eve copilot; external agents connect over MCP.
 ## Structure
 
 - `apps/web/` - Next.js app (fumadocs for docs, the eve copilot under `agent/`)
-- `packages/contract` - oRPC contract: zod inputs, DTO outputs, OpenAPI meta, and the shared CRM
-  schemas in `src/crm/` (values, attributes, filters, views) (client-safe)
+- `packages/contract` - oRPC contract: zod inputs, DTO outputs, OpenAPI meta, the shared CRM
+  schemas in `src/crm/` (values, attributes, filters, views), page layouts in `src/layout/` and the
+  slot catalog in `src/plugin/slots.ts` (client-safe)
 - `packages/service` - implements the contract: routers (`src/routers`), auth, OAuth for MCP
-  clients (`src/oauth`), parsed `env.ts`, data sources (`src/datasource`), the record service and
-  metadata (`src/crm`), the plugin runtime (`src/plugins`), run engine (`src/runs`), AI model
-  factory (`src/ai`), API keys, agent tools and the MCP server
-- `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, plus shared helpers
-  (`./model-error`, `./util`, `./testing`)
-- `plugins/*` - first-party plugins (web-search, ai-enrich, copilot-instructions)
+  clients (`src/oauth`), parsed `env.ts`, data sources (`src/datasource`: kinds, the Postgres
+  reader and writer), the record service and metadata (`src/crm`), the plugin runtime
+  (`src/plugins`), run engine (`src/runs`), AI model factory (`src/ai`), API keys, agent tools and
+  the MCP server
+- `packages/plugin-sdk` - the plugin API: `./manifest`, `./server`, `./app`, `./errors`,
+  `./contributions/*`, plus shared helpers (`./model-error`, `./util`, `./testing`)
+- `packages/bundled-plugins` - the composition root: `BUNDLED_MANIFESTS` and the server and app
+  maps
+- `plugins/*` - the first-party plugins: core-fields, core-record, core-home, core-nav,
+  postgres-source, crm-starter, kanban, copilot, ai-enrich, web-search, copilot-instructions. Two
+  more are only a manifest in `packages/bundled-plugins/src/core`: managed-source and core-views
+  (its table binding is in-app, `apps/web/src/plugins/core-views.tsx`). That makes 13. Of our
+  packages, plugins import only plugin-sdk, contract, ui, datagrid (lint-enforced)
 - `packages/db` - Drizzle schema + client
 - `packages/ui` - shadcn `base-vega` registry (Base UI primitives, sonner) + `components/ai`
   - `src/components/*` — primitives, `src/styles/globals.css` — tokens (`shadcn add` puts any
@@ -74,7 +82,8 @@ that it retires, the cache writes that stand in for a refetch, and what it refre
 (CONFLICT, NOT_FOUND, FORBIDDEN). The query client's MutationCache applies it once, for every
 mutation, by the mutation key oRPC sets (`query-client.ts`), along with the defaults: an error
 toast (`meta: { errorToast: false }` when the caller shows the failure itself) and a write's
-`warning`. The copilot applies the same table when a tool call finishes (`copilot-writes.ts`).
+`warning`. The copilot applies the same table when a tool call finishes
+(`plugins/copilot/src/copilot-writes.ts`, through the host's `applyAgentCalls`).
 The refetches don't hold the mutation up: it resolves once the server answered (a dialog closes
 at once). A mutation whose page needs the changed reads first (a control showing the value asked
 for, a form compared with what's stored) returns `readsRefreshed(client, keys)` from its own
@@ -84,7 +93,7 @@ optimistic row, the reads it waits for) and never call `invalidateQueries`; only
 no write causes (a run's progress, a copilot turn) is made where it happens. Keys are always the
 partial-match `.key()` (a family, or one entity's reads: `.key({ input: { dataSource } })`), never
 `queryKey({ input })` and never everything. Every write is a mutation
-(`orpc.<ns>.<proc>.mutationOptions()`): a raw `client.*()` call would bypass the table.
+(`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass the table.
 
 ## Commands
 
@@ -113,8 +122,8 @@ instead of crashing boot. Anything added there also belongs in `turbo.json` `glo
 hashes `.env` itself (`globalDependencies`), but only `globalEnv` lets a key set in the real
 environment (CI, a host) through to a task and into its cache hash.
 
-Required: `POSTGRES_URL`, `BETTER_AUTH_SECRET`; `BETTER_AUTH_URL` when serving from any origin
-other than `localhost:$PORT` or Vercel (else sign-up fails with `INVALID_ORIGIN`).
+Required: `POSTGRES_URL` (PostgreSQL 15+), `BETTER_AUTH_SECRET`; `BETTER_AUTH_URL` when serving
+from any origin other than `localhost:$PORT` or Vercel (else sign-up fails with `INVALID_ORIGIN`).
 
 Recommended in production: `DATA_ENCRYPTION_KEY`, and `RESEND_API_KEY` (password reset can't send
 email without it; development logs the link). Optional: `AI_GATEWAY_API_KEY` /
