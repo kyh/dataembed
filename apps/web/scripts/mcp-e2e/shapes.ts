@@ -13,6 +13,13 @@ export const membershipOf = z.object({
 
 export const membersOf = z.object({ members: z.array(z.object({ email: z.string() })) });
 
+/** An object's views, as `objects_get` lists them, in their order. */
+export const listedViewsOf = z.object({
+  views: z.array(
+    z.object({ id: z.string(), name: z.string(), typeState: z.string().optional() }).loose(),
+  ),
+});
+
 /** A new API key and its token, shown once. */
 export const keyTokenOf = z.object({
   apiKey: z.object({ id: z.string() }),
