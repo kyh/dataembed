@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useEffect, useEffectEvent, useState } from "react";
+import { createContext, use, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDownIcon, HistoryIcon, Undo2Icon } from "lucide-react";
 import { ORPCError } from "@orpc/client";
@@ -131,17 +131,23 @@ export const useLayoutEditor = (
 ): LayoutEditor => {
   const stored = useSurfaceLayout(target);
   const [draft, setDraft] = useState<LayoutDraft | null>(null);
+  // The draft as of the last action, which the next one reduces: several actions in one event
+  // (an op, then closing its sheet; a hide for each side-panel section) each build on the one
+  // before, where the render's `draft` would have each start over.
+  const draftRef = useRef(draft);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
   const [announcement, setAnnouncement] = useState("");
   const wide = useIsDesktop();
 
   const preview = draft === null ? null : previewLayout(stored, draft, parseOptions);
   const layout = preview?.ok ? preview.layout : stored;
 
-  // Each action applies to the draft as the actions before it left it: one handler may send
-  // several (Configure's Apply adds its op, then closes the sheet).
   const dispatch = (action: DraftAction) => {
-    setDraft((current) => draftReducer(current, action));
-    const next = draftReducer(draft, action);
+    const next = draftReducer(draftRef.current, action);
+    draftRef.current = next;
+    setDraft(next);
     if (action.type === "op" && next) {
       const shown = previewLayout(stored, next, parseOptions);
       setAnnouncement(announcementOf(action.op, shown.ok ? shown.layout : stored));

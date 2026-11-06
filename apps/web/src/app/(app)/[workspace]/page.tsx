@@ -17,9 +17,12 @@ const Gated = async ({ params }: Pick<PageProps<"/[workspace]">, "params">) => {
   const orpc = await requireMember(workspace, workspacePath(workspace));
   prefetch(orpc.objects.list.queryOptions({ input: {} }));
   prefetch(orpc.records.activity.queryOptions({ input: {} }));
-  // Settled before rendering: the "Get started" steps depend on the viewer's role
-  // (useMayCall).
-  await prefetchSettled(orpc.workspace.get.queryOptions({ input: {} }));
+  // Settled before rendering: the page's sections come from its layout, and the Customize button
+  // and the "Get started" steps depend on the viewer's role (useMayCall).
+  await Promise.all([
+    prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
+    prefetchSettled(orpc.layouts.get.queryOptions({ input: { surface: "home" } })),
+  ]);
   return (
     <HydrateClient>
       <HomeView />

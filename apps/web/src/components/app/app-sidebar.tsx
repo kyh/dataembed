@@ -1,37 +1,33 @@
 "use client";
 
-import { use } from "react";
+import { Suspense, use, useId } from "react";
 import type { ReactNode } from "react";
-import { HouseIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { SearchIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@repo/ui/components/button";
-import { Icon } from "@repo/ui/components/icon";
+import { Field, FieldLabel } from "@repo/ui/components/field";
 import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
+import { Switch } from "@repo/ui/components/switch";
 
+import type {
+  Layout,
+  LayoutContributionInfo,
+  LayoutTarget,
+} from "@repo/contract/layout/layout-schema";
+import { CustomizeButton } from "@/components/layout/customize-button";
 import {
-  SETTINGS_SECTIONS,
-  objectHref,
-  settingsHref,
-  workspacePath,
-} from "@repo/contract/workspace/workspace-paths";
-
+  LayoutEditorProvider,
+  LayoutEditorToolbar,
+  useLayoutEditor,
+  useLayoutEditorContext,
+} from "@/components/layout/layout-editor";
+import { panelOptionsParser } from "@/components/layout/panel-options";
+import { Slot } from "@/components/layout/slot";
 import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
 import { orpc } from "@/orpc/client";
-import { useCreateObject } from "@/plugins/create-object-provider";
 
 import { useOpenCommandMenu } from "./command-menu";
-import { NavLink } from "./nav-link";
 import { SidebarNavigate } from "./sidebar-navigate";
-import { useWorkspaceSlug } from "./workspace-provider";
-
-const SectionLabel = ({ action, children }: { action?: ReactNode; children: ReactNode }) => (
-  <div className="flex h-7 items-center justify-between px-2 text-xs font-medium text-muted-foreground">
-    <span>{children}</span>
-    {action}
-  </div>
-);
 
 /** The workspace name before the layout's server snapshot streams in. */
 export const WorkspaceNameSkeleton = () => (
@@ -58,8 +54,8 @@ export const WorkspaceName = () => {
   );
 };
 
-/** The object links before the layout's server snapshot streams in. */
-export const ObjectLinksSkeleton = () => (
+/** The sidebar's sections before the shell layout is read. */
+export const SidebarSectionsSkeleton = () => (
   <div className="flex flex-col gap-1.5 px-2 py-1">
     <Skeleton className="h-5 w-32" />
     <Skeleton className="h-5 w-24" />
@@ -67,33 +63,91 @@ export const ObjectLinksSkeleton = () => (
   </div>
 );
 
-/** A link per object; hydrated from the layout's snapshot of `objects.list`, like `WorkspaceName`. */
-export const ObjectLinks = () => {
-  const onNavigate = use(SidebarNavigate);
-  const workspace = useWorkspaceSlug();
-  const objects = useQuery(orpc.objects.list.queryOptions({ input: {} }));
-  if (objects.isPending) {
-    return <ObjectLinksSkeleton />;
+const SHELL: LayoutTarget = { surface: "shell" };
+
+/** The shell names no object: its sections' options take no fields. */
+const parseOptions = panelOptionsParser([]);
+
+/** An unplaced section sorts as if declared at this order (as the contract's resolver does). */
+const UNPLACED_ORDER = 100;
+
+const defaultOrderOf = (contribution: LayoutContributionInfo) =>
+  contribution.default.placed ? contribution.default.order : UNPLACED_ORDER;
+
+/** The side panel's candidates this workspace can show, in their default order. */
+const asideCandidates = (layout: Layout) =>
+  layout.contributions
+    .filter(
+      (contribution) =>
+        contribution.default.slot === "shell.aside" && contribution.state === "available",
+    )
+    .toSorted((a, b) => defaultOrderOf(a) - defaultOrderOf(b) || a.rank - b.rank);
+
+/**
+ * Edit mode's "Show side panel" (O35): the side panel shows its first shown section, so off hides
+ * every section placed in it, and on shows the first candidate by default order. Absent when the
+ * workspace has nothing it could show there.
+ */
+const SidePanelSwitch = () => {
+  const { dispatch, draft, layout, wide } = useLayoutEditorContext();
+  const id = useId();
+  const [first] = asideCandidates(layout);
+  if (!draft || !wide || !first) {
+    return null;
   }
-  if (objects.isError) {
-    return <p className="px-2 text-xs text-muted-foreground">Couldn&apos;t load objects.</p>;
-  }
+  const aside = layout.slots.find((slot) => slot.slot === "shell.aside");
   return (
-    <>
-      {objects.data.objects.map((object) => (
-        <NavLink
-          key={object.id}
-          href={objectHref(workspace, object.slug)}
-          matchPrefix
-          onNavigate={onNavigate}
-        >
-          <Icon name={object.icon} />
-          <span className="truncate">{object.labelPlural}</span>
-        </NavLink>
-      ))}
-    </>
+    <Field orientation="horizontal" className="mt-4 px-2">
+      <Switch
+        id={id}
+        size="sm"
+        checked={(aside?.occupant ?? null) !== null}
+        onCheckedChange={(checked) => {
+          if (checked) {
+            dispatch({ op: { id: first.id, op: "show" }, type: "op" });
+            return;
+          }
+          for (const section of aside?.sections ?? []) {
+            if (section.hiddenBy === null) {
+              dispatch({ op: { id: section.id, op: "hide" }, type: "op" });
+            }
+          }
+        }}
+      />
+      <FieldLabel htmlFor={id} className="font-normal">
+        Show side panel
+      </FieldLabel>
+    </Field>
   );
 };
+
+/**
+ * The shell layout's sidebar sections (`shell.sidebar`: home, the objects and settings by
+ * default) and their edit mode: the toolbar, the side-panel switch and, at the bottom, "Customize
+ * sidebar". Read from the layout's server snapshot (the shell layout, `objects.list` and
+ * `workspace.get`), so the server renders the sections, and the role-gated controls among them,
+ * as the hydrated sidebar does.
+ */
+const ShellSections = () => {
+  const editor = useLayoutEditor(SHELL, parseOptions);
+  return (
+    <LayoutEditorProvider editor={editor}>
+      <LayoutEditorToolbar />
+      <Slot slot="shell.sidebar" context={{}} />
+      <SidePanelSwitch />
+      <div className="sticky bottom-0 mt-auto hidden bg-sidebar pt-4 md:block">
+        <CustomizeButton label="Customize sidebar" />
+      </div>
+    </LayoutEditorProvider>
+  );
+};
+
+/** The sidebar's sections, with their skeleton while the shell layout loads. */
+export const SidebarSections = () => (
+  <Suspense fallback={<SidebarSectionsSkeleton />}>
+    <ShellSections />
+  </Suspense>
+);
 
 /** Opens the command menu (⌘K); in the mobile sheet, it closes the sheet first. */
 const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
@@ -116,8 +170,8 @@ const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
 
 /** The sidebar's request-time parts, streamed in by the layout. */
 export interface SidebarSlots {
-  /** The object links (`ObjectLinks` with the layout's snapshot). */
-  objects: ReactNode;
+  /** The sections (`SidebarSections` with the layout's snapshot). */
+  sections: ReactNode;
   /** The signed-in person's menu, rendered at the bottom. */
   user: ReactNode;
   /** The workspace name (`WorkspaceName` with the layout's snapshot). */
@@ -130,65 +184,19 @@ interface AppSidebarProps {
   slots: SidebarSlots;
 }
 
-/** Workspace navigation: home, the workspace's objects, settings, and the user menu. */
-export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
-  const createObject = useCreateObject();
-  const workspace = useWorkspaceSlug();
-
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
-      <SidebarNavigate value={onNavigate}>{slots.workspace}</SidebarNavigate>
-      <nav
-        aria-label="Workspace"
-        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-2"
-      >
-        <div className="flex flex-col gap-px">
-          <SearchButton onNavigate={onNavigate} />
-          <NavLink href={workspacePath(workspace)} onNavigate={onNavigate}>
-            <HouseIcon />
-            Home
-          </NavLink>
-        </div>
-        <div className="flex flex-col gap-px">
-          <SectionLabel
-            action={
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="New object"
-                      onClick={createObject}
-                    />
-                  }
-                >
-                  <PlusIcon />
-                </TooltipTrigger>
-                <TooltipContent>New object</TooltipContent>
-              </Tooltip>
-            }
-          >
-            Objects
-          </SectionLabel>
-          <SidebarNavigate value={onNavigate}>{slots.objects}</SidebarNavigate>
-        </div>
-        <div className="flex flex-col gap-px">
-          <SectionLabel>Settings</SectionLabel>
-          {SETTINGS_SECTIONS.map((section) => (
-            <NavLink
-              key={section.section}
-              href={settingsHref(workspace, section.section)}
-              matchPrefix
-              onNavigate={onNavigate}
-            >
-              <Icon name={section.icon} />
-              {section.label}
-            </NavLink>
-          ))}
-        </div>
-      </nav>
-      <div className="border-t border-sidebar-border p-2">{slots.user}</div>
+/** Workspace navigation: search, the shell layout's sections, and the user menu. */
+export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => (
+  <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
+    <SidebarNavigate value={onNavigate}>{slots.workspace}</SidebarNavigate>
+    <nav
+      aria-label="Workspace"
+      className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-2"
+    >
+      <SearchButton onNavigate={onNavigate} />
+      <SidebarNavigate value={onNavigate}>{slots.sections}</SidebarNavigate>
+    </nav>
+    <div className="border-t border-sidebar-border p-2">
+      <SidebarNavigate value={onNavigate}>{slots.user}</SidebarNavigate>
     </div>
-  );
-};
+  </div>
+);

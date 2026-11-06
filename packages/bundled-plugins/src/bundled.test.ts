@@ -83,6 +83,12 @@ describe("bundled plugins", () => {
       "core-record/fields",
       "core-record/related",
       "core-record/activity",
+      "core-home/objects",
+      "core-home/get-started",
+      "core-home/activity",
+      "core-nav/home",
+      "core-nav/objects",
+      "core-nav/settings",
       "ai-enrich/evidence",
     ]);
     assert.deepEqual(fullIds("templates"), []);

@@ -1,23 +1,35 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronsUpDownIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
+import { use, useState } from "react";
+import Link from "next/link";
+import {
+  ChevronsUpDownIcon,
+  LogOutIcon,
+  MonitorIcon,
+  MoonIcon,
+  SettingsIcon,
+  SunIcon,
+} from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuLinkItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@repo/ui/components/dropdown-menu";
 
+import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { authClient } from "@/auth/auth-client";
 import { initialOf } from "@/lib/initial";
 
+import { SidebarNavigate } from "./sidebar-navigate";
 import { themeSchema, useTheme } from "./theme";
+import { useWorkspaceSlug } from "./workspace-provider";
 
 interface UserMenuProps {
   email: string;
@@ -38,10 +50,15 @@ const THEMES = [
   { icon: MonitorIcon, label: "System", value: "system" },
 ] as const;
 
-/** The signed-in person: name and email, the theme picker, and sign out. */
+/**
+ * The signed-in person: name and email, the workspace's settings, the theme picker, and sign out.
+ * Settings is always here (O36), so a sidebar whose Settings section is hidden still reaches them.
+ */
 export const UserMenu = ({ email, name }: UserMenuProps) => {
   const [signingOut, setSigningOut] = useState(false);
   const { setTheme, theme } = useTheme();
+  const workspace = useWorkspaceSlug();
+  const onNavigate = use(SidebarNavigate);
   const initial = initialOf(name.trim() || email);
 
   const handleSignOut = async () => {
@@ -62,6 +79,14 @@ export const UserMenu = ({ email, name }: UserMenuProps) => {
         <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="w-56">
+        <DropdownMenuLinkItem
+          closeOnClick
+          render={<Link href={settingsHref(workspace, "workspace")} onNavigate={onNavigate} />}
+        >
+          <SettingsIcon />
+          Settings
+        </DropdownMenuLinkItem>
+        <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>Theme</DropdownMenuLabel>
           <DropdownMenuRadioGroup

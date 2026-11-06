@@ -4,7 +4,7 @@ import { workspacePath } from "@repo/contract/workspace/workspace-paths";
 
 import { requireMember } from "@/auth/require-member";
 import { AppShell, AppShellSkeleton } from "@/components/app/app-shell";
-import { ObjectLinks, WorkspaceName } from "@/components/app/app-sidebar";
+import { SidebarSections, WorkspaceName } from "@/components/app/app-sidebar";
 import { PageContextProvider } from "@/components/app/page-context";
 import { UserMenu } from "@/components/app/user-menu";
 import { WorkspaceProvider } from "@/components/app/workspace-provider";
@@ -22,10 +22,11 @@ export const metadata: Metadata = { robots: noIndex };
  * else finds no such page). Signed out, it frames nothing: the page below sends the viewer to
  * sign in and back to that page (a layout can't know its path, so its own redirect would land
  * them on the workspace's home instead). The sidebar hydrates from the server's own snapshot of
- * `workspace.get` and `objects.list`: a client fetch could answer before the page's boundary
- * hydrates, and the page (which prefetches the same queries in this request's cache) would then
- * hydrate with data the server never rendered. Signed in, plugin UI reaches the app through the
- * host (`PluginHostProvider`), which opens the "New object" dialog through `CreateObjectProvider`.
+ * `workspace.get`, `objects.list` and the shell layout (its sections, and the role-gated controls
+ * among them): a client fetch could answer before the page's boundary hydrates, and the page
+ * (which prefetches the same queries in this request's cache) would then hydrate with data the
+ * server never rendered. Signed in, plugin UI reaches the app through the host
+ * (`PluginHostProvider`), which opens the "New object" dialog through `CreateObjectProvider`.
  */
 const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">) => {
   const { workspace } = await params;
@@ -36,8 +37,9 @@ const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">)
   const orpc = await requireMember(workspace, workspacePath(workspace));
   const summary = orpc.workspace.get.queryOptions({ input: {} });
   const objects = orpc.objects.list.queryOptions({ input: {} });
-  await Promise.all([prefetchSettled(summary), prefetchSettled(objects)]);
-  const snapshot = [summary.queryKey, objects.queryKey];
+  const shell = orpc.layouts.get.queryOptions({ input: { surface: "shell" } });
+  await Promise.all([prefetchSettled(summary), prefetchSettled(objects), prefetchSettled(shell)]);
+  const snapshot = [summary.queryKey, objects.queryKey, shell.queryKey];
   return (
     <WorkspaceProvider slug={workspace}>
       <PageContextProvider>
@@ -45,9 +47,9 @@ const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">)
           <PluginHostProvider>
             <AppShell
               sidebar={{
-                objects: (
+                sections: (
                   <HydrateClient queries={snapshot}>
-                    <ObjectLinks />
+                    <SidebarSections />
                   </HydrateClient>
                 ),
                 user: <UserMenu email={session.user.email} name={session.user.name} />,
