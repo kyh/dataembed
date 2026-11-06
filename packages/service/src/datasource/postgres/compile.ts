@@ -13,7 +13,7 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { validationError } from "../errors";
 import { encodeRecordId } from "../record-id";
 import type { CountQuery, ListQuery, ObjectBinding, SourceRow } from "../source";
-import type { PgColumn } from "./binding";
+import type { Comparable, PgColumn } from "./binding";
 import {
   columnOf,
   comparableOf,
@@ -145,6 +145,18 @@ const orderClause = (sorts: readonly SortTerm[], key: readonly { expression: str
   return terms.length === 0 ? "" : ` ORDER BY ${terms.join(", ")}`;
 };
 
+/**
+ * A keyless list's tiebreak after its sorts: each selected column's text, as selected, in byte
+ * order (`COLLATE "C"`: no two different texts compare equal). The order is then total over what
+ * a row reads as, so every page of an offset-paged read sees the one order: rows it still ties
+ * read exactly alike, and which of them a page holds can't be told apart.
+ */
+const selectedTextOrder = (column: PgColumn): Comparable => ({
+  cast: "text",
+  expression: `(${selectTextOf(column)}) COLLATE "C"`,
+  isArray: false,
+});
+
 const filterAndSearch = (params: ParamList, query: CountQuery) => {
   const context = createFilterContext(query.object, params, {
     now: query.now,
@@ -153,7 +165,10 @@ const filterAndSearch = (params: ParamList, query: CountQuery) => {
   return [compileFilter(context, query.filter), compileSearch(context, query.search)];
 };
 
-/** `SELECT … ORDER BY sorts…, key… LIMIT limit + 1`, after the cursor when one is given. */
+/**
+ * `SELECT … ORDER BY sorts…, key… LIMIT limit + 1`, after the cursor when one is given. A keyless
+ * object orders by its selected texts after the sorts (`selectedTextOrder`) and pages by offset.
+ */
 export const compileList = (query: ListQuery): CompiledList => {
   if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > MAX_LIST_LIMIT) {
     throw validationError(`Page size must be between 1 and ${MAX_LIST_LIMIT}.`);
@@ -161,8 +176,10 @@ export const compileList = (query: ListQuery): CompiledList => {
   const params = createParamList();
   const sorts = sortTermsOf(query);
   const keyColumns = keyColumnsOf(query.object);
-  const key = keyColumns?.map(keyComparableOf) ?? [];
-  const signature = cursorSignature(sorts, key);
+  const { list, plan } = selectPlan(query.object, query.select, sorts);
+  const tiebreak =
+    keyColumns?.map(keyComparableOf) ?? plan.values.map(({ column }) => selectedTextOrder(column));
+  const signature = cursorSignature(sorts, tiebreak);
   const position =
     query.cursor === null
       ? null
@@ -171,15 +188,14 @@ export const compileList = (query: ListQuery): CompiledList => {
           signature,
           sortCount: sorts.length,
         });
-  const { list, plan } = selectPlan(query.object, query.select, sorts);
   const conditions = filterAndSearch(params, query);
   if (position?.kind === "keyset") {
-    conditions.push(keysetPredicate(params, sorts, key, position));
+    conditions.push(keysetPredicate(params, sorts, tiebreak, position));
   }
   const limit = params.bind(String(query.limit + 1), "int8");
   const offset =
     position?.kind === "offset" ? ` OFFSET ${params.bind(String(position.offset), "int8")}` : "";
-  const text = `SELECT ${list} FROM ${tableOf(query.object)}${whereClause(conditions)}${orderClause(sorts, key)} LIMIT ${limit}${offset}`;
+  const text = `SELECT ${list} FROM ${tableOf(query.object)}${whereClause(conditions)}${orderClause(sorts, tiebreak)} LIMIT ${limit}${offset}`;
   return { limit: query.limit, params: params.values, plan, position, signature, text };
 };
 

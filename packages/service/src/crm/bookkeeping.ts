@@ -107,7 +107,7 @@ import postgres from "postgres";
 import { z } from "zod";
 
 import { isConnectionFailure } from "../datasource/postgres/connect";
-import { withDeadline } from "../datasource/postgres/deadline";
+import { withDeadline } from "../deadline";
 import { causesOf, isDatabaseUnavailable } from "../datasource/postgres/driver-error";
 import type {
   ReadableIdentity,
@@ -350,7 +350,11 @@ export const within = <T>(
   ms: number,
   what: string,
   onTimeout: () => void = () => null,
-) => withDeadline(work, ms, onTimeout, () => timedOut(`${what} took longer than ${ms} ms.`));
+) =>
+  withDeadline(work, ms, {
+    error: () => timedOut(`${what} took longer than ${ms} ms.`),
+    onExpire: onTimeout,
+  });
 
 const writeSeqRowSchema = z.object({
   at: z.string().min(1),

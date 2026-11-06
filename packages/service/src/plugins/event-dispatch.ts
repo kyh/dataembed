@@ -13,7 +13,7 @@ import type { PluginEventName } from "@repo/plugin-sdk/server";
 import type { EngineOptions } from "../runs/engine";
 import { createRuntimeContext } from "../runs/engine";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { withDeadline } from "./deadline";
+import { withDeadline } from "../deadline";
 import type { WorkspaceEvent } from "./events";
 import { isEnabled, loadInstallations } from "./installation-store";
 import { pluginFailureMessage } from "./plugin-errors";

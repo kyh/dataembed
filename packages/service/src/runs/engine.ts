@@ -52,7 +52,7 @@ import type { PluginContextOptions, RunLogLevel, StartJobRequest } from "../plug
 import { createPluginContext } from "../plugins/context";
 import type { InstallationState } from "../plugins/installation-store";
 import { isEnabled, loadInstallation } from "../plugins/installation-store";
-import { withDeadline } from "../plugins/deadline";
+import { withDeadline } from "../deadline";
 import { isPermanentFailure, pluginFailureMessage } from "../plugins/plugin-errors";
 import type { LoadedPlugin, PluginRegistry, RegisteredJob } from "../plugins/registry";
 import { registryOf } from "../plugins/registry";

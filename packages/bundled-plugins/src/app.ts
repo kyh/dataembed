@@ -5,6 +5,7 @@
 import aiEnrichApp from "@repo/plugin-ai-enrich/app";
 import coreFieldsApp from "@repo/plugin-core-fields/app";
 import kanbanApp from "@repo/plugin-kanban/app";
+import postgresSourceApp from "@repo/plugin-postgres-source/app";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import webSearchApp from "@repo/plugin-web-search/app";
 
@@ -21,6 +22,6 @@ export const BUNDLED_APPS = {
   "crm-starter": null,
   kanban: kanbanApp,
   "managed-source": null,
-  "postgres-source": null,
+  "postgres-source": postgresSourceApp,
   "web-search": webSearchApp,
 } as const satisfies Record<Exclude<BundledId, InAppPluginId>, PluginAppDefinition | null>;

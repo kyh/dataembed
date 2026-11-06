@@ -44,9 +44,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import postgres from "postgres";
 import { z } from "zod";
 
+import { withDeadline } from "../../deadline";
+import { timeoutError } from "../errors";
 import type { DataSourceSql, SideTarget } from "./pool-cache";
 import { endpointOf, withSideConnection } from "./pool-cache";
-import { withDeadline } from "./deadline";
 import { postgresErrorIn } from "./driver-error";
 
 /** How long ending a lost or abandoned transaction on the server may take. */
@@ -111,8 +112,11 @@ const PROBE_TRY_MS = 2000;
 /** Runs `text` on `sql`; after `ms`, cancels it and rejects with a timeout. */
 const queryWithin = (sql: DataSourceSql, text: string, ms: number) => {
   const query = sql.unsafe(text);
-  return withDeadline(query, ms, () => {
-    query.cancel();
+  return withDeadline(query, ms, {
+    error: timeoutError,
+    onExpire: () => {
+      query.cancel();
+    },
   });
 };
 

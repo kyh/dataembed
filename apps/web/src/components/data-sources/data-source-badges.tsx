@@ -3,8 +3,6 @@ import { cn } from "cn";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
 import { DATA_SOURCE_KINDS } from "@repo/contract/data-source/kinds";
 
-import { postgresSettingsOf } from "./connection-draft";
-
 const PILL = "inline-flex h-5 items-center gap-1 rounded-md border px-1.5 text-xs font-medium";
 
 /** "Connected" / "Error" with a status dot. */
@@ -59,14 +57,3 @@ export const AccessPill = ({ source }: { source: DataSource }) => (
     {source.accessMode === "read_only" ? "Read-only" : "Read & write"}
   </span>
 );
-
-/**
- * `user@host:port/database` for a connected database, when the viewer may see where it is (the
- * server leaves the connection out for those who may not manage credentials).
- */
-export const connectionSummary = (source: DataSource): string | null => {
-  const settings = postgresSettingsOf(source);
-  return settings
-    ? `${settings.username}@${settings.host}:${settings.port}/${settings.database}`
-    : null;
-};
