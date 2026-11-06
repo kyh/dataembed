@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   isWorkspaceSlug,
   objectHref,
+  sameOriginPath,
   settingsHref,
   workspaceOfPath,
   workspacePath,
@@ -56,5 +57,28 @@ describe("workspace paths", () => {
     assert.equal(workspaceOfPath("/docs/agents"), null);
     assert.equal(workspaceOfPath("/"), null);
     assert.equal(workspaceOfPath("/workspaces"), null);
+  });
+});
+
+describe("sameOriginPath", () => {
+  test("keeps a path of this origin, normalized", () => {
+    assert.equal(
+      sameOriginPath("/acme-k3x9q0/objects/deals?view=1#top"),
+      "/acme-k3x9q0/objects/deals?view=1#top",
+    );
+    assert.equal(sameOriginPath("/acme-k3x9q0/./objects/../objects"), "/acme-k3x9q0/objects");
+  });
+
+  test("refuses any path that leaves it, however it is spelled", () => {
+    for (const path of [
+      "//evil.com",
+      "/\\evil.com",
+      "/.//evil.com",
+      "https://evil.com",
+      "deals",
+      "",
+    ]) {
+      assert.equal(sameOriginPath(path), null, path);
+    }
   });
 });

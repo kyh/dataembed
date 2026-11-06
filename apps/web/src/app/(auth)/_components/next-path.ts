@@ -1,5 +1,4 @@
-import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
-import { sameOriginPath } from "@/lib/paths";
+import { APP_ENTRY_PATH, sameOriginPath } from "@repo/contract/workspace/workspace-paths";
 
 export const DEFAULT_NEXT_PATH = APP_ENTRY_PATH;
 

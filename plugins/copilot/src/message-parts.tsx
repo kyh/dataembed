@@ -9,11 +9,14 @@ import { Message, MessageContent, MessageFooter } from "@repo/ui/components/ai/m
 import { Trace, TraceCode, TraceItem } from "@repo/ui/components/ai/trace";
 import type { TraceStatus } from "@repo/ui/components/ai/trace";
 
+import { toolNameOf } from "@repo/contract/agent-catalog";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
+import { updateLayoutInput } from "@repo/contract/layout/layout-schema";
 import { z } from "zod";
 
 import { CopilotMarkdown } from "./copilot-markdown";
+import { LayoutApproval } from "./layout-approval";
 import { describeToolCall, proposedRecords } from "./tool-display";
 import type { ToolIcon } from "./tool-display";
 
@@ -167,6 +170,9 @@ export interface ApprovalHandlers {
   responding: ReadonlyMap<string, "approve" | "deny">;
 }
 
+/** The layout tool whose card shows the change as the page would read (`LayoutApproval`). */
+const LAYOUTS_UPDATE = toolNameOf(["layouts", "update"]);
+
 const ToolApproval = ({
   approvals,
   part,
@@ -182,6 +188,8 @@ const ToolApproval = ({
   const denyId =
     options.find((option) => option.id === "cancel" || option.id === "deny")?.id ?? "cancel";
   const destructive = display.destructive || options.some((option) => option.style === "danger");
+  const layoutChange =
+    part.toolName === LAYOUTS_UPDATE ? updateLayoutInput.safeParse(display.input).data : undefined;
   return (
     <ApprovalCard
       title={display.approval}
@@ -194,7 +202,11 @@ const ToolApproval = ({
       onApprove={() => approvals.onRespond(requestId, approveId)}
       onDeny={() => approvals.onRespond(requestId, denyId)}
     >
-      <ProposedValues input={display.input} />
+      {layoutChange ? (
+        <LayoutApproval input={layoutChange} />
+      ) : (
+        <ProposedValues input={display.input} />
+      )}
     </ApprovalCard>
   );
 };

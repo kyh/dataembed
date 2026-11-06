@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { ORPCError } from "@orpc/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { HistoryIcon, PlusIcon, XIcon } from "lucide-react";
 import { LoadingState } from "@repo/ui/components/ai/loading-state";
@@ -12,13 +11,13 @@ import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import type { AgentThread } from "@repo/contract/ai/ai-schema";
-import { usePageContext } from "@repo/plugin-sdk/app";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { client, inWorkspace, orpc } from "@/orpc/client";
+import type { PluginHost } from "@repo/plugin-sdk/app";
+import { useHost, usePageContext } from "@repo/plugin-sdk/app";
+import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
+import { z } from "zod";
 
 import { CopilotComposer } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
-import { setCopilotOpen } from "./copilot-store";
 import { AiSetupNotice, CopilotWelcome } from "./copilot-welcome";
 import { ThreadConversation } from "./thread-conversation";
 import { ThreadList } from "./thread-list";
@@ -29,14 +28,18 @@ import { toTurnContext } from "./turn-context";
 /** A token cache per workspace for the page's life: threads keep their tokens across panel opens. */
 const tokenCaches = new Map<string, ThreadTokens>();
 
-/** The token cache of `workspace`'s threads, whose tokens are signed in it. */
-const threadTokensIn = (workspace: string) => {
-  let tokens = tokenCaches.get(workspace);
+/**
+ * The token cache of the host's workspace's threads, whose tokens are signed in it. A token is
+ * read with a raw call, never a query, so the credential stays out of the query cache: this is
+ * the one place that keeps it.
+ */
+const threadTokensOf = (host: PluginHost) => {
+  let tokens = tokenCaches.get(host.slug);
   if (tokens === undefined) {
     tokens = createThreadTokens((threadId) =>
-      client.agent.token({ threadId }, inWorkspace(workspace)),
+      host.orpc.agent.token.call({ threadId }, { context: { workspace: host.slug } }),
     );
-    tokenCaches.set(workspace, tokens);
+    tokenCaches.set(host.slug, tokens);
   }
   return tokens;
 };
@@ -99,9 +102,12 @@ const HeaderButton = ({
   </Tooltip>
 );
 
+/** The refusal of a thread's start while AI isn't configured: an `ORPCError`, read by its code. */
+const aiNotConfigured = z.object({ code: z.literal("PRECONDITION_FAILED") });
+
 /** Why a thread didn't start: AI isn't configured (PRECONDITION_FAILED), or a retry. */
 const StartFailure = ({ error, onRetry }: { error: Error; onRetry: () => void }) =>
-  error instanceof ORPCError && error.code === "PRECONDITION_FAILED" ? (
+  aiNotConfigured.safeParse(error).success ? (
     <AiSetupNotice message={error.message} />
   ) : (
     <CopilotError message={error.message} retryLabel="Try again" onRetry={onRetry} />
@@ -116,6 +122,7 @@ const useStartThread = (
   onStarted: (thread: AgentThread, firstMessage: string) => void,
 ) => {
   const pageContext = usePageContext();
+  const { orpc } = useHost();
   // A failure shows in the conversation (`StartFailure`), with a retry.
   const mutation = useMutation(
     orpc.agent.startThread.mutationOptions({
@@ -192,12 +199,14 @@ const UnusableThread = ({ onNew }: { onNew: () => void }) => (
 );
 
 /**
- * The copilot's content: a header (history, new conversation, close), then the thread list,
- * the open conversation, or a new one.
+ * The copilot's dock, the side panel's section: a header (history, new conversation, close), then
+ * the thread list, the open conversation, or a new one. Closing it closes the side panel (its
+ * slot's context).
  */
-export const CopilotChat = () => {
-  const workspace = useWorkspaceSlug();
-  const threadTokens = threadTokensIn(workspace);
+export const CopilotDock = ({ context }: PanelProps<"shell.aside">) => {
+  const host = useHost();
+  const { orpc, slug: workspace } = host;
+  const threadTokens = threadTokensOf(host);
   const [view, setView] = useState<"chat" | "history">("chat");
   const [activeId, setActiveId] = useState<string | null>(() => readStoredThreadId(workspace));
   const [started, setStarted] = useState<{ message: string; thread: AgentThread } | null>(null);
@@ -286,7 +295,7 @@ export const CopilotChat = () => {
         <HeaderButton label="New conversation" onClick={newConversation}>
           <PlusIcon />
         </HeaderButton>
-        <HeaderButton label="Close copilot" shortcut="⌘J" onClick={() => setCopilotOpen(false)}>
+        <HeaderButton label="Close copilot" shortcut="⌘J" onClick={() => context.close()}>
           <XIcon />
         </HeaderButton>
       </header>

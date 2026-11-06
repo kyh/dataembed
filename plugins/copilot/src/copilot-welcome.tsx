@@ -1,13 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { ArrowRightIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import { buttonVariants } from "@repo/ui/components/button";
 
+import { ASK_ADMIN_FOR_AI } from "@repo/contract/ai/ai-setup-copy";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
-import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { ASK_ADMIN_FOR_AI } from "@/lib/ai-setup-copy";
+import { Link, useHost, useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 
 const SUGGESTIONS = [
   "Summarize my pipeline",
@@ -21,7 +19,7 @@ const SUGGESTIONS = [
  */
 export const AiSetupNotice = ({ message }: { message: string | null }) => {
   const mayChangeAi = useMayCallOnceKnown(["ai", "updateSettings"]);
-  const workspace = useWorkspaceSlug();
+  const { slug: workspace } = useHost();
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-sm">
       <p className="flex items-center gap-2 font-medium">

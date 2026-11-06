@@ -12,8 +12,8 @@ import { cn } from "cn";
 
 import type { AiProvider, AiSettings } from "@repo/contract/ai/ai-schema";
 import { AI_PROVIDER_LABELS, aiProviderSchema } from "@repo/contract/ai/ai-schema";
+import { aiSettingsPageStatus } from "@repo/contract/ai/ai-setup-copy";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
-import { aiSettingsPageStatus } from "@/lib/ai-setup-copy";
 import { orpc } from "@/orpc/client";
 import { readsRefreshed } from "@/orpc/mutation-effects";
 

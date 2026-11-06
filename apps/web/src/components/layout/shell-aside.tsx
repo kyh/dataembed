@@ -63,6 +63,8 @@ export const ShellAside = () => {
     return open ? (
       <aside
         aria-label={occupant.title}
+        // Edit mode's Escape leaves the side panel's keys alone (`useEscapeToLeave`).
+        data-side-panel=""
         className="flex w-[22rem] shrink-0 flex-col border-l border-sidebar-border lg:w-[26rem]"
       >
         {content}

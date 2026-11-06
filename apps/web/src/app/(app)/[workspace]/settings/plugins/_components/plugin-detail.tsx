@@ -6,13 +6,13 @@ import { ChevronLeftIcon, TriangleAlertIcon } from "lucide-react";
 import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 
+import { aiSetupMessageFor, pointsToAiSettings } from "@repo/contract/ai/ai-setup-copy";
 import type { ActionTargetKind, PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
-import { aiSetupMessageFor, pointsToAiSettings } from "@/lib/ai-setup-copy";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 import { orpc } from "@/orpc/client";

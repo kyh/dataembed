@@ -3,6 +3,7 @@
  * plugins (`IN_APP_PLUGIN_IDS`) are bound in apps/web, which adds them (`PLUGIN_APPS`).
  */
 import aiEnrichApp from "@repo/plugin-ai-enrich/app";
+import copilotApp from "@repo/plugin-copilot/app";
 import coreFieldsApp from "@repo/plugin-core-fields/app";
 import coreHomeApp from "@repo/plugin-core-home/app";
 import coreNavApp from "@repo/plugin-core-nav/app";
@@ -16,7 +17,7 @@ import type { BundledId, InAppPluginId } from "./manifests";
 
 export const BUNDLED_APPS = {
   "ai-enrich": aiEnrichApp,
-  copilot: null,
+  copilot: copilotApp,
   "copilot-instructions": null,
   "core-fields": coreFieldsApp,
   "core-home": coreHomeApp,

@@ -3,7 +3,12 @@ import { describe, test } from "node:test";
 
 import { EMPTY_PAGE_CONTEXT } from "@repo/plugin-sdk/app";
 
-import { describeTurnContext, MAX_CONTEXT_RECORD_IDS, toTurnContext } from "./turn-context";
+import {
+  describeTurnContext,
+  MAX_CONTEXT_RECORD_IDS,
+  MAX_CONTEXT_SECTIONS,
+  toTurnContext,
+} from "./turn-context";
 
 const companies = { labelPlural: "Companies", labelSingular: "Company" };
 
@@ -48,6 +53,39 @@ describe("toTurnContext", () => {
     const context = { ...EMPTY_PAGE_CONTEXT, objectSlug: "deals", recordId: "42" };
     assert.deepEqual(toTurnContext(context, "/acme-k3x9q0/objects/deals/42"), {
       currentPage: { object: "deals", path: "/acme-k3x9q0/objects/deals/42", recordId: "42" },
+    });
+  });
+
+  test("names the kind of page and the sections it shows, in order", () => {
+    const context = {
+      ...EMPTY_PAGE_CONTEXT,
+      objectSlug: "deals",
+      page: "record" as const,
+      recordId: "42",
+      sections: ["core-record/fields", "core-record/related", "core-record/activity"],
+    };
+    assert.deepEqual(toTurnContext(context, null), {
+      currentPage: {
+        object: "deals",
+        page: "record",
+        recordId: "42",
+        sections: ["core-record/fields", "core-record/related", "core-record/activity"],
+      },
+    });
+    assert.deepEqual(toTurnContext({ ...EMPTY_PAGE_CONTEXT, page: "home" }, "/acme-k3x9q0"), {
+      currentPage: { page: "home", path: "/acme-k3x9q0" },
+    });
+  });
+
+  test("caps a long list of sections but keeps its full count", () => {
+    const sections = Array.from({ length: 45 }, (_, index) => `plugin/section-${index}`);
+    const turn = toTurnContext({ ...EMPTY_PAGE_CONTEXT, page: "home", sections }, null);
+    assert.deepEqual(turn, {
+      currentPage: {
+        page: "home",
+        sectionCount: 45,
+        sections: sections.slice(0, MAX_CONTEXT_SECTIONS),
+      },
     });
   });
 });

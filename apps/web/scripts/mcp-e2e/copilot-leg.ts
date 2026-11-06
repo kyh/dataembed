@@ -7,6 +7,7 @@
  * once it is approved.
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 
 import {
   isWorkspaceSlug,
@@ -20,7 +21,7 @@ import type { Agent } from "./agents";
 import { callOk } from "./agents";
 import { browserFor } from "./browser";
 import type { Person } from "./people";
-import { rpcOk } from "./people";
+import { rpc, rpcOk } from "./people";
 import { STAND_IN_MODEL_ID } from "./stand-in-model";
 import { membersOf, workspaceOf } from "./shapes";
 
@@ -44,9 +45,10 @@ const openCopilot = async (browser: Browser, person: Person, path: string) => {
   const context = await browserFor(browser, person);
   const page = await context.newPage();
   await page.goto(path);
-  // A new context has no stored dock state, so the dock starts closed. click() waits until the
-  // toggle is enabled, which it is once the page hydrated.
-  await page.getByRole("button", { name: "Open copilot" }).click();
+  // A new context has no stored side-panel state, so the panel starts closed. click() waits until
+  // the header's toggle is enabled, which it is once the page hydrated and the shell layout names
+  // the panel's occupant (the copilot).
+  await page.getByRole("button", { exact: true, name: "Open Copilot" }).click();
   const composer = page.getByPlaceholder("Ask about your workspace…");
   await composer.waitFor({ timeout: TURN_TIMEOUT_MS });
   return { close: () => context.close(), composer, page };
@@ -142,6 +144,26 @@ const adminCopilot = async (leg: CopilotLeg) => {
 };
 
 /**
+ * With the copilot plugin off, no conversation starts or continues: `agent.token` is refused
+ * (before it even looks for the thread). Turned back on, the rest of the leg runs as before.
+ */
+const copilotOff = async (leg: CopilotLeg) => {
+  await callOk(leg.ownerKey, "plugins_set_enabled", { enabled: false, pluginId: "copilot" });
+  try {
+    const answer = await rpc(
+      leg.member,
+      "agent/token",
+      { threadId: randomUUID() },
+      leg.workspace.slug,
+    );
+    assert.equal(answer.status, 403, `agent/token: ${JSON.stringify(answer.body)}`);
+    assert.match(JSON.stringify(answer.body), /The copilot is turned off in this workspace/u);
+  } finally {
+    await callOk(leg.ownerKey, "plugins_set_enabled", { enabled: true, pluginId: "copilot" });
+  }
+};
+
+/**
  * A member's copilot leaves the workspace: once approved, the tab opens the app's entry, which
  * lands in the member's own workspace.
  */
@@ -178,6 +200,8 @@ export const runCopilotLeg = async (leg: CopilotLeg) => {
   await memberCopilot(leg);
   console.log("  an admin's copilot: asks before reaching out, masks secrets, removes a member");
   await adminCopilot(leg);
+  console.log("  the copilot turned off: no token");
+  await copilotOff(leg);
   console.log("  a member's copilot leaves the workspace");
   await leaveFromCopilot(leg);
 };

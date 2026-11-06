@@ -124,6 +124,7 @@ describe("plugin app registry", () => {
     }
     assert.ok(appRegistry.panel("core-record/fields")?.OptionsForm);
     assert.ok(appRegistry.panel("ai-enrich/evidence"));
+    assert.ok(appRegistry.panel("copilot/dock"));
   });
 
   test("an id no bundled plugin binds is null", () => {

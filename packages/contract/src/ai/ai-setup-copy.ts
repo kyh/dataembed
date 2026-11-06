@@ -1,5 +1,10 @@
-import type { AiSettings } from "@repo/contract/ai/ai-schema";
-import { AI_PROVIDER_LABELS, AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+/**
+ * How AI setup reads to the viewer, wherever AI can't run (the plugin pages, the AI settings, the
+ * copilot): what an admin is told to fix, and what a member, who can't, is asked to do instead.
+ * Client-safe.
+ */
+import type { AiSettings } from "./ai-schema";
+import { AI_PROVIDER_LABELS, AI_SETTINGS_LOCATION } from "./ai-schema";
 
 /**
  * What a member reads wherever AI can't run: only admins can change the AI settings, so the

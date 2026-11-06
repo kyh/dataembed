@@ -58,6 +58,33 @@ describe("describeToolCall", () => {
     );
   });
 
+  test("a layout call names the page, who it is for and how much it changes", () => {
+    const update = describeToolCall("layouts_update", {
+      audience: "everyone",
+      object: "companies",
+      ops: [
+        { id: "core-record/related", op: "hide" },
+        { after: "core-record/fields", id: "core-record/activity", op: "move" },
+      ],
+      revision: 0,
+      surface: "record",
+    });
+    assert.equal(
+      update.approval,
+      "Change a page layout: record · companies · everyone · 2 changes",
+    );
+    assert.equal(update.icon, "add");
+    assert.equal(update.destructive, false);
+    const read = describeToolCall("layouts_get", { surface: "shell" });
+    assert.equal(read.done, "Get a page layout: shell");
+    assert.equal(read.icon, "read");
+    assert.equal(
+      describeToolCall("layouts_restore", { audience: "me", revision: 3, surface: "home", to: 1 })
+        .approval,
+      "Restore a page layout: home · me",
+    );
+  });
+
   test("destructive tools ask with caution, and only they", () => {
     for (const tool of agentCatalog()) {
       const display = describeToolCall(tool.name, {});

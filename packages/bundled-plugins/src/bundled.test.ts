@@ -89,6 +89,7 @@ describe("bundled plugins", () => {
       "core-nav/home",
       "core-nav/objects",
       "core-nav/settings",
+      "copilot/dock",
       "ai-enrich/evidence",
     ]);
     assert.deepEqual(fullIds("templates"), ["crm-starter/sales"]);

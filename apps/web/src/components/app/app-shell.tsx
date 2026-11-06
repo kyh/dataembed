@@ -6,8 +6,6 @@ import { MenuIcon, SearchIcon } from "lucide-react";
 import { Button } from "@repo/ui/components/button";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 
-import { CopilotPanel } from "@/components/copilot/copilot-panel";
-
 import { AppSidebar, SidebarSectionsSkeleton, WorkspaceNameSkeleton } from "./app-sidebar";
 import type { SidebarSlots } from "./app-sidebar";
 import { CommandMenu, CommandMenuProvider, useOpenCommandMenu } from "./command-menu";
@@ -40,6 +38,11 @@ const SearchButton = () => {
 };
 
 interface AppShellProps {
+  /**
+   * The side panel docked on the right (`ShellAside`: the shell layout's `shell.aside` occupant,
+   * with the layout's snapshot), streamed in by the layout.
+   */
+  aside: ReactNode;
   children: ReactNode;
   /**
    * The sidebar's workspace name, its sections (the shell layout) and the user menu, streamed in
@@ -50,9 +53,10 @@ interface AppShellProps {
 
 /**
  * The app frame: the sidebar on the left (a sheet on small screens), the page in the middle, and
- * the copilot docked on the right; the command menu (⌘K) opens over it.
+ * the side panel docked on the right (the copilot, unless it is off or hidden); the command menu
+ * (⌘K) opens over it.
  */
-export const AppShell = ({ children, sidebar }: AppShellProps) => {
+export const AppShell = ({ aside, children, sidebar }: AppShellProps) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -76,7 +80,7 @@ export const AppShell = ({ children, sidebar }: AppShellProps) => {
           </div>
           <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
         </div>
-        <CopilotPanel />
+        {aside}
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetContent side="left" className="w-72 p-0" showCloseButton={false}>
             <SheetTitle className="sr-only">Navigation</SheetTitle>
