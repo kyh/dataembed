@@ -79,7 +79,12 @@ describe("bundled plugins", () => {
     ]);
     assert.deepEqual(fullIds("viewTypes"), ["table", "kanban/board"]);
     assert.deepEqual(fullIds("dataSourceKinds"), ["managed", "postgres"]);
-    assert.deepEqual(fullIds("panels"), []);
+    assert.deepEqual(fullIds("panels"), [
+      "core-record/fields",
+      "core-record/related",
+      "core-record/activity",
+      "ai-enrich/evidence",
+    ]);
     assert.deepEqual(fullIds("templates"), []);
   });
 

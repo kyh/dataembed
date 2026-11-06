@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import Link from "next/link";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2Icon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
@@ -12,34 +11,38 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { recordValuesInput } from "@repo/contract/crm/value-schema";
+import type { Layout } from "@repo/contract/layout/layout-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
-import { referenceLabelOf } from "@repo/contract/record/record-schema";
-import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
-import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
+import { recordTitle } from "@repo/contract/record/record-title";
+import { objectHref } from "@repo/contract/workspace/workspace-paths";
+import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
 import { ErrorState } from "@/components/app/error-state";
 import { routeErrorKind } from "@/components/app/route-error-kind";
 import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
+import { formatFieldValue } from "@/components/fields/format-field-value";
+import { CustomizeButton } from "@/components/layout/customize-button";
+import { CustomizedChip } from "@/components/layout/customized-chip";
+import {
+  LayoutEditorProvider,
+  LayoutEditorToolbar,
+  useLayoutEditor,
+} from "@/components/layout/layout-editor";
+import { panelOptionsParser } from "@/components/layout/panel-options";
+import { Slot } from "@/components/layout/slot";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
-import { FieldInput } from "@/components/fields/field-input";
 import { useReferenceLabels } from "@/components/records/records-context";
 import type { OptimisticWrite } from "@/components/records/optimistic-writes";
 import { applyWrite, revertWrite } from "@/components/records/optimistic-writes";
 import { usePluginRunner } from "@/components/records/use-plugin-runner";
 import { readBackRow } from "@/components/records/written-records";
 import { orpc } from "@/orpc/client";
-import { appRegistry } from "@/plugins/registry";
-
-import { ActivityTimeline } from "./activity-timeline";
-import { recordTitle } from "./record-title";
-import { RelatedRecords } from "./related-records";
 
 export const RecordViewSkeleton = () => (
   <>
@@ -55,13 +58,34 @@ export const RecordViewSkeleton = () => (
 
 const NO_LABELS: ReferenceLabels = {};
 
+/** The sections a layout shows, in page order (the page context's `sections`). */
+const shownIds = (layout: Layout) =>
+  layout.slots.flatMap((slot) =>
+    slot.sections.filter((section) => section.shown).map((section) => section.id),
+  );
+
+/** The record's title and its object, above the aside's sections. */
+const RecordTitleCard = ({ object, title }: { object: CrmObject; title: string }) => (
+  <div className="mb-4 flex items-center gap-3">
+    <span className="flex size-10 items-center justify-center rounded-lg border bg-muted/40">
+      <Icon name={object.icon} className="size-5 text-muted-foreground" />
+    </span>
+    <div className="min-w-0">
+      <h2 className="truncate text-lg font-semibold">{title}</h2>
+      <p className="text-xs text-muted-foreground">{object.labelSingular}</p>
+    </div>
+  </div>
+);
+
 interface RecordPageProps {
   attributes: Attribute[];
   object: CrmObject;
   recordId: string;
+  /** The object as the URL names it: the record layout is read (and retired) by it. */
+  slug: string;
 }
 
-const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
+const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => {
   const workspace = useWorkspaceSlug();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -72,24 +96,19 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
     input: { object: object.id, recordId },
   });
   const record = useQuery(recordOptions);
-  const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
   const references = useReferenceLabels(record.data?.referenceLabels ?? NO_LABELS);
   const runner = usePluginRunner(object);
-  useSetPageContext({ objectId: object.id, objectSlug: object.slug, recordId });
-
-  const objectsById = useMemo(
-    () => new Map(objects.data.objects.map((candidate) => [candidate.id, candidate])),
-    [objects.data],
+  const editor = useLayoutEditor(
+    { object: slug, surface: "record" },
+    panelOptionsParser(attributes),
   );
-  const fieldContext = useMemo<FieldValueContext>(
-    () => ({
-      labelOf: (targetObjectId, id) => referenceLabelOf(references.labels, targetObjectId, id),
-      object,
-      objects: objectsById,
-      rememberLabel: references.remember,
-    }),
-    [object, objectsById, references.labels, references.remember],
-  );
+  useSetPageContext({
+    objectId: object.id,
+    objectSlug: object.slug,
+    page: "record",
+    recordId,
+    sections: shownIds(editor.layout),
+  });
 
   const updateKey = orpc.records.update.mutationKey();
   /** Saves still running, this one included (a mutation counts until its callbacks finish). */
@@ -208,11 +227,19 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
   }
 
   const { record: row } = record.data;
-  const visible = attributes.filter(isVisibleAttribute);
-  const title = recordTitle(object, attributes, row.values);
+  const title = recordTitle(object, attributes, row.values, formatFieldValue);
+  const context: RecordSlotContext = {
+    attributes,
+    object,
+    record: row,
+    recordId,
+    referenceLabels: references.labels,
+    runCell: (attribute) => runner.runCell(attribute, recordId),
+    save,
+  };
 
   return (
-    <>
+    <LayoutEditorProvider editor={editor}>
       <PageHeader
         breadcrumbs={[
           {
@@ -241,68 +268,33 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
                 <span className="hidden sm:inline">Delete</span>
               </Button>
             ) : null}
+            <CustomizedChip />
+            <CustomizeButton />
           </>
         }
       />
+      <LayoutEditorToolbar />
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside className="shrink-0 border-b p-4 lg:w-[400px] lg:overflow-y-auto lg:border-r lg:border-b-0">
-          <div className="mb-4 flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-lg border bg-muted/40">
-              <Icon name={object.icon} className="size-5 text-muted-foreground" />
-            </span>
-            <div className="min-w-0">
-              <h2 className="truncate text-lg font-semibold">{title}</h2>
-              <p className="text-xs text-muted-foreground">{object.labelSingular}</p>
-            </div>
-          </div>
-          <dl className="flex flex-col gap-0.5">
-            {visible.map((attribute) => (
-              <div key={attribute.id} className="grid grid-cols-[8.5rem_1fr] items-start gap-2">
-                <dt
-                  className="flex h-8 items-center gap-1.5 truncate text-xs text-muted-foreground"
-                  title={attribute.description ?? attribute.label}
-                >
-                  <Icon
-                    name={appRegistry.fieldType(attribute.type)?.declaration.icon}
-                    className="size-3.5 shrink-0"
-                  />
-                  <span className="truncate">{attribute.label}</span>
-                </dt>
-                <dd className="min-w-0">
-                  <FieldInput
-                    attribute={attribute}
-                    context={fieldContext}
-                    recordId={recordId}
-                    value={row.values[attribute.id]}
-                    meta={row.cells[attribute.id] ?? null}
-                    onRun={runner.runCell(attribute, recordId)}
-                    onCommit={(value, label) => save(attribute, value, label)}
-                  />
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-4 px-1 text-xs text-muted-foreground">
-            <Link
-              href={settingsHref(workspace, `objects/${object.slug}`)}
-              className="hover:underline"
-            >
-              Manage fields
-            </Link>
-          </p>
+          <RecordTitleCard object={object} title={title} />
+          <Slot slot="record.aside" context={context} />
         </aside>
-        <div className="flex min-w-0 flex-1 flex-col gap-8 p-4 md:p-6 lg:overflow-y-auto">
-          <RelatedRecords object={object} recordId={recordId} />
-          <ActivityTimeline object={object} attributes={attributes} recordId={recordId} />
+        <div className="flex min-w-0 flex-1 flex-col p-4 md:p-6 lg:overflow-y-auto">
+          <Slot slot="record.tabs" context={context} />
         </div>
       </div>
       {runner.dialog}
-    </>
+    </LayoutEditorProvider>
   );
 };
 
-/** A record's page: its fields (editable in place), related records and activity. */
+/**
+ * A record's page: its title, then the sections its layout places (by default its fields and
+ * related records in the aside, its activity as the one tab), customizable in edit mode.
+ */
 export const RecordView = ({ recordId, slug }: { recordId: string; slug: string }) => {
   const { data } = useSuspenseQuery(orpc.objects.get.queryOptions({ input: { object: slug } }));
-  return <RecordPage object={data.object} attributes={data.attributes} recordId={recordId} />;
+  return (
+    <RecordPage object={data.object} attributes={data.attributes} recordId={recordId} slug={slug} />
+  );
 };

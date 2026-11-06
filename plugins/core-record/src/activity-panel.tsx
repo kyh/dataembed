@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 import {
   ArrowRightIcon,
   MessageSquareIcon,
@@ -25,27 +25,31 @@ import type {
   RecordEvent,
   RecordEventKind,
 } from "@repo/contract/record/record-schema";
-import { TimeAgo } from "@/components/app/time-ago";
-import { formatFieldValue } from "@/components/fields/format-field-value";
-import { orpc } from "@/orpc/client";
+import { TimeAgo, useHost } from "@repo/plugin-sdk/app";
+import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 
-const KIND_ICONS: Record<RecordEventKind, ReactNode> = {
-  comment: <MessageSquareIcon />,
-  created: <PlusIcon />,
-  deleted: <Trash2Icon />,
-  enriched: <SparklesIcon />,
-  updated: <PencilIcon />,
+const KIND_ICONS: Record<RecordEventKind, LucideIcon> = {
+  comment: MessageSquareIcon,
+  created: PlusIcon,
+  deleted: Trash2Icon,
+  enriched: SparklesIcon,
+  updated: PencilIcon,
 };
 
-/** A changed value as the record's fields show it (dates in the viewer's zone once hydrated). */
-const changeValue = (
-  attribute: Attribute | undefined,
-  value: RecordChange["after"],
-  hydrated: boolean,
-) => {
-  const text = attribute
-    ? formatFieldValue(attribute, value, { viewer: hydrated })
-    : valueText(value);
+/**
+ * A changed value as the record's fields show it (dates in the viewer's zone once hydrated); a
+ * removed field's as plain text.
+ */
+const ChangeValue = ({
+  attribute,
+  value,
+}: {
+  attribute: Attribute | undefined;
+  value: RecordChange["after"];
+}) => {
+  const { fields } = useHost();
+  const hydrated = useIsHydrated();
+  const text = attribute ? fields.format(attribute, value, { viewer: hydrated }) : valueText(value);
   return text === "" ? <span className="italic">empty</span> : text;
 };
 
@@ -61,13 +65,12 @@ const ChangeLine = ({
   attribute: Attribute | undefined;
   change: RecordChange;
 }) => {
-  const hydrated = useIsHydrated();
   const label = <span className="font-medium">{attribute?.label ?? "A removed field"}</span>;
   const noted = (note: string) => (
     <li className="flex flex-wrap items-center gap-1.5 text-xs">
       {label}
       <span className="max-w-60 truncate text-muted-foreground">
-        {changeValue(attribute, change.after, hydrated)}
+        <ChangeValue attribute={attribute} value={change.after} />
       </span>
       <span className="text-muted-foreground italic">{note}</span>
     </li>
@@ -82,10 +85,12 @@ const ChangeLine = ({
     <li className="flex flex-wrap items-center gap-1.5 text-xs">
       {label}
       <span className="max-w-60 truncate text-muted-foreground line-through decoration-muted-foreground/50">
-        {changeValue(attribute, change.before, hydrated)}
+        <ChangeValue attribute={attribute} value={change.before} />
       </span>
       <ArrowRightIcon className="size-3 text-muted-foreground" />
-      <span className="max-w-60 truncate">{changeValue(attribute, change.after, hydrated)}</span>
+      <span className="max-w-60 truncate">
+        <ChangeValue attribute={attribute} value={change.after} />
+      </span>
     </li>
   );
 };
@@ -119,40 +124,44 @@ const EventItem = ({
   attributesById: ReadonlyMap<string, Attribute>;
   event: RecordEvent;
   object: CrmObject;
-}) => (
-  <li className="relative flex gap-3 pb-5 last:pb-0">
-    <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-muted-foreground [&_svg]:size-3">
-      {KIND_ICONS[event.kind]}
-    </span>
-    <div className="min-w-0 flex-1 pt-0.5">
-      <p className="text-sm">
-        <span className="font-medium">{event.actor.name}</span>{" "}
-        <span className="text-muted-foreground">
-          {summaryOf(event, object, event.changes.length)}
-        </span>{" "}
-        <TimeAgo value={event.createdAt} className="text-xs text-muted-foreground" />
-      </p>
-      {event.message ? (
-        <p className="mt-1.5 rounded-md border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap">
-          {event.message}
+}) => {
+  const KindIcon = KIND_ICONS[event.kind];
+  return (
+    <li className="relative flex gap-3 pb-5 last:pb-0">
+      <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full border bg-background text-muted-foreground [&_svg]:size-3">
+        <KindIcon />
+      </span>
+      <div className="min-w-0 flex-1 pt-0.5">
+        <p className="text-sm">
+          <span className="font-medium">{event.actor.name}</span>{" "}
+          <span className="text-muted-foreground">
+            {summaryOf(event, object, event.changes.length)}
+          </span>{" "}
+          <TimeAgo value={event.createdAt} className="text-xs text-muted-foreground" />
         </p>
-      ) : null}
-      {event.kind === "updated" || event.kind === "enriched" ? (
-        <ul className="mt-1.5 flex flex-col gap-1">
-          {event.changes.map((change) => (
-            <ChangeLine
-              key={change.attributeId}
-              change={change}
-              attribute={attributesById.get(change.attributeId)}
-            />
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  </li>
-);
+        {event.message ? (
+          <p className="mt-1.5 rounded-md border bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap">
+            {event.message}
+          </p>
+        ) : null}
+        {event.kind === "updated" || event.kind === "enriched" ? (
+          <ul className="mt-1.5 flex flex-col gap-1">
+            {event.changes.map((change) => (
+              <ChangeLine
+                key={change.attributeId}
+                change={change}
+                attribute={attributesById.get(change.attributeId)}
+              />
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </li>
+  );
+};
 
 const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string }) => {
+  const { orpc } = useHost();
   const [message, setMessage] = useState("");
   const comment = useMutation(
     orpc.records.comment.mutationOptions({
@@ -205,28 +214,21 @@ const CommentBox = ({ object, recordId }: { object: CrmObject; recordId: string 
 };
 
 /** A record's timeline — creation, edits with before → after, enrichments, notes — and a note box. */
-export const ActivityTimeline = ({
-  attributes,
-  object,
-  recordId,
-}: {
-  attributes: Attribute[];
-  object: CrmObject;
-  recordId: string;
-}) => {
+export const ActivityPanel = ({ context }: PanelProps<"record.aside" | "record.tabs">) => {
+  const { attributes, object, recordId } = context;
+  const { orpc } = useHost();
   const events = useQuery(
     orpc.records.events.queryOptions({ input: { limit: 100, object: object.id, recordId } }),
   );
   const attributesById = new Map(attributes.map((attribute) => [attribute.id, attribute]));
 
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-sm font-semibold">Activity</h2>
+    <div className="flex flex-col gap-4">
       <CommentBox object={object} recordId={recordId} />
       {events.isPending ? (
         <div className="flex flex-col gap-3">
-          <Skeleton className="h-5 w-64" />
-          <Skeleton className="h-5 w-48" />
+          <Skeleton className="h-5 w-64 max-w-full" />
+          <Skeleton className="h-5 w-48 max-w-full" />
         </div>
       ) : null}
       {events.isError ? <p className="text-sm text-destructive">{events.error.message}</p> : null}
@@ -245,6 +247,6 @@ export const ActivityTimeline = ({
       {events.data?.events.length === 0 ? (
         <p className="text-sm text-muted-foreground">No activity yet.</p>
       ) : null}
-    </section>
+    </div>
   );
 };

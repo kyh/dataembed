@@ -5,7 +5,7 @@ import { recordHref } from "@repo/contract/record/record-schema";
 import { requireMember } from "@/auth/require-member";
 import { NotFoundState } from "@/components/app/error-state";
 import { RecordView, RecordViewSkeleton } from "@/components/record/record-view";
-import { fetchOrMissing, HydrateClient, prefetch } from "@/orpc/server";
+import { fetchOrMissing, HydrateClient, prefetch, prefetchSettled } from "@/orpc/server";
 
 export const metadata: Metadata = {
   title: "Record",
@@ -19,7 +19,14 @@ const Gated = async ({
   const { recordId, slug, workspace } = await params;
   const orpc = await requireMember(workspace, recordHref(workspace, slug, recordId));
   prefetch(orpc.objects.list.queryOptions({ input: {} }));
-  const schema = await fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } }));
+  // The layout (keyed by the URL's slug, as the page reads it) and the viewer's role (the
+  // Customize button reads it: useMayCall) settle with the object, so the server renders the
+  // sections and the button exactly as the hydrated page does.
+  const [schema] = await Promise.all([
+    fetchOrMissing(orpc.objects.get.queryOptions({ input: { object: slug } })),
+    prefetchSettled(orpc.layouts.get.queryOptions({ input: { object: slug, surface: "record" } })),
+    prefetchSettled(orpc.workspace.get.queryOptions({ input: {} })),
+  ]);
   if (schema.missing !== undefined) {
     return <NotFoundState message={schema.missing} withHeader workspace={workspace} />;
   }

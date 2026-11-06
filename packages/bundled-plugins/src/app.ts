@@ -4,6 +4,7 @@
  */
 import aiEnrichApp from "@repo/plugin-ai-enrich/app";
 import coreFieldsApp from "@repo/plugin-core-fields/app";
+import coreRecordApp from "@repo/plugin-core-record/app";
 import kanbanApp from "@repo/plugin-kanban/app";
 import postgresSourceApp from "@repo/plugin-postgres-source/app";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
@@ -18,7 +19,7 @@ export const BUNDLED_APPS = {
   "core-fields": coreFieldsApp,
   "core-home": null,
   "core-nav": null,
-  "core-record": null,
+  "core-record": coreRecordApp,
   "crm-starter": null,
   kanban: kanbanApp,
   "managed-source": null,

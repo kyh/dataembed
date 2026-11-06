@@ -37,6 +37,38 @@ const ProvenanceFooter = ({ provenance }: { provenance: Provenance }) => {
   ) : null;
 };
 
+/** A value's evidence, reasoning and sources, and who wrote it (in the popover, and the evidence tab). */
+export const ProvenanceDetails = ({ provenance }: { provenance: Provenance }) => (
+  <>
+    {provenance.evidence ? (
+      <blockquote className="border-l-2 pl-2 text-foreground italic">
+        “{provenance.evidence}”
+      </blockquote>
+    ) : null}
+    {provenance.reasoning ? <p className="text-muted-foreground">{provenance.reasoning}</p> : null}
+    {provenance.sources && provenance.sources.length > 0 ? (
+      <div className="flex flex-col gap-1">
+        <p className="text-xs font-medium text-muted-foreground">Sources</p>
+        <ul className="flex flex-col gap-1">
+          {provenance.sources.map((source) => (
+            <li key={source.url} className="truncate">
+              <a
+                href={source.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline-offset-2 hover:underline"
+              >
+                {source.title ?? source.url}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null}
+    <ProvenanceFooter provenance={provenance} />
+  </>
+);
+
 /** A small "why" button that opens the cell's evidence, reasoning and sources. */
 export const ProvenancePopover = ({
   label,
@@ -59,34 +91,7 @@ export const ProvenancePopover = ({
       aria-label={`Evidence for ${label}`}
       className="max-h-[60vh] w-80 gap-3 overflow-y-auto"
     >
-      {provenance.evidence ? (
-        <blockquote className="border-l-2 pl-2 text-foreground italic">
-          “{provenance.evidence}”
-        </blockquote>
-      ) : null}
-      {provenance.reasoning ? (
-        <p className="text-muted-foreground">{provenance.reasoning}</p>
-      ) : null}
-      {provenance.sources && provenance.sources.length > 0 ? (
-        <div className="flex flex-col gap-1">
-          <p className="text-xs font-medium text-muted-foreground">Sources</p>
-          <ul className="flex flex-col gap-1">
-            {provenance.sources.map((source) => (
-              <li key={source.url} className="truncate">
-                <a
-                  href={source.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary underline-offset-2 hover:underline"
-                >
-                  {source.title ?? source.url}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <ProvenanceFooter provenance={provenance} />
+      <ProvenanceDetails provenance={provenance} />
     </PopoverContent>
   </Popover>
 );
