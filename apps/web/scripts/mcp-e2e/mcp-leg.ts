@@ -79,9 +79,17 @@ const relatedOf = z.object({
 });
 const eventsOf = z.object({ events: z.array(z.record(z.string(), z.unknown())).min(1) });
 const activityOf = z.object({ activity: z.array(z.object({ recordId: z.string() }).loose()) });
-const connectionTestOf = z.object({ ok: z.literal(true) });
+const connectionTestOf = z.object({
+  ok: z.literal(true),
+  server: z.string(),
+  warnings: z.array(z.object({ code: z.string(), message: z.string() }).loose()),
+});
 const dataSourceOf = z.object({
-  dataSource: z.object({ host: z.string().nullable(), id: z.string(), name: z.string() }),
+  dataSource: z.object({
+    connection: z.object({ host: z.string() }).loose().nullable(),
+    id: z.string(),
+    name: z.string(),
+  }),
 });
 const introspectOf = z.object({
   tables: z.array(z.object({ table: z.string() }).loose()).min(1),
@@ -130,20 +138,15 @@ const readTheWorkspace = async (owner: Agent) => {
 /** 2.2: connect the scratch database, import its tables, change and read the source. */
 const connectDataSource = async (owner: Agent, defaults: Agent) => {
   const connection = scratchConnection();
-  connectionTestOf.parse(
-    await callOk(owner, "data_sources_test_connection", {
-      ...connection,
-      schemas: [SCRATCH_SCHEMA],
-    }),
-  );
+  connectionTestOf.parse(await callOk(owner, "data_sources_test_connection", { connection }));
   dataSourceOf.parse(
     await callOk(owner, "data_sources_create", {
-      ...connection,
+      connection,
       name: SOURCE,
       schemas: [SCRATCH_SCHEMA],
     }),
   );
-  await callOk(owner, "data_sources_update_connection", { ...connection, dataSource: SOURCE });
+  await callOk(owner, "data_sources_update_connection", { connection, dataSource: SOURCE });
   connectionTestOf.parse(await callOk(owner, "data_sources_test", { dataSource: SOURCE }));
   introspectOf.parse(await callOk(owner, "data_sources_introspect", { dataSource: SOURCE }));
   const contacts = introspectOf.parse(
@@ -176,11 +179,20 @@ const connectDataSource = async (owner: Agent, defaults: Agent) => {
   });
   await callOk(owner, "data_sources_list");
   const read = dataSourceOf.parse(await callOk(owner, "data_sources_get", { dataSource: SOURCE }));
-  assert.equal(read.dataSource.host, connection.host, "an owner's key reads the connection");
+  assert.equal(
+    read.dataSource.connection?.host,
+    connection.host,
+    "an owner's key reads the connection",
+  );
+  assert.equal(
+    Object.hasOwn(read.dataSource.connection ?? {}, "password"),
+    false,
+    "never its password",
+  );
   const masked = dataSourceOf.parse(
     await callOk(defaults, "data_sources_get", { dataSource: SOURCE }),
   );
-  assert.equal(masked.dataSource.host, null, "a key without credentials:manage doesn't");
+  assert.equal(masked.dataSource.connection, null, "a key without credentials:manage doesn't");
 };
 
 interface MadeSchema {

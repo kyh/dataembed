@@ -729,7 +729,7 @@ describe(
             });
             try {
               // Both COMMITs went through on the source. Two intents alone don't say so: a write
-              // records its intent before its COMMIT (in its `beforeCommit`), and a kill between
+              // records its intent before its COMMIT (in its `RecordIntent`), and a kill between
               // the two rolls the write back.
               await until(
                 async () => {

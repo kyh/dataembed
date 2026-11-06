@@ -11,6 +11,11 @@ import { Button } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { DATA_SOURCE_KINDS } from "@repo/contract/data-source/kinds";
+import type {
+  PostgresConnection,
+  PostgresSslMode,
+} from "@repo/contract/data-source/kinds/postgres";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { pluralize } from "@repo/contract/text";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
@@ -23,16 +28,14 @@ import { useMayCall } from "@/hooks/use-may-call";
 import { orpc } from "@/orpc/client";
 
 import { ConnectionDialog } from "./connection-dialog";
-import {
-  AccessPill,
-  connectionAddress,
-  KindPill,
-  PendingWritesPill,
-  StatusPill,
-} from "./data-source-badges";
+import { postgresSettingsOf } from "./connection-draft";
+import { AccessPill, KindPill, PendingWritesPill, StatusPill } from "./data-source-badges";
 import { TablePicker } from "./table-picker";
 
-const SSL_LABELS = { disable: "Off", require: "Encrypt only", "verify-full": "Verify" } as const;
+const ENCRYPTION_LABELS: Record<PostgresSslMode, string> = {
+  disable: "Off",
+  "verify-full": "Verify",
+};
 
 const Detail = ({ label, children }: { children: ReactNode; label: string }) => (
   <div className="flex flex-col gap-0.5">
@@ -60,62 +63,70 @@ const ObjectLinks = ({ objects, workspace }: { objects: CrmObject[]; workspace: 
     </ul>
   );
 
-const ConnectionCard = ({ source }: { source: DataSource }) => {
-  // Where the database lives and how dataembed signs in to it: the server leaves it out for those
-  // who may not change the connection.
-  const address = connectionAddress(source);
-  return (
-    <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
-      {address ? (
-        <>
-          <Detail label="Host">
-            <span className="font-mono">
-              {address.host}:{address.port}
-            </span>
-          </Detail>
-          <Detail label="Database">
-            <span className="font-mono">{address.database}</span>
-          </Detail>
-          <Detail label="User">
-            <span className="font-mono">{address.username}</span>
-          </Detail>
-          <Detail label="Password">{source.hasPassword ? "Set (encrypted)" : "Not set"}</Detail>
-          <Detail label="Encryption">{SSL_LABELS[address.sslMode]}</Detail>
-        </>
-      ) : null}
-      <Detail label="Schemas">
-        <span className="font-mono">{source.schemas.join(", ")}</span>
-      </Detail>
-      <Detail label="Last checked">
-        {source.checkedAt ? <TimeAgo value={source.checkedAt} /> : "Never"}
-      </Detail>
-      <Detail label="Last synced">
-        {source.introspectedAt ? <TimeAgo value={source.introspectedAt} /> : "Never"}
-      </Detail>
-      {source.lastError ? (
-        <div className="col-span-full rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">
-          {source.lastError}
-        </div>
-      ) : null}
-    </dl>
-  );
-};
+/** What any source shows: its schemas, when it was last checked and synced, its last error. */
+const SourceFacts = ({ source }: { source: DataSource }) => (
+  <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
+    <Detail label="Schemas">
+      <span className="font-mono">{source.schemas.join(", ")}</span>
+    </Detail>
+    <Detail label="Last checked">
+      {source.checkedAt ? <TimeAgo value={source.checkedAt} /> : "Never"}
+    </Detail>
+    <Detail label="Last synced">
+      {source.introspectedAt ? <TimeAgo value={source.introspectedAt} /> : "Never"}
+    </Detail>
+    {source.lastError ? (
+      <div className="col-span-full rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">
+        {source.lastError}
+      </div>
+    ) : null}
+  </dl>
+);
 
-/** Which of a connected database's actions the viewer may take. */
-interface PostgresActionAccess {
+/**
+ * Where a connected database lives and how dataembed signs in to it, for those the server shows
+ * it to (who may manage credentials). The password and the CA's certificate are never shown.
+ */
+const ConnectionDetails = ({
+  secretsSet,
+  settings,
+}: {
+  secretsSet: boolean;
+  settings: PostgresConnection;
+}) => (
+  <dl className="grid grid-cols-2 gap-4 rounded-lg border p-4 sm:grid-cols-3">
+    <Detail label="Host">
+      <span className="font-mono">
+        {settings.host}:{settings.port}
+      </span>
+    </Detail>
+    <Detail label="Database">
+      <span className="font-mono">{settings.database}</span>
+    </Detail>
+    <Detail label="User">
+      <span className="font-mono">{settings.username}</span>
+    </Detail>
+    <Detail label="Password">{secretsSet ? "Set (encrypted)" : "Not set"}</Detail>
+    <Detail label="Encryption">{ENCRYPTION_LABELS[settings.sslMode]}</Detail>
+    <Detail label="CA">{settings.ca === null ? "System CAs" : "Custom CA"}</Detail>
+  </dl>
+);
+
+/** Which of a source's actions the page offers: its kind has them, and the viewer may. */
+interface SourceActionAccess {
   disconnect: boolean;
   edit: boolean;
   sync: boolean;
 }
 
-const usePostgresActionAccess = (): PostgresActionAccess => ({
+const useSourceActionAccess = (): SourceActionAccess => ({
   disconnect: useMayCall(["dataSources", "delete"]),
   edit: useMayCall(["dataSources", "updateConnection"]),
   sync: useMayCall(["dataSources", "sync"]),
 });
 
-/** Edit, sync and disconnect a connected database: each as the viewer may. */
-const PostgresActions = ({ may, source }: { may: PostgresActionAccess; source: DataSource }) => {
+/** Edit, sync and disconnect a source: each its kind has and the viewer may take. */
+const SourceActions = ({ may, source }: { may: SourceActionAccess; source: DataSource }) => {
   const router = useRouter();
   const workspace = useWorkspaceSlug();
   const [editing, setEditing] = useState(false);
@@ -196,20 +207,30 @@ const ImportTables = ({ dataSource, objects }: { dataSource: DataSource; objects
   );
 
 /**
- * One data source: its connection, its objects, and (for Postgres) the tables to import. The page
- * prefetches the source and objects; its Suspense fallback is the skeleton. The connection details,
- * editing, syncing, disconnecting and importing are for admins; members see the source's kind,
- * status, access mode and objects.
+ * One data source: its facts, its connection, its objects, and (for a kind whose tables are
+ * imported) the tables to import. What the page offers follows the kind's declaration: a kind
+ * people connect can be edited and disconnected, one without DDL is synced and imported from.
+ * The page prefetches the source and objects; its Suspense fallback is the skeleton. The
+ * connection details, editing, syncing, disconnecting and importing are for admins; members see
+ * the source's kind, status, access mode and objects.
  */
 export const DataSourceDetail = ({ id }: { id: string }) => {
   const workspace = useWorkspaceSlug();
   const source = useSuspenseQuery(orpc.dataSources.get.queryOptions({ input: { dataSource: id } }));
   const objects = useSuspenseQuery(orpc.objects.list.queryOptions({ input: {} }));
-  const may = usePostgresActionAccess();
+  const may = useSourceActionAccess();
 
   const { dataSource } = source.data;
   const ownObjects = objects.data.objects.filter((object) => object.dataSourceId === dataSource.id);
-  const managed = dataSource.kind === "managed";
+  const kind = DATA_SOURCE_KINDS[dataSource.kind];
+  const connectable = kind.connect !== null;
+  const imported = !kind.capabilities.ddl;
+  const offered: SourceActionAccess = {
+    disconnect: connectable && may.disconnect,
+    edit: connectable && may.edit,
+    sync: imported && may.sync,
+  };
+  const settings = postgresSettingsOf(dataSource);
 
   return (
     <SettingsSection
@@ -222,27 +243,26 @@ export const DataSourceDetail = ({ id }: { id: string }) => {
           {dataSource.name}
           <KindPill source={dataSource} />
           <StatusPill source={dataSource} />
-          {managed ? null : <AccessPill source={dataSource} />}
+          {connectable ? <AccessPill source={dataSource} /> : null}
           <PendingWritesPill source={dataSource} />
         </span>
       }
-      description={
-        managed
-          ? "Built into every workspace: a schema in dataembed's own Postgres. Objects you create here get real tables in it, with real columns for their fields. It can't be disconnected."
-          : "A Postgres database you connected. Records are read live; dataembed never copies rows or alters your tables — fields you add are stored in dataembed."
-      }
+      description={kind.description}
       actions={
-        managed || !(may.edit || may.sync || may.disconnect) ? null : (
-          <PostgresActions may={may} source={dataSource} />
-        )
+        offered.edit || offered.sync || offered.disconnect ? (
+          <SourceActions may={offered} source={dataSource} />
+        ) : null
       }
     >
-      {managed ? null : <ConnectionCard source={dataSource} />}
+      <SourceFacts source={dataSource} />
+      {connectable && settings ? (
+        <ConnectionDetails secretsSet={dataSource.secretsSet} settings={settings} />
+      ) : null}
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Objects</h3>
         <ObjectLinks objects={ownObjects} workspace={workspace} />
       </section>
-      {managed ? null : <ImportTables dataSource={dataSource} objects={ownObjects} />}
+      {imported ? <ImportTables dataSource={dataSource} objects={ownObjects} /> : null}
     </SettingsSection>
   );
 };

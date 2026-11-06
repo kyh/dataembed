@@ -21,7 +21,7 @@ import { callOk } from "./agents";
 import { browserFor } from "./browser";
 import type { Person } from "./people";
 import { rpcOk } from "./people";
-import { scratchConnection } from "./scratch-database";
+import { STAND_IN_MODEL_ID } from "./stand-in-model";
 import { membersOf, workspaceOf } from "./shapes";
 
 const workspacesOf = z.object({ workspaces: z.array(z.object({ id: z.string() })) });
@@ -103,38 +103,30 @@ const adminCopilot = async (leg: CopilotLeg) => {
     leg.admin,
     workspacePath(leg.workspace.slug),
   );
-  const connection = scratchConnection();
-  const details = [
-    quoted("host", connection.host),
-    quoted("database", connection.database),
-    quoted("username", connection.username),
-    quoted("sslMode", connection.sslMode),
-  ];
   try {
+    // The stand-in model fills only top-level fields: the workspace database is tested by name.
     await ask(
       composer,
-      "Call tools in parallel: data_sources_test_connection, workspace_members",
-      [...details, quoted("password", connection.password)].join(" "),
+      "Call tools in parallel: data_sources_test, workspace_members",
+      quoted("dataSource", "Workspace database"),
     );
     const test = await pendingApproval(page);
-    await test.getByText(/^Test connection details/u).waitFor();
-    const testCard = (await test.textContent()) ?? "";
-    assert.ok(testCard.includes(MASK), "the password shows as dots");
+    await test.getByText(/^Test a data source/u).waitFor();
     await test.getByRole("button", { name: "Approve" }).click();
-    await replied(page, /Used (?:data_sources_test_connection|workspace_members)/u);
+    await replied(page, /Used (?:data_sources_test|workspace_members)/u);
 
-    const typedPassword = "copilot-e2e-password";
+    const typedKey = "sk-ant-copilot-e2e-typed";
     await ask(
       composer,
-      `Please data_sources_create ${[quoted("name", "Copilot source"), ...details, quoted("password", typedPassword)].join(" ")}`,
+      `Please ai_set_api_key ${[quoted("provider", "anthropic"), quoted("model", STAND_IN_MODEL_ID), quoted("apiKey", typedKey)].join(" ")}`,
     );
-    const create = await pendingApproval(page);
-    await create.getByText("Connect a data source: Copilot source").waitFor();
-    const card = (await create.textContent()) ?? "";
-    assert.ok(card.includes(MASK), "the card masks the password");
-    assert.ok(!card.includes(typedPassword), "and never shows it");
-    await create.getByRole("button", { name: "Deny" }).click();
-    await replied(page, /Used data_sources_create|failed|denied/iu);
+    const setKey = await pendingApproval(page);
+    await setKey.getByText(/^Set the AI provider key/u).waitFor();
+    const card = (await setKey.textContent()) ?? "";
+    assert.ok(card.includes(MASK), "the card masks the key");
+    assert.ok(!card.includes(typedKey), "and never shows it");
+    await setKey.getByRole("button", { name: "Deny" }).click();
+    await replied(page, /Used ai_set_api_key|failed|denied/iu);
 
     await ask(composer, `workspace_remove_member ${quoted("email", leg.target.email)}`);
     const removal = await pendingApproval(page);

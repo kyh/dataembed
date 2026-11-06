@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { isConnectableKind } from "@repo/contract/data-source/kinds";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import { db } from "@repo/db/drizzle-client";
@@ -251,7 +252,7 @@ describe("data sources through the router, by role", { skip: dbSuiteSkip }, () =
   test("the workspace database can't be changed or disconnected", async () => {
     const owner = clientOf(fixture.owner.userId);
     const { dataSources } = await owner.dataSources.list({});
-    const managed = dataSources.find((source) => source.kind === "managed");
+    const managed = dataSources.find((source) => !isConnectableKind(source.kind));
     assert.ok(managed);
     assert.equal(managed.secretsSet, false);
     assert.equal(managed.connection?.kind, "managed");

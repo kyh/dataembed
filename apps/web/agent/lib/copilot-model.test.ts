@@ -75,7 +75,8 @@ describe("contextWindowFor", () => {
 describe("AI settings that can't be loaded", { skip }, async () => {
   const { COPILOT_AUTHENTICATOR } = await import("@repo/service/agent-tools/copilot-auth");
   const { db } = await import("@repo/db/drizzle-client");
-  const { closeManagedPool, getManagedPool } = await import("@repo/service/datasource/pool-cache");
+  const { closeManagedPool, getManagedPool } =
+    await import("@repo/service/datasource/postgres/pool-cache");
 
   const organizationId = randomUUID();
   const userId = randomUUID();

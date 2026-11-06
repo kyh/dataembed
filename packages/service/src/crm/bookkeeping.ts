@@ -811,7 +811,7 @@ const runAttempts = async <T>(
 };
 
 /**
- * Records a source write's intent (see the module comment), from its `beforeCommit`: one row of
+ * Records a source write's intent (see the module comment), from its `RecordIntent`: one row of
  * `record_write_intent`, whose INSERT takes the write's `seq`, in an attempt of its own (no slot:
  * it holds a connection for milliseconds, and waiting for a booking's slot would hold the source's
  * locks), within `SEQ_DEADLINE_MS`, its resolution included: a COMMIT whose reply never came is
