@@ -2,31 +2,38 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronRightIcon, DatabaseIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
 
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
-import { connectableKinds, isConnectableKind } from "@repo/contract/data-source/kinds";
+import type { ConnectableKindId } from "@repo/contract/data-source/kinds";
+import {
+  connectableKinds,
+  DATA_SOURCE_KINDS,
+  isConnectableKind,
+} from "@repo/contract/data-source/kinds";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
+import { appRegistry } from "@/plugins/registry";
 
-import { ConnectionDialog } from "./connection-dialog";
-import {
-  AccessPill,
-  connectionSummary,
-  KindPill,
-  PendingWritesPill,
-  StatusPill,
-} from "./data-source-badges";
+import { ConnectSourceDialog } from "./connect-source-dialog";
+import { AccessPill, KindPill, PendingWritesPill, StatusPill } from "./data-source-badges";
 
-/** The source's address under its name, when the viewer may see it (admins only). */
-const ConnectionSummary = ({ source }: { source: DataSource }) => {
-  const summary = connectionSummary(source);
+/**
+ * Where the source is, under its name, in its kind's words (`summarize`), when the viewer is shown
+ * its connection (those who may manage credentials).
+ */
+const SourceSummary = ({ source }: { source: DataSource }) => {
+  const summary =
+    source.connection === null
+      ? null
+      : (appRegistry.dataSourceKind(source.kind)?.summarize(source) ?? null);
   return summary === null ? null : (
     <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">{summary}</span>
   );
@@ -39,18 +46,19 @@ const ConnectionSummary = ({ source }: { source: DataSource }) => {
  */
 export const DataSourceList = () => {
   const workspace = useWorkspaceSlug();
-  const [connecting, setConnecting] = useState(false);
+  const [connecting, setConnecting] = useState<ConnectableKindId | null>(null);
   const sources = useSuspenseQuery(orpc.dataSources.list.queryOptions({ input: {} }));
   const mayConnect = useMayCall(["dataSources", "create"]);
+  const kinds = mayConnect ? connectableKinds() : [];
 
   return (
     <SettingsSection
       title="Data sources"
-      description="Where your records live. The built-in database holds the objects you create here; connect your own Postgres to work on its tables in place — rows are read live, never copied."
+      description="Where your records live. The built-in database holds the objects you create here; connect your own database to work on its tables in place — rows are read live, never copied."
       actions={
-        mayConnect
-          ? connectableKinds().map((kind) => (
-              <Button key={kind.id} size="sm" onClick={() => setConnecting(true)}>
+        kinds.length > 0
+          ? kinds.map((kind) => (
+              <Button key={kind.id} size="sm" onClick={() => setConnecting(kind.id)}>
                 <PlusIcon />
                 Connect {kind.title}
               </Button>
@@ -67,7 +75,10 @@ export const DataSourceList = () => {
                 className="flex items-center gap-3 px-4 py-3 outline-none hover:bg-accent/40 focus-visible:bg-accent/40"
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-md border bg-muted/40">
-                  <DatabaseIcon className="size-4 text-muted-foreground" />
+                  <Icon
+                    name={DATA_SOURCE_KINDS[source.kind].icon}
+                    className="size-4 text-muted-foreground"
+                  />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
@@ -77,7 +88,7 @@ export const DataSourceList = () => {
                     {isConnectableKind(source.kind) ? <AccessPill source={source} /> : null}
                     <PendingWritesPill source={source} />
                   </span>
-                  <ConnectionSummary source={source} />
+                  <SourceSummary source={source} />
                 </span>
                 <span className="hidden shrink-0 text-xs text-muted-foreground sm:block">
                   {formatCount(source.objectCount)} {pluralNoun(source.objectCount, "object")}
@@ -88,7 +99,14 @@ export const DataSourceList = () => {
           ))}
         </ul>
       ) : null}
-      {mayConnect ? <ConnectionDialog open={connecting} onOpenChange={setConnecting} /> : null}
+      {kinds.map((kind) => (
+        <ConnectSourceDialog
+          key={kind.id}
+          kind={kind.id}
+          open={connecting === kind.id}
+          onOpenChange={(open) => setConnecting(open ? kind.id : null)}
+        />
+      ))}
     </SettingsSection>
   );
 };
