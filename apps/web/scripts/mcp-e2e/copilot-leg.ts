@@ -9,8 +9,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
+import { recordHref } from "@repo/contract/record/record-schema";
 import {
   isWorkspaceSlug,
+  objectHref,
   settingsHref,
   workspacePath,
 } from "@repo/contract/workspace/workspace-paths";
@@ -23,12 +25,20 @@ import { browserFor } from "./browser";
 import type { Person } from "./people";
 import { rpc, rpcOk } from "./people";
 import { STAND_IN_MODEL_ID } from "./stand-in-model";
-import { membersOf, workspaceOf } from "./shapes";
+import { listedViewsOf, membersOf, workspaceOf } from "./shapes";
 
 const workspacesOf = z.object({ workspaces: z.array(z.object({ id: z.string() })) });
+const recordIdsOf = z.object({ records: z.array(z.object({ id: z.string() })) });
 
 const TURN_TIMEOUT_MS = 90_000;
 const MASK = "••••••";
+
+/** The sales template's object with a board, that board, and its columns in order. */
+const DEALS = "deals";
+const PIPELINE = "Pipeline";
+const PIPELINE_COLUMNS = ["Lead", "Qualified", "Proposal", "Won", "Lost", "No Stage"];
+/** The end of a column's accessible name ("Won, 1 card"). */
+const COLUMN_COUNT = /, \d+ cards?$/u;
 
 export interface CopilotLeg {
   admin: Person;
@@ -93,6 +103,82 @@ const memberCopilot = async (leg: CopilotLeg) => {
     await replied(page, /Used workspace_members/u);
     assert.equal(await approvals(page).count(), 0, "a read runs without asking");
     await page.getByText(leg.admin.email).first().waitFor();
+  } finally {
+    await close();
+  }
+};
+
+/** On a record page, a member's copilot reads the page's layout without asking. */
+const layoutFromCopilot = async (leg: CopilotLeg) => {
+  const {
+    records: [deal],
+  } = recordIdsOf.parse(await callOk(leg.ownerKey, "records_list", { limit: 1, object: DEALS }));
+  assert.ok(deal, "the template made sample deals");
+  const { close, composer, page } = await openCopilot(
+    leg.browser,
+    leg.member,
+    recordHref(leg.workspace.slug, DEALS, deal.id),
+  );
+  try {
+    await ask(
+      composer,
+      `Call layouts_get with ${quoted("surface", "record")} ${quoted("object", DEALS)}`,
+    );
+    await replied(page, /Used layouts_get/u);
+    assert.equal(await approvals(page).count(), 0, "a read runs without asking");
+  } finally {
+    await close();
+  }
+};
+
+const boardColumns = (page: Page) => page.getByRole("list", { name: COLUMN_COUNT });
+
+/** Waits for the board, then checks its columns and their order. */
+const boardShows = async (page: Page) => {
+  await boardColumns(page).last().waitFor({ timeout: TURN_TIMEOUT_MS });
+  const names = await boardColumns(page).evaluateAll((lists) =>
+    lists.map((list) => list.getAttribute("aria-label") ?? ""),
+  );
+  assert.deepEqual(
+    names.map((name) => name.replace(COLUMN_COUNT, "")),
+    PIPELINE_COLUMNS,
+    "the board's columns",
+  );
+};
+
+/** An approved `views_update` changes the view's type on the open page, without a reload. */
+const boardFromCopilot = async (leg: CopilotLeg) => {
+  const { views } = listedViewsOf.parse(
+    await callOk(leg.ownerKey, "objects_get", { object: DEALS }),
+  );
+  const pipeline = views.find((view) => view.name === PIPELINE);
+  assert.ok(pipeline, "the template made the Pipeline board");
+  const { close, composer, page } = await openCopilot(
+    leg.browser,
+    leg.admin,
+    `${objectHref(leg.workspace.slug, DEALS)}?view=${pipeline.id}`,
+  );
+  const switchTo = async (type: string) => {
+    await ask(
+      composer,
+      `Please views_update ${[quoted("object", DEALS), quoted("view", PIPELINE), quoted("type", type)].join(" ")}`,
+    );
+    const update = await pendingApproval(page);
+    await update.getByText(/^Update a view/u).waitFor();
+    await update.getByRole("button", { name: "Approve" }).click();
+    await replied(page, /Used views_update/u);
+  };
+  try {
+    await boardShows(page);
+    await switchTo("table");
+    await page.getByRole("grid").waitFor({ timeout: TURN_TIMEOUT_MS });
+    assert.equal(await boardColumns(page).count(), 0, "the grid took the board's place");
+    // The mock gives every call of a tool the same id, and a thread reads an id it has seen as
+    // answered: the same tool twice in one thread never runs.
+    await page.getByRole("button", { exact: true, name: "New conversation" }).click();
+    await switchTo("kanban/board");
+    await boardShows(page);
+    assert.equal(await page.getByRole("grid").count(), 0, "and the board took it back");
   } finally {
     await close();
   }
@@ -198,6 +284,10 @@ const leaveFromCopilot = async (leg: CopilotLeg) => {
 export const runCopilotLeg = async (leg: CopilotLeg) => {
   console.log("  a member's copilot: no rename, reads without asking");
   await memberCopilot(leg);
+  console.log("  a member's copilot reads a record page's layout");
+  await layoutFromCopilot(leg);
+  console.log("  a copilot switches the Pipeline board to a table and back");
+  await boardFromCopilot(leg);
   console.log("  an admin's copilot: asks before reaching out, masks secrets, removes a member");
   await adminCopilot(leg);
   console.log("  the copilot turned off: no token");

@@ -1,8 +1,8 @@
 /**
  * The MCP leg: API keys drive every tool against the dev server. The owner's key (every scope)
- * walks through credentials and data sources, the schema, records, AI, plugins and runs, the
- * team, keys and the workspace's name, then deletes what it made; the admin's key, a key holding
- * only `credentials:manage` and a key with the default scopes cover what only they can show.
+ * walks through credentials and data sources, the schema, page layouts, records, AI, plugins and
+ * runs, the team, keys and the workspace's name, then deletes what it made; the admin's key, a key
+ * holding only `credentials:manage` and a key with the default scopes cover what only they can show.
  * Expected tool lists come from the registry, so a change of access shows up here as a failure.
  */
 import assert from "node:assert/strict";
@@ -20,7 +20,7 @@ import { callFails, callOk, connectAgent, mcpStatus, v1 } from "./agents";
 import type { Person } from "./people";
 import { rpcOk } from "./people";
 import { SCRATCH_SCHEMA, scratchConnection } from "./scratch-database";
-import { keyTokenOf, membersOf, workspaceOf } from "./shapes";
+import { keyTokenOf, listedViewsOf, membersOf, workspaceOf } from "./shapes";
 import { STAND_IN_MODEL_ID, STAND_IN_MODEL_KEY } from "./stand-in-model";
 
 /** An API key the e2e made, connected over MCP. */
@@ -123,11 +123,6 @@ const presentedViewOf = z.object({
     type: z.string(),
     url: z.string(),
   }),
-});
-const listedViewsOf = z.object({
-  views: z.array(
-    z.object({ id: z.string(), name: z.string(), typeState: z.string().optional() }).loose(),
-  ),
 });
 const invitationOf = z.object({
   invitation: z.object({ email: z.string(), id: z.string(), url: z.string() }),
@@ -381,51 +376,123 @@ const buildSchema = async (owner: Agent, other: Agent): Promise<MadeSchema> => {
 
 const presentedLayoutOf = z.object({
   revisions: z.object({ everyone: z.number(), me: z.number() }),
-  slots: z.record(z.string(), z.array(z.object({ id: z.string() }).loose())),
+  slots: z.record(
+    z.string(),
+    z.array(z.object({ hiddenBy: z.string().optional(), id: z.string(), options: z.json() })),
+  ),
   surface: z.string(),
 });
-const historyOf = z.object({ revisions: z.array(z.unknown()) });
+type PresentedLayout = z.output<typeof presentedLayoutOf>;
+const historyOf = z.object({
+  revisions: z.array(z.object({ actor: z.object({ name: z.string() }) })),
+});
 const objectListOf = z.object({ objects: z.array(z.object({ slug: z.string() }).loose()) });
 
+const FIELDS_SECTION = "core-record/fields";
+const RELATED_SECTION = "core-record/related";
+const ACTIVITY_SECTION = "core-record/activity";
+const SETTINGS_SECTION = "core-nav/settings";
+
+const idsIn = (layout: PresentedLayout, slot: string) =>
+  layout.slots[slot]?.map((section) => section.id);
+
+const sectionIn = (layout: PresentedLayout, slot: string, id: string) =>
+  layout.slots[slot]?.find((section) => section.id === id);
+
+/** The layout a layout tool answers with. */
+const layoutFrom = async (agent: Agent, tool: string, args: JsonObject) =>
+  presentedLayoutOf.parse(await callOk(agent, tool, args));
+
 /**
- * 2.3b: page layouts and the object order. The layout tools on the shell (whose catalog may be
- * empty): a read, an op naming no section refused, a reset of an empty layer writing nothing,
- * no history and nothing to restore; then the objects in reverse order and back.
+ * 2.3b: page layouts and the object order. The record page of the object just made: a change for
+ * everyone, a write over a stale revision refused, a change only its person gets, the history, a
+ * reset and the restore that undoes it. Then a sidebar section hidden for one person, and the
+ * objects in reverse order and back.
  */
-const customizeLayouts = async (owner: Agent) => {
-  const shell = presentedLayoutOf.parse(await callOk(owner, "layouts_get", { surface: "shell" }));
-  assert.equal(shell.surface, "shell");
-  assert.deepEqual(shell.revisions, { everyone: 0, me: 0 });
-  await callFails(
-    owner,
-    "layouts_update",
-    {
-      audience: "everyone",
-      ops: [{ id: "e2e/nowhere", op: "hide" }],
-      revision: 0,
-      surface: "shell",
-    },
-    /isn't a section of the sidebar and side panel/u,
+const customizeLayouts = async (owner: Agent, made: MadeSchema, leg: McpLeg) => {
+  const page = { object: made.object, surface: "record" };
+  const fresh = await layoutFrom(owner, "layouts_get", page);
+  assert.deepEqual(fresh.revisions, { everyone: 0, me: 0 }, "an untouched page has no revisions");
+  assert.deepEqual(idsIn(fresh, "record.aside"), [FIELDS_SECTION, RELATED_SECTION]);
+  assert.deepEqual(idsIn(fresh, "record.tabs"), [ACTIVITY_SECTION]);
+
+  const forEveryone: JsonObject = {
+    ...page,
+    audience: "everyone",
+    ops: [
+      { id: RELATED_SECTION, op: "hide" },
+      { after: FIELDS_SECTION, id: ACTIVITY_SECTION, op: "move", slot: "record.aside" },
+    ],
+    revision: 0,
+  };
+  const changed = await layoutFrom(owner, "layouts_update", forEveryone);
+  assert.equal(sectionIn(changed, "record.aside", RELATED_SECTION)?.hiddenBy, "everyone");
+  assert.deepEqual(idsIn(changed, "record.aside"), [
+    FIELDS_SECTION,
+    ACTIVITY_SECTION,
+    RELATED_SECTION,
+  ]);
+  assert.deepEqual(idsIn(changed, "record.tabs"), [], "the only tab moved to the aside");
+
+  await callFails(owner, "layouts_update", forEveryone, /changed since it was read/u);
+
+  const attributes = ["name", "stage"];
+  const mine = await layoutFrom(owner, "layouts_update", {
+    ...page,
+    audience: "me",
+    ops: [{ id: FIELDS_SECTION, op: "configure", options: { attributes } }],
+    revision: 0,
+  });
+  assert.deepEqual(
+    sectionIn(mine, "record.aside", FIELDS_SECTION)?.options,
+    { attributes },
+    "options read back by slug",
   );
-  const reset = presentedLayoutOf.parse(
-    await callOk(owner, "layouts_update", {
-      audience: "everyone",
-      ops: [{ op: "reset" }],
-      revision: 0,
-      surface: "shell",
-    }),
+  const theirs = await layoutFrom(leg.adminKey.agent, "layouts_get", page);
+  assert.deepEqual(
+    sectionIn(theirs, "record.aside", FIELDS_SECTION)?.options,
+    { attributes: [] },
+    "a change for me stays with its person",
   );
-  assert.equal(reset.revisions.everyone, 0, "resetting an empty layer writes nothing");
+  assert.equal(
+    sectionIn(theirs, "record.aside", RELATED_SECTION)?.hiddenBy,
+    "everyone",
+    "a change for everyone doesn't",
+  );
+
   const history = historyOf.parse(
-    await callOk(owner, "layouts_history", { audience: "everyone", surface: "shell" }),
+    await callOk(owner, "layouts_history", { ...page, audience: "everyone" }),
   );
-  assert.deepEqual(history.revisions, []);
-  await callFails(
-    owner,
-    "layouts_restore",
-    { audience: "everyone", revision: 0, surface: "shell", to: 1 },
-    /Version 1 of this layout isn't kept/u,
+  assert.deepEqual(
+    history.revisions.map((revision) => revision.actor.name),
+    ["K_owner"],
+    "one version, by the key: the refused write left none",
   );
+
+  const reset = await layoutFrom(owner, "layouts_update", {
+    ...page,
+    audience: "everyone",
+    ops: [{ op: "reset" }],
+    revision: 1,
+  });
+  assert.equal(reset.revisions.everyone, 2, "a reset is a new version");
+  assert.equal(sectionIn(reset, "record.aside", RELATED_SECTION)?.hiddenBy, undefined);
+  const restored = await layoutFrom(owner, "layouts_restore", {
+    ...page,
+    audience: "everyone",
+    revision: 2,
+    to: 1,
+  });
+  assert.equal(restored.revisions.everyone, 3, "a restore is one too");
+  assert.equal(sectionIn(restored, "record.aside", RELATED_SECTION)?.hiddenBy, "everyone");
+
+  const sidebar = await layoutFrom(owner, "layouts_update", {
+    audience: "me",
+    ops: [{ id: SETTINGS_SECTION, op: "hide" }],
+    revision: 0,
+    surface: "shell",
+  });
+  assert.equal(sectionIn(sidebar, "shell.sidebar", SETTINGS_SECTION)?.hiddenBy, "me");
 
   const listed = objectListOf.parse(await callOk(owner, "objects_list"));
   const order = listed.objects.map((object) => object.slug);
@@ -437,6 +504,12 @@ const customizeLayouts = async (owner: Agent) => {
     "objects_list follows the order",
   );
   await callOk(owner, "objects_reorder", { objects: order });
+  const back = objectListOf.parse(await callOk(owner, "objects_list"));
+  assert.deepEqual(
+    back.objects.map((object) => object.slug),
+    order,
+    "and goes back with it",
+  );
 };
 
 /** 2.4: records, from a batch create to a comment. Returns the records made. */
@@ -679,7 +752,7 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   console.log("  build a schema");
   const made = await buildSchema(owner, leg.adminKey.agent);
   console.log("  customize layouts and the object order");
-  await customizeLayouts(owner);
+  await customizeLayouts(owner, made, leg);
   console.log("  work with records");
   const records = await workWithRecords(owner, made.object, leg.workspace.slug);
   console.log("  configure AI");
