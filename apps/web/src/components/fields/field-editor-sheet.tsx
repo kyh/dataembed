@@ -12,6 +12,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@repo/ui/components/field";
+import { Icon } from "@repo/ui/components/icon";
 import { Input } from "@repo/ui/components/input";
 import {
   Select,
@@ -43,7 +44,6 @@ import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginFieldTypeInfo } from "@/components/plugins/use-plugins";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { AppIcon } from "@/components/app/app-icon";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { SchemaFields } from "@/components/forms/json-schema-form";
 import { usePluginCatalog } from "@/components/plugins/use-plugins";
@@ -230,7 +230,7 @@ const TypeConfig = ({
             <SelectValue placeholder="Choose an object">
               {current ? (
                 <span className="flex items-center gap-2">
-                  <AppIcon name={current.icon} className="size-4" />
+                  <Icon name={current.icon} className="size-4" />
                   {current.labelPlural}
                 </span>
               ) : null}
@@ -239,7 +239,7 @@ const TypeConfig = ({
           <SelectContent>
             {targets.map((target) => (
               <SelectItem key={target.id} value={target.id}>
-                <AppIcon name={target.icon} className="size-4" />
+                <Icon name={target.icon} className="size-4" />
                 {target.labelPlural}
               </SelectItem>
             ))}
@@ -403,7 +403,7 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
       <SheetHeader>
         <SheetTitle>{creating ? "New field" : `Edit ${attribute.label}`}</SheetTitle>
         <SheetDescription className="flex items-center gap-1.5">
-          <AppIcon name={typeIconOf(type, pluginInfo)} className="size-3.5" />
+          <Icon name={typeIconOf(type, pluginInfo)} className="size-3.5" />
           {typeLabelOf(type, pluginInfo)}
           {creating ? (
             <Button

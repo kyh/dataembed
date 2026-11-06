@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { firstLine, humanize, oneLine, pluralize, pluralNoun, truncate } from "./text";
+import {
+  countLabel,
+  firstLine,
+  formatCount,
+  humanize,
+  oneLine,
+  pluralize,
+  pluralNoun,
+  truncate,
+} from "./text";
 
 describe("truncate", () => {
   test("keeps text that fits as it is", () => {
@@ -51,6 +60,32 @@ describe("pluralize", () => {
   test("pluralNoun is the noun alone", () => {
     assert.equal(pluralNoun(1, "table"), "table");
     assert.equal(pluralNoun(5, "table"), "tables");
+  });
+});
+
+describe("formatCount", () => {
+  test("groups thousands, the same in every locale", () => {
+    assert.equal(formatCount(0), "0");
+    assert.equal(formatCount(999), "999");
+    assert.equal(formatCount(1204), "1,204");
+    assert.equal(formatCount(12_345_678), "12,345,678");
+  });
+});
+
+describe("countLabel", () => {
+  test("an exact total is the count", () => {
+    assert.equal(countLabel({ count: 1204, exact: true }, false), "1,204");
+    assert.equal(countLabel({ count: 3, exact: true }, true), "3");
+  });
+
+  test("an estimate reads as about, a capped filtered count as at least", () => {
+    assert.equal(countLabel({ count: 1204, exact: false }, false), "~1,204");
+    assert.equal(countLabel({ count: 10_000, exact: false }, true), "10,000+");
+  });
+
+  test("no total shows nothing", () => {
+    assert.equal(countLabel(null, false), null);
+    assert.equal(countLabel(null, true), null);
   });
 });
 

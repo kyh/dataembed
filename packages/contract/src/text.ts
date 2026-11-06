@@ -1,6 +1,6 @@
 /**
  * Text as people and models read it, the same on the server and in the browser: cut to a length
- * for messages, logs and titles, counted nouns ("3 records"), and ids as words.
+ * for messages, logs and titles, counted nouns ("3 records"), counts ("1,204"), and ids as words.
  */
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -40,6 +40,32 @@ export const pluralNoun = (count: number, noun: string) => (count === 1 ? noun :
 
 /** A count with its noun (`pluralNoun`): "1 cell", "3 rows", "0 records". */
 export const pluralize = (count: number, noun: string) => `${count} ${pluralNoun(count, noun)}`;
+
+const countFormatter = new Intl.NumberFormat("en-US");
+
+/**
+ * A count with thousands separators ("1,204"), pinned to en-US so the server and the browser
+ * render the same text.
+ */
+export const formatCount = (count: number): string => countFormatter.format(count);
+
+/**
+ * A list's total as its header shows it: "1,204" when exact, "~1,204" when estimated (no
+ * filter), "10,000+" when a filter's count stopped at its cap; null when there is no total (the
+ * count ran out of time).
+ */
+export const countLabel = (
+  total: { count: number; exact: boolean } | null,
+  filtered: boolean,
+): string | null => {
+  if (!total) {
+    return null;
+  }
+  if (total.exact) {
+    return formatCount(total.count);
+  }
+  return filtered ? `${formatCount(total.count)}+` : `~${formatCount(total.count)}`;
+};
 
 /**
  * An id as words, in sentence case: "maxResults", "max_results", "find-records", "skills/load"

@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Run } from "@repo/contract/plugin/plugin-schema";
-import { formatCount } from "@/lib/format";
+import { formatCount } from "@repo/contract/text";
 import { orpc } from "@/orpc/client";
 
 const ACTIVE_POLL_MS = 2000;

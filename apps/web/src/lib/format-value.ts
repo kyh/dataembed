@@ -1,6 +1,8 @@
 import {
   formatDateForDisplay,
   formatNumberCellValue,
+  formatPinnedDate,
+  formatPinnedDateTime,
   getNumberCellValue,
 } from "@repo/datagrid/lib/data-grid-values";
 
@@ -9,7 +11,6 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isText } from "@repo/contract/crm/value-schema";
 
 import { numberFormatOf } from "./attribute-types";
-import { formatDate, formatDateTime } from "./format";
 import { valueText } from "./record-values";
 
 /** A select value as its option's label; anything but a string as its plain text. */
@@ -43,10 +44,10 @@ export const formatAttributeValue = (
         : formatNumberCellValue(number, numberFormatOf(attribute), "en-US");
     }
     case "date": {
-      return isText(value) ? formatDate(`${value.slice(0, 10)}T00:00:00Z`) : valueText(value);
+      return isText(value) ? formatPinnedDate(`${value.slice(0, 10)}T00:00:00Z`) : valueText(value);
     }
     case "timestamp": {
-      return isText(value) ? formatDateTime(value) : valueText(value);
+      return isText(value) ? formatPinnedDateTime(value) : valueText(value);
     }
     case "select": {
       return optionText(attribute, value);

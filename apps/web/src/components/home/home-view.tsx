@@ -4,17 +4,16 @@ import { Suspense } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordEventKind } from "@repo/contract/record/record-schema";
 import { recordHref } from "@repo/contract/record/record-schema";
-import { pluralNoun } from "@repo/contract/text";
+import { formatCount, pluralNoun } from "@repo/contract/text";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
-import { AppIcon } from "@/components/app/app-icon";
 import { PageHeader } from "@/components/app/page-header";
 import { TimeAgo } from "@/components/app/time-ago";
-import { formatCount } from "@/lib/format";
 import { orpc } from "@/orpc/client";
 
 import { GetStarted } from "./get-started";
@@ -94,7 +93,7 @@ const RecentActivity = ({ objects, workspace }: { objects: CrmObject[]; workspac
         return (
           <li key={event.id} className="flex items-center gap-3 px-3 py-2 text-sm">
             <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted">
-              <AppIcon name={object?.icon} className="size-3.5" />
+              <Icon name={object?.icon} className="size-3.5" />
             </span>
             <span className="min-w-0 flex-1 truncate">
               {canOpen ? (
@@ -147,7 +146,7 @@ export const HomeView = () => {
                 className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5 outline-none transition-colors hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 <span className="flex size-8 items-center justify-center rounded-md bg-muted">
-                  <AppIcon name={object.icon} className="size-4" />
+                  <Icon name={object.icon} className="size-4" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{object.labelPlural}</span>

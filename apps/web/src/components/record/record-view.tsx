@@ -7,6 +7,7 @@ import { Trash2Icon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Button } from "@repo/ui/components/button";
+import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 
@@ -18,7 +19,6 @@ import { parseContributionId } from "@repo/contract/plugin/type-id";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-types";
-import { AppIcon } from "@/components/app/app-icon";
 import { ErrorState } from "@/components/app/error-state";
 import { routeErrorKind } from "@/components/app/route-error-kind";
 import { PageHeader } from "@/components/app/page-header";
@@ -217,7 +217,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
             href: objectHref(workspace, object.slug),
             label: (
               <span className="flex items-center gap-1.5">
-                <AppIcon name={object.icon} className="size-3.5" />
+                <Icon name={object.icon} className="size-3.5" />
                 {object.labelPlural}
               </span>
             ),
@@ -246,7 +246,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
         <aside className="shrink-0 border-b p-4 lg:w-[400px] lg:overflow-y-auto lg:border-r lg:border-b-0">
           <div className="mb-4 flex items-center gap-3">
             <span className="flex size-10 items-center justify-center rounded-lg border bg-muted/40">
-              <AppIcon name={object.icon} className="size-5 text-muted-foreground" />
+              <Icon name={object.icon} className="size-5 text-muted-foreground" />
             </span>
             <div className="min-w-0">
               <h2 className="truncate text-lg font-semibold">{title}</h2>
@@ -260,7 +260,7 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
                   className="flex h-8 items-center gap-1.5 truncate text-xs text-muted-foreground"
                   title={attribute.description ?? attribute.label}
                 >
-                  <AppIcon name={typeIconOf(attribute.type)} className="size-3.5 shrink-0" />
+                  <Icon name={typeIconOf(attribute.type)} className="size-3.5 shrink-0" />
                   <span className="truncate">{attribute.label}</span>
                 </dt>
                 <dd className="min-w-0">

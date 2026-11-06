@@ -213,6 +213,26 @@ export const formatDateForDisplay = (
     : date.toLocaleDateString(undefined, DATE_FORMAT);
 };
 
+const PINNED_DATE_FORMAT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC" });
+const PINNED_DATE_TIME_FORMAT = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
+
+/**
+ * A date as the same text for every viewer ("10/25/2026"): en-US in UTC, so the server's render
+ * and the hydrating browser's agree. For text that mustn't depend on the viewer (an API key's
+ * expiry, or what the server shows until the viewer's local date replaces it); record values use
+ * `formatDateForDisplay`.
+ */
+export const formatPinnedDate = (value: Date | string | number): string =>
+  PINNED_DATE_FORMAT.format(new Date(value));
+
+/** A date and time pinned like `formatPinnedDate`, naming its zone: "Oct 25, 2026, 3:04 PM UTC". */
+export const formatPinnedDateTime = (value: Date | string | number): string =>
+  `${PINNED_DATE_TIME_FORMAT.format(new Date(value))} UTC`;
+
 /** A date's local time of day as a time input's value (`HH:mm`). */
 export const formatTimeOfDay = (date: Date): string =>
   `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;

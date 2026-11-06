@@ -9,6 +9,8 @@ import {
   formatDateForDisplay,
   formatDateToString,
   formatNumberCellValue,
+  formatPinnedDate,
+  formatPinnedDateTime,
   getEmptyCellValue,
   getIsSameJsonValue,
   getNumberCellValue,
@@ -220,6 +222,20 @@ describe("date-time cells", () => {
       assert.equal(plainSpaces(shown), "10/25/2026, 8:44 AM");
       assert.equal(formatDateForDisplay("2026-10-25"), "10/25/2026");
     }
+  });
+
+  it("pins dates to en-US in UTC, whatever the viewer's zone and locale", () => {
+    // 02:00 UTC on the 26th is still the 25th in New York: the pinned date is the UTC one.
+    assert.equal(formatPinnedDate("2026-10-26T02:00:00.000Z"), "10/26/2026");
+    assert.equal(formatPinnedDate(Date.UTC(2026, 0, 5)), "1/5/2026");
+    assert.equal(
+      plainSpaces(formatPinnedDateTime("2026-10-25T15:04:00.000Z")),
+      "Oct 25, 2026, 3:04 PM UTC",
+    );
+    assert.equal(
+      plainSpaces(formatPinnedDateTime(new Date("2026-10-26T02:00:00.000Z"))),
+      "Oct 26, 2026, 2:00 AM UTC",
+    );
   });
 
   it("keeps the local time of day when only the day changes", () => {

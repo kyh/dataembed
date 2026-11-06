@@ -1,9 +1,7 @@
 "use client";
 
 import { useIsHydrated } from "@base-ui/utils/hydration";
-import { formatDateForDisplay } from "@repo/datagrid/lib/data-grid-values";
-
-import { formatDate } from "@/lib/format";
+import { formatDateForDisplay, formatPinnedDate } from "@repo/datagrid/lib/data-grid-values";
 
 /**
  * A timestamp's day in the viewer's locale and time zone. The server and the hydrating client
@@ -13,7 +11,7 @@ export const LocalDate = ({ className, value }: { className?: string; value: str
   const hydrated = useIsHydrated();
   return (
     <time dateTime={value} className={className}>
-      {hydrated ? formatDateForDisplay(value) : formatDate(value)}
+      {hydrated ? formatDateForDisplay(value) : formatPinnedDate(value)}
     </time>
   );
 };

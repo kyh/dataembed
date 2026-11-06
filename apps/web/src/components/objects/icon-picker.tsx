@@ -1,9 +1,10 @@
 "use client";
 
+import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 import { cn } from "cn";
 
-import { AppIcon, OBJECT_ICON_NAMES } from "@/components/app/app-icon";
+import { OBJECT_ICON_NAMES } from "@repo/contract/icon";
 
 interface IconPickerProps {
   disabled?: boolean;
@@ -19,7 +20,7 @@ export const IconPicker = ({ disabled, onChange, value }: IconPickerProps) => (
       aria-label="Choose an icon"
       className="flex size-9 shrink-0 items-center justify-center rounded-md border border-input bg-input/30 outline-none hover:bg-input/50 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
     >
-      <AppIcon name={value} className="size-4" />
+      <Icon name={value} className="size-4" />
     </PopoverTrigger>
     <PopoverContent align="start" className="w-auto p-2">
       <div className="grid grid-cols-8 gap-1">
@@ -36,7 +37,7 @@ export const IconPicker = ({ disabled, onChange, value }: IconPickerProps) => (
               name === value && "bg-accent text-accent-foreground ring-1 ring-ring/40",
             )}
           >
-            <AppIcon name={name} className="size-4" />
+            <Icon name={name} className="size-4" />
           </button>
         ))}
       </div>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { KeyRoundIcon, PlusIcon } from "lucide-react";
+import { formatPinnedDate } from "@repo/datagrid/lib/data-grid-values";
 import { alertDialog } from "@repo/ui/components/alert-dialog";
 import { Badge } from "@repo/ui/components/badge";
 import { Button } from "@repo/ui/components/button";
@@ -12,7 +13,6 @@ import { cn } from "cn";
 import type { ApiKey } from "@repo/contract/ai/ai-schema";
 import { TimeAgo } from "@/components/app/time-ago";
 import { EmptyNote, SettingsTable } from "@/components/settings/settings-table";
-import { formatDate } from "@/lib/format";
 import { orpc } from "@/orpc/client";
 
 import { CreateApiKeyDialog } from "./create-api-key-dialog";
@@ -28,7 +28,9 @@ const KeyState = ({ apiKey, now }: { apiKey: ApiKey; now: number }) => {
     return <Badge variant="secondary">Expired</Badge>;
   }
   return apiKey.expiresAt ? (
-    <span className="text-xs text-muted-foreground">Expires {formatDate(apiKey.expiresAt)}</span>
+    <span className="text-xs text-muted-foreground">
+      Expires {formatPinnedDate(apiKey.expiresAt)}
+    </span>
   ) : null;
 };
 
