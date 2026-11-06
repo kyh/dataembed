@@ -73,8 +73,16 @@ const isForbiddenImport = (specifier: string) =>
   /^next(?:\/|$)/u.test(specifier) ||
   specifier.startsWith("@orpc/client/");
 
-/** The raw calls plugin UI may make: a read that mustn't be cached (the copilot's token). */
-const RAW_CALLS = new Set(["orpc.agent.token.call("]);
+/** The member path before each `.call(` in a source: `host.orpc.agent.token`, `fn`. */
+const rawCallsOf = (text: string) =>
+  [...text.matchAll(/(?<path>[\w$.]*)\s*\.call\(/gu)].map((match) => match.groups?.path ?? "");
+
+/** The procedures plugin UI may call raw: a read that mustn't be cached (the copilot's token). */
+const RAW_CALLS = ["orpc.agent.token"];
+
+/** Whether a raw call is on an allowed procedure, whatever holds `orpc` (`host`, `useHost()`). */
+const isAllowedRawCall = (path: string) =>
+  RAW_CALLS.some((allowed) => path === allowed || path.endsWith(`.${allowed}`));
 
 describe("plugin boundaries", () => {
   test("every plugin package is bundled, and every bundled manifest is a package or a core module", () => {
@@ -147,9 +155,8 @@ describe("plugin boundaries", () => {
   test("a raw `.call(` is only the copilot's token read", () => {
     for (const id of pluginDirs) {
       for (const { path, text } of sourcesOf(id)) {
-        const calls = [...text.matchAll(/[\w.]*\.call\(/gu)].map((match) => match[0]);
         assert.deepEqual(
-          calls.filter((call) => !RAW_CALLS.has(call)),
+          rawCallsOf(text).filter((call) => !isAllowedRawCall(call)),
           [],
           path,
         );
@@ -166,5 +173,27 @@ describe("plugin boundaries", () => {
     );
     assert.equal(isForbiddenImport("@repo/plugin-sdk/app"), false);
     assert.equal(isForbiddenImport("@repo/ui/components/button"), false);
+    const calls = rawCallsOf(
+      [
+        "createThreadTokens((threadId) => host.orpc.agent.token.call({ threadId }, { context: { workspace: host.slug } }));",
+        "useHost().orpc.agent.token.call({ threadId });",
+        "orpc.agent.token\n  .call({ threadId });",
+        "host.orpc.records.list.call({ object });",
+        "notorpc.agent.token.call({ threadId });",
+        "handler.call(this, event);",
+      ].join("\n"),
+    );
+    assert.deepEqual(calls, [
+      "host.orpc.agent.token",
+      ".orpc.agent.token",
+      "orpc.agent.token",
+      "host.orpc.records.list",
+      "notorpc.agent.token",
+      "handler",
+    ]);
+    assert.deepEqual(
+      calls.filter((call) => !isAllowedRawCall(call)),
+      ["host.orpc.records.list", "notorpc.agent.token", "handler"],
+    );
   });
 });
