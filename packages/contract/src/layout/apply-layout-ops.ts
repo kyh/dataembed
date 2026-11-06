@@ -199,7 +199,7 @@ const applyOp = (input: ApplyLayoutOpsInput, doc: LayoutDoc, op: LayoutOp): Step
   const contribution = input.contributions.find((candidate) => candidate.id === op.id);
   if (!contribution) {
     return refused(
-      `"${op.id ?? ""}" isn't a section of ${SURFACE_NAMES[input.surface]}. Its sections: ${sectionIdsOf(input.contributions).join(", ")}.`,
+      `"${op.id ?? ""}" isn't a section of ${SURFACE_NAMES[input.surface]}. Its sections: ${sectionIdsOf(input.contributions).join(", ") || "none"}.`,
     );
   }
   switch (op.op) {

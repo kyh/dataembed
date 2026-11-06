@@ -140,6 +140,8 @@ describe("applyLayoutOps", () => {
       }),
     );
     assert.match(exclusive.message, /holds one section/u);
+    const empty = refused(apply([{ id: FIELDS, op: "hide" }], { contributions: [] }));
+    assert.match(empty.message, /isn't a section of the record page\. Its sections: none\.$/u);
     const elsewhere = refused(apply([{ id: FIELDS, op: "move", slot: "home.main" }]));
     assert.match(elsewhere.message, /Home isn't part of the record page/u);
   });
