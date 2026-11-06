@@ -1,24 +1,25 @@
 ---
 title: Introduction
 description: An AI-native CRM you can rebuild — your Postgres, your fields, your agent, your plugins.
-lastModified: 2026-10-29
+lastModified: 2026-11-06
 ---
 
-Dataembed is a CRM where everything is yours to change. The records live in **Postgres** — a database we manage for you, or your own. The **objects, fields and views** on top are yours to shape. **AI columns** fill a value for every record and keep the sources they used. The **agent** that works on your records can be the built-in copilot or your own, over MCP. And features ship as **plugins** on the same API the core uses.
+Dataembed is a CRM where everything is yours to change. The records live in **Postgres** — a database we manage for you, or your own. The **objects, fields, views and pages** on top are yours to shape. **AI columns** fill a value for every record and keep the sources they used. The **agent** that works on your records can be the built-in copilot or your own, over MCP. And every feature ships as a **plugin**, on the same API the core uses.
 
 ## How it fits together
 
 - **A workspace** is where your objects live, shared by its team. Every new workspace starts with People, Companies and Deals, with a few sample records, on a managed Postgres.
 - **Objects** are tables: the managed ones we create for you, or tables of a database you connect. **Fields** (attributes) are their columns, plus fields that only Dataembed stores, like AI fields.
 - **One record service** sits underneath the grid, the record pages, the copilot, the MCP server and the JSON API. Permissions, validation and the activity log apply the same way to everyone who reads or writes.
-- **Plugins** add actions, field types, background jobs and instructions for agents. Three ship today: Web search, AI attributes and Copilot instructions.
+- **Plugins** add field types, view types, sections of a page, actions, background jobs and instructions for agents. The table, the record page and the sidebar are plugins too, always on. Five can be turned off: Board views, Copilot, AI fields, Web search and Copilot instructions.
 
 ## Where to go next
 
 - [Getting started](./getting-started.mdx): sign up and find your way around a workspace.
 - [Team and workspaces](./team-and-workspaces.mdx): roles, inviting people, and moving between workspaces.
 - [Data sources](./data-sources.mdx): connect your own Postgres, safely.
-- [Objects and fields](./objects-and-fields.mdx): field types, where values are stored, views and filters.
-- [Plugins](./plugins.mdx): the built-in plugins, and how to write one.
+- [Objects and fields](./objects-and-fields.mdx): field types, where values are stored, views, boards and filters.
+- [Customize pages](./customize.mdx): arrange the sidebar, the home page and record pages, for you or for everyone.
+- [Plugins](./plugins.mdx): the plugins that ship, and how to write one.
 - [Agents](./agents.mdx): the copilot, your own model key, connecting your own agent over MCP, and what each scope and tool allows.
 - [API](./api.mdx): the JSON API, API keys and scopes.

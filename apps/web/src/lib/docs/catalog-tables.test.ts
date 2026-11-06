@@ -10,6 +10,7 @@ import {
   scopeSchema,
 } from "@repo/contract/access";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
+import { SLOT_IDS, SLOTS } from "@repo/contract/plugin/slots";
 
 import { CATALOG_COMPONENTS } from "./catalog-components";
 import {
@@ -17,6 +18,7 @@ import {
   excludedTable,
   renderCatalogPlaceholders,
   scopeTable,
+  slotsTable,
   tableMarkdown,
 } from "./catalog-tables";
 
@@ -117,6 +119,20 @@ describe("docs tables from the contract", () => {
     );
   });
 
+  test("the slot table has every slot once, in catalog order, with what it shows", () => {
+    const { rows } = slotsTable();
+    assert.deepEqual(texts(rows, 0), [...SLOT_IDS]);
+    for (const slot of SLOT_IDS) {
+      const row = rows.find((cells) => cells[0]?.text === slot);
+      assert.equal(row?.[1]?.text, SLOTS[slot].surface);
+      assert.equal(row?.[2]?.text, SLOTS[slot].title);
+      assert.equal(row?.[3]?.text, SLOTS[slot].description);
+    }
+    const shows = (slot: string) => rows.find((cells) => cells[0]?.text === slot)?.[4]?.text;
+    assert.equal(shows("shell.aside"), "Its first shown section");
+    assert.equal(shows("record.tabs"), "Every shown section");
+  });
+
   test("Markdown tables escape pipes, keep each row on one line and mark names as code", () => {
     const markdown = tableMarkdown({
       columns: ["Name", "Note"],
@@ -135,6 +151,7 @@ describe("docs tables from the contract", () => {
         placeholder("Scopes", { group: "admin" }),
         placeholder("AgentTools", { naming: "operations" }),
         placeholder("ExcludedOperations"),
+        placeholder("Slots"),
         "Outro.",
       ].join("\n\n"),
     );
@@ -143,6 +160,7 @@ describe("docs tables from the contract", () => {
     assert.match(markdown, /\| `workspace:delete` \| Owner: delete workspace \|/u);
     assert.match(markdown, /\| `records\.updateMany` \| /u);
     assert.match(markdown, /\| `workspace\.create` \| /u);
+    assert.match(markdown, /\| `shell\.aside` \| `shell` \| /u);
     assert.ok(markdown.endsWith("Outro."));
   });
 
@@ -151,6 +169,7 @@ describe("docs tables from the contract", () => {
       placeholder("Scopes", { group: "owners" }),
       placeholder("AgentTools", { nameing: "tools" }),
       placeholder("ExcludedOperations", { naming: "tools" }),
+      placeholder("Slots", { group: "shell" }),
     ]) {
       assert.equal(await renderCatalogPlaceholders(unknown), unknown);
     }

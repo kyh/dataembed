@@ -1,10 +1,10 @@
 ---
 title: Team and workspaces
 description: Invite people, give them roles, and move between the workspaces you belong to.
-lastModified: 2026-10-29
+lastModified: 2026-11-06
 ---
 
-A **workspace** is what a team shares: its objects and records, data sources, views, plugins, AI settings and API keys. Signing up creates one, with you as its owner. You can belong to several workspaces, and nothing is shared between them.
+A **workspace** is what a team shares: its objects and records, data sources, views, page layouts, plugins, AI settings and API keys. Signing up creates one, with you as its owner. You can belong to several workspaces, and nothing is shared between them.
 
 ## Roles
 
@@ -13,6 +13,7 @@ Everyone in a workspace is an **owner**, an **admin** or a **member**.
 | What they can do                                    | Owner | Admin                 | Member |
 | --------------------------------------------------- | ----- | --------------------- | ------ |
 | Work with records and views, add and edit fields    | ✓     | ✓                     | ✓      |
+| Customize pages, for themselves or for everyone     | ✓     | ✓                     | ✓      |
 | Use the copilot and run plugin actions              | ✓     | ✓                     | ✓      |
 | Invite people, resend and revoke invitations        | ✓     | ✓                     |        |
 | Change roles                                        | ✓     | ✓, but not an owner's |        |
@@ -69,6 +70,6 @@ Everything on the members page, and renaming or deleting the workspace, is an op
 
 The same rules hold for agents: nobody, person or agent, changes their own role or removes themselves, and only an owner makes, changes or removes owners.
 
-## Keys and apps of people who leave
+## What goes when someone leaves
 
-An API key acts for the person who created it, and a connected app for the person who connected it. When someone is removed from a workspace, or leaves it, the keys they made there and the apps they connected to it are revoked for good, with every key issued through them, so their scripts and agents stop working at once. Records they changed keep their changes.
+An API key acts for the person who created it, and a connected app for the person who connected it. When someone is removed from a workspace, or leaves it, the keys they made there and the apps they connected to it are revoked for good, with every key issued through them, so their scripts and agents stop working at once. Their personal views and their own page layouts go too. Records they changed keep their changes.

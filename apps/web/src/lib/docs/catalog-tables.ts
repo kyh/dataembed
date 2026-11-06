@@ -1,7 +1,8 @@
 /**
  * The docs' tables that come from the contract, so they never drift from what the app enforces:
  * the scopes (`SCOPES`), every agent tool with the scope and role it needs (`agentCatalog()`),
- * and the operations only people do, with the reason agents are told (`excludedOperations()`).
+ * the operations only people do, with the reason agents are told (`excludedOperations()`), and
+ * the slots a panel can fill (`SLOTS`).
  *
  * One table model, two renderings: the docs page renders it as HTML
  * (`components/docs/catalog-tables.tsx`), and each page's Markdown (what `Accept: text/markdown`
@@ -11,6 +12,7 @@ import type { Scope, ScopeInfo } from "@repo/contract/access";
 import { DEFAULT_KEY_SCOPES, isAdminScope, SCOPE_IDS, SCOPES } from "@repo/contract/access";
 import type { AgentToolInfo } from "@repo/contract/agent-catalog";
 import { agentCatalog, excludedOperations } from "@repo/contract/agent-catalog";
+import { SLOT_IDS, SLOTS } from "@repo/contract/plugin/slots";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import type { PlaceholderData } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 import { renderPlaceholder } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
@@ -96,6 +98,21 @@ export const excludedTable = (): DocTable => ({
   ]),
 });
 
+/** Every slot a panel can fill, with the surface it's on and how many of its sections show. */
+export const slotsTable = (): DocTable => ({
+  columns: ["Slot", "Surface", "Name", "What it is", "Shows"],
+  rows: SLOT_IDS.map((slot) => {
+    const { cardinality, description, surface, title } = SLOTS[slot];
+    return [
+      code(slot),
+      code(surface),
+      prose(title),
+      prose(description),
+      prose(cardinality === "additive" ? "Every shown section" : "Its first shown section"),
+    ];
+  }),
+});
+
 const markdownCell = (cell: DocCell) => {
   const text = cell.text.replaceAll(/\s+/gu, " ").replaceAll("|", String.raw`\|`);
   return cell.code ? `\`${text}\`` : text;
@@ -127,6 +144,10 @@ const MARKDOWN: Record<CatalogComponent, (data: PlaceholderData) => string> = {
     return tableMarkdown(excludedTable());
   },
   Scopes: ({ attributes }) => tableMarkdown(scopeTable(scopesAttributes.parse(attributes).group)),
+  Slots: ({ attributes }) => {
+    noAttributes.parse(attributes);
+    return tableMarkdown(slotsTable());
+  },
 };
 
 /**
