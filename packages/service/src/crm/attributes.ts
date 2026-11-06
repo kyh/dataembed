@@ -6,7 +6,6 @@
  * named by id, slug or label, on an object named by id or slug.
  */
 import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
-import { LIST_CHANGED_REASON } from "@repo/contract/error-data";
 import type {
   AttributeRefInput,
   CreateAttributeInput,
@@ -17,7 +16,6 @@ import { and, eq, inArray, ne, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
-import { ORPCError } from "@orpc/server";
 
 import { announceAfterResponse } from "../plugins/events";
 import { isPluginEnabled } from "../plugins/installation-store";
@@ -26,7 +24,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { mergeConfigPatch } from "./config-patch";
 import type { AttributeRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
-import { badRequest, conflict, notFound } from "./errors";
+import { badRequest, conflict, listChanged, notFound } from "./errors";
 import type { RegisteredFieldType } from "./field-types";
 import { parseAttributeConfig } from "./field-types";
 import {
@@ -285,13 +283,6 @@ export const deleteAttribute = async (workspace: WorkspaceContext, input: Attrib
     .where(and(eq(attribute.organizationId, workspace.organizationId), eq(attribute.id, row.id)));
   return { deleted: true };
 };
-
-/**
- * The BAD_REQUEST of an order (of attributes, objects or views) that isn't the list it orders as it
- * is now: one was added or deleted since the caller read them (`data.reason` `LIST_CHANGED_REASON`).
- */
-export const listChanged = (message: string) =>
-  new ORPCError("BAD_REQUEST", { data: { reason: LIST_CHANGED_REASON }, message });
 
 /**
  * Sets an object's attribute order: the `i`-th attribute named gets position `i`. Every attribute

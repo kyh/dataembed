@@ -108,6 +108,8 @@ export interface ViewTypeSpec {
 export interface SanitizeViewContext<T extends ViewAttribute> {
   /** An attribute's filter variant; undefined for a type no longer known. */
   filterVariantOf: (attribute: T) => FilterVariant | undefined;
+  /** Whether records sort by an attribute: json and references don't, nor a type no longer known. */
+  isSortable: (attribute: T) => boolean;
   /** Undefined: a type this build lacks; its options are kept as stored. */
   viewTypeOf: (type: string) => ViewTypeSpec | undefined;
 }
@@ -117,7 +119,7 @@ export interface SanitizeViewContext<T extends ViewAttribute> {
  * has dropped, filters that can no longer run dropped (on vanished columns, or with an operator
  * or value the attribute's current type doesn't take — its column type changed upstream), the
  * values of select options since removed dropped (`keptCondition`), and sorts on anything but
- * live columns dropped (overlay attributes are not sortable). Each known type's options lose
+ * live columns of a type that sorts dropped (overlay attributes are not sortable; `isSortable`). Each known type's options lose
  * their references to attributes gone or no longer of a type they take
  * (`sanitizeAttributeRefs`); a type this build doesn't know keeps its options as stored. What the
  * service stores and reads back, and what the grid queries with, so a view keeps loading
@@ -126,12 +128,12 @@ export interface SanitizeViewContext<T extends ViewAttribute> {
 export const sanitizeViewConfig = <T extends ViewAttribute>(
   config: ViewConfig,
   attributes: readonly T[],
-  { filterVariantOf, viewTypeOf }: SanitizeViewContext<T>,
+  { filterVariantOf, isSortable, viewTypeOf }: SanitizeViewContext<T>,
 ): ViewConfig => {
   const byId = new Map(attributes.map((attribute) => [attribute.id, attribute]));
   const sortable = (attributeId: string) => {
     const attribute = byId.get(attributeId);
-    return attribute !== undefined && isColumnAttribute(attribute);
+    return attribute !== undefined && isColumnAttribute(attribute) && isSortable(attribute);
   };
   const kept = (condition: FilterCondition): FilterCondition[] => {
     const attribute = byId.get(condition.attributeId);

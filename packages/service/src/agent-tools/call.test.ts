@@ -372,6 +372,16 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
       }),
       /^This key doesn't have Change records \(records:write\)\./u,
     );
+    // Customizing a page, even only for oneself, changes the schema.
+    assert.match(
+      await refused(keyWith("Reader", ["records:read"]), "layouts_update", {
+        audience: "me",
+        ops: [{ op: "reset" }],
+        revision: 0,
+        surface: "shell",
+      }),
+      /^This key doesn't have .* \(schema:write\)\./u,
+    );
   });
 
   test("records are created, read, related, changed and deleted by slug, as the caller", async () => {

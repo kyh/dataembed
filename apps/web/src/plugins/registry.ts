@@ -10,8 +10,8 @@ import type { ComponentType } from "react";
 import { BUNDLED_APPS } from "@repo/bundled-plugins/app";
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import type { BundledId, InAppPluginId } from "@repo/bundled-plugins/manifests";
-import type { AttributeRefField } from "@repo/contract/crm/attribute-ref";
 import { attributeRefFields } from "@repo/contract/crm/attribute-ref";
+import type { ViewTypeSpec } from "@repo/contract/crm/view-schema";
 import { contributionId } from "@repo/contract/plugin/type-id";
 import type { ActionFormProps, PluginAppDefinition } from "@repo/plugin-sdk/app";
 import type { ComponentBinding } from "@repo/plugin-sdk/contributions/base";
@@ -50,11 +50,6 @@ export interface ClientFieldType {
   pluginId: string;
   /** Full id. */
   type: string;
-}
-
-/** What sanitizing reads of a view type: the options that name attributes. */
-export interface ViewTypeSpec {
-  attributeRefs: ReadonlyMap<string, AttributeRefField>;
 }
 
 export interface ClientViewType {

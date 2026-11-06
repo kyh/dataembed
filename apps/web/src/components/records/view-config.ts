@@ -16,8 +16,9 @@ export type ViewTypeOf = SanitizeViewContext<Attribute>["viewTypeOf"];
 /**
  * A draft as the object's attributes now stand, as the server reads a view: what names a field
  * since deleted, filters its current type doesn't take and the values of options since removed
- * are gone (`sanitizeViewConfig`, with the filter variant the server gives each attribute, as the
- * grid's menus offer them; a field it can't filter by keeps no filter), and each view type's
+ * are gone (`sanitizeViewConfig`, with the filter variant and sortability the server gives each
+ * attribute, as the grid's menus offer them; a field it can't filter by keeps no filter, one it
+ * can't sort by no sort), and each view type's
  * options lose their references to fields gone or retyped (`viewTypeOf`).
  */
 export const sanitizeDraft = (
@@ -27,6 +28,7 @@ export const sanitizeDraft = (
 ) =>
   sanitizeViewConfig(draft, attributes, {
     filterVariantOf: (attribute) => attribute.filterVariant ?? undefined,
+    isSortable: (attribute) => attribute.sortable,
     viewTypeOf,
   });
 

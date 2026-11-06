@@ -170,6 +170,27 @@ describe("views", { skip: dbSuiteSkip }, () => {
     await deleteView(fixture.workspace, { object: "deals", view: view.id });
   });
 
+  test("a sort on a field that doesn't sort is dropped, so the view still lists", async () => {
+    const { view } = await make({
+      config: {
+        columns: [],
+        filter: { conditions: [], join: "and" },
+        rowHeight: "short",
+        sorts: [
+          { attributeId: "company", direction: "asc" },
+          { attributeId: "name", direction: "desc" },
+        ],
+      },
+      name: "By company",
+    });
+    assert.deepEqual(view.config.sorts, [
+      { attributeId: attributeId(deals, "name"), direction: "desc" },
+    ]);
+    const listed = await listRecords(fixture.workspace, { object: "deals", viewId: view.id });
+    assert.ok(listed.rows.length > 0);
+    await deleteView(fixture.workspace, { object: "deals", view: view.id });
+  });
+
   test("a board whose field is deleted reads without it, and can still be renamed", async () => {
     await createObject(fixture.workspace, {
       icon: "box",

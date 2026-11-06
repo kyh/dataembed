@@ -37,7 +37,6 @@ import {
   viewConfigSchema,
   viewSharedConfigSchema,
 } from "@repo/contract/crm/view-schema";
-import { ORPCError } from "@orpc/server";
 import { and, asc, eq, inArray, isNull, max, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { view } from "@repo/db/drizzle-schema";
@@ -45,11 +44,13 @@ import { view } from "@repo/db/drizzle-schema";
 import { enabledPluginIds } from "../plugins/installation-store";
 import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { attributeRefRefusal, fieldKind, slugList } from "./attribute-refs";
+import { isSortable } from "./capabilities";
 import { mergeConfigPatch } from "./config-patch";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, ObjectRow, ViewRow } from "./dto";
 import { toView } from "./dto";
-import { badRequest, firstIssueText, notFound, parseOrBadRequest } from "./errors";
+import { badRequest, firstIssueText, listChanged, notFound, parseOrBadRequest } from "./errors";
 import { loadAttributeRows, requireObjectRow, resolveAttribute } from "./metadata";
 import type { RegisteredViewType } from "./view-types";
 
@@ -69,6 +70,7 @@ const visibleTo = ({ organizationId, userId }: Viewer) =>
 const sanitized = (config: ViewConfig, attributes: readonly AttributeRow[]) =>
   sanitizeViewConfig(config, attributes, {
     filterVariantOf: (row) => registeredFieldType(row.type)?.filterVariant,
+    isSortable,
     viewTypeOf: (type) => getPluginRegistry().viewTypes.get(type),
   });
 
@@ -236,16 +238,6 @@ const assertViewTypeOn = async (organizationId: string, viewType: RegisteredView
   }
 };
 
-/** The label of a field type a reference takes ("Select"), as people read it. */
-const typeLabel = (type: string) => registeredFieldType(type)?.label ?? type;
-
-/** "a Select field", "a Select or Multi-select field", "a field". */
-const fieldKind = (types: readonly string[]) =>
-  types.length === 0 ? "a field" : `a ${types.map(typeLabel).join(" or ")} field`;
-
-const slugsOf = (attributes: readonly AttributeRow[]) =>
-  attributes.length === 0 ? "none" : attributes.map((row) => row.slug).join(", ");
-
 /**
  * A view type's options as stored: attribute references by id (named by id, slug or label), then
  * parsed with the type's options schema (its defaults applied). BAD_REQUEST naming the fields a
@@ -261,17 +253,7 @@ const resolveViewOptions = (
   const resolved = resolveAttributeRefs(options, viewType.attributeRefs, attributes);
   if (!resolved.ok) {
     const field = viewType.attributeRefs.get(resolved.key);
-    const kind = fieldKind(field?.types ?? []);
-    if (resolved.eligible.length === 0) {
-      throw badRequest(
-        `${object.labelPlural} has no ${kind.slice(2)} for ${resolved.key}: add one first.`,
-      );
-    }
-    throw badRequest(
-      resolved.found
-        ? `${resolved.key}: ${resolved.found.label} is a ${typeLabel(resolved.found.type)} field; it takes ${kind}: ${slugsOf(resolved.eligible)}.`
-        : `${resolved.key}: ${object.labelPlural} has no field "${resolved.name}"; it takes ${kind}: ${slugsOf(resolved.eligible)}.`,
-    );
+    throw badRequest(attributeRefRefusal(resolved, field, object.labelPlural));
   }
   for (const [key, field] of viewType.attributeRefs) {
     const required = !declaration.options.shape[key]?.safeParse().success;
@@ -281,8 +263,8 @@ const resolveViewOptions = (
       );
       throw badRequest(
         eligible.length === 0
-          ? `${object.labelPlural} has no ${fieldKind(field.types).slice(2)} for ${key}: add one first.`
-          : `A ${declaration.title} needs ${key}: one of ${object.labelPlural}' ${fieldKind(field.types).slice(2)}s (${slugsOf(eligible)}).`,
+          ? `${object.labelPlural} has no ${fieldKind(field.types)} for ${key}: add one first.`
+          : `A ${declaration.title} needs ${key}: one of ${object.labelPlural}' ${fieldKind(field.types)}s (${slugList(eligible)}).`,
       );
     }
   }
@@ -582,17 +564,10 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
 };
 
 /**
- * The BAD_REQUEST of a view order that isn't the views the caller sees as they are now: one was
- * added or deleted since the caller read them.
- */
-const viewsChanged = (message: string) =>
-  new ORPCError("BAD_REQUEST", { data: { reason: "list-changed" }, message });
-
-/**
  * Sets the order of an object's views the caller sees: the `i`-th view named gets position `i`.
  * Every one of them must be named, each once; a name twice is BAD_REQUEST (the list's own
  * mistake). A name the object has no view for, or a list missing one (a view was made or deleted
- * since the caller read them), is BAD_REQUEST `list-changed`. Other members' personal views keep
+ * since the caller read them), is BAD_REQUEST `listChanged`. Other members' personal views keep
  * their positions: reads order by position and then age, so they never displace a shared view
  * for anyone else.
  */
@@ -602,7 +577,7 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
   const ordered = input.views.map((ref) => {
     const row = findViewRow(object, rows, ref);
     if (!row) {
-      throw viewsChanged(noSuchView(object, rows, ref).message);
+      throw listChanged(noSuchView(object, rows, ref).message);
     }
     return row;
   });
@@ -611,7 +586,7 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
     throw badRequest("Name each view once.");
   }
   if (ids.size !== rows.length) {
-    throw viewsChanged(
+    throw listChanged(
       `Name every view of ${object.labelPlural} you see in its new order: ${rows.length} of them, not ${ids.size}.`,
     );
   }

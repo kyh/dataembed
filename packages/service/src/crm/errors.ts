@@ -7,7 +7,7 @@
  * plugins call the services directly. A data source's stored credentials that no longer decrypt
  * are translated where they are opened (`openSource`).
  */
-import { NAME_TAKEN_REASON } from "@repo/contract/error-data";
+import { LIST_CHANGED_REASON, NAME_TAKEN_REASON } from "@repo/contract/error-data";
 import { ORPCError } from "@orpc/server";
 import postgres from "postgres";
 import type { z } from "zod";
@@ -34,6 +34,13 @@ export const conflict = (message: string) => new ORPCError("CONFLICT", { message
  */
 export const nameTaken = (message: string, cause?: unknown) =>
   new ORPCError("CONFLICT", { cause, data: { reason: NAME_TAKEN_REASON }, message });
+
+/**
+ * The BAD_REQUEST of an order (of attributes, objects or views) that isn't the list it orders as it
+ * is now: one was added or deleted since the caller read them (`data.reason` `LIST_CHANGED_REASON`).
+ */
+export const listChanged = (message: string) =>
+  new ORPCError("BAD_REQUEST", { data: { reason: LIST_CHANGED_REASON }, message });
 
 /** What an attribute refusal names: the attribute, by id (in `data`) and label (in the message). */
 export interface RefusedAttribute {

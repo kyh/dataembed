@@ -6,7 +6,6 @@
  */
 import { isDeepStrictEqual } from "node:util";
 
-import type { AttributeRefField, RefResolution } from "@repo/contract/crm/attribute-ref";
 import { resolveAttributeRefs, sanitizeAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
@@ -47,9 +46,10 @@ import { z } from "zod";
 
 import { enabledPluginIds } from "../plugins/installation-store";
 import type { PluginRegistry, RegisteredPanel } from "../plugins/registry";
-import { registeredFieldType, registryOf } from "../plugins/registry";
+import { registryOf } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId } from "../workspace/workspace-context";
+import { attributeRefRefusal } from "./attribute-refs";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, ObjectRow } from "./dto";
 import { badRequest, notFound } from "./errors";
@@ -297,29 +297,6 @@ export const getLayout = async (
 const layerUserId = (workspace: WorkspaceContext, audience: Audience) =>
   audience === "everyone" ? null : actingPersonId(workspace);
 
-/** The words of field types, for refusals ("a Select field"). */
-const typeLabels = (types: readonly string[], registry: PluginRegistry) =>
-  types.map((type) => registeredFieldType(type, registry)?.label ?? type).join(" or ");
-
-/** Why a `configure` op's attribute reference names nothing it may. */
-const refRefusal = (
-  failure: Extract<RefResolution<AttributeRow>, { ok: false }>,
-  field: AttributeRefField,
-  object: ObjectRow | null,
-  registry: PluginRegistry,
-) => {
-  const kind = field.types.length === 0 ? "" : `${typeLabels(field.types, registry)} `;
-  const fields = failure.eligible.map((attribute) => attribute.slug).join(", ");
-  const name = object?.labelPlural ?? "This page";
-  if (failure.eligible.length === 0) {
-    return `${failure.key}: ${name} has no ${kind}field to use here: add one first.`;
-  }
-  if (failure.found) {
-    return `${failure.key}: ${failure.found.label} is a ${typeLabels([failure.found.type], registry)} field; it takes a ${kind}field: ${fields}.`;
-  }
-  return `${failure.key}: ${name} has no field "${failure.name}". It takes one of: ${fields}.`;
-};
-
 /**
  * `configure` ops with the attributes their options name (by id, slug or label) given by id, as
  * they are stored; BAD_REQUEST naming the op for a reference to no attribute it may name.
@@ -337,9 +314,10 @@ const withAttributeIds = (
     }
     const resolved = resolveAttributeRefs(op.options, panel.attributeRefs, target.attributes);
     if (!resolved.ok) {
-      const field = panel.attributeRefs.get(resolved.key) ?? { many: false, types: [] };
+      const field = panel.attributeRefs.get(resolved.key);
+      const owner = target.object?.labelPlural ?? "This page";
       throw badRequest(
-        `ops[${index}] (configure): ${refRefusal(resolved, field, target.object, registry)}`,
+        `ops[${index}] (configure): ${attributeRefRefusal(resolved, field, owner, registry)}`,
       );
     }
     return { ...op, options: resolved.options };

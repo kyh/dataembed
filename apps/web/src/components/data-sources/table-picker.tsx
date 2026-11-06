@@ -42,7 +42,7 @@ const ColumnsPreview = ({ table }: { table: IntrospectedTable }) => (
       <thead className="text-left text-muted-foreground">
         <tr>
           <th className="py-1 pr-4 font-medium">Column</th>
-          <th className="py-1 pr-4 font-medium">Postgres type</th>
+          <th className="py-1 pr-4 font-medium">Source type</th>
           <th className="py-1 pr-4 font-medium">Becomes</th>
         </tr>
       </thead>

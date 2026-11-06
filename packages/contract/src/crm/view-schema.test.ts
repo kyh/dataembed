@@ -22,6 +22,7 @@ const NOTE = "00000000-0000-4000-8000-000000000004";
 const GONE = "00000000-0000-4000-8000-000000000005";
 const DRIFTED = "00000000-0000-4000-8000-000000000006";
 const PRIORITY = "00000000-0000-4000-8000-000000000007";
+const META = "00000000-0000-4000-8000-000000000008";
 
 const column = (id: string, type: string, extra: Partial<ViewAttribute> = {}): ViewAttribute => ({
   columnName: id,
@@ -50,6 +51,7 @@ const attributes: ViewAttribute[] = [
   { ...column(NOTE, "ai-enrich/ai"), columnName: null, sourceType: null, storage: "overlay" },
   column(DRIFTED, "text", { drift: "missing" }),
   column(PRIORITY, "select"),
+  column(META, "json"),
 ];
 
 /** The filter variants of the types these attributes use; plugin types filter as text. */
@@ -60,6 +62,8 @@ const VARIANTS = new Map<string, FilterVariant>([
 ]);
 const variantOf = (attribute: ViewAttribute): FilterVariant =>
   VARIANTS.get(attribute.type) ?? "text";
+/** JSON values don't sort; every other type here does. */
+const isSortable = (attribute: ViewAttribute) => attribute.type !== "json";
 
 /** A board's options, as the kanban plugin declares them. */
 const BOARD: ViewTypeSpec = {
@@ -73,7 +77,7 @@ const BOARD: ViewTypeSpec = {
 const viewTypeOf = (type: string) => (type === "kanban/board" ? BOARD : undefined);
 
 const sanitize = (config: ViewConfig, kept: readonly ViewAttribute[] = attributes) =>
-  sanitizeViewConfig(config, kept, { filterVariantOf: variantOf, viewTypeOf });
+  sanitizeViewConfig(config, kept, { filterVariantOf: variantOf, isSortable, viewTypeOf });
 
 const config = (parts: Partial<ViewConfig>): ViewConfig => ({ ...emptyViewConfig(), ...parts });
 
@@ -151,12 +155,13 @@ describe("sanitizeViewConfig", () => {
     );
   });
 
-  it("sorts only by live columns", () => {
+  it("sorts only by live columns of a type that sorts", () => {
     const { sorts } = sanitize(
       config({
         sorts: [
           { attributeId: NOTE, direction: "asc" },
           { attributeId: DRIFTED, direction: "asc" },
+          { attributeId: META, direction: "asc" },
           { attributeId: SCORE, direction: "desc" },
         ],
       }),
@@ -172,6 +177,7 @@ describe("sanitizeViewConfig", () => {
       attributes,
       {
         filterVariantOf: (attribute) => (attribute.id === NOTE ? undefined : variantOf(attribute)),
+        isSortable,
         viewTypeOf,
       },
     );
@@ -246,7 +252,7 @@ describe("isFilterableAttribute", () => {
   it("takes overlay attributes and live columns, not a column gone from its table", () => {
     assert.deepEqual(
       attributes.filter(isFilterableAttribute).map((attribute) => attribute.id),
-      [NAME, STAGE, SCORE, NOTE, PRIORITY],
+      [NAME, STAGE, SCORE, NOTE, PRIORITY, META],
     );
   });
 });
