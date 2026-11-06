@@ -288,6 +288,66 @@ const buildSchema = async (owner: Agent): Promise<MadeSchema> => {
   return { object: object.slug, view: "Won projects" };
 };
 
+const presentedLayoutOf = z.object({
+  revisions: z.object({ everyone: z.number(), me: z.number() }),
+  slots: z.record(z.string(), z.array(z.object({ id: z.string() }).loose())),
+  surface: z.string(),
+});
+const historyOf = z.object({ revisions: z.array(z.unknown()) });
+const objectListOf = z.object({ objects: z.array(z.object({ slug: z.string() }).loose()) });
+
+/**
+ * 2.3b: page layouts and the object order. The layout tools on the shell (whose catalog may be
+ * empty): a read, an op naming no section refused, a reset of an empty layer writing nothing,
+ * no history and nothing to restore; then the objects in reverse order and back.
+ */
+const customizeLayouts = async (owner: Agent) => {
+  const shell = presentedLayoutOf.parse(await callOk(owner, "layouts_get", { surface: "shell" }));
+  assert.equal(shell.surface, "shell");
+  assert.deepEqual(shell.revisions, { everyone: 0, me: 0 });
+  await callFails(
+    owner,
+    "layouts_update",
+    {
+      audience: "everyone",
+      ops: [{ id: "e2e/nowhere", op: "hide" }],
+      revision: 0,
+      surface: "shell",
+    },
+    /isn't a section of the sidebar and side panel/u,
+  );
+  const reset = presentedLayoutOf.parse(
+    await callOk(owner, "layouts_update", {
+      audience: "everyone",
+      ops: [{ op: "reset" }],
+      revision: 0,
+      surface: "shell",
+    }),
+  );
+  assert.equal(reset.revisions.everyone, 0, "resetting an empty layer writes nothing");
+  const history = historyOf.parse(
+    await callOk(owner, "layouts_history", { audience: "everyone", surface: "shell" }),
+  );
+  assert.deepEqual(history.revisions, []);
+  await callFails(
+    owner,
+    "layouts_restore",
+    { audience: "everyone", revision: 0, surface: "shell", to: 1 },
+    /Version 1 of this layout isn't kept/u,
+  );
+
+  const listed = objectListOf.parse(await callOk(owner, "objects_list"));
+  const order = listed.objects.map((object) => object.slug);
+  await callOk(owner, "objects_reorder", { objects: order.toReversed() });
+  const reversed = objectListOf.parse(await callOk(owner, "objects_list"));
+  assert.deepEqual(
+    reversed.objects.map((object) => object.slug),
+    order.toReversed(),
+    "objects_list follows the order",
+  );
+  await callOk(owner, "objects_reorder", { objects: order });
+};
+
 /** 2.4: records, from a batch create to a comment. Returns the records made. */
 const workWithRecords = async (owner: Agent, object: string, workspace: string) => {
   const created = createdManyOf.parse(
@@ -512,6 +572,8 @@ export const runScenario = async (leg: McpLeg, invitee: string) => {
   await connectDataSource(owner, leg.defaultKey.agent);
   console.log("  build a schema");
   const made = await buildSchema(owner);
+  console.log("  customize layouts and the object order");
+  await customizeLayouts(owner);
   console.log("  work with records");
   const records = await workWithRecords(owner, made.object, leg.workspace.slug);
   console.log("  configure AI");
@@ -571,7 +633,7 @@ export const runNegatives = async (leg: McpLeg, everyAgent: readonly Agent[]) =>
   );
   const demoted = await leg.adminKey.agent.toolNames();
   assert.deepEqual(demoted, expectedTools("member", leg.adminKey.scopes), "demoted: member tools");
-  assert.equal(demoted.length, 37);
+  assert.equal(demoted.length, 43);
   await rpcOk(
     leg.owner,
     "workspace/updateMemberRole",

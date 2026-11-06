@@ -22,8 +22,10 @@ import type { ContractClient } from "@repo/contract";
 import { inputSchemaOf, procedureAt } from "@repo/contract/agent-catalog";
 import type { ProcedurePath } from "@repo/contract/agent-catalog";
 import type { View } from "@repo/contract/crm/view-schema";
-import { attributesChangedData } from "@repo/contract/error-data";
+import { listChangedData } from "@repo/contract/error-data";
+import type { Layout } from "@repo/contract/layout/layout-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { LayoutSurface } from "@repo/contract/plugin/slots";
 import { isOutcomeUnknown } from "@/lib/show-error";
 
 import { orpc } from "./client";
@@ -67,6 +69,8 @@ export const READ_PROCEDURES = [
   "dataSources.list",
   "dataSources.test",
   "dataSources.testConnection",
+  "layouts.get",
+  "layouts.history",
   "objects.get",
   "objects.list",
   "plugins.get",
@@ -151,7 +155,8 @@ const RECORD_READS: readonly Refresh[] = [
  * An object's schema: its definition, and every read that shows its records by it. `lists:
  * "stale"` only marks record lists stale: after a field is deleted, an open grid may still filter
  * or sort by it until the refetched schema drops it from the grid's query, and its list,
- * refetched before that, would be refused.
+ * refetched before that, would be refused. Record pages' layouts follow the fields too: which
+ * sections apply (`when`) and the fields their options name.
  */
 const schemaReads = (lists: "refetch" | "stale" = "refetch"): readonly Refresh[] => [
   orpc.objects.get.key(),
@@ -159,6 +164,7 @@ const schemaReads = (lists: "refetch" | "stale" = "refetch"): readonly Refresh[]
   lists === "stale" ? { stale: orpc.records.list.key() } : orpc.records.list.key(),
   orpc.records.get.key(),
   orpc.records.related.key(),
+  orpc.layouts.get.key({ input: { surface: "record" } }),
 ];
 
 /** The connected databases, and the objects made from them. */
@@ -204,6 +210,36 @@ const withView = (data: ObjectWithSchema, view: View): ObjectWithSchema =>
         views: data.views.map((candidate) => (candidate.id === view.id ? view : candidate)),
       }
     : data;
+
+/** A layout change: that surface's layouts and history; the same after a refusal (it changed meanwhile). */
+const layoutReads = (surface: LayoutSurface): readonly Refresh[] => [
+  orpc.layouts.get.key({ input: { surface } }),
+  orpc.layouts.history.key({ input: { surface } }),
+];
+
+/**
+ * A layout write answers the target's fresh layout: it goes into the read of that target (the
+ * page keys record layouts by the object's slug, which the answer names), and only the history
+ * is read again. Without an answer (a copilot call) the layouts are refreshed instead.
+ */
+const layoutWrite: Effects<{ surface: LayoutSurface }, { layout: Layout }> = {
+  invalidate: ({ input }) => [orpc.layouts.history.key({ input: { surface: input.surface } })],
+  refused: ({ input }) => layoutReads(input.surface),
+  update: {
+    reads: [orpc.layouts.get.key()],
+    write: (queryClient, { output }) => {
+      const { object, surface } = output.layout;
+      queryClient.setQueriesData(
+        {
+          queryKey: orpc.layouts.get.key({
+            input: object === null ? { surface } : { object: object.slug, surface },
+          }),
+        },
+        () => output,
+      );
+    },
+  },
+};
 
 /** A record write: what shows records, after it and after a refusal (a record gone meanwhile). */
 const recordWrite = { invalidate: () => RECORD_READS, refused: () => RECORD_READS };
@@ -265,6 +301,8 @@ export const MUTATION_EFFECTS = {
   "dataSources.sync": { invalidate: () => DATA_SOURCE_READS },
   "dataSources.update": { invalidate: () => DATA_SOURCE_READS },
   "dataSources.updateConnection": { invalidate: () => DATA_SOURCE_READS },
+  "layouts.restore": layoutWrite,
+  "layouts.update": layoutWrite,
   // A visit to the new slug before it existed cached "Not found": it goes, so the object's page
   // reads it rather than throwing that error again.
   "objects.create": {
@@ -281,7 +319,15 @@ export const MUTATION_EFFECTS = {
       orpc.records.activity.key(),
       orpc.workspace.get.key(),
     ],
-    retire: ({ input }) => [orpc.objects.get.key({ input: { object: input.object } })],
+    retire: ({ input }) => [
+      orpc.objects.get.key({ input: { object: input.object } }),
+      orpc.layouts.get.key({ input: { object: input.object, surface: "record" } }),
+    ],
+  },
+  // One order for the sidebar, home and lists; refused (list-changed) when an object came or went.
+  "objects.reorder": {
+    invalidate: () => [orpc.objects.list.key(), orpc.objects.get.key()],
+    refused: () => [orpc.objects.list.key()],
   },
   // The activity names records by their object's label. Names taken meanwhile are read again, so
   // the form says so next to the name.
@@ -291,7 +337,10 @@ export const MUTATION_EFFECTS = {
   },
   // An action may change records, or start a run.
   "plugins.runAction": { invalidate: () => [orpc.runs.list.key(), ...RECORD_READS] },
-  "plugins.setEnabled": { invalidate: () => PLUGIN_READS },
+  // Its sections come and go from layouts, and views of its types follow it (`typeState`).
+  "plugins.setEnabled": {
+    invalidate: () => [...PLUGIN_READS, orpc.layouts.get.key(), orpc.objects.get.key()],
+  },
   "plugins.setSecrets": { invalidate: () => PLUGIN_READS },
   "plugins.updateSettings": { invalidate: () => PLUGIN_READS },
   "records.comment": {
@@ -371,11 +420,11 @@ const REFUSAL_CODES: ReadonlySet<string> = new Set(["CONFLICT", "FORBIDDEN", "NO
 /**
  * Whether a write was refused because what the caller read changed under it: what it acts on is
  * gone (NOT_FOUND), taken (CONFLICT), out of the viewer's reach now (FORBIDDEN), or, for a field
- * order, no longer the object's fields.
+ * order, no longer the list it orders (`listChangedData`).
  */
 export const isRefusal = (error: Error): boolean =>
   error instanceof ORPCError &&
-  (REFUSAL_CODES.has(error.code) || attributesChangedData.safeParse(error.data).success);
+  (REFUSAL_CODES.has(error.code) || listChangedData.safeParse(error.data).success);
 
 /** What settled writes leave to refresh: the families, and the queries they leave alone. */
 interface Pending {

@@ -76,11 +76,14 @@ describe("describeToolCall", () => {
   test("every write can name its subject: its input has a field the title tells", () => {
     const told = new Set<string>([
       ...SUBJECT_FIELDS,
+      "objects",
+      "ops",
       "records",
       "recordIds",
       "updates",
       "tables",
       "target",
+      "views",
     ]);
     for (const tool of agentCatalog()) {
       if (tool.access.kind !== "write") {
