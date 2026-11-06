@@ -11,6 +11,9 @@ import { crmObject } from "@repo/db/drizzle-schema";
 import { kindServerOf } from "../datasource/kinds";
 import {
   MANAGED_COLUMN_TYPES,
+  MANAGED_KEY_COLUMN,
+  MANAGED_SYSTEM_COLUMNS,
+  MANAGED_TIMESTAMP_COLUMNS,
   managedSchemaManager,
   POSTGRES_SYSTEM_COLUMNS,
 } from "../datasource/managed/schema-manager";
@@ -215,22 +218,19 @@ const systemBase = (object: ObjectRow) => ({
 /** The hidden `id` key, first in the attribute order. */
 const keyAttribute = (object: ObjectRow): NewAttributeRow => ({
   ...systemBase(object),
-  columnName: "id",
+  columnName: MANAGED_KEY_COLUMN.column,
   isHidden: true,
   isPrimaryKey: true,
-  label: "Record ID",
+  label: MANAGED_KEY_COLUMN.label,
   position: 0,
-  slug: "id",
+  slug: MANAGED_KEY_COLUMN.column,
   sourceType: MANAGED_COLUMN_TYPES.uuid.sourceType,
   type: "text",
 });
 
 /** `created_at` / `updated_at`, after the object's initial attributes. */
 const timestampAttributes = (object: ObjectRow, position: number): NewAttributeRow[] =>
-  [
-    { column: "created_at", label: "Created" },
-    { column: "updated_at", label: "Updated" },
-  ].map(({ column, label }, index) => ({
+  MANAGED_TIMESTAMP_COLUMNS.map(({ column, label }, index) => ({
     ...systemBase(object),
     columnName: column,
     label,
@@ -271,7 +271,7 @@ const writeManagedObjectRows = async (
   });
 
   const attributes = await insertAttributeRows(executor, [keyAttribute(object)]);
-  const takenAttributeSlugs = new Set(["id", "created_at", "updated_at"]);
+  const takenAttributeSlugs = new Set<string>(MANAGED_SYSTEM_COLUMNS.map(({ column }) => column));
   let labelAttributeId: string | null = null;
   for (const spec of options.attributes) {
     const attributeSlug = uniqueSlug(spec.slug ?? toSlug(spec.label, "field"), takenAttributeSlugs);

@@ -76,15 +76,22 @@ export interface ManagedSchemaManager {
   ensureSchema: (schema: string) => Promise<void>;
 }
 
+/** A managed table's key, with the label of its attribute. */
+export const MANAGED_KEY_COLUMN = { column: "id", label: "Record ID" } as const;
+/** A managed table's timestamps, with the labels of their attributes. */
+export const MANAGED_TIMESTAMP_COLUMNS = [
+  { column: "created_at", label: "Created" },
+  { column: "updated_at", label: "Updated" },
+] as const;
 /** Columns every managed table has; attributes may not add or drop them. */
-const MANAGED_SYSTEM_COLUMNS = ["id", "created_at", "updated_at"] as const;
+export const MANAGED_SYSTEM_COLUMNS = [MANAGED_KEY_COLUMN, ...MANAGED_TIMESTAMP_COLUMNS] as const;
 
 /** Runtime re-check of the closed union: callers' types are not a security boundary. */
 const isManagedDdlType = (ddlType: string): ddlType is ManagedDdlType =>
   MANAGED_DDL_TYPES.some((allowed) => allowed === ddlType);
 
 const isSystemColumn = (column: string) =>
-  MANAGED_SYSTEM_COLUMNS.some((systemColumn) => systemColumn === column);
+  MANAGED_SYSTEM_COLUMNS.some((system) => system.column === column);
 
 /**
  * The managed schema name for a workspace: `ws_` + the organization id's lowercase alphanumerics

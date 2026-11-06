@@ -29,8 +29,9 @@ export const PLUGIN_LOAD_ERROR_CODES = [
   /** when.attributeTypes or an attributeRef's types name no registered field type. */
   "unknown_field_type",
   /**
-   * A template: bound objects ≠ declared slugs, duplicate slug, forward/unknown reference,
-   * non-column type, unknown field, view type or row key.
+   * A template: bound objects ≠ declared slugs, duplicate slug, object name or field label (a
+   * system column's included), forward/unknown reference, non-column type, unknown field, view
+   * type or row key.
    */
   "bad_template",
 ] as const;

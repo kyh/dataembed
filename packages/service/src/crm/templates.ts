@@ -12,6 +12,7 @@ import type { RefAttribute } from "@repo/contract/crm/attribute-ref";
 import { resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
 import { slugSchema } from "@repo/contract/object/object-schema";
+import { nameKey } from "@repo/contract/workspace/display-name";
 import type {
   TemplateContribution,
   TemplateField,
@@ -20,7 +21,10 @@ import type {
 } from "@repo/plugin-sdk/contributions/templates";
 import { PluginLoadError } from "@repo/plugin-sdk/errors";
 
-import { POSTGRES_SYSTEM_COLUMNS } from "../datasource/managed/schema-manager";
+import {
+  MANAGED_SYSTEM_COLUMNS,
+  POSTGRES_SYSTEM_COLUMNS,
+} from "../datasource/managed/schema-manager";
 import type { PluginRegistry, RegisteredContributionBase } from "../plugins/registry";
 import { firstIssueText } from "./errors";
 
@@ -37,9 +41,13 @@ type TemplateTypes = Pick<PluginRegistry, "fieldTypes" | "viewTypes">;
 type Fail = (detail: string) => PluginLoadError;
 
 /** The columns every managed object has of its own (`createManagedObject`): no field takes them. */
-const OWN_COLUMNS: ReadonlySet<string> = new Set(["id", "created_at", "updated_at"]);
+const OWN_COLUMNS: ReadonlySet<string> = new Set(
+  MANAGED_SYSTEM_COLUMNS.map(({ column }) => column),
+);
 
 const listed = (slugs: readonly string[]) => (slugs.length === 0 ? "none" : slugs.join(", "));
+
+const OWN_LABELS = MANAGED_SYSTEM_COLUMNS.map(({ label }) => label);
 
 /** A slug exactly as `slugSchema` reads it: it names its managed table or column as given. */
 const isSlug = (slug: string) => slugSchema.safeParse(slug).data === slug;
@@ -166,10 +174,12 @@ const checkRows = (
 /**
  * Refuses (`PluginLoadError` "bad_template") a template bootstrap couldn't apply: bound objects
  * that aren't the declared slugs in order; a slug that can't name a managed table or column (or
- * names a Postgres system column), or is used twice; a reference to an object that isn't made
- * before it; a field type people can't add as a column; a view of an unknown type, with a config
- * the shared config schema refuses (a field in two columns) or naming an unknown field; a row key
- * used twice, or a row naming an unknown field or row key.
+ * names a Postgres system column), or is used twice; two objects of one name, two fields of one
+ * label or a field labelled as a system column's (names compare as their unique indexes do,
+ * `nameKey`); a reference to an object that isn't made before it; a field type people can't add
+ * as a column; a view of an unknown type, with a config the shared config schema refuses (a field
+ * in two columns) or naming an unknown field; a row key used twice, or a row naming an unknown
+ * field or row key.
  */
 export const validateTemplate = (template: RegisteredTemplate, types: TemplateTypes) => {
   const failIn =
@@ -192,9 +202,16 @@ export const validateTemplate = (template: RegisteredTemplate, types: TemplateTy
   }
   /** The objects made so far, with their row keys: what a reference may point at. */
   const earlier = new Map<string, ReadonlySet<string>>();
+  const names = new Set<string>();
   for (const object of template.objects) {
     const failOn = failIn(`template "${template.localId}", object "${object.slug}"`);
+    const name = nameKey(object.labelPlural);
+    if (names.has(name)) {
+      throw failOn(`the name "${object.labelPlural}" is another object's, whatever its case`);
+    }
+    names.add(name);
     const fields = new Map<string, TemplateField>();
+    const labels = new Set(OWN_LABELS.map(nameKey));
     for (const field of object.fields) {
       if (!isSlug(field.slug)) {
         throw failOn(`the field slug "${field.slug}" isn't one: ${SLUG_RULE}`);
@@ -205,6 +222,13 @@ export const validateTemplate = (template: RegisteredTemplate, types: TemplateTy
       if (fields.has(field.slug) || OWN_COLUMNS.has(field.slug)) {
         throw failOn(`the field slug "${field.slug}" is taken`);
       }
+      const label = nameKey(field.label);
+      if (labels.has(label)) {
+        throw failOn(
+          `the field label "${field.label}" is taken, whatever its case (every object has ${listed(OWN_LABELS)})`,
+        );
+      }
+      labels.add(label);
       fields.set(field.slug, field);
       checkFieldType(field, earlier, types, failOn);
     }
@@ -215,29 +239,40 @@ export const validateTemplate = (template: RegisteredTemplate, types: TemplateTy
   }
 };
 
+/** Refuses a key (`what` it is of an object) that two templates' objects share. */
+const refuseShared = (
+  templates: readonly RegisteredTemplate[],
+  what: string,
+  keyOf: (object: TemplateObject) => string,
+) => {
+  const usedBy = new Map<string, RegisteredTemplate>();
+  for (const template of templates) {
+    for (const object of template.objects) {
+      const key = keyOf(object);
+      const other = usedBy.get(key);
+      if (other && other !== template) {
+        throw new PluginLoadError(
+          "bad_template",
+          template.pluginId,
+          `template "${template.id}" binds ${what} "${key}", which template "${other.id}" binds too`,
+        );
+      }
+      usedBy.set(key, template);
+    }
+  }
+};
+
 /**
  * Refuses (`bad_template`) what `bootstrapWorkspace` couldn't apply to a new workspace: each
- * template as `validateTemplate` checks it, and an object slug two templates bind (every
- * template's objects are made in the one workspace, where a slug is taken once).
+ * template as `validateTemplate` checks it, and an object slug or name (`nameKey`) two templates
+ * bind (every template's objects are made in the one workspace, where each is taken once).
  */
 export const validateTemplates = (
   templates: readonly RegisteredTemplate[],
   types: TemplateTypes,
 ) => {
-  const boundBy = new Map<string, RegisteredTemplate>();
-  for (const template of templates) {
-    for (const { slug } of template.objects) {
-      const other = boundBy.get(slug);
-      if (other && other !== template) {
-        throw new PluginLoadError(
-          "bad_template",
-          template.pluginId,
-          `template "${template.id}" binds the object "${slug}", which template "${other.id}" binds too`,
-        );
-      }
-      boundBy.set(slug, template);
-    }
-  }
+  refuseShared(templates, "the object", (object) => object.slug);
+  refuseShared(templates, "the object name", (object) => nameKey(object.labelPlural));
   for (const template of templates) {
     validateTemplate(template, types);
   }
