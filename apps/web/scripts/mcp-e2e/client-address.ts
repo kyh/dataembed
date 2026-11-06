@@ -1,8 +1,8 @@
 /**
- * The run's own client address. In development the auth rate limits key on the `X-Forwarded-For`
- * a request carries (no `AUTH_CLIENT_IP_HEADER` or `AUTH_TRUSTED_PROXIES`), so every request of
- * the run carries a random one: its sign-ups (5 a minute) and OAuth registrations (10 an hour)
- * count apart from every other run's against the same dev server.
+ * The run's own client address. Without `AUTH_CLIENT_IP_HEADER` or `AUTH_TRUSTED_PROXIES` the auth
+ * rate limits key on the `X-Forwarded-For` a request carries, so every request of the run carries
+ * a random one: its sign-ups (5 a minute) and OAuth registrations (10 an hour) count apart from
+ * every other run's against the same server.
  */
 import { randomInt } from "node:crypto";
 

@@ -296,8 +296,19 @@ owner's second workspace stay. It fails on any step that doesn't behave, and whe
 uncalled: a new procedure needs a step in `scripts/mcp-e2e/mcp-leg.ts`. A run takes a few
 minutes, most of it the dev server compiling pages the first time.
 
-**The UI, end to end.** `apps/web/scripts/runtime-checks.ts` (`pnpm -F @repo/web runtime:checks`)
-drives the UI checks with Playwright against a running server.
+**The UI, end to end.** `apps/web/scripts/runtime-checks.ts` drives the UI with Playwright against
+a running server: 14 checks across plugins, the command menu, boards, views, fields, layouts, the
+sidebar, data sources and mobile, with no console errors or hydration warnings allowed anywhere.
+Start `next dev`, or `next build` then `next start`, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`:
+
+```sh
+RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only=4,10 for a subset
+```
+
+`RUNTIME_ARTIFACTS` names a folder for a failed check's screenshots and aria snapshots. It needs
+Playwright's Chromium. Production refuses data-source TLS Off, so on `next start` the data-sources
+check stops at that refusal; its connect and import steps run on `next dev`. `next build`
+type-checks `apps/web/scripts/**`, so a type error in a script fails the app build.
 
 Don't stop at typecheck — open the flow and look at it.
 

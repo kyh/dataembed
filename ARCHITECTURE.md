@@ -381,7 +381,8 @@ Plugin types are namespaced: `ai-enrich/ai` is an overlay attribute whose `confi
 the prompt, output type and grounding. Its values are checked against the output type, whoever
 writes them. A person can set one by hand: they become its provenance, and running the field again
 replaces the value. When one AI value no longer fits its field, only that cell is marked failed
-with the reason, and the fill carries on. The evidence panel has only been run end to end on a
+with the reason, its old value kept, and the fill carries on; cells of a field deleted mid-run are
+skipped. The evidence panel has only been run end to end on a
 value set by hand, not on a model's.
 
 Introspection maps Postgres types onto these (`packages/service/src/datasource/postgres/type-map.ts`);
@@ -662,7 +663,9 @@ and `slug`. What changes where it renders comes from hooks: `useWorkspaceRole`, 
 `PluginContext` (handed to every execute/step/handler) is workspace-scoped: `workspace`, `actor`,
 `settings`, `secrets.get(key)` (falls back to the declared env var), `records` (the record
 service; `setCells({ object, cells, onlyIfStatus? })` writes plugin cells, and with
-`onlyIfStatus` only those whose stored status still matches, atomically), `objects`,
+`onlyIfStatus` only those whose stored status still matches, atomically; a value is checked
+against the field as it is now, not the step's memo, and a refusal is BAD_REQUEST with
+`attributeErrorData`), `objects`,
 `ai.model()` / `ai.modelId()` (the workspace's model, BYO key or gateway; null when AI isn't
 configured), `web.fetchPage(url)` (SSRF-guarded page fetch → text), `kv`,
 `runs.start({ jobId, input, title, key? })` (`key`: a run this plugin already started with it is
@@ -726,7 +729,9 @@ never throws; `registry.test.ts` holds its bindings to the manifests.
 **Templates.** A template is the objects, fields, views and sample rows a new workspace starts with.
 The manifest declares what its card shows (`id`, `title`, `description`, its `objects`' slugs). The
 server binds the body (`api.templates.bind`), so sample rows never ship to a browser.
-`validateTemplates` (`crm/templates.ts`) refuses a bad one at load (`bad_template`).
+`validateTemplates` (`crm/templates.ts`) refuses a bad one at load (`bad_template`): among others,
+two objects of one name or two fields of one label, ignoring case, a field labelled like a system
+column (Record ID, Created, Updated), and an object name two templates share.
 
 **Icons.** `icon` takes a name from the curated set in `@repo/contract/icon` (`ICON_NAMES`; objects
 pick from `OBJECT_ICON_NAMES`). It is a type, so an unknown icon doesn't compile.
