@@ -8,13 +8,13 @@ import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 import { Switch } from "@repo/ui/components/switch";
 
+import { aiSetupMessageFor } from "@repo/contract/ai/ai-setup-copy";
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
-import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
 import { orpc } from "@/orpc/client";
 
 import { BuiltInBadge, CATEGORY_LABELS, PluginStateBadge } from "./plugin-badges";

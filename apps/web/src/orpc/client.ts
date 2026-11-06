@@ -1,7 +1,7 @@
 /*
- * The browser's oRPC client: the link to `/api/orpc`, the raw typed client and the TanStack Query
- * utils (`orpc`) every query and mutation is built from. React-free, so the cache's mutation
- * effects (`mutation-effects.ts`) build their keys from the same utils the pages read with.
+ * The browser's oRPC client: the link to `/api/orpc` and the TanStack Query utils (`orpc`) every
+ * query and mutation is built from. React-free, so the cache's mutation effects
+ * (`mutation-effects.ts`) build their keys from the same utils the pages read with.
  */
 import { createORPCClient, onError, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -11,10 +11,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { CallContext, ContractClient } from "@repo/contract";
 import { notAMemberData } from "@repo/contract/error-data";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
-
-/** The context of a raw `client` call in `workspace`: `client.agent.token(input, inWorkspace(slug))`. */
-export const inWorkspace = (workspace: string) =>
-  ({ context: { workspace } }) satisfies { context: CallContext };
 
 /** Who hears that a call was refused because the person isn't a member of its workspace. */
 const notAMemberListeners = new Set<(workspace: string) => void>();
@@ -73,12 +69,11 @@ const link = new RPCLink<CallContext>({
 });
 
 /**
- * Raw typed client, for the calls that aren't the app's reads or writes (the copilot's stream
- * token). It bypasses the query cache, so no write goes through it: writes are mutations
- * (`useMutation(orpc.<ns>.<proc>.mutationOptions())`), whose effects the cache applies. A call in
- * a workspace names it (`inWorkspace`).
+ * The typed client the utils below are built from. Module-local: every read and write goes
+ * through the utils, so the cache applies its effects; the one raw call (the copilot's stream
+ * token, which mustn't be cached) is the utils' own `.call`, naming its workspace.
  */
-export const client: ContractClient<CallContext> = createORPCClient(link);
+const client: ContractClient<CallContext> = createORPCClient(link);
 
 /**
  * The workspace each query client serves. A tab keeps a query client per workspace it shows

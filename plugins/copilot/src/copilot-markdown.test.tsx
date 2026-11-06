@@ -2,12 +2,37 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToString } from "react-dom/server";
 
+import type { LinkProps } from "@repo/plugin-sdk/app";
+import { PluginHostContext } from "@repo/plugin-sdk/app";
+import { fakeHost } from "@repo/plugin-sdk/testing";
+
 import { CopilotMarkdown, isAppPath } from "./copilot-markdown";
 
+/** The host's in-app link, marked so a test can tell it from a plain one. */
+const AppLink = ({ children, className, href }: LinkProps) => (
+  <a data-app-link="" href={href} className={className}>
+    {children}
+  </a>
+);
+
+const HOST = fakeHost({ components: { ...fakeHost().components, Link: AppLink } });
+
 const render = (markdown: string) =>
-  renderToString(<CopilotMarkdown streaming={false}>{markdown}</CopilotMarkdown>);
+  renderToString(
+    <PluginHostContext value={HOST}>
+      <CopilotMarkdown streaming={false}>{markdown}</CopilotMarkdown>
+    </PluginHostContext>,
+  );
 
 describe("CopilotMarkdown", () => {
+  test("an in-app link is the host's (it navigates in the app); any other opens a tab", () => {
+    const html = render(
+      "[Acme](/acme-k3x9q0/objects/companies/42) and [docs](https://example.com/docs)",
+    );
+    assert.match(html, /<a data-app-link="" href="\/acme-k3x9q0\/objects\/companies\/42"/u);
+    assert.match(html, /<a href="https:\/\/example\.com\/docs" target="_blank" rel="noreferrer"/u);
+  });
+
   test("turns a remote image into a link instead of loading it", () => {
     const html = render("![x](https://attacker.example/c.png?d=1)");
     assert.doesNotMatch(html, /<img/u);

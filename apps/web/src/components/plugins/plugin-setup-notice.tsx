@@ -6,11 +6,11 @@ import { Button, buttonVariants } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
 
+import { aiSetupMessageFor } from "@repo/contract/ai/ai-setup-copy";
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { aiSetupMessageFor } from "@/lib/ai-setup-copy";
 
 /** "Setup needed" for the plugins `pluginsNeedingSetup` picked, with where to fix each. */
 export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {

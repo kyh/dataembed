@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { openConversationInputs, useEveAgent } from "eve/react";
 import type { ConversationState, EveMessage, UseEveAgentHelpers } from "eve/react";
@@ -12,12 +11,9 @@ import { buttonVariants } from "@repo/ui/components/button";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { AgentThread, AiProvider } from "@repo/contract/ai/ai-schema";
+import { ASK_ADMIN_FOR_AI_CREDENTIALS } from "@repo/contract/ai/ai-setup-copy";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
-import { useMayCallOnceKnown, usePageContext } from "@repo/plugin-sdk/app";
-import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { ASK_ADMIN_FOR_AI_CREDENTIALS } from "@/lib/ai-setup-copy";
-import { showError } from "@/lib/show-error";
-import { orpc } from "@/orpc/client";
+import { Link, useHost, useMayCallOnceKnown, usePageContext } from "@repo/plugin-sdk/app";
 
 import { CopilotComposer } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
@@ -91,7 +87,7 @@ const ConversationError = ({
 }) => {
   // Credentials are fixed in the AI settings, by an admin: members are asked to go to one.
   const mayChangeAi = useMayCallOnceKnown(["ai", "updateSettings"]);
-  const workspace = useWorkspaceSlug();
+  const { slug: workspace } = useHost();
   const toSettings = notice.linkToSettings && mayChangeAi;
   const message =
     notice.linkToSettings && !mayChangeAi ? ASK_ADMIN_FOR_AI_CREDENTIALS : notice.message;
@@ -206,6 +202,7 @@ export const ThreadConversation = ({
 }: ThreadConversationProps) => {
   const pageContext = usePageContext();
   const queryClient = useQueryClient();
+  const { orpc, showError } = useHost();
   const agent = useEveAgent({
     auth: { bearer: () => tokens.get(thread.id) },
     initialSession: { sessionId: thread.eveSessionId, streamIndex: 0 },

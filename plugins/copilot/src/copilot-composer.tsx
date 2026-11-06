@@ -5,14 +5,14 @@ import { useQuery } from "@tanstack/react-query";
 import { AtSignIcon } from "lucide-react";
 import { PromptInput } from "@repo/ui/components/ai/prompt-input";
 
-import { usePageContext } from "@repo/plugin-sdk/app";
-import { orpc } from "@/orpc/client";
+import { useHost, usePageContext } from "@repo/plugin-sdk/app";
 
 import { describeTurnContext } from "./turn-context";
 
 /** Shows what the next message will be about: the object, selection or record on screen. */
 const ContextChip = () => {
   const context = usePageContext();
+  const { orpc } = useHost();
   const objects = useQuery({ ...orpc.objects.list.queryOptions({ input: {} }), staleTime: 60_000 });
   const object =
     objects.data?.objects.find(

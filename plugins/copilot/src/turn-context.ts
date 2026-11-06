@@ -4,17 +4,31 @@ import type { PageContext } from "@repo/plugin-sdk/app";
 
 /**
  * What the copilot is told about the page with each message (eve's per-turn `clientContext`: in
- * the model's context for that turn only, never stored in history). Only what is set is sent;
- * a large selection is capped, with the full count alongside.
+ * the model's context for that turn only, never stored in history): the kind of page, the
+ * sections it shows (a home or record page is a layout of them), its object, view, record and
+ * selection. Only what is set is sent; a large selection and a long list of sections are capped,
+ * with the full count alongside.
  */
 
 /** Enough ids for "these" to mean something; beyond it the agent queries by filter instead. */
 export const MAX_CONTEXT_RECORD_IDS = 50;
 
+/** More sections than any page shows by default; beyond it the agent reads the layout instead. */
+export const MAX_CONTEXT_SECTIONS = 30;
+
 export const toTurnContext = (context: PageContext, path: string | null): JsonObject => {
   const page: JsonObject = {};
   if (path) {
     page.path = path;
+  }
+  if (context.page) {
+    page.page = context.page;
+  }
+  if (context.sections.length > 0) {
+    page.sections = context.sections.slice(0, MAX_CONTEXT_SECTIONS);
+    if (context.sections.length > MAX_CONTEXT_SECTIONS) {
+      page.sectionCount = context.sections.length;
+    }
   }
   if (context.objectSlug ?? context.objectId) {
     page.object = context.objectSlug ?? context.objectId;

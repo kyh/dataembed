@@ -2,12 +2,12 @@
 
 import { createContext, use } from "react";
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { Streamdown } from "streamdown";
 import type { Components } from "streamdown";
 import { cn } from "cn";
 
-import { sameOriginPath } from "@/lib/paths";
+import { sameOriginPath } from "@repo/contract/workspace/workspace-paths";
+import { Link } from "@repo/plugin-sdk/app";
 
 /**
  * Same-origin paths (`/acme-k3x9q0/objects/companies/42`) navigate in the app; anything else opens

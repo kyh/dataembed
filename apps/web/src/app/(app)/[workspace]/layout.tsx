@@ -8,6 +8,7 @@ import { SidebarSections, WorkspaceName } from "@/components/app/app-sidebar";
 import { PageContextProvider } from "@/components/app/page-context";
 import { UserMenu } from "@/components/app/user-menu";
 import { WorkspaceProvider } from "@/components/app/workspace-provider";
+import { ShellAside } from "@/components/layout/shell-aside";
 import { getSession } from "@/lib/auth-server";
 import { noIndex } from "@/lib/page-metadata";
 import { HydrateClient, prefetchSettled } from "@/orpc/server";
@@ -21,12 +22,13 @@ export const metadata: Metadata = { robots: noIndex };
  * The workspace's frame, for a member of the workspace the URL names (`requireMember`: anyone
  * else finds no such page). Signed out, it frames nothing: the page below sends the viewer to
  * sign in and back to that page (a layout can't know its path, so its own redirect would land
- * them on the workspace's home instead). The sidebar hydrates from the server's own snapshot of
- * `workspace.get`, `objects.list` and the shell layout (its sections, and the role-gated controls
- * among them): a client fetch could answer before the page's boundary hydrates, and the page
- * (which prefetches the same queries in this request's cache) would then hydrate with data the
- * server never rendered. Signed in, plugin UI reaches the app through the host
- * (`PluginHostProvider`), which opens the "New object" dialog through `CreateObjectProvider`.
+ * them on the workspace's home instead). The sidebar and the side panel hydrate from the server's
+ * own snapshot of `workspace.get`, `objects.list` and the shell layout (the sidebar's sections and
+ * the role-gated controls among them, the side panel's occupant): a client fetch could answer
+ * before the page's boundary hydrates, and the page (which prefetches the same queries in this
+ * request's cache) would then hydrate with data the server never rendered. Signed in, plugin UI
+ * reaches the app through the host (`PluginHostProvider`), which opens the "New object" dialog
+ * through `CreateObjectProvider`.
  */
 const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">) => {
   const { workspace } = await params;
@@ -46,6 +48,11 @@ const WorkspaceFrame = async ({ children, params }: LayoutProps<"/[workspace]">)
         <CreateObjectProvider>
           <PluginHostProvider>
             <AppShell
+              aside={
+                <HydrateClient queries={snapshot}>
+                  <ShellAside />
+                </HydrateClient>
+              }
               sidebar={{
                 sections: (
                   <HydrateClient queries={snapshot}>

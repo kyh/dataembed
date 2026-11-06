@@ -253,7 +253,10 @@ const pageNameOf = (layout: Layout) => {
   }
 };
 
-/** Escape leaves edit mode, unless a dialog, sheet or menu of it has the key. */
+/**
+ * Escape leaves edit mode, unless a dialog, sheet or menu of it has the key, or the side panel
+ * does (`ShellAside`: a conversation beside the page isn't part of what is being customized).
+ */
 const useEscapeToLeave = (editing: boolean, leave: () => void) => {
   const onEscape = useEffectEvent(leave);
   useEffect(() => {
@@ -265,7 +268,9 @@ const useEscapeToLeave = (editing: boolean, leave: () => void) => {
       if (
         event.key === "Escape" &&
         !event.defaultPrevented &&
-        !target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')
+        !target?.closest(
+          '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-side-panel]',
+        )
       ) {
         onEscape();
       }
