@@ -1,8 +1,9 @@
 /**
  * The plugin boundary, read from the files themselves (the lint enforces the imports too; this
  * also checks what lint can't see): every plugin package is bundled and exports exactly the entries
- * the composition root lists, depends only on what plugins may use, imports nothing it mustn't,
- * and makes no raw call but the copilot's token read.
+ * the composition root lists, depends only on what plugins may use (at the catalog's versions,
+ * which the app shares), imports nothing it mustn't, and makes no raw call but the copilot's token
+ * read.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -140,6 +141,18 @@ describe("plugin boundaries", () => {
         [],
         `${id} devDependencies`,
       );
+    }
+  });
+
+  test("a plugin names no version of its own: the app and every plugin share the catalog's", () => {
+    // The copilot's `eve/react` client must speak the protocol of the app's eve server, and the
+    // app styles the copilot's `streamdown` (its CSS, Tailwind's scan of its dist).
+    for (const id of pluginDirs) {
+      const { dependencies, devDependencies, peerDependencies } = packageOf(id);
+      const pinned = Object.entries({ ...dependencies, ...devDependencies, ...peerDependencies })
+        .filter(([, spec]) => spec !== "catalog:" && !spec.startsWith("workspace:"))
+        .map(([name, spec]) => `${name}@${spec}`);
+      assert.deepEqual(pinned, [], `${id} versions`);
     }
   });
 

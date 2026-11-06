@@ -37,7 +37,7 @@
     "better-auth": "catalog:",
     "class-variance-authority": "catalog:",
     "cn": "catalog:",
-    "eve": "0.71.0",
+    "eve": "catalog:",
     "fumadocs-core": "^16.17.8",
     "fumadocs-mdx": "^15.4.10",
     "fumadocs-ui": "^16.17.8",
@@ -47,7 +47,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-error-boundary": "catalog:",
-    "streamdown": "^2.7.1",
+    "streamdown": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

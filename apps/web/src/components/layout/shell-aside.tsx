@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@repo/ui/components/sheet";
 
 import type { Layout } from "@repo/contract/layout/layout-schema";
@@ -35,14 +35,8 @@ const useAsideShortcut = (enabled: boolean) => {
 
 const close = () => setAsideOpen(false);
 
-/**
- * The side panel, docked on the right of every app page from `md` up (a full-height sheet below
- * it): the shell layout's `shell.aside` occupant, inside its boundary, given a way to close
- * itself. Opened and closed by the page header's `AsideToggle` or ⌘J; with no occupant (hidden,
- * or its plugin off) it renders nothing and ⌘J does nothing. The shell layout is prefetched with
- * the workspace's layout.
- */
-export const ShellAside = () => {
+/** The shell layout's `shell.aside` occupant, docked or in a sheet; nothing without one. */
+const AsideOccupant = () => {
   const layout = useSurfaceLayout({ surface: "shell" });
   const open = useAsideOpen();
   const isDesktop = useIsDesktop();
@@ -84,3 +78,18 @@ export const ShellAside = () => {
     </Sheet>
   );
 };
+
+/**
+ * The side panel, docked on the right of every app page from `md` up (a full-height sheet below
+ * it): the shell layout's `shell.aside` occupant, inside its boundary, given a way to close
+ * itself. Opened and closed by the page header's `AsideToggle` or ⌘J; with no occupant (hidden,
+ * or its plugin off) it renders nothing and ⌘J does nothing. The shell layout is prefetched with
+ * the workspace's layout; reading it suspends within the panel's own boundary, so a layout the
+ * server couldn't prefetch leaves only the panel to the client, not the frame around the page.
+ * Its fallback is nothing: the server and the first client render show the panel closed anyway.
+ */
+export const ShellAside = () => (
+  <Suspense fallback={null}>
+    <AsideOccupant />
+  </Suspense>
+);

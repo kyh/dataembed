@@ -42,8 +42,11 @@ const SESSION_ACTIONS = new Map([
   ["/stream", "GET"],
 ]);
 
+/** The session routes that only stop work: cancelling the turn, and retiring the session. */
+const STOPPING_ACTIONS = new Set(["/cancel", "/reset"]);
+
 /** The parts of an eve request the decision needs. */
-interface CopilotRequest {
+export interface CopilotRequest {
   method: string;
   /** `operationId` of a session-create request body, when it has one. */
   operationId: string | null;
@@ -87,6 +90,12 @@ const sessionRouteOf = (pathname: string) => {
 /** Whether a request creates a session (the only one whose body the decision reads). */
 export const isSessionCreate = (method: string, pathname: string) =>
   method === "POST" && pathname.replace(/\/$/u, "") === `${EVE_PREFIX}/session`;
+
+/** Whether a request only stops a session's work: cancels its turn, or retires the session. */
+export const isSessionStop = (method: string, pathname: string) => {
+  const route = sessionRouteOf(pathname);
+  return method === "POST" && route !== null && STOPPING_ACTIONS.has(route.action);
+};
 
 /** Whether an eve request may proceed, and as whom. */
 export const authorizeCopilotRequest = (request: CopilotRequest): CopilotDecision => {

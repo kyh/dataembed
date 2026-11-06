@@ -2,14 +2,13 @@
  * eve's HTTP channel (`/eve/v1/*`), open only to copilot agent tokens.
  *
  * The server mints tokens for a person's own threads (`agent.startThread` / `agent.token` in
- * oRPC); eve itself doesn't check who owns a session, so every request is checked here:
- * - `authorizeCopilotRequest`: session creation only with the server's creation token for the
- *   thread named as `operationId`, and with a token pinned to a session only that session's
- *   message (or approval), stream, cancel and reset routes; nothing else;
- * - `copilotPrincipalIsMember`: the token's person must still belong to its workspace, unbanned,
- *   so someone removed from it loses the copilot at once rather than when their token expires;
- * - `copilotIsOn`: the workspace must still have the copilot on (oRPC refuses `agent.token` and
- *   `agent.startThread` while it is off; this refuses a token minted before it was turned off).
+ * oRPC); eve itself doesn't check who owns a session, so every request is checked here
+ * (`admitCopilotRequest`): the token must open the route (session creation only with the
+ * server's creation token for the thread named as `operationId`; a session's message or approval,
+ * stream, cancel and reset routes only with a token pinned to that session), its person must
+ * still be a member of its workspace, and the copilot must be on there, except to cancel a turn
+ * or retire a session, which only stop work (a thread deleted while the copilot is off still
+ * retires its session).
  *
  * A follow-up message (or approval) posted to a session marks its thread active
  * (`touchCopilotThread`, best effort), so the thread list shows the latest conversation first.
@@ -18,15 +17,9 @@
  * agent has no subagents or schedules that call back into the channel, and a fallback would let
  * a request skip the ownership check.
  */
-import {
-  authorizeCopilotRequest,
-  copilotPrincipalIsMember,
-  copilotSubject,
-  isSessionCreate,
-} from "@repo/service/agent-tools/copilot-auth";
+import { admitCopilotRequest } from "@repo/service/agent-tools/copilot-admission";
+import { isSessionCreate } from "@repo/service/agent-tools/copilot-auth";
 import { touchCopilotThread } from "@repo/service/agent/threads";
-import { COPILOT_OFF_MESSAGE, copilotIsOn } from "@repo/service/routers/agent-router";
-import { NO_LONGER_A_MEMBER_MESSAGE } from "@repo/service/workspace/resolve-workspace";
 import type { AuthFn } from "eve/channels/auth";
 import {
   extractBearerToken,
@@ -58,20 +51,13 @@ const operationIdOf = async (request: Request) => {
 const agentToken: AuthFn<Request> = withAuthChallenges(
   async (request) => {
     const { pathname } = new URL(request.url);
-    const decision = authorizeCopilotRequest({
+    const decision = await admitCopilotRequest({
       method: request.method,
       operationId: isSessionCreate(request.method, pathname) ? await operationIdOf(request) : null,
       pathname,
       token: extractBearerToken(request.headers.get("authorization")),
     });
     if (decision.ok) {
-      const subject = copilotSubject(decision.principal);
-      if (subject === null || !(await copilotPrincipalIsMember(decision.principal))) {
-        throw new ForbiddenError({ message: NO_LONGER_A_MEMBER_MESSAGE });
-      }
-      if (!(await copilotIsOn(subject.organizationId))) {
-        throw new ForbiddenError({ message: COPILOT_OFF_MESSAGE });
-      }
       if (isSessionMessage(request.method, pathname)) {
         await touchCopilotThread(decision.principal);
       }

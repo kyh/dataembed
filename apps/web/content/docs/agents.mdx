@@ -1,14 +1,14 @@
 ---
 title: Agents
 description: The built-in copilot, the model behind it, and connecting your own agent over MCP by signing in or with a scoped API key.
-lastModified: 2026-10-29
+lastModified: 2026-11-06
 ---
 
 Everything you can do in the app is also a **tool** an agent can call. The built-in **copilot** uses those tools with your approval; **your own agent** — Claude, ChatGPT, Claude Code, Cursor or a script — uses the same tools over MCP, limited to what you allowed when you connected it (or to its API key's [scopes](#scopes)). Either way, every change goes through the same checks and shows up in the record's activity under the copilot's name, the app's or the key's.
 
 ## The copilot
 
-Open it with the **Copilot** button at the top-right of any page, or **⌘J** / **Ctrl+J**. It docks beside the page (a full-screen sheet on phones) and stays open as you move around.
+Open it with the side-panel button at the top right of any page (a panel icon whose tooltip reads **Copilot**), or **⌘J** / **Ctrl+J**. It docks beside the page (a full-screen sheet on phones) and stays open as you move around. The button isn't there when an admin has turned the **Copilot** plugin off in **Settings → Plugins**, or when **Show side panel** is off in **Customize sidebar**.
 
 - **It sees your page.** Each message carries what you're looking at — the object, the view, the selected rows or the open record — so "enrich these" or "who owns this deal?" mean what you'd expect. The chip in the composer shows what it will see.
 - **It asks before it writes.** Reading and searching in the workspace run straight away. Every change — records, fields, views, settings, the team — and every call that reaches outside the workspace (any plugin action, **Search the web** included, testing a database connection or a model, an invitation email) waits for you to **Approve** or **Deny**, with what it will do shown in the card. Passwords and keys show as dots there.

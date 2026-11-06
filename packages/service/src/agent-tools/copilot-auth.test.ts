@@ -5,7 +5,12 @@ import { describe, test } from "node:test";
 
 import { mintAgentToken } from "../agent/agent-token";
 import type { CopilotDecision } from "./copilot-auth";
-import { authorizeCopilotRequest, COPILOT_AUTHENTICATOR, copilotPrincipal } from "./copilot-auth";
+import {
+  authorizeCopilotRequest,
+  COPILOT_AUTHENTICATOR,
+  copilotPrincipal,
+  isSessionStop,
+} from "./copilot-auth";
 
 /**
  * The eve channel's policy: creation tokens create, and session tokens reach only their own
@@ -125,6 +130,23 @@ describe("copilot route auth", () => {
         403,
         pathname,
       );
+    }
+  });
+
+  test("cancelling a turn and retiring a session are the routes that only stop work", () => {
+    for (const [method, pathname, stops] of [
+      ["POST", "/eve/v1/session/wrun_A/cancel", true],
+      ["POST", "/eve/v1/session/wrun_A/reset", true],
+      ["POST", "/eve/v1/session/wrun_A%2Fx/reset", true],
+      ["GET", "/eve/v1/session/wrun_A/reset", false],
+      ["POST", "/eve/v1/session/wrun_A", false],
+      ["POST", "/eve/v1/session/wrun_A/", false],
+      ["GET", "/eve/v1/session/wrun_A/stream", false],
+      ["POST", "/eve/v1/session/wrun_A/cancel/extra", false],
+      ["POST", "/eve/v1/session", false],
+      ["POST", "/eve/v1/reset", false],
+    ] as const) {
+      assert.equal(isSessionStop(method, pathname), stops, `${method} ${pathname}`);
     }
   });
 

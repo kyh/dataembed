@@ -24,9 +24,11 @@ export const copilotIsOn = (organizationId: string) =>
   isPluginEnabled(organizationId, COPILOT_PLUGIN);
 
 /**
- * Refuses a conversation's start or a token while the copilot is off: nothing reaches eve then
- * (the eve channel checks again on every request, for a token minted before it was turned off).
- * Listing, renaming and deleting threads stay open, so a person can still tidy their history.
+ * Refuses a conversation's start or a token while the copilot is off: no work reaches eve then
+ * (the eve channel checks again on every request that starts or continues work, for a token
+ * minted before it was turned off: `copilot-admission.ts`). Listing, renaming and deleting
+ * threads stay open, so a person can still tidy their history; deleting one still retires its eve
+ * session.
  */
 const requireCopilotOn = async (workspace: WorkspaceContext) => {
   if (!(await copilotIsOn(workspace.organizationId))) {

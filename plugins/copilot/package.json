@@ -17,9 +17,9 @@
     "@repo/plugin-sdk": "workspace:^",
     "@repo/ui": "workspace:*",
     "cn": "catalog:",
-    "eve": "0.71.0",
+    "eve": "catalog:",
     "lucide-react": "catalog:",
-    "streamdown": "^2.7.1",
+    "streamdown": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
