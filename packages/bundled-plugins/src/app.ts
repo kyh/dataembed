@@ -3,6 +3,7 @@
  * plugins (`IN_APP_PLUGIN_IDS`) are bound in apps/web, which adds them (`PLUGIN_APPS`).
  */
 import aiEnrichApp from "@repo/plugin-ai-enrich/app";
+import coreFieldsApp from "@repo/plugin-core-fields/app";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import webSearchApp from "@repo/plugin-web-search/app";
 
@@ -12,7 +13,7 @@ export const BUNDLED_APPS = {
   "ai-enrich": aiEnrichApp,
   copilot: null,
   "copilot-instructions": null,
-  "core-fields": null,
+  "core-fields": coreFieldsApp,
   "core-home": null,
   "core-nav": null,
   "core-record": null,

@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { AttributeConfig, AttributeType } from "@repo/contract/crm/attribute-schema";
 import { newOptionColor } from "@repo/contract/crm/attribute-schema";
+import { DEFAULT_CURRENCY } from "@repo/contract/crm/select-options";
 import type { ImportTablesInput } from "@repo/contract/data-source/data-source-schema";
 import { DATA_SOURCE_KINDS } from "@repo/contract/data-source/kinds";
 import { humanize } from "@repo/contract/text";
@@ -22,7 +23,6 @@ import type { DbExecutor, DbTransaction } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toCrmObject } from "./dto";
 import { badRequest, conflict, isUniqueViolation } from "./errors";
-import { DEFAULT_CURRENCY } from "./field-types";
 import { loadAttributeRowsByObject, requireDataSourceRef, sameColumns } from "./metadata";
 import type { NewAttributeRow } from "./metadata-store";
 import { insertAttributeRows, insertObjectRow, objectNamesOf } from "./metadata-store";

@@ -6,6 +6,7 @@ import {
   firstLine,
   formatCount,
   humanize,
+  listSome,
   oneLine,
   pluralize,
   pluralNoun,
@@ -60,6 +61,14 @@ describe("pluralize", () => {
   test("pluralNoun is the noun alone", () => {
     assert.equal(pluralNoun(1, "table"), "table");
     assert.equal(pluralNoun(5, "table"), "tables");
+  });
+});
+
+describe("listSome", () => {
+  test("lists every item up to the cap, then says how many more there are", () => {
+    assert.equal(listSome([], 3), "");
+    assert.equal(listSome(["a", "b"], 3), "a, b");
+    assert.equal(listSome(["a", "b", "c", "d", "e"], 2), "a, b, and 3 more");
   });
 });
 

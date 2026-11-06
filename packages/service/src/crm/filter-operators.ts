@@ -7,9 +7,9 @@ import type { FilterTarget } from "@repo/contract/crm/filter-conditions";
 import { isOperatorAllowed, unknownOptions } from "@repo/contract/crm/filter-conditions";
 import type { FilterCondition } from "@repo/contract/crm/filter-schema";
 import { operatorsFor } from "@repo/contract/crm/filter-schema";
+import { selectOptionList } from "@repo/contract/crm/select-options";
 
 import { badRequest } from "./errors";
-import { optionList } from "./field-types";
 
 /**
  * BAD_REQUEST unless the attribute takes the condition, saying what it takes instead: its
@@ -28,7 +28,7 @@ export const assertConditionAllowed = (
   const unknown = unknownOptions(target, variant, condition);
   if (unknown.length > 0) {
     throw badRequest(
-      `${target.label} has no option ${unknown.map((value) => `"${value}"`).join(", ")}. Filter by option values: ${optionList(target.config)}.`,
+      `${target.label} has no option ${unknown.map((value) => `"${value}"`).join(", ")}. Filter by option values: ${selectOptionList(target.config)}.`,
     );
   }
 };

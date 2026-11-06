@@ -11,6 +11,7 @@ import {
   aiConfigSchema,
   readConfigDraft,
   validateConfigDraft,
+  withConfigChange,
 } from "./config";
 import { manifest } from "./manifest";
 import { makeAiAttribute } from "./testing/fixtures";
@@ -126,5 +127,18 @@ describe("manifest", () => {
       manifest.contributes.fieldTypes.map((type) => [type.id, type.cellAction, type.storage]),
       [["ai", "run-cells", "overlay"]],
     );
+  });
+});
+
+describe("withConfigChange", () => {
+  it("merges a change into the draft's plugin config and keeps the rest of the config", () => {
+    assert.deepEqual(withConfigChange({}, { prompt: "Sum up {{name}}" }), {
+      plugin: { ...DEFAULT_CONFIG, prompt: "Sum up {{name}}" },
+    });
+    const draft = { currency: "EUR", plugin: { ...DEFAULT_CONFIG, prompt: "Stage?" } };
+    assert.deepEqual(withConfigChange(draft, { options: ["Won"], outputType: "select" }), {
+      currency: "EUR",
+      plugin: { ...DEFAULT_CONFIG, options: ["Won"], outputType: "select", prompt: "Stage?" },
+    });
   });
 });

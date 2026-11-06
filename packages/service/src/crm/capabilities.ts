@@ -22,8 +22,12 @@ export type WriteMode = "create" | "update";
  */
 export const isLive = (row: AttributeRow) => isFilterableAttribute(row);
 
-/** Records sort by an attribute only when its values are in a column of the table, still there. */
-export const isSortable = (row: AttributeRow): row is ColumnAttributeRow => isColumnAttribute(row);
+/**
+ * Records sort by an attribute only when its values are in a column of the table, still there,
+ * and its type sorts (json and references don't; a type no longer registered doesn't either).
+ */
+export const isSortable = (row: AttributeRow): row is ColumnAttributeRow =>
+  isColumnAttribute(row) && registeredFieldType(row.type)?.sortable === true;
 
 /**
  * Why a write can't set an attribute's value, whatever the object allows: a system or read-only

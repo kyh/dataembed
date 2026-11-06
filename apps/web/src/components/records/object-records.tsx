@@ -10,6 +10,7 @@ import { Icon } from "@repo/ui/components/icon";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup } from "@repo/contract/crm/filter-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { View, ViewConfig } from "@repo/contract/crm/view-schema";
@@ -39,7 +40,6 @@ import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 import { actionAppliesTo } from "@/components/plugins/use-plugins";
-import { isVisibleAttribute } from "@/lib/attribute-types";
 
 import { ActiveRuns } from "./active-runs";
 import { groupCellUpdates, useGridFields } from "./grid-fields";
@@ -130,18 +130,11 @@ export const ObjectRecords = ({
   const [searchText, setSearchText] = useState("");
   // Bumped to clear the search box (it keeps its own text while typing).
   const [searchResetKey, setSearchResetKey] = useState(0);
-  const {
-    actions,
-    dialog,
-    fieldTypeInfo,
-    plugins,
-    run: runAction,
-    runCell,
-  } = usePluginRunner(object);
+  const { actions, dialog, plugins, run: runAction, runCell } = usePluginRunner(object);
   const [editing, setEditing] = useState<{ attribute: Attribute | null } | null>(null);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const { height, ref: gridAreaRef } = useElementHeight();
-  const { filterFields, sortFields } = useGridFields(attributes, fieldTypeInfo);
+  const { filterFields, sortFields } = useGridFields(attributes);
 
   const activeFilter = useMemo(() => getActiveFilterGroup(config.filter), [config.filter]);
   const search = searchText.trim();
@@ -178,15 +171,8 @@ export const ObjectRecords = ({
     [],
   );
   const columns = useMemo(
-    () =>
-      buildRecordColumns({
-        attributes,
-        object,
-        onAddField: object.primaryKey === null ? null : () => openFieldEditor(null),
-        pluginTypeInfo: fieldTypeInfo,
-        workspace,
-      }),
-    [attributes, fieldTypeInfo, object, openFieldEditor, workspace],
+    () => buildRecordColumns({ attributes, object, onEditField: openFieldEditor, workspace }),
+    [attributes, object, openFieldEditor, workspace],
   );
   const runColumnAction = useCallback(
     (action: PluginActionInfo, attribute: Attribute) =>
@@ -243,12 +229,15 @@ export const ObjectRecords = ({
     getRowId: (row) => row.id,
     manualSorting: true,
     onCellsUpdate: (cells) => {
-      const { notJson, updates } = groupCellUpdates(cells, attributesById);
-      const [first] = notJson;
+      const { unreadable, updates } = groupCellUpdates(cells, attributesById);
+      const [first] = unreadable;
       if (first) {
+        const { name } = first.expected;
         toast.error(
-          notJson.length === 1 ? `${first.label} takes JSON` : `${notJson.length} fields take JSON`,
-          { description: 'Write a JSON value, like {"plan": "pro"}, ["a", "b"] or "text".' },
+          unreadable.length === 1
+            ? `${first.attribute.label} takes ${name}`
+            : `${unreadable.length} fields take ${name}`,
+          { description: first.expected.example },
         );
       }
       if (updates.length > 0) {

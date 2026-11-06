@@ -36,6 +36,7 @@ import {
   PROMPT_MAX_CHARS,
   outputTypeSchema,
   readConfigDraft,
+  withConfigChange,
 } from "../config";
 import { promptReferences } from "../template";
 
@@ -131,8 +132,7 @@ export const AiConfigForm = ({ attributes, object, onChange, value }: FieldConfi
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
   const config = readConfigDraft(value.plugin ?? {});
-  const update = (patch: Partial<AiConfig>) =>
-    onChange({ ...value, plugin: { ...config, ...patch } });
+  const update = (patch: Partial<AiConfig>) => onChange(withConfigChange(value, patch));
 
   const referenceable = attributes.filter((attribute) => !attribute.isHidden);
   const known = new Set(attributes.map((attribute) => attribute.slug));

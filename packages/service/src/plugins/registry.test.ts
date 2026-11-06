@@ -37,7 +37,7 @@ const registryWith = (
   createPluginRegistry(
     [coreFields, ...plugins.map((plugin) => plugin.manifest)],
     Object.fromEntries([
-      ["core-fields", null],
+      ["core-fields", BUNDLED_SERVERS["core-fields"]],
       ...plugins.map((plugin) => [plugin.manifest.id, plugin.server ?? null] as const),
     ]),
   );

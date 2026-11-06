@@ -1,6 +1,7 @@
 /**
  * Text as people and models read it, the same on the server and in the browser: cut to a length
- * for messages, logs and titles, counted nouns ("3 records"), counts ("1,204"), and ids as words.
+ * for messages, logs and titles, counted nouns ("3 records"), lists cut short ("a, b, and 3
+ * more"), counts ("1,204"), and ids as words.
  */
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -40,6 +41,10 @@ export const pluralNoun = (count: number, noun: string) => (count === 1 ? noun :
 
 /** A count with its noun (`pluralNoun`): "1 cell", "3 rows", "0 records". */
 export const pluralize = (count: number, noun: string) => `${count} ${pluralNoun(count, noun)}`;
+
+/** For messages: the first `max` items, then how many more there are ("a, b, and 3 more"). */
+export const listSome = (items: readonly string[], max: number) =>
+  `${items.slice(0, max).join(", ")}${items.length > max ? `, and ${items.length - max} more` : ""}`;
 
 const countFormatter = new Intl.NumberFormat("en-US");
 

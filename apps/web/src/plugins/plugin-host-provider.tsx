@@ -6,10 +6,6 @@ import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { CORE_TYPE_META, isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { iconNameSchema } from "@repo/contract/icon";
 import { recordHref } from "@repo/contract/record/record-schema";
 import { APP_ENTRY_PATH } from "@repo/contract/workspace/workspace-paths";
 import type {
@@ -26,7 +22,7 @@ import { TimeAgo } from "@/components/app/time-ago";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { FieldInput } from "@/components/fields/field-input";
 import { FieldValue } from "@/components/fields/field-value";
-import { formatAttributeValue, formatAttributeValueForViewer } from "@/lib/format-value";
+import { formatFieldValue } from "@/components/fields/format-field-value";
 import { showError } from "@/lib/show-error";
 import { applyAgentCalls } from "@/orpc/agent-calls";
 import { orpc } from "@/orpc/client";
@@ -56,32 +52,14 @@ const RecordLink = ({ children, className, object, recordId }: RecordLinkProps) 
 
 const COMPONENTS: HostComponents = { FieldInput, FieldValue, Link, NavLink, RecordLink, TimeAgo };
 
-/** A value as text: the pinned rendering, or the viewer's once hydrated (`viewer`). */
-const format = (
-  attribute: Attribute,
-  value: JsonValue | undefined,
-  options?: { viewer?: boolean },
-) =>
-  options?.viewer === undefined
-    ? formatAttributeValue(attribute, value)
-    : formatAttributeValueForViewer(attribute, value, options.viewer);
-
-/** A field type's label, icon and line behaviour; null for a type this build lacks. */
+/** A field type's label, icon and line behaviour, from its binding; null for a type this build lacks. */
 const fieldTypeOf = (type: string) => {
-  if (isCoreAttributeType(type)) {
-    const meta = CORE_TYPE_META[type];
-    return {
-      icon: iconNameSchema.parse(meta.icon),
-      label: meta.label,
-      multiline: type === "long_text" || type === "json",
-    };
-  }
-  const plugin = appRegistry.fieldType(type);
-  return plugin
+  const fieldType = appRegistry.fieldType(type);
+  return fieldType
     ? {
-        icon: plugin.declaration.icon,
-        label: plugin.declaration.label,
-        multiline: plugin.binding.multiline === true,
+        icon: fieldType.declaration.icon,
+        label: fieldType.declaration.label,
+        multiline: fieldType.binding.multiline === true,
       }
     : null;
 };
@@ -102,7 +80,7 @@ export const PluginHostProvider = ({ children }: { children: ReactNode }) => {
         applyAgentCalls(queryClient, calls, () => router.replace(APP_ENTRY_PATH)),
       components: COMPONENTS,
       createObject,
-      fields: { format, type: fieldTypeOf },
+      fields: { format: formatFieldValue, type: fieldTypeOf },
       navigate: (href, options) => {
         if (options?.replace === true) {
           router.replace(href);

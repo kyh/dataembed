@@ -8,12 +8,34 @@ import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/pop
 
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
+/** Who set a value by hand (a person, an agent) rather than the model; null for the model's. */
+const setByHand = (provenance: Provenance) =>
+  provenance.actor && provenance.actor.type !== "plugin" ? provenance.actor : null;
+
 /** True when there is anything worth showing behind the affordance. */
 export const hasProvenance = (provenance: Provenance | null): provenance is Provenance =>
   Boolean(
     provenance &&
-    (provenance.evidence || provenance.reasoning || (provenance.sources?.length ?? 0) > 0),
+    (provenance.evidence ||
+      provenance.reasoning ||
+      (provenance.sources?.length ?? 0) > 0 ||
+      setByHand(provenance)),
   );
+
+/** Who wrote the value: "Set by Ada — re-running replaces it" for one set by hand. */
+const ProvenanceFooter = ({ provenance }: { provenance: Provenance }) => {
+  const hand = setByHand(provenance);
+  if (hand) {
+    return (
+      <p className="text-xs text-muted-foreground">Set by {hand.name} — re-running replaces it</p>
+    );
+  }
+  return provenance.model || provenance.actor ? (
+    <p className="text-xs text-muted-foreground">
+      {[provenance.model, provenance.actor?.name].filter(Boolean).join(" · ")}
+    </p>
+  ) : null;
+};
 
 /** A small "why" button that opens the cell's evidence, reasoning and sources. */
 export const ProvenancePopover = ({
@@ -64,11 +86,7 @@ export const ProvenancePopover = ({
           </ul>
         </div>
       ) : null}
-      {provenance.model || provenance.actor ? (
-        <p className="text-xs text-muted-foreground">
-          {[provenance.model, provenance.actor?.name].filter(Boolean).join(" · ")}
-        </p>
-      ) : null}
+      <ProvenanceFooter provenance={provenance} />
     </PopoverContent>
   </Popover>
 );

@@ -18,6 +18,7 @@ import { Textarea } from "@repo/ui/components/textarea";
 import { getIsSameJsonValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { valueText } from "@repo/contract/crm/value-text";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type {
   RecordChange,
@@ -25,8 +26,7 @@ import type {
   RecordEventKind,
 } from "@repo/contract/record/record-schema";
 import { TimeAgo } from "@/components/app/time-ago";
-import { formatAttributeValueForViewer } from "@/lib/format-value";
-import { valueText } from "@/lib/record-values";
+import { formatFieldValue } from "@/components/fields/format-field-value";
 import { orpc } from "@/orpc/client";
 
 const KIND_ICONS: Record<RecordEventKind, ReactNode> = {
@@ -44,7 +44,7 @@ const changeValue = (
   hydrated: boolean,
 ) => {
   const text = attribute
-    ? formatAttributeValueForViewer(attribute, value, hydrated)
+    ? formatFieldValue(attribute, value, { viewer: hydrated })
     : valueText(value);
   return text === "" ? <span className="italic">empty</span> : text;
 };

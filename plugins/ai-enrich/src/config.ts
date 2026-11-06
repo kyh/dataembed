@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { Attribute, AttributeConfigInput } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 
 /** The plugin's id (its manifest's), which namespaces its field type. */
@@ -87,14 +87,15 @@ export const validateConfigDraft = (value: JsonObject): string | null => {
   return issue?.message ?? CONFIG_MESSAGES.invalid;
 };
 
-/** The config of an AI attribute, or null when it isn't one or its config is invalid. */
-export const aiConfigOf = (attribute: Attribute): AiConfig | null => {
-  if (attribute.type !== AI_ATTRIBUTE_TYPE) {
-    return null;
-  }
-  const parsed = aiConfigSchema.safeParse(attribute.config.plugin ?? {});
+/** An AI field's `config.plugin` as its config, or null when it is invalid. */
+export const parseAiConfig = (plugin: JsonObject | undefined): AiConfig | null => {
+  const parsed = aiConfigSchema.safeParse(plugin ?? {});
   return parsed.success ? parsed.data : null;
 };
+
+/** The config of an AI attribute, or null when it isn't one or its config is invalid. */
+export const aiConfigOf = (attribute: Attribute): AiConfig | null =>
+  attribute.type === AI_ATTRIBUTE_TYPE ? parseAiConfig(attribute.config.plugin) : null;
 
 export const DEFAULT_CONFIG: AiConfig = {
   autoRun: false,
@@ -117,3 +118,15 @@ export const readConfigDraft = (value: JsonObject): AiConfig => {
   const parsed = draftSchema.safeParse(value);
   return parsed.success ? parsed.data : DEFAULT_CONFIG;
 };
+
+/**
+ * The field editor's config after a change in the AI settings form: the whole draft config with
+ * the changed settings merged into `plugin`, the rest of the config kept as it was.
+ */
+export const withConfigChange = (
+  value: AttributeConfigInput,
+  patch: Partial<AiConfig>,
+): AttributeConfigInput => ({
+  ...value,
+  plugin: { ...readConfigDraft(value.plugin ?? {}), ...patch },
+});

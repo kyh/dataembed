@@ -12,11 +12,13 @@ import { Skeleton } from "@repo/ui/components/skeleton";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import { isVisibleAttribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import { referenceLabelOf } from "@repo/contract/record/record-schema";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
 import { ErrorState } from "@/components/app/error-state";
@@ -26,16 +28,16 @@ import { useSetPageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
-import { referenceLabelOf, useReferenceLabels } from "@/components/records/records-context";
+import { FieldInput } from "@/components/fields/field-input";
+import { useReferenceLabels } from "@/components/records/records-context";
 import type { OptimisticWrite } from "@/components/records/optimistic-writes";
 import { applyWrite, revertWrite } from "@/components/records/optimistic-writes";
 import { usePluginRunner } from "@/components/records/use-plugin-runner";
 import { readBackRow } from "@/components/records/written-records";
-import { isVisibleAttribute, typeIconOf } from "@/lib/attribute-types";
 import { orpc } from "@/orpc/client";
+import { appRegistry } from "@/plugins/registry";
 
 import { ActivityTimeline } from "./activity-timeline";
-import { FieldValueEditor } from "./field-value-editor";
 import { recordTitle } from "./record-title";
 import { RelatedRecords } from "./related-records";
 
@@ -260,11 +262,14 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
                   className="flex h-8 items-center gap-1.5 truncate text-xs text-muted-foreground"
                   title={attribute.description ?? attribute.label}
                 >
-                  <Icon name={typeIconOf(attribute.type)} className="size-3.5 shrink-0" />
+                  <Icon
+                    name={appRegistry.fieldType(attribute.type)?.declaration.icon}
+                    className="size-3.5 shrink-0"
+                  />
                   <span className="truncate">{attribute.label}</span>
                 </dt>
                 <dd className="min-w-0">
-                  <FieldValueEditor
+                  <FieldInput
                     attribute={attribute}
                     context={fieldContext}
                     recordId={recordId}

@@ -5,6 +5,7 @@
  */
 import { isColumnAttribute } from "@repo/contract/crm/attribute-schema";
 import { isUuid } from "@repo/contract/crm/ref-schema";
+import { listSome } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
@@ -12,7 +13,7 @@ import { attribute, crmObject } from "@repo/db/drizzle-schema";
 import type { ObjectBinding } from "../datasource/source";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
-import { badRequest, listSome, notFound } from "./errors";
+import { badRequest, notFound } from "./errors";
 import { typeMapOf } from "./sources";
 
 /** An attribute stored in a real column that still exists in the source table. */

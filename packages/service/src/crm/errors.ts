@@ -74,10 +74,6 @@ export const parseOrBadRequest = <TSchema extends z.ZodType>(
   return parsed.data;
 };
 
-/** For messages: the first `max` items, then how many more there are ("a, b, and 3 more"). */
-export const listSome = (items: readonly string[], max: number) =>
-  `${items.slice(0, max).join(", ")}${items.length > max ? `, and ${items.length - max} more` : ""}`;
-
 type ClientErrorCode =
   | "BAD_GATEWAY"
   | "BAD_REQUEST"

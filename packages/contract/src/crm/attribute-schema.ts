@@ -33,9 +33,6 @@ export type CoreAttributeType = z.infer<typeof coreAttributeTypeSchema>;
 export const attributeTypeSchema = z.union([coreAttributeTypeSchema, qualifiedIdSchema]);
 export type AttributeType = z.infer<typeof attributeTypeSchema>;
 
-export const isCoreAttributeType = (type: string): type is CoreAttributeType =>
-  coreAttributeTypeSchema.safeParse(type).success;
-
 /** Where an attribute's values live: a real column in the source table, or our overlay. */
 export const ATTRIBUTE_STORAGES = ["column", "overlay"] as const;
 type AttributeStorage = (typeof ATTRIBUTE_STORAGES)[number];
@@ -216,6 +213,10 @@ export const isFilterableAttribute = (
   attribute: Pick<Attribute, "columnName" | "drift" | "sourceType" | "storage">,
 ) => attribute.storage === "overlay" || isColumnAttribute(attribute);
 
+/** Attributes the grid and record pages show: hidden ones stay in the schema only. */
+export const isVisibleAttribute = (attribute: Pick<Attribute, "isHidden">): boolean =>
+  !attribute.isHidden;
+
 /** Filter variant per attribute type, shared by the grid's filter menus and the compiler. */
 const FILTER_VARIANTS = [
   "text",
@@ -227,76 +228,3 @@ const FILTER_VARIANTS = [
   "none",
 ] as const;
 export type FilterVariant = (typeof FILTER_VARIANTS)[number];
-
-interface CoreTypeMeta {
-  /** One line on what it holds, as the field type picker shows it. */
-  description: string;
-  filterVariant: FilterVariant;
-  /** Lucide icon name, kebab-case. */
-  icon: string;
-  label: string;
-}
-
-/** How each core type is named, drawn and filtered, wherever types are listed or shown. */
-export const CORE_TYPE_META: Record<CoreAttributeType, CoreTypeMeta> = {
-  checkbox: {
-    description: "Yes or no.",
-    filterVariant: "boolean",
-    icon: "square-check",
-    label: "Checkbox",
-  },
-  currency: {
-    description: "An amount of money in one currency.",
-    filterVariant: "number",
-    icon: "circle-dollar-sign",
-    label: "Currency",
-  },
-  date: { description: "A calendar day.", filterVariant: "date", icon: "calendar", label: "Date" },
-  email: { description: "An email address.", filterVariant: "text", icon: "mail", label: "Email" },
-  json: { description: "Structured JSON.", filterVariant: "none", icon: "braces", label: "JSON" },
-  long_text: {
-    description: "Paragraphs of text.",
-    filterVariant: "text",
-    icon: "align-left",
-    label: "Long text",
-  },
-  multi_select: {
-    description: "Any number of options from a list.",
-    filterVariant: "multiSelect",
-    icon: "list-checks",
-    label: "Multi-select",
-  },
-  number: { description: "A number.", filterVariant: "number", icon: "hash", label: "Number" },
-  phone: { description: "A phone number.", filterVariant: "text", icon: "phone", label: "Phone" },
-  rating: {
-    description: "A score from 1 to a maximum (5 by default).",
-    filterVariant: "number",
-    icon: "star",
-    label: "Rating",
-  },
-  record_reference: {
-    description: "A link to a record of another object.",
-    filterVariant: "none",
-    icon: "arrow-up-right",
-    label: "Reference",
-  },
-  select: {
-    description: "One option from a list.",
-    filterVariant: "select",
-    icon: "circle-chevron-down",
-    label: "Select",
-  },
-  text: {
-    description: "A short line of text.",
-    filterVariant: "text",
-    icon: "type",
-    label: "Text",
-  },
-  timestamp: {
-    description: "A date and time.",
-    filterVariant: "date",
-    icon: "calendar-clock",
-    label: "Timestamp",
-  },
-  url: { description: "A link or domain.", filterVariant: "text", icon: "link", label: "URL" },
-};

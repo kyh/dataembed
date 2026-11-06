@@ -1,9 +1,11 @@
 /**
- * The text forms numbers, dates and timestamps travel in: what a filter value, a written value
- * and the database's own text are checked against, on the server and in the grid alike (a date
- * alone is `isCalendarDate`).
+ * Values as text, the same on the server and in the browser: the text forms numbers, dates and
+ * timestamps travel in (what a filter value, a written value and the database's own text are
+ * checked against; a date alone is `isCalendarDate`), any value as plain text, and a JSON field's
+ * value as the text it is edited in.
  */
-import { isCalendarDate } from "./value-schema";
+import type { JsonValue } from "./value-schema";
+import { isCalendarDate, isJsonObject, jsonValueSchema } from "./value-schema";
 
 const DECIMAL_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
 const ISO_TIMESTAMP_INPUT =
@@ -31,3 +33,35 @@ export const isIsoTimestamp = (text: string) => {
 
 /** True for a finite decimal number in plain or exponent notation. */
 export const isNumericText = (text: string) => text.length <= 100 && DECIMAL_TEXT.test(text);
+
+/** A record value as plain text: scalars as they are, lists comma-joined, objects as JSON. */
+export const valueText = (value: JsonValue | undefined): string => {
+  if (value === undefined || value === null) {
+    return "";
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => valueText(item)).join(", ");
+  }
+  return isJsonObject(value) ? JSON.stringify(value) : String(value);
+};
+
+/** A JSON field's value as the text it is edited in (`indent` spaces per level); "" for none. */
+export const jsonText = (value: JsonValue | undefined, indent?: number): string =>
+  value === undefined || value === null ? "" : JSON.stringify(value, null, indent);
+
+/**
+ * The value a JSON field's text holds: null for empty text (the field is cleared), undefined for
+ * text that isn't JSON.
+ */
+export const jsonFromText = (text: string): JsonValue | undefined => {
+  const trimmed = text.trim();
+  if (trimmed === "") {
+    return null;
+  }
+  try {
+    const parsed = jsonValueSchema.safeParse(JSON.parse(trimmed));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+};

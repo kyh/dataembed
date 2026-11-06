@@ -2,6 +2,7 @@ import { definePluginApp } from "@repo/plugin-sdk/app";
 
 import { AiCell } from "./app/ai-cell";
 import { AiConfigForm } from "./app/ai-config-form";
+import { AiEditor } from "./app/ai-editor";
 import { validateConfigDraft } from "./config";
 import { manifest } from "./manifest";
 
@@ -10,6 +11,7 @@ export default definePluginApp(manifest, {
     ai: {
       Cell: AiCell,
       ConfigForm: AiConfigForm,
+      Editor: AiEditor,
       grid: { defaultWidth: 220 },
       validateConfig: (config) => validateConfigDraft(config.plugin ?? {}),
     },
