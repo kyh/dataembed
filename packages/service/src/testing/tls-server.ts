@@ -12,9 +12,10 @@
  *   openssl req -x509 -newkey rsa:2048 -nodes -keyout other-ca-key.pem -out other-ca.pem -days 36500 -subj "/CN=another test CA"
  *   rm ca-key.pem other-ca-key.pem server.csr ca.srl san.ext
  */
+import { lookup } from "node:dns/promises";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import type { AddressInfo, Socket } from "node:net";
+import type { AddressInfo, Server, Socket } from "node:net";
 import { connect, createServer } from "node:net";
 import { TLSSocket } from "node:tls";
 
@@ -34,6 +35,23 @@ export interface TlsServer {
   port: number;
 }
 
+/**
+ * The addresses the front listens on: `127.0.0.1` (the by-IP case) and every address `localhost`
+ * resolves to. A connection by name dials only the first address the lookup returns (the SSRF
+ * guard pins it), and that is `::1` where `/etc/hosts` maps `localhost` to IPv6 too, as on
+ * GitHub's runners.
+ */
+const loopbackHosts = async (): Promise<string[]> => {
+  const resolved = await lookup("localhost", { all: true, order: "verbatim" });
+  return [...new Set(["127.0.0.1", ...resolved.map(({ address }) => address)])];
+};
+
+const listening = async (server: Server, port: number, host: string): Promise<Server> => {
+  server.listen(port, host);
+  await once(server, "listening");
+  return server;
+};
+
 /** Starts the front on a free local port, in front of `target` (a postgres:// URL's host). */
 export const startTlsServer = async (target: {
   host: string;
@@ -48,7 +66,7 @@ export const startTlsServer = async (target: {
     socket.on("error", () => null);
   };
 
-  const server = createServer((client) => {
+  const accept = (client: Socket) => {
     track(client);
     client.once("data", (first) => {
       if (!first.equals(SSL_REQUEST)) {
@@ -64,20 +82,28 @@ export const startTlsServer = async (target: {
       upstream.once("close", () => secure.destroy());
       secure.pipe(upstream).pipe(secure);
     });
-  });
+  };
 
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
+  const [first, ...others] = await loopbackHosts();
+  const primary = await listening(createServer(accept), 0, first ?? "127.0.0.1");
   // SAFETY: a TCP server listening on a host and port reports an AddressInfo.
-  const { port } = server.address() as AddressInfo;
+  const { port } = primary.address() as AddressInfo;
+  const servers = [
+    primary,
+    ...(await Promise.all(others.map((host) => listening(createServer(accept), port, host)))),
+  ];
 
   return {
     close: async () => {
       for (const socket of sockets) {
         socket.destroy();
       }
-      server.close();
-      await once(server, "close");
+      await Promise.all(
+        servers.map(async (server) => {
+          server.close();
+          await once(server, "close");
+        }),
+      );
     },
     port,
   };
