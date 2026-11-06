@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
+import { postgresConnection } from "@repo/contract/data-source/kinds/postgres";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -12,12 +13,11 @@ import { attribute, dataSource, recordEvent } from "@repo/db/drizzle-schema";
 
 import { createSecretBox } from "../crypto/secret-box";
 import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
+import { createConnectedFixture, customerEndpoint } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { readBackOf } from "../testing/records";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { dataSourceSecretAad } from "./adapters";
 import { createAttribute, deleteAttribute } from "./attributes";
 import { testDataSource, updateConnection } from "./data-sources";
 import { syncDataSource } from "./import";
@@ -30,6 +30,7 @@ import {
   updateRecord,
   updateRecords,
 } from "./records";
+import { dataSourceSecretAad } from "./sources";
 import { createView } from "./views";
 
 /**
@@ -62,6 +63,11 @@ INSERT INTO ${S}.deals (id, title, account_code, account_id, amount, score, won)
   (2, 'Second', 2, 2, 20, '3', false),
   (3, 'Third', NULL, NULL, 30, NULL, NULL);
 INSERT INTO ${S}.notes (id, body) VALUES ('6f1c1a0e-8a8e-4c55-9b55-2a1f3c4d5e6f', 'hello');
+CREATE FUNCTION ${S}.slow_label(n int) RETURNS text LANGUAGE plpgsql AS $$
+  BEGIN PERFORM pg_sleep(0.03); RETURN 'item ' || n; END $$;
+CREATE TABLE ${S}.crawl_base (id int PRIMARY KEY);
+INSERT INTO ${S}.crawl_base SELECT generate_series(1, 200);
+CREATE VIEW ${S}.crawlers AS SELECT id, ${S}.slow_label(id) AS label FROM ${S}.crawl_base;
 `;
 
 const attributeOf = (object: ObjectWithSchema, columnName: string) => {
@@ -397,6 +403,27 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
     });
   });
 
+  describe("counts", () => {
+    test("a count that runs past its 5 s budget leaves the total out; the rows still come", async () => {
+      // Each row's label takes 30 ms: a page of 50 reads in under 2 s, counting all 200 takes 6.
+      await fixture.importMore(["crawlers"]);
+      const crawlers = await getObject(workspace(), "crawlers");
+      const started = Date.now();
+      const page = await listRecords(workspace(), {
+        filter: {
+          conditions: [
+            { attributeId: attributeOf(crawlers, "label").id, operator: "iLike", value: "item" },
+          ],
+          join: "and",
+        },
+        object: "crawlers",
+      });
+      assert.equal(page.total, null);
+      assert.equal(page.rows.length, 50);
+      assert.ok(Date.now() - started < 9000, "the count gave up at its budget");
+    });
+  });
+
   describe("sync after an upstream type change", () => {
     test("re-types the attribute and drops view conditions that no longer apply", async () => {
       const score = attributeOf(deals, "score");
@@ -418,7 +445,7 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       await syncDataSource(workspace(), fixture.dataSourceId);
       const synced = await getObject(workspace(), "deals");
       assert.equal(attributeOf(synced, "score").type, "number");
-      assert.equal(attributeOf(synced, "score").pgType, "int4");
+      assert.equal(attributeOf(synced, "score").sourceType, "int4");
       assert.deepEqual(
         synced.views.find((candidate) => candidate.id === view.id)?.config.filter.conditions,
         [],
@@ -439,26 +466,29 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
     });
   });
 
-  describe("a password that no longer decrypts", () => {
-    test("fails its test with a clear message and can be entered again", async () => {
+  describe("credentials that no longer decrypt", () => {
+    test("fail its test with a clear message and can be entered again", async () => {
       const row = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
       assert.ok(row);
       const otherKey = createSecretBox({
         authSecret: "a-different-auth-secret-from-before-the-rotation",
         dataEncryptionKey: undefined,
       });
-      const { password } = new URL(
-        process.env.TEST_DATASOURCE_URL ?? process.env.TEST_POSTGRES_URL ?? "",
-      );
+      const { password } = customerEndpoint();
       await db
         .update(dataSource)
-        .set({ secret: otherKey.seal(password, dataSourceSecretAad(row.organizationId, row.id)) })
+        .set({
+          secrets: otherKey.seal(
+            JSON.stringify({ password }),
+            dataSourceSecretAad(row.organizationId, row.id),
+          ),
+        })
         .where(eq(dataSource.id, row.id));
 
       const failed = await testDataSource(workspace(), row.id);
       assert.deepEqual(failed, {
         kind: "auth",
-        message: "The stored password can't be read anymore. Enter it again.",
+        message: "The stored credentials can't be read anymore. Enter them again.",
         ok: false,
       });
       const recorded = await db.query.dataSource.findFirst({ where: { id: row.id } });
@@ -470,13 +500,11 @@ describe("records on a connected Postgres", { skip: dbSuiteSkip }, () => {
       );
 
       const { dataSource: updated } = await updateConnection(workspace(), {
+        connection: {
+          ...postgresConnection.parse({ ...row.connection, kind: "postgres" }),
+          password,
+        },
         dataSource: row.name,
-        database: row.database ?? "",
-        host: row.host ?? "",
-        password: decodeURIComponent(password),
-        port: row.port ?? 5432,
-        sslMode: row.sslMode,
-        username: row.username ?? "",
       });
       assert.equal(updated.status, "ok");
       assert.equal(updated.lastError, null);

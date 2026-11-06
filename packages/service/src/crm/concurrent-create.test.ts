@@ -4,7 +4,7 @@ import "../testing/test-env";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";

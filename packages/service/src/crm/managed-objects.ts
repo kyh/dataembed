@@ -8,6 +8,7 @@ import type { AttributeConfig, CoreAttributeType } from "@repo/contract/crm/attr
 import { eq } from "@repo/db";
 import { crmObject } from "@repo/db/drizzle-schema";
 
+import { kindServerOf } from "../datasource/kinds";
 import {
   MANAGED_COLUMN_TYPES,
   managedSchemaManager,
@@ -30,12 +31,13 @@ import { fieldLabelTaken, NAME_INDEXES, objectNameTaken, violatesIndex } from ".
 import { toSlug, uniqueSlug } from "./slugs";
 import { insertDefaultView } from "./views";
 
-/** The managed schema of a managed data source row. */
+/** The schema DDL runs in for a source whose kind owns its tables; BAD_REQUEST for any other. */
 const managedSchemaOf = (source: DataSourceRow) => {
-  if (source.kind !== "managed" || !source.managedSchema) {
+  const { ddl } = kindServerOf(source.kind);
+  if (!ddl) {
     throw badRequest("This is not the workspace's managed data source.");
   }
-  return source.managedSchema;
+  return ddl.schemaOf(source.connection);
 };
 
 /**
@@ -71,12 +73,12 @@ const managedColumnOf = (definition: FieldTypeDefinition, column: string) => {
   if (!definition.managedColumn) {
     throw badRequest(`${definition.label} values can't be stored in a column.`);
   }
-  const { isArray, pgType } = MANAGED_COLUMN_TYPES[definition.managedColumn];
+  const { isArray, sourceType } = MANAGED_COLUMN_TYPES[definition.managedColumn];
   return {
     columnName: column,
     ddlType: definition.managedColumn,
     isArray,
-    pgType,
+    sourceType,
     storage: "column" as const,
   };
 };
@@ -151,9 +153,9 @@ export const addManagedColumnAttribute = async (
       label: options.label,
       objectId: options.object.id,
       organizationId: options.object.organizationId,
-      pgType: column.pgType,
       position: options.position,
       slug: options.slug,
+      sourceType: column.sourceType,
       storage: column.storage,
       type: options.type.type,
     });
@@ -216,9 +218,9 @@ const keyAttribute = (object: ObjectRow): NewAttributeRow => ({
   isHidden: true,
   isPrimaryKey: true,
   label: "Record ID",
-  pgType: MANAGED_COLUMN_TYPES.uuid.pgType,
   position: 0,
   slug: "id",
+  sourceType: MANAGED_COLUMN_TYPES.uuid.sourceType,
   type: "text",
 });
 
@@ -231,9 +233,9 @@ const timestampAttributes = (object: ObjectRow, position: number): NewAttributeR
     ...systemBase(object),
     columnName: column,
     label,
-    pgType: MANAGED_COLUMN_TYPES.timestamptz.pgType,
     position: position + index,
     slug: column,
+    sourceType: MANAGED_COLUMN_TYPES.timestamptz.sourceType,
     type: "timestamp",
   }));
 

@@ -15,7 +15,7 @@ import { invitation, member, rateLimit } from "@repo/db/drizzle-schema-auth";
 import { createApiKey } from "../api-keys/api-keys";
 import { DISABLED_ORGANIZATION_PATHS, getAuth } from "../auth/auth";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { RATE_LIMITS } from "../rate-limit";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { SignedUpPerson } from "../testing/people";
@@ -667,14 +667,18 @@ describe("team procedures", { skip: dbSuiteSkip }, () => {
     const connection = {
       database: "nowhere",
       host: "127.0.0.1",
+      kind: "postgres" as const,
       password: "password",
       port: 1,
       sslMode: "disable" as const,
       username: "nobody",
     };
-    await assert.rejects(asPerson(busy, busy.slug).dataSources.testConnection(connection), tooMany);
     await assert.rejects(
-      asPerson(busy, busy.slug).dataSources.create({ ...connection, name: "Nowhere" }),
+      asPerson(busy, busy.slug).dataSources.testConnection({ connection }),
+      tooMany,
+    );
+    await assert.rejects(
+      asPerson(busy, busy.slug).dataSources.create({ connection, name: "Nowhere" }),
       tooMany,
     );
     // Somebody else's count is their own.

@@ -6,7 +6,7 @@ import postgres from "postgres";
 import { z } from "zod";
 
 import { until } from "../../testing/timing";
-import { withSideConnection } from "../pool-cache";
+import { withSideConnection } from "./pool-cache";
 import { commitStatus, identityOf, identitySql, resolveCommit, trustedStatus } from "./outcome";
 
 /**

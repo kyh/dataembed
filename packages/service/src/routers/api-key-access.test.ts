@@ -110,7 +110,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     });
     const sources = await keyed.dataSources.list({});
     assert.deepEqual(
-      sources.dataSources.map((source) => [source.kind, source.host]),
+      sources.dataSources.map((source) => [source.kind, source.connection]),
       [["managed", null]],
     );
     const summary = await keyed.workspace.get({});
@@ -122,7 +122,7 @@ describe("API keys and sessions through the router", { skip: dbSuiteSkip }, () =
     });
     const { dataSources } = await person.dataSources.list({});
     assert.deepEqual(
-      dataSources.map((source) => [source.kind, source.hasPassword, "secret" in source]),
+      dataSources.map((source) => [source.kind, source.secretsSet, "secrets" in source]),
       [["managed", false, false]],
     );
     const owner = await person.workspace.get({});

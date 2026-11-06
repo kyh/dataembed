@@ -13,7 +13,7 @@ import { copilotPrincipalIsMember } from "../agent-tools/copilot-auth";
 import { listRecords } from "../crm/records";
 import { deleteWorkspace } from "../crm/team";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";

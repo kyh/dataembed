@@ -10,10 +10,14 @@ import { organization } from "@repo/db/drizzle-schema-auth";
 import postgres from "postgres";
 
 import { DataSourceError } from "../datasource/errors";
-import { causesOf, toDataSourceError } from "../datasource/postgres/driver-error";
+import {
+  causesOf,
+  isDatabaseUnavailable,
+  toDataSourceError,
+} from "../datasource/postgres/driver-error";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { isDatabaseUnavailable, isUniqueViolation, toClientError } from "./errors";
+import { isUniqueViolation, toClientError } from "./errors";
 
 after(async () => {
   await closeTestPools();

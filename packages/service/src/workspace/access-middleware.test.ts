@@ -86,13 +86,16 @@ const CASES: { call: (client: Client) => Promise<object>; path: [string, string]
   {
     call: (client) =>
       client.dataSources.updateConnection({
+        connection: {
+          database: "",
+          host: "",
+          kind: "postgres",
+          password: "",
+          port: 0,
+          sslMode: "verify-full",
+          username: "",
+        },
         dataSource: "",
-        database: "",
-        host: "",
-        password: "",
-        port: 0,
-        sslMode: "require",
-        username: "",
       }),
     path: ["dataSources", "updateConnection"],
   },

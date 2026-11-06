@@ -132,6 +132,27 @@ export const causesOf = (cause: unknown) => {
   return chain;
 };
 
+/** SQLSTATEs of a server that refuses or ends sessions: out of resources, shutting down. */
+const UNAVAILABLE_SQLSTATES: ReadonlySet<string> = new Set([
+  "53200",
+  "53300",
+  "57P01",
+  "57P02",
+  "57P03",
+]);
+
+/**
+ * Whether a failure means a database couldn't be reached or refused to serve (a connection
+ * refused, reset or timed out, its host not found; the server out of memory or connections,
+ * shutting down or starting up; a connection exception), as opposed to a query it rejected.
+ */
+export const isDatabaseUnavailable = (cause: unknown) =>
+  causesOf(cause).some((error) =>
+    error instanceof postgres.PostgresError
+      ? error.code.startsWith("08") || UNAVAILABLE_SQLSTATES.has(error.code)
+      : isConnectionFailure(error),
+  );
+
 /** The first server error (a postgres.js `PostgresError`) in a failure's chain (`causesOf`). */
 export const postgresErrorIn = (cause: unknown) =>
   causesOf(cause).find(

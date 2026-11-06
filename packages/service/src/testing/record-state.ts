@@ -9,7 +9,7 @@ import { and, asc, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordValue, recordWriteIntent } from "@repo/db/drizzle-schema";
 
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 
 /** A record's events, in timeline order. */

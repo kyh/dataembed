@@ -2,7 +2,7 @@
 import "../testing/test-env";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
@@ -10,16 +10,34 @@ import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { eq, inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { invitation, member, organization, user } from "@repo/db/drizzle-schema-auth";
+import postgres from "postgres";
 
+import { managedSchemaName } from "../datasource/managed/schema-manager";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
+import { customerConnection, customerDatabaseUrl } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
+import { until } from "../testing/timing";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
-import { getInvitation, listMembers, listPendingInvitations, listWorkspaces } from "./team";
+import { createDataSource } from "./data-sources";
+import { importTables } from "./import";
+import { listRecords } from "./records";
+import {
+  deleteWorkspace,
+  getInvitation,
+  listMembers,
+  listPendingInvitations,
+  listWorkspaces,
+} from "./team";
 
 /**
  * The team page's reads: members with what the viewer may do to each (what the team procedures
@@ -113,7 +131,6 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     }
     await owner.remove();
     await other.remove();
-    await closeTestPools();
   });
 
   test("an admin may manage members but not the owner", async () => {
@@ -357,3 +374,76 @@ describe("team reads", { skip: dbSuiteSkip }, () => {
     await assert.rejects(anonymous.workspace.invitation({ id }), hasCode("UNAUTHORIZED"));
   });
 });
+
+/** Whether our database has a schema of this name. */
+const schemaExists = async (name: string) => {
+  const [row] = await getManagedPool().unsafe("SELECT to_regnamespace($1)::text AS oid", [name]);
+  return row?.oid !== null && row?.oid !== undefined;
+};
+
+describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
+  const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  const hex = randomBytes(4).toString("hex");
+  const schema = `crm_rel_${hex}`;
+  /** The role the connected source logs in as, so its sessions can be counted apart. */
+  const role = `de_rel_${hex}`;
+
+  const sessionsOf = async (name: string) => {
+    const [row] = await customer.unsafe(
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = $1",
+      [name],
+    );
+    return Number(row?.n);
+  };
+
+  before(async () => {
+    await customer.unsafe(
+      `CREATE SCHEMA "${schema}";
+       CREATE TABLE "${schema}".things (id int PRIMARY KEY, name text);
+       INSERT INTO "${schema}".things VALUES (1, 'one');
+       CREATE ROLE ${role} LOGIN PASSWORD 'release-pass';
+       GRANT USAGE ON SCHEMA "${schema}" TO ${role};
+       GRANT SELECT ON "${schema}".things TO ${role};`,
+    );
+  });
+
+  after(async () => {
+    await customer.unsafe(
+      `DROP SCHEMA IF EXISTS "${schema}" CASCADE; DROP ROLE IF EXISTS ${role};`,
+    );
+    await customer.end();
+  });
+
+  test("releases each source: the workspace database's schema is dropped, a connected one's pool ended", async () => {
+    const doomed = await createTestWorkspace("Doomed");
+    try {
+      await bootstrapTestWorkspace(doomed.organizationId);
+      const managed = managedSchemaName(doomed.organizationId);
+      const connected = customerConnection(schema);
+      const { dataSource } = await createDataSource(doomed.workspace, {
+        ...connected,
+        accessMode: "read_only",
+        connection: { ...connected.connection, password: "release-pass", username: role },
+        name: "Read-only",
+      });
+      await importTables(doomed.workspace, {
+        dataSource: dataSource.id,
+        tables: [{ schema, table: "things" }],
+      });
+      const page = await listRecords(doomed.workspace, { object: "things" });
+      assert.equal(page.rows.length, 1);
+      assert.ok((await sessionsOf(role)) > 0, "the source's pool is open");
+      assert.equal(await schemaExists(managed), true);
+
+      assert.deepEqual(await deleteWorkspace(doomed.workspace, "Doomed's workspace"), {
+        deleted: true,
+      });
+      assert.equal(await schemaExists(managed), false);
+      await until(async () => (await sessionsOf(role)) === 0, "the source's sessions end", 2000);
+    } finally {
+      await doomed.remove();
+    }
+  });
+});
+
+after(() => closeTestPools());

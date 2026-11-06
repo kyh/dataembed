@@ -17,7 +17,7 @@ import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordWriteIntent } from "@repo/db/drizzle-schema";
 
 import { createApiKey } from "../api-keys/api-keys";
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";
 import { handleMcpRequest } from "../mcp/server";

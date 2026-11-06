@@ -65,12 +65,12 @@ import { revokeMemberGrants } from "../oauth/connected-apps";
 import { isWorkspaceMember } from "../workspace/membership";
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { actingPersonId, strongestRole } from "../workspace/workspace-context";
-import { closeDataSourcePool } from "./adapters";
 import { bootstrapWorkspace, seedWorkspace } from "./bootstrap";
 import type { DbTransaction } from "./db-executor";
 import type { DataSourceRow } from "./dto";
 import { badRequest, forbidden, notFound } from "./errors";
 import { dropManagedSchema } from "./managed-objects";
+import { releaseSource } from "./sources";
 import { randomSlugSuffix, workspaceSlug } from "./workspace-slug";
 
 /** The role an invitation grants (owner invitations are refused when created). */
@@ -729,19 +729,16 @@ export const renameWorkspace = async (
 };
 
 /**
- * After a workspace was deleted: drops its managed schema and forgets its connected sources' pools
- * (they drain after the response). Failures are logged; the workspace is gone either way.
+ * After a workspace was deleted: releases what each of its sources holds outside our metadata
+ * (`releaseSource`: its managed schema dropped, its connected databases' pools ended). Failures are
+ * logged; the workspace is gone either way.
  */
 const tearDownSources = async (sources: readonly DataSourceRow[]) => {
   for (const source of sources) {
-    if (source.kind === "managed" && source.managedSchema) {
-      try {
-        await dropManagedSchema(source.managedSchema);
-      } catch (error) {
-        console.error("[team] dropping the managed schema of a deleted workspace", error);
-      }
-    } else {
-      closeDataSourcePool(source);
+    try {
+      await releaseSource(source);
+    } catch (error) {
+      console.error("[team] releasing a data source of a deleted workspace", error);
     }
   }
 };

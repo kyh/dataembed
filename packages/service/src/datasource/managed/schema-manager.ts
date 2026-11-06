@@ -7,11 +7,12 @@
  */
 import { createHash } from "node:crypto";
 
-import type { ManagedDdlType, ManagedSchemaManager } from "../adapter";
-import { MANAGED_DDL_TYPES } from "../adapter";
+import type { ManagedDdlType } from "@repo/contract/crm/field-type-schema";
+import { MANAGED_DDL_TYPES } from "@repo/contract/crm/field-type-schema";
+
 import { validationError } from "../errors";
-import { managedTarget } from "../pool-cache";
 import { advisoryKeyOf } from "../postgres/binding";
+import { managedTarget } from "../postgres/pool-cache";
 import type { SqlQuery } from "../postgres/sql";
 import { qualifiedName, quoteIdent } from "../postgres/sql";
 import type { TransactionScope } from "../postgres/transaction";
@@ -25,22 +26,55 @@ const SCHEMA_HASH_LENGTH = 12;
 const TOUCH_FUNCTION = "touch_updated_at";
 
 /**
- * The canonical `pgType` / `isArray` to record on an attribute created with each managed DDL type
- * (what `bindColumn` reads back).
+ * The canonical `sourceType` / `isArray` to record on an attribute created with each managed DDL
+ * type (what the type map's `bindColumn` reads back).
  */
 export const MANAGED_COLUMN_TYPES: Readonly<
-  Record<ManagedDdlType, { isArray: boolean; pgType: string }>
+  Record<ManagedDdlType, { isArray: boolean; sourceType: string }>
 > = {
-  boolean: { isArray: false, pgType: "bool" },
-  date: { isArray: false, pgType: "date" },
-  jsonb: { isArray: false, pgType: "jsonb" },
-  numeric: { isArray: false, pgType: "numeric" },
-  smallint: { isArray: false, pgType: "int2" },
-  text: { isArray: false, pgType: "text" },
-  "text[]": { isArray: true, pgType: "text" },
-  timestamptz: { isArray: false, pgType: "timestamptz" },
-  uuid: { isArray: false, pgType: "uuid" },
+  boolean: { isArray: false, sourceType: "bool" },
+  date: { isArray: false, sourceType: "date" },
+  jsonb: { isArray: false, sourceType: "jsonb" },
+  numeric: { isArray: false, sourceType: "numeric" },
+  smallint: { isArray: false, sourceType: "int2" },
+  text: { isArray: false, sourceType: "text" },
+  "text[]": { isArray: true, sourceType: "text" },
+  timestamptz: { isArray: false, sourceType: "timestamptz" },
+  uuid: { isArray: false, sourceType: "uuid" },
 };
+
+/** Whether a DDL call created its table or column, or found it already there (and left it). */
+interface DdlOutcome {
+  created: boolean;
+}
+
+/** DDL for the workspace's managed schema in our own database. */
+export interface ManagedSchemaManager {
+  /** Adds a column unless the table already has one by that name (`created: false`). */
+  addColumn: (options: {
+    column: string;
+    ddlType: ManagedDdlType;
+    references: { schema: string; table: string; column: string } | null;
+    schema: string;
+    table: string;
+  }) => Promise<DdlOutcome>;
+  /** Creates a table (id, timestamps) unless one by that name exists (`created: false`). */
+  createTable: (options: { schema: string; table: string }) => Promise<DdlOutcome>;
+  dropColumn: (options: { column: string; schema: string; table: string }) => Promise<void>;
+  /**
+   * Drops a table and the managed columns referencing it (on other tables of the schema), all in
+   * one transaction: on failure nothing has changed.
+   */
+  dropObject: (options: {
+    referenceColumns: readonly { column: string; table: string }[];
+    schema: string;
+    table: string;
+  }) => Promise<void>;
+  /** Drops a whole managed schema with everything in it (the workspace is being deleted). */
+  dropSchema: (schema: string) => Promise<void>;
+  dropTable: (options: { schema: string; table: string }) => Promise<void>;
+  ensureSchema: (schema: string) => Promise<void>;
+}
 
 /** Columns every managed table has; attributes may not add or drop them. */
 const MANAGED_SYSTEM_COLUMNS = ["id", "created_at", "updated_at"] as const;

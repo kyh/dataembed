@@ -1,7 +1,7 @@
 /**
  * Workspace-scoped metadata lookups shared by the CRM services, and the bridge from metadata to
  * the data-source layer: `bindingOf` turns an object's column attributes into the
- * `ObjectBinding` the adapter checks every identifier against.
+ * `ObjectBinding` a source reader and writer check every identifier against.
  */
 import { isColumnAttribute } from "@repo/contract/crm/attribute-schema";
 import { isUuid } from "@repo/contract/crm/ref-schema";
@@ -9,14 +9,14 @@ import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, asc, eq, inArray } from "@repo/db";
 import { attribute, crmObject } from "@repo/db/drizzle-schema";
 
-import type { ObjectBinding } from "../datasource/adapter";
-import { bindColumn } from "../datasource/postgres/type-map";
+import type { ObjectBinding } from "../datasource/source";
 import type { DbExecutor } from "./db-executor";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { badRequest, listSome, notFound } from "./errors";
+import { typeMapOf } from "./sources";
 
 /** An attribute stored in a real column that still exists in the source table. */
-export type ColumnAttributeRow = AttributeRow & { columnName: string; pgType: string };
+export type ColumnAttributeRow = AttributeRow & { columnName: string; sourceType: string };
 
 /** An object by id or slug (slugs are lowercase: any case finds one), in this workspace. */
 const findObjectRow = async (executor: DbExecutor, organizationId: string, ref: string) => {
@@ -255,17 +255,23 @@ export const sameColumns = (key: readonly string[] | null, columns: readonly str
   key.every((column, index) => column === columns[index]);
 
 /**
- * The adapter binding for an object: its table, key and every live column attribute (the
- * stored canonical `pgType` rebuilds each column's kind and cast).
+ * The binding of an object on its source: its table, key and every live column attribute (its
+ * source's type map rebuilds each column's kind from the stored `sourceType`).
  */
 export const bindingOf = (
+  source: Pick<DataSourceRow, "kind">,
   object: Pick<ObjectRow, "primaryKey" | "sourceSchema" | "sourceTable">,
   attributes: readonly AttributeRow[],
-): ObjectBinding => ({
-  columns: attributes
-    .filter(isColumnAttribute)
-    .map((row) => bindColumn({ isArray: row.isArray, name: row.columnName, pgType: row.pgType })),
-  primaryKey: object.primaryKey,
-  schema: object.sourceSchema,
-  table: object.sourceTable,
-});
+): ObjectBinding => {
+  const { bindColumn } = typeMapOf(source);
+  return {
+    columns: attributes
+      .filter(isColumnAttribute)
+      .map((row) =>
+        bindColumn({ isArray: row.isArray, name: row.columnName, sourceType: row.sourceType }),
+      ),
+    primaryKey: object.primaryKey,
+    schema: object.sourceSchema,
+    table: object.sourceTable,
+  };
+};

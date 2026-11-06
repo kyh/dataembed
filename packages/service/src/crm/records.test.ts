@@ -8,7 +8,7 @@ import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { recordEvent, recordValue } from "@repo/db/drizzle-schema";
 
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import type { TestWorkspace } from "../testing/workspace-fixture";

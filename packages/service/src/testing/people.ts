@@ -14,7 +14,7 @@ import { createRouterClient } from "@orpc/server";
 
 import { getAuth } from "../auth/auth";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { createORPCContext } from "../orpc-context";
 import { appRouter } from "../root-router";

@@ -1,5 +1,5 @@
 /**
- * `AdapterFilter` / search → a parameterized SQL boolean expression.
+ * `SourceFilter` / search → a parameterized SQL boolean expression.
  *
  * Semantics (documented once here; the grid, agents and MCP all rely on them):
  * - Text `eq`/`ne` are exact (case-sensitive, index-friendly); `iLike`/`notILike`/`startsWith`/
@@ -27,17 +27,16 @@ import { isCalendarDate } from "@repo/contract/crm/value-schema";
 import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
 import { isKnownTimeZone } from "@repo/contract/record/record-schema";
 
+import { validationError } from "../errors";
+import { decodeRecordId } from "../record-id";
 import type {
-  AdapterCondition,
-  AdapterFilter,
-  ColumnBinding,
   ColumnKind,
   ListQuery,
   ObjectBinding,
-} from "../adapter";
-import { validationError } from "../errors";
-import { decodeRecordId } from "../record-id";
-import type { Comparable } from "./binding";
+  SourceCondition,
+  SourceFilter,
+} from "../source";
+import type { Comparable, PgColumn } from "./binding";
 import { columnOf, keyColumnsOf, keyComparableOf } from "./binding";
 import { isUuidText } from "./normalize";
 import type { ParamList } from "./sql";
@@ -56,8 +55,8 @@ const INT8_MIN = -(2n ** 63n);
 const INT8_MAX = 2n ** 63n - 1n;
 const INTEGER_CASTS: ReadonlySet<string> = new Set(["int2", "int4", "int8"]);
 
-type ColumnCondition = Extract<AdapterCondition, { kind: "column" }>;
-type RecordsCondition = Extract<AdapterCondition, { kind: "records" }>;
+type ColumnCondition = Extract<SourceCondition, { kind: "column" }>;
+type RecordsCondition = Extract<SourceCondition, { kind: "records" }>;
 type ConditionValue = ColumnCondition["value"];
 type ComparisonOperator = "eq" | "gt" | "gte" | "lt" | "lte" | "ne";
 
@@ -82,21 +81,33 @@ interface FilterContext {
   params: ParamList;
   /** The query's time zone, bound once on first use. */
   timeZone: () => string;
+  /** The query's day (its `now` in its time zone) as a `date` expression, bound once. */
+  today: () => string;
 }
 
-/** A filter context whose time-zone parameter is bound lazily, once. */
+/**
+ * A filter context whose parameters are bound lazily, once: the time zone, and the query's
+ * moment, which relative dates count from (never the server's clock: one call's list, count and
+ * overlay conditions agree on "today", however long it runs).
+ */
 export const createFilterContext = (
   object: ObjectBinding,
   params: ParamList,
-  timeZone: string,
+  query: { now: Date; timeZone: string },
 ): FilterContext => {
-  let placeholder: string | null = null;
+  let zone: string | null = null;
+  let today: string | null = null;
+  const timeZone = () => {
+    zone ??= params.bind(query.timeZone, "text");
+    return zone;
+  };
   return {
     object,
     params,
-    timeZone: () => {
-      placeholder ??= params.bind(timeZone, "text");
-      return placeholder;
+    timeZone,
+    today: () => {
+      today ??= `(${params.bind(query.now.toISOString(), "timestamptz")} AT TIME ZONE ${timeZone()})::date`;
+      return today;
     },
   };
 };
@@ -109,17 +120,17 @@ export const assertTimeZone = (timeZone: string) => {
   return timeZone;
 };
 
-const unsupported = (operator: FilterOperator, column: ColumnBinding) =>
+const unsupported = (operator: FilterOperator, column: PgColumn) =>
   validationError(`The "${operator}" filter does not apply to "${column.column}".`, column.column);
 
-const requireValid = (column: ColumnBinding, valid: boolean, expected: string) => {
+const requireValid = (column: PgColumn, valid: boolean, expected: string) => {
   if (!valid) {
     throw validationError(`"${column.column}" expects ${expected}.`, column.column);
   }
 };
 
 /** The single value of a scalar operator; `null` when empty (the condition is ignored). */
-const scalarValue = (value: ConditionValue, column: ColumnBinding) => {
+const scalarValue = (value: ConditionValue, column: PgColumn) => {
   if (!Array.isArray(value)) {
     return value === "" ? null : value;
   }
@@ -131,7 +142,7 @@ const scalarValue = (value: ConditionValue, column: ColumnBinding) => {
 };
 
 /** The values of a list operator, empty ones dropped; a plain string is a one-item list. */
-const listValue = (value: ConditionValue, column: ColumnBinding) => {
+const listValue = (value: ConditionValue, column: PgColumn) => {
   const values = (Array.isArray(value) ? value : [value]).filter((item) => item !== "");
   if (values.length > MAX_LIST_VALUES) {
     throw validationError(
@@ -143,7 +154,7 @@ const listValue = (value: ConditionValue, column: ColumnBinding) => {
 };
 
 /** `[from, to]` of `isBetween`; either side may be empty (open-ended). */
-const rangeValue = (value: ConditionValue, column: ColumnBinding) => {
+const rangeValue = (value: ConditionValue, column: PgColumn) => {
   if (!Array.isArray(value) || value.length !== 2) {
     throw validationError(`"is between" on "${column.column}" needs two values.`, column.column);
   }
@@ -161,7 +172,7 @@ const joinAnd = (parts: readonly (string | null)[]) => {
 
 // ─── emptiness ──────────────────────────────────────────────────────────────
 
-const isEmptyExpression = (column: ColumnBinding) => {
+const isEmptyExpression = (column: PgColumn) => {
   const identifier = quoteIdent(column.column);
   if (column.isArray) {
     return `(${identifier} IS NULL OR cardinality(${identifier}) = 0)`;
@@ -175,7 +186,7 @@ const isEmptyExpression = (column: ColumnBinding) => {
   return null;
 };
 
-const emptiness = (column: ColumnBinding, empty: boolean) => {
+const emptiness = (column: PgColumn, empty: boolean) => {
   const expression = isEmptyExpression(column);
   const identifier = quoteIdent(column.column);
   if (expression === null) {
@@ -198,11 +209,7 @@ const likePattern = (operator: FilterOperator, text: string) => {
   return `%${escaped}%`;
 };
 
-const likeCondition = (
-  context: FilterContext,
-  column: ColumnBinding,
-  condition: ColumnCondition,
-) => {
+const likeCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
   const text = scalarValue(condition.value, column);
   if (text === null) {
     return null;
@@ -217,7 +224,7 @@ const likeCondition = (
 };
 
 /** Text comparison target: native for text/uuid, by text for enum/other (labels may be stale). */
-const textComparable = (column: ColumnBinding) => {
+const textComparable = (column: PgColumn) => {
   const identifier = quoteIdent(column.column);
   if (column.kind === "uuid") {
     return { cast: "uuid", expression: identifier };
@@ -225,11 +232,7 @@ const textComparable = (column: ColumnBinding) => {
   return { cast: "text", expression: column.kind === "text" ? identifier : `${identifier}::text` };
 };
 
-const textCondition = (
-  context: FilterContext,
-  column: ColumnBinding,
-  condition: ColumnCondition,
-) => {
+const textCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
   const { operator } = condition;
   if (
     operator === "iLike" ||
@@ -281,24 +284,20 @@ const isInt8Text = (text: string) => {
 };
 
 /** The cast number values bind as: int8 for integral values on integer columns, else numeric. */
-const numberCast = (column: ColumnBinding, values: readonly string[]) => {
+const numberCast = (column: PgColumn, values: readonly string[]) => {
   if (column.cast === "float4" || column.cast === "float8") {
     return "float8";
   }
   return INTEGER_CASTS.has(column.cast) && values.every(isInt8Text) ? "int8" : "numeric";
 };
 
-const checkedNumber = (column: ColumnBinding, text: string) => {
+const checkedNumber = (column: PgColumn, text: string) => {
   const trimmed = text.trim();
   requireValid(column, isNumericText(trimmed), "a number");
   return trimmed;
 };
 
-const numberCondition = (
-  context: FilterContext,
-  column: ColumnBinding,
-  condition: ColumnCondition,
-) => {
+const numberCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
   const { operator } = condition;
   const identifier = quoteIdent(column.column);
   const bindNumber = (text: string) => context.params.bind(text, numberCast(column, [text]));
@@ -333,11 +332,7 @@ const numberCondition = (
 
 // ─── booleans ───────────────────────────────────────────────────────────────
 
-const booleanCondition = (
-  context: FilterContext,
-  column: ColumnBinding,
-  condition: ColumnCondition,
-) => {
+const booleanCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
   const { operator } = condition;
   if (operator !== "eq" && operator !== "ne") {
     throw unsupported(operator, column);
@@ -357,7 +352,7 @@ const booleanCondition = (
 /** A date filter value: a calendar day, or (timestamp columns only) an exact ISO instant. */
 type DateValue = { day: string; kind: "day" } | { instant: string; kind: "instant" };
 
-const parseDateValue = (column: ColumnBinding, text: string): DateValue => {
+const parseDateValue = (column: PgColumn, text: string): DateValue => {
   if (isCalendarDate(text)) {
     return { day: text, kind: "day" };
   }
@@ -375,7 +370,7 @@ const parseDateValue = (column: ColumnBinding, text: string): DateValue => {
  * itself for `date`; local midnight in the query's zone as an instant for `timestamptz`; and
  * that instant as UTC wall time for `timestamp` (stored values are treated as UTC).
  */
-const dayStart = (context: FilterContext, column: ColumnBinding, dayExpression: string) => {
+const dayStart = (context: FilterContext, column: PgColumn, dayExpression: string) => {
   if (column.kind === "date") {
     return dayExpression;
   }
@@ -384,7 +379,7 @@ const dayStart = (context: FilterContext, column: ColumnBinding, dayExpression: 
 };
 
 /** Half-open bounds of one calendar day: `[start, end)`. */
-const dayBounds = (context: FilterContext, column: ColumnBinding, day: string) => {
+const dayBounds = (context: FilterContext, column: PgColumn, day: string) => {
   const dayParam = context.params.bind(day, "date");
   return {
     end: dayStart(context, column, `${dayParam} + 1`),
@@ -394,7 +389,7 @@ const dayBounds = (context: FilterContext, column: ColumnBinding, day: string) =
 
 const dayComparison = (
   context: FilterContext,
-  column: ColumnBinding,
+  column: PgColumn,
   operator: ComparisonOperator,
   day: string,
 ) => {
@@ -428,7 +423,7 @@ const dayComparison = (
 
 const instantComparison = (
   context: FilterContext,
-  column: ColumnBinding,
+  column: PgColumn,
   operator: ComparisonOperator,
   instant: string,
 ) => {
@@ -439,17 +434,17 @@ const instantComparison = (
     : `${identifier} ${COMPARISON_SQL[operator]} ${value}`;
 };
 
-const rangeStart = (context: FilterContext, column: ColumnBinding, value: DateValue) =>
+const rangeStart = (context: FilterContext, column: PgColumn, value: DateValue) =>
   value.kind === "day"
     ? `${quoteIdent(column.column)} >= ${dayBounds(context, column, value.day).start}`
     : `${quoteIdent(column.column)} >= ${context.params.bind(value.instant, column.cast)}`;
 
-const rangeEnd = (context: FilterContext, column: ColumnBinding, value: DateValue) =>
+const rangeEnd = (context: FilterContext, column: PgColumn, value: DateValue) =>
   value.kind === "day"
     ? `${quoteIdent(column.column)} < ${dayBounds(context, column, value.day).end}`
     : `${quoteIdent(column.column)} <= ${context.params.bind(value.instant, column.cast)}`;
 
-const relativeCondition = (context: FilterContext, column: ColumnBinding, text: string) => {
+const relativeCondition = (context: FilterContext, column: PgColumn, text: string) => {
   const relative = parseRelativeDate(text);
   if (!relative) {
     throw validationError(
@@ -460,18 +455,13 @@ const relativeCondition = (context: FilterContext, column: ColumnBinding, text: 
   // The unit is one of `RELATIVE_DATE_UNITS`' literals, so it is safe to splice as a named argument.
   const { unit } = relative;
   const amount = context.params.bind(String(relative.amount), "int4");
-  const today = `(now() AT TIME ZONE ${context.timeZone()})::date`;
-  const firstDay = `(${today} + make_interval(${unit} => ${amount}))::date`;
+  const firstDay = `(${context.today()} + make_interval(${unit} => ${amount}))::date`;
   const nextDay = `(${firstDay} + make_interval(${unit} => 1))::date`;
   const identifier = quoteIdent(column.column);
   return `(${identifier} >= ${dayStart(context, column, firstDay)} AND ${identifier} < ${dayStart(context, column, nextDay)})`;
 };
 
-const dateCondition = (
-  context: FilterContext,
-  column: ColumnBinding,
-  condition: ColumnCondition,
-) => {
+const dateCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
   const { operator } = condition;
   if (isComparison(operator)) {
     const text = scalarValue(condition.value, column);
@@ -515,11 +505,7 @@ const TEXT_CHECKS: Partial<Record<ColumnKind, TextCheck>> = {
   uuid: { check: isUuidText, expected: "a UUID" },
 };
 
-const arrayCondition = (
-  context: FilterContext,
-  column: ColumnBinding,
-  condition: ColumnCondition,
-) => {
+const arrayCondition = (context: FilterContext, column: PgColumn, condition: ColumnCondition) => {
   const { operator } = condition;
   if (operator !== "inArray" && operator !== "notInArray") {
     throw unsupported(operator, column);
@@ -644,17 +630,26 @@ const columnCondition = (context: FilterContext, condition: ColumnCondition) => 
   }
 };
 
-/** Compiles a filter group; null when it constrains nothing. */
-export const compileFilter = (context: FilterContext, filter: AdapterFilter | null) => {
+/**
+ * Compiles a filter group, its nested groups each parenthesized (`(a OR b) AND c`); null when it
+ * constrains nothing (a group whose conditions all have no value is left out).
+ */
+export const compileFilter = (
+  context: FilterContext,
+  filter: SourceFilter | null,
+): string | null => {
   if (!filter) {
     return null;
   }
   const parts = filter.conditions
-    .map((condition) =>
-      condition.kind === "records"
-        ? recordsCondition(context, condition)
-        : columnCondition(context, condition),
-    )
+    .map((entry) => {
+      if ("conditions" in entry) {
+        return compileFilter(context, entry);
+      }
+      return entry.kind === "records"
+        ? recordsCondition(context, entry)
+        : columnCondition(context, entry);
+    })
     .filter((part) => part !== null);
   if (parts.length <= 1) {
     return parts[0] ?? null;

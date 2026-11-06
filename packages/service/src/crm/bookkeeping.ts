@@ -106,12 +106,9 @@ import { localSetting } from "@repo/db/session-limits";
 import postgres from "postgres";
 import { z } from "zod";
 
-import type { WriteContext } from "../datasource/adapter";
-import type { SideTarget } from "../datasource/pool-cache";
-import { getManagedPool } from "../datasource/pool-cache";
 import { isConnectionFailure } from "../datasource/postgres/connect";
 import { withDeadline } from "../datasource/postgres/deadline";
-import { causesOf } from "../datasource/postgres/driver-error";
+import { causesOf, isDatabaseUnavailable } from "../datasource/postgres/driver-error";
 import type {
   ReadableIdentity,
   ServerSession,
@@ -130,6 +127,10 @@ import {
   utcMicros,
   withIdentity,
 } from "../datasource/postgres/outcome";
+import type { SideTarget } from "../datasource/postgres/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
+import type { WriteContext } from "../datasource/postgres/writer";
+import { createSemaphore } from "../semaphore";
 import type { BookkeepingPlan, DroppedCell, WritePlan, WriteSeq } from "./bookkeeping-plan";
 import {
   clearsRecords,
@@ -143,7 +144,7 @@ import {
 } from "./bookkeeping-plan";
 import type { DbTransaction } from "./db-executor";
 import type { RecordEventRow } from "./dto";
-import { badRequest, isDatabaseUnavailable } from "./errors";
+import { badRequest } from "./errors";
 import type { OverlayWrite, RecordValueRow } from "./overlay";
 import {
   clearOverlayRowsBefore,
@@ -151,7 +152,6 @@ import {
   updateOverlayStatusIf,
   writeOverlayRows,
 } from "./overlay";
-import { createSemaphore } from "./semaphore";
 import { causeOf } from "./write-failures";
 
 /** Longest wait for a row, advisory or table lock in a bookkeeping transaction. */

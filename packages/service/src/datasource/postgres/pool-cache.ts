@@ -7,27 +7,45 @@
  * host every few minutes, replacing the pool when DNS moved. Every option is set explicitly:
  * postgres.js otherwise falls back to `PG*` environment variables (our own database's).
  *
- * The managed pool is one small pool on `POSTGRES_URL` (our database), shared by the managed
- * adapter (every workspace's managed source, each held to a share of it: see `crm/adapters.ts`)
- * and the schema manager.
+ * The managed pool is one small pool on `POSTGRES_URL` (our database), shared by the workspace
+ * databases (every workspace's managed source, each held to a share of it: see
+ * `kinds/managed.ts`) and the schema manager.
  *
  * An evicted pool drains: postgres.js `end()` lets the transactions it reserved run to their own
  * end (each has its deadline), and only new calls open a new pool. A transaction whose outcome
- * must be learned after its connection broke (`postgres/outcome.ts`) does so on a dedicated
- * connection (`withSideConnection`), never through a pool a connection failure may have ended or
- * that may queue it behind a dead connection.
+ * must be learned after its connection broke (`outcome.ts`) does so on a dedicated connection
+ * (`withSideConnection`), never through a pool a connection failure may have ended or that may
+ * queue it behind a dead connection.
  *
  * Both parse `date`/`timestamp`/`timestamptz` as raw strings (never JS `Date`s in the server's
- * zone); `int8`/`numeric` already arrive as strings. The adapter selects text anyway.
+ * zone); `int8`/`numeric` already arrive as strings. Statements select text anyway.
  */
+import type { AccessMode } from "@repo/contract/data-source/data-source-schema";
+import type { PostgresSslMode } from "@repo/contract/data-source/kinds/postgres";
 import postgres from "postgres";
 
-import { env } from "../env";
-import type { ExternalConnection } from "./adapter";
-import { connectionError, validationError } from "./errors";
-import type { ResolvedHost } from "./postgres/connect";
-import { resolveHost, tlsOptionsFor } from "./postgres/connect";
-import { DEADLINE_GRACE_MS } from "./postgres/limits";
+import { env } from "../../env";
+import { connectionError, validationError } from "../errors";
+import type { ResolvedHost } from "./connect";
+import { resolveHost, tlsOptionsFor } from "./connect";
+import { DEADLINE_GRACE_MS } from "./limits";
+
+/** Connection settings for a customer database. The password is resolved lazily. */
+export interface ExternalConnection {
+  accessMode: AccessMode;
+  /** PEM CA certificate(s) that alone are trusted under `verify-full`; null: the system CAs. */
+  ca: string | null;
+  /** Pool cache key: `<dataSourceId>:<secretVersion>`. */
+  cacheKey: string;
+  database: string;
+  host: string;
+  maxConnections: number;
+  password: () => string;
+  port: number;
+  sslMode: PostgresSslMode;
+  statementTimeoutMs: number;
+  username: string;
+}
 
 const DATE_OID = 1082;
 const TIMESTAMP_OID = 1114;
@@ -50,7 +68,7 @@ export type DataSourceSql = postgres.Sql<{ rawDateTime: string }>;
 const MAX_EXTERNAL_POOLS = 50;
 /** Hard ceiling on one external pool's size, whatever the data source asks for. */
 const MAX_POOL_CONNECTIONS = 10;
-/** Connections of the managed pool (see `crm/adapters.ts` for each workspace's share). */
+/** Connections of the managed pool (see `kinds/managed.ts` for each workspace's share). */
 export const MANAGED_POOL_SIZE = 4;
 const CONNECT_TIMEOUT_S = 8;
 /** A dedicated connection gives up connecting after this long (it is one try of a budget). */
@@ -117,7 +135,7 @@ const createExternalSql = (
     // A function, so an empty password never falls back to PGPASSWORD.
     pass: connection.password,
     publications: "alltables",
-    ssl: tlsOptionsFor(connection.sslMode, target),
+    ssl: tlsOptionsFor(connection.sslMode, target, connection.ca),
     user: requireText(connection.username, "User"),
   };
   // postgres.js accepts host/port arrays (its BaseOptions documents them; `Options` narrows the

@@ -49,12 +49,21 @@ export const customerEndpoint = () => {
   };
 };
 
-/** Connection details for the customer database, as `dataSources.create` takes them. */
-export const customerConnection = (schema: string) => ({
-  ...customerEndpoint(),
+/**
+ * Connection details for the customer database, as `dataSources.create` takes them (the nested
+ * `connection`, TLS off: a local server); `via` reaches it through another host and port (a
+ * proxy in front of it).
+ */
+export const customerConnection = (schema: string, via?: { host: string; port: number }) => ({
   accessMode: "read_write" as const,
+  connection: {
+    ...customerEndpoint(),
+    ...via,
+    ca: null,
+    kind: "postgres" as const,
+    sslMode: "disable" as const,
+  },
   schemas: [schema],
-  sslMode: "disable" as const,
 });
 
 /**
@@ -90,8 +99,7 @@ export const createConnectedFixture = async (
     const created = await createTestWorkspace();
     owner = created;
     const { dataSource } = await createDataSource(created.workspace, {
-      ...customerConnection(schema),
-      ...via,
+      ...customerConnection(schema, via),
       name: `Fixture ${schema}`,
     });
     const importMore = async (names: readonly string[]) => {

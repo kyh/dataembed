@@ -2,13 +2,13 @@
  * A handful of sample records so a new workspace's grids aren't empty. They are ordinary rows
  * (delete them like any other); companies say so in their description, people use `.example`
  * addresses and deal names end in "(sample)". Written straight through the managed source's
- * adapter, without timeline events or plugin announcements.
+ * writer, without timeline events or plugin announcements.
  */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
-import { adapterForDataSource } from "./adapters";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { bindingOf } from "./metadata";
+import { openSource } from "./sources";
 
 interface SeedObject {
   attributes: AttributeRow[];
@@ -117,7 +117,7 @@ const isoDay = (offsetDays: number) =>
  * needed to link references).
  */
 export const seedSampleData = async (source: DataSourceRow, objects: SeedObjects) => {
-  const adapter = adapterForDataSource(source);
+  const { writer } = openSource(source);
   /** One insert per object, its rows in order; their ids, in the same order. */
   const insert = async (target: SeedObject, rows: readonly SampleValues[]) => {
     const columnRows = rows.map((values) => {
@@ -130,8 +130,13 @@ export const seedSampleData = async (source: DataSourceRow, objects: SeedObjects
       }
       return columns;
     });
-    const inserted = await adapter.insert(bindingOf(target.object, target.attributes), columnRows);
-    return inserted.map(({ row }) => row.id);
+    // Sample rows record no intent: nothing is booked for them.
+    const { written } = await writer.insert(
+      bindingOf(source, target.object, target.attributes),
+      columnRows,
+      () => Promise.resolve(null),
+    );
+    return written.map(({ row }) => row.id);
   };
 
   const companyIds = await insert(objects.companies, COMPANIES);

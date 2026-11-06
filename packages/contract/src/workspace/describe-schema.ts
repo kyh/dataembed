@@ -9,11 +9,8 @@ import type { FilterVariant } from "../crm/attribute-schema";
 import type { FilterOperator } from "../crm/filter-schema";
 import { objectRefSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
-import type {
-  AccessMode,
-  DataSourceKind,
-  DataSourceStatus,
-} from "../data-source/data-source-schema";
+import type { AccessMode, DataSourceStatus } from "../data-source/data-source-schema";
+import type { DataSourceKindId } from "../data-source/kinds";
 import type { ActionTargetKind } from "../plugin/plugin-schema";
 
 export const describeWorkspaceInput = z.object({
@@ -102,7 +99,7 @@ export interface DescribedObject {
 
 export interface DescribedDataSource {
   accessMode: AccessMode;
-  kind: DataSourceKind;
+  kind: DataSourceKindId;
   name: string;
   /** Slugs of the objects imported from it. */
   objects: string[];

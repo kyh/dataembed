@@ -4,12 +4,12 @@ import {
   getDataSource,
   introspectDataSource,
   listDataSources,
-  testConnection,
   testDataSource,
   updateConnection,
   updateDataSource,
 } from "../crm/data-sources";
 import { importTables, syncDataSource } from "../crm/import";
+import { testConnection } from "../crm/sources";
 import { os, requireWorkspace } from "../orpc";
 import { RATE_LIMITS, takeRateLimit } from "../rate-limit";
 import type { WorkspaceContext } from "../workspace/workspace-context";

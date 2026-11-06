@@ -691,12 +691,15 @@ describe("agent tool calls", { skip: dbSuiteSkip }, () => {
 
     const password = `pw-${randomUUID()}`;
     const tested = await outcomeOf(copilot, "data_sources_test_connection", {
-      database: "nowhere",
-      host: "127.0.0.1",
-      password,
-      port: 1,
-      sslMode: "disable",
-      username: "nobody",
+      connection: {
+        database: "nowhere",
+        host: "127.0.0.1",
+        kind: "postgres",
+        password,
+        port: 1,
+        sslMode: "disable",
+        username: "nobody",
+      },
     });
     const text = tested.ok ? JSON.stringify(tested.value) : tested.message;
     assert.doesNotMatch(text, new RegExp(password, "u"));

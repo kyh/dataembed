@@ -57,17 +57,49 @@ const SECRET_FIELDS = new Set(["apiKey", "password", "secrets", "token"]);
  */
 const ACTS_ON_ONESELF = new Set(["workspace.leave", "connectedApps.list", "connectedApps.revoke"]);
 
-/** An input's JSON Schema, as far as these checks read it: its fields, and which are write-only. */
-const inputJsonSchema = z.object({
-  properties: z.record(z.string(), z.object({ writeOnly: z.boolean().optional() })).default({}),
-});
+/** An input's JSON Schema, as far as these checks read it: fields, unions, write-only marks. */
+interface SchemaNode {
+  anyOf: SchemaNode[];
+  oneOf: SchemaNode[];
+  properties: Record<string, SchemaNode>;
+  writeOnly?: boolean;
+}
 
-/** A procedure's input fields (its inputs are flat objects), with their JSON Schema. */
-const inputProperties = ({ procedure }: Declared) =>
-  (procedure["~orpc"].inputSchemas ?? []).flatMap((input) =>
-    input instanceof z.ZodType
-      ? Object.entries(inputJsonSchema.parse(z.toJSONSchema(input, { io: "input" })).properties)
-      : [],
+const schemaNode: z.ZodType<SchemaNode> = z.lazy(() =>
+  z.object({
+    anyOf: z.array(schemaNode).default([]),
+    oneOf: z.array(schemaNode).default([]),
+    properties: z.record(z.string(), schemaNode).default({}),
+    writeOnly: z.boolean().optional(),
+  }),
+);
+
+interface InputField {
+  name: string;
+  writeOnly: boolean;
+}
+
+/**
+ * A JSON Schema's fields by dotted path, nested objects and every option of a union (`oneOf`,
+ * as a discriminated union is) included; a write-only field's insides aren't walked.
+ */
+const fieldsOf = (node: SchemaNode, prefix = ""): [string, InputField][] => [
+  ...[...node.oneOf, ...node.anyOf].flatMap((option) => fieldsOf(option, prefix)),
+  ...Object.entries(node.properties).flatMap(([name, inner]): [string, InputField][] => {
+    const writeOnly = inner.writeOnly === true;
+    const path = `${prefix}${name}`;
+    return [[path, { name, writeOnly }], ...(writeOnly ? [] : fieldsOf(inner, `${path}.`))];
+  }),
+];
+
+/** A procedure's input fields at any depth, by dotted path (once each across union options). */
+const inputFields = ({ procedure }: Declared) =>
+  new Map(
+    (procedure["~orpc"].inputSchemas ?? []).flatMap((input) =>
+      input instanceof z.ZodType
+        ? fieldsOf(schemaNode.parse(z.toJSONSchema(input, { io: "input" })))
+        : [],
+    ),
   );
 
 describe("the access table", () => {
@@ -113,17 +145,18 @@ describe("the access table", () => {
     let secretInputs = 0;
     for (const entry of declared) {
       const { scope } = accessOf(entry);
-      for (const [name, property] of inputProperties(entry)) {
-        if (SECRET_FIELDS.has(name)) {
-          assert.equal(property.writeOnly, true, `${entry.path}: ${name} isn't writeOnly`);
+      for (const [path, field] of inputFields(entry)) {
+        if (SECRET_FIELDS.has(field.name)) {
+          assert.equal(field.writeOnly, true, `${entry.path}: ${path} isn't writeOnly`);
         }
-        if (property.writeOnly === true) {
+        if (field.writeOnly) {
           secretInputs += 1;
-          assert.equal(scope, "credentials:manage", `${entry.path}: ${name}`);
+          assert.equal(scope, "credentials:manage", `${entry.path}: ${path}`);
         }
       }
     }
-    // dataSources.create/testConnection/updateConnection, ai.setApiKey, plugins.setSecrets.
+    // dataSources.create/testConnection/updateConnection (`connection.password`), ai.setApiKey,
+    // plugins.setSecrets.
     assert.equal(secretInputs, 5);
   });
 });

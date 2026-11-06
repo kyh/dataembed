@@ -67,7 +67,7 @@ export const emptyViewConfig = (): ViewConfig => ({
 /** What sanitizing a view reads of an attribute (the attribute DTO and the service's row fit). */
 export type ViewAttribute = Pick<
   Attribute,
-  "columnName" | "config" | "drift" | "id" | "pgType" | "storage" | "type"
+  "columnName" | "config" | "drift" | "id" | "sourceType" | "storage" | "type"
 >;
 
 /**

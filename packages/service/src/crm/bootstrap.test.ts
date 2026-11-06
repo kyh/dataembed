@@ -8,7 +8,7 @@ import { member, organization, user } from "@repo/db/drizzle-schema-auth";
 
 import { getAiSettings } from "../ai/ai-settings";
 import { managedSchemaName } from "../datasource/managed/schema-manager";
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { quoteIdent } from "../datasource/postgres/sql";
 import { isPluginEnabled } from "../plugins/installation-store";
 import { getPluginRegistry } from "../plugins/registry";

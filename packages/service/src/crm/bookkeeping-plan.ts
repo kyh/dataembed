@@ -38,7 +38,8 @@ import { actorSchema, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type { RecordChange } from "@repo/contract/record/record-schema";
 import { z } from "zod";
 
-import type { AdapterRow, UpdatedRows } from "../datasource/adapter";
+import type { UpdatedRows } from "../datasource/postgres/writer";
+import type { SourceRow } from "../datasource/source";
 import type { OverlayWrite } from "./overlay";
 import { overlayWriteSchema } from "./overlay";
 import { toStorableJson } from "./storable-text";
@@ -230,7 +231,7 @@ export const updatedPlan = (
 ): WritePlan => {
   const byRecord = new Map<
     string,
-    { after: AdapterRow | undefined; cells: OverlayWrite[]; columns: Map<string, string> }
+    { after: SourceRow | undefined; cells: OverlayWrite[]; columns: Map<string, string> }
   >();
   for (const [index, update] of updates.entries()) {
     const entry = byRecord.get(update.recordId) ?? {

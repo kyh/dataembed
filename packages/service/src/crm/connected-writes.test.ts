@@ -361,14 +361,18 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
   });
 
   test("cell writes need the source; a run's release doesn't, and finds a mark under any id of its record", async () => {
+    const source = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
+    assert.ok(source);
     // Point the source at a closed port (a new settings version opens a new pool).
     const unreachable = async (port: number) => {
       await db
         .update(dataSource)
-        .set({ port, secretVersion: sql`${dataSource.secretVersion} + 1` })
+        .set({
+          connection: { ...source.connection, port },
+          secretVersion: sql`${dataSource.secretVersion} + 1`,
+        })
         .where(eq(dataSource.id, fixture.dataSourceId));
     };
-    const source = await db.query.dataSource.findFirst({ where: { id: fixture.dataSourceId } });
     await fixture.customer.unsafe(`INSERT INTO ${fixture.S}.people VALUES (3, 'Cy', 'cy@x.io')`);
     // Status-only writes, one spelling its left-out value and provenance as `undefined` (as
     // `CellWrite` lets code do), one naming its record by a non-canonical id ("03" is 3).
@@ -431,7 +435,7 @@ describe("writes on a connected Postgres", { skip: dbSuiteSkip }, () => {
         "record 1's note is as before, record 2's released",
       );
     } finally {
-      await unreachable(source?.port ?? 5432);
+      await unreachable(Number(source.connection.port));
     }
   });
 });

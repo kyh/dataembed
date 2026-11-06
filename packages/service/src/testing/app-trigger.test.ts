@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, describe, test } from "node:test";
 
-import { getManagedPool } from "../datasource/pool-cache";
+import { getManagedPool } from "../datasource/postgres/pool-cache";
 import { alterSharedTable, withAppTrigger } from "./app-trigger";
 import { dbSuiteSkip } from "./db-suite";
 import { closeTestPools } from "./workspace-fixture";

@@ -70,9 +70,22 @@ const isWriteOnly = (schema: z.ZodType): boolean => {
   return inner !== schema && isWriteOnly(inner);
 };
 
-/** Dotted paths of an object schema's fields marked `.meta({ writeOnly: true })`. */
+/**
+ * Dotted paths of an object schema's fields marked `.meta({ writeOnly: true })`, through nested
+ * objects and the options of unions (a discriminated union's: a connection's credentials), each
+ * path once.
+ */
 const writeOnlyPaths = (schema: z.ZodType, prefix = ""): string[] => {
   const inner = unwrapped(schema);
+  if (inner instanceof z.ZodUnion) {
+    return [
+      ...new Set(
+        inner.options.flatMap((option) =>
+          option instanceof z.ZodType ? writeOnlyPaths(option, prefix) : [],
+        ),
+      ),
+    ];
+  }
   if (!(inner instanceof z.ZodObject)) {
     return [];
   }

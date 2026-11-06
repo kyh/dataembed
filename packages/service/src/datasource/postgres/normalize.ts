@@ -13,7 +13,8 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate, isText, jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
 
-import type { ColumnBinding, ColumnKind } from "../adapter";
+import type { ColumnKind } from "../source";
+import type { PgColumn } from "./binding";
 import { validationError } from "../errors";
 import type { SqlParam } from "./sql";
 import { arrayLiteral } from "./sql";
@@ -70,7 +71,7 @@ export const timestampFromText = (text: string) => {
   return `${date}T${time}${offset}`;
 };
 
-const scalarFromText = (column: ColumnBinding, text: string): JsonValue => {
+const scalarFromText = (column: PgColumn, text: string): JsonValue => {
   switch (column.kind) {
     case "number": {
       return numberFromText(text, column.cast);
@@ -98,7 +99,7 @@ const scalarFromText = (column: ColumnBinding, text: string): JsonValue => {
   }
 };
 
-const elementsFromJson = (column: ColumnBinding, value: JsonValue): JsonValue => {
+const elementsFromJson = (column: PgColumn, value: JsonValue): JsonValue => {
   if (value === null) {
     return null;
   }
@@ -112,7 +113,7 @@ const elementsFromJson = (column: ColumnBinding, value: JsonValue): JsonValue =>
  * Normalizes one selected value. `text` is the column's text form (arrays: JSON text of an array
  * of element texts) or null.
  */
-export const valueFromText = (column: ColumnBinding, text: string | null): JsonValue => {
+export const valueFromText = (column: PgColumn, text: string | null): JsonValue => {
   if (text === null) {
     return null;
   }
@@ -134,13 +135,13 @@ const describeKind: Record<ColumnKind, string> = {
   uuid: "a UUID",
 };
 
-const invalid = (column: ColumnBinding) =>
+const invalid = (column: PgColumn) =>
   validationError(`"${column.column}" expects ${describeKind[column.kind]}.`, column.column);
 
 const numberText = (value: number) =>
   Number.isInteger(value) ? BigInt(value).toString() : String(value);
 
-const textForNumber = (column: ColumnBinding, value: JsonValue) => {
+const textForNumber = (column: PgColumn, value: JsonValue) => {
   if (isNumber(value) && Number.isFinite(value)) {
     return numberText(value);
   }
@@ -150,7 +151,7 @@ const textForNumber = (column: ColumnBinding, value: JsonValue) => {
   throw invalid(column);
 };
 
-const textForBoolean = (column: ColumnBinding, value: JsonValue) => {
+const textForBoolean = (column: PgColumn, value: JsonValue) => {
   if (isBoolean(value)) {
     return value ? "true" : "false";
   }
@@ -160,18 +161,14 @@ const textForBoolean = (column: ColumnBinding, value: JsonValue) => {
   throw invalid(column);
 };
 
-const textForString = (
-  column: ColumnBinding,
-  value: JsonValue,
-  accepts: (text: string) => boolean,
-) => {
+const textForString = (column: PgColumn, value: JsonValue, accepts: (text: string) => boolean) => {
   if (isText(value) && accepts(value)) {
     return value;
   }
   throw invalid(column);
 };
 
-const textForText = (column: ColumnBinding, value: JsonValue) => {
+const textForText = (column: PgColumn, value: JsonValue) => {
   if (isText(value)) {
     return value;
   }
@@ -181,7 +178,7 @@ const textForText = (column: ColumnBinding, value: JsonValue) => {
   throw invalid(column);
 };
 
-const scalarToText = (column: ColumnBinding, value: JsonValue): string => {
+const scalarToText = (column: PgColumn, value: JsonValue): string => {
   switch (column.kind) {
     case "text":
     case "other": {
@@ -219,7 +216,7 @@ const scalarToText = (column: ColumnBinding, value: JsonValue): string => {
  * Converts an inbound value into the text parameter for `$n::text::<cast>` (or `<cast>[]`).
  * Throws a validation error naming the column when the value does not fit.
  */
-export const valueToParam = (column: ColumnBinding, value: JsonValue): SqlParam => {
+export const valueToParam = (column: PgColumn, value: JsonValue): SqlParam => {
   if (value === null) {
     return null;
   }

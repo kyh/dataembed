@@ -38,9 +38,9 @@ const row = (patch: Partial<AttributeRow> = {}): AttributeRow => ({
   labelKey: "name",
   objectId: "00000000-0000-4000-8000-000000000002",
   organizationId: "org",
-  pgType: "text",
   position: 0,
   slug: "name",
+  sourceType: "text",
   storage: "column",
   type: "text",
   updatedAt: new Date(0),
@@ -48,7 +48,7 @@ const row = (patch: Partial<AttributeRow> = {}): AttributeRow => ({
 });
 
 const overlay = (patch: Partial<AttributeRow> = {}) =>
-  row({ columnName: null, pgType: null, storage: "overlay", ...patch });
+  row({ columnName: null, sourceType: null, storage: "overlay", ...patch });
 
 type ObjectAccess = Pick<CrmObject, "canInsert" | "canUpdate" | "primaryKey">;
 

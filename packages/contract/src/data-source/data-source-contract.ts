@@ -7,11 +7,11 @@ import { access } from "../access";
 import type { CrmObject } from "../object/object-schema";
 import type { DataSource, IntrospectedTable, TestConnectionResult } from "./data-source-schema";
 import {
-  connectionInput,
   createDataSourceInput,
   dataSourceRefInput,
   importTablesInput,
   introspectInput,
+  testConnectionInput,
   updateConnectionInput,
   updateDataSourceInput,
 } from "./data-source-schema";
@@ -29,7 +29,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Connects a Postgres database: the details are tested first, then saved, the password encrypted and never returned. Then import its tables with data_sources_introspect and data_sources_import_tables. It starts read-only. A password typed in a conversation passes through it: offer Settings → Data sources too.",
+          'Connects a Postgres database, its details given as connection: { kind: "postgres", host, port, database, username, password, sslMode, ca }: they are tested first, then saved, the password encrypted and never returned. sslMode is verify-full (the default: the certificate chain and host name are checked, against ca when given, the PEM CA certificate of a server whose certificate comes from its own CA) or disable (development only). Then import its tables with data_sources_introspect and data_sources_import_tables. It starts read-only. A password typed in a conversation passes through it: offer Settings → Data sources too.',
         summary: "Connect a data source",
       }),
       access({
@@ -161,7 +161,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Tests connection details you pass, before saving them; nothing is stored. Failures say why (auth, tls, unreachable, timeout, …). To test a saved data source, use data_sources_test.",
+          'Tests connection details you pass, as connection: { kind: "postgres", host, port, database, username, password, sslMode, ca }, before saving them; nothing is stored. It answers the server and any warnings (functions record writes need that the user can\'t run, an overprivileged user); failures say why (auth, tls, unreachable, timeout, …). To test a saved data source, use data_sources_test.',
         summary: "Test connection details",
       }),
       access({
@@ -172,7 +172,7 @@ export const dataSourceContract = {
         scope: "credentials:manage",
       }),
     )
-    .input(connectionInput)
+    .input(testConnectionInput)
     .output(type<TestConnectionResult>()),
 
   update: oc
@@ -197,7 +197,7 @@ export const dataSourceContract = {
     .meta(
       openapi({
         description:
-          "Points a connected data source at another host, database or user, and renames it or changes its schemas or access mode in the same save when given those too (they also need settings:manage). The password is always required, and the new connection is tested before anything is saved.",
+          'Points a connected data source at another host, database or user, or changes its TLS, as connection: { kind: "postgres", host, port, database, username, password, sslMode, ca }, and renames it or changes its schemas or access mode in the same save when given those too (they also need settings:manage). The password is always required, and the new connection is tested before anything is saved.',
         summary: "Change a data source's connection",
       }),
       access({

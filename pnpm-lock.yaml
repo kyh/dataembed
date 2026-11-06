@@ -417,6 +417,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 24.19.2
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.61.0(@types/react@19.3.0)(react@19.3.1)
       tsx:
         specifier: 'catalog:'
         version: 4.23.15

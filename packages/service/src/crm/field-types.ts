@@ -23,7 +23,7 @@ import { isCalendarDate, jsonValueSchema } from "@repo/contract/crm/value-schema
 import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
 import { z } from "zod";
 
-import type { ManagedDdlType } from "../datasource/adapter";
+import type { ManagedDdlType } from "@repo/contract/crm/field-type-schema";
 import type { ConfigValue } from "./config-patch";
 import { badRequest, badValue, listSome, parseOrBadRequest } from "./errors";
 import { findUnstorableText } from "./storable-text";

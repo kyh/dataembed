@@ -1,7 +1,9 @@
 /**
- * The Postgres `DataSourceAdapter`, used for connected databases and for the managed source
- * alike. Every call is one transaction (see transaction.ts) running statements from compile.ts;
- * rows come back as text and are normalized by normalize.ts.
+ * The Postgres writer: record writes and proves, for connected databases and the workspace
+ * database alike. Every write is one transaction (`transaction.ts`) that records its intent right
+ * before its COMMIT (`RecordIntent`, required): the record service books it there (`crm/
+ * bookkeeping.ts`), in the order of record writes, so writes of the same row are ordered as the
+ * database applied them.
  *
  * On a read-write source, record writes and proves take the object's advisory key (`objectKeyOf`),
  * which orders what row locks can't; all but a delete in their transaction's first statement:
@@ -12,7 +14,7 @@
  * | `delete`, a relation that can't lock rows          | exclusive                          |
  * | `insert` of generated ids only                     | shared                             |
  * | `insert` naming an id                              | exclusive                          |
- * | `proveRecords`                                     | shared                             |
+ * | `proveRecords` (either access mode)                | shared                             |
  * | `updateMany`, rows locked                          | none                               |
  * | `updateMany`, a relation that can't lock rows      | exclusive                          |
  *
@@ -21,30 +23,11 @@
  * a row it waits for; they hold the key only for their own statements (no create or prove waits
  * on a row lock). A create and a delete of one id, a prove and a delete of its records, and two
  * creates naming one id serialize on the key whether or not the source enforces the key as
- * unique. A read-only source takes no key (the CRM can't delete from it, so a prove has nothing
- * to order against).
+ * unique. A prove takes the key on a read-only source too: another source may write the same
+ * table (two sources on one database), and a prove must not pass a delete in flight there.
  */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import type {
-  AccessMode,
-  TestConnectionResult,
-} from "@repo/contract/data-source/data-source-schema";
 
-import type {
-  AdapterRow,
-  CountResult,
-  DataSourceAdapter,
-  DeletedRows,
-  ExternalConnection,
-  InsertedRow,
-  KeyCheck,
-  ListQuery,
-  MatchedId,
-  ObjectBinding,
-  RowUpdate,
-  UpdatedRows,
-  WriteOptions,
-} from "../adapter";
 import {
   conflictError,
   DataSourceError,
@@ -53,93 +36,143 @@ import {
   readOnlyError,
   validationError,
 } from "../errors";
-import type { ExternalPoolOptions, SideTarget } from "../pool-cache";
-import {
-  endpointOf,
-  evictExternalPool,
-  getExternalPool,
-  managedTarget,
-  withSideConnection,
-} from "../pool-cache";
 import { assertWritableRecordId } from "../record-id";
+import type { MatchedId, ObjectBinding, SourceRow } from "../source";
 import { keyColumnsOf, objectKeyOf } from "./binding";
 import {
-  compileCappedCount,
   compileDelete,
   compileGetMany,
   compileInsert,
-  compileKeyCheck,
-  compileList,
   compileLockRows,
-  compileMatchIds,
   compilePlainDelete,
-  compileRowEstimate,
   compileUpdate,
   explicitIdOf,
   insertsNewRowSql,
-  nextCursorOf,
   readRow,
-  REQUESTED_ALIAS,
 } from "./compile";
 import type { RowPlan, TextRow } from "./compile";
-import { classifyConnectionError, hasErrorCode } from "./connect";
-import { introspectSchemas } from "./introspect";
-import { commitStatus } from "./outcome";
+import { hasErrorCode } from "./connect";
+import type { Operations } from "./operation";
+import { firstRow, matchIn } from "./operation";
 import type { SqlQuery } from "./sql";
-import type {
-  ObjectKey,
-  Opened,
-  Opening,
-  TransactionOptions,
-  TransactionScope,
-  TransactionTarget,
-} from "./transaction";
-import { runTransaction, takeObjectKey, WRITE_FUNCTIONS } from "./transaction";
+import type { ObjectKey, Opened, Opening, TransactionScope } from "./transaction";
+import { takeObjectKey } from "./transaction";
 
-/** Statement timeout for the managed source (our own database). */
-const MANAGED_STATEMENT_TIMEOUT_MS = 15_000;
-
-/** Runs one transaction of the adapter's when it may (e.g. once a share of the pool is free). */
-export type Admit = <T>(transaction: () => Promise<T>) => Promise<T>;
-
-interface PostgresAdapterOptions {
-  accessMode: AccessMode;
-  /** Gates each transaction (the managed source's per-workspace share); none: runs at once. */
-  admit?: Admit;
-  statementTimeoutMs: number;
-  /** Time zone for date filters when a query names none (default UTC). */
-  timeZoneDefault?: string;
+/** A write's transaction, as `txid_status` knows it (see `outcome.ts`). */
+export interface WriteContext {
+  /** The server it runs on: `sys:<system identifier>`, or its endpoint. */
+  identity: string;
+  /** `txid_current()`, epoch-qualified, decimal. */
+  xid: string;
 }
 
-const firstRow = async (scope: TransactionScope, query: SqlQuery) => {
-  const [row] = await scope.query(query);
-  return row;
-};
+/**
+ * What a write records right before its COMMIT, with what it wrote and its transaction: runs once
+ * every row it writes is locked and written and its deferred constraints are checked (a deferred
+ * unique key makes an INSERT wait there for a DELETE of its key in flight). Its result is the
+ * write's `recorded`; when it throws, the write rolls back and its error is rethrown as it was
+ * thrown.
+ */
+export type RecordIntent<T, R> = (written: T, transaction: WriteContext) => Promise<R>;
 
-/** The first row's `alias` value as a number (`fallback` when absent). */
-const firstNumber = async (
-  scope: TransactionScope,
-  query: SqlQuery,
-  alias: string,
-  fallback: number,
-) => {
-  const row = await firstRow(scope, query);
-  const text = row?.[alias];
-  return text === undefined || text === null ? fallback : Number(text);
-};
+/** A committed write: what it wrote, and what its `RecordIntent` returned. */
+export interface Committed<T, R> {
+  recorded: R;
+  written: T;
+}
 
-const failedTest = (cause: unknown): TestConnectionResult => ({
-  ok: false,
-  ...classifyConnectionError(cause instanceof Error ? cause : new Error(String(cause))),
-});
+/** One row `insert` wrote. */
+export interface InsertedRow {
+  /**
+   * Whether the INSERT provably made a new row: the relation is a base table without rules, or
+   * the values named an id no row had and the row came back under it. A view's trigger or a
+   * rule may have turned it into an update of an existing row, or rewritten the key.
+   */
+  fresh: boolean;
+  row: SourceRow;
+}
 
-const TEST_QUERY: SqlQuery = {
-  params: [],
-  text: `SELECT current_setting('server_version_num') AS "version",
-  (pg_is_in_recovery() OR current_setting('default_transaction_read_only') = 'on')::text AS "read_only",
-  coalesce((SELECT (rolsuper OR rolbypassrls)::text FROM pg_catalog.pg_roles WHERE rolname = current_user), 'false') AS "overprivileged",
-  ${WRITE_FUNCTIONS.map((fn, index) => `coalesce(has_function_privilege(to_regprocedure('pg_catalog.${fn}'), 'EXECUTE'), false)::text AS "fn${index}"`).join(",\n  ")}`,
-};
+/** One row's changes in `updateMany`. */
+export interface RowUpdate {
+  recordId: string;
+  values: Record<string, JsonValue>;
+}
+
+/** What `updateMany` wrote. */
+export interface UpdatedRows {
+  /**
+   * The updated rows as they were before the updates (canonical id → the written columns), read
+   * in the same transaction under a row lock where the relation allows one, so they are exactly
+   * the values the updates replaced.
+   */
+  before: ReadonlyMap<string, SourceRow>;
+  /** The rows after the updates, in the order given. */
+  rows: SourceRow[];
+}
+
+/** What `delete` removed. */
+export interface DeletedRows {
+  count: number;
+  /** Canonical ids of the rows it removed. */
+  recordIds: string[];
+}
+
+export interface PostgresWriter {
+  /**
+   * Deletes by record id; returns how many rows were deleted and their canonical ids. Locks the
+   * rows in key order, so a delete and an update of overlapping rows can't deadlock, then takes
+   * the object's key exclusively (a relation that can't lock rows takes it first). When the key
+   * matches more rows than ids were given (a designated key that isn't unique), nothing is
+   * deleted and it throws.
+   */
+  delete: <R>(
+    object: ObjectBinding,
+    recordIds: string[],
+    record: RecordIntent<DeletedRows, R>,
+  ) => Promise<Committed<DeletedRows, R>>;
+  /**
+   * Inserts rows (each with the given columns only: defaults and identities apply) in one
+   * transaction, all or none, and returns them in order, under the object's key: shared, or
+   * exclusive when a row names its id. Rows naming every key column (an explicit id) are first
+   * looked up: an id that already has a row, or that two rows name, fails it CONFLICT, inserting
+   * nothing. A row that comes back without a usable id (a NULL key part, or an id too long to
+   * write to) rolls every insert back and throws.
+   */
+  insert: <R>(
+    object: ObjectBinding,
+    rows: readonly Record<string, JsonValue>[],
+    record: RecordIntent<InsertedRow[], R>,
+  ) => Promise<Committed<InsertedRow[], R>>;
+  /**
+   * The rows these ids name (their key only), as `matchIds` finds them (canonical ids in one
+   * batch, the rest matched the way the database compares the key), in one `READ ONLY`
+   * transaction holding the object's key shared, whatever the source's access mode: what a write
+   * without a source part proves its records with. When any was found, `atProof` runs before the
+   * transaction ends (the write takes its place in the order of record writes there), so a delete
+   * of those records either committed before the lookup or waits for it. Once `atProof` returned
+   * the prove stands, however its COMMIT ends; when it throws, its error is rethrown as it was
+   * thrown.
+   */
+  proveRecords: (
+    object: ObjectBinding,
+    recordIds: string[],
+    atProof: () => Promise<void>,
+  ) => Promise<MatchedId[]>;
+  /**
+   * Updates several rows in one transaction, each by id; every update must match exactly one row
+   * or nothing changes (an update with no values only checks its row is there). The rows are
+   * locked first, in key order, so overlapping bulk updates can't deadlock, and ordered against
+   * deletes by those locks. A relation that can't lock rows takes the object's key exclusively
+   * instead, so its writes serialize. Returns the rows after the updates, in the order given, and
+   * the updated rows as they were before them (every one of them: a row created again under its
+   * id while the lock was awaited is read again).
+   */
+  updateMany: <R>(
+    object: ObjectBinding,
+    updates: RowUpdate[],
+    record: RecordIntent<UpdatedRows, R>,
+  ) => Promise<Committed<UpdatedRows, R>>;
+}
 
 /**
  * Why a row lock can't be taken on a relation that still accepts updates: `FOR NO KEY UPDATE`
@@ -180,15 +213,15 @@ const onceMoreAfterDeadlock = async <T>(work: () => Promise<T>) => {
 /** Runs the transaction's deferred constraint checks now (they would run at COMMIT). */
 const CHECK_DEFERRED: SqlQuery = { params: [], text: "SET CONSTRAINTS ALL IMMEDIATE" };
 
-/** A hook's failure (`beforeCommit`, `atProof`), kept so the call rethrows it as it was thrown. */
+/** A hook's failure (`RecordIntent`, `atProof`), kept so the call rethrows it as it was thrown. */
 interface HookOutcome {
   failure: { error: unknown } | null;
 }
 
 /** Runs a hook inside a transaction, keeping its failure for the caller (see `HookOutcome`). */
-const runHook = async (hook: HookOutcome, run: () => Promise<void>) => {
+const runHook = async <R>(hook: HookOutcome, run: () => Promise<R>) => {
   try {
-    await run();
+    return await run();
   } catch (error) {
     hook.failure = { error };
     throw error;
@@ -200,125 +233,53 @@ const keyNotUnique = (action: "Deleting" | "Updating") =>
     `${action} would change more rows than requested: this object's key isn't unique.`,
   );
 
-/** Each id next to the row it names (see `compileMatchIds`), in `scope`. */
-const matchIn = async (
-  scope: TransactionScope,
-  object: ObjectBinding,
-  recordIds: string[],
-  select: string[],
-): Promise<MatchedId[]> => {
-  const compiled = compileMatchIds(object, recordIds, select);
-  const rows = await scope.query(compiled);
-  return rows.flatMap((row) => {
-    const requested = row[REQUESTED_ALIAS];
-    if (requested === undefined || requested === null) {
-      return [];
-    }
-    return [{ requested, row: readRow(compiled.plan, row) }];
-  });
-};
+/** The object's key in `mode` (see the module comment). */
+const keyOf = (object: ObjectBinding, mode: ObjectKey["mode"]): ObjectKey => ({
+  key: objectKeyOf(object),
+  mode,
+});
 
-/** `checkCommits` on a dedicated connection to `side`'s server. */
-const checkCommitsOn =
-  (side: SideTarget): DataSourceAdapter["checkCommits"] =>
-  (work) =>
-    withSideConnection(side, (sql) => work((xid) => commitStatus(sql, xid, endpointOf(side))));
-
-/** Builds an adapter over a pool the caller owns and ends. */
-const createPostgresAdapter = (
-  target: TransactionTarget,
-  options: PostgresAdapterOptions,
-): Omit<DataSourceAdapter, "close"> => {
-  const admit: Admit = options.admit ?? ((run) => run());
+export const createPostgresWriter = (operations: Operations): PostgresWriter => {
+  const { options, run } = operations;
   const readWrite = options.accessMode === "read_write";
-  const transaction = <T>(
-    opening: Opening,
-    work: (scope: TransactionScope, opened: Opened) => Promise<T>,
-    transactionOptions: TransactionOptions = options,
-  ) => admit(() => runTransaction(target, transactionOptions, opening, work));
-  /** The object's key in `mode`: on a read-write source only (see the module comment). */
-  const keyOf = (object: ObjectBinding, mode: ObjectKey["mode"]): ObjectKey | null =>
-    readWrite ? { key: objectKeyOf(object), mode } : null;
 
   /**
-   * A write transaction: `work`, then the write's `beforeCommit` (see `WriteOptions`), whose
-   * failure rolls the write back and is rethrown as it was thrown, not as a database error.
-   * Deferred constraints are checked before the hook (`SET CONSTRAINTS ALL IMMEDIATE`): a
-   * deferred unique key's check is what makes an INSERT wait for a DELETE of its key in flight,
-   * so the hook runs only once the write is ordered after every write it conflicts with.
+   * A write transaction: `work`, then the write's `RecordIntent`, whose failure rolls the write
+   * back and is rethrown as it was thrown, not as a database error. Deferred constraints are
+   * checked before it (`SET CONSTRAINTS ALL IMMEDIATE`): a deferred unique key's check is what
+   * makes an INSERT wait for a DELETE of its key in flight, so the intent is recorded only once
+   * the write is ordered after every write it conflicts with.
    */
-  const write = async <T>(
+  const write = async <T, R>(
     opening: Omit<Opening, "write">,
     work: (scope: TransactionScope, opened: Opened) => Promise<T>,
-    { beforeCommit }: WriteOptions<T> = {},
-  ) => {
+    record: RecordIntent<T, R>,
+  ): Promise<Committed<T, R>> => {
     if (!readWrite) {
       throw readOnlyError();
     }
     const hook: HookOutcome = { failure: null };
     try {
-      return await transaction({ ...opening, write: true }, async (scope, opened) => {
-        const value = await work(scope, opened);
-        if (beforeCommit && opened.transaction) {
-          const written = opened.transaction;
-          await scope.execute(CHECK_DEFERRED);
-          await runHook(hook, () => beforeCommit(value, written));
+      return await run({ ...opening, write: true }, async (scope, opened) => {
+        const written = await work(scope, opened);
+        const { transaction } = opened;
+        if (!transaction) {
+          throw queryError("The database didn't report the write's transaction id.");
         }
-        return value;
+        await scope.execute(CHECK_DEFERRED);
+        const recorded = await runHook(hook, () => record(written, transaction));
+        return { recorded, written };
       });
     } catch (error) {
       throw hook.failure ? hook.failure.error : error;
     }
   };
 
-  const withTimeZone = <T extends { timeZone: string }>(query: T): T =>
-    query.timeZone ? query : { ...query, timeZone: options.timeZoneDefault ?? "UTC" };
-
-  const getMany = async (object: ObjectBinding, recordIds: string[], select: string[]) => {
-    if (recordIds.length === 0) {
-      return [];
-    }
-    const compiled = compileGetMany(object, recordIds, select);
-    const rows = await transaction({}, (scope) => scope.query(compiled));
-    return rows.map((row) => readRow(compiled.plan, row));
-  };
-
-  const count = async (
-    query: Pick<ListQuery, "filter" | "object" | "search" | "timeZone">,
-    cap: number,
-  ): Promise<CountResult> => {
-    const capped = compileCappedCount(withTimeZone(query), cap);
-    const unfiltered = (query.filter?.conditions.length ?? 0) === 0 && !query.search?.text.trim();
-    return await transaction({}, async (scope) => {
-      if (unfiltered) {
-        const estimate = await firstNumber(scope, compileRowEstimate(query.object), "n", -1);
-        // Small or never-analyzed tables are cheap to count exactly (at most cap + 1 rows).
-        if (estimate > cap) {
-          return { count: Math.round(estimate), exact: false };
-        }
-      }
-      const counted = await firstNumber(scope, capped, "n", 0);
-      return counted > cap ? { count: cap, exact: false } : { count: counted, exact: true };
-    });
-  };
-
-  const checkKey = async (object: ObjectBinding, columns: string[]): Promise<KeyCheck> => {
-    const compiled = compileKeyCheck(object, columns);
-    const row = await transaction({}, (scope) => firstRow(scope, compiled), {
-      accessMode: "read_only",
-      statementTimeoutMs: options.statementTimeoutMs,
-    });
-    return { duplicates: Number(row?.duplicates ?? 0), nulls: Number(row?.nulls ?? 0) };
-  };
-
-  const updateMany = async (
+  const updateMany = async <R>(
     object: ObjectBinding,
     updates: RowUpdate[],
-    writeOptions: WriteOptions<UpdatedRows> = {},
-  ): Promise<UpdatedRows> => {
-    if (updates.length === 0) {
-      return { before: new Map(), rows: [] };
-    }
+    record: RecordIntent<UpdatedRows, R>,
+  ): Promise<Committed<UpdatedRows, R>> => {
     const everyColumn = object.columns.map((column) => column.column);
     // Compiled up front: a bad value fails before anything is written.
     const statements = updates.map((update) =>
@@ -354,7 +315,7 @@ const createPostgresAdapter = (
      * rows under one id (a key the source doesn't enforce) refuse the update.
      */
     const readBefore = async (scope: TransactionScope, lock: boolean) => {
-      const before = new Map<string, AdapterRow>();
+      const before = new Map<string, SourceRow>();
       const readInto = async (recordIds: readonly string[]) => {
         const read = readOf(lock, recordIds);
         for (const text of await scope.query(read)) {
@@ -368,14 +329,14 @@ const createPostgresAdapter = (
         }
         return recordIds.filter((id) => !before.has(id));
       };
-      const missing = await readInto(ids);
+      const missing = ids.length > 0 ? await readInto(ids) : [];
       const [gone] = missing.length > 0 ? await readInto(missing) : [];
       if (gone !== undefined) {
         throw notFoundError(`Record ${gone} not found.`);
       }
       return before;
     };
-    const attempt = async (lock: boolean): Promise<UpdatedRows> => {
+    const attempt = async (lock: boolean): Promise<Committed<UpdatedRows, R>> => {
       const outcome = { lockUnsupported: false };
       try {
         // Rows that lock order this update against deletes; a relation that can't lock rows
@@ -384,14 +345,14 @@ const createPostgresAdapter = (
         return await write(
           opening,
           async (scope) => {
-            let before = new Map<string, AdapterRow>();
+            let before = new Map<string, SourceRow>();
             try {
               before = await readBefore(scope, lock);
             } catch (error) {
               outcome.lockUnsupported = lock && error instanceof Error && isLockUnsupported(error);
               throw error;
             }
-            const rows: AdapterRow[] = [];
+            const rows: SourceRow[] = [];
             for (const index of lock ? inOrder : byRecord) {
               const compiled = statements[index];
               const result = compiled ? await scope.query(compiled) : [];
@@ -407,7 +368,7 @@ const createPostgresAdapter = (
             }
             return { before, rows };
           },
-          writeOptions,
+          record,
         );
       } catch (error) {
         // A relation that can't lock rows is read without the lock, in a new transaction.
@@ -432,14 +393,11 @@ const createPostgresAdapter = (
    * read first are the answer; a row a concurrent delete removed in between may be among them).
    * A deadlock (only a relation that can't lock rows can meet one) is retried once.
    */
-  const deleteRows = async (
+  const deleteRows = async <R>(
     object: ObjectBinding,
     recordIds: string[],
-    writeOptions: WriteOptions<DeletedRows> = {},
-  ): Promise<DeletedRows> => {
-    if (recordIds.length === 0) {
-      return { count: 0, recordIds: [] };
-    }
+    record: RecordIntent<DeletedRows, R>,
+  ): Promise<Committed<DeletedRows, R>> => {
     const asked = new Set(recordIds).size;
     const { check, lockRows, plainRemove, remove } = compileDelete(object, recordIds);
     const objectKey = keyOf(object, "exclusive");
@@ -455,7 +413,7 @@ const createPostgresAdapter = (
       };
     };
     /** Rows locked first, then the key; null when the relation can't lock rows. */
-    const rowsFirst = async (): Promise<DeletedRows | null> => {
+    const rowsFirst = async () => {
       const outcome = { unlockable: false };
       try {
         return await write(
@@ -471,9 +429,7 @@ const createPostgresAdapter = (
             if (locked.count === 0) {
               return locked;
             }
-            if (objectKey) {
-              await scope.query(takeObjectKey(objectKey));
-            }
+            await scope.query(takeObjectKey(objectKey));
             // Throwing inside the transaction rolls the delete back.
             const removing = compilePlainDelete(object, locked.recordIds);
             if ((await scope.execute(removing)) > locked.count) {
@@ -481,7 +437,7 @@ const createPostgresAdapter = (
             }
             return locked;
           },
-          writeOptions,
+          record,
         );
       } catch (error) {
         if (outcome.unlockable) {
@@ -491,7 +447,7 @@ const createPostgresAdapter = (
       }
     };
     /** The key first, for a relation that can't lock rows. */
-    const keyFirst = async (): Promise<DeletedRows> => {
+    const keyFirst = async () => {
       const opening = { objectKey };
       const outcome = { refused: false };
       try {
@@ -505,7 +461,7 @@ const createPostgresAdapter = (
               throw error;
             }
           },
-          writeOptions,
+          record,
         );
       } catch (error) {
         if (!outcome.refused) {
@@ -522,28 +478,13 @@ const createPostgresAdapter = (
           }
           return removed;
         },
-        writeOptions,
+        record,
       );
     };
     return await onceMoreAfterDeadlock(async () => (await rowsFirst()) ?? (await keyFirst()));
   };
 
-  const matchIds = async (
-    object: ObjectBinding,
-    recordIds: string[],
-    select: string[],
-  ): Promise<MatchedId[]> => {
-    if (recordIds.length === 0) {
-      return [];
-    }
-    return await transaction({}, (scope) => matchIn(scope, object, recordIds, select));
-  };
-
-  const proveRecords = async (
-    object: ObjectBinding,
-    recordIds: string[],
-    atProof: () => Promise<void>,
-  ): Promise<MatchedId[]> => {
+  const proveRecords: PostgresWriter["proveRecords"] = async (object, recordIds, atProof) => {
     const wanted = new Set(recordIds);
     const unique = [...wanted];
     if (unique.length === 0) {
@@ -552,10 +493,10 @@ const createPostgresAdapter = (
     const canonical = compileGetMany(object, unique, []);
     const hook: HookOutcome = { failure: null };
     try {
-      return await transaction(
+      return await run(
         { objectKey: keyOf(object, "shared") },
         async (scope) => {
-          const found = new Map<string, AdapterRow>();
+          const found = new Map<string, SourceRow>();
           for (const text of await scope.query(canonical)) {
             const row = readRow(canonical.plan, text);
             if (row.id !== null && wanted.has(row.id)) {
@@ -579,11 +520,11 @@ const createPostgresAdapter = (
     }
   };
 
-  const insert = async (
+  const insert = async <R>(
     object: ObjectBinding,
     rows: readonly Record<string, JsonValue>[],
-    writeOptions?: WriteOptions<InsertedRow[]>,
-  ): Promise<InsertedRow[]> => {
+    record: RecordIntent<InsertedRow[], R>,
+  ): Promise<Committed<InsertedRow[], R>> => {
     const compiled = rows.map((values) => compileInsert(object, values));
     const keyed = keyColumnsOf(object) !== null;
     const explicitIds = rows.map((values) => (keyed ? explicitIdOf(object, values) : null));
@@ -615,145 +556,31 @@ const createPostgresAdapter = (
           if (!row) {
             throw notFoundError("The database did not return the inserted record.");
           }
-          const written = readRow(statement.plan, row);
+          const writtenRow = readRow(statement.plan, row);
           // Throwing inside the transaction rolls every insert back: a record nothing can address
           // (a view whose trigger returns a NULL key), or one whose id is too long to write to,
           // isn't created, and neither are the others.
-          if (keyed && written.id === null) {
+          if (keyed && writtenRow.id === null) {
             throw queryError(
               "The database returned the new record without its key, so it wasn't saved.",
             );
           }
-          if (written.id !== null) {
-            assertWritableRecordId(written.id);
+          if (writtenRow.id !== null) {
+            assertWritableRecordId(writtenRow.id);
           }
           const explicitId = explicitIds[index] ?? null;
           inserted.push({
             fresh:
               opened.row.inserts_new === "true" ||
-              (explicitId !== null && written.id === explicitId),
-            row: written,
+              (explicitId !== null && writtenRow.id === explicitId),
+            row: writtenRow,
           });
         }
         return inserted;
       },
-      writeOptions,
+      record,
     );
   };
 
-  return {
-    checkCommits: checkCommitsOn(target.side),
-    checkKey,
-    count,
-    delete: deleteRows,
-    getMany,
-    insert,
-    introspect: (schemas) => transaction({}, (scope) => introspectSchemas(scope, schemas)),
-    list: async (query) => {
-      const compiled = compileList(withTimeZone(query));
-      const rows = await transaction({}, (scope) => scope.query(compiled));
-      return {
-        nextCursor: nextCursorOf(compiled, rows),
-        rows: rows.slice(0, compiled.limit).map((row) => readRow(compiled.plan, row)),
-      };
-    },
-    matchIds,
-    proveRecords,
-    test: async (): Promise<TestConnectionResult> => {
-      try {
-        const facts = await transaction({}, (scope) => firstRow(scope, TEST_QUERY));
-        return {
-          missingWriteFunctions: WRITE_FUNCTIONS.filter(
-            (_, index) => facts?.[`fn${index}`] !== "true",
-          ),
-          ok: true,
-          overprivileged: facts?.overprivileged === "true",
-          readOnly: facts?.read_only === "true",
-          serverVersion: Number(facts?.version ?? 0),
-        };
-      } catch (error) {
-        return failedTest(error);
-      }
-    },
-    updateMany,
-  };
+  return { delete: deleteRows, insert, proveRecords, updateMany };
 };
-
-/**
- * An adapter for a customer database. Cheap to create per request: the pool behind it is resolved
- * lazily (DNS, SSRF check, pinning) and shared through the pool cache by `connection.cacheKey`.
- * A connection failure, or any failed `test`, evicts that pool so the next call starts fresh.
- * `close()` also evicts it — call it when the source is deleted or its credentials change, not
- * after each request.
- */
-export const createExternalAdapter = (
-  connection: ExternalConnection,
-  options: ExternalPoolOptions = {},
-): DataSourceAdapter => {
-  const adapterOptions: PostgresAdapterOptions = {
-    accessMode: connection.accessMode,
-    statementTimeoutMs: connection.statementTimeoutMs,
-  };
-  const side: SideTarget = { connection, kind: "external", options };
-  const adapterOn = async () =>
-    createPostgresAdapter(
-      { side, sql: await getExternalPool(connection, options), user: connection.username },
-      adapterOptions,
-    );
-  const call = async <T>(operation: (adapter: Omit<DataSourceAdapter, "close">) => Promise<T>) => {
-    try {
-      return await operation(await adapterOn());
-    } catch (error) {
-      if (error instanceof DataSourceError && error.code === "connection") {
-        // The pool is forgotten at once; the transactions in it drain to their own end.
-        void evictExternalPool(connection.cacheKey);
-      }
-      throw error;
-    }
-  };
-  return {
-    checkCommits: checkCommitsOn(side),
-    checkKey: (object, columns) => call((adapter) => adapter.checkKey(object, columns)),
-    close: () => evictExternalPool(connection.cacheKey),
-    count: (query, cap) => call((adapter) => adapter.count(query, cap)),
-    delete: (object, recordIds, writeOptions) =>
-      call((adapter) => adapter.delete(object, recordIds, writeOptions)),
-    getMany: (object, recordIds, select) =>
-      call((adapter) => adapter.getMany(object, recordIds, select)),
-    insert: (object, rows, writeOptions) =>
-      call((adapter) => adapter.insert(object, rows, writeOptions)),
-    introspect: (schemas) => call((adapter) => adapter.introspect(schemas)),
-    list: (query) => call((adapter) => adapter.list(query)),
-    matchIds: (object, recordIds, select) =>
-      call((adapter) => adapter.matchIds(object, recordIds, select)),
-    proveRecords: (object, recordIds, atProof) =>
-      call((adapter) => adapter.proveRecords(object, recordIds, atProof)),
-    // The adapter's test reports a failure instead of throwing it: any failure evicts the pool
-    // (one pinned to an address the host moved from fails every test until it is replaced).
-    test: async () => {
-      const result = await adapterOn().then((adapter) => adapter.test(), failedTest);
-      if (!result.ok) {
-        void evictExternalPool(connection.cacheKey);
-      }
-      return result;
-    },
-    updateMany: (object, updates, writeOptions) =>
-      call((adapter) => adapter.updateMany(object, updates, writeOptions)),
-  };
-};
-
-/**
- * The adapter for the workspace's managed source: our own database through the shared managed
- * pool (trusted: no SSRF check), read-write. `admit` gates each transaction (the workspace's
- * share of the pool). `close` is a no-op; `closeManagedPool` ends the pool.
- */
-export const createManagedAdapter = (admit: Admit): DataSourceAdapter => ({
-  ...createPostgresAdapter(managedTarget(), {
-    accessMode: "read_write",
-    admit,
-    statementTimeoutMs: MANAGED_STATEMENT_TIMEOUT_MS,
-  }),
-  close: async () => {
-    // The managed pool is process-wide.
-  },
-});

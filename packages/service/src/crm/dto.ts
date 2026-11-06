@@ -1,11 +1,12 @@
 /**
  * Row → contract projections. Contract outputs are compile-time types only (nothing validates
  * them at runtime), so every client-facing shape is built field by field here — a row is never
- * returned whole, which is what keeps `data_source.secret` from ever leaving the server.
+ * returned whole, which is what keeps `data_source.secrets` from ever leaving the server.
  */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { View } from "@repo/contract/crm/view-schema";
 import type { DataSource } from "@repo/contract/data-source/data-source-schema";
+import { connectionOfStored } from "@repo/contract/data-source/kinds";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { RecordEvent } from "@repo/contract/record/record-schema";
 import type { attribute, crmObject, dataSource, recordEvent, view } from "@repo/db/drizzle-schema";
@@ -67,9 +68,9 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => {
     isSystem: row.isSystem,
     label: row.label,
     objectId: row.objectId,
-    pgType: row.pgType,
     position: row.position,
     slug: row.slug,
+    sourceType: row.sourceType,
     storage: row.storage,
     type: row.type,
   };
@@ -89,9 +90,9 @@ export const toView = (row: ViewRow, config: View["config"]) => {
 };
 
 /**
- * The client-safe data source: no `secret`, only whether one is stored (`hasPassword`).
- * `connection: false` (members) nulls where it connects — host, port, database, user and TLS
- * mode — and keeps what it is and how it's doing.
+ * The client-safe data source: no `secrets`, only whether they are stored (`secretsSet`).
+ * `connection: false` (members) nulls where it connects (the kind's settings) and keeps what it
+ * is and how it's doing.
  */
 export const toDataSource = (
   row: DataSourceRow,
@@ -101,10 +102,8 @@ export const toDataSource = (
   const projected: DataSource = {
     accessMode: row.accessMode,
     checkedAt: row.checkedAt?.toISOString() ?? null,
+    connection: connection ? connectionOfStored(row.kind, row.connection) : null,
     createdAt: row.createdAt.toISOString(),
-    database: connection ? row.database : null,
-    hasPassword: row.secret !== null,
-    host: connection ? row.host : null,
     id: row.id,
     introspectedAt: row.introspectedAt?.toISOString() ?? null,
     kind: row.kind,
@@ -112,11 +111,9 @@ export const toDataSource = (
     name: row.name,
     objectCount: counts.objects,
     pendingWrites: counts.pendingWrites,
-    port: connection ? row.port : null,
     schemas: row.schemas,
-    sslMode: connection ? row.sslMode : null,
+    secretsSet: row.secrets !== null,
     status: row.status,
-    username: connection ? row.username : null,
   };
   return projected;
 };

@@ -373,7 +373,7 @@ const presentColumn = (column: IntrospectedColumn): JsonObject => {
   const presented: JsonObject = {
     attributeType: column.attributeType,
     name: column.name,
-    pgType: column.pgType,
+    sourceType: column.sourceType,
   };
   if (column.isArray) {
     presented.array = true;

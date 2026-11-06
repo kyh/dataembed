@@ -103,8 +103,11 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
     await assert.rejects(
       createDataSource(fixture.workspace, {
         ...connection,
+        connection: {
+          ...connection.connection,
+          password: `${connection.connection.password}-wrong`,
+        },
         name: "Wrong password",
-        password: `${connection.password}-wrong`,
       }),
       hasCode("BAD_REQUEST"),
     );
@@ -116,20 +119,23 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       name: "CRM demo",
     });
     dataSourceId = dataSource.id;
-    assert.equal(dataSource.hasPassword, connection.password !== "");
-    assert.equal("secret" in dataSource, false);
+    const { password } = connection.connection;
+    assert.equal(dataSource.secretsSet, password !== "");
+    assert.equal("secrets" in dataSource, false);
+    assert.equal("password" in (dataSource.connection ?? {}), false);
     const { dataSources } = await listDataSources(fixture.workspace);
     assert.deepEqual(
-      dataSources.map((source) => [source.kind, "secret" in source]),
+      dataSources.map((source) => [source.kind, "secrets" in source]),
       [
         ["managed", false],
         ["postgres", false],
       ],
     );
     const stored = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
-    if (connection.password !== "") {
-      assert.match(stored?.secret ?? "", /^v1\./u);
-      assert.equal(stored?.secret?.includes(connection.password), false);
+    assert.equal("password" in (stored?.connection ?? {}), false);
+    if (password !== "") {
+      assert.match(stored?.secrets ?? "", /^v1\./u);
+      assert.equal(stored?.secrets?.includes(password), false);
     }
   });
 
@@ -310,9 +316,10 @@ describe("connected Postgres data source", { skip: dbSuiteSkip }, () => {
       dataSource: dataSourceId,
     });
     const current = await db.query.dataSource.findFirst({ where: { id: dataSourceId } });
-    // Each call's adapter reads the access mode: the connection and its pool stay as they were.
+    // Each call opens the source with its access mode: the connection and its pool stay as they
+    // were.
     assert.equal(current?.secretVersion, previous?.secretVersion);
-    assert.equal(current?.secret, previous?.secret);
+    assert.equal(current?.secrets, previous?.secrets);
 
     const readOnly = await getObject(fixture.workspace, "contacts");
     assert.equal(readOnly.object.canUpdate, false);

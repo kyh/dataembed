@@ -5,14 +5,9 @@ import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import type { AnyProcedure } from "@orpc/server";
 import { implement, ORPCError, os as builder } from "@orpc/server";
 
-import {
-  databaseUnavailable,
-  isDatabaseUnavailable,
-  isUniqueViolation,
-  nameTaken,
-  toClientError,
-} from "./crm/errors";
+import { databaseUnavailable, isUniqueViolation, nameTaken, toClientError } from "./crm/errors";
 import { DataSourceError } from "./datasource/errors";
+import { isDatabaseUnavailable } from "./datasource/postgres/driver-error";
 import type { ORPCContext, RequestPrincipal } from "./orpc-context";
 import { maintainWorkspace } from "./runs/engine";
 import { assertProcedureAccess } from "./workspace/procedure-access";
