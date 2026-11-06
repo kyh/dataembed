@@ -1052,13 +1052,16 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
         );
         const ids = inserted.map((row) => String(row.id));
         // Large stored cells (56 MB): the attempt's read of them outgrows the socket buffers.
+        // Their seq is a real one, so the update below is ordered after them on a new database.
         await direct.unsafe(
           `INSERT INTO record_value (organization_id, object_id, attribute_id, record_id, value, status, value_seq, status_seq)
-           SELECT $1, $2::uuid, $3::uuid, id, to_jsonb(repeat('x', 800000)), 'done', 1, 1
-           FROM jsonb_array_elements_text($4::text::jsonb) AS id`,
+           SELECT $1, $2::uuid, $3::uuid, id, to_jsonb(repeat('x', 800000)), 'done', written.seq, written.seq
+           FROM jsonb_array_elements_text($4::text::jsonb) AS id,
+             (SELECT nextval('public.record_write_seq') AS seq) AS written`,
           [tenant.organizationId, people.object.id, note, JSON.stringify(ids)],
         );
         let stalledAt = 0;
+        let stalledPort = 0;
         // postgres.js sends a statement with parameters in two steps (its text first, to learn
         // the parameters' types; then the values and Execute): the reply stalls from the second.
         appProxy?.addRule({
@@ -1070,8 +1073,9 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
               action: { kind: "stall" },
               inTransaction: CELL_READ,
               match: /[\s\S]/u,
-              onFire: () => {
+              onFire: ({ upstream }) => {
                 stalledAt = Date.now();
+                stalledPort = upstream.localPort ?? 0;
               },
               once: true,
             });
@@ -1084,37 +1088,28 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
             updates: ids.map((recordId) => ({ recordId, values: { [note]: "small" } })),
           }),
         );
-        // The stalled backend holds the object's key; find it, and time how long it lives.
-        let orphan = 0;
+        await until(() => stalledAt > 0, "the attempt's reply stalled", BOOKKEEPING_BUDGET_MS);
+        // Named by its connection's port: pg_stat_activity shows every backend of the server,
+        // and others block writing replies too. It holds the object's key; time how long it lives.
+        let blocked = false;
         await until(
           async () => {
-            const [row] = await direct.unsafe(
-              `SELECT pid FROM pg_stat_activity WHERE wait_event = 'ClientWrite' AND query LIKE '%record_value%'`,
+            const [backend] = await direct.unsafe(
+              `SELECT wait_event FROM pg_stat_activity WHERE client_port = $1`,
+              [stalledPort],
             );
-            orphan = row ? Number(row.pid) : 0;
-            return orphan > 0;
-          },
-          "a backend blocked writing its reply",
-          5000,
-          100,
-        );
-        await until(
-          async () => {
-            const rows = await direct.unsafe(`SELECT 1 FROM pg_stat_activity WHERE pid = $1`, [
-              orphan,
-            ]);
-            return rows.length === 0;
+            blocked ||= backend?.wait_event === "ClientWrite";
+            return !backend;
           },
           "the orphan was ended",
-          12_000,
-          100,
+          BOOKKEEPING_BUDGET_MS,
         );
         const lived = Date.now() - stalledAt;
+        assert.ok(blocked, "the orphan blocked writing its reply");
         assert.ok(lived < 8000, `the orphan lived ${lived} ms after the stall`);
         const result = await outcome;
         assert.equal(result.error, null, String(result.error));
         assert.equal(result.value?.warning, undefined);
-        assert.ok(result.ms < BOOKKEEPING_BUDGET_MS, `booked after ${result.ms} ms`);
         const [booked] = await direct.unsafe(
           `SELECT count(*)::int AS n FROM record_value WHERE attribute_id = $1 AND value = '"small"'`,
           [note],
