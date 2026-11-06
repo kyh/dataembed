@@ -2,20 +2,26 @@
 
 import { use } from "react";
 import type { ReactNode } from "react";
-import { HouseIcon, PlusIcon } from "lucide-react";
+import { HouseIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Icon } from "@repo/ui/components/icon";
+import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
-import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
+import {
+  SETTINGS_SECTIONS,
+  objectHref,
+  settingsHref,
+  workspacePath,
+} from "@repo/contract/workspace/workspace-paths";
 
-import { SETTINGS_SECTIONS } from "@/components/settings/settings-nav";
 import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
 import { orpc } from "@/orpc/client";
 import { useCreateObject } from "@/plugins/create-object-provider";
 
+import { useOpenCommandMenu } from "./command-menu";
 import { NavLink } from "./nav-link";
 import { SidebarNavigate } from "./sidebar-navigate";
 import { useWorkspaceSlug } from "./workspace-provider";
@@ -89,6 +95,25 @@ export const ObjectLinks = () => {
   );
 };
 
+/** Opens the command menu (⌘K); in the mobile sheet, it closes the sheet first. */
+const SearchButton = ({ onNavigate }: { onNavigate?: () => void }) => {
+  const openCommandMenu = useOpenCommandMenu();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        onNavigate?.();
+        openCommandMenu();
+      }}
+      className="flex h-7 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground/80 outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
+    >
+      <SearchIcon />
+      Search
+      <Kbd className="ml-auto">⌘K</Kbd>
+    </button>
+  );
+};
+
 /** The sidebar's request-time parts, streamed in by the layout. */
 export interface SidebarSlots {
   /** The object links (`ObjectLinks` with the layout's snapshot). */
@@ -118,6 +143,7 @@ export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-2"
       >
         <div className="flex flex-col gap-px">
+          <SearchButton onNavigate={onNavigate} />
           <NavLink href={workspacePath(workspace)} onNavigate={onNavigate}>
             <HouseIcon />
             Home
@@ -156,7 +182,7 @@ export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
               matchPrefix
               onNavigate={onNavigate}
             >
-              <section.icon />
+              <Icon name={section.icon} />
               {section.label}
             </NavLink>
           ))}

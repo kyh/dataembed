@@ -4,33 +4,13 @@ import { Suspense, useId } from "react";
 import type { ReactNode, Ref } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  ArrowLeftIcon,
-  BotIcon,
-  DatabaseIcon,
-  LayersIcon,
-  PlugIcon,
-  SettingsIcon,
-  UsersIcon,
-} from "lucide-react";
+import { ArrowLeftIcon } from "lucide-react";
 import { cn } from "cn";
+import { Icon } from "@repo/ui/components/icon";
 
-import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { isAtOrBelow } from "@/lib/paths";
-
-/**
- * The settings pages, as the settings tabs and the sidebar list them: each at
- * `settingsHref(workspace, section)`.
- */
-export const SETTINGS_SECTIONS = [
-  { icon: SettingsIcon, label: "General", section: "workspace" },
-  { icon: UsersIcon, label: "Members", section: "members" },
-  { icon: DatabaseIcon, label: "Data sources", section: "data-sources" },
-  { icon: LayersIcon, label: "Objects", section: "objects" },
-  { icon: PlugIcon, label: "Plugins", section: "plugins" },
-  { icon: BotIcon, label: "AI & agents", section: "ai" },
-] as const;
 
 const TabLink = ({
   active,
@@ -67,7 +47,7 @@ const Tabs = ({ pathname }: { pathname: string | null }) => {
             href={href}
             active={pathname !== null && isAtOrBelow(pathname, href)}
           >
-            <section.icon />
+            <Icon name={section.icon} />
             {section.label}
           </TabLink>
         );

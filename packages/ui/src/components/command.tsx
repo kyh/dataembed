@@ -40,14 +40,15 @@ const CommandDialog = ({
   children: React.ReactNode;
 }) => (
   <Dialog {...props}>
-    <DialogHeader className="sr-only">
-      <DialogTitle>{title}</DialogTitle>
-      <DialogDescription>{description}</DialogDescription>
-    </DialogHeader>
     <DialogContent
       className={cn("top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0", className)}
       showCloseButton={showCloseButton}
     >
+      {/* Inside the popup, so the title and description exist only while it is open. */}
+      <DialogHeader className="sr-only">
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
+      </DialogHeader>
       {children}
     </DialogContent>
   </Dialog>
@@ -113,6 +114,21 @@ const CommandGroup = ({
   />
 );
 
+/** cmdk's loading row (a progressbar); cmdk wraps its children in a div of their own. */
+const CommandLoading = ({
+  className,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive.Loading>) => (
+  <CommandPrimitive.Loading
+    data-slot="command-loading"
+    className={cn(
+      "px-3 py-2 text-sm text-muted-foreground *:flex *:items-center *:gap-2 [&_svg:not([class*='size-'])]:size-4",
+      className,
+    )}
+    {...props}
+  />
+);
+
 const CommandSeparator = ({
   className,
   ...props
@@ -161,6 +177,7 @@ export {
   CommandEmpty,
   CommandGroup,
   CommandItem,
+  CommandLoading,
   CommandShortcut,
   CommandSeparator,
 };
