@@ -7,6 +7,7 @@ import { rpc } from "../mcp-e2e/people";
 import type { Check } from "./harness";
 import {
   assertNoSidewaysScroll,
+  drag,
   eventually,
   gone,
   open,
@@ -45,21 +46,6 @@ const column = (page: Page, label: string) =>
 
 const card = (scope: Page | Locator, title: string) =>
   scope.getByRole("button", { exact: true, name: `Move ${title}` });
-
-/** Drags with the mouse: pressed on `from`, moved in steps, released over `to`. */
-const drag = async (page: Page, from: Locator, to: Locator) => {
-  const start = await from.boundingBox();
-  const end = await to.boundingBox();
-  assert.ok(start && end, "both ends of the drag show");
-  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(start.x + start.width / 2 + 10, start.y + start.height / 2, { steps: 4 });
-  await page.mouse.move(end.x + end.width / 2, end.y + Math.min(end.height / 2, 24), { steps: 12 });
-  await page.mouse.move(end.x + end.width / 2, end.y + Math.min(end.height / 2, 24) + 2, {
-    steps: 2,
-  });
-  await page.mouse.up();
-};
 
 /** Does `steps`, then waits for the view's save: the page saves a pause after the last change. */
 const viewSaved = async (page: Page, steps: () => Promise<void>) => {

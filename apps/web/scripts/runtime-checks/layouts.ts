@@ -6,6 +6,7 @@ import type { Page } from "playwright";
 import type { Check } from "./harness";
 import {
   absent,
+  drag,
   eventually,
   expectingFailures,
   gone,
@@ -82,6 +83,15 @@ const assertMyRecordPage = async (page: Page) => {
   await shown(fieldInAside(page, "Industry"));
 };
 
+const dragHandle = (page: Page, title: string) =>
+  page.getByRole("button", { exact: true, name: `Drag ${title}` });
+
+const handleNames = (page: Page) =>
+  page
+    .getByRole("main")
+    .getByRole("button", { name: /^Drag /u })
+    .evaluateAll((handles) => handles.map((handle) => handle.getAttribute("aria-label")));
+
 export const recordPage: Check = {
   id: 8,
   run: async (run) => {
@@ -95,6 +105,15 @@ export const recordPage: Check = {
     await assertDefaultRecordPage(page);
 
     await startCustomizing(page);
+    await drag(page, dragHandle(page, "Related records"), dragHandle(page, "Fields"));
+    await eventually(async () => {
+      assert.deepEqual(await handleNames(page), [
+        "Drag Related records",
+        "Drag Fields",
+        "Drag Activity",
+      ]);
+    });
+    // A drag stays in its slot: the menu is what moves a section to another.
     await sectionAction(page, "Related records", "Move to tabs");
     await sectionAction(page, "Activity", "Hide");
     await sectionAction(page, "Fields", "Configure…");

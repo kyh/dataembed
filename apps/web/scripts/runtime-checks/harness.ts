@@ -197,6 +197,21 @@ export const staysAbsent = async (locator: Locator) => {
   await absent(locator);
 };
 
+/** Drags with the mouse: pressed on `from`, moved in steps, released over `to`. */
+export const drag = async (page: Page, from: Locator, to: Locator) => {
+  const start = await from.boundingBox();
+  const end = await to.boundingBox();
+  assert.ok(start && end, "both ends of the drag show");
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2 + 10, start.y + start.height / 2, { steps: 4 });
+  await page.mouse.move(end.x + end.width / 2, end.y + Math.min(end.height / 2, 24), { steps: 12 });
+  await page.mouse.move(end.x + end.width / 2, end.y + Math.min(end.height / 2, 24) + 2, {
+    steps: 2,
+  });
+  await page.mouse.up();
+};
+
 /** The id of the grid's row whose name is `row`: a row's id is its record's. */
 export const gridRowId = async (page: Page, row: string) => {
   const name = page.getByRole("gridcell").filter({ hasText: row }).first();

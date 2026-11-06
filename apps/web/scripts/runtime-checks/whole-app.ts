@@ -21,9 +21,21 @@ import {
 } from "./harness";
 import { saveLayout, sectionAction, startCustomizing } from "./layouts";
 
+const PUBLIC_PAGES = [
+  "/",
+  "/about",
+  "/contact",
+  "/docs",
+  "/privacy",
+  "/terms",
+  "/workspaces",
+  "/workspaces/new",
+];
+
 /** The shared workspace's pages, read by everyone. */
 const pagesOf = (slug: string) => [
   `/${slug}`,
+  `/${slug}/objects`,
   `/${slug}/objects/companies`,
   `/${slug}/objects/people`,
   `/${slug}/objects/deals`,
@@ -123,6 +135,16 @@ const sidebarIcon = (html: string, href: string) => {
   return html.slice(link, end);
 };
 
+/** Each of `paths` as a first and as a second request: the console check reads what they log. */
+const requestTwice = async (run: Run, person: Person, paths: Set<string>) => {
+  const { close, page } = await open(run, person, `/${run.shared.slug}`);
+  for (const path of paths) {
+    await visit(run, page, path);
+    await reload(page);
+  }
+  await close();
+};
+
 export const consoleIconsHydration: Check = {
   id: 14,
   run: async (run) => {
@@ -136,19 +158,9 @@ export const consoleIconsHydration: Check = {
     await assertGatedControls(run, run.owner);
     await assertGatedControls(run, run.member);
 
-    const owner = await open(run, run.owner, `/${slug}`);
-    for (const path of new Set([...pagesOf(slug), ...run.visited])) {
-      await visit(run, owner.page, path);
-      await reload(owner.page);
-    }
-    await owner.close();
-
-    const member = await open(run, run.member, `/${slug}`);
-    for (const path of pagesOf(slug)) {
-      await visit(run, member.page, path);
-      await reload(member.page);
-    }
-    await member.close();
+    const everyPage = new Set([...PUBLIC_PAGES, ...pagesOf(slug), ...run.visited]);
+    await requestTwice(run, run.owner, everyPage);
+    await requestTwice(run, run.member, everyPage);
   },
   title: "Console, icons and hydration",
 };
