@@ -5,11 +5,13 @@
   "type": "module",
   "exports": {
     "./manifest": "./src/manifest.ts",
-    "./model-error": "./src/model-error.ts",
     "./server": "./src/server.ts",
-    "./testing": "./src/testing.ts",
     "./app": "./src/app.ts",
-    "./util": "./src/util.ts"
+    "./errors": "./src/errors.ts",
+    "./contributions/*": "./src/contributions/*.ts",
+    "./testing": "./src/testing.ts",
+    "./util": "./src/util.ts",
+    "./model-error": "./src/model-error.ts"
   },
   "scripts": {
     "clean": "git clean -xdf .cache .turbo node_modules",
@@ -17,7 +19,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@orpc/tanstack-query": "catalog:",
     "@repo/contract": "workspace:^",
+    "@repo/datagrid": "workspace:*",
     "ai": "catalog:",
     "zod": "catalog:"
   },
@@ -29,6 +33,7 @@
     "typescript": "catalog:"
   },
   "peerDependencies": {
+    "@tanstack/react-query": "catalog:",
     "react": "catalog:"
   }
 }

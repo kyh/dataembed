@@ -1,13 +1,15 @@
 /**
  * Server-side plugin API. A plugin's `src/server.ts` default-exports `definePluginServer(manifest,
- * (api) => { ... })`; the runtime calls `setup` once at boot and every registration goes live for
- * workspaces that enable the plugin. Plugins never import `@repo/service` or `@repo/db`: every
- * capability arrives through `PluginContext`, the same services core routers use.
+ * (api) => { ... })`; the registry runs `setup` once and every registration goes live for
+ * workspaces that turn the plugin on. `api.fieldTypes.bind` and `api.templates.bind` take only the
+ * ids the manifest declares, and `ctx.settings` is typed by the manifest's settings schema.
+ * Plugins never import `@repo/service` or `@repo/db`: every capability arrives through
+ * `PluginContext`, the same services core routers use.
  */
 import type { LanguageModel } from "ai";
 import type { z } from "zod";
 
-import type { Attribute, FilterVariant } from "@repo/contract/crm/attribute-schema";
+import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
 import type {
   Actor,
@@ -21,7 +23,9 @@ import type { CreateAttributeInput, CrmObject } from "@repo/contract/object/obje
 import type { ActionTargetKind, ObjectCapability, Run } from "@repo/contract/plugin/plugin-schema";
 import type { RecordPage, WrittenRecord } from "@repo/contract/record/record-schema";
 
-import type { PluginManifest } from "./manifest";
+import type { FieldTypeServerBinding } from "./contributions/field-types";
+import type { TemplateServerBinding } from "./contributions/templates";
+import type { LocalIdsOf, PluginManifest, SettingsOf } from "./manifest";
 
 interface PluginWorkspace {
   id: string;
@@ -37,12 +41,6 @@ interface ListRecordsOptions {
   search?: string;
   sorts?: SortItem[];
 }
-
-/**
- * One cell write (see `setCells`): with a `value`, its provenance too (`null` stores none); without
- * one (marking a cell `queued`, `running` or `failed`), only its status, and no provenance.
- */
-export type { CellWrite } from "@repo/contract/crm/value-schema";
 
 interface SetCellsOptions {
   /** At most 10,000 per call (more is refused, nothing written). */
@@ -102,7 +100,8 @@ export interface FetchedPage {
   url: string;
 }
 
-export interface PluginContext {
+/** What plugin code acts with, in one workspace; `TSettings` is the manifest's settings, parsed. */
+export interface PluginContext<TSettings extends object = Readonly<Record<string, JsonValue>>> {
   actor: Actor;
   ai: {
     /** The workspace's model (BYO key or AI Gateway), or null when AI isn't configured. */
@@ -143,11 +142,8 @@ export interface PluginContext {
     /** The workspace's stored secret, else the manifest's env fallback, else null. */
     get: (key: string) => Promise<string | null>;
   };
-  /**
-   * The workspace's settings for this plugin: every declared key, the stored value while it fits
-   * its descriptor, else the default (null without one). Parse with your own schema.
-   */
-  settings: Readonly<Record<string, JsonValue>>;
+  /** The workspace's settings parsed with the manifest's schema (defaults applied; bad keys fall back). */
+  settings: Readonly<TSettings>;
   signal: AbortSignal;
   web: {
     /**
@@ -157,24 +153,6 @@ export interface PluginContext {
     fetchPage: (url: string, options?: { maxChars?: number }) => Promise<FetchedPage | null>;
   };
   workspace: PluginWorkspace;
-}
-
-export interface FieldTypeDefinition<
-  TConfig extends z.ZodType<JsonObject> = z.ZodType<JsonObject>,
-> {
-  /**
-   * Action (registered by this plugin) that computes one cell; the grid calls it with
-   * `{ object, recordIds: [id], attributeId }` when the user runs a cell.
-   */
-  cellAction?: string;
-  /** Validates `attribute.config.plugin` on create/update. */
-  config: TConfig;
-  description: string;
-  filterVariant: FilterVariant;
-  icon: string;
-  label: string;
-  /** Local id; the full type id is `<pluginId>/<type>`. */
-  type: string;
 }
 
 export interface ResolvedTarget {
@@ -189,10 +167,13 @@ export type ActionOutcome =
   | { data?: JsonValue; kind: "result"; message?: string }
   | { kind: "run"; run: Run };
 
-/** What an object lets records do: be created, edited, deleted (`canInsert`/`canUpdate`/`canDelete`). */
-export type { ObjectCapability } from "@repo/contract/plugin/plugin-schema";
+/** The settings of a plugin whose manifest the definition doesn't know: as stored, untyped. */
+type UntypedSettings = Readonly<Record<string, JsonValue>>;
 
-export interface ActionDefinition<TInput extends z.ZodObject = z.ZodObject> {
+export interface ActionDefinition<
+  TInput extends z.ZodObject = z.ZodObject,
+  TSettings extends object = UntypedSettings,
+> {
   /** Copilot and MCP can call it (default true). */
   agent?: boolean;
   /** For `attribute` targets: which attribute types it applies to (full ids; empty = any). */
@@ -201,7 +182,7 @@ export interface ActionDefinition<TInput extends z.ZodObject = z.ZodObject> {
   /** Writes or deletes customer data in a way that deserves a confirmation step. */
   destructive?: boolean;
   execute: (args: {
-    ctx: PluginContext;
+    ctx: PluginContext<TSettings>;
     input: z.output<TInput>;
     target: ResolvedTarget;
   }) => Promise<ActionOutcome>;
@@ -247,6 +228,7 @@ export interface RunHandle {
 export interface JobDefinition<
   TInput extends z.ZodObject = z.ZodObject,
   TState extends z.ZodType<JsonValue> = z.ZodType<JsonValue>,
+  TSettings extends object = UntypedSettings,
 > {
   id: string;
   input: TInput;
@@ -267,7 +249,7 @@ export interface JobDefinition<
    * e.g. with `records.setCells({ onlyIfStatus })`.
    */
   onAbandon?: (args: {
-    ctx: PluginContext;
+    ctx: PluginContext<TSettings>;
     error: string | null;
     input: z.output<TInput>;
     lastStepFailed: boolean;
@@ -281,7 +263,7 @@ export interface JobDefinition<
    * returned state until `done`. Must be idempotent: a step interrupted by a crash re-runs.
    */
   step: (args: {
-    ctx: PluginContext;
+    ctx: PluginContext<TSettings>;
     input: z.output<TInput>;
     run: RunHandle;
     state: z.output<TState> | null;
@@ -317,9 +299,11 @@ export interface PluginReadiness {
   ready: boolean;
 }
 
-export interface PluginServerApi {
+export interface PluginServerApi<M extends PluginManifest = PluginManifest> {
   actions: {
-    register: <TInput extends z.ZodObject>(definition: ActionDefinition<TInput>) => void;
+    register: <TInput extends z.ZodObject>(
+      definition: ActionDefinition<TInput, SettingsOf<M>>,
+    ) => void;
   };
   events: {
     /**
@@ -336,36 +320,50 @@ export interface PluginServerApi {
      */
     on: <TEvent extends PluginEventName>(
       event: TEvent,
-      handler: (args: { ctx: PluginContext; event: PluginEventMap[TEvent] }) => Promise<void>,
+      handler: (args: {
+        ctx: PluginContext<SettingsOf<M>>;
+        event: PluginEventMap[TEvent];
+      }) => Promise<void>,
     ) => void;
   };
   fieldTypes: {
-    register: <TConfig extends z.ZodType<JsonObject>>(
-      definition: FieldTypeDefinition<TConfig>,
-    ) => void;
+    /** The server half of a field type the manifest declares (each declared one exactly once). */
+    bind: (id: LocalIdsOf<M, "fieldTypes">, binding: FieldTypeServerBinding) => void;
   };
   instructions: {
     /** Text appended to the built-in copilot's instructions for workspaces with the plugin on. */
-    contribute: (fn: (args: { ctx: PluginContext }) => Promise<string | null>) => void;
+    contribute: (
+      fn: (args: { ctx: PluginContext<SettingsOf<M>> }) => Promise<string | null>,
+    ) => void;
   };
   jobs: {
     register: <TInput extends z.ZodObject, TState extends z.ZodType<JsonValue>>(
-      definition: JobDefinition<TInput, TState>,
+      definition: JobDefinition<TInput, TState, SettingsOf<M>>,
     ) => void;
   };
-  manifest: PluginManifest;
+  manifest: M;
   status: {
     /** Extra readiness beyond declared secrets/AI (e.g. "needs one provider key"). */
-    check: (fn: (args: { ctx: PluginContext }) => Promise<PluginReadiness>) => void;
+    check: (fn: (args: { ctx: PluginContext<SettingsOf<M>> }) => Promise<PluginReadiness>) => void;
+  };
+  templates: {
+    /** The body of a template the manifest declares (each declared one exactly once). */
+    bind: (id: LocalIdsOf<M, "templates">, binding: TemplateServerBinding) => void;
   };
 }
 
+/** Erased form the registry stores. */
 export interface PluginServerDefinition {
-  manifest: PluginManifest;
-  setup: (api: PluginServerApi) => void;
+  readonly manifest: PluginManifest;
+  readonly setup: (api: PluginServerApi) => void;
 }
 
-export const definePluginServer = (
-  manifest: PluginManifest,
-  setup: (api: PluginServerApi) => void,
-): PluginServerDefinition => ({ manifest, setup });
+export const definePluginServer = <const M extends PluginManifest>(
+  manifest: M,
+  setup: (api: PluginServerApi<M>) => void,
+): PluginServerDefinition => ({
+  manifest,
+  // SAFETY: the one erasure. The registry builds contexts whose settings were parsed with M's
+  // schema and calls bind only with ids it checked against M's declarations.
+  setup: (api) => setup(api as PluginServerApi<M>),
+});
