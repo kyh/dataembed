@@ -26,6 +26,7 @@ import { cn } from "cn";
 import type { Attribute, SelectOptionColor } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import { recordTitle } from "@repo/contract/record/record-title";
 import { countLabel, pluralize } from "@repo/contract/text";
 import { useHost } from "@repo/plugin-sdk/app";
 import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-type-app";
@@ -344,16 +345,13 @@ const Board = ({
   const cards = dragging ?? cached;
 
   const titleOf = (card: RecordRow) =>
-    (label ? host.fields.format(label, card.values[label.id]) : "") || "Untitled";
+    recordTitle(object, attributes, card.values, host.fields.format);
   const labels = useMemo(() => mergedLabels(data), [data]);
   const context = useMemo<FieldValueContext>(
     () => ({
       labelOf: (targetObjectId, recordId) => labels[targetObjectId]?.[recordId] ?? recordId,
       object,
       objects,
-      rememberLabel: () => {
-        // Cards don't edit references: nothing to remember.
-      },
     }),
     [labels, object, objects],
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useEffect, useEffectEvent, useRef, useState } from "react";
+import { createContext, use, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDownIcon, HistoryIcon, Undo2Icon } from "lucide-react";
 import { ORPCError } from "@orpc/client";
@@ -25,6 +25,7 @@ import { orpc } from "@/orpc/client";
 
 import type { DraftAction, LayoutDraft } from "./draft";
 import { draftReducer, previewLayout } from "./draft";
+import { claimEditMode, releaseEditMode, useEditModeHolder } from "./edit-mode-store";
 import { LayoutHistorySheet } from "./layout-history-sheet";
 import { useIsDesktop } from "./shell-aside-store";
 
@@ -39,6 +40,8 @@ export interface LayoutEditor {
   conflict: boolean;
   dispatch: (action: DraftAction) => void;
   draft: LayoutDraft | null;
+  /** Another layout is in edit mode (the sidebar's or the page's): this one can't start meanwhile. */
+  editingElsewhere: boolean;
   /** What the page shows: the draft's preview while editing, else the stored layout. */
   layout: Layout;
   /** Leaves edit mode, asking first when there are changes to lose. */
@@ -124,6 +127,8 @@ const isLayoutChanged = (error: Error | null) =>
  * page prefetched), the draft, its preview through the contract's own resolver, and saving it.
  * A save's answer goes into the cache (mutation-effects.ts), so the page goes from the preview
  * straight to the saved layout. `parseOptions` reads sections' options (`panelOptionsParser`).
+ * One layout is in edit mode at a time (`edit-mode-store.ts`): starting claims it, and stopping or
+ * unmounting gives it back.
  */
 export const useLayoutEditor = (
   target: LayoutTarget,
@@ -140,11 +145,23 @@ export const useLayoutEditor = (
   }, [draft]);
   const [announcement, setAnnouncement] = useState("");
   const wide = useIsDesktop();
+  const editorId = useId();
+  const holder = useEditModeHolder();
+  const editing = draft !== null;
+  useEffect(() => {
+    if (!editing) {
+      return;
+    }
+    return () => releaseEditMode(editorId);
+  }, [editing, editorId]);
 
   const preview = draft === null ? null : previewLayout(stored, draft, parseOptions);
   const layout = preview?.ok ? preview.layout : stored;
 
   const dispatch = (action: DraftAction) => {
+    if (action.type === "start" && !claimEditMode(editorId)) {
+      return;
+    }
     const next = draftReducer(draftRef.current, action);
     draftRef.current = next;
     setDraft(next);
@@ -189,6 +206,7 @@ export const useLayoutEditor = (
     conflict: isLayoutChanged(saving.error),
     dispatch,
     draft,
+    editingElsewhere: holder !== null && holder !== editorId,
     layout,
     leave,
     previewError: preview && !preview.ok ? preview.error : null,

@@ -41,7 +41,10 @@ const SearchButton = () => {
 
 interface AppShellProps {
   children: ReactNode;
-  /** The sidebar's workspace name, object links and user menu, streamed in by the layout. */
+  /**
+   * The sidebar's workspace name, its sections (the shell layout) and the user menu, streamed in
+   * by the layout.
+   */
   sidebar: SidebarSlots;
 }
 

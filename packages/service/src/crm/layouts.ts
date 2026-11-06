@@ -33,7 +33,7 @@ import {
   layoutDocSchema,
 } from "@repo/contract/layout/layout-schema";
 import type { OptionsParser } from "@repo/contract/layout/resolve-layout";
-import { resolveLayout } from "@repo/contract/layout/resolve-layout";
+import { resolveLayout, UNPLACED_ORDER } from "@repo/contract/layout/resolve-layout";
 import type { LayoutSurface } from "@repo/contract/plugin/slots";
 import { slotsOf } from "@repo/contract/plugin/slots";
 import type { WhenFacts } from "@repo/contract/plugin/when";
@@ -155,7 +155,7 @@ const contributionsOf = async (
     const state = stateOf(panel, enabled, facts);
     return {
       default: {
-        order: declaration.default?.order ?? 100,
+        order: declaration.default?.order ?? UNPLACED_ORDER,
         placed: declaration.default !== undefined,
         slot: declaration.slot,
       },

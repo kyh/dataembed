@@ -33,9 +33,6 @@ export const EvidencePanel = ({ context }: PanelProps<"record.aside" | "record.t
       object,
       // AI values name no records: no other object is needed to show them.
       objects: new Map([[object.id, object]]),
-      rememberLabel: () => {
-        // Read-only values: nothing is picked here.
-      },
     }),
     [object, referenceLabels],
   );

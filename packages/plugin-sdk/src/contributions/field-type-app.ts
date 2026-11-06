@@ -15,7 +15,6 @@ export interface FieldValueContext {
   labelOf: (targetObjectId: string, recordId: string) => string;
   object: CrmObject;
   objects: ReadonlyMap<string, CrmObject>;
-  rememberLabel: (targetObjectId: string, recordId: string, label: string) => void;
 }
 
 export interface FieldCellProps {

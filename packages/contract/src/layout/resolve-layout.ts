@@ -62,8 +62,8 @@ export interface Arrangement {
   sections: ReadonlyMap<string, Readonly<Placement>>;
 }
 
-/** An unplaced section sorts as if declared at this order. */
-const UNPLACED_ORDER = 100;
+/** An unplaced section sorts as if declared at this order (the DTO's `default.order` for one). */
+export const UNPLACED_ORDER = 100;
 
 /** How a surface reads in messages. */
 export const SURFACE_NAMES: Record<LayoutSurface, string> = {
@@ -78,7 +78,8 @@ const layersThrough = (through: Audience | undefined): readonly Audience[] =>
 const defaultOrderOf = (contribution: LayoutContributionInfo) =>
   contribution.default.placed ? contribution.default.order : UNPLACED_ORDER;
 
-const byDefaultPlace = (a: LayoutContributionInfo, b: LayoutContributionInfo) =>
+/** Sections in their default order: by declared order (unplaced last), then by bundled rank. */
+export const byDefaultPlace = (a: LayoutContributionInfo, b: LayoutContributionInfo) =>
   defaultOrderOf(a) - defaultOrderOf(b) || a.rank - b.rank;
 
 const STATE_DIAGNOSTICS = {

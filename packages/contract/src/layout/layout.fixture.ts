@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { SlotId } from "../plugin/slots";
 import type { ContributionState, LayoutContributionInfo, LayoutDoc } from "./layout-schema";
 import type { OptionsParser } from "./resolve-layout";
+import { UNPLACED_ORDER } from "./resolve-layout";
 
 interface SectionSpec {
   /** Its default order; null: offered, not placed. */
@@ -21,7 +22,7 @@ interface SectionSpec {
 export const section = (id: string, spec: SectionSpec): LayoutContributionInfo => {
   const [pluginId = ""] = id.split("/");
   return {
-    default: { order: spec.order ?? 100, placed: spec.order !== null, slot: spec.slot },
+    default: { order: spec.order ?? UNPLACED_ORDER, placed: spec.order !== null, slot: spec.slot },
     description: null,
     icon: "list",
     id,

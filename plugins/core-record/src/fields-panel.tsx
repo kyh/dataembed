@@ -30,9 +30,6 @@ export const FieldsPanel = ({
       labelOf: (targetObjectId, id) => referenceLabelOf(referenceLabels, targetObjectId, id),
       object,
       objects: new Map(objects.objects.map((candidate) => [candidate.id, candidate])),
-      rememberLabel: () => {
-        // `save` remembers the label a reference editor picked, with the value it writes.
-      },
     }),
     [object, objects, referenceLabels],
   );

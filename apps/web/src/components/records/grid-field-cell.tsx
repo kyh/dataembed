@@ -40,9 +40,8 @@ export const GridFieldCell = ({
         referenceLabelOf(referenceLabels, targetObjectId, recordId),
       object,
       objects: objectsById,
-      rememberLabel,
     }),
-    [object, objectsById, referenceLabels, rememberLabel],
+    [object, objectsById, referenceLabels],
   );
   const commit = (value: JsonValue, label?: string) => {
     const targetId = attribute.config.reference?.targetObjectId;

@@ -4,13 +4,14 @@
  * views and sample rows), in bundled order.
  *
  * Every new workspace gets every template (`bootstrapWorkspace`), so a body that can't be applied
- * would fail every sign-up: `validateTemplate` refuses it when the registry loads instead, with
+ * would fail every sign-up: `validateTemplates` refuses it when the registry loads instead, with
  * `bad_template`. Templates name everything by slug: an object's references and rows name earlier
  * objects of the same template, and its views and rows name its own fields.
  */
 import type { RefAttribute } from "@repo/contract/crm/attribute-ref";
 import { resolveAttributeRefs } from "@repo/contract/crm/attribute-ref";
 import { viewSharedConfigSchema } from "@repo/contract/crm/view-schema";
+import { slugSchema } from "@repo/contract/object/object-schema";
 import type {
   TemplateContribution,
   TemplateField,
@@ -19,6 +20,7 @@ import type {
 } from "@repo/plugin-sdk/contributions/templates";
 import { PluginLoadError } from "@repo/plugin-sdk/errors";
 
+import { POSTGRES_SYSTEM_COLUMNS } from "../datasource/managed/schema-manager";
 import type { PluginRegistry, RegisteredContributionBase } from "../plugins/registry";
 import { firstIssueText } from "./errors";
 
@@ -38,6 +40,11 @@ type Fail = (detail: string) => PluginLoadError;
 const OWN_COLUMNS: ReadonlySet<string> = new Set(["id", "created_at", "updated_at"]);
 
 const listed = (slugs: readonly string[]) => (slugs.length === 0 ? "none" : slugs.join(", "));
+
+/** A slug exactly as `slugSchema` reads it: it names its managed table or column as given. */
+const isSlug = (slug: string) => slugSchema.safeParse(slug).data === slug;
+
+const SLUG_RULE = "lowercase letters, digits and _, starting with a letter (at most 63)";
 
 /** A field as a view option's attribute reference sees it: named by its slug, which is its id here. */
 const refAttribute = (field: TemplateField): RefAttribute => ({
@@ -158,9 +165,11 @@ const checkRows = (
 
 /**
  * Refuses (`PluginLoadError` "bad_template") a template bootstrap couldn't apply: bound objects
- * that aren't the declared slugs in order; a slug used twice; a reference to an object that isn't
- * made before it; a field type people can't add as a column; a view of an unknown type or naming
- * an unknown field; a row key used twice, or a row naming an unknown field or row key.
+ * that aren't the declared slugs in order; a slug that can't name a managed table or column (or
+ * names a Postgres system column), or is used twice; a reference to an object that isn't made
+ * before it; a field type people can't add as a column; a view of an unknown type, with a config
+ * the shared config schema refuses (a field in two columns) or naming an unknown field; a row key
+ * used twice, or a row naming an unknown field or row key.
  */
 export const validateTemplate = (template: RegisteredTemplate, types: TemplateTypes) => {
   const failIn =
@@ -174,6 +183,10 @@ export const validateTemplate = (template: RegisteredTemplate, types: TemplateTy
   if (twice !== undefined) {
     throw fail(`it binds the object "${twice}" twice`);
   }
+  const notSlug = slugs.find((slug) => !isSlug(slug));
+  if (notSlug !== undefined) {
+    throw fail(`the object slug "${notSlug}" isn't one: ${SLUG_RULE}`);
+  }
   if (slugs.length !== declared.length || slugs.some((slug, index) => slug !== declared[index])) {
     throw fail(`it binds ${listed(slugs)}, but its manifest declares ${listed(declared)}`);
   }
@@ -183,6 +196,12 @@ export const validateTemplate = (template: RegisteredTemplate, types: TemplateTy
     const failOn = failIn(`template "${template.localId}", object "${object.slug}"`);
     const fields = new Map<string, TemplateField>();
     for (const field of object.fields) {
+      if (!isSlug(field.slug)) {
+        throw failOn(`the field slug "${field.slug}" isn't one: ${SLUG_RULE}`);
+      }
+      if (POSTGRES_SYSTEM_COLUMNS.has(field.slug)) {
+        throw failOn(`the field slug "${field.slug}" is reserved by Postgres`);
+      }
       if (fields.has(field.slug) || OWN_COLUMNS.has(field.slug)) {
         throw failOn(`the field slug "${field.slug}" is taken`);
       }
@@ -193,5 +212,33 @@ export const validateTemplate = (template: RegisteredTemplate, types: TemplateTy
       checkView(view, fields, types, failOn);
     }
     earlier.set(object.slug, checkRows(object, fields, earlier, types, failOn));
+  }
+};
+
+/**
+ * Refuses (`bad_template`) what `bootstrapWorkspace` couldn't apply to a new workspace: each
+ * template as `validateTemplate` checks it, and an object slug two templates bind (every
+ * template's objects are made in the one workspace, where a slug is taken once).
+ */
+export const validateTemplates = (
+  templates: readonly RegisteredTemplate[],
+  types: TemplateTypes,
+) => {
+  const boundBy = new Map<string, RegisteredTemplate>();
+  for (const template of templates) {
+    for (const { slug } of template.objects) {
+      const other = boundBy.get(slug);
+      if (other && other !== template) {
+        throw new PluginLoadError(
+          "bad_template",
+          template.pluginId,
+          `template "${template.id}" binds the object "${slug}", which template "${other.id}" binds too`,
+        );
+      }
+      boundBy.set(slug, template);
+    }
+  }
+  for (const template of templates) {
+    validateTemplate(template, types);
   }
 };

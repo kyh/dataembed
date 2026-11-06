@@ -19,7 +19,7 @@ import {
   SHELL_SECTIONS,
 } from "./layout.fixture";
 import type { ResolveLayoutInput } from "./resolve-layout";
-import { keepOptions, resolveLayout } from "./resolve-layout";
+import { byDefaultPlace, keepOptions, resolveLayout, UNPLACED_ORDER } from "./resolve-layout";
 
 const resolve = (overrides: Partial<ResolveLayoutInput> = {}) =>
   resolveLayout({
@@ -80,6 +80,35 @@ describe("resolveLayout: defaults", () => {
     assert.equal(slotOf(hidden.slots, "shell.aside").occupant, null);
     assert.deepEqual(idsIn(hidden.slots, "shell.aside"), [DOCK]);
     assert.deepEqual(idsIn(hidden.slots, "shell.sidebar"), [NAV_HOME, NAV_OBJECTS, NAV_SETTINGS]);
+  });
+
+  test("byDefaultPlace is the resolver's order: declared order, unplaced at 100, then rank", () => {
+    const early = section("a/early", { order: 10, rank: 5, slot: "shell.aside", title: "Early" });
+    const unplaced = section("b/unplaced", {
+      order: null,
+      rank: 0,
+      slot: "shell.aside",
+      title: "B",
+    });
+    const tied = section("c/tied", {
+      order: UNPLACED_ORDER,
+      rank: 1,
+      slot: "shell.aside",
+      title: "C",
+    });
+    const late = section("d/late", { order: 101, rank: 0, slot: "shell.aside", title: "Late" });
+    assert.deepEqual(
+      [late, tied, unplaced, early].toSorted(byDefaultPlace).map(({ id }) => id),
+      [early.id, unplaced.id, tied.id, late.id],
+    );
+    // The side panel's first candidate by this order is the occupant the resolver gives it.
+    const contributions = [...SHELL_SECTIONS, early];
+    const [first] = contributions
+      .filter((contribution) => contribution.default.slot === "shell.aside")
+      .toSorted(byDefaultPlace);
+    const { slots } = resolve({ contributions, surface: "shell" });
+    assert.equal(slotOf(slots, "shell.aside").occupant, early.id);
+    assert.equal(first?.id, early.id);
   });
 });
 

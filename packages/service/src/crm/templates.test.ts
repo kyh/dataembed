@@ -42,6 +42,36 @@ const refuses = (template: RegisteredTemplate, message: RegExp) =>
     pluginId: "crm-starter",
   });
 
+/** A plugin `id` whose template `templateId` binds one object, Notes (slug `notes`). */
+const notesPlugin = (id: string, templateId: string) => {
+  const manifest = definePluginManifest({
+    category: "data",
+    contributes: {
+      templates: [{ description: "Notes.", id: templateId, objects: ["notes"], title: "Notes" }],
+    },
+    description: "A test plugin.",
+    icon: "box",
+    id,
+    name: id,
+    tier: "default",
+  });
+  const server = definePluginServer(manifest, (api) =>
+    api.templates.bind(templateId, {
+      objects: [
+        {
+          description: "Notes.",
+          fields: [{ isLabel: true, label: "Title", slug: "title", type: "text" }],
+          icon: "box",
+          labelPlural: "Notes",
+          labelSingular: "Note",
+          slug: "notes",
+        },
+      ],
+    }),
+  );
+  return { manifest, server };
+};
+
 describe("templates", () => {
   test("the bundled templates validate: crm-starter's sales, with Deals' Pipeline board", () => {
     assert.deepEqual(
@@ -81,6 +111,36 @@ describe("templates", () => {
       ],
     };
     refuses(salesWith([ownColumn, people, deals]), /the field slug "created_at" is taken/u);
+  });
+
+  test("a slug names a managed table or column: the slug rule, and no Postgres system column", () => {
+    const capitalized = { ...companies, slug: "Companies" };
+    refuses(
+      salesWith([capitalized, people, deals]),
+      /the object slug "Companies" isn't one: lowercase letters, digits and _/u,
+    );
+    refuses(
+      salesWith([{ ...companies, slug: " companies" }, people, deals]),
+      /the object slug " companies" isn't one/u,
+    );
+    const withField = (field: TemplateObject["fields"][number]) => ({
+      ...people,
+      fields: [...people.fields, field],
+    });
+    refuses(
+      salesWith([companies, withField({ label: "Job", slug: "Job_Title", type: "text" }), deals]),
+      /object "people": the field slug "Job_Title" isn't one/u,
+    );
+    refuses(
+      salesWith([companies, withField({ label: "Row", slug: "2nd", type: "text" }), deals]),
+      /the field slug "2nd" isn't one/u,
+    );
+    for (const slug of ["xmin", "ctid", "tableoid"]) {
+      refuses(
+        salesWith([companies, withField({ label: "System", slug, type: "text" }), deals]),
+        new RegExp(`the field slug "${slug}" is reserved by Postgres`, "u"),
+      );
+    }
   });
 
   test("a reference points at an object made before it", () => {
@@ -136,6 +196,21 @@ describe("templates", () => {
     );
   });
 
+  test("a view shows each field in one column (the shared config schema's rule)", () => {
+    refuses(
+      dealsViewing([
+        {
+          config: {
+            columns: [{ attributeId: "name" }, { attributeId: "stage" }, { attributeId: "name" }],
+          },
+          name: "Twice",
+          type: "table",
+        },
+      ]),
+      /the view "Twice": columns: Each attribute can appear in a view once/u,
+    );
+  });
+
   test("rows: a key is used once, and values, dates and refs name what exists", () => {
     const rows = companies.rows ?? [];
     const [first] = rows;
@@ -184,6 +259,29 @@ describe("templates", () => {
         }
       }
     }
+  });
+
+  test("createPluginRegistry refuses an object slug two templates bind", () => {
+    const first = notesPlugin("zz-notes", "notes");
+    const second = notesPlugin("zz-more-notes", "more");
+    const coreFields = BUNDLED_MANIFESTS.find((plugin) => plugin.id === "core-fields");
+    assert.ok(coreFields);
+    const load = (...plugins: (typeof first)[]) =>
+      createPluginRegistry([coreFields, ...plugins.map(({ manifest }) => manifest)], {
+        "core-fields": BUNDLED_SERVERS["core-fields"],
+        ...Object.fromEntries(plugins.map(({ manifest, server }) => [manifest.id, server])),
+      });
+    assert.deepEqual(
+      load(first).templates.map((template) => template.id),
+      ["zz-notes/notes"],
+    );
+    assert.throws(() => load(first, second), {
+      code: "bad_template",
+      message:
+        /template "zz-more-notes\/more" binds the object "notes", which template "zz-notes\/notes" binds too/u,
+      name: "PluginLoadError",
+      pluginId: "zz-more-notes",
+    });
   });
 
   test("createPluginRegistry refuses a plugin whose template doesn't validate", () => {

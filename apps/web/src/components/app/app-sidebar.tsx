@@ -9,11 +9,8 @@ import { Kbd } from "@repo/ui/components/kbd";
 import { Skeleton } from "@repo/ui/components/skeleton";
 import { Switch } from "@repo/ui/components/switch";
 
-import type {
-  Layout,
-  LayoutContributionInfo,
-  LayoutTarget,
-} from "@repo/contract/layout/layout-schema";
+import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
+import { byDefaultPlace } from "@repo/contract/layout/resolve-layout";
 import { CustomizeButton } from "@/components/layout/customize-button";
 import {
   LayoutEditorProvider,
@@ -68,20 +65,14 @@ const SHELL: LayoutTarget = { surface: "shell" };
 /** The shell names no object: its sections' options take no fields. */
 const parseOptions = panelOptionsParser([]);
 
-/** An unplaced section sorts as if declared at this order (as the contract's resolver does). */
-const UNPLACED_ORDER = 100;
-
-const defaultOrderOf = (contribution: LayoutContributionInfo) =>
-  contribution.default.placed ? contribution.default.order : UNPLACED_ORDER;
-
-/** The side panel's candidates this workspace can show, in their default order. */
+/** The side panel's candidates this workspace can show, in their default order (the resolver's). */
 const asideCandidates = (layout: Layout) =>
   layout.contributions
     .filter(
       (contribution) =>
         contribution.default.slot === "shell.aside" && contribution.state === "available",
     )
-    .toSorted((a, b) => defaultOrderOf(a) - defaultOrderOf(b) || a.rank - b.rank);
+    .toSorted(byDefaultPlace);
 
 /**
  * Edit mode's "Show side panel" (O35): the side panel shows its first shown section, so off hides
