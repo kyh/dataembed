@@ -7,20 +7,22 @@ import { Badge } from "@repo/ui/components/badge";
 
 import type { ActionTargetKind, PluginInfo } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { AppIcon } from "@/components/app/app-icon";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
-import { useMayCall } from "@/hooks/use-may-call";
 import { aiSetupMessageFor, pointsToAiSettings } from "@/lib/ai-setup-copy";
+import { parseObjectSchema } from "@/components/forms/json-schema";
+import { JsonSchemaForm } from "@/components/forms/json-schema-form";
 import { orpc } from "@/orpc/client";
-import { getPluginApp } from "@/plugins/registry";
 
-import { CATEGORY_LABELS, PluginStatusBadge } from "./plugin-badges";
+import { BuiltInBadge, CATEGORY_LABELS, PluginStateBadge } from "./plugin-badges";
+import { contributionLabel } from "./plugin-contributions";
 import { PluginEnabledSwitch } from "./plugin-list";
-import { usePluginToggle } from "./plugin-mutations";
+import { useUpdatePluginSettings, usePluginToggle } from "./plugin-mutations";
+import type { PluginToggle } from "./plugin-mutations";
 import { PluginSecrets } from "./plugin-secrets";
-import { PluginSettingsForm } from "./plugin-settings-form";
 
 const TARGET_LABELS: Record<ActionTargetKind, string> = {
   attribute: "Field menu",
@@ -29,9 +31,9 @@ const TARGET_LABELS: Record<ActionTargetKind, string> = {
   workspace: "Workspace",
 };
 
-/** What the plugin contributes: its actions (and where they appear) and its field types. */
+/** What the plugin contributes: its actions (and where they appear), then everything else it adds. */
 const PluginContributions = ({ plugin }: { plugin: PluginInfo }) => {
-  if (plugin.actions.length === 0 && plugin.fieldTypes.length === 0) {
+  if (plugin.actions.length === 0 && plugin.contributions.length === 0) {
     return null;
   }
   return (
@@ -53,18 +55,23 @@ const PluginContributions = ({ plugin }: { plugin: PluginInfo }) => {
             </div>
           </li>
         ))}
-        {plugin.fieldTypes.map((fieldType) => (
-          <li key={fieldType.type} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+        {plugin.contributions.map((contribution) => (
+          <li
+            key={`${contribution.kind}:${contribution.id}`}
+            className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"
+          >
             <AppIcon
-              name={fieldType.icon}
+              name={contribution.icon}
               className="mt-0.5 size-4 shrink-0 text-muted-foreground"
             />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium">{fieldType.label} field</span>
-                <Badge variant="secondary">Field type</Badge>
+                <span className="text-sm font-medium">{contribution.title}</span>
+                <Badge variant="secondary">{contributionLabel(contribution)}</Badge>
               </div>
-              <p className="text-sm text-muted-foreground">{fieldType.description}</p>
+              {contribution.description ? (
+                <p className="text-sm text-muted-foreground">{contribution.description}</p>
+              ) : null}
             </div>
           </li>
         ))}
@@ -83,7 +90,46 @@ const BackLink = ({ workspace }: { workspace: string }) => (
   </Link>
 );
 
-/** A plugin's page: switch, readiness, its own panel, settings, secrets and what it adds. */
+/** Whether a plugin has settings to show (one without them has an empty object schema). */
+const hasSettings = (plugin: PluginInfo) => {
+  const { fields, unsupported } = parseObjectSchema(plugin.settings.schema);
+  return fields.length > 0 || unsupported.length > 0;
+};
+
+/**
+ * The plugin's settings, from its zod schema (as JSON Schema with its current values): read-only
+ * for members. A cleared field resets to its default; only what changed is saved.
+ */
+const PluginSettings = ({ plugin, readOnly }: { plugin: PluginInfo; readOnly: boolean }) => {
+  const update = useUpdatePluginSettings();
+  return (
+    <JsonSchemaForm
+      // A fresh form once the page has the saved values.
+      key={JSON.stringify(plugin.settings.values)}
+      schema={plugin.settings.schema}
+      values={plugin.settings.values}
+      readOnly={readOnly}
+      blank="reset"
+      submitLabel="Save"
+      submitting={update.isPending}
+      error={update.error?.message ?? null}
+      onSubmit={(settings) => update.mutate({ pluginId: plugin.id, settings })}
+    />
+  );
+};
+
+/** On/off beside the title: a switch, or "Built-in · always on" for a core plugin. */
+const PluginHeaderControl = ({ plugin, toggle }: { plugin: PluginInfo; toggle: PluginToggle }) =>
+  plugin.tier === "core" ? (
+    <span className="text-sm text-muted-foreground">Built-in · always on</span>
+  ) : (
+    <label className="flex items-center gap-2 text-sm">
+      {toggle.enabled ? "On" : "Off"}
+      <PluginEnabledSwitch plugin={plugin} toggle={toggle} />
+    </label>
+  );
+
+/** A plugin's page: switch, readiness, settings, secrets and what it adds. */
 export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const workspace = useWorkspaceSlug();
   const { plugin } = useSuspenseQuery(orpc.plugins.get.queryOptions({ input: { pluginId } })).data;
@@ -92,8 +138,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const maySetSecrets = useMayCall(["plugins", "setSecrets"]);
   const mayChangeAi = useMayCall(["ai", "updateSettings"]);
   const toggle = usePluginToggle(plugin);
-  // The plugin's own panel, from its app module.
-  const PluginPanel = getPluginApp(plugin.id)?.SettingsPanel;
+  const core = plugin.tier === "core";
 
   return (
     <>
@@ -108,35 +153,32 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
           </span>
         }
         description={plugin.description}
-        actions={
-          <label className="flex items-center gap-2 text-sm">
-            {toggle.enabled ? "On" : "Off"}
-            <PluginEnabledSwitch plugin={plugin} toggle={toggle} />
-          </label>
-        }
+        actions={<PluginHeaderControl plugin={plugin} toggle={toggle} />}
       >
         <div className="-mt-3 flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{CATEGORY_LABELS[plugin.category]}</Badge>
-          <PluginStatusBadge enabled={toggle.enabled} plugin={plugin} />
+          {core ? <BuiltInBadge /> : <PluginStateBadge state={toggle.state} />}
         </div>
-        {mayToggle ? null : (
+        {mayToggle || (core && !hasSettings(plugin)) ? null : (
           <AdminOnlyNote>
-            Only workspace admins can turn this plugin on or off and change its settings.
+            {core
+              ? "Only workspace admins can change this plugin's settings."
+              : "Only workspace admins can turn this plugin on or off and change its settings."}
           </AdminOnlyNote>
         )}
         {/* A plugin that's off needs nothing yet; its readiness shows once it's turned on. */}
-        {toggle.enabled && plugin.status === "needs_configuration" ? (
+        {toggle.state === "needs_configuration" ? (
           <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
             <TriangleAlertIcon
               className="mt-0.5 size-4 shrink-0 text-amber-500"
               aria-hidden="true"
             />
             <span>
-              {plugin.statusMessage === null
+              {plugin.stateMessage === null
                 ? "This plugin needs configuration before it can run."
-                : aiSetupMessageFor(plugin.statusMessage, mayChangeAi)}{" "}
+                : aiSetupMessageFor(plugin.stateMessage, mayChangeAi)}{" "}
               {/* A plugin that needs the workspace's model: fixed in the AI settings. */}
-              {mayChangeAi && pointsToAiSettings(plugin.statusMessage) ? (
+              {mayChangeAi && pointsToAiSettings(plugin.stateMessage) ? (
                 <Link
                   href={settingsHref(workspace, "ai")}
                   className="font-medium underline underline-offset-2"
@@ -147,14 +189,9 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
             </span>
           </div>
         ) : null}
-        {PluginPanel ? <PluginPanel plugin={plugin} /> : null}
-        {plugin.settings.length > 0 ? (
+        {hasSettings(plugin) ? (
           <SettingsPanel title="Settings">
-            <PluginSettingsForm
-              key={JSON.stringify(plugin.settings)}
-              plugin={plugin}
-              readOnly={!mayChangeSettings}
-            />
+            <PluginSettings plugin={plugin} readOnly={!mayChangeSettings} />
           </SettingsPanel>
         ) : null}
         {plugin.secrets.length > 0 ? (

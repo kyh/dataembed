@@ -2,13 +2,21 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { z } from "zod";
 
+import { attributeRef } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";
 
-import { defaultValuesOf, fieldError, parseObjectSchema, submittableValues } from "./json-schema";
+import {
+  changedValues,
+  fieldError,
+  initialValuesOf,
+  parseObjectSchema,
+  submittableValues,
+} from "./json-schema";
 
-/** The JSON Schema a plugin action's zod input becomes on the wire. */
-const schemaOf = (schema: z.ZodType): JsonObject => jsonObjectSchema.parse(z.toJSONSchema(schema));
+/** The JSON Schema a plugin's zod input, settings or options become on the wire. */
+const schemaOf = (schema: z.ZodType): JsonObject =>
+  jsonObjectSchema.parse(z.toJSONSchema(schema, { io: "input" }));
 
 describe("schema-driven form", () => {
   test("reads the shapes plugin inputs use", () => {
@@ -28,9 +36,9 @@ describe("schema-driven form", () => {
       fields.map((field) => [field.key, field.kind, field.required]),
       [
         ["limit", "number", false],
-        ["mode", "enum", true],
+        ["mode", "enum", false],
         ["notes", "text", false],
-        ["onlyEmpty", "boolean", true],
+        ["onlyEmpty", "boolean", false],
         ["query", "text", true],
       ],
     );
@@ -39,7 +47,12 @@ describe("schema-driven form", () => {
     const query = fields.find((field) => field.key === "query");
     assert.equal(notes?.kind === "text" && notes.multiline, true);
     assert.equal(query?.kind === "text" && query.multiline, false);
-    assert.deepEqual(defaultValuesOf(fields), { mode: "fast", onlyEmpty: true });
+    assert.deepEqual(initialValuesOf(fields), { mode: "fast", onlyEmpty: true });
+    assert.deepEqual(initialValuesOf(fields, { mode: "thorough", query: "acme" }), {
+      mode: "thorough",
+      onlyEmpty: true,
+      query: "acme",
+    });
   });
 
   test("validates required, length and range", () => {
@@ -62,6 +75,63 @@ describe("schema-driven form", () => {
       schemaOf(z.object({ limit: z.number().optional(), query: z.string() })),
     );
     assert.deepEqual(submittableValues(fields, { limit: null, query: "x" }), { query: "x" });
+  });
+
+  test("shows a property's first example as its placeholder", () => {
+    const { fields } = parseObjectSchema(
+      schemaOf(
+        z.object({
+          instructions: z.string().meta({ examples: ["Answer in French."] }),
+          limit: z.number().meta({ examples: [25] }),
+          plain: z.string(),
+        }),
+      ),
+    );
+    assert.deepEqual(
+      fields.map((field) => field.placeholder),
+      ["Answer in French.", "25", null],
+    );
+  });
+
+  test("reads options that name attributes, one or a list", () => {
+    const { fields, unsupported } = parseObjectSchema(
+      schemaOf(
+        z.object({
+          groupBy: attributeRef({ types: ["select", "status"] }),
+          shown: z.array(attributeRef()).default([]),
+        }),
+      ),
+    );
+    assert.deepEqual(unsupported, []);
+    assert.deepEqual(
+      fields.map((field) =>
+        field.kind === "attribute" ? [field.key, field.many, field.types, field.required] : null,
+      ),
+      [
+        ["groupBy", false, ["select", "status"], true],
+        ["shown", true, [], false],
+      ],
+    );
+    const [groupBy, shown] = fields;
+    assert.ok(groupBy && shown);
+    assert.equal(fieldError(groupBy, null), "Group by is required.");
+    assert.deepEqual(initialValuesOf(fields), { shown: [] });
+  });
+
+  test("a cleared field resets (null) or is left out, as `blank` says", () => {
+    const { fields } = parseObjectSchema(
+      schemaOf(z.object({ limit: z.number().default(4), title: z.string().default("") })),
+    );
+    const values = { limit: null, title: "Leads" };
+    assert.deepEqual(submittableValues(fields, values), { title: "Leads" });
+    assert.deepEqual(submittableValues(fields, values, "reset"), { limit: null, title: "Leads" });
+  });
+
+  test("a form over stored values submits only what changed", () => {
+    const stored = { limit: 4, title: "Leads" };
+    assert.deepEqual(changedValues({ limit: 4, title: "Leads" }, stored), {});
+    assert.deepEqual(changedValues({ limit: null, title: "Leads" }, stored), { limit: null });
+    assert.deepEqual(changedValues({ limit: 4, title: "Deals" }, stored), { title: "Deals" });
   });
 
   test("treats a schema it can't read as having no fields", () => {

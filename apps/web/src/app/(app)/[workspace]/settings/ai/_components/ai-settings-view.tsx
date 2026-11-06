@@ -4,10 +4,10 @@ import { Suspense } from "react";
 import { useIsHydrated } from "@base-ui/utils/hydration";
 
 import { Skeleton } from "@repo/ui/components/skeleton";
+import { useMayCall } from "@repo/plugin-sdk/app";
 
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsPanel, SettingsSection } from "@/components/settings/settings-nav";
-import { useMayCall } from "@/hooks/use-may-call";
 
 import { ApiKeysPanel } from "./api-keys-panel";
 import { ConnectAgent } from "./connect-agent";

@@ -1,37 +1,91 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { getActionForm, getFieldTypeApp, parsePluginFieldType, PLUGIN_APPS } from "./registry";
+import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
+import { contributionId } from "@repo/contract/plugin/type-id";
+import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
+import type { PluginManifest } from "@repo/plugin-sdk/manifest";
+
+import { appRegistry, createAppRegistry, PLUGIN_APPS } from "./registry";
+
+const MANIFESTS: readonly PluginManifest[] = BUNDLED_MANIFESTS;
+const apps = new Map(Object.entries(PLUGIN_APPS));
+
+/** The ids one kind of a plugin's bindings names (the binding map's keys). */
+const boundIds = (
+  bindings: PluginAppDefinition["bindings"] | undefined,
+  kind: "dataSourceKinds" | "fieldTypes" | "panels" | "viewTypes",
+) => Object.keys(bindings?.[kind] ?? {}).toSorted();
+
+/** The local ids a manifest declares of one kind. */
+const declared = (declarations: readonly { id: string }[] | undefined) =>
+  (declarations ?? []).map((declaration) => declaration.id).toSorted();
 
 describe("plugin app registry", () => {
-  test("registers each plugin once", () => {
-    const ids = PLUGIN_APPS.map((app) => app.id);
-    assert.equal(new Set(ids).size, ids.length);
-    assert.deepEqual(ids.toSorted(), ["ai-enrich", "copilot-instructions", "web-search"]);
+  test("lists every bundled plugin's app entry, the in-app table included", () => {
+    assert.deepEqual(
+      Object.keys(PLUGIN_APPS).toSorted(),
+      MANIFESTS.map((manifest) => manifest.id).toSorted(),
+    );
   });
 
-  test("splits plugin field types and leaves core types alone", () => {
-    assert.deepEqual(parsePluginFieldType("ai-enrich/ai"), {
-      localType: "ai",
-      pluginId: "ai-enrich",
-    });
-    assert.equal(parsePluginFieldType("text"), null);
-    assert.equal(parsePluginFieldType("/ai"), null);
-    assert.equal(parsePluginFieldType("ai-enrich/"), null);
+  test("binds exactly the UI ids each manifest declares (the runtime twin of AppBindings)", () => {
+    for (const manifest of MANIFESTS) {
+      const bindings = apps.get(manifest.id)?.bindings;
+      const { contributes } = manifest;
+      assert.deepEqual(
+        boundIds(bindings, "fieldTypes"),
+        declared(contributes.fieldTypes),
+        manifest.id,
+      );
+      assert.deepEqual(
+        boundIds(bindings, "viewTypes"),
+        declared(contributes.viewTypes),
+        manifest.id,
+      );
+      assert.deepEqual(boundIds(bindings, "panels"), declared(contributes.panels), manifest.id);
+      assert.deepEqual(
+        boundIds(bindings, "dataSourceKinds"),
+        declared(contributes.dataSourceKinds?.filter((kind) => kind.connect !== null)),
+        manifest.id,
+      );
+    }
   });
 
-  test("finds a plugin field type's cell and config form", () => {
-    const app = getFieldTypeApp("ai-enrich/ai");
-    assert.equal(app?.pluginId, "ai-enrich");
-    assert.ok(app?.Cell);
-    assert.ok(app.ConfigForm);
-    assert.equal(getFieldTypeApp("ai-enrich/nope"), null);
-    assert.equal(getFieldTypeApp("select"), null);
+  test("finds a field type's UI by its full id", () => {
+    const ai = appRegistry.fieldType("ai-enrich/ai");
+    assert.equal(ai?.pluginId, "ai-enrich");
+    assert.ok(ai?.binding.Cell);
+    assert.ok(ai.binding.ConfigForm);
+    assert.equal(ai.binding.grid.defaultWidth, 220);
+    assert.equal(appRegistry.fieldType("ai-enrich/missing"), null);
+    assert.deepEqual(
+      appRegistry.fieldTypes.map((fieldType) => fieldType.type),
+      MANIFESTS.flatMap((manifest) =>
+        (manifest.contributes.fieldTypes ?? []).map((declaration) =>
+          contributionId(manifest, "fieldTypes", declaration.id),
+        ),
+      ),
+    );
   });
 
   test("finds custom action forms, and nothing for schema-driven actions", () => {
-    assert.ok(getActionForm("web-search", "find-records"));
-    assert.equal(getActionForm("ai-enrich", "run-column"), null);
-    assert.equal(getActionForm("missing", "find-records"), null);
+    assert.ok(appRegistry.actionForm("web-search", "find-records"));
+    assert.equal(appRegistry.actionForm("ai-enrich", "run-column"), null);
+    assert.equal(appRegistry.actionForm("missing", "find-records"), null);
+  });
+
+  test("an id no bundled plugin binds is null", () => {
+    assert.equal(appRegistry.panel("core-record/missing"), null);
+    assert.equal(appRegistry.viewType("kanban/missing"), null);
+    assert.equal(appRegistry.dataSourceKind("missing"), null);
+  });
+
+  test("never throws: a declared id without a binding is simply absent", () => {
+    const aiEnrich = MANIFESTS.find((manifest) => manifest.id === "ai-enrich");
+    assert.ok(aiEnrich);
+    const registry = createAppRegistry([aiEnrich], { "ai-enrich": null });
+    assert.equal(registry.fieldType("ai-enrich/ai"), null);
+    assert.deepEqual(registry.fieldTypes, []);
   });
 });

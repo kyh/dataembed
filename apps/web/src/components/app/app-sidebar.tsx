@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useState } from "react";
+import { use } from "react";
 import type { ReactNode } from "react";
 import { HouseIcon, PlusIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -10,13 +10,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/too
 
 import { objectHref, settingsHref, workspacePath } from "@repo/contract/workspace/workspace-paths";
 
-import { CreateObjectDialog } from "@/components/objects/create-object-dialog";
 import { SETTINGS_SECTIONS } from "@/components/settings/settings-nav";
 import { WorkspaceSwitcher } from "@/components/team/workspace-switcher";
 import { orpc } from "@/orpc/client";
+import { useCreateObject } from "@/plugins/create-object-provider";
 
 import { AppIcon } from "./app-icon";
 import { NavLink } from "./nav-link";
+import { SidebarNavigate } from "./sidebar-navigate";
 import { useWorkspaceSlug } from "./workspace-provider";
 
 const SectionLabel = ({ action, children }: { action?: ReactNode; children: ReactNode }) => (
@@ -25,13 +26,6 @@ const SectionLabel = ({ action, children }: { action?: ReactNode; children: Reac
     {action}
   </div>
 );
-
-/**
- * Closes the mobile navigation sheet after a link is followed. A context rather than a prop: the
- * object links and the workspace switcher are rendered by the layout on the server, which can't
- * hand them a callback.
- */
-const SidebarNavigate = createContext<(() => void) | undefined>(undefined);
 
 /** The workspace name before the layout's server snapshot streams in. */
 export const WorkspaceNameSkeleton = () => (
@@ -113,7 +107,7 @@ interface AppSidebarProps {
 
 /** Workspace navigation: home, the workspace's objects, settings, and the user menu. */
 export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
-  const [creating, setCreating] = useState(false);
+  const createObject = useCreateObject();
   const workspace = useWorkspaceSlug();
 
   return (
@@ -139,7 +133,7 @@ export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
                       variant="ghost"
                       size="icon-xs"
                       aria-label="New object"
-                      onClick={() => setCreating(true)}
+                      onClick={createObject}
                     />
                   }
                 >
@@ -169,7 +163,6 @@ export const AppSidebar = ({ onNavigate, slots }: AppSidebarProps) => {
         </div>
       </nav>
       <div className="border-t border-sidebar-border p-2">{slots.user}</div>
-      <CreateObjectDialog open={creating} onOpenChange={setCreating} />
     </div>
   );
 };

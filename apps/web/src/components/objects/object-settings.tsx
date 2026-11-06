@@ -41,6 +41,8 @@ import { attributesChangedData } from "@repo/contract/error-data";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { objectIconSchema } from "@repo/contract/icon";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { AppIcon } from "@/components/app/app-icon";
 import { ErrorState } from "@/components/app/error-state";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -49,7 +51,7 @@ import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations"
 import { usePluginCatalog } from "@/components/plugins/use-plugins";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
-import { useIsWorkspaceAdmin, useMayCall } from "@/hooks/use-may-call";
+import { useIsWorkspaceAdmin } from "@/hooks/use-may-call";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
@@ -126,7 +128,8 @@ const GeneralForm = ({ attributes, object }: { attributes: Attribute[]; object: 
     event.preventDefault();
     update.mutate({
       description: description.trim() === "" ? null : description.trim(),
-      icon,
+      // The picker offers only object icons; one it doesn't know is left as it is.
+      icon: objectIconSchema.safeParse(icon).data,
       labelAttribute: labelAttributeId,
       labelPlural: plural.trim(),
       labelSingular: singular.trim(),

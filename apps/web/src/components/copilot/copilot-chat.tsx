@@ -12,7 +12,7 @@ import { Kbd } from "@repo/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@repo/ui/components/tooltip";
 
 import type { AgentThread } from "@repo/contract/ai/ai-schema";
-import { usePageContext } from "@/components/app/page-context";
+import { usePageContext } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { client, inWorkspace, orpc } from "@/orpc/client";
 

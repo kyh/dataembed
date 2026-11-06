@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { EMPTY_PAGE_CONTEXT } from "@/components/app/page-context";
+import { EMPTY_PAGE_CONTEXT } from "@repo/plugin-sdk/app";
 
 import { describeTurnContext, MAX_CONTEXT_RECORD_IDS, toTurnContext } from "./turn-context";
 

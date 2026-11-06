@@ -16,7 +16,7 @@ import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ActionTarget, PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import { parseObjectSchema } from "@/components/forms/json-schema";
 import { JsonSchemaForm } from "@/components/forms/json-schema-form";
-import { getActionForm } from "@/plugins/registry";
+import { appRegistry } from "@/plugins/registry";
 
 import { useRunAction } from "./use-plugins";
 
@@ -27,7 +27,7 @@ interface PendingAction {
 
 /** True when an action takes no input the person needs to give. */
 const needsNoInput = (action: PluginActionInfo) =>
-  getActionForm(action.pluginId, action.id) === null &&
+  appRegistry.actionForm(action.pluginId, action.id) === null &&
   parseObjectSchema(action.input).fields.length === 0;
 
 /**
@@ -79,7 +79,9 @@ export const useActionRunner = (object: CrmObject | null) => {
   );
 
   const close = () => setPending(null);
-  const CustomForm = pending ? getActionForm(pending.action.pluginId, pending.action.id) : null;
+  const CustomForm = pending
+    ? appRegistry.actionForm(pending.action.pluginId, pending.action.id)
+    : null;
 
   let form: ReactNode = null;
   if (pending && CustomForm) {

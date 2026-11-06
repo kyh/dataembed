@@ -5,8 +5,8 @@ import { ArrowRightIcon, SparklesIcon, TriangleAlertIcon } from "lucide-react";
 import { buttonVariants } from "@repo/ui/components/button";
 
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
-import { useMayCallOnceKnown } from "@/hooks/use-may-call";
 import { ASK_ADMIN_FOR_AI } from "@/lib/ai-setup-copy";
 
 const SUGGESTIONS = [

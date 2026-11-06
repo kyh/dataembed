@@ -18,9 +18,9 @@ import { cn } from "cn";
 
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { setCopilotOpen } from "@/components/copilot/copilot-store";
-import { useMayCall } from "@/hooks/use-may-call";
 import { orpc } from "@/orpc/client";
 
 const CARD_CLASS =
@@ -110,11 +110,16 @@ const useAiReady = (): boolean | undefined => {
   return hydrated ? settings.data?.settings.ready : undefined;
 };
 
-/** The same kind of probe for "is any plugin on"; false until known. */
+/** The same kind of probe for "is any plugin on" (built-in ones always are); false until known. */
 const usePluginsOn = (): boolean => {
   const hydrated = useIsHydrated();
   const plugins = useQuery({ ...orpc.plugins.list.queryOptions({ input: {} }), retry: false });
-  return hydrated && (plugins.data?.plugins ?? []).some((plugin) => plugin.enabled);
+  return (
+    hydrated &&
+    (plugins.data?.plugins ?? []).some(
+      (plugin) => plugin.tier !== "core" && plugin.state !== "disabled",
+    )
+  );
 };
 
 const GRID_CLASS = "grid grid-cols-1 gap-2 sm:grid-cols-2";

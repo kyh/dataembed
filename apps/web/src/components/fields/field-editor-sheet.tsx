@@ -41,7 +41,7 @@ import {
 } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
-import type { PluginFieldTypeInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginFieldTypeInfo } from "@/components/plugins/use-plugins";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { AppIcon } from "@/components/app/app-icon";
 import { parseObjectSchema } from "@/components/forms/json-schema";
@@ -49,7 +49,7 @@ import { SchemaFields } from "@/components/forms/json-schema-form";
 import { usePluginCatalog } from "@/components/plugins/use-plugins";
 import { typeIconOf, typeLabelOf } from "@/lib/attribute-types";
 import { orpc } from "@/orpc/client";
-import { getFieldTypeApp } from "@/plugins/registry";
+import { appRegistry } from "@/plugins/registry";
 
 import { FieldTypePicker } from "./field-type-picker";
 import type { DraftOption } from "./select-options-editor";
@@ -113,7 +113,7 @@ const createConfigOf = (type: string, draft: FieldDraft): AttributeConfigInput =
     ? { reference: { targetObject: draft.targetObjectId } }
     : (configOf(type, draft) ?? {});
 
-const draftError = (type: string, draft: FieldDraft): string | null => {
+const draftError = (type: string, draft: FieldDraft, creating: boolean): string | null => {
   if (draft.label.trim() === "") {
     return "Give the field a name.";
   }
@@ -130,7 +130,8 @@ const draftError = (type: string, draft: FieldDraft): string | null => {
   }
   if (!isCoreAttributeType(type)) {
     // The plugin's own check of its config ("Write a prompt"), as the server will do.
-    return getFieldTypeApp(type)?.validateConfig?.(draft.plugin) ?? null;
+    const binding = appRegistry.fieldType(type)?.binding;
+    return binding?.validateConfig?.({ plugin: draft.plugin }, { creating }) ?? null;
   }
   return null;
 };
@@ -163,7 +164,7 @@ const TypeConfig = ({
     enabled: type === "record_reference",
   });
   const pluginSchema = useMemo(
-    () => (pluginInfo ? parseObjectSchema(pluginInfo.config) : null),
+    () => (pluginInfo?.config ? parseObjectSchema(pluginInfo.config) : null),
     [pluginInfo],
   );
 
@@ -255,13 +256,15 @@ const TypeConfig = ({
   if (isCoreAttributeType(type)) {
     return null;
   }
-  const app = getFieldTypeApp(type);
-  if (app?.ConfigForm) {
-    return createElement(app.ConfigForm, {
+  const ConfigForm = appRegistry.fieldType(type)?.binding.ConfigForm;
+  if (ConfigForm) {
+    return createElement(ConfigForm, {
+      attribute,
       attributes,
+      disabled,
       object,
-      onChange: (plugin: JsonObject) => onChange({ plugin }),
-      value: draft.plugin,
+      onChange: (next) => onChange({ plugin: next.plugin ?? {} }),
+      value: { plugin: draft.plugin },
     });
   }
   if (pluginSchema && pluginSchema.fields.length > 0) {
@@ -348,7 +351,7 @@ const FieldEditorForm = ({ attribute, attributes, object, onDone }: FieldEditorF
   const takenError = taken
     ? `${object.labelPlural} already has a field called “${taken.label}”.`
     : null;
-  const error = takenError ?? draftError(type, draft);
+  const error = takenError ?? draftError(type, draft, creating);
   const change = (patch: Partial<FieldDraft>) => {
     // A server error was about the draft as it was.
     save.reset();

@@ -10,10 +10,10 @@ import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo } from "@repo/contract/plugin/plugin-schema";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
+import { useMayCall } from "@repo/plugin-sdk/app";
 import { AppIcon } from "@/components/app/app-icon";
 import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import { attributeActionsFor } from "@/components/plugins/use-plugins";
-import { useMayCall } from "@/hooks/use-may-call";
 
 interface ColumnMenuOptions {
   actions: PluginActionInfo[];

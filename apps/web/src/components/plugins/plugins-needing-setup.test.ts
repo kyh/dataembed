@@ -31,16 +31,17 @@ const plugin = (
 ): PluginInfo => ({
   actions,
   category: "data",
+  contributions: [],
   description: "",
-  enabled: true,
-  fieldTypes: [],
+  followsDefault: true,
   icon: "search",
   id,
   name: id,
   secrets: [],
-  settings: [],
-  status: "needs_configuration",
-  statusMessage: null,
+  settings: { schema: {}, values: {} },
+  state: "needs_configuration",
+  stateMessage: null,
+  tier: "default",
   ...overrides,
 });
 
@@ -91,10 +92,10 @@ describe("pluginsNeedingSetup", () => {
     assert.deepEqual(ids(pluginsNeedingSetup([columns], [], writable)), []);
   });
 
-  test("plugins that are ready or turned off don't need setup", () => {
+  test("plugins that are ready or turned off don't need setup, reading their state", () => {
     const actions = [action("web-search", "object", ["insert"])];
-    const ready = plugin("ready", actions, { status: "ready" });
-    const off = plugin("off", actions, { enabled: false });
+    const ready = plugin("ready", actions, { state: "enabled" });
+    const off = plugin("off", actions, { state: "disabled" });
     assert.deepEqual(ids(pluginsNeedingSetup([ready, off], [], writable)), []);
   });
 });

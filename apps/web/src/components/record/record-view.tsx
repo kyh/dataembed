@@ -14,8 +14,10 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { parseContributionId } from "@repo/contract/plugin/type-id";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
 import { objectHref, settingsHref } from "@repo/contract/workspace/workspace-paths";
+import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-types";
 import { AppIcon } from "@/components/app/app-icon";
 import { ErrorState } from "@/components/app/error-state";
 import { routeErrorKind } from "@/components/app/route-error-kind";
@@ -24,7 +26,7 @@ import { useSetPageContext } from "@/components/app/page-context";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
-import { useReferenceLabels } from "@/components/records/records-context";
+import { referenceLabelOf, useReferenceLabels } from "@/components/records/records-context";
 import type { OptimisticWrite } from "@/components/records/optimistic-writes";
 import { applyWrite, revertWrite } from "@/components/records/optimistic-writes";
 import { usePluginRunner } from "@/components/records/use-plugin-runner";
@@ -76,6 +78,15 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
   const objectsById = useMemo(
     () => new Map(objects.data.objects.map((candidate) => [candidate.id, candidate])),
     [objects.data],
+  );
+  const fieldContext = useMemo<FieldValueContext>(
+    () => ({
+      labelOf: (targetObjectId, id) => referenceLabelOf(references.labels, targetObjectId, id),
+      object,
+      objects: objectsById,
+      rememberLabel: references.remember,
+    }),
+    [object, objectsById, references.labels, references.remember],
   );
 
   const updateKey = orpc.records.update.mutationKey();
@@ -217,7 +228,9 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
           <>
             <PluginSetupNotice
               plugins={pluginsNeedingSetup(runner.plugins, attributes, object).filter((plugin) =>
-                attributes.some((attribute) => attribute.type.startsWith(`${plugin.id}/`)),
+                attributes.some(
+                  (attribute) => parseContributionId(attribute.type).pluginId === plugin.id,
+                ),
               )}
             />
             {object.canDelete ? (
@@ -253,12 +266,10 @@ const RecordPage = ({ attributes, object, recordId }: RecordPageProps) => {
                 <dd className="min-w-0">
                   <FieldValueEditor
                     attribute={attribute}
-                    object={object}
-                    objectsById={objectsById}
+                    context={fieldContext}
                     recordId={recordId}
                     value={row.values[attribute.id]}
                     meta={row.cells[attribute.id] ?? null}
-                    referenceLabels={references.labels}
                     onRun={runner.runCell(attribute, recordId)}
                     onCommit={(value, label) => save(attribute, value, label)}
                   />

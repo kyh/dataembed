@@ -10,7 +10,7 @@ import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CellMeta, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { DataGridFeatures } from "@repo/datagrid/lib/data-grid-features";
 import { valueText } from "@/lib/record-values";
-import { getFieldTypeApp } from "@/plugins/registry";
+import { appRegistry } from "@/plugins/registry";
 
 import { RecordPicker } from "./record-picker";
 import { ReferenceChip, referenceIdOf } from "./reference-chip";
@@ -129,23 +129,30 @@ export const PluginCell = ({
   attribute: Attribute;
   context: RecordCellContext;
 }) => {
-  const { object, runCell } = useRecordsGrid();
+  const { object, objectsById, referenceLabels, rememberLabel, runCell } = useRecordsGrid();
   const row = context.row.original;
   const value = context.getValue<JsonValue | undefined>();
   const meta = row.cells[attribute.id] ?? null;
-  const app = getFieldTypeApp(attribute.type);
+  const Cell = appRegistry.fieldType(attribute.type)?.binding.Cell;
 
-  if (!app?.Cell) {
+  if (!Cell) {
     return (
       <span className="flex h-full min-w-0 items-center">
         <GenericOverlayValue meta={meta} value={value} />
       </span>
     );
   }
-  return createElement(app.Cell, {
+  return createElement(Cell, {
     attribute,
+    context: {
+      labelOf: (targetObjectId, recordId) =>
+        referenceLabelOf(referenceLabels, targetObjectId, recordId),
+      object,
+      objects: objectsById,
+      rememberLabel,
+    },
+    editing: null,
     meta,
-    objectId: object.id,
     onRun: runCell(attribute, row.id),
     recordId: row.id,
     value: value ?? null,

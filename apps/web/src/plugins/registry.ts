@@ -1,62 +1,202 @@
 /**
- * App-side plugin registry: the client entries of every first-party plugin, imported statically
- * (the server registry in `@repo/service/plugins/registry` mirrors this list). Whether a plugin is
- * enabled for the workspace is server state (`plugins.list`); this only says what UI a plugin
- * ships for its field types, actions and settings.
+ * The app-side plugin registry: every bundled plugin's app bindings (`@repo/bundled-plugins/app`,
+ * plus the in-app table, `core-views.tsx`), indexed by the full ids their manifests declare.
+ * Whether a plugin is on in the workspace is server state (`plugins.list`); this only says what
+ * UI a plugin ships for each of its contributions and actions.
  */
+import { lazy } from "react";
 import type { ComponentType } from "react";
 
-import aiEnrich from "@repo/plugin-ai-enrich/app";
-import copilotInstructions from "@repo/plugin-copilot-instructions/app";
+import { BUNDLED_APPS } from "@repo/bundled-plugins/app";
+import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
+import type { BundledId, InAppPluginId } from "@repo/bundled-plugins/manifests";
+import type { AttributeRefField } from "@repo/contract/crm/attribute-ref";
+import { attributeRefFields } from "@repo/contract/crm/attribute-ref";
+import { contributionId } from "@repo/contract/plugin/type-id";
+import type { ActionFormProps, PluginAppDefinition } from "@repo/plugin-sdk/app";
+import type { ComponentBinding } from "@repo/plugin-sdk/contributions/base";
+import type { DataSourceKindAppBinding } from "@repo/plugin-sdk/contributions/data-source-kinds";
 import type {
-  ActionFormProps,
-  FieldTypeAppDefinition,
-  PluginAppDefinition,
-} from "@repo/plugin-sdk/app";
-import webSearch from "@repo/plugin-web-search/app";
+  FieldTypeAppBinding,
+  FieldTypeContribution,
+} from "@repo/plugin-sdk/contributions/field-types";
+import type {
+  HostPanelOptionsFormProps,
+  HostPanelProps,
+  PanelContribution,
+} from "@repo/plugin-sdk/contributions/panels";
+import type {
+  HostViewTypeProps,
+  ViewTypeContribution,
+} from "@repo/plugin-sdk/contributions/view-types";
+import type { PluginManifest } from "@repo/plugin-sdk/manifest";
+import type { z } from "zod";
 
-export const PLUGIN_APPS: readonly PluginAppDefinition[] = [
-  aiEnrich,
-  copilotInstructions,
-  webSearch,
-];
+import { coreViewsApp } from "./core-views";
 
-const appsById = new Map(PLUGIN_APPS.map((app) => [app.id, app]));
+const IN_APP_APPS = { "core-views": coreViewsApp } satisfies Record<
+  InAppPluginId,
+  PluginAppDefinition
+>;
 
-export const getPluginApp = (pluginId: string): PluginAppDefinition | null =>
-  appsById.get(pluginId) ?? null;
+/** Every bundled plugin's app entry, by id: `null` for one with no UI of its own. */
+export const PLUGIN_APPS = { ...BUNDLED_APPS, ...IN_APP_APPS } satisfies Record<
+  BundledId,
+  PluginAppDefinition | null
+>;
 
-interface PluginFieldTypeRef {
-  /** The type's id inside its plugin, e.g. `ai`. */
-  localType: string;
+export interface ClientFieldType {
+  binding: FieldTypeAppBinding;
+  core: boolean;
+  declaration: FieldTypeContribution;
+  pluginId: string;
+  /** Full id. */
+  type: string;
+}
+
+/** What sanitizing reads of a view type: the options that name attributes. */
+export interface ViewTypeSpec {
+  attributeRefs: ReadonlyMap<string, AttributeRefField>;
+}
+
+export interface ClientViewType {
+  Component: ComponentType<HostViewTypeProps>;
+  core: boolean;
+  declaration: ViewTypeContribution;
+  pluginId: string;
+  spec: ViewTypeSpec;
+  /** Full id. */
+  type: string;
+}
+
+export interface ClientPanel {
+  Component: ComponentType<HostPanelProps>;
+  declaration: PanelContribution;
+  /** Full id. */
+  id: string;
+  OptionsForm: ComponentType<HostPanelOptionsFormProps> | null;
+  optionsSchema: z.ZodObject | null;
   pluginId: string;
 }
 
-/** Splits a plugin attribute type (`ai-enrich/ai`); null for core types, which have no slash. */
-export const parsePluginFieldType = (type: string): PluginFieldTypeRef | null => {
-  const slash = type.indexOf("/");
-  if (slash <= 0 || slash === type.length - 1) {
-    return null;
+export interface AppRegistry {
+  actionForm: (pluginId: string, actionId: string) => ComponentType<ActionFormProps> | null;
+  /** The UI of a kind people connect; null for a kind no bundled plugin binds. */
+  dataSourceKind: (kind: string) => DataSourceKindAppBinding | null;
+  fieldType: (type: string) => ClientFieldType | null;
+  /** In bundled order (the field picker). */
+  fieldTypes: readonly ClientFieldType[];
+  panel: (id: string) => ClientPanel | null;
+  viewType: (type: string) => ClientViewType | null;
+  viewTypes: readonly ClientViewType[];
+}
+
+/** A binding's component: an eager one as is; a lazy one made once (`React.lazy`), when indexed. */
+const componentOf = <P extends object>(binding: ComponentBinding<P>): ComponentType<P> => {
+  if ("Component" in binding) {
+    return binding.Component;
   }
-  return { localType: type.slice(slash + 1), pluginId: type.slice(0, slash) };
+  const { load } = binding;
+  return lazy(async () => ({ default: await load() }));
 };
 
-/** The UI a plugin ships for one of its field types (custom cell, config form), if any. */
-export const getFieldTypeApp = (
-  type: string,
-): (FieldTypeAppDefinition & { pluginId: string }) | null => {
-  const ref = parsePluginFieldType(type);
-  if (!ref) {
-    return null;
-  }
-  const definition = getPluginApp(ref.pluginId)?.fieldTypes?.find(
-    (fieldType) => fieldType.type === ref.localType,
+type AppBindingsOf = PluginAppDefinition["bindings"] | undefined;
+
+const fieldTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientFieldType[] =>
+  (manifest.contributes.fieldTypes ?? []).flatMap((declaration) => {
+    const binding = bindings?.fieldTypes?.[declaration.id];
+    return binding
+      ? [
+          {
+            binding,
+            core: manifest.tier === "core",
+            declaration,
+            pluginId: manifest.id,
+            type: contributionId(manifest, "fieldTypes", declaration.id),
+          },
+        ]
+      : [];
+  });
+
+const viewTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientViewType[] =>
+  (manifest.contributes.viewTypes ?? []).flatMap((declaration) => {
+    const binding = bindings?.viewTypes?.[declaration.id];
+    return binding
+      ? [
+          {
+            Component: componentOf(binding),
+            core: manifest.tier === "core",
+            declaration,
+            pluginId: manifest.id,
+            spec: { attributeRefs: attributeRefFields(declaration.options) },
+            type: contributionId(manifest, "viewTypes", declaration.id),
+          },
+        ]
+      : [];
+  });
+
+const panelsOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientPanel[] =>
+  (manifest.contributes.panels ?? []).flatMap((declaration) => {
+    const binding = bindings?.panels?.[declaration.id];
+    return binding
+      ? [
+          {
+            Component: componentOf(binding),
+            OptionsForm: binding.OptionsForm ?? null,
+            declaration,
+            id: contributionId(manifest, "panels", declaration.id),
+            optionsSchema: declaration.options ?? null,
+            pluginId: manifest.id,
+          },
+        ]
+      : [];
+  });
+
+const kindsOf = (
+  manifest: PluginManifest,
+  bindings: AppBindingsOf,
+): [string, DataSourceKindAppBinding][] =>
+  (manifest.contributes.dataSourceKinds ?? []).flatMap((declaration) => {
+    const binding = bindings?.dataSourceKinds?.[declaration.id];
+    return binding
+      ? [[contributionId(manifest, "dataSourceKinds", declaration.id), binding] as const]
+      : [];
+  });
+
+/**
+ * Pure and total: indexes the bindings, making each `load` binding's React.lazy once per id (an
+ * eager `Component` is used as is). It never throws: a module-scope throw would fail every page's
+ * hydration. registry.test.ts holds the bindings to the manifests (the runtime twin of AppBindings).
+ */
+export const createAppRegistry = (
+  manifests: readonly PluginManifest[],
+  apps: Readonly<Record<string, PluginAppDefinition | null>>,
+): AppRegistry => {
+  const appOf = new Map(Object.entries(apps));
+  const bound = manifests.map((manifest) => ({
+    bindings: appOf.get(manifest.id)?.bindings,
+    manifest,
+  }));
+  const fieldTypes = bound.flatMap(({ bindings, manifest }) => fieldTypesOf(manifest, bindings));
+  const viewTypes = bound.flatMap(({ bindings, manifest }) => viewTypesOf(manifest, bindings));
+  const panels = new Map(
+    bound.flatMap(({ bindings, manifest }) =>
+      panelsOf(manifest, bindings).map((panel) => [panel.id, panel] as const),
+    ),
   );
-  return definition ? { ...definition, pluginId: ref.pluginId } : null;
+  const kinds = new Map(bound.flatMap(({ bindings, manifest }) => kindsOf(manifest, bindings)));
+  const fieldTypeOf = new Map(fieldTypes.map((fieldType) => [fieldType.type, fieldType]));
+  const viewTypeOf = new Map(viewTypes.map((viewType) => [viewType.type, viewType]));
+  return {
+    actionForm: (pluginId, actionId) =>
+      appOf.get(pluginId)?.bindings.actionForms?.[actionId] ?? null,
+    dataSourceKind: (kind) => kinds.get(kind) ?? null,
+    fieldType: (type) => fieldTypeOf.get(type) ?? null,
+    fieldTypes,
+    panel: (id) => panels.get(id) ?? null,
+    viewType: (type) => viewTypeOf.get(type) ?? null,
+    viewTypes,
+  };
 };
 
-/** A plugin's custom form for an action; null means "render the schema-driven form". */
-export const getActionForm = (
-  pluginId: string,
-  actionId: string,
-): ComponentType<ActionFormProps> | null => getPluginApp(pluginId)?.actionForms?.[actionId] ?? null;
+export const appRegistry = createAppRegistry(BUNDLED_MANIFESTS, PLUGIN_APPS);

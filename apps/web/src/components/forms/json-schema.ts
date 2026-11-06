@@ -1,10 +1,12 @@
 /**
  * The JSON Schema subset the schema-driven form renders: an object of string, number, integer,
- * boolean and enum properties (what plugin action inputs and plugin field configs use). Anything
+ * boolean and enum properties, plus options that name attributes (`ATTRIBUTE_REF_KEY`, one or a
+ * list). That is what plugin action inputs, plugin settings and contribution options use. Anything
  * else is reported as unsupported so the caller can say so instead of rendering a broken form.
  */
 import { z } from "zod";
 
+import { attributeRefFieldsOfJsonSchema } from "@repo/contract/crm/attribute-ref";
 import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { humanize } from "@repo/contract/text";
@@ -15,6 +17,7 @@ const propertySchema = z.object({
   default: jsonValueSchema.optional(),
   description: z.string().optional(),
   enum: z.array(enumValueSchema).optional(),
+  examples: z.array(jsonValueSchema).optional(),
   maxLength: z.number().int().optional(),
   maximum: z.number().optional(),
   minLength: z.number().int().optional(),
@@ -38,6 +41,8 @@ interface FieldBase {
   description: string | null;
   key: string;
   label: string;
+  /** The property's first example, shown while the field is empty. */
+  placeholder: string | null;
   required: boolean;
 }
 
@@ -55,7 +60,9 @@ export type SchemaField =
       minimum: number | null;
     })
   | (FieldBase & { kind: "boolean" })
-  | (FieldBase & { kind: "enum"; options: (string | number | boolean)[] });
+  | (FieldBase & { kind: "enum"; options: (string | number | boolean)[] })
+  /** Names attributes of the object (by id): one, or a list (`many`); `types` empty takes any. */
+  | (FieldBase & { kind: "attribute"; many: boolean; types: readonly string[] });
 
 interface ParsedSchema {
   fields: SchemaField[];
@@ -74,14 +81,21 @@ const primaryType = (type: PropertySchema["type"]): string | null => {
   return type.find((candidate) => candidate !== "null") ?? null;
 };
 
-const toField = (key: string, property: PropertySchema, required: boolean): SchemaField | null => {
-  const base: FieldBase = {
+const placeholderSchema = z.union([z.string(), z.number()]);
+
+const baseOf = (key: string, property: PropertySchema, required: boolean): FieldBase => {
+  const example = placeholderSchema.safeParse(property.examples?.[0]);
+  return {
     defaultValue: property.default,
     description: property.description ?? null,
     key,
     label: property.title ?? humanize(key),
+    placeholder: example.success ? String(example.data) : null,
     required,
   };
+};
+
+const toField = (base: FieldBase, property: PropertySchema): SchemaField | null => {
   if (property.enum && property.enum.length > 0) {
     return { ...base, kind: "enum", options: property.enum };
   }
@@ -121,10 +135,13 @@ export const parseObjectSchema = (schema: JsonObject): ParsedSchema => {
     return { fields: [], unsupported: [] };
   }
   const required = new Set(parsed.data.required);
+  const refs = attributeRefFieldsOfJsonSchema(schema);
   const fields: SchemaField[] = [];
   const unsupported: string[] = [];
   for (const [key, property] of Object.entries(parsed.data.properties)) {
-    const field = toField(key, property, required.has(key));
+    const base = baseOf(key, property, required.has(key));
+    const ref = refs.get(key);
+    const field = ref ? { ...base, kind: "attribute" as const, ...ref } : toField(base, property);
     if (field) {
       fields.push(field);
     } else {
@@ -134,17 +151,25 @@ export const parseObjectSchema = (schema: JsonObject): ParsedSchema => {
   return { fields, unsupported };
 };
 
-/** Starting values: each property's `default`, else nothing (booleans start false). */
-export const defaultValuesOf = (fields: SchemaField[]): JsonObject => {
-  const values: JsonObject = {};
-  for (const field of fields) {
-    const value = field.defaultValue ?? (field.kind === "boolean" ? false : undefined);
-    if (value !== undefined) {
-      values[field.key] = value;
-    }
+/** A field's starting value: its `default`, else nothing (booleans start false, lists empty). */
+const startingValue = (field: SchemaField): JsonValue | undefined => {
+  if (field.defaultValue !== undefined) {
+    return field.defaultValue;
   }
-  return values;
+  if (field.kind === "boolean") {
+    return false;
+  }
+  return field.kind === "attribute" && field.many ? [] : undefined;
 };
+
+/** Starting values: `values` where it has one (what is stored), else each field's default. */
+export const initialValuesOf = (fields: SchemaField[], values: JsonObject = {}): JsonObject =>
+  Object.fromEntries(
+    fields.flatMap((field): [string, JsonValue][] => {
+      const value = values[field.key] ?? startingValue(field);
+      return value === undefined ? [] : [[field.key, value]];
+    }),
+  );
 
 const isBlank = (value: JsonValue | undefined) =>
   value === undefined || value === null || value === "";
@@ -184,14 +209,32 @@ export const fieldError = (field: SchemaField, value: JsonValue | undefined): st
   return null;
 };
 
-/** Values ready to submit: blanks dropped so the server applies its defaults. */
-export const submittableValues = (fields: SchemaField[], values: JsonObject): JsonObject => {
-  const result: JsonObject = {};
-  for (const field of fields) {
-    const value = values[field.key];
-    if (value !== undefined && !isBlank(value)) {
-      result[field.key] = value;
-    }
-  }
-  return result;
-};
+/**
+ * What a cleared field submits: `omit` drops it (the server applies its default; action inputs),
+ * `reset` sends null (stored settings, where null resets one to its default).
+ */
+export type BlankValues = "omit" | "reset";
+
+/** Values ready to submit, cleared fields as `blank` says. */
+export const submittableValues = (
+  fields: SchemaField[],
+  values: JsonObject,
+  blank: BlankValues = "omit",
+): JsonObject =>
+  Object.fromEntries(
+    fields.flatMap((field): [string, JsonValue][] => {
+      const value = values[field.key];
+      if (!isBlank(value)) {
+        return [[field.key, value ?? null]];
+      }
+      return blank === "reset" ? [[field.key, null]] : [];
+    }),
+  );
+
+/** The submitted values that differ from `stored` (a form over stored values saves only those). */
+export const changedValues = (submitted: JsonObject, stored: JsonObject): JsonObject =>
+  Object.fromEntries(
+    Object.entries(submitted).filter(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(stored[key] ?? null),
+    ),
+  );

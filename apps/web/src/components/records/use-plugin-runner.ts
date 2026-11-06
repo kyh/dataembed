@@ -18,10 +18,9 @@ export const usePluginRunner = (object: CrmObject) => {
   const { dialog, run } = useActionRunner(object);
   const runCell = useCallback(
     (attribute: Attribute, recordId: string) => {
-      const cellAction = fieldTypeInfo(attribute.type)?.cellAction;
-      const [pluginId] = attribute.type.split("/");
+      const info = fieldTypeInfo(attribute.type);
       const action = actions.find(
-        (candidate) => candidate.id === cellAction && candidate.pluginId === pluginId,
+        (candidate) => candidate.id === info?.cellAction && candidate.pluginId === info.pluginId,
       );
       return action
         ? () => run(action, { attributeId: attribute.id, object: object.id, recordIds: [recordId] })

@@ -1,6 +1,7 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo, PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import { parseContributionId } from "@repo/contract/plugin/type-id";
 
 /** What an object must allow for an action that `requires` each capability. */
 const CAPABILITY_FLAGS = {
@@ -28,7 +29,7 @@ const offersObjectAction = (
     attributes.some((attribute) => action.attributeTypes.includes(attribute.type)));
 
 /**
- * Enabled plugins that matter on this object but can't run yet (no AI key, no search key): ones
+ * Plugins that are on and matter on this object but can't run yet (no AI key, no search key): ones
  * whose fields it has, or with an object action it could offer (one that, say, adds records needs
  * an object that takes inserts; one for AI fields needs an AI field). Their actions are hidden
  * until then, so this says why, and where to fix it.
@@ -40,8 +41,7 @@ export const pluginsNeedingSetup = (
 ) =>
   plugins.filter(
     (plugin) =>
-      plugin.enabled &&
-      plugin.status === "needs_configuration" &&
-      (attributes.some((attribute) => attribute.type.startsWith(`${plugin.id}/`)) ||
+      plugin.state === "needs_configuration" &&
+      (attributes.some((attribute) => parseContributionId(attribute.type).pluginId === plugin.id) ||
         plugin.actions.some((action) => offersObjectAction(action, object, attributes))),
   );
