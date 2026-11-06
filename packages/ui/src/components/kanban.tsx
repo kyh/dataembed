@@ -53,11 +53,12 @@ import { createPortal } from "react-dom";
 /**
  * A board of columns of cards that drag between and within columns (Dice UI's kanban on dnd-kit,
  * adapted to Base UI). Controlled: `value` maps each column's id to its items, in column order,
- * and `getItemValue` names each item by an id unique across the board. While a card is dragged
- * over another column, `onValueChange` receives the board with the card moved there; a drop that
- * reorders a column's cards, or the columns, goes to `onMove` when given, else `onValueChange`.
- * With the keyboard, Space or Enter picks a card up, the arrows move it to the nearest column or
- * card that way, and Space or Enter drops it (Escape cancels).
+ * and `getItemValue` (a stable function) names each item by an id unique across the board, column
+ * ids included. While a card is dragged over another column, `onValueChange` receives the board
+ * with the card moved there; a drop that reorders a column's cards, or the columns, goes to
+ * `onMove` when given, else `onValueChange`. With the keyboard, Space or Enter picks a card up, the
+ * arrows move it to the nearest column or card that way, and Space or Enter drops it (Escape
+ * cancels).
  */
 
 type Orientation = "horizontal" | "vertical";
@@ -272,9 +273,7 @@ const Kanban = <T,>({
   const onDragStart = React.useCallback(
     (event: DragStartEvent) => {
       onDragStartProp?.(event);
-      if (!event.activatorEvent.defaultPrevented) {
-        setActiveId(event.active.id);
-      }
+      setActiveId(event.active.id);
     },
     [onDragStartProp],
   );
@@ -283,7 +282,7 @@ const Kanban = <T,>({
     (event: DragOverEvent) => {
       onDragOverProp?.(event);
       const { active, over } = event;
-      if (event.activatorEvent.defaultPrevented || !over) {
+      if (!over) {
         return;
       }
       const activeColumn = columnOf(active.id);
@@ -361,9 +360,6 @@ const Kanban = <T,>({
   const onDragEnd = React.useCallback(
     (event: DragEndEvent) => {
       onDragEndProp?.(event);
-      if (event.activatorEvent.defaultPrevented) {
-        return;
-      }
       if (event.over) {
         reorderOnDrop(event, event.over);
       }
@@ -376,10 +372,8 @@ const Kanban = <T,>({
   const onDragCancel = React.useCallback(
     (event: DragCancelEvent) => {
       onDragCancelProp?.(event);
-      if (!event.activatorEvent.defaultPrevented) {
-        setActiveId(null);
-        hasMovedRef.current = false;
-      }
+      setActiveId(null);
+      hasMovedRef.current = false;
     },
     [onDragCancelProp],
   );
