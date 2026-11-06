@@ -18,7 +18,7 @@ import { getAuth } from "../auth/auth";
 import { MCP_RESOURCE } from "../oauth/oauth-auth";
 import { authorizeWithWorkspace, WORKSPACE_PARAM } from "../oauth/workspace-pick";
 
-export const REDIRECT_URI = "http://127.0.0.1:53682/callback";
+const REDIRECT_URI = "http://127.0.0.1:53682/callback";
 
 /** Every scope the MCP server's challenge lists: what an MCP client asks for. */
 const EVERY_SCOPE =
@@ -274,7 +274,7 @@ export const exchangeCode = async (
 };
 
 /** The slug of the workspace `organizationId`, as the picker names it. */
-export const slugOf = async (organizationId: string) => {
+const slugOf = async (organizationId: string) => {
   const found = await db.query.organization.findFirst({
     columns: { slug: true },
     where: { id: organizationId },

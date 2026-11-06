@@ -121,7 +121,7 @@ const readViewConfig = (row: ViewRow, attributes: readonly AttributeRow[]) => {
 };
 
 /**
- * How each view type can show in the workspace now (O34): `unknown` when no bundled plugin
+ * How each view type can show in the workspace now: `unknown` when no bundled plugin
  * declares it, `plugin_off` when its plugin is off. Whether plugins are on is read once, and only
  * when a view of a non-core type asks.
  */

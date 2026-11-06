@@ -17,13 +17,13 @@ import type { PluginTier } from "../plugin/type-id";
 import { qualifiedIdSchema } from "../plugin/type-id";
 
 export const MAX_LAYOUT_SECTIONS = 100;
-export const MAX_LAYOUT_OPS = 50;
+const MAX_LAYOUT_OPS = 50;
 export const MAX_SECTION_OPTIONS_CHARS = 16_000;
 /** Revisions kept per layer: older ones are pruned, and restoring one is NOT_FOUND. */
 export const LAYOUT_HISTORY_KEPT = 50;
 
 /** A section id (a panel contribution): always `<pluginId>/<id>`. A rename is a new id. */
-export const sectionIdSchema = qualifiedIdSchema.describe("A section id, <pluginId>/<id>");
+const sectionIdSchema = qualifiedIdSchema.describe("A section id, <pluginId>/<id>");
 
 export const AUDIENCES = ["everyone", "me"] as const;
 export const audienceSchema = z.enum(AUDIENCES);
@@ -32,7 +32,7 @@ export type Audience = z.infer<typeof audienceSchema>;
 export type LayerSource = "default" | Audience;
 
 /** One section's overrides in a layer. Inert JSON. */
-export const layoutItemSchema = z.strictObject({
+const layoutItemSchema = z.strictObject({
   hidden: z.boolean().optional(),
   /** Replaces the section's options whole (its schema fills the rest); stored as given. */
   options: jsonObjectSchema.optional(),
@@ -152,10 +152,10 @@ export type RestoreLayoutInput = z.infer<typeof restoreLayoutInput>;
  * Whether a declared section can show here: `plugin_off` while its plugin is off, `not_applicable`
  * where its `when` doesn't hold (the object lacks the field types it needs).
  */
-export const CONTRIBUTION_STATES = ["available", "plugin_off", "not_applicable"] as const;
+const CONTRIBUTION_STATES = ["available", "plugin_off", "not_applicable"] as const;
 export type ContributionState = (typeof CONTRIBUTION_STATES)[number];
 
-export const LAYOUT_DIAGNOSTIC_CODES = [
+const LAYOUT_DIAGNOSTIC_CODES = [
   /** A layer names an id no plugin declares for this surface (kept, not shown). */
   "UNKNOWN_SECTION",
   /** A layer names a section whose plugin is off (kept, not shown). */

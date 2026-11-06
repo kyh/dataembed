@@ -30,7 +30,7 @@ export const startCustomizing = async (page: Page, button = "Customize") => {
   await shown(toolbarOf(page));
 };
 
-export const forEveryone = async (page: Page) => {
+const forEveryone = async (page: Page) => {
   await page
     .getByRole("group", { name: "Apply to" })
     .getByRole("button", { exact: true, name: "Everyone" })

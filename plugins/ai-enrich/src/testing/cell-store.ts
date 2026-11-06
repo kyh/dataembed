@@ -4,7 +4,7 @@ import type { PluginContext, RunHandle } from "@repo/plugin-sdk/server";
 const unavailable = () => Promise.reject(new Error("Not available in this test"));
 
 /** What the record service throws at a cell its field refuses. */
-export const fieldRefusal = (attributeId: string, message: string) =>
+const fieldRefusal = (attributeId: string, message: string) =>
   Object.assign(new Error(message), { code: "BAD_REQUEST", data: { attributeId } });
 
 /**

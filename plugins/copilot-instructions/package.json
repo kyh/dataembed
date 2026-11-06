@@ -13,7 +13,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@repo/contract": "workspace:^",
     "@repo/plugin-sdk": "workspace:^",
     "zod": "catalog:"
   },

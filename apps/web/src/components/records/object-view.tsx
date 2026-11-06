@@ -73,7 +73,7 @@ const FrameToolbar = ({ children }: { children?: ReactNode }) => (
   <ViewToolbar {...useChrome().toolbar}>{children}</ViewToolbar>
 );
 
-/** [bb] Original: the table, bound to the view type's own props, with a notice above it. */
+/** The table, bound to the view type's own props, with a notice above it. */
 const OriginalTable = ({ notice }: { notice?: ReactNode }) => (
   <TableView {...useViewFrame().props} notice={notice} />
 );

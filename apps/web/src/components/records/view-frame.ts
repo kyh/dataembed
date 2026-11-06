@@ -14,7 +14,7 @@ import type { usePluginRunner } from "./use-plugin-runner";
 
 /**
  * The table's grid as the page builds it from the field types' bindings: the table's own module
- * never imports the app registry (the registry binds the table, O12), so whatever reads field
+ * never imports the app registry (the registry binds the table), so whatever reads field
  * types reaches the table through here.
  */
 export interface TableGrid {

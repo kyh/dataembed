@@ -1,6 +1,6 @@
 /**
  * The workspace database: the data source every workspace is made with. A plugin that is only a
- * manifest (O12): the kind's declaration is the contract's (`managedKind`), its server half the
+ * manifest: the kind's declaration is the contract's (`managedKind`), its server half the
  * service's, and nobody connects one, so it binds no UI (the generic data-source pages show it).
  */
 import { managedKind } from "@repo/contract/data-source/kinds/managed";

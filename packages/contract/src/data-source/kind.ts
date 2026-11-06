@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { IconName } from "../icon";
 
-/** What a kind's sources do differently: one flag per behaviour a shipped kind varies [R1]. */
+/** What a kind's sources do differently: one flag per behaviour a shipped kind varies. */
 export interface DataSourceCapabilities {
   /**
    * dataembed owns the source's tables: objects and fields become tables and columns (DDL in a

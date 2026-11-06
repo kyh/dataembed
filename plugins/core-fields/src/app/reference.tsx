@@ -28,7 +28,7 @@ import { useDebouncedValue } from "@repo/ui/hooks/use-debounced-value";
 const referenceValueSchema = z.union([z.string().min(1), z.number()]);
 
 /** A reference attribute's value is the target record's id (text or a number key). */
-export const referenceIdOf = (value: JsonValue | undefined): string | null => {
+const referenceIdOf = (value: JsonValue | undefined): string | null => {
   const parsed = referenceValueSchema.safeParse(value);
   return parsed.success ? String(parsed.data) : null;
 };

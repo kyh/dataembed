@@ -2,7 +2,7 @@
  * Plugin settings: the non-secret values a manifest's zod schema declares (every key defaulted or
  * optional, titled with `.meta`), stored per workspace in `plugin_installation.settings`. Reads
  * parse key by key, so one stored value that no longer fits (the schema changed since) falls back
- * to its default without losing the others [herdr]; writes are validated with the same schema.
+ * to its default without losing the others; writes are validated with the same schema.
  */
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import { jsonObjectSchema } from "@repo/contract/crm/value-schema";

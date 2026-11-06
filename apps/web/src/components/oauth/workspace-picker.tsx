@@ -15,7 +15,7 @@ import { AppIdentity } from "./app-identity";
 import { denyConnection } from "./oauth-steps";
 
 /** One of the person's workspaces, with the authorization started again for it. */
-export interface WorkspaceChoice extends WorkspaceMembership {
+interface WorkspaceChoice extends WorkspaceMembership {
   /** The authorization request naming this workspace (`authorizeWithWorkspace`). */
   href: string;
 }

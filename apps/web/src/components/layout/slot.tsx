@@ -22,7 +22,7 @@ import { useLayoutEditorContext } from "./layout-editor";
 import { SectionFrame } from "./section-frame";
 
 /** How each slot frames its sections: as they are, under a title, or as tabs. */
-export const SLOT_FRAMES = {
+const SLOT_FRAMES = {
   "home.main": "titled",
   "record.aside": "bare",
   "record.tabs": "tabs",
@@ -176,7 +176,7 @@ const selectTab = (id: string) => {
 };
 
 /** A tabs slot: one tab per shown section; the first opens unless `?tab=` names another. */
-export const SlotTabs = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
+const SlotTabs = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
   const { layout } = useLayoutEditorContext();
   const tab = useSearchParams().get("tab");
   const shown = slotIn(layout.slots, slot)?.sections.filter((section) => section.shown) ?? [];

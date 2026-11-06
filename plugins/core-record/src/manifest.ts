@@ -3,7 +3,7 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
 /** The Fields section's options: which fields it shows, in which order. */
-export const fieldsOptions = z.object({
+const fieldsOptions = z.object({
   attributes: z
     .array(attributeRef())
     .max(200)
@@ -13,7 +13,7 @@ export const fieldsOptions = z.object({
 export type FieldsOptions = z.output<typeof fieldsOptions>;
 
 /**
- * The record page as Twenty arranges it (O7): the record's fields, then the records that link to
+ * The record page as Twenty arranges it: the record's fields, then the records that link to
  * it, in the aside; its activity as the first tab.
  */
 export const manifest = definePluginManifest({

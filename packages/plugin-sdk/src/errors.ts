@@ -3,7 +3,7 @@
  * icons, where a `when` may go and which secrets `requiresAnySecret` names are typed, so they are
  * type errors, not load errors. Client-safe: the manifest checks run in the browser too.
  */
-export const PLUGIN_LOAD_ERROR_CODES = [
+const PLUGIN_LOAD_ERROR_CODES = [
   /**
    * A plugin or local id that isn't kebab/snake case, an empty when.attributeTypes, or a server
    * entry whose manifest isn't the one listed.

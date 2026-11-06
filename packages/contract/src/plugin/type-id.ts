@@ -12,7 +12,7 @@ export const pluginIdSchema = z
   .regex(/^[a-z][a-z0-9-]*$/u)
   .max(60);
 
-export const PLUGIN_TIERS = ["core", "default"] as const;
+const PLUGIN_TIERS = ["core", "default"] as const;
 export type PluginTier = (typeof PLUGIN_TIERS)[number];
 
 /** Manifest-declared contribution kinds. */
@@ -65,7 +65,7 @@ export const parseContributionId = (id: string): ParsedContributionId => {
 const isTypeKind = (kind: ContributionKind): kind is TypeKind =>
   TYPE_KINDS.some((typeKind) => typeKind === kind);
 
-/** A contribution's full id (decision O4). */
+/** A contribution's full id: a core plugin's types are bare, all else `<pluginId>/<localId>`. */
 export const contributionId = (
   plugin: { id: string; tier: PluginTier },
   kind: ContributionKind,

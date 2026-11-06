@@ -1,7 +1,7 @@
 /**
  * Templates: objects, fields, views and sample rows a new workspace starts with. The manifest
  * declares what the plugin card shows; the server entry binds the body (`api.templates.bind`), so
- * sample rows never ship to a browser (O32).
+ * sample rows never ship to a browser.
  */
 import type { z } from "zod";
 

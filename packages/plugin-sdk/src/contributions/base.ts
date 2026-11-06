@@ -9,12 +9,12 @@ import type { IconName } from "@repo/contract/icon";
 export interface ContributionBase {
   description?: string;
   icon: IconName;
-  /** Local id; the full id follows contributionId (O4). */
+  /** Local id; the full id follows `contributionId`. */
   id: string;
   title: string;
 }
 
-/** A binding's UI: rendered with the page (core tier), or loaded on first render (heavy optional UI) (O38). */
+/** A binding's UI: rendered with the page (core tier), or loaded on first render (heavy optional UI). */
 export type ComponentBinding<P> =
   | { readonly Component: ComponentType<P> }
   | { readonly load: () => Promise<ComponentType<P>> };
