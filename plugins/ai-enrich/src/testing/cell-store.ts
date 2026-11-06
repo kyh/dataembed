@@ -3,15 +3,24 @@ import type { PluginContext, RunHandle } from "@repo/plugin-sdk/server";
 
 const unavailable = () => Promise.reject(new Error("Not available in this test"));
 
+/** What the record service throws at a cell its field refuses. */
+export const fieldRefusal = (attributeId: string, message: string) =>
+  Object.assign(new Error(message), { code: "BAD_REQUEST", data: { attributeId } });
+
 /**
  * Records and overlay cell writes kept in memory: `list` pages through the rows two at a time
  * (so tests cross page boundaries), counting them on the first page only as the record service
  * does; `setCells` records every write in order and applies its value and status (read back
  * through `cells`, like the record service's rows). With `onlyIfStatus` it behaves like the
  * record service: status-only writes (a value is refused), and a cell is written only if it is
- * stored with one of those statuses; skipped cells aren't recorded as writes.
+ * stored with one of those statuses; skipped cells aren't recorded as writes. `refuses` says why
+ * a cell's field refuses a write (null when it doesn't): `setCells` then rejects with
+ * `fieldRefusal`, nothing written.
  */
-export const makeCellStore = (initial: RecordRow[]) => {
+export const makeCellStore = (
+  initial: RecordRow[],
+  refuses: (cell: CellWrite) => string | null = () => null,
+) => {
   const rows = initial.map((row) => ({
     ...row,
     cells: { ...row.cells },
@@ -36,6 +45,12 @@ export const makeCellStore = (initial: RecordRow[]) => {
     setCells: ({ cells, onlyIfStatus }) => {
       if (onlyIfStatus && cells.some((cell) => cell.value !== undefined)) {
         return Promise.reject(new Error("onlyIfStatus only changes a cell's status"));
+      }
+      for (const cell of cells) {
+        const refusal = refuses(cell);
+        if (refusal !== null) {
+          return Promise.reject(fieldRefusal(cell.attributeId, refusal));
+        }
       }
       for (const cell of cells) {
         const row = rows.find((candidate) => candidate.id === cell.recordId);

@@ -1,0 +1,233 @@
+import "../testing/test-env";
+
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+
+import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import { MockLanguageModelV4 } from "ai/test";
+
+import { createAttribute, deleteAttribute, updateAttribute } from "../crm/attributes";
+import { getObject } from "../crm/objects";
+import { getRecords, setRecordCells } from "../crm/records";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { createRecord } from "../testing/records";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import {
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
+import { createPluginContext } from "./context";
+import { loadInstallation } from "./installation-store";
+import { getPluginRegistry } from "./registry";
+
+/**
+ * ai-enrich's fill job on a real record service, with only the model stood in (the test
+ * environment has no AI key): a field that changes while a run computes its cells fails or skips
+ * those cells alone, and the rest of the batch is filled.
+ */
+const USAGE = {
+  inputTokens: { cacheRead: 0, cacheWrite: 0, noCache: 1, total: 1 },
+  outputTokens: { reasoning: 0, text: 1, total: 1 },
+};
+
+/** Answers each cell with what `answer` returns for its prompt. */
+const answering = (answer: (prompt: string) => Promise<JsonValue>) =>
+  new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      const value = await answer(JSON.stringify(options.prompt));
+      return {
+        content: [
+          { text: JSON.stringify({ evidence: null, reasoning: "Why.", value }), type: "text" },
+        ],
+        finishReason: { raw: "stop", unified: "stop" },
+        usage: USAGE,
+        warnings: [],
+      };
+    },
+  });
+
+/** More than the fill's concurrency: the last cell starts only after an earlier one finished. */
+const NAMES = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"];
+
+describe("an AI fill whose field changes while it runs", { skip: dbSuiteSkip }, () => {
+  let fixture: TestWorkspace;
+  let companies: ObjectWithSchema;
+  let recordIds: string[] = [];
+
+  before(async () => {
+    fixture = await createTestWorkspace();
+    await bootstrapTestWorkspace(fixture.organizationId);
+    companies = await getObject(fixture.workspace, "companies");
+    const nameId = companies.attributes.find((attribute) => attribute.slug === "name")?.id ?? "";
+    const made = await Promise.all(
+      NAMES.map((name) =>
+        createRecord(fixture.workspace, { object: "companies", values: { [nameId]: name } }),
+      ),
+    );
+    recordIds = made.map(({ record }) => record.id);
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await closeTestPools();
+  });
+
+  const aiField = async (label: string, plugin: JsonObject) => {
+    const { attribute } = await createAttribute(fixture.workspace, {
+      config: { plugin },
+      label,
+      object: companies.object.id,
+      type: "ai-enrich/ai",
+    });
+    return attribute.id;
+  };
+
+  /** Steps the job as the run engine does, with a new context per step, until it is done. */
+  const fill = async (attributeIds: string[], model: MockLanguageModelV4) => {
+    const plugin = getPluginRegistry().plugins.get("ai-enrich");
+    const job = plugin?.jobs.get("fill");
+    assert.ok(plugin && job);
+    const installation = await loadInstallation(fixture.organizationId, plugin.manifest.id);
+    const log: string[] = [];
+    const logged = (level: string, message: string) => {
+      log.push(`${level}: ${message}`);
+      return Promise.resolve();
+    };
+    let state: JsonValue | null = null;
+    for (let step = 0; step < 10; step += 1) {
+      const ctx = createPluginContext({
+        initiator: fixture.workspace,
+        installation,
+        origin: "test",
+        plugin,
+        run: null,
+        signal: AbortSignal.timeout(30_000),
+        startJob: () => Promise.reject(new Error("No runs here.")),
+      });
+      const outcome = await job.step({
+        ctx: {
+          ...ctx,
+          ai: { model: () => Promise.resolve(model), modelId: () => Promise.resolve("stand-in") },
+        },
+        input: { attributeIds, object: companies.object.id, onlyEmpty: false, recordIds },
+        run: { id: "run", isCancelled: () => Promise.resolve(false), log: logged },
+        state,
+      });
+      ({ state } = outcome);
+      if (outcome.done) {
+        return { log, result: outcome.result };
+      }
+    }
+    return assert.fail("The job did not finish");
+  };
+
+  const cellsOf = async (attributeId: string) => {
+    const rows = await getRecords(fixture.workspace, { object: "companies", recordIds });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return recordIds.map((recordId) => {
+      const row = byId.get(recordId);
+      return {
+        error: row?.cells[attributeId]?.error,
+        status: row?.cells[attributeId]?.status,
+        value: row?.values[attributeId],
+      };
+    });
+  };
+
+  test("a select option removed mid-run fails its cell alone and fills the next", async () => {
+    const options = ["High", "Medium", "Low"];
+    const priority = await aiField("Priority", {
+      options,
+      outputType: "select",
+      prompt: "Rate {{name}}",
+    });
+    await setRecordCells(fixture.workspace, {
+      cells: [
+        { attributeId: priority, recordId: recordIds[0] ?? "", status: "done", value: "Low" },
+      ],
+      object: companies.object.id,
+    });
+
+    // The first cell's option goes while its model call is out; the others answer after that.
+    const removed = Promise.withResolvers<null>();
+    const model = answering(async (prompt) => {
+      if (prompt.includes("Alpha")) {
+        await updateAttribute(fixture.workspace, {
+          attribute: priority,
+          config: { plugin: { options: ["High", "Low"] } },
+          object: companies.object.id,
+        });
+        removed.resolve(null);
+        return "Medium";
+      }
+      await removed.promise;
+      return "High";
+    });
+
+    const { log, result } = await fill([priority], model);
+
+    const reason = "The model's answer doesn't fit this field. Priority: Pick one of: High, Low";
+    assert.deepEqual(result, { cancelled: false, failed: 1, filled: 5, processed: 6 });
+    assert.deepEqual(await cellsOf(priority), [
+      { error: reason, status: "failed", value: "Low" },
+      ...NAMES.slice(1).map(() => ({ error: null, status: "done", value: "High" })),
+    ]);
+    assert.deepEqual(log, [`warn: 1 cell(s) failed: ${reason}`, "info: Done: 5 filled, 1 failed."]);
+  });
+
+  test("a field changed to another output type fails the answers it no longer takes", async () => {
+    const score = await aiField("Score", { outputType: "text", prompt: "Score {{name}}" });
+    const changed = Promise.withResolvers<null>();
+    const model = answering(async (prompt) => {
+      if (prompt.includes("Alpha")) {
+        await updateAttribute(fixture.workspace, {
+          attribute: score,
+          config: { plugin: { outputType: "number" } },
+          object: companies.object.id,
+        });
+        changed.resolve(null);
+        return "great";
+      }
+      await changed.promise;
+      return "fine";
+    });
+
+    const { result } = await fill([score], model);
+
+    // The step's cells were all computed as text; the field takes numbers from then on.
+    assert.deepEqual(result, { cancelled: false, failed: 6, filled: 0, processed: 6 });
+    const reason = "The model's answer doesn't fit this field. Score: Enter a number";
+    assert.deepEqual(
+      await cellsOf(score),
+      NAMES.map(() => ({ error: reason, status: "failed", value: null })),
+    );
+  });
+
+  test("a field deleted mid-run: its cells are skipped and the others filled", async () => {
+    const doomed = await aiField("Doomed", { prompt: "Doom {{name}}" });
+    const kept = await aiField("Kept", { prompt: "Keep {{name}}" });
+    const deleted = Promise.withResolvers<null>();
+    const model = answering(async (prompt) => {
+      if (prompt.includes("Doom Alpha")) {
+        await deleteAttribute(fixture.workspace, {
+          attribute: doomed,
+          object: companies.object.id,
+        });
+        deleted.resolve(null);
+        return "doomed";
+      }
+      await deleted.promise;
+      return prompt.includes("Keep ") ? "kept" : "doomed";
+    });
+
+    const { result } = await fill([doomed, kept], model);
+
+    assert.deepEqual(result, { cancelled: false, failed: 0, filled: 6, processed: 12 });
+    assert.deepEqual(
+      await cellsOf(kept),
+      NAMES.map(() => ({ error: null, status: "done", value: "kept" })),
+    );
+  });
+});

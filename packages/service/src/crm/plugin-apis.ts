@@ -7,8 +7,9 @@
  *
  * A context lives for one call or one job step (seconds), and a step makes many record calls on
  * one object (an AI fill marks and writes each cell), so a context loads an object's rows (the
- * object, its attributes and data source) once per ref it names: they can be that much stale,
- * and a field the plugin creates through the context drops them.
+ * object, its attributes and data source) once per ref it names: they can be that much stale. A
+ * field the plugin creates through the context drops them, and so does a write of cell values: a
+ * value can be seconds of model work old, and is checked against its field as it is now.
  */
 import type { WriteWarning } from "@repo/contract/record/record-schema";
 import type { PluginContext } from "@repo/plugin-sdk/server";
@@ -155,6 +156,9 @@ export const createPluginApis = (
       },
       setCells: async (options) => {
         assertProcedureAccess(workspace, ACCESS.updateRecords);
+        if (options.cells.some((cell) => cell.value !== undefined)) {
+          objectRows.forget();
+        }
         await setRecordCells(workspace, options, load);
       },
       update: async (options) => {
