@@ -242,6 +242,7 @@ export const TableView = ({
         <DataGridViewMenu table={grid.table} />
         <DataGridRowCount
           table={grid.table}
+          isLoading={list.query.data === undefined}
           total={list.total?.count}
           isTotalEstimate={list.total?.exact === false}
           noun={{
