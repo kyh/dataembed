@@ -5,7 +5,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui/components/ta
 import { Sortable, SortableContent } from "@repo/ui/components/sortable";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { LayoutOp, ResolvedSection, ResolvedSlot } from "@repo/contract/layout/layout-schema";
+import type {
+  Layout,
+  LayoutOp,
+  ResolvedSection,
+  ResolvedSlot,
+} from "@repo/contract/layout/layout-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
 import type { SlotContexts } from "@repo/plugin-sdk/contributions/panels";
 import { ContributionBoundary, UnknownContribution } from "@/plugins/contribution-boundary";
@@ -76,6 +81,12 @@ const SectionPanel = <S extends PageSlot>({
 
 const slotIn = (slots: readonly ResolvedSlot[], slot: SlotId) =>
   slots.find((candidate) => candidate.slot === slot);
+
+/** The sections a layout shows, in page order (the page context's `sections`). */
+export const shownSectionIds = ({ slots }: Pick<Layout, "slots">) =>
+  slots.flatMap((slot) =>
+    slot.sections.filter((section) => section.shown).map((section) => section.id),
+  );
 
 /** The one section a dragged list moved, and where to: right before or after a neighbour. */
 const moveOf = (before: readonly string[], after: readonly string[]): LayoutOp | null => {

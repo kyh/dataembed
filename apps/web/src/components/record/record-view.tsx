@@ -13,7 +13,6 @@ import { toast } from "@repo/ui/components/sonner";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { recordValuesInput } from "@repo/contract/crm/value-schema";
-import type { Layout } from "@repo/contract/layout/layout-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
@@ -34,7 +33,7 @@ import {
   useLayoutEditor,
 } from "@/components/layout/layout-editor";
 import { panelOptionsParser } from "@/components/layout/panel-options";
-import { Slot } from "@/components/layout/slot";
+import { Slot, shownSectionIds } from "@/components/layout/slot";
 import { PluginSetupNotice } from "@/components/plugins/plugin-setup-notice";
 import { pluginsNeedingSetup } from "@/components/plugins/plugins-needing-setup";
 import { useReferenceLabels } from "@/components/records/records-context";
@@ -57,12 +56,6 @@ export const RecordViewSkeleton = () => (
 );
 
 const NO_LABELS: ReferenceLabels = {};
-
-/** The sections a layout shows, in page order (the page context's `sections`). */
-const shownIds = (layout: Layout) =>
-  layout.slots.flatMap((slot) =>
-    slot.sections.filter((section) => section.shown).map((section) => section.id),
-  );
 
 /** The record's title and its object, above the aside's sections. */
 const RecordTitleCard = ({ object, title }: { object: CrmObject; title: string }) => (
@@ -107,7 +100,7 @@ const RecordPage = ({ attributes, object, recordId, slug }: RecordPageProps) => 
     objectSlug: object.slug,
     page: "record",
     recordId,
-    sections: shownIds(editor.layout),
+    sections: shownSectionIds(editor.layout),
   });
 
   const updateKey = orpc.records.update.mutationKey();

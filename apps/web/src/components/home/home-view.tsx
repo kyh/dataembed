@@ -3,7 +3,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
-import type { Layout, LayoutTarget } from "@repo/contract/layout/layout-schema";
+import type { LayoutTarget } from "@repo/contract/layout/layout-schema";
 import { formatCount, pluralNoun } from "@repo/contract/text";
 import { PageHeader } from "@/components/app/page-header";
 import { useSetPageContext } from "@/components/app/page-context";
@@ -15,19 +15,13 @@ import {
   useLayoutEditor,
 } from "@/components/layout/layout-editor";
 import { panelOptionsParser } from "@/components/layout/panel-options";
-import { Slot } from "@/components/layout/slot";
+import { Slot, shownSectionIds } from "@/components/layout/slot";
 import { orpc } from "@/orpc/client";
 
 const HOME: LayoutTarget = { surface: "home" };
 
 /** The home page names no object: its sections' options take no fields. */
 const parseOptions = panelOptionsParser([]);
-
-/** The sections the page shows, in order (the copilot reads them from the page context). */
-const shownSections = (layout: Layout) =>
-  layout.slots.flatMap((slot) =>
-    slot.sections.filter((section) => section.shown).map((section) => section.id),
-  );
 
 export const HomeViewSkeleton = () => (
   <>
@@ -61,7 +55,7 @@ export const HomeViewSkeleton = () => (
 export const HomeView = () => {
   const summary = useSuspenseQuery(orpc.workspace.get.queryOptions({ input: {} }));
   const editor = useLayoutEditor(HOME, parseOptions);
-  useSetPageContext({ page: "home", sections: shownSections(editor.layout) });
+  useSetPageContext({ page: "home", sections: shownSectionIds(editor.layout) });
   const { dataSourceCount, objectCount, workspace } = summary.data;
 
   return (

@@ -1,9 +1,23 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import type { ResolvedSection, ResolvedSlot } from "@repo/contract/layout/layout-schema";
 import { SLOT_IDS } from "@repo/contract/plugin/slots";
 
-import { editLayoutOf } from "./slot";
+import { editLayoutOf, shownSectionIds } from "./slot";
+
+const section = (id: string, shown: boolean): ResolvedSection => ({
+  hiddenBy: shown ? null : "me",
+  icon: "list",
+  id,
+  options: {},
+  optionsFrom: "default",
+  pluginId: id.split("/")[0] ?? "",
+  setBy: "default",
+  shown,
+  state: "available",
+  title: id,
+});
 
 describe("a slot in edit mode", () => {
   test("lays the record page's tabs out as a row of chips that move left and right", () => {
@@ -22,5 +36,19 @@ describe("a slot in edit mode", () => {
         slot,
       );
     }
+  });
+});
+
+describe("the sections a layout shows", () => {
+  test("lists the shown ones in page order, slot by slot, and leaves out the hidden", () => {
+    const slots: ResolvedSlot[] = [
+      {
+        occupant: null,
+        sections: [section("core-record/fields", true), section("core-record/related", false)],
+        slot: "record.aside",
+      },
+      { occupant: null, sections: [section("core-record/activity", true)], slot: "record.tabs" },
+    ];
+    assert.deepEqual(shownSectionIds({ slots }), ["core-record/fields", "core-record/activity"]);
   });
 });
