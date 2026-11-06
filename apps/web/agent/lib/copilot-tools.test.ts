@@ -149,6 +149,21 @@ describe("the copilot's tools for a workspace member", { skip }, async () => {
     assert.equal(findAgentTool("agent_token"), undefined);
   });
 
+  test("the copilot makes a board of deals by stage in one call, labelled by its subject", async () => {
+    const caller = callerFor(COPILOT_AUTHENTICATOR, fixture.organizationId, memberId);
+    const input = {
+      name: "Pipeline",
+      object: "deals",
+      options: { groupBy: "stage" },
+      type: "kanban/board",
+    };
+    assert.equal(copilotLabel(toolNamed("views_create"), input), "Create a view: deals · Pipeline");
+    const created = z
+      .object({ view: z.object({ options: z.object({ groupBy: z.string() }), type: z.string() }) })
+      .parse(await runCopilotCall(toolNamed("views_create"), input, caller));
+    assert.deepEqual(created.view, { options: { groupBy: "stage" }, type: "kanban/board" });
+  });
+
   test("once the person is removed, tools, calls and model steps refuse in safe words", async () => {
     const caller = callerFor(COPILOT_AUTHENTICATOR, fixture.organizationId, memberId);
     await db.delete(member).where(eq(member.userId, memberId));

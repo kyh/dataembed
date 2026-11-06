@@ -3,6 +3,7 @@
  * plugins (`IN_APP_PLUGIN_IDS`) are bound in apps/web, which adds them (`PLUGIN_APPS`).
  */
 import aiEnrichApp from "@repo/plugin-ai-enrich/app";
+import kanbanApp from "@repo/plugin-kanban/app";
 import type { PluginAppDefinition } from "@repo/plugin-sdk/app";
 import webSearchApp from "@repo/plugin-web-search/app";
 
@@ -17,7 +18,7 @@ export const BUNDLED_APPS = {
   "core-nav": null,
   "core-record": null,
   "crm-starter": null,
-  kanban: null,
+  kanban: kanbanApp,
   "managed-source": null,
   "postgres-source": null,
   "web-search": webSearchApp,

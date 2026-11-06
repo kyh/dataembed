@@ -78,13 +78,17 @@ export const toAttribute = (row: AttributeRow, object: CrmObject) => {
 };
 
 /** A view; pass the config already sanitized against the object's attributes. */
-export const toView = (row: ViewRow, config: View["config"]) => {
+/** A view as clients see it: never whose it is, only whether it is the caller's alone. */
+export const toView = (row: ViewRow, config: View["config"], typeState: View["typeState"]) => {
   const projected: View = {
     config,
     id: row.id,
     name: row.name,
     objectId: row.objectId,
+    personal: row.ownerUserId !== null,
     position: row.position,
+    type: row.type,
+    typeState,
   };
   return projected;
 };

@@ -7,6 +7,7 @@
  * described is told in full.
  */
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { View } from "@repo/contract/crm/view-schema";
 import {
   OPERATORS_BY_VARIANT,
   REFERENCE_OPERATORS,
@@ -20,6 +21,8 @@ import type {
   DescribedAttribute,
   DescribedDataSource,
   DescribedObject,
+  DescribedView,
+  DescribedViewType,
   DescribeWorkspaceInput,
   ShortenedPart,
   WorkspaceDescription,
@@ -27,6 +30,8 @@ import type {
 
 import { db } from "@repo/db/drizzle-client";
 
+import { enabledPluginIds } from "../plugins/installation-store";
+import { getPluginRegistry } from "../plugins/registry";
 import { listPluginActionsByTarget } from "../plugins/runtime";
 import type { EngineOptions } from "../runs/engine";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -36,6 +41,7 @@ import { toAttribute } from "./dto";
 import { optionText } from "./field-types";
 import { loadAttributeRowsByObject } from "./metadata";
 import { getObject, listObjects } from "./objects";
+import { describeViewType } from "./view-types";
 import { listViewsByObject } from "./views";
 
 /** A workspace overview stays readable: at most this many objects... */
@@ -162,6 +168,27 @@ export const describeAttribute = (
   return described;
 };
 
+/** A view as agents name it: its type, and only the flags that hold. */
+const describeView = (view: View): DescribedView => {
+  const described: DescribedView = { id: view.id, name: view.name, type: view.type };
+  if (view.personal) {
+    described.personal = true;
+  }
+  if (view.typeState !== "available") {
+    described.typeState = view.typeState;
+  }
+  return described;
+};
+
+/** The view types `views_create` takes in the workspace: those whose plugin is on. */
+const describeViewTypes = async (organizationId: string): Promise<DescribedViewType[]> => {
+  const registry = getPluginRegistry();
+  const enabled = await enabledPluginIds(organizationId, registry);
+  return [...registry.viewTypes.values()]
+    .filter((viewType) => enabled.has(viewType.pluginId))
+    .map(describeViewType);
+};
+
 const describeObject = (
   schema: ObjectWithSchema,
   context: {
@@ -185,7 +212,7 @@ const describeObject = (
     name: object.labelPlural,
     singular: object.labelSingular,
     slug: object.slug,
-    views: views.map((view) => ({ id: view.id, name: view.name })),
+    views: views.map(describeView),
   };
   if (object.description) {
     described.description = object.description;
@@ -269,7 +296,7 @@ const schemasOf = async (
     workspace.organizationId,
     objects.map((object) => object.id),
   );
-  const views = await listViewsByObject(db, workspace.organizationId, attributes);
+  const views = await listViewsByObject(db, workspace, attributes);
   return objects.map((object) => ({
     attributes: (attributes.get(object.id) ?? []).map((row) => toAttribute(row, object)),
     object,
@@ -283,10 +310,11 @@ export const describeWorkspace = async (
   input: DescribeWorkspaceInput,
   options: EngineOptions = {},
 ): Promise<WorkspaceDescription> => {
-  const [{ objects }, { dataSources }, one] = await Promise.all([
+  const [{ objects }, { dataSources }, one, viewTypes] = await Promise.all([
     listObjects(workspace),
     listDataSources(workspace),
     input.object ? getObject(workspace, input.object) : null,
+    describeViewTypes(workspace.organizationId),
   ]);
   const schemas = one ? [one] : await schemasOf(workspace, objects.slice(0, MAX_OBJECTS));
   // The objects' actions from the objects and attributes just read, not read again per object.
@@ -312,6 +340,7 @@ export const describeWorkspace = async (
         slugsById,
       }),
     ),
+    viewTypes,
   };
   if (actions) {
     described.actions = actions;

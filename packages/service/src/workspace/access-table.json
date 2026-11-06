@@ -404,6 +404,13 @@
     "role": "member",
     "scope": "schema:write"
   },
+  "views.reorder": {
+    "callers": "agents",
+    "idempotent": true,
+    "kind": "write",
+    "role": "member",
+    "scope": "schema:write"
+  },
   "views.update": {
     "callers": "agents",
     "idempotent": true,

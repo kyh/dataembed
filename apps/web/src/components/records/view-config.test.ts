@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { CORE_TYPE_META, isCoreAttributeType } from "@repo/contract/crm/attribute-schema";
+import { attributeRef, attributeRefFields } from "@repo/contract/crm/attribute-ref";
+import type { Attribute, FilterVariant } from "@repo/contract/crm/attribute-schema";
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
+import { z } from "zod";
 
-import { changesSavedView, sanitizeDraft, savableConfig } from "./view-config";
+import type { ViewTypeOf } from "./view-config";
+import { changesOptions, changesSharedConfig, sanitizeDraft, savableConfig } from "./view-config";
 
 const KEEP = "00000000-0000-4000-8000-000000000001";
 const OTHER = "00000000-0000-4000-8000-000000000002";
@@ -22,12 +24,17 @@ const config: ViewConfig = {
     ],
     join: "and",
   },
+  options: {},
   rowHeight: "short",
   sorts: [
     { attributeId: OTHER, direction: "desc" },
     { attributeId: KEEP, direction: "asc" },
   ],
 };
+
+/** A board's options, as the kanban plugin declares them; every other type is unknown here. */
+const board = { attributeRefs: attributeRefFields(z.object({ groupBy: attributeRef() })) };
+const viewTypeOf: ViewTypeOf = (type) => (type === "kanban/board" ? board : undefined);
 
 describe("savableConfig", () => {
   test("keeps only complete filter conditions", () => {
@@ -47,7 +54,7 @@ describe("savableConfig", () => {
   });
 });
 
-describe("changesSavedView", () => {
+describe("changesSharedConfig", () => {
   test("ignores what is never saved: unfinished filter rows, key order", () => {
     const draft: ViewConfig = {
       ...config,
@@ -59,31 +66,73 @@ describe("changesSavedView", () => {
         join: config.filter.join,
       },
     };
-    assert.equal(changesSavedView(config, draft), false);
+    assert.equal(changesSharedConfig(config, draft), false);
     // Postgres jsonb hands the saved config back with its keys in its own order.
     // oxlint-disable-next-line sort-keys -- the point of the test: the same config, keys reordered
     const reordered: ViewConfig = {
       sorts: config.sorts,
       rowHeight: config.rowHeight,
+      options: config.options,
       // oxlint-disable-next-line sort-keys -- reordered on purpose, as above
       filter: { join: config.filter.join, conditions: config.filter.conditions },
       columns: config.columns,
     };
-    assert.equal(changesSavedView(config, reordered), false);
+    assert.equal(changesSharedConfig(config, reordered), false);
   });
 
   test("sees a real change", () => {
-    assert.equal(changesSavedView(config, { ...config, sorts: [] }), true);
-    assert.equal(changesSavedView(config, { ...config, rowHeight: "tall" }), true);
+    assert.equal(changesSharedConfig(config, { ...config, sorts: [] }), true);
+    assert.equal(changesSharedConfig(config, { ...config, rowHeight: "tall" }), true);
+  });
+
+  test("a change of options is no change of the shared parts", () => {
+    const withBoard = { ...config, options: { "kanban/board": { groupBy: KEEP } } };
+    assert.equal(changesSharedConfig(config, withBoard), false);
   });
 });
+
+describe("changesOptions", () => {
+  const stored: ViewConfig = {
+    ...config,
+    options: { "kanban/board": { groupBy: KEEP, hideEmptyGroups: false } },
+  };
+
+  test("compares one type's options, key order aside", () => {
+    const reordered: ViewConfig = {
+      ...config,
+      // oxlint-disable-next-line sort-keys -- reordered on purpose: jsonb hands keys back its way
+      options: { "kanban/board": { hideEmptyGroups: false, groupBy: KEEP } },
+    };
+    assert.equal(changesOptions(stored, reordered, "kanban/board"), false);
+    const hidden: ViewConfig = {
+      ...config,
+      options: { "kanban/board": { groupBy: KEEP, hideEmptyGroups: true } },
+    };
+    assert.equal(changesOptions(stored, hidden, "kanban/board"), true);
+  });
+
+  test("ignores another type's options", () => {
+    const other: ViewConfig = {
+      ...stored,
+      options: { ...stored.options, "acme/gantt": { zoom: "week" } },
+    };
+    assert.equal(changesOptions(stored, other, "kanban/board"), false);
+  });
+});
+
+/** The filter variants of the types these attributes use; plugin types filter as text. */
+const VARIANTS = new Map<string, FilterVariant>([
+  ["number", "number"],
+  ["select", "select"],
+  ["text", "text"],
+]);
 
 const attribute = (id: string, type: string, extra: Partial<Attribute> = {}): Attribute => ({
   columnName: id,
   config: {},
   description: null,
   drift: "ok",
-  filterVariant: isCoreAttributeType(type) ? CORE_TYPE_META[type].filterVariant : "text",
+  filterVariant: VARIANTS.get(type) ?? "text",
   id,
   isArray: false,
   isHidden: false,
@@ -106,12 +155,13 @@ const attribute = (id: string, type: string, extra: Partial<Attribute> = {}): At
 describe("sanitizeDraft", () => {
   test("drops what names a field deleted elsewhere, so the grid's query stays valid", () => {
     // OTHER was deleted from its settings (or by the copilot): only KEEP is left.
-    assert.deepEqual(sanitizeDraft(config, [attribute(KEEP, "text")]), {
+    assert.deepEqual(sanitizeDraft(config, [attribute(KEEP, "text")], viewTypeOf), {
       columns: [{ attributeId: KEEP, hidden: false }],
       filter: {
         conditions: [{ attributeId: KEEP, operator: "isNotEmpty", value: "" }],
         join: "and",
       },
+      options: {},
       rowHeight: "short",
       sorts: [{ attributeId: KEEP, direction: "asc" }],
     });
@@ -135,7 +185,7 @@ describe("sanitizeDraft", () => {
       // A text column whose type changed upstream to a number.
       attribute(OTHER, "number"),
     ];
-    assert.deepEqual(sanitizeDraft(draft, attributes).filter.conditions, [
+    assert.deepEqual(sanitizeDraft(draft, attributes, viewTypeOf).filter.conditions, [
       { attributeId: KEEP, operator: "inArray", value: ["won"] },
     ]);
   });
@@ -145,6 +195,20 @@ describe("sanitizeDraft", () => {
       ...config,
       filter: { conditions: [{ attributeId: KEEP, operator: "iLike", value: "" }], join: "and" },
     };
-    assert.deepEqual(sanitizeDraft(draft, [attribute(KEEP, "text")]).filter, draft.filter);
+    assert.deepEqual(
+      sanitizeDraft(draft, [attribute(KEEP, "text")], viewTypeOf).filter,
+      draft.filter,
+    );
+  });
+
+  test("drops an option naming a field deleted elsewhere, and keeps an unknown type's", () => {
+    const draft: ViewConfig = {
+      ...config,
+      options: { "acme/gantt": { start: OTHER }, "kanban/board": { groupBy: OTHER, x: 1 } },
+    };
+    assert.deepEqual(sanitizeDraft(draft, [attribute(KEEP, "text")], viewTypeOf).options, {
+      "acme/gantt": { start: OTHER },
+      "kanban/board": { x: 1 },
+    });
   });
 });

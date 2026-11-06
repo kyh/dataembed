@@ -41,7 +41,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { oauthConsent, organization, user } from "./drizzle-schema-auth";
+import { member, oauthConsent, organization, user } from "./drizzle-schema-auth";
 
 const organizationId = () =>
   text("organization_id")
@@ -386,6 +386,7 @@ export const recordWriteIntent = pgTable.withRLS(
 export const view = pgTable.withRLS(
   "view",
   {
+    /** The shared parts and each view type's options (`config.options[type]`). */
     config: jsonb("config").$type<ViewConfig>().notNull(),
     createdAt: createdAt(),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
@@ -393,17 +394,28 @@ export const view = pgTable.withRLS(
     name: text("name").notNull(),
     objectId: uuid("object_id").notNull(),
     organizationId: organizationId(),
+    /** A personal view's owner, who alone sees it; null: everyone in the workspace sees it. */
+    ownerUserId: text("owner_user_id"),
     position: integer("position").default(0).notNull(),
+    /** "table", or a plugin's view type ("kanban/board"). Every insert names it. */
+    type: text("type").notNull(),
     updatedAt: updatedAt(),
   },
   (table) => [
     index("view_object_idx").on(table.objectId),
     index("view_org_idx").on(table.organizationId),
     index("view_created_by_idx").on(table.createdBy),
+    index("view_owner_idx").on(table.organizationId, table.ownerUserId),
     foreignKey({
       columns: [table.organizationId, table.objectId],
       foreignColumns: [crmObject.organizationId, crmObject.id],
       name: "view_object_fk",
+    }).onDelete("cascade"),
+    // A member's personal views go with their membership.
+    foreignKey({
+      columns: [table.organizationId, table.ownerUserId],
+      foreignColumns: [member.organizationId, member.userId],
+      name: "view_owner_member_fk",
     }).onDelete("cascade"),
   ],
 );

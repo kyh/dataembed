@@ -116,7 +116,7 @@ export const workspaceContract = {
     .meta(
       openapi({
         description:
-          "Call this first. Describes the workspace as agents use it: every object with its attributes (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), its saved views and the data source it lives in; the data sources; the plugin actions you can run; and the filter operators each attribute's filter takes, with what relative dates match. Name objects and attributes by these slugs everywhere. This overview shortens long descriptions, configs and option lists (each attribute names what in truncated): pass object for one object told in full, with all of its attributes. Not the workspace's name or members (workspace_get, workspace_members), nor its activity (records_activity).",
+          "Call this first. Describes the workspace as agents use it: every object with its attributes (slug, type, filter, select options, the object a reference points at; hidden ones and ones whose column went missing flagged), its saved views and the data source it lives in; the data sources; the plugin actions you can run; the filter operators each attribute's filter takes, with what relative dates match; and the view types views_create takes. Name objects and attributes by these slugs everywhere. This overview shortens long descriptions, configs and option lists (each attribute names what in truncated): pass object for one object told in full, with all of its attributes. Not the workspace's name or members (workspace_get, workspace_members), nor its activity (records_activity).",
         summary: "Describe the workspace",
       }),
       access({

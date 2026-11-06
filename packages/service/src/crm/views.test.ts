@@ -1,0 +1,394 @@
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+
+import { ORPCError } from "@orpc/server";
+import type { View } from "@repo/contract/crm/view-schema";
+import { emptyViewConfig } from "@repo/contract/crm/view-schema";
+import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import { db } from "@repo/db/drizzle-client";
+import { view as viewTable } from "@repo/db/drizzle-schema";
+
+import { setPluginEnabled } from "../plugins/runtime";
+import { dbSuiteSkip } from "../testing/db-suite";
+import { hasCode } from "../testing/errors";
+import type { TestWorkspace } from "../testing/workspace-fixture";
+import {
+  addMember,
+  apiKeyWorkspace,
+  bootstrapTestWorkspace,
+  closeTestPools,
+  createTestWorkspace,
+} from "../testing/workspace-fixture";
+import { createWorkspaceContext } from "../workspace/workspace-context";
+import { createAttribute, deleteAttribute } from "./attributes";
+import { describeWorkspace } from "./describe";
+import { createObject, getObject } from "./objects";
+import { listRecords } from "./records";
+import { removeMember } from "./team";
+import { createView, deleteView, reorderViews, updateView } from "./views";
+
+const BOARD = "kanban/board";
+
+/** A refusal of a view order that isn't the views the caller sees now. */
+const listChanged = (error: Error) =>
+  hasCode("BAD_REQUEST")(error) &&
+  error instanceof ORPCError &&
+  JSON.stringify(error.data) === JSON.stringify({ reason: "list-changed" });
+
+const attributeId = (schema: ObjectWithSchema, slug: string) => {
+  const found = schema.attributes.find((candidate) => candidate.slug === slug);
+  assert.ok(found, `attribute ${slug}`);
+  return found.id;
+};
+
+const viewNamed = (schema: ObjectWithSchema, name: string): View => {
+  const found = schema.views.find((candidate) => candidate.name === name);
+  assert.ok(found, `view ${name}`);
+  return found;
+};
+
+describe("views", { skip: dbSuiteSkip }, () => {
+  let fixture: TestWorkspace;
+  let deals: ObjectWithSchema;
+  let memberId = "";
+
+  /** A member of the workspace, acting for themselves. */
+  const member = () =>
+    createWorkspaceContext({
+      actor: { id: memberId, name: "Mia", type: "user" },
+      organizationId: fixture.organizationId,
+      role: "member",
+      userId: memberId,
+    });
+
+  /** A view made by the owner: a shared table unless `parts` say otherwise. */
+  const make = (parts: Partial<Parameters<typeof createView>[1]> & { name: string }) =>
+    createView(fixture.workspace, { object: "deals", personal: false, type: "table", ...parts });
+
+  before(async () => {
+    fixture = await createTestWorkspace("Owen");
+    await bootstrapTestWorkspace(fixture.organizationId);
+    memberId = await addMember(fixture.organizationId, "member", "Mia");
+    deals = await getObject(fixture.workspace, "deals");
+  });
+
+  after(async () => {
+    await fixture.remove();
+    await closeTestPools();
+  });
+
+  test("a table is the default view type, and every object starts with one everyone sees", async () => {
+    const [all] = deals.views;
+    assert.equal(all?.type, "table");
+    assert.equal(all?.typeState, "available");
+    assert.equal(all?.personal, false);
+    const { view } = await make({ name: "Big deals" });
+    assert.equal(view.type, "table");
+    assert.deepEqual(view.config.options, {});
+    await deleteView(fixture.workspace, { object: "deals", view: view.id });
+  });
+
+  test("a board stores its group-by field by id, with its options' defaults", async () => {
+    const { view } = await make({ name: "Pipeline", options: { groupBy: "Stage" }, type: BOARD });
+    assert.equal(view.type, BOARD);
+    assert.equal(view.typeState, "available");
+    assert.deepEqual(view.config.options[BOARD], {
+      groupBy: attributeId(deals, "stage"),
+      hiddenGroups: [],
+      hideEmptyGroups: false,
+    });
+    await deleteView(fixture.workspace, { object: "deals", view: view.id });
+  });
+
+  test("a board's group-by field must be a select field of the object", async () => {
+    await createAttribute(fixture.workspace, {
+      config: {},
+      label: "Notes",
+      object: "deals",
+      type: "long_text",
+    });
+    await assert.rejects(
+      make({ name: "By notes", options: { groupBy: "notes" }, type: BOARD }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) &&
+        error.message.includes("Notes is a") &&
+        error.message.includes("stage"),
+    );
+    await assert.rejects(
+      make({ name: "No field", options: {}, type: BOARD }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) &&
+        error.message === "A Board needs groupBy: one of Deals' Select fields (stage).",
+    );
+    await createObject(fixture.workspace, {
+      icon: "box",
+      labelPlural: "Projects",
+      labelSingular: "Project",
+    });
+    await assert.rejects(
+      createView(fixture.workspace, {
+        name: "Board",
+        object: "projects",
+        options: { groupBy: "name" },
+        personal: false,
+        type: BOARD,
+      }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) && error.message.startsWith("Projects has no Select field"),
+    );
+    await assert.rejects(
+      make({ name: "Gantt", type: "acme/gantt" }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) && error.message.includes("table, kanban/board"),
+    );
+  });
+
+  test("switching type keeps each type's options; an options change merges into them", async () => {
+    const { view } = await make({ name: "Switching", options: { groupBy: "stage" }, type: BOARD });
+    const table = await updateView(fixture.workspace, {
+      object: "deals",
+      type: "table",
+      view: view.id,
+    });
+    assert.equal(table.view.type, "table");
+    const back = await updateView(fixture.workspace, {
+      object: "deals",
+      type: BOARD,
+      view: view.id,
+    });
+    assert.equal(back.view.config.options[BOARD]?.groupBy, attributeId(deals, "stage"));
+    const merged = await updateView(fixture.workspace, {
+      object: "deals",
+      options: { hideEmptyGroups: true },
+      view: view.id,
+    });
+    assert.deepEqual(merged.view.config.options[BOARD], {
+      groupBy: attributeId(deals, "stage"),
+      hiddenGroups: [],
+      hideEmptyGroups: true,
+    });
+    await deleteView(fixture.workspace, { object: "deals", view: view.id });
+  });
+
+  test("a board whose field is deleted reads without it, and can still be renamed", async () => {
+    await createObject(fixture.workspace, {
+      icon: "box",
+      labelPlural: "Tasks",
+      labelSingular: "Task",
+    });
+    await createAttribute(fixture.workspace, {
+      config: { options: [{ color: "gray", label: "Open", value: "open" }] },
+      label: "Status",
+      object: "tasks",
+      type: "select",
+    });
+    const { view } = await createView(fixture.workspace, {
+      name: "Board",
+      object: "tasks",
+      options: { groupBy: "status", hideEmptyGroups: true },
+      personal: false,
+      type: BOARD,
+    });
+    await deleteAttribute(fixture.workspace, { attribute: "status", object: "tasks" });
+    const tasks = await getObject(fixture.workspace, "tasks");
+    assert.deepEqual(viewNamed(tasks, "Board").config.options[BOARD], {
+      hiddenGroups: [],
+      hideEmptyGroups: true,
+    });
+    const renamed = await updateView(fixture.workspace, {
+      name: "Old board",
+      object: "tasks",
+      view: view.id,
+    });
+    assert.equal(renamed.view.name, "Old board");
+    await assert.rejects(
+      updateView(fixture.workspace, {
+        object: "tasks",
+        options: { hideEmptyGroups: false },
+        view: view.id,
+      }),
+      (error: Error) =>
+        hasCode("BAD_REQUEST")(error) && error.message.startsWith("Tasks has no Select field"),
+    );
+  });
+
+  test("with board views off, a board reads as such but none can be made", async () => {
+    const { view: board } = await make({
+      name: "Off board",
+      options: { groupBy: "stage" },
+      type: BOARD,
+    });
+    const { view: table } = await make({ name: "Off table" });
+    await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "kanban" });
+    try {
+      const off = await getObject(fixture.workspace, "deals");
+      assert.equal(viewNamed(off, "Off board").typeState, "plugin_off");
+      assert.equal(viewNamed(off, "Off table").typeState, "available");
+      await assert.rejects(
+        make({ name: "Refused", options: { groupBy: "stage" }, type: BOARD }),
+        hasCode(
+          "BAD_REQUEST",
+          "Turn on the Board views plugin (Settings → Plugins) to make boards.",
+        ),
+      );
+      await assert.rejects(
+        updateView(fixture.workspace, { object: "deals", type: BOARD, view: table.id }),
+        hasCode(
+          "BAD_REQUEST",
+          "Turn on the Board views plugin (Settings → Plugins) to make boards.",
+        ),
+      );
+      const renamed = await updateView(fixture.workspace, {
+        name: "Renamed while off",
+        object: "deals",
+        view: board.id,
+      });
+      assert.equal(renamed.view.typeState, "plugin_off");
+      const described = await describeWorkspace(fixture.workspace, { object: "deals" });
+      assert.deepEqual(
+        described.viewTypes.map((viewType) => viewType.type),
+        ["table"],
+      );
+      assert.equal(
+        described.objects[0]?.views.find((candidate) => candidate.id === board.id)?.typeState,
+        "plugin_off",
+      );
+    } finally {
+      await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "kanban" });
+    }
+    await deleteView(fixture.workspace, { object: "deals", view: board.id });
+    await deleteView(fixture.workspace, { object: "deals", view: table.id });
+  });
+
+  test("a view of a type no plugin declares reads as unknown", async () => {
+    const [row] = await db
+      .insert(viewTable)
+      .values({
+        config: emptyViewConfig(),
+        name: "Gantt",
+        objectId: deals.object.id,
+        organizationId: fixture.organizationId,
+        type: "acme/gantt",
+      })
+      .returning();
+    assert.ok(row);
+    const schema = await getObject(fixture.workspace, "deals");
+    assert.equal(viewNamed(schema, "Gantt").typeState, "unknown");
+    await deleteView(fixture.workspace, { object: "deals", view: row.id });
+  });
+
+  test("the order applies to everyone; another member's personal view keeps its place", async () => {
+    const { view: second } = await make({ name: "Second" });
+    const { view: theirs } = await createView(member(), {
+      name: "Mia's",
+      object: "deals",
+      personal: true,
+      type: "table",
+    });
+    const shown = await getObject(fixture.workspace, "deals");
+    const ids = shown.views.map((view) => view.id);
+    assert.equal(ids.includes(theirs.id), false, "the owner doesn't see Mia's view");
+    await reorderViews(fixture.workspace, { object: "deals", views: ids.toReversed() });
+    const reordered = await getObject(fixture.workspace, "deals");
+    assert.deepEqual(
+      reordered.views.map((view) => view.id),
+      ids.toReversed(),
+    );
+    const theirsNow = await getObject(member(), "deals");
+    assert.equal(theirsNow.views.find((view) => view.id === theirs.id)?.position, theirs.position);
+    await assert.rejects(
+      reorderViews(fixture.workspace, { object: "deals", views: ids.slice(1) }),
+      listChanged,
+    );
+    await assert.rejects(
+      reorderViews(fixture.workspace, { object: "deals", views: [...ids, theirs.id] }),
+      listChanged,
+    );
+    await assert.rejects(
+      reorderViews(fixture.workspace, { object: "deals", views: [...ids, ids[0] ?? ""] }),
+      hasCode("BAD_REQUEST", "Name each view once."),
+    );
+    await deleteView(fixture.workspace, { object: "deals", view: second.id });
+    await deleteView(member(), { object: "deals", view: theirs.id });
+  });
+
+  test("a personal view is its owner's alone", async () => {
+    const { view } = await make({ name: "Owen's", personal: true });
+    assert.equal(view.personal, true);
+    const theirs = await getObject(member(), "deals");
+    assert.equal(
+      theirs.views.some((candidate) => candidate.id === view.id),
+      false,
+    );
+    const described = await describeWorkspace(member(), {});
+    assert.equal(
+      described.objects.some((object) =>
+        object.views.some((candidate) => candidate.id === view.id),
+      ),
+      false,
+    );
+    await assert.rejects(
+      listRecords(member(), { object: "deals", viewId: view.id }),
+      hasCode("NOT_FOUND"),
+    );
+    await assert.rejects(
+      updateView(member(), { name: "Mine now", object: "deals", view: view.id }),
+      hasCode("NOT_FOUND"),
+    );
+    // A key the owner made acts for them, and sees their views.
+    const key = apiKeyWorkspace(fixture.organizationId, ["schema:read", "records:read"]);
+    const asKey = await getObject({ ...key, userId: fixture.userId }, "deals");
+    assert.equal(
+      asKey.views.some((candidate) => candidate.id === view.id),
+      true,
+    );
+    const ownerDescribed = await describeWorkspace(fixture.workspace, { object: "deals" });
+    assert.equal(
+      ownerDescribed.objects[0]?.views.find((candidate) => candidate.id === view.id)?.personal,
+      true,
+    );
+    // Shared again, everyone sees it.
+    await updateView(fixture.workspace, { object: "deals", personal: false, view: view.id });
+    const shared = await getObject(member(), "deals");
+    assert.equal(
+      shared.views.some((candidate) => candidate.id === view.id),
+      true,
+    );
+    await deleteView(fixture.workspace, { object: "deals", view: view.id });
+  });
+
+  test("an object keeps a view everyone sees", async () => {
+    const schema = await getObject(fixture.workspace, "deals");
+    const shared = schema.views.filter((view) => !view.personal);
+    assert.equal(shared.length, 1);
+    const [only] = shared;
+    assert.ok(only);
+    await assert.rejects(
+      deleteView(fixture.workspace, { object: "deals", view: only.id }),
+      (error: Error) => hasCode("BAD_REQUEST")(error) && error.message.includes("last shared view"),
+    );
+    await assert.rejects(
+      updateView(fixture.workspace, { object: "deals", personal: true, view: only.id }),
+      (error: Error) => hasCode("BAD_REQUEST")(error) && error.message.includes("everyone sees"),
+    );
+  });
+
+  test("removing a member removes their personal views", async () => {
+    const leaving = await addMember(fixture.organizationId, "member", "Lee");
+    const lee = createWorkspaceContext({
+      actor: { id: leaving, name: "Lee", type: "user" },
+      organizationId: fixture.organizationId,
+      role: "member",
+      userId: leaving,
+    });
+    const { view } = await createView(lee, {
+      name: "Lee's",
+      object: "deals",
+      personal: true,
+      type: "table",
+    });
+    await removeMember(fixture.workspace, `${leaving}@example.com`);
+    const rows = await db.query.view.findMany({ where: { id: view.id } });
+    assert.deepEqual(rows, []);
+  });
+});

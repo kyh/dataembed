@@ -9,6 +9,7 @@ import type { FilterVariant } from "../crm/attribute-schema";
 import type { FilterOperator } from "../crm/filter-schema";
 import { objectRefSchema } from "../crm/ref-schema";
 import type { JsonObject, JsonValue } from "../crm/value-schema";
+import type { ViewTypeState } from "../crm/view-schema";
 import type { AccessMode, DataSourceStatus } from "../data-source/data-source-schema";
 import type { DataSourceKindId } from "../data-source/kinds";
 import type { ActionTargetKind } from "../plugin/plugin-schema";
@@ -94,7 +95,27 @@ export interface DescribedObject {
   note?: string;
   singular: string;
   slug: string;
-  views: { id: string; name: string }[];
+  /** Its views you see, in order; `typeState` only when the type can't show (it shows as a table). */
+  views: DescribedView[];
+}
+
+/** A view of an object as agents name it (`viewId`, `views_update`). */
+export interface DescribedView {
+  id: string;
+  name: string;
+  /** Only you see it. */
+  personal?: true;
+  type: string;
+  typeState?: Exclude<ViewTypeState, "available">;
+}
+
+/** A view type `views_create` takes, with the options a view of it takes. */
+export interface DescribedViewType {
+  description: string;
+  /** JSON Schema (input side) of its options; attribute options name a field by slug. */
+  options: JsonObject;
+  title: string;
+  type: string;
 }
 
 export interface DescribedDataSource {
@@ -132,4 +153,6 @@ export interface WorkspaceDescription {
   /** How many objects were left out. */
   moreObjects?: string;
   objects: DescribedObject[];
+  /** The view types `views_create` takes here (those whose plugin is on). */
+  viewTypes: DescribedViewType[];
 }
