@@ -6,6 +6,7 @@ import type { Locator, Page } from "playwright";
 import { rpc } from "../mcp-e2e/people";
 import type { Check } from "./harness";
 import {
+  absent,
   assertNoSidewaysScroll,
   drag,
   eventually,
@@ -114,6 +115,45 @@ export const board: Check = {
     await column(page, "Qualified").scrollIntoViewIfNeeded();
     await shown(card(column(page, "Qualified"), ACME));
     await assertNoSidewaysScroll(page);
+
+    await page.setViewportSize(EVERY_COLUMN);
+    await reload(page);
+
+    const menuOf = page.getByRole("button", { exact: true, name: `${ACME} options` });
+    await menuOf.focus();
+    await page.keyboard.press("Enter");
+    await shown(page.getByRole("menuitem", { exact: true, name: "Move to" }));
+    await page.keyboard.press("ArrowRight");
+    await shown(page.getByRole("menuitem", { exact: true, name: "Lead" }));
+    await page.keyboard.press("Enter");
+    await shown(card(column(page, "Lead"), ACME));
+    await eventually(async () => {
+      assert.equal(
+        await menuOf.evaluate((menu) => menu === document.activeElement),
+        true,
+        "focus follows the card Move to moved",
+      );
+    });
+    await settled(page);
+
+    await viewSaved(page, async () => {
+      await page.getByRole("switch", { name: "Hide empty columns" }).click();
+      await gone(column(page, "Qualified"));
+    });
+    await page.getByRole("link", { exact: true, name: ACME }).click();
+    await page.waitForURL(new RegExp(`/${slug}/objects/deals/`, "u"));
+    const saved = page.waitForResponse(
+      (response) => response.url().endsWith("/api/orpc/records/update") && response.ok(),
+    );
+    await page.locator("dl > div").filter({ hasText: "Stage" }).getByRole("button").click();
+    await page.getByRole("menuitemradio", { exact: true, name: "Qualified" }).click();
+    await saved;
+    await page.goBack();
+    await shown(card(column(page, "Qualified"), ACME));
+    await viewSaved(page, async () => {
+      await page.getByRole("switch", { name: "Hide empty columns" }).click();
+    });
+
     await close();
   },
   title: "Board",
@@ -143,6 +183,15 @@ export const groupByAndPlugin: Check = {
     await openTab(page, "Pipeline");
     const pipeline = page.url();
     await shown(card(page, GLOBEX));
+
+    await visit(run, page, `/${slug}/settings/objects/deals`);
+    await page.getByRole("button", { exact: true, name: "Hide Stage" }).click();
+    await shown(page.getByRole("button", { exact: true, name: "Show Stage" }));
+    await page.goto(pipeline);
+    await settled(page);
+    await shown(card(page, GLOBEX));
+    await absent(page.getByText(STAGE_GONE));
+    await shown(page.getByRole("combobox", { name: "Group by" }).getByText("Group by: Stage"));
 
     await visit(run, page, `/${slug}/settings/objects/deals`);
     await page.getByRole("button", { exact: true, name: "Delete Stage" }).click();
