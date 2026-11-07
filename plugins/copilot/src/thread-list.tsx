@@ -96,7 +96,7 @@ export const ThreadList = ({
         },
         variant: "destructive",
       },
-      description: `“${thread.title}” and its messages will be gone for good. Changes the copilot made to records stay.`,
+      description: `“${thread.title}” will be gone from your conversations for good. Its messages stay in the agent runtime's history, which can't be deleted. Changes the copilot made to records stay.`,
     });
   };
 

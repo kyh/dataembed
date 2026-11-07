@@ -104,8 +104,8 @@ created at `/<slug>/settings/ai`).
 
 The workspace and its team change through oRPC (`workspace.*`, `packages/service/src/crm/team.ts`);
 better-auth's `/api/auth/organization/*` and `/api/auth/admin/*` endpoints are disabled and
-answer 404. A second member,
-without a browser (every call is a `POST /api/orpc/workspace/<procedure>` with the cookie,
+answer 404. A second member, without a browser (every call is a
+`POST /api/orpc/workspace/<procedure>` with the cookie,
 `-H 'content-type: application/json' -H 'origin: http://localhost:3000'`, a `{"json": …}` body,
 `{"json":{}}` when there is no input, and — for a call in a workspace, as a page of it sends —
 `-H 'x-dataembed-workspace: <slug>'`; without it such a call is BAD_REQUEST, and with a

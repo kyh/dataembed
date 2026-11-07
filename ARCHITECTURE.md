@@ -986,9 +986,11 @@ the `copilot` plugin (`plugins/copilot`), the side panel's section, loaded on it
   reads as that same message, as a stopped eve answers with its proxy's bare text. A workspace with
   no model reads `needs_configuration` first and eve isn't asked, so a conversation open there
   waits out the client's 40 s.
-- What stays: eve has no delete. Retiring a session, or letting it expire, leaves its stored data
-  where it is, and `agent_thread`, the only link from a person to a session, goes with the thread,
-  so the Privacy Policy promises no deletion of a conversation's history.
+- What stays: eve has no delete route. Retiring a session, or letting it expire, leaves its stored
+  data where it is, and `agent_thread`, the only link from a person to a session, goes with the
+  thread, so the Privacy Policy promises no deletion of a conversation's history. Its
+  `experimental.workflow.retention` setting, unset here, would drop a run's data when the run
+  finishes, and a finished session's output with it.
 - Page context: each message carries the page beside the chat as `currentPage`
   (`plugins/copilot/src/turn-context.ts`): its `path`, `page` (`home`, `object` or `record`), the
   `sections` showing there, the object, view and record, and the selected records (at most 30
@@ -1101,9 +1103,9 @@ review.
 
 `organization`, `member` and `invitation` are better-auth's organization tables; its plugin keeps
 them, and its endpoints are disabled (404), as are the admin plugin's: it stays for the ban it
-enforces. Roles are `owner`, `admin` and `member`: owners and
-admins manage data sources, plugins, AI settings, API keys and the team; only owners delete the
-workspace; everyone works with records, views and the copilot.
+enforces. Roles are `owner`, `admin` and `member`: owners and admins manage data sources, plugins,
+AI settings, API keys and the team; only owners delete the workspace; everyone works with records,
+views and the copilot.
 
 - **The URL names the workspace.** Every page of one sits below its slug
   (`/<slug>/objects/companies/42`, `/<slug>/settings/members`; the paths are built by
