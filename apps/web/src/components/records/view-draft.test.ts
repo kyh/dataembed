@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { describe, test } from "node:test";
 import { setImmediate as settle, setTimeout as sleep } from "node:timers/promises";
+import { ORPCError } from "@orpc/client";
 
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
@@ -37,22 +38,29 @@ const applied = (stored: ViewConfig, { config, options }: ViewSave): ViewConfig 
 
 /**
  * A server whose requests stay in flight until the test answers them: `answer(i)` saves request
- * `i`, `refuse(i)` fails it, and `elsewhere` changes the view from outside this tab. `outliving`
- * lists the requests sent so as to outlive the page.
+ * `i`, `refuse(i)` fails it, `answerTheRest` saves those in flight and all to come, and `elsewhere`
+ * changes the view from outside this tab. `outliving` lists the requests sent so as to outlive the
+ * page.
  */
 const slowServer = (start: ViewConfig = short) => {
   let stored = start;
+  let answering = false;
   const sent: ViewSave[] = [];
   const outliving: number[] = [];
   const requests: EventTarget[] = [];
   const saved: boolean[] = [];
+  const failures: Error[] = [];
   const send = async (save: ViewSave) => {
     const index = sent.push(save) - 1;
     const request = new EventTarget();
     requests.push(request);
-    await once(request, "answered");
+    if (answering) {
+      saved[index] = true;
+    } else {
+      await once(request, "answered");
+    }
     if (!saved[index]) {
-      throw new Error("offline");
+      throw failures[index] ?? new Error("offline");
     }
     stored = applied(stored, save);
     return stored;
@@ -63,13 +71,26 @@ const slowServer = (start: ViewConfig = short) => {
   };
   return {
     answer: (index: number) => reply(index, true),
+    answerTheRest: () => {
+      answering = true;
+      for (const index of requests.keys()) {
+        if (saved[index] === undefined) {
+          reply(index, true);
+        }
+      }
+    },
     elsewhere: (change: Partial<ViewConfig>) => {
       stored = { ...stored, ...change };
       return stored;
     },
     heights: () => sent.map((save) => save.config?.rowHeight),
     outliving,
-    refuse: (index: number) => reply(index, false),
+    refuse: (index: number, why?: Error) => {
+      if (why) {
+        failures[index] = why;
+      }
+      reply(index, false);
+    },
     send,
     sendLeaving: (save: ViewSave) => {
       outliving.push(sent.length);
@@ -98,6 +119,18 @@ type Draft = ReturnType<typeof draftOn>;
 const save = (draft: Draft, next: ViewConfig) => {
   draft.change(() => next);
   return draft.flush();
+};
+
+/** Whether `done` has resolved by the time what's under way has settled. */
+const resolved = async (done: Promise<void>) => {
+  let over = false;
+  const watching = async () => {
+    await done;
+    over = true;
+  };
+  void watching();
+  await settle();
+  return over;
 };
 
 /** How often the draft changes from now on. */
@@ -208,11 +241,10 @@ describe("saving a draft", () => {
     assert.deepEqual(server.heights(), ["tall"], "the second save waits for the first to settle");
 
     server.answer(0);
-    await first;
     await settle();
     assert.deepEqual(server.heights(), ["tall", "short"]);
     server.answer(1);
-    await second;
+    await Promise.all([first, second]);
   });
 
   test("saves go out in the order they were made", async () => {
@@ -315,10 +347,10 @@ describe("leaving the page", () => {
     assert.deepEqual(server.outliving, [1]);
 
     server.answer(0);
-    server.answer(1);
-    await Promise.all([first, queued]);
-    await draft.flush();
+    await settle();
     assert.deepEqual(server.heights(), ["tall", "medium"], "and doesn't follow when that comes");
+    server.answerTheRest();
+    await Promise.all([first, queued]);
   });
 
   test("only the newest of the queued changes leaves, as it holds the rest", async () => {
@@ -333,10 +365,10 @@ describe("leaving the page", () => {
       { config: { rowHeight: "tall", sorts: byName } },
     ]);
     server.answer(0);
-    server.answer(1);
-    await Promise.all(saves);
-    await draft.flush();
+    await settle();
     assert.equal(server.sent.length, 2);
+    server.answerTheRest();
+    await Promise.all(saves);
   });
 
   test("carries what the unanswered save does: that one dies with the page", async () => {
@@ -349,9 +381,8 @@ describe("leaving the page", () => {
     assert.deepEqual(server.sent[1], { config: { rowHeight: "tall", sorts: byName } });
 
     server.refuse(0);
-    server.answer(1);
+    server.answerTheRest();
     await first;
-    await draft.flush();
     assert.equal(server.stored().rowHeight, "tall");
     assert.deepEqual(server.stored().sorts, byName);
   });
@@ -365,10 +396,65 @@ describe("leaving the page", () => {
     assert.deepEqual(server.heights(), ["tall", "tall"]);
     assert.deepEqual(server.outliving, [1]);
     server.refuse(0);
-    server.answer(1);
+    server.answerTheRest();
     await first;
+    assert.equal(server.stored().rowHeight, "tall");
+  });
+
+  test("a save that failed goes again: a page cancels one before saying it is going", async () => {
+    const server = slowServer();
+    const draft = draftOn(server);
+    const failed = save(draft, tall);
+    await settle();
+    server.refuse(0);
+    await failed;
+    assert.equal(draft.pending(), true);
+    draft.leave();
+    assert.deepEqual(server.heights(), ["tall", "tall"]);
+    assert.deepEqual(server.outliving, [1]);
+    server.answer(1);
     await draft.flush();
     assert.equal(server.stored().rowHeight, "tall");
+    assert.equal(server.sent.length, 2, "nothing else overlapped it");
+    assert.equal(draft.pending(), false);
+  });
+
+  test("a save the server refused doesn't: it would only be refused again", async () => {
+    const server = slowServer();
+    const draft = draftOn(server);
+    const refused = save(draft, tall);
+    await settle();
+    server.refuse(0, new ORPCError("NOT_FOUND"));
+    await refused;
+    assert.equal(draft.pending(), false);
+    draft.leave();
+    assert.equal(server.sent.length, 1);
+  });
+
+  test("a save sent on leaving that failed doesn't go again on leaving", async () => {
+    const server = slowServer();
+    const draft = draftOn(server);
+    draft.change(() => tall);
+    draft.leave();
+    server.refuse(0);
+    await draft.flush();
+    assert.equal(draft.pending(), false);
+    draft.leave();
+    assert.equal(server.sent.length, 1);
+  });
+
+  test("a change undone after a failed save sends nothing", async () => {
+    const server = slowServer();
+    const draft = draftOn(server);
+    const failed = save(draft, tall);
+    await settle();
+    server.refuse(0);
+    await failed;
+    draft.change(() => short);
+    draft.leave();
+    await draft.flush();
+    assert.equal(server.sent.length, 1);
+    assert.equal(draft.pending(), false);
   });
 
   test("a change undone while its save is unanswered is saved too", async () => {
@@ -379,10 +465,8 @@ describe("leaving the page", () => {
     draft.change(() => short);
     draft.leave();
     assert.deepEqual(server.heights(), ["tall", "short"]);
-    server.answer(0);
-    server.answer(1);
+    server.answerTheRest();
     await first;
-    await draft.flush();
     assert.equal(server.stored().rowHeight, "short");
   });
 
@@ -395,10 +479,8 @@ describe("leaving the page", () => {
     draft.leave();
     draft.leave();
     assert.deepEqual(server.heights(), ["tall", "medium"]);
-    server.answer(0);
-    server.answer(1);
+    server.answerTheRest();
     await first;
-    await draft.flush();
   });
 
   test("with nothing to save it sends nothing, whatever `prepareWith` makes of the draft", () => {
@@ -437,17 +519,70 @@ describe("a page that comes back after leaving", () => {
     return { both, draft };
   };
 
-  test("the older save's answer, coming last, doesn't pass for a change made elsewhere", async () => {
+  test("the save sent on leaving goes again once both are over, to die with its page", async () => {
+    const server = slowServer();
+    const { both } = await overtaken(server);
+    server.answer(1);
+    await settle();
+    assert.equal(server.sent.length, 2, "not while the older one can still land after it");
+    server.answer(0);
+    await settle();
+    assert.deepEqual(server.sent[2], server.sent[1]);
+    assert.deepEqual(server.outliving, [1]);
+    server.answer(2);
+    await both();
+    assert.equal(server.sent.length, 3);
+  });
+
+  test("the older save, stored last, doesn't stay: the newer one is stored after it", async () => {
+    const server = slowServer();
+    const { both } = await overtaken(server);
+    server.answer(1);
+    await settle();
+    server.answer(0);
+    await settle();
+    assert.equal(server.stored().rowHeight, "tall");
+    server.answer(2);
+    await both();
+    assert.equal(server.stored().rowHeight, "medium");
+    assert.deepEqual(server.stored().sorts, byName);
+  });
+
+  test("a change undone behind the older save is stored after it too", async () => {
+    const server = slowServer();
+    const draft = draftOn(server);
+    const first = save(draft, tall);
+    await settle();
+    draft.change(() => short);
+    draft.leave();
+    server.answer(1);
+    await settle();
+    server.answer(0);
+    await settle();
+    assert.equal(server.stored().rowHeight, "tall");
+    server.answer(2);
+    await first;
+    assert.equal(server.stored().rowHeight, "short");
+  });
+
+  test("the older save's answer, coming last, shows neither as read nor as what was sent", async () => {
     const server = slowServer();
     const { both, draft } = await overtaken(server);
     const changes = countChanges(draft);
     server.answer(1);
     await settle();
     server.answer(0);
+    await settle();
+    draft.stored(server.stored());
+    assert.equal(draft.current().rowHeight, "medium");
+    server.answer(2);
     await both();
+    draft.stored(server.stored());
     assert.equal(draft.current().rowHeight, "medium");
     assert.deepEqual(draft.current().sorts, byName);
     assert.equal(changes(), 0);
+    await save(draft, leftWith);
+    assert.equal(server.sent.length, 3, "the view stores this: there is nothing to send");
   });
 
   test("the older save's failure leaves the newer one standing", async () => {
@@ -455,10 +590,11 @@ describe("a page that comes back after leaving", () => {
     const { both, draft } = await overtaken(server);
     server.refuse(0);
     await settle();
-    server.answer(1);
+    server.answerTheRest();
     await both();
+    const sends = server.sent.length;
     await save(draft, leftWith);
-    assert.equal(server.sent.length, 2, "the view stores this: there is nothing to send");
+    assert.equal(server.sent.length, sends, "the view stores this: there is nothing to send");
   });
 
   test("the older save's failure after the newer one's answer changes nothing either", async () => {
@@ -467,9 +603,12 @@ describe("a page that comes back after leaving", () => {
     server.answer(1);
     await settle();
     server.refuse(0);
+    await settle();
+    server.answerTheRest();
     await both();
+    const sends = server.sent.length;
     await save(draft, leftWith);
-    assert.equal(server.sent.length, 2, "the view stores this: there is nothing to send");
+    assert.equal(server.sent.length, sends, "the view stores this: there is nothing to send");
   });
 
   test("a change made since is compared with the newer save, though the older one failed", async () => {
@@ -480,9 +619,73 @@ describe("a page that comes back after leaving", () => {
     await settle();
     server.answer(1);
     await settle();
-    assert.deepEqual(server.sent[2], { config: { rowHeight: "short", sorts: [] } });
     server.answer(2);
+    await settle();
+    assert.deepEqual(server.sent[3], { config: { rowHeight: "short", sorts: [] } });
+    server.answer(3);
     await Promise.all([back, both()]);
+  });
+
+  test("said again with nothing new, the save sent on leaving goes again once", async () => {
+    const server = slowServer();
+    const { both, draft } = await overtaken(server);
+    draft.leave();
+    assert.equal(server.sent.length, 2);
+    server.answerTheRest();
+    await both();
+    assert.equal(server.sent.length, 3);
+  });
+
+  test("said again with a change, the newest save is the last to go", async () => {
+    const server = slowServer();
+    const { both, draft } = await overtaken(server);
+    draft.change((config) => ({ ...config, rowHeight: "extra-tall" }));
+    draft.leave();
+    assert.deepEqual(server.outliving, [1, 2]);
+    server.answerTheRest();
+    await both();
+    assert.equal(server.stored().rowHeight, "extra-tall");
+    assert.deepEqual(server.stored().sorts, byName);
+    assert.deepEqual(server.sent.at(-1), server.sent[2]);
+  });
+
+  test("a save sent on leaving that failed doesn't go again", async () => {
+    const server = slowServer();
+    const { both } = await overtaken(server);
+    server.refuse(1);
+    await settle();
+    server.answer(0);
+    await both();
+    assert.equal(server.sent.length, 2);
+  });
+
+  test("when it can't go again, the draft stays and is compared with what was sent", async () => {
+    const server = slowServer();
+    const { both, draft } = await overtaken(server);
+    server.answer(0);
+    server.answer(1);
+    await settle();
+    server.refuse(2);
+    await both();
+    assert.equal(draft.current().rowHeight, "medium");
+    await save(draft, leftWith);
+    assert.equal(server.sent.length, 3, "a later change goes as ever: this one isn't one");
+  });
+
+  test("`flush` waits for it all, a change it was left with ending at the save that took it", async () => {
+    const server = slowServer();
+    const draft = draftOn(server);
+    const first = save(draft, tall);
+    await settle();
+    const queued = save(draft, medium);
+    await settle();
+    draft.leave();
+    server.answer(0);
+    assert.equal(await resolved(queued), false, "the save it was queued for is unanswered");
+    server.answer(1);
+    assert.equal(await resolved(queued), false, "and hasn't gone again");
+    server.answer(2);
+    await Promise.all([first, queued]);
   });
 
   test("a failed save sent on leaving is forgotten, as any failed save is", async () => {
@@ -528,9 +731,28 @@ describe("a page that comes back after leaving", () => {
     assert.equal(server.sent.length, 2, "and for the one sent on leaving");
     server.answer(1);
     await settle();
-    assert.deepEqual(server.sent[2], { config: { rowHeight: "tall", sorts: [] } });
-    assert.deepEqual(server.outliving, [1], "and it can die with the page again");
+    assert.equal(server.sent.length, 3, "and for that one to go again");
     server.answer(2);
+    await settle();
+    assert.deepEqual(server.sent[3], { config: { rowHeight: "tall", sorts: [] } });
+    assert.deepEqual(server.outliving, [1], "and it can die with the page again");
+    server.answer(3);
+    await Promise.all([next, both()]);
+  });
+
+  test("the one sent on leaving answering first, the next still waits for the older one", async () => {
+    const server = slowServer();
+    const { both, draft } = await overtaken(server);
+    const next = save(draft, tall);
+    server.answer(1);
+    await settle();
+    assert.equal(server.sent.length, 2);
+    server.answer(0);
+    await settle();
+    server.answer(2);
+    await settle();
+    assert.equal(server.sent.length, 4);
+    server.answer(3);
     await Promise.all([next, both()]);
   });
 
@@ -543,6 +765,9 @@ describe("a page that comes back after leaving", () => {
     await settle();
     assert.deepEqual(draft.current().filter, short.filter);
     server.answer(1);
+    await settle();
+    assert.deepEqual(draft.current().filter, short.filter);
+    server.answer(2);
     await both();
     assert.deepEqual(draft.current().filter, openDeals);
     assert.equal(draft.current().rowHeight, "medium");

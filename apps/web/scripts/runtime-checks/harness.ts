@@ -211,6 +211,35 @@ export const holdCall = async (page: Page, procedure: string) => {
   return { held };
 };
 
+/**
+ * Lets the page's next call of `procedure` reach the server and keeps the answer in the browser:
+ * `held` gives what delivers it, once the server has answered.
+ */
+export const holdAnswer = async (page: Page, procedure: string) => {
+  const { promise: held, resolve } = Promise.withResolvers<() => Promise<void>>();
+  await page.route(
+    `**/api/orpc/${procedure}`,
+    async (route) => {
+      const response = await route.fetch();
+      resolve(() => route.fulfill({ response }));
+    },
+    { times: 1 },
+  );
+  return { held };
+};
+
+/** Has the page report it was hidden and came back, as a tab looked away from does. */
+export const hideAndReturn = (page: Page) =>
+  page.evaluate(() => {
+    for (const visibilityState of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: visibilityState,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+  });
+
 /** Waits for the locator's first match to show. */
 export const shown = (locator: Locator) => locator.first().waitFor();
 

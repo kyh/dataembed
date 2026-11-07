@@ -224,6 +224,19 @@ describe("createCallFetch", () => {
     }
   });
 
+  test("keeps the status of an answer with no content, though a browser gives it a body", async () => {
+    // Chromium gives a 204's response an empty stream where Node's has none, and no new response
+    // can carry a body at these statuses.
+    for (const status of [204, 205, 304]) {
+      const empty = new Response(null, { status });
+      Object.defineProperty(empty, "body", { value: new ReadableStream() });
+      const callFetch = createCallFetch(() => Promise.resolve(empty));
+      const answer = await callFetch(URL_OF_CALL, call(10), WRITE);
+      assert.equal(answer.status, status);
+      assert.equal(await answer.text(), "");
+    }
+  });
+
   test("leaves a gateway's empty body for the link to read, whatever its status", async () => {
     const headers = { "content-length": "0", "content-type": "text/html" };
     for (const status of [200, 502, 503, 504]) {

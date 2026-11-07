@@ -20,10 +20,13 @@ import {
 } from "../mcp-e2e/scratch-database";
 import type { Check, Run } from "./harness";
 import {
+  absent,
   DESKTOP,
   eventually,
   gone,
   gridRowId,
+  hideAndReturn,
+  holdAnswer,
   holdCall,
   open,
   ownWorkspace,
@@ -708,7 +711,8 @@ const viewSavesOutlivePage = async (
       assert.equal(config.rowHeight, height, why);
     });
 
-  await visit(run, page, `/${slug}/objects/companies?view=${view.id}`);
+  const viewPath = `/${slug}/objects/companies?view=${view.id}`;
+  await visit(run, page, viewPath);
   const rowHeight = page.getByRole("combobox", { name: "Row height" });
   const pickRowHeight = async (name: string) => {
     await rowHeight.click();
@@ -753,6 +757,65 @@ const viewSavesOutlivePage = async (
     const { filter } = await stored();
     assert.equal(filter.conditions[0]?.value, "acme", "a filter value just typed is saved");
   });
+
+  const leaveForPeople = async () => {
+    await page.getByRole("link", { exact: true, name: "People" }).first().click();
+    await page.waitForURL(/objects\/people/u);
+  };
+
+  await settled(page);
+  await pickRowHeight("Medium");
+  await leaveForPeople();
+  await page.reload();
+  await storedHeightIs("medium", "a view left in the app, then the page, is saved");
+
+  await visit(run, page, viewPath);
+  const { held: cancelledHeld } = await holdCall(page, VIEW_WRITE);
+  await pickRowHeight("Tall");
+  const cancelled = await cancelledHeld;
+  await leaveForPeople();
+  await page.reload();
+  await cancelled.continue();
+  await setTimeout(OVERTAKEN_MS, 0);
+  await storedHeightIs("tall", "and so is a save its page cancelled, after leaving the view");
+
+  await visit(run, page, viewPath);
+  const { held: leftHeld } = await holdCall(page, VIEW_WRITE);
+  await pickRowHeight("Medium");
+  const left = await leftHeld;
+  await pickRowHeight("Extra tall");
+  await leaveForPeople();
+  await setTimeout(LEFT_MS, 0);
+  const { rowHeight: whileHeld } = await stored();
+  assert.equal(whileHeld, "tall", "a view left in the app sends nothing past an unanswered save");
+  await left.continue();
+  await setTimeout(OVERTAKEN_MS, 0);
+  await storedHeightIs("extra-tall", "its saves land in their order");
+  await page.getByRole("link", { exact: true, name: "Companies" }).first().click();
+  await shown(rowHeight.getByText("Extra tall"));
+
+  await visit(run, page, viewPath);
+  const { held: answerHeld } = await holdAnswer(page, VIEW_WRITE);
+  await pickRowHeight("Medium");
+  const olderAnswer = await answerHeld;
+  await pickRowHeight("Tall");
+  await hideAndReturn(page);
+  await setTimeout(LEFT_MS, 0);
+  await olderAnswer();
+  await settled(page);
+  await storedHeightIs("tall", "the save sent on being hidden stands");
+  await absent(rowHeight.getByText("Medium"));
+
+  const { held: slowHeld } = await holdCall(page, VIEW_WRITE);
+  await pickRowHeight("Medium");
+  const slow = await slowHeld;
+  await pickRowHeight("Short");
+  await hideAndReturn(page);
+  await storedHeightIs("short", "it doesn't wait for a save that hasn't left");
+  await slow.continue();
+  await settled(page);
+  await storedHeightIs("short", "and that save, landing last, doesn't stay");
+  await absent(rowHeight.getByText("Medium"));
 
   await reload(page);
   await shown(rowHeight.getByText("Short"));

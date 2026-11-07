@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { usePageExit } from "@repo/ui/hooks/use-page-exit";
+import { onPageExit } from "@repo/ui/hooks/use-page-exit";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { JsonObject } from "@repo/contract/crm/value-schema";
@@ -24,9 +24,10 @@ const viewTypeOf: ViewTypeOf = (type) => appRegistry.viewType(type)?.spec;
 /**
  * A view's configuration as the page edits it: the shared parts (the table's columns, filter,
  * sorts, row height) and each view type's options. Changes apply at once (the view and its query
- * read the draft) and are saved after a short pause, right away when the view or the page is left,
- * and when `flush` asks (before the view's type is switched). The draft follows `view.config` where
- * it changes elsewhere (`createViewDraft`). Mount it per view and type (`key`).
+ * read the draft) and are saved after a short pause, right away when the view is left (in their
+ * turn) or the page may be going (past it), and when `flush` asks (before the view's type is
+ * switched). The draft follows `view.config` where it changes elsewhere (`createViewDraft`). Mount
+ * it per view and type (`key`).
  *
  * `config` is the draft as the object's `attributes` (all of them, hidden ones too) now stand,
  * on every render (`sanitizeDraft`): a field deleted, changed upstream or stripped of an option
@@ -67,11 +68,22 @@ export const useViewDraft = (view: View, attributes: readonly Attribute[]) => {
     store.stored(view.config);
   }, [store, view.config]);
 
-  usePageExit(store.leave);
-
-  // Leaving the view (switching tabs, navigating away) saves what's pending immediately, as leaving
-  // the page does: nothing here hears the page go after this.
-  useEffect(() => store.leave, [store]);
+  // Leaving the view (switching tabs, navigating away) isn't leaving the page: what's pending goes
+  // now, in its turn, as nothing cancels a slow save that a newer one would overtake. The page can
+  // still go before that turn comes, so it is heard for as long as the draft holds anything, past
+  // the view's own life.
+  useEffect(() => {
+    const stopHearing = onPageExit(store.leave);
+    const saveAll = async () => {
+      await store.flush();
+      if (!store.pending()) {
+        stopHearing();
+      }
+    };
+    return () => {
+      void saveAll();
+    };
+  }, [store]);
 
   /** Changes the parts every view type shares. */
   const update = useCallback(

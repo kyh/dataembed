@@ -55,9 +55,13 @@ export const createCallFetch = (send: Send = (url, init) => globalThis.fetch(url
       // in: given back any sooner, the next write of a burst would be refused. The link reads the
       // whole answer before its call resolves, so waiting here costs it nothing.
       const answer = await response.arrayBuffer();
-      // No new response can take a bodiless answer's status (a redirect's 0, a 204), and reading
-      // one leaves it readable. An empty body is still a body, spent now, so that one needs a copy.
-      return response.body === null ? response : new Response(answer, response);
+      // No new response can take a bodiless answer's status (a redirect's 0), and reading one leaves
+      // it readable. Any other is spent now, so it needs a copy, and a copy of nothing has no body:
+      // a browser gives a 204 an empty stream, and no new response can hold even that at its status.
+      if (response.body === null) {
+        return response;
+      }
+      return new Response(answer.byteLength === 0 ? null : answer, response);
     } finally {
       inFlightBytes -= bytes;
     }

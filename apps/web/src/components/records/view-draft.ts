@@ -1,3 +1,5 @@
+import { ORPCError } from "@orpc/client";
+
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { ViewConfig, ViewSharedConfig } from "@repo/contract/crm/view-schema";
 
@@ -74,8 +76,14 @@ interface ViewDraftOptions {
  * the saves queued behind that one stay back. It can't count on that save landing, and that save
  * dies with the page: if it outlived it, it could land after the save sent on leaving and put an
  * older value back. So the save sent on leaving names every part the view may store differently
- * whichever way that one ended. On a page that comes back it is the newest save like any other:
- * the older one's answer or failure changes nothing, and saves go one at a time again.
+ * whichever way that one ended. A page that comes back had that save live on: stored or answered
+ * last, it can put the older value back, in the view or in the page's read of it, and only a save
+ * sent after it can tell. So once both are over the save sent on leaving goes again, and saves go
+ * one at a time from there.
+ *
+ * The browser fails a save it cancels before `pagehide` has reached every listener, so `leave` can
+ * hear of a page going just after that save failed. A failed save is forgotten, but unless the
+ * server refused it, what it carried still goes on `leave`, once.
  */
 export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: ViewDraftOptions) => {
   let draft = saved;
@@ -87,6 +95,8 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
   let stored: ViewConfig | null = null;
   // A change not handed to the queue yet.
   let unsaved = false;
+  // The newest save got no answer, as one the page cancels on its way out, and goes on `leave`.
+  let cutOff = false;
   let saving = 0;
   let queue: Promise<void> = Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -118,12 +128,18 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
     }
   };
 
-  const run = async (next: ViewConfig, leaving: boolean) => {
-    const previous = unanswered ?? lastSent;
-    const save = nextViewSave(lastSent, next, type, previous);
+  /** Sends what `next` calls for, or `save` when given; answers with what landed, if it did. */
+  const run = async (
+    next: ViewConfig,
+    leaving: boolean,
+    save = nextViewSave(lastSent, next, type, unanswered ?? lastSent),
+  ) => {
+    cutOff = false;
     if (save === null) {
-      return;
+      return null;
     }
+    const previous = unanswered ?? lastSent;
+    let landed: ViewSave | null = null;
     sends += 1;
     const sent = sends;
     lastSent = savableConfig(next);
@@ -136,16 +152,19 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
         newestAnswered = sent;
         stored = answer;
       }
-    } catch {
+      landed = save;
+    } catch (error) {
       // The view keeps what it had; the save's mutation showed why. A newer save already carries
       // what this one did, and it is what `lastSent` now tells.
       if (sent === sends) {
         lastSent = previous;
+        cutOff = !leaving && !(error instanceof ORPCError);
       }
     }
     if (sent === sends) {
       unanswered = null;
     }
+    return landed;
   };
 
   /** Puts `turn` on the queue; once it is over, the draft can take in what the view stores. */
@@ -160,23 +179,34 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
     })();
   };
 
-  /** Saves what's pending now, resolving once every save so far has settled. */
-  const flush = (): Promise<void> => {
-    clearTimeout(timer);
-    if (!unsaved) {
-      return queue;
+  /** Resolves once no save is left: `leave` can put one on the queue past a turn it ends early. */
+  const drained = async (): Promise<void> => {
+    const last = queue;
+    await last;
+    if (last !== queue) {
+      await drained();
     }
-    unsaved = false;
-    const next = prepare(draft);
-    const leavingsSoFar = leavings;
-    enqueue(async (before) => {
-      await before;
-      if (leavingsSoFar === leavings) {
-        await run(next, false);
-      }
-    });
-    return queue;
   };
+
+  /** Saves what's pending now, resolving once every save has settled. */
+  const flush = () => {
+    clearTimeout(timer);
+    if (unsaved) {
+      unsaved = false;
+      const next = prepare(draft);
+      const leavingsSoFar = leavings;
+      enqueue(async (before) => {
+        await before;
+        if (leavingsSoFar === leavings) {
+          await run(next, false);
+        }
+      });
+    }
+    return drained();
+  };
+
+  /** Whether the draft holds what the view may not store yet, for `leave` to send. */
+  const pending = () => unsaved || cutOff || saving > 0;
 
   return {
     /** Applies a change to the draft, saving it after the quiet period. */
@@ -191,16 +221,21 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
     /** Sends what the view doesn't store for sure yet, now, in one save that outlives the page. */
     leave: () => {
       clearTimeout(timer);
-      if (!unsaved && saving === 0) {
+      if (!pending()) {
         return;
       }
+      const overtaking = saving > 0;
       unsaved = false;
       leavings += 1;
       const next = prepare(draft);
       enqueue(async (before) => {
-        await Promise.all([before, run(next, true)]);
+        const [, landed] = await Promise.all([before, run(next, true)]);
+        if (overtaking && landed !== null) {
+          await run(lastSent, false, landed);
+        }
       });
     },
+    pending,
     /** Sets what a draft goes through just before it is saved. */
     prepareWith: (preparing: (next: ViewConfig) => ViewConfig) => {
       prepare = preparing;
