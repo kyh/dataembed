@@ -13,8 +13,6 @@ import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 
-import { detailTexts } from "./related-panel-details";
-
 /** Columns shown per related record besides its title, where the section is wide enough. */
 const DETAIL_COLUMNS = 3;
 
@@ -77,16 +75,14 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
                     titleOf(row.values)
                   )}
                 </td>
-                {detailTexts(host.fields.format, details, row.values, hydrated).map(
-                  ({ id, text }) => (
-                    <td
-                      key={id}
-                      className="hidden max-w-48 truncate px-3 py-1.5 text-muted-foreground @lg:table-cell"
-                    >
-                      {text}
-                    </td>
-                  ),
-                )}
+                {details.map((attribute) => (
+                  <td
+                    key={attribute.id}
+                    className="hidden max-w-48 truncate px-3 py-1.5 text-muted-foreground @lg:table-cell"
+                  >
+                    {host.fields.format(attribute, row.values[attribute.id], { viewer: hydrated })}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
