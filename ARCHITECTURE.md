@@ -479,12 +479,29 @@ personal. `views.reorder` takes every view the caller sees, and other members' p
 their positions; a list that changed since it was read is a BAD_REQUEST with
 `data.reason: "list-changed"`.
 
-A privacy change, a shared view's delete and a reorder each lock the object's row and then its
-shared views (`lockSharedViews`, `crm/views.ts`), so they run one at a time per object, and one at
-a time with the object's delete, which takes that row first too. The row is what orders them: a
-privacy change rewrites which views are shared, so no order of the views alone holds between a
-writer that listed them before it and one that listed them after. `FOR NO KEY UPDATE`: new views
-and record bookkeeping, which only reference the object, aren't held up.
+A privacy change, a view's delete and a reorder take their locks in one order, parents before
+children: the workspace's row, the object's row, the object's shared views by id
+(`lockSharedViews`, `crm/views.ts`), the caller's `member` row, then the caller's personal views. A
+delete decides whether the view is the last shared one on the row as it stands under those locks.
+
+- **The workspace's row** is the one `lockTeam` locks, taken here `FOR KEY SHARE`, as bookkeeping
+  does: of what locks it, only the workspace's delete conflicts. That delete waits there before its
+  cascade holds a child, and once it has begun these writers wait there holding nothing. Team
+  changes, and writers of other objects, aren't held up.
+- **The object's row**, `FOR NO KEY UPDATE`, runs these writers one at a time per object, and one
+  at a time with the object's delete, which takes that row first too (and not the workspace's, so
+  it is ordered against them, not against the workspace's delete). It is what orders them: a
+  privacy change rewrites which views are shared, so no order of the views alone holds between a
+  writer that listed them before it and one that listed them after. New views and record
+  bookkeeping, which only reference the object, aren't held up.
+- **The `member` row**, `FOR KEY SHARE`, is taken by a reorder (`lockMembership`) and by the foreign
+  key of a view made personal, both after the shared views. Ending a membership locks the
+  workspace's row and deletes the `member` row, and its cascade then takes the person's views. So a
+  reorder and the end of its caller's membership run one after the other: its `UPDATE` reaches the
+  personal views in its plan's order and the cascade in that of `view_owner_idx`, and no sort makes
+  those agree.
+
+A rename or a config change locks only its view's row, and waits for nothing while it holds it.
 
 The records page (`components/records/object-view.tsx`) frames every view type. It hands the type's
 component `ViewTypeProps`: `Header` (the page header and view switcher), `Toolbar` (search, filter,

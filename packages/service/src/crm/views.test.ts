@@ -6,9 +6,10 @@ import { ORPCError } from "@orpc/server";
 import type { View } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
-import { eq, sql } from "@repo/db";
+import { and, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { view as viewTable } from "@repo/db/drizzle-schema";
+import { crmObject, view as viewTable } from "@repo/db/drizzle-schema";
+import { member as memberTable, organization } from "@repo/db/drizzle-schema-auth";
 import { z } from "zod";
 
 import { setPluginEnabled } from "../plugins/runtime";
@@ -29,7 +30,7 @@ import type { DbExecutor } from "./db-executor";
 import { describeWorkspace } from "./describe";
 import { createObject, deleteObject, getObject } from "./objects";
 import { listRecords } from "./records";
-import { removeMember } from "./team";
+import { deleteWorkspace, removeMember } from "./team";
 import { createView, deleteView, reorderViews, updateView } from "./views";
 
 const BOARD = "kanban/board";
@@ -680,6 +681,148 @@ describe("views", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(
       outcomes.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason] : [])),
       [],
+    );
+  });
+
+  test("a reorder and its person's removal don't deadlock", async () => {
+    const leaving = await addMember(fixture.organizationId, "member", "Rae");
+    const rae = createWorkspaceContext({
+      actor: { id: leaving, name: "Rae", type: "user" },
+      organizationId: fixture.organizationId,
+      role: "member",
+      userId: leaving,
+    });
+    const schema = await createObject(fixture.workspace, {
+      icon: "box",
+      labelPlural: "Exits",
+      labelSingular: "Exit",
+    });
+    const [made] = schema.views;
+    assert.ok(made, "an object starts with a view");
+    const objectId = schema.object.id;
+    const first = viewRow(objectId, viewIdAt("00000000"), 1, leaving);
+    const last = viewRow(objectId, viewIdAt("ffffffff"), 2, leaving);
+    await db.insert(viewTable).values([first, last]);
+    const theirMembership = and(
+      eq(memberTable.organizationId, fixture.organizationId),
+      eq(memberTable.userId, leaving),
+    );
+
+    // A removal's locks, by hand: its cascade walks `view_owner_idx`, and the reorder's plan may
+    // walk `view_pkey`, so their orders differ. Here they do on any plan: `first` is first by id
+    // and in the table, for the reorder, and the removal comes for it last.
+    const { reordering } = await db.transaction(async (tx) => {
+      await tx
+        .select({ id: memberTable.id })
+        .from(memberTable)
+        .where(theirMembership)
+        .for("update");
+      const holder = await holdRow(tx, last.id);
+      const reorder = timed(
+        reorderViews(rae, { object: objectId, views: [first.id, last.id, made.id] }),
+      );
+      await waiterOn(holder);
+      await holdRow(tx, first.id);
+      await tx.delete(memberTable).where(theirMembership);
+      return { reordering: reorder };
+    });
+    const { error } = await reordering;
+    assert.ok(error && listChanged(error), `refused, not: ${error?.message}`);
+
+    const rows = await db.select().from(viewTable).where(eq(viewTable.objectId, objectId));
+    assert.deepEqual(
+      rows.map(({ id }) => id),
+      [made.id],
+    );
+  });
+
+  test("a view made personal and its workspace's deletion don't deadlock", async () => {
+    const doomed = await createTestWorkspace("Dee");
+    try {
+      await bootstrapTestWorkspace(doomed.organizationId);
+      const { view } = await createView(doomed.workspace, {
+        name: "Going",
+        object: "deals",
+        personal: false,
+        type: "table",
+      });
+
+      // The update has the object when the deletion comes. Let go, it writes its owner, whose
+      // foreign key needs the member the deletion's cascade reaches before the objects.
+      const { deleting, unsharing } = await db.transaction(async (tx) => {
+        const holder = await holdRow(tx, view.id);
+        const update = updateView(doomed.workspace, {
+          object: "deals",
+          personal: true,
+          view: view.id,
+        });
+        const updater = await waiterOn(holder);
+        const deletion = deleteWorkspace(doomed.workspace, "Dee's workspace");
+        await waiterOn(updater);
+        return { deleting: deletion, unsharing: update };
+      });
+      await Promise.all([deleting, unsharing]);
+
+      const rows = await db
+        .select()
+        .from(organization)
+        .where(eq(organization.id, doomed.organizationId));
+      assert.deepEqual(rows, []);
+    } finally {
+      await doomed.remove();
+    }
+  });
+
+  test("a privacy change doesn't wait for a team change", async () => {
+    const { view } = await make({ name: "Unhurried" });
+    await db.transaction(async (tx) => {
+      await tx
+        .select({ id: organization.id })
+        .from(organization)
+        .where(eq(organization.id, fixture.organizationId))
+        .for("no key update");
+      await setPersonal(view.id, true);
+    });
+    await deleteView(fixture.workspace, { object: "deals", view: view.id });
+  });
+
+  test("a delete decides on the view as it stands once it holds the object", async () => {
+    const schema = await createObject(fixture.workspace, {
+      icon: "box",
+      labelPlural: "Swaps",
+      labelSingular: "Swap",
+    });
+    const [only] = schema.views;
+    assert.ok(only, "an object starts with a view");
+    const objectId = schema.object.id;
+    const owner = fixture.workspace.userId;
+    const swapped = viewRow(objectId, viewIdAt("7fffffff"), 1, owner);
+    await db.insert(viewTable).values(swapped);
+
+    // Two privacy changes in one: the view the delete read as personal is now the only shared one.
+    const { deleting } = await db.transaction(async (tx) => {
+      await tx
+        .select({ id: crmObject.id })
+        .from(crmObject)
+        .where(eq(crmObject.id, objectId))
+        .for("no key update");
+      const holder = await holdRow(tx, swapped.id);
+      const deletion = timed(deleteView(fixture.workspace, { object: objectId, view: swapped.id }));
+      await waiterOn(holder);
+      await tx.update(viewTable).set({ ownerUserId: null }).where(eq(viewTable.id, swapped.id));
+      await tx.update(viewTable).set({ ownerUserId: owner }).where(eq(viewTable.id, only.id));
+      return { deleting: deletion };
+    });
+    const { error } = await deleting;
+    assert.ok(
+      error && hasCode("BAD_REQUEST")(error) && error.message.includes("last shared view"),
+      `refused, not: ${error?.message}`,
+    );
+
+    const { views } = await getObject(member(), objectId);
+    assert.deepEqual(
+      views.map(({ id }) => id),
+      [swapped.id],
     );
   });
 

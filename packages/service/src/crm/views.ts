@@ -40,6 +40,7 @@ import {
 import { and, asc, eq, inArray, isNull, max, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { crmObject, view } from "@repo/db/drizzle-schema";
+import { member, organization } from "@repo/db/drizzle-schema-auth";
 
 import { enabledPluginIds } from "../plugins/installation-store";
 import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
@@ -444,16 +445,26 @@ const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) =>
 
 /**
  * Locks the object's shared views inside `tx`, so two changes at once can't take away its last
- * one. The object's row comes first, as in `deleteObject`, and it is what orders these writers:
- * a privacy change rewrites which views are shared, so a list read before it commits and one read
- * after name different rows, and no order of rows holds between them. `FOR NO KEY UPDATE`: what
- * only references the object (a new view, a record's bookkeeping) is still written meanwhile.
+ * one. Parents come first, as in bookkeeping:
+ * - The workspace's row, `FOR KEY SHARE`: deleting the workspace waits here, before its cascade
+ *   holds a child, or a privacy change could hold the object while its owner's foreign key waits
+ *   for a member that cascade took on its way to the object. Only that delete conflicts:
+ *   `lockTeam` and changes to other objects go on meanwhile.
+ * - The object's row, as in `deleteObject`, which orders these writers: a privacy change rewrites
+ *   which views are shared, so a list read before it commits and one read after name different
+ *   rows, and no order of rows holds between them. `FOR NO KEY UPDATE`: what only references the
+ *   object (a new view, a record's bookkeeping) is still written meanwhile.
  *
- * Always before any single view's row (`lockViewRow`) or a statement over several
- * (`reorderViews`): a transaction that held a row while it took these would deadlock against
- * another doing the same.
+ * Always first in `tx`, and before any single view's row (`lockViewRow`) or a statement over
+ * several (`reorderViews`): a transaction that held a row while it took these would deadlock
+ * against another doing the same.
  */
 const lockSharedViews = async (tx: DbExecutor, organizationId: string, objectId: string) => {
+  await tx
+    .select({ id: organization.id })
+    .from(organization)
+    .where(eq(organization.id, organizationId))
+    .for("key share");
   await tx
     .select({ id: crmObject.id })
     .from(crmObject)
@@ -471,6 +482,23 @@ const lockSharedViews = async (tx: DbExecutor, organizationId: string, objectId:
     )
     .orderBy(asc(view.id))
     .for("update");
+};
+
+/**
+ * Keeps `viewer`'s membership inside `tx`, before a statement over several of their personal views
+ * (`reorderViews`). The cascade that ends a membership locks those rows in the order of
+ * `view_owner_idx` and the statement in that of its plan, which no sort can match, so the two meet
+ * on this parent instead. `FOR KEY SHARE`: only deleting the member conflicts.
+ */
+const lockMembership = async (tx: DbExecutor, { organizationId, userId }: Viewer) => {
+  if (userId === null) {
+    return;
+  }
+  await tx
+    .select({ id: member.id })
+    .from(member)
+    .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
+    .for("key share");
 };
 
 /** A view of the workspace `viewer` sees as it stands now, locked inside `tx`; else NOT_FOUND. */
@@ -574,17 +602,16 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
 };
 
 export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput) => {
-  const { object, row: existing } = await resolveViewRow(workspace, ref);
+  const { object, row: found } = await resolveViewRow(workspace, ref);
   await db.transaction(async (tx) => {
-    if (existing.ownerUserId === null) {
-      const shared = await lockSharedViews(tx, workspace.organizationId, existing.objectId);
-      if (!shared.some(({ id }) => id !== existing.id)) {
-        throw badRequest(
-          `${object.labelPlural}' last shared view can't be deleted: an object always has a view everyone sees.`,
-        );
-      }
+    const shared = await lockSharedViews(tx, workspace.organizationId, found.objectId);
+    const existing = await lockViewRow(tx, workspace, found.id);
+    if (existing.ownerUserId === null && !shared.some(({ id }) => id !== existing.id)) {
+      throw badRequest(
+        `${object.labelPlural}' last shared view can't be deleted: an object always has a view everyone sees.`,
+      );
     }
-    await tx.delete(view).where(and(visibleTo(workspace), eq(view.id, existing.id)));
+    await tx.delete(view).where(eq(view.id, existing.id));
   });
   return { deleted: true };
 };
@@ -601,6 +628,7 @@ export const reorderViews = async (workspace: WorkspaceContext, input: ReorderVi
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
   await db.transaction(async (tx) => {
     await lockSharedViews(tx, workspace.organizationId, object.id);
+    await lockMembership(tx, workspace);
     const rows = await loadViewRows(tx, workspace, [object.id]);
     const ordered = input.views.map((ref) => {
       const row = findViewRow(object, rows, ref);
