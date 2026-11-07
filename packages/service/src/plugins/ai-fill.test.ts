@@ -9,7 +9,7 @@ import { MockLanguageModelV4 } from "ai/test";
 
 import { createAttribute, deleteAttribute, updateAttribute } from "../crm/attributes";
 import { getObject } from "../crm/objects";
-import { getRecords, setRecordCells } from "../crm/records";
+import { deleteRecords, getRecords, setRecordCells } from "../crm/records";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { createRecord } from "../testing/records";
 import type { TestWorkspace } from "../testing/workspace-fixture";
@@ -24,8 +24,9 @@ import { getPluginRegistry } from "./registry";
 
 /**
  * ai-enrich's fill job on a real record service, with only the model stood in (the test
- * environment has no AI key): a field that changes while a run computes its cells fails or skips
- * those cells alone, and the rest of the batch is filled.
+ * environment has no AI key): a field that changes or a record that goes while a run computes its
+ * cells fails or skips those cells alone, the rest of the batch is filled, and an answer that
+ * doesn't fit its field never erases a value.
  */
 const USAGE = {
   inputTokens: { cacheRead: 0, cacheWrite: 0, noCache: 1, total: 1 },
@@ -51,7 +52,7 @@ const answering = (answer: (prompt: string) => Promise<JsonValue>) =>
 /** More than the fill's concurrency: the last cell starts only after an earlier one finished. */
 const NAMES = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"];
 
-describe("an AI fill whose field changes while it runs", { skip: dbSuiteSkip }, () => {
+describe("an AI fill on a real record service", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let companies: ObjectWithSchema;
   let recordIds: string[] = [];
@@ -85,7 +86,7 @@ describe("an AI fill whose field changes while it runs", { skip: dbSuiteSkip }, 
   };
 
   /** Steps the job as the run engine does, with a new context per step, until it is done. */
-  const fill = async (attributeIds: string[], model: MockLanguageModelV4) => {
+  const fill = async (attributeIds: string[], model: MockLanguageModelV4, ids = recordIds) => {
     const plugin = getPluginRegistry().plugins.get("ai-enrich");
     const job = plugin?.jobs.get("fill");
     assert.ok(plugin && job);
@@ -111,7 +112,7 @@ describe("an AI fill whose field changes while it runs", { skip: dbSuiteSkip }, 
           ...ctx,
           ai: { model: () => Promise.resolve(model), modelId: () => Promise.resolve("stand-in") },
         },
-        input: { attributeIds, object: companies.object.id, onlyEmpty: false, recordIds },
+        input: { attributeIds, object: companies.object.id, onlyEmpty: false, recordIds: ids },
         run: { id: "run", isCancelled: () => Promise.resolve(false), log: logged },
         state,
       });
@@ -229,5 +230,80 @@ describe("an AI fill whose field changes while it runs", { skip: dbSuiteSkip }, 
       await cellsOf(kept),
       NAMES.map(() => ({ error: null, status: "done", value: "kept" })),
     );
+  });
+
+  test("a record deleted mid-run is skipped, not counted as filled", async () => {
+    const nameId = companies.attributes.find((attribute) => attribute.slug === "name")?.id ?? "";
+    const made = await Promise.all(
+      ["Doomed Co", "Lasting Co"].map((name) =>
+        createRecord(fixture.workspace, { object: "companies", values: { [nameId]: name } }),
+      ),
+    );
+    const [doomed = "", lasting = ""] = made.map(({ record }) => record.id);
+    const summary = await aiField("Summary", { prompt: "Sum up {{name}}" });
+    const model = answering(async (prompt) => {
+      if (prompt.includes("Sum up Doomed Co")) {
+        await deleteRecords(fixture.workspace, {
+          object: companies.object.id,
+          recordIds: [doomed],
+        });
+      }
+      return "Summed up";
+    });
+
+    const { log, result } = await fill([summary], model, [doomed, lasting]);
+
+    assert.deepEqual(result, { cancelled: false, failed: 0, filled: 1, processed: 2 });
+    assert.deepEqual(log, ["info: Done: 1 filled, 0 failed."]);
+    const rows = await getRecords(fixture.workspace, {
+      object: "companies",
+      recordIds: [doomed, lasting],
+    });
+    assert.deepEqual(
+      rows.map((row) => [row.id, row.values[summary]]),
+      [[lasting, "Summed up"]],
+    );
+  });
+
+  test("an answer that isn't a date or URL fails its cell and keeps the value", async () => {
+    const cases = [
+      { held: "2019-04-01", label: "Founded", outputType: "date", typed: "April 2019" },
+      { held: "https://acme.com/", label: "Careers page", outputType: "url", typed: "n/a" },
+    ];
+    for (const { held, label, outputType, typed } of cases) {
+      const attribute = await aiField(label, { outputType, prompt: `Find {{name}}'s ${label}` });
+      await setRecordCells(fixture.workspace, {
+        cells: recordIds.map((recordId) => ({
+          attributeId: attribute,
+          recordId,
+          status: "done",
+          value: held,
+        })),
+        object: companies.object.id,
+      });
+
+      const { result } = await fill(
+        [attribute],
+        answering(() => Promise.resolve(typed)),
+      );
+
+      const reason = `The model's answer didn't fit the ${outputType} format. Run it again or make the prompt more specific.`;
+      assert.deepEqual(result, { cancelled: false, failed: 6, filled: 0, processed: 6 });
+      assert.deepEqual(
+        await cellsOf(attribute),
+        NAMES.map(() => ({ error: reason, status: "failed", value: held })),
+      );
+
+      const emptied = await fill(
+        [attribute],
+        answering(() => Promise.resolve(null)),
+      );
+
+      assert.deepEqual(emptied.result, { cancelled: false, failed: 0, filled: 6, processed: 6 });
+      assert.deepEqual(
+        await cellsOf(attribute),
+        NAMES.map(() => ({ error: null, status: "done", value: null })),
+      );
+    }
   });
 });

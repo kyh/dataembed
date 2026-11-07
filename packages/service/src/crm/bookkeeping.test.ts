@@ -2433,6 +2433,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
       const first = await raceOverlayWithDelete(target, true);
       assert.deepEqual(first.outcomes.removed.value, { deleted: 2 }, target.kind);
       assert.equal(first.outcomes.fill.error, null, `${target.kind}: ${first.outcomes.fill.error}`);
+      assert.deepEqual(first.outcomes.fill.value, { written: 0 }, target.kind);
       assert.ok(
         first.outcomes.type.error && hasCode("NOT_FOUND")(first.outcomes.type.error),
         `${target.kind}: ${first.outcomes.type.error}`,
@@ -2456,6 +2457,7 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
         null,
         `${target.kind}: ${second.outcomes.fill.error}`,
       );
+      assert.deepEqual(second.outcomes.fill.value, { written: 1 }, target.kind);
       assert.equal(
         second.outcomes.type.error,
         null,

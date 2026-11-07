@@ -5,7 +5,7 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 
 import type { AiConfig } from "./config";
 import { DEFAULT_CONFIG } from "./config";
-import { buildOutputSchema, coerceOutputValue, storedAiValueSchema } from "./output";
+import { buildOutputSchema, coerceOutputValue, isUnfitAnswer, storedAiValueSchema } from "./output";
 
 const configFor = (outputType: AiConfig["outputType"], options: string[] = []): AiConfig => ({
   ...DEFAULT_CONFIG,
@@ -96,6 +96,18 @@ describe("coerceOutputValue", () => {
 const accepts = (config: AiConfig | null, value: JsonValue) =>
   storedAiValueSchema(config).safeParse(value).success;
 
+describe("isUnfitAnswer", () => {
+  it("tells an answer that doesn't read as the type from no answer at all", () => {
+    const date = configFor("date");
+    assert.equal(isUnfitAnswer(date, "May 2024"), true);
+    assert.equal(isUnfitAnswer(configFor("url"), "n/a"), true);
+    assert.equal(isUnfitAnswer(date, "2024-05-01"), false);
+    assert.equal(isUnfitAnswer(date, null), false);
+    assert.equal(isUnfitAnswer(date, "   "), false);
+    assert.equal(isUnfitAnswer(configFor("verdict"), "maybe"), false);
+  });
+});
+
 describe("storedAiValueSchema", () => {
   it("refuses a value that isn't of the field's output type", () => {
     assert.equal(accepts(configFor("number"), 42), true);
@@ -121,18 +133,20 @@ describe("storedAiValueSchema", () => {
     );
   });
 
-  it("keeps whatever the model writes once coerced", () => {
+  it("takes every answer that coerces, and nothing coerces to a value it refuses", () => {
     const select = configFor("select", ["Seed"]);
     for (const [config, raw] of [
       [configFor("verdict"), "No match"],
       [configFor("number"), "1,200"],
-      [configFor("date"), "On 2026-01-31."],
+      [configFor("date"), "2026-01-31T09:30:00Z"],
       [configFor("url"), "acme.com"],
       [select, " seed "],
     ] as const) {
       const value = coerceOutputValue(config, raw);
-      assert.ok(value === null || accepts(config, value), `${config.outputType}: ${raw}`);
+      assert.notEqual(value, null, `${config.outputType}: ${raw}`);
+      assert.ok(value !== null && accepts(config, value), `${config.outputType}: ${raw}`);
     }
+    assert.equal(coerceOutputValue(configFor("date"), "On 2026-01-31."), null);
   });
 
   it("keeps any JSON when the config no longer parses", () => {

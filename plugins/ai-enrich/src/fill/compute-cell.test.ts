@@ -4,7 +4,7 @@ import { describe, it, mock } from "node:test";
 import { APICallError, RetryError } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 
-import type { JsonObject, RecordRow } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import { MODEL_ERROR_MESSAGES } from "@repo/plugin-sdk/model-error";
 import { makeAttribute, makeObject } from "@repo/plugin-sdk/testing";
 
@@ -54,6 +54,16 @@ const scopeWith = (model: MockLanguageModelV4, ctx = makeContext()): FillScope =
   modelId: "anthropic/claude-sonnet-4.5",
   object: makeObject({ labelAttributeId: name.id }),
 });
+
+/** The cell an AI field of `outputType` gets when the model answers `value`. */
+const answerCell = (outputType: string, value: JsonValue) => {
+  const model = answeringModel({ evidence: null, reasoning: "From the site.", value }, []);
+  return computeCell(scopeWith(model), {
+    attribute: sellsToBanks,
+    config: aiConfigSchema.parse({ outputType, prompt: "Find it" }),
+    record,
+  });
+};
 
 describe("computeCell", () => {
   it("renders the prompt, reads the website and records provenance", async () => {
@@ -153,5 +163,35 @@ describe("computeCell", () => {
     });
     assert.equal(write.status, "failed");
     assert.match(write.error ?? "", /didn't fit the verdict format/u);
+  });
+
+  it("fails a date or URL answer that doesn't read as one, so the old value stays", async () => {
+    for (const [outputType, answer] of [
+      ["date", "April 2019"],
+      ["date", "2019"],
+      ["date", "2023-02-29"],
+      ["url", "n/a"],
+      ["url", "ftp://acme.com"],
+    ] as const) {
+      const write = await answerCell(outputType, answer);
+      assert.equal(write.status, "failed", answer);
+      assert.match(write.error ?? "", new RegExp(`didn't fit the ${outputType} format`, "u"));
+      assert.equal("value" in write, false, answer);
+    }
+  });
+
+  it("stores a null or blank answer as done: the model found nothing", async () => {
+    for (const [outputType, answer] of [
+      ["date", null],
+      ["date", "  "],
+      ["url", null],
+      ["url", ""],
+      ["text", null],
+    ] as const) {
+      const write = await answerCell(outputType, answer);
+      assert.equal(write.status, "done", `${outputType}: ${answer}`);
+      assert.equal(write.error, null);
+      assert.equal(write.value, null);
+    }
   });
 });

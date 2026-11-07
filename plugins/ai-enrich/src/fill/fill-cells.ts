@@ -47,40 +47,51 @@ export const queuedWrites = (cells: readonly CellRef[]): CellWrite[] =>
 export const cellsOf = (recordIds: readonly string[], attributeIds: readonly string[]): CellRef[] =>
   recordIds.flatMap((recordId) => attributeIds.map((attributeId) => ({ attributeId, recordId })));
 
-/** Writes one cell; answers why when its field refused it, null when it was written. */
-const writeCell = async (scope: FillScope, write: CellWrite): Promise<string | null> => {
+/** What became of one cell's write: stored, dropped with its record, or refused by its field. */
+type WriteResult = { kind: "gone" | "written" } | { kind: "refused"; message: string };
+
+const writeCell = async (scope: FillScope, write: CellWrite): Promise<WriteResult> => {
   try {
-    await scope.ctx.records.setCells({ cells: [write], object: scope.object.id });
-    return null;
+    const { written } = await scope.ctx.records.setCells({
+      cells: [write],
+      object: scope.object.id,
+    });
+    return { kind: written > 0 ? "written" : "gone" };
   } catch (error) {
     const refusal = fieldRefusal.safeParse(error);
     if (!refusal.success) {
       throw error;
     }
-    return refusal.data.message;
+    return { kind: "refused", message: refusal.data.message };
   }
 };
 
 /**
  * Marks a cell `running`, computes it and writes the result. A value its field refuses (the field
  * changed since the run read it) fails this cell alone, its old value kept, with the refusal's
- * words. Answers the write that stuck, or null when even a status is refused: the field is gone,
- * and the cell with it.
+ * words. Answers the write that stuck, or null when none did: its record is gone, or its field is
+ * and refuses even a status.
  */
 const fillCell = async (
   scope: FillScope,
   { cell, task }: { cell: CellRef; task: CellTask },
 ): Promise<CellWrite | null> => {
-  if ((await writeCell(scope, { ...cell, error: null, status: "running" })) !== null) {
+  const marked = await writeCell(scope, { ...cell, error: null, status: "running" });
+  if (marked.kind !== "written") {
     return null;
   }
   const write = await computeCell(scope, task);
-  const refusal = await writeCell(scope, write);
-  if (refusal === null) {
-    return write;
+  const result = await writeCell(scope, write);
+  if (result.kind !== "refused") {
+    return result.kind === "written" ? write : null;
   }
-  const failed: CellWrite = { ...cell, error: `${UNFIT_ANSWER} ${refusal}`, status: "failed" };
-  return (await writeCell(scope, failed)) === null ? failed : null;
+  const failed: CellWrite = {
+    ...cell,
+    error: `${UNFIT_ANSWER} ${result.message}`,
+    status: "failed",
+  };
+  const settled = await writeCell(scope, failed);
+  return settled.kind === "written" ? failed : null;
 };
 
 /**
@@ -125,9 +136,10 @@ export const fillCells = async (options: {
     }
   }
   if (invalid.length > 0) {
-    await ctx.records.setCells({ cells: invalid, object: object.id });
-    outcome.failed += invalid.length;
-    outcome.firstError = INVALID_CONFIG;
+    const { written } = await ctx.records.setCells({ cells: invalid, object: object.id });
+    outcome.failed += written;
+    outcome.skipped += invalid.length - written;
+    outcome.firstError = written > 0 ? INVALID_CONFIG : null;
   }
 
   const writes = await mapWithConcurrency(tasks, FILL_CONCURRENCY, async (entry) => {

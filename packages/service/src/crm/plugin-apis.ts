@@ -159,7 +159,7 @@ export const createPluginApis = (
         if (options.cells.some((cell) => cell.value !== undefined)) {
           objectRows.forget();
         }
-        await setRecordCells(workspace, options, load);
+        return await setRecordCells(workspace, options, load);
       },
       update: async (options) => {
         assertProcedureAccess(workspace, ACCESS.updateRecords);

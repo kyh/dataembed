@@ -1,5 +1,6 @@
 "use client";
 
+import { useIsHydrated } from "@base-ui/utils/hydration";
 import { useQuery } from "@tanstack/react-query";
 import { Icon } from "@repo/ui/components/icon";
 import { Skeleton } from "@repo/ui/components/skeleton";
@@ -12,11 +13,14 @@ import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import { Link, RecordLink, useHost } from "@repo/plugin-sdk/app";
 import type { PanelProps } from "@repo/plugin-sdk/contributions/panels";
 
+import { detailTexts } from "./related-panel-details";
+
 /** Columns shown per related record besides its title, where the section is wide enough. */
 const DETAIL_COLUMNS = 3;
 
 const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
   const host = useHost();
+  const hydrated = useIsHydrated();
   const { attributes, object } = group;
   // Values that fit a compact row: no references (their ids) and nothing too long for one line.
   const details = attributes
@@ -73,14 +77,16 @@ const RelatedGroupTable = ({ group }: { group: RelatedRecords }) => {
                     titleOf(row.values)
                   )}
                 </td>
-                {details.map((attribute) => (
-                  <td
-                    key={attribute.id}
-                    className="hidden max-w-48 truncate px-3 py-1.5 text-muted-foreground @lg:table-cell"
-                  >
-                    {host.fields.format(attribute, row.values[attribute.id])}
-                  </td>
-                ))}
+                {detailTexts(host.fields.format, details, row.values, hydrated).map(
+                  ({ id, text }) => (
+                    <td
+                      key={id}
+                      className="hidden max-w-48 truncate px-3 py-1.5 text-muted-foreground @lg:table-cell"
+                    >
+                      {text}
+                    </td>
+                  ),
+                )}
               </tr>
             ))}
           </tbody>

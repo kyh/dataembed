@@ -99,8 +99,8 @@ const fromText = (config: AiConfig, text: string): JsonValue => {
 
 /**
  * Turns the model's raw `value` into what the cell stores: a value of the output type, or null
- * when it doesn't fit (not a number, an option outside the list, a malformed date). Verdicts
- * fall back to `unknown`. Never throws.
+ * for no answer or one that doesn't fit (not a number, an option outside the list, a malformed
+ * date); `isUnfitAnswer` tells those apart. Verdicts fall back to `unknown`. Never throws.
  */
 export const coerceOutputValue = (config: AiConfig, raw: JsonValue): JsonValue => {
   switch (config.outputType) {
@@ -119,6 +119,14 @@ export const coerceOutputValue = (config: AiConfig, raw: JsonValue): JsonValue =
     }
   }
 };
+
+/**
+ * Whether the model answered something (not null, not blank) that isn't a value of the output
+ * type. Its coerced null must not be stored: that would erase the cell's value over an answer
+ * that said nothing of the kind. Only a real null means the model found nothing.
+ */
+export const isUnfitAnswer = (config: AiConfig, raw: JsonValue) =>
+  coerceOutputValue(config, raw) === null && coerceText(raw) !== null;
 
 /**
  * What an AI field stores, by its output type: the record service checks every written value

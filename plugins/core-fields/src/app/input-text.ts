@@ -2,7 +2,7 @@
 import { getNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { jsonFromText, jsonText, valueText } from "@repo/contract/crm/value-text";
+import { isNumericText, jsonFromText, jsonText, valueText } from "@repo/contract/crm/value-text";
 
 /** The input a core field edits in: its HTML input type, or a number or JSON text. */
 export type InputKind =
@@ -14,6 +14,14 @@ export type InputKind =
   | "date"
   | "datetime-local"
   | "json";
+
+/** A double holds every decimal of up to this many significant digits. */
+const MAX_EXACT_DIGITS = 15;
+
+const significantDigits = (text: string) => {
+  const [mantissa = ""] = text.replace(/^[+-]/u, "").split(/[eE]/u);
+  return mantissa.replace(".", "").replace(/^0+/u, "").replace(/0+$/u, "").length;
+};
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -44,14 +52,19 @@ export const toInputText = (kind: InputKind, value: JsonValue | undefined): stri
   return text;
 };
 
-/** An input's text as the value to store; null clears the field, or for text that isn't one. */
+/**
+ * An input's text as the value to store; null clears the field, or for text that isn't one. A
+ * number with more digits than a double holds stays text, which the record service keeps as typed.
+ */
 const fromInputText = (kind: InputKind, text: string): JsonValue => {
   const trimmed = text.trim();
   if (trimmed === "") {
     return null;
   }
   if (kind === "number") {
-    return getNumberCellValue(trimmed);
+    return isNumericText(trimmed) && significantDigits(trimmed) > MAX_EXACT_DIGITS
+      ? trimmed
+      : getNumberCellValue(trimmed);
   }
   if (kind === "json") {
     return jsonFromText(trimmed) ?? null;
@@ -67,14 +80,17 @@ const fromInputText = (kind: InputKind, text: string): JsonValue => {
 /**
  * What leaving an input with `text` saves: its value (`null` clears the field), or `undefined` to
  * keep the saved one: nothing changed, or the text isn't a value (a typo in a number, JSON that
- * doesn't parse), which keeps it rather than clearing it.
+ * doesn't parse), which keeps it rather than clearing it. So does `badInput`, the input's own
+ * validity flag: a date left part-typed reads as "", exactly as a cleared one does, and only this
+ * tells them apart.
  */
 export const valueToCommit = (
   kind: InputKind,
   text: string,
   initial: string,
+  badInput = false,
 ): JsonValue | undefined => {
-  if (text === initial) {
+  if (text === initial || badInput) {
     return undefined;
   }
   const value = fromInputText(kind, text);

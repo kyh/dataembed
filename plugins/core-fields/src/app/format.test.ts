@@ -64,6 +64,32 @@ describe("core values as text", () => {
     );
   });
 
+  test("shows what a connected Postgres returns that isn't a plain date as it is", () => {
+    for (const text of ["infinity", "-infinity", "0044-03-15 BC", "12000-01-01", "5874897-12-31"]) {
+      assert.equal(formatDate(field("date"), text, pinned), text);
+      assert.equal(formatDate(field("date"), text, viewer), text);
+    }
+    for (const text of [
+      "infinity",
+      "-infinity",
+      "0044-03-15 09:30:00+00 BC",
+      "0044-03-15 09:30:00 BC",
+      "12000-01-01 09:30:00+00",
+      "294276-12-31 23:59:59",
+    ]) {
+      assert.equal(formatTimestamp(field("timestamp"), text, pinned), text);
+      assert.equal(formatTimestamp(field("timestamp"), text, viewer), text);
+    }
+  });
+
+  test("reads the last day a plain date holds", () => {
+    assert.equal(formatDate(field("date"), "9999-12-31", pinned), "12/31/9999");
+    assert.equal(
+      formatTimestamp(field("timestamp"), "9999-12-31T23:59:59Z", pinned),
+      "Dec 31, 9999, 11:59 PM UTC",
+    );
+  });
+
   test("checkboxes read as words", () => {
     assert.equal(formatCheckbox(field("checkbox"), true, pinned), "Yes");
     assert.equal(formatCheckbox(field("checkbox"), false, pinned), "No");
