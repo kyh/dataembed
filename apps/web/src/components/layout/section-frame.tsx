@@ -17,18 +17,22 @@ import { cn } from "cn";
 
 import type { LayoutDoc, LayoutOp, ResolvedSection } from "@repo/contract/layout/layout-schema";
 import type { SlotId } from "@repo/contract/plugin/slots";
-import { isAdditiveSlot, slotsOf, SLOTS } from "@repo/contract/plugin/slots";
+import { slotsOf, SLOTS } from "@repo/contract/plugin/slots";
 
 import { appRegistry } from "@/plugins/registry";
 
 import { useLayoutEditorContext } from "./layout-editor";
 
+/** A slot the page arranges (the side panel is the shell's `ShellAside`: it frames nothing). */
+export type PageSlot = Exclude<SlotId, "shell.aside">;
+
+const isPageSlot = (slot: SlotId): slot is PageSlot => slot !== "shell.aside";
+
 /** How a slot reads in a "Move to …" item. */
-const SLOT_NAMES: Record<SlotId, string> = {
+const SLOT_NAMES: Record<PageSlot, string> = {
   "home.main": "the home page",
   "record.aside": "sidebar",
   "record.tabs": "tabs",
-  "shell.aside": "side panel",
   "shell.sidebar": "sidebar",
 };
 
@@ -58,7 +62,7 @@ interface SectionFrameProps {
   section: ResolvedSection;
   /** The placed sections of its slot, in order. */
   siblings: readonly ResolvedSection[];
-  slot: SlotId;
+  slot: PageSlot;
 }
 
 /**
@@ -74,10 +78,9 @@ export const SectionFrame = ({ children, index, section, siblings, slot }: Secti
   const previous = siblings[index - 1];
   const next = siblings[index + 1];
   const contribution = layout.contributions.find((candidate) => candidate.id === section.id);
-  const declared = contribution?.default.slot ?? slot;
-  const destinations = isAdditiveSlot(declared)
-    ? slotsOf(layout.surface).filter((other) => other !== slot && isAdditiveSlot(other))
-    : [];
+  const destinations = slotsOf(layout.surface)
+    .filter(isPageSlot)
+    .filter((other) => other !== slot);
   const panel = appRegistry.panel(section.id);
   const configurable =
     (contribution?.optionsSchema ?? null) !== null || (panel?.OptionsForm ?? null) !== null;
@@ -89,14 +92,12 @@ export const SectionFrame = ({ children, index, section, siblings, slot }: Secti
       className={cn("flex flex-col gap-2 rounded-lg border bg-card p-2", hidden && "opacity-60")}
     >
       <div className="flex items-center gap-2">
-        {isAdditiveSlot(slot) ? (
-          <SortableItemHandle
-            aria-label={`Drag ${section.title}`}
-            className="rounded p-0.5 text-muted-foreground hover:bg-accent"
-          >
-            <GripVerticalIcon className="size-4" />
-          </SortableItemHandle>
-        ) : null}
+        <SortableItemHandle
+          aria-label={`Drag ${section.title}`}
+          className="rounded p-0.5 text-muted-foreground hover:bg-accent"
+        >
+          <GripVerticalIcon className="size-4" />
+        </SortableItemHandle>
         <Icon name={section.icon} className="size-4 text-muted-foreground" />
         <span className="text-sm font-medium">{section.title}</span>
         <SectionBadges section={section} />
@@ -114,33 +115,27 @@ export const SectionFrame = ({ children, index, section, siblings, slot }: Secti
             <EllipsisIcon />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {isAdditiveSlot(slot) ? (
-              <>
-                <DropdownMenuItem
-                  disabled={!previous}
-                  onClick={() =>
-                    previous && op({ before: previous.id, id: section.id, op: "move" })
-                  }
-                >
-                  {tabs ? "Move left" : "Move up"}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={!next}
-                  onClick={() => next && op({ after: next.id, id: section.id, op: "move" })}
-                >
-                  {tabs ? "Move right" : "Move down"}
-                </DropdownMenuItem>
-                {destinations.map((destination) => (
-                  <DropdownMenuItem
-                    key={destination}
-                    onClick={() => op({ id: section.id, op: "move", slot: destination })}
-                  >
-                    Move to {SLOT_NAMES[destination]}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-              </>
-            ) : null}
+            <DropdownMenuItem
+              disabled={!previous}
+              onClick={() => previous && op({ before: previous.id, id: section.id, op: "move" })}
+            >
+              {tabs ? "Move left" : "Move up"}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={!next}
+              onClick={() => next && op({ after: next.id, id: section.id, op: "move" })}
+            >
+              {tabs ? "Move right" : "Move down"}
+            </DropdownMenuItem>
+            {destinations.map((destination) => (
+              <DropdownMenuItem
+                key={destination}
+                onClick={() => op({ id: section.id, op: "move", slot: destination })}
+              >
+                Move to {SLOT_NAMES[destination]}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => op({ id: section.id, op: hidden ? "show" : "hide" })}>
               {hidden ? "Show" : "Hide"}
             </DropdownMenuItem>
