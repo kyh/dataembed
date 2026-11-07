@@ -18,8 +18,14 @@ import { Link, useHost, useMayCallOnceKnown, usePageContext } from "@repo/plugin
 import { CopilotComposer } from "./copilot-composer";
 import { CopilotError } from "./copilot-error";
 import { useCopilotWrites } from "./copilot-writes";
-import { AssistantMessage, UserMessage, userMessageText } from "./message-parts";
+import {
+  AssistantMessage,
+  SessionLimitApproval,
+  UserMessage,
+  userMessageText,
+} from "./message-parts";
 import type { ApprovalHandlers } from "./message-parts";
+import { heldAtLimit } from "./session-limit";
 import type { ThreadTokens } from "./thread-tokens";
 import { toTurnContext } from "./turn-context";
 import { describeFailure, latestFailure } from "./turn-failure";
@@ -46,18 +52,21 @@ const isVisiblyWorking = (message: EveMessage | undefined) => {
  * don't re-render with every streamed chunk.
  */
 const useApprovals = (agent: EveAgent): ApprovalHandlers => {
-  const { respond } = agent;
+  const { respond, send } = agent;
+  const { inputs } = agent.data;
   const [responding, setResponding] = useState<ReadonlyMap<string, "approve" | "deny">>(
     () => new Map(),
   );
   const onRespond = useCallback(
-    (requestId: string, optionId: string) => {
-      const answer = async () => {
-        setResponding((previous) =>
-          new Map(previous).set(requestId, optionId === "approve" ? "approve" : "deny"),
-        );
+    (requestId: string, optionId: string, answer: "approve" | "deny") => {
+      const deliver = async () => {
+        setResponding((previous) => new Map(previous).set(requestId, answer));
         try {
-          await respond([{ optionId, requestId }]);
+          // Raised again, a session-limit prompt repeats an id eve answered, and `respond` refuses
+          // that id. A message naming an option is an answer all the same.
+          await (inputs[requestId]?.status === "settled"
+            ? send(optionId)
+            : respond([{ optionId, requestId }]));
         } catch (error) {
           const reason = error instanceof Error ? error.message : "";
           toast.error(`Couldn't send your answer${reason === "" ? "." : `: ${reason}`}`);
@@ -68,9 +77,9 @@ const useApprovals = (agent: EveAgent): ApprovalHandlers => {
           return next;
         });
       };
-      void answer();
+      void deliver();
     },
-    [respond],
+    [inputs, respond, send],
   );
   const disabled = agent.status === "resuming";
   return useMemo(() => ({ disabled, onRespond, responding }), [disabled, onRespond, responding]);
@@ -218,6 +227,7 @@ export const ThreadConversation = ({
   const lastUserText = lastUser ? userMessageText(lastUser) : (firstMessage ?? "");
   const lastTurn = Object.values(agent.data.turns).at(-1);
   const ended = hasSessionEnded(agent.events);
+  const limit = heldAtLimit(agent.events);
 
   const send = async (message: string) => {
     scrollToBottom();
@@ -256,6 +266,7 @@ export const ThreadConversation = ({
               <AssistantMessage key={message.id} message={message} approvals={approvals} />
             ),
           )}
+          {limit ? <SessionLimitApproval approvals={approvals} limit={limit} /> : null}
           <ConversationStatus
             agent={agent}
             provider={aiProvider}

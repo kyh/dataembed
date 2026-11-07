@@ -229,6 +229,19 @@ const adminCopilot = async (leg: CopilotLeg) => {
     await setKey.getByRole("button", { name: "Deny" }).click();
     await replied(page, /Used ai_set_api_key|failed|denied/iu);
 
+    // Given no field to fill, the mock samples the tool's schema: an update of no values.
+    await ask(composer, "Please records_update");
+    const update = await pendingApproval(page);
+    await update.getByText(/^Update a record/u).waitFor();
+    const { Values, ...named } = await cardRows(update);
+    assert.equal(Values, "(none)", "an update of nothing says so");
+    assert.deepEqual(Object.keys(named), ["Object", "Record ID"], "and what it would touch");
+    // The mock answers every denial alike, so only their number says this one's reply came.
+    const denials = page.getByText(/tool failed/u);
+    const denied = await denials.count();
+    await update.getByRole("button", { name: "Deny" }).click();
+    await denials.nth(denied).waitFor({ timeout: TURN_TIMEOUT_MS });
+
     await ask(composer, `workspace_remove_member ${quoted("email", leg.target.email)}`);
     const removal = await pendingApproval(page);
     await removal.getByText(`Remove a member: ${leg.target.email}`).waitFor();
@@ -237,6 +250,61 @@ const adminCopilot = async (leg: CopilotLeg) => {
     await replied(page, /Used workspace_remove_member/u);
     const { members } = membersOf.parse(await callOk(leg.ownerKey, "workspace_members"));
     assert.ok(!members.some((member) => member.email === leg.target.email), "removed");
+  } finally {
+    await close();
+  }
+};
+
+/**
+ * A session at its output-token limit (`agent/agent.ts`). The mock's reply repeats the message and
+ * counts four characters a token, so one long message spends it all. A first message is capped,
+ * so this one follows another, and it is one word: a reply of that many overflows the markdown
+ * renderer's stack. Stopped, the prompt comes back with the next message, and the same id: no
+ * token was spent. Approved, that message gets its reply. Each message waits for the turn before
+ * it to end: sent into a running turn it steers that one, and only a new turn meets the limit. The
+ * replies are matched whole, or the list holding an earlier reply and this message would match.
+ */
+const limitFromCopilot = async (leg: CopilotLeg) => {
+  const { close, composer, page } = await openCopilot(
+    leg.browser,
+    leg.admin,
+    workspacePath(leg.workspace.slug),
+  );
+  const turnOver = () =>
+    page
+      .getByRole("button", { exact: true, name: "Stop" })
+      .waitFor({ state: "detached", timeout: TURN_TIMEOUT_MS });
+  const limitPrompt = async () => {
+    const card = await pendingApproval(page);
+    await card.getByText("Session limit reached").waitFor();
+    await card.getByText(/hit the output-token limit/u).waitFor();
+    assert.equal(await card.getAttribute("data-tone"), "default", "going on is no danger");
+    assert.deepEqual(await card.getByRole("button").allTextContents(), ["Stop", "Approve"]);
+    return card;
+  };
+  try {
+    await ask(composer, "Hello");
+    await replied(page, /^Bootstrap reply.*Hello$/u);
+    await ask(composer, "w".repeat(800_100));
+    await replied(page, /^Bootstrap reply.*www$/u);
+    await turnOver();
+
+    await ask(composer, "Still there?");
+    const first = await limitPrompt();
+    await first.getByRole("button", { name: "Stop" }).click();
+    await approvals(page).waitFor({ state: "detached", timeout: TURN_TIMEOUT_MS });
+    await turnOver();
+
+    await ask(composer, "Once more");
+    const second = await limitPrompt();
+    await second.getByRole("button", { name: "Approve" }).click();
+    await replied(page, /^Bootstrap reply.*Once more$/u);
+    assert.equal(await approvals(page).count(), 0, "the fresh budget ends the prompt");
+    await turnOver();
+
+    await ask(composer, "And after");
+    await replied(page, /^Bootstrap reply.*And after$/u);
+    assert.equal(await approvals(page).count(), 0, "and the conversation goes on");
   } finally {
     await close();
   }
@@ -303,6 +371,8 @@ export const runCopilotLeg = async (leg: CopilotLeg) => {
   await boardFromCopilot(leg);
   console.log("  an admin's copilot: asks before reaching out, masks secrets, removes a member");
   await adminCopilot(leg);
+  console.log("  a copilot at its session limit: stopped, asked again, approved");
+  await limitFromCopilot(leg);
   console.log("  the copilot turned off: no token");
   await copilotOff(leg);
   console.log("  a member's copilot leaves the workspace");

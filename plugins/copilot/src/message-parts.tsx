@@ -18,6 +18,7 @@ import { z } from "zod";
 
 import { CopilotMarkdown } from "./copilot-markdown";
 import { LayoutApproval } from "./layout-approval";
+import type { SessionLimit } from "./session-limit";
 import { approvalGroups, describeToolCall } from "./tool-display";
 import type { ApprovalValue, ToolIcon } from "./tool-display";
 
@@ -166,8 +167,14 @@ const ApprovalRows = ({ value }: { value: ApprovalValue }) => {
  * What a call would do, field by field (`approvalGroups`). Secrets are already masked. Its groups
  * are keyed by place, in the order the call lists them: none has an id yet.
  */
-const ProposedValues = ({ input }: { input: JsonValue | undefined }) => {
-  const groups = approvalGroups(input);
+const ProposedValues = ({
+  input,
+  toolName,
+}: {
+  input: JsonValue | undefined;
+  toolName: string;
+}) => {
+  const groups = approvalGroups(toolName, input);
   if (groups.length === 0) {
     return null;
   }
@@ -188,13 +195,41 @@ const ProposedValues = ({ input }: { input: JsonValue | undefined }) => {
 export interface ApprovalHandlers {
   /** Answers are blocked (resuming, or another answer in flight). */
   disabled: boolean;
-  onRespond: (requestId: string, optionId: string) => void;
+  onRespond: (requestId: string, optionId: string, answer: "approve" | "deny") => void;
   /** Request ids answered but not yet settled by the server. */
   responding: ReadonlyMap<string, "approve" | "deny">;
 }
 
 /** The layout tool whose card shows the change as the page would read (`LayoutApproval`). */
 const LAYOUTS_UPDATE = toolNameOf(["layouts", "update"]);
+
+/**
+ * eve holding a conversation at a session limit. No tool would run, so there is no input to lay
+ * out: the prompt is what the person answers, and with the options it lists, as eve takes no
+ * other answer.
+ */
+export const SessionLimitApproval = ({
+  approvals,
+  limit: {
+    options: [proceed, stop],
+    prompt,
+    requestId,
+  },
+}: {
+  approvals: ApprovalHandlers;
+  limit: SessionLimit;
+}) => (
+  <ApprovalCard
+    title="Session limit reached"
+    description={prompt}
+    approveLabel={proceed.label}
+    denyLabel={stop.label}
+    disabled={approvals.disabled}
+    responding={approvals.responding.get(requestId) ?? null}
+    onApprove={() => approvals.onRespond(requestId, proceed.id, "approve")}
+    onDeny={() => approvals.onRespond(requestId, stop.id, "deny")}
+  />
+);
 
 const ToolApproval = ({
   approvals,
@@ -222,13 +257,13 @@ const ToolApproval = ({
       approveLabel="Approve"
       disabled={approvals.disabled}
       responding={approvals.responding.get(requestId) ?? null}
-      onApprove={() => approvals.onRespond(requestId, approveId)}
-      onDeny={() => approvals.onRespond(requestId, denyId)}
+      onApprove={() => approvals.onRespond(requestId, approveId, "approve")}
+      onDeny={() => approvals.onRespond(requestId, denyId, "deny")}
     >
       {layoutChange ? (
         <LayoutApproval input={layoutChange} />
       ) : (
-        <ProposedValues input={display.input} />
+        <ProposedValues toolName={part.toolName} input={display.input} />
       )}
     </ApprovalCard>
   );
@@ -241,11 +276,18 @@ type Block =
 
 /**
  * Groups a reply's parts for layout: runs of tool calls and reasoning become one trace, text
- * stands on its own, and a call waiting for approval becomes a card.
+ * stands on its own, and a call waiting for approval becomes a card. A session-limit prompt comes
+ * as a tool part, but no tool runs and none ever finishes: `SessionLimitApproval` is its card.
  */
 const toBlocks = (parts: readonly EveMessagePart[]): Block[] => {
   const blocks: Block[] = [];
   for (const part of parts) {
+    if (
+      part.type === "dynamic-tool" &&
+      part.toolMetadata?.eve?.inputRequest?.kind === "session-limit"
+    ) {
+      continue;
+    }
     if (part.type === "text") {
       if (part.text.trim().length > 0) {
         blocks.push({ kind: "text", part });

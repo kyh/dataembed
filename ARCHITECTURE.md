@@ -914,8 +914,11 @@ the `copilot` plugin (`plugins/copilot`), the side panel's section, loaded on it
   Copilot's. The person approves every write and every open-world call (any plugin action, a
   connection or model test, an invitation email) before it runs; the approval card is built from
   the catalog (summary and the call's subject, destructive tools in red) and lays the input out
-  whole, a row per field under a label made from its key, `writeOnly` fields masked; only
-  `layouts_update` has a card of its own. The page beside the chat applies each finished write's
+  whole: a row per field under a label made from its key, a record write's records each on their
+  own below the fields around them (an attribute is a field), free-form JSON (`freeForm`) with its
+  own keys and nulls, `writeOnly` fields masked; only `layouts_update` has a card of its own. At a
+  session limit (`agent/agent.ts`) eve holds the conversation on a prompt of its own, no call: a
+  card with eve's words and eve's options. The page beside the chat applies each finished write's
   effects from the same table
   the app's own mutations use (`orpc/mutation-effects.ts`, see [The web app's
   cache](#the-web-apps-cache); `plugins/copilot/src/copilot-writes.ts`, through the host's

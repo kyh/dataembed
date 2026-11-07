@@ -2,8 +2,9 @@
  * The agent tools, derived from the contract: one per procedure agents may call (`callers:
  * "agents"`), named after its path (`records.updateMany` → `records_update_many`), titled by its
  * OpenAPI summary and described by its OpenAPI description (the agent description), with the
- * procedure's declared access and the input fields that carry secrets (`writeOnly`). The
- * procedures only people may call are the excluded operations, each with its `reason`.
+ * procedure's declared access, the input fields that carry secrets (`writeOnly`) and those that
+ * hold free-form JSON (`freeForm`). The procedures only people may call are the excluded
+ * operations, each with its `reason`.
  *
  * Client-safe: the MCP server and the copilot build their tools from it, the copilot's approval
  * cards and labels read it, and so do the docs.
@@ -27,6 +28,8 @@ export interface AgentToolInfo {
   access: AgentAccess;
   /** What the tool does and when to use it, for a model (the procedure's OpenAPI description). */
   description: string;
+  /** Input fields (dotted paths) holding free-form JSON: what's in them isn't the tool's own. */
+  freeForm: readonly string[];
   /** `records_update_many`: what MCP clients and the copilot call. */
   name: string;
   path: ProcedurePath;
@@ -70,18 +73,27 @@ const isWriteOnly = (schema: z.ZodType): boolean => {
   return inner !== schema && isWriteOnly(inner);
 };
 
+/** A map of any JSON (`jsonObjectSchema`, record values), which a map of secrets isn't. */
+const isFreeForm = (schema: z.ZodType) => {
+  const inner = unwrapped(schema);
+  return inner instanceof z.ZodRecord && inner.valueType === jsonValueSchema;
+};
+
 /**
- * Dotted paths of an object schema's fields marked `.meta({ writeOnly: true })`, through nested
- * objects and the options of unions (a discriminated union's: a connection's credentials), each
- * path once.
+ * Dotted paths of an object schema's fields that `matches`, through nested objects and the options
+ * of unions (a discriminated union's: a connection's credentials), each path once.
  */
-const writeOnlyPaths = (schema: z.ZodType, prefix = ""): string[] => {
+const fieldPaths = (
+  schema: z.ZodType,
+  matches: (field: z.ZodType) => boolean,
+  prefix = "",
+): string[] => {
   const inner = unwrapped(schema);
   if (inner instanceof z.ZodUnion) {
     return [
       ...new Set(
         inner.options.flatMap((option) =>
-          option instanceof z.ZodType ? writeOnlyPaths(option, prefix) : [],
+          option instanceof z.ZodType ? fieldPaths(option, matches, prefix) : [],
         ),
       ),
     ];
@@ -90,7 +102,7 @@ const writeOnlyPaths = (schema: z.ZodType, prefix = ""): string[] => {
     return [];
   }
   return Object.entries(inner.shape).flatMap(([key, field]: [string, z.ZodType]) =>
-    isWriteOnly(field) ? [`${prefix}${key}`] : writeOnlyPaths(field, `${prefix}${key}.`),
+    matches(field) ? [`${prefix}${key}`] : fieldPaths(field, matches, `${prefix}${key}.`),
   );
 };
 
@@ -135,13 +147,15 @@ const buildCatalog = (): Catalog => {
     if (access.callers === "people") {
       excluded.push({ access, path, summary });
     } else {
+      const input = inputSchemaOf(procedure);
       tools.push({
         access,
         description: meta?.description ?? "",
+        freeForm: fieldPaths(input, isFreeForm),
         name: toolNameOf(path),
         path,
         summary,
-        writeOnly: writeOnlyPaths(inputSchemaOf(procedure)),
+        writeOnly: fieldPaths(input, isWriteOnly),
       });
     }
   }

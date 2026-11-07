@@ -70,10 +70,12 @@ export const describeToolCall = (toolName: string, input?: JsonValue): ToolDispl
   };
 };
 
-/** The values a record write proposes, for its approval card; `heading` names the record. */
+/** The values a record write proposes, for its approval card. */
 interface ProposedRecord {
-  /** "Record 2 of 3", or the id of the record an update changes; null for a single record. */
+  /** "Record 2 of 3"; null for a single record. */
   heading: string | null;
+  /** The record an update among others changes. */
+  recordId?: string;
   values: JsonObject;
 }
 
@@ -81,7 +83,7 @@ const valuesOf = z.object({ values: jsonObjectSchema });
 const proposedInput = z.union([
   z.object({ records: z.array(valuesOf).min(1) }),
   z.object({ updates: z.array(valuesOf.extend({ recordId: z.string() })).min(1) }),
-  valuesOf.extend({ recordId: z.string().optional() }),
+  valuesOf,
 ]);
 
 /**
@@ -95,17 +97,14 @@ export const proposedRecords = (input?: JsonValue): ProposedRecord[] | null => {
     return null;
   }
   const { data } = parsed;
-  if ("records" in data) {
-    const { length } = data.records;
-    return data.records.map((record, index) => ({
-      heading: length === 1 ? null : `Record ${index + 1} of ${length}`,
-      values: record.values,
-    }));
+  if ("values" in data) {
+    return [{ heading: null, values: data.values }];
   }
-  if ("updates" in data) {
-    return data.updates.map((update) => ({ heading: update.recordId, values: update.values }));
-  }
-  return [{ heading: null, values: data.values }];
+  const records = "records" in data ? data.records : data.updates;
+  return records.map((record, index) => ({
+    ...record,
+    heading: records.length === 1 ? null : `Record ${index + 1} of ${records.length}`,
+  }));
 };
 
 /** A value of a call's input as its approval card lays it out. */
@@ -117,7 +116,7 @@ export type ApprovalValue =
 
 /** A row of an approval card: one field of the input, by a label a person reads. */
 export interface ApprovalField {
-  /** The field as the input names it: labels can repeat (`first_name`, `firstName`), keys can't. */
+  /** The field as the input names it. */
   key: string;
   label: string;
   value: ApprovalValue;
@@ -129,31 +128,67 @@ interface ApprovalGroup {
   heading: string | null;
 }
 
-/** Words `humanize` would spell as a name: "apiKey" reads "API key", "recordIds" "Record IDs". */
-const INITIALISMS = /\b(?:api|ca|id|ssl|url)(?=s?\b)/giu;
+/**
+ * Words `humanize` would spell as a name: "apiKey" reads "API key", "recordIds" "Record IDs". Word
+ * ends by Unicode, as `\b` sees one at any non-ASCII letter: "Idée" holds no "ID".
+ */
+const INITIALISMS = /(?<![\p{L}\p{M}\p{N}])(?:api|ca|id|ssl|url)(?=s?(?![\p{L}\p{M}\p{N}]))/giu;
 
 const fieldLabel = (key: string) =>
   humanize(key).replaceAll(INITIALISMS, (word) => word.toUpperCase());
 
-const approvalValue = (value: JsonValue): ApprovalValue => {
+/** A row per field; keys that would read alike keep their spelling, or nothing tells them apart. */
+const labelled = (
+  fields: readonly (readonly [key: string, value: JsonValue])[],
+  read: (key: string, value: JsonValue) => ApprovalValue,
+): ApprovalField[] => {
+  const labels = fields.map(([key]) => fieldLabel(key));
+  return fields.map(([key, value]) => {
+    const label = fieldLabel(key);
+    return {
+      key,
+      label: labels.indexOf(label) === labels.lastIndexOf(label) ? label : key,
+      value: read(key, value),
+    };
+  });
+};
+
+const CLEAR: ApprovalValue = { kind: "none", text: "(clear)" };
+const NONE: ApprovalValue = { kind: "none", text: "(none)" };
+
+/**
+ * A value as it sits at `path` of the input, or at null inside free-form JSON (`freeForm` names
+ * where that starts). A field's name reads as words and a null clears the field; JSON's keys are
+ * data, spelled as written, and its null is stored as one.
+ */
+const approvalValue = (
+  value: JsonValue,
+  path: string | null,
+  freeForm: readonly string[] = [],
+): ApprovalValue => {
   if (value === null) {
-    return { kind: "none", text: "(clear)" };
+    return path === null ? { kind: "none", text: "(null)" } : CLEAR;
   }
   if (isText(value)) {
     return value.trim() === "" ? { kind: "none", text: "(blank)" } : { kind: "text", text: value };
   }
   if (Array.isArray(value)) {
     return value.length === 0
-      ? { kind: "none", text: "(none)" }
-      : { items: value.map(approvalValue), kind: "list" };
+      ? NONE
+      : { items: value.map((item) => approvalValue(item, path, freeForm)), kind: "list" };
   }
   if (isJsonObject(value)) {
-    const fields = Object.entries(value).map(([key, inner]) => ({
-      key,
-      label: fieldLabel(key),
-      value: approvalValue(inner),
-    }));
-    return fields.length === 0 ? { kind: "none", text: "(none)" } : { fields, kind: "fields" };
+    const fields =
+      path === null || freeForm.includes(path)
+        ? Object.entries(value).map(([key, inner]) => ({
+            key,
+            label: key,
+            value: approvalValue(inner, null),
+          }))
+        : labelled(Object.entries(value), (key, inner) =>
+            approvalValue(inner, path === "" ? key : `${path}.${key}`, freeForm),
+          );
+    return fields.length === 0 ? NONE : { fields, kind: "fields" };
   }
   if (value === true || value === false) {
     return { kind: "text", text: value ? "Yes" : "No" };
@@ -162,25 +197,53 @@ const approvalValue = (value: JsonValue): ApprovalValue => {
 };
 
 /** An input's fields; `{}` has none, and input that isn't an object is one field of its own. */
-const fieldsOf = (input: JsonValue | undefined): readonly ApprovalField[] => {
+const fieldsOf = (
+  input: JsonValue | undefined,
+  freeForm: readonly string[],
+): readonly ApprovalField[] => {
   if (input === undefined) {
     return [];
   }
-  const value = approvalValue(input);
+  const value = approvalValue(input, "", freeForm);
   if (value.kind === "fields") {
     return value.fields;
   }
   return isJsonObject(input) ? [] : [{ key: "input", label: "Input", value }];
 };
 
-/**
- * What a call's approval card lists: each record a write would save, or else the whole input, a
- * row per field and every value whole, as the person approves exactly these. Empty when there is
- * nothing to show. Pass the input as shown (`ToolDisplay.input`: secrets masked).
- */
-export const approvalGroups = (input?: JsonValue): ApprovalGroup[] => {
-  const groups = (proposedRecords(input) ?? [{ heading: null, values: input }]).map(
-    ({ heading, values }) => ({ fields: fieldsOf(values), heading }),
+/** A record's fields: an attribute is one, so a null clears it; its value can be any JSON. */
+const recordFields = ({ recordId, values }: ProposedRecord): readonly ApprovalField[] => {
+  const attributes = Object.entries(values);
+  const fields = labelled(
+    recordId === undefined ? attributes : [["recordId", recordId], ...attributes],
+    (_key, value) => (value === null ? CLEAR : approvalValue(value, null)),
   );
-  return groups.some((group) => group.fields.length > 0) ? groups : [];
+  return attributes.length > 0
+    ? fields
+    : [...fields, { key: "values", label: "Values", value: NONE }];
+};
+
+/** The input fields that hold a record write's records; the rest say what they're written to. */
+const RECORD_FIELDS: ReadonlySet<string> = new Set(["records", "updates", "values"]);
+
+/**
+ * What a call's approval card lists: the whole input, a row per field and every value whole, as
+ * the person approves exactly these, with a write's records each on their own below the fields
+ * around them. Empty when there is nothing to show. Pass the input as shown (`ToolDisplay.input`:
+ * secrets masked).
+ */
+export const approvalGroups = (toolName: string, input?: JsonValue): ApprovalGroup[] => {
+  const freeForm = agentToolNamed(toolName)?.freeForm ?? [];
+  const records = proposedRecords(input);
+  const around =
+    records && input !== undefined && isJsonObject(input)
+      ? Object.fromEntries(Object.entries(input).filter(([key]) => !RECORD_FIELDS.has(key)))
+      : input;
+  return [
+    { fields: fieldsOf(around, freeForm), heading: null },
+    ...(records ?? []).map((record) => ({
+      fields: recordFields(record),
+      heading: record.heading,
+    })),
+  ].filter((group) => group.fields.length > 0);
 };

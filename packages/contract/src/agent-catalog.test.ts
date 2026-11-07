@@ -37,6 +37,16 @@ describe("agent catalog", () => {
     }
   });
 
+  test("a map of any JSON is free-form, wherever it sits; a map of secrets and a list aren't", () => {
+    assert.deepEqual(toolNamed("records_update").freeForm, ["values"]);
+    assert.deepEqual(toolNamed("plugins_update_settings").freeForm, ["settings"]);
+    assert.deepEqual(toolNamed("plugins_run_action").freeForm, ["input"]);
+    assert.deepEqual(toolNamed("views_update").freeForm, ["options"]);
+    assert.deepEqual(toolNamed("attributes_create").freeForm, ["config.plugin"]);
+    assert.deepEqual(toolNamed("plugins_set_secrets").freeForm, []);
+    assert.deepEqual(toolNamed("workspace_rename").freeForm, []);
+  });
+
   test("masking hides the connection's password and nothing else", () => {
     const shown = maskWriteOnly(toolNamed("data_sources_create"), {
       connection: {
