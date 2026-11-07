@@ -5,7 +5,15 @@
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
-import type { Browser, BrowserContext, ConsoleMessage, Locator, Page, Request } from "playwright";
+import type {
+  Browser,
+  BrowserContext,
+  ConsoleMessage,
+  Locator,
+  Page,
+  Request,
+  Route,
+} from "playwright";
 import { z } from "zod";
 
 import type { ViewerPlace } from "../mcp-e2e/browser";
@@ -194,6 +202,16 @@ export const reload = async (page: Page) => {
   await settled(page);
   await page.reload();
   await settled(page);
+};
+
+/**
+ * Keeps the page's next call of `procedure` in the browser: `held` gives its route once it was
+ * made, and it leaves when the route goes on, as on a network that hasn't sent it yet.
+ */
+export const holdCall = async (page: Page, procedure: string) => {
+  const { promise: held, resolve } = Promise.withResolvers<Route>();
+  await page.route(`**/api/orpc/${procedure}`, resolve, { times: 1 });
+  return { held };
 };
 
 /** Waits for the locator's first match to show. */

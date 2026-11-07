@@ -1,7 +1,7 @@
 /**
  * The field editor: what each kind of field shows and edits, in the grid and on the record page,
  * and the values only a real browser reaches: an input left part-typed, a menu's stale value, a
- * time in the viewer's zone.
+ * time in the viewer's zone, a save its page left behind.
  */
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
@@ -18,6 +18,7 @@ import {
   eventually,
   gone,
   gridRowId,
+  holdCall,
   open,
   ownWorkspace,
   reload,
@@ -27,6 +28,8 @@ import {
 } from "./harness";
 
 const EVERY_COLUMN = { height: 800, width: 3200 };
+const RECORD_WRITE = "records/update";
+const KIB = 1024;
 /** What leaving a field gets to save before a check reads what is stored. */
 const LEFT_MS = 400;
 
@@ -507,4 +510,70 @@ export const exactNumbers: Check = {
     await shown(fieldRow(german.page, "Score").getByText("1,23456789", { exact: true }));
   },
   title: "Exact numbers past what a double holds",
+};
+
+/** Runs `steps`, which save the record, until the server answered that save. */
+const recordSaved = async (page: Page, steps: () => Promise<void>) => {
+  const answered = page.waitForResponse(
+    (response) => response.url().endsWith(`/api/orpc/${RECORD_WRITE}`) && response.ok(),
+  );
+  await steps();
+  await answered;
+};
+
+/** Types `text` into the field and leaves it, which saves it. */
+const enter = async (field: Locator, text: string) => {
+  await field.fill(text);
+  await field.blur();
+};
+
+export const saveOutlivesPage: Check = {
+  id: 24,
+  run: async (run) => {
+    const { call, person, rowsIn, slug } = await fieldWorkspace(run, "Leaving");
+    const [company] = await rowsIn("companies");
+    assert.ok(company, "the template made companies");
+    const { attributes } = await call("objects/get", { object: "companies" }, objectOf);
+    const stored = async (slugOfField: string) => {
+      const field = attributes.find((attribute) => attribute.slug === slugOfField);
+      assert.ok(field, `companies have a ${slugOfField}`);
+      const { record } = await call(
+        "records/get",
+        { object: "companies", recordId: company.id },
+        recordOf,
+      );
+      return record.values[field.id];
+    };
+
+    const { page } = await open(run, person, `/${slug}/objects/companies/${company.id}`);
+    const name = page.getByLabel("Name", { exact: true });
+    const description = page.getByLabel("Description", { exact: true });
+
+    const large = "a".repeat(70 * KIB);
+    await recordSaved(page, () => enter(description, large));
+    assert.equal(await stored("description"), large, "a write past the quota saves all the same");
+
+    const first = "b".repeat(60 * KIB);
+    const second = "c".repeat(8 * KIB);
+    const { held: firstHeld } = await holdCall(page, RECORD_WRITE);
+    await enter(description, first);
+    const firstCall = await firstHeld;
+    await recordSaved(page, () => enter(name, second));
+    assert.equal(await stored("name"), second, "a write that doesn't fit beside another saves");
+    await recordSaved(page, () => firstCall.continue());
+    assert.equal(await stored("description"), first, "and so does the one it didn't fit beside");
+
+    const { held: saveHeld } = await holdCall(page, RECORD_WRITE);
+    await fieldRow(page, "Industry").getByRole("button").click();
+    await page.getByRole("menuitemradio", { exact: true, name: "Retail" }).click();
+    const save = await saveHeld;
+    await page.reload();
+    await save.continue();
+    await eventually(async () => {
+      assert.equal(await stored("industry"), "retail", "the save outlived the page that made it");
+    });
+    await reload(page);
+    await shown(fieldRow(page, "Industry").getByText("Retail"));
+  },
+  title: "A save outlives its page",
 };

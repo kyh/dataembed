@@ -8,6 +8,7 @@ import {
   multiSelectWithRemovedOption,
   partTypedDate,
   relatedInViewersZone,
+  saveOutlivesPage,
 } from "./fields";
 import type { Check } from "./harness";
 import {
@@ -44,6 +45,7 @@ export const CHECKS: readonly Check[] = [
   multiSelectWithRemovedOption,
   relatedInViewersZone,
   exactNumbers,
+  saveOutlivesPage,
   mobile,
   consoleIconsHydration,
 ];

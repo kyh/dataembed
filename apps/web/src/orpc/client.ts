@@ -12,6 +12,8 @@ import type { CallContext, ContractClient } from "@repo/contract";
 import { notAMemberData } from "@repo/contract/error-data";
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 
+import { createCallFetch } from "./keepalive-writes";
+
 /** Who hears that a call was refused because the person isn't a member of its workspace. */
 const notAMemberListeners = new Set<(workspace: string) => void>();
 
@@ -26,7 +28,10 @@ export const onNotAMember = (listener: (workspace: string) => void) => {
   };
 };
 
+const sendCall = createCallFetch();
+
 const link = new RPCLink<CallContext>({
+  fetch: (url, init, _options, path) => sendCall(url, init, path),
   headers: ({ context }) =>
     context.workspace === undefined ? {} : { [WORKSPACE_HEADER]: context.workspace },
   interceptors: [

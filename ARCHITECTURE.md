@@ -1214,6 +1214,15 @@ back to refreshing: a layout change refreshes `layouts.get`.
 The page beside the copilot stays where it is, so a read of what a call deleted that the page
 still shows is read again (the record page then says "Not found") rather than kept stale.
 
+A write outlives the page that made it: the link sends every call the contract declares
+`kind: "write"` with `keepalive` (`orpc/keepalive-writes.ts`), so a reload or a closed tab just
+after a click doesn't take the save with it. The bodies of a page's unfinished keepalive fetches
+may total 64 KiB, one counting until its whole answer is in, and past that the browser refuses
+with the TypeError of a failed network, which can't be retried: the write may have landed. So the
+link keeps the same count, and a call that wouldn't fit goes without `keepalive`: a large write
+works, and only leaving the page while it's on its way can cost it. A page reloaded under a write
+can read before it lands, and shows the value it replaced until its next read.
+
 ## Not in v1
 
 Calendar views, dashboards, lists (Attio-style list entries), a record layer that applies to all
