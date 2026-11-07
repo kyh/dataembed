@@ -1,5 +1,8 @@
 /** What holds across the app: the phone layout, and what the server renders against the page. */
 import assert from "node:assert/strict";
+import type { IncomingMessage } from "node:http";
+import { get } from "node:http";
+import { text } from "node:stream/consumers";
 
 import { SETTINGS_SECTIONS, settingsHref } from "@repo/contract/workspace/workspace-paths";
 import type { Page } from "playwright";
@@ -145,6 +148,23 @@ const requestTwice = async (run: Run, person: Person, paths: Set<string>) => {
   await close();
 };
 
+/** What `path` answers a client claiming `host`: `fetch` silently sends the real Host instead. */
+const htmlWithHost = async (origin: string, path: string, host: string) => {
+  const response = Promise.withResolvers<IncomingMessage>();
+  get(`${origin}${path}`, { headers: { host } }, response.resolve).on("error", response.reject);
+  return await text(await response.promise);
+};
+
+/** The landing page's MCP command names this deployment, whatever Host a client claims. */
+const assertLandingNamesDeployment = async (run: Run) => {
+  const html = await serverHtml(run.owner, "/");
+  assert.ok(html.includes(`${run.origin}/api/mcp`), "the MCP command names this deployment");
+
+  const spoofed = await htmlWithHost(run.origin, "/", "evil.example");
+  assert.ok(!spoofed.includes("evil.example/api/mcp"), "a Host a client claims isn't repeated");
+  assert.ok(spoofed.includes(`${run.origin}/api/mcp`), "the command still names this deployment");
+};
+
 export const consoleIconsHydration: Check = {
   id: 14,
   run: async (run) => {
@@ -154,6 +174,8 @@ export const consoleIconsHydration: Check = {
       const icon = sidebarIcon(html, `/${slug}/objects/${object}`);
       assert.match(icon, /<svg[^>]*>.*<path d="/su, `${object}'s icon is an SVG path`);
     }
+
+    await assertLandingNamesDeployment(run);
 
     await assertGatedControls(run, run.owner);
     await assertGatedControls(run, run.member);

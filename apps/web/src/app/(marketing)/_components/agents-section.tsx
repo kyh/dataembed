@@ -1,10 +1,11 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { buttonVariants } from "@repo/ui/components/button";
 
 import { agentCatalog } from "@repo/contract/agent-catalog";
 import { isAdminScope } from "@repo/contract/access";
-
-import { siteConfig } from "@/lib/site-config";
+import { APP_URL } from "@repo/service/auth/app-url";
 
 import { MarketingSection } from "./marketing-section";
 import { Text } from "./text";
@@ -14,8 +15,18 @@ const TOOLS = agentCatalog()
   .filter(({ access }) => access.scope === null || !isAdminScope(access.scope))
   .map((tool) => tool.name);
 
-const COMMAND = `claude mcp add --transport http dataembed \\
-  ${siteConfig.url}/api/mcp`;
+const mcpCommand = (origin: string) => `claude mcp add --transport http dataembed \\
+  ${origin}/api/mcp`;
+
+/**
+ * At request time, as a build doesn't know where it ends up served. Not from the Host header
+ * (`pageOrigin`), which anyone can set on this public page: a cache in front would hand their host
+ * to the next visitor. `APP_URL` is what the MCP server calls itself anyway.
+ */
+const McpCommand = async () => {
+  await connection();
+  return <code>{mcpCommand(APP_URL)}</code>;
+};
 
 /** Bring-your-own agent: the shared tool list and the one command that connects Claude Code. */
 export const AgentsSection = () => (
@@ -57,7 +68,9 @@ export const AgentsSection = () => (
           <span className="ml-2">terminal</span>
         </div>
         <pre className="text-base-200 overflow-x-auto p-4 font-mono text-xs leading-relaxed">
-          <code>{COMMAND}</code>
+          <Suspense fallback={<code>{mcpCommand("https://<your-dataembed>")}</code>}>
+            <McpCommand />
+          </Suspense>
         </pre>
         <div className="border-base-800 text-base-400 border-t p-4 font-mono text-xs leading-relaxed">
           <p className="text-white">&gt; Which deals closing this month have no next step?</p>
