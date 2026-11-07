@@ -10,6 +10,7 @@ import {
   formatPinnedDate,
   formatPinnedDateTime,
   getNumberCellValue,
+  parseLocalDate,
 } from "@repo/datagrid/lib/data-grid-values";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -39,19 +40,26 @@ export const formatCurrency: FormatValue = (attribute, value) =>
 
 export const formatCheckbox: FormatValue = (_attribute, value) => (value === true ? "Yes" : "No");
 
-export const formatDate: FormatValue = (_attribute, value, { viewer }) => {
+/**
+ * A date or timestamp as `format` writes it. A connected Postgres also returns what no `Date`
+ * reads or none reads right (`infinity`, BC values, years past 9999): those show as they are.
+ */
+const datedText = (value: JsonValue, format: (text: string) => string) => {
   if (!isText(value)) {
     return valueText(value);
   }
-  return viewer ? formatDateForDisplay(value) : formatPinnedDate(`${value.slice(0, 10)}T00:00:00Z`);
+  return parseLocalDate(value) === null ? value : format(value);
 };
 
-export const formatTimestamp: FormatValue = (_attribute, value, { viewer }) => {
-  if (!isText(value)) {
-    return valueText(value);
-  }
-  return viewer ? formatDateForDisplay(value, { withTime: true }) : formatPinnedDateTime(value);
-};
+export const formatDate: FormatValue = (_attribute, value, { viewer }) =>
+  datedText(value, (text) =>
+    viewer ? formatDateForDisplay(text) : formatPinnedDate(`${text.slice(0, 10)}T00:00:00Z`),
+  );
+
+export const formatTimestamp: FormatValue = (_attribute, value, { viewer }) =>
+  datedText(value, (text) =>
+    viewer ? formatDateForDisplay(text, { withTime: true }) : formatPinnedDateTime(text),
+  );
 
 /** A select value as its option's label; anything but text as its plain text. */
 const optionLabel = (attribute: Attribute, value: JsonValue) =>
