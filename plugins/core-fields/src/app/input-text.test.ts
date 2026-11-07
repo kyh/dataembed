@@ -17,6 +17,27 @@ test("keeps the saved number when the text isn't one", () => {
   }
 });
 
+test("saves a number a double can't hold as the text typed, so no digit is lost", () => {
+  for (const digits of [
+    "12345678901234567891",
+    "-12345678901234567891",
+    "1234567890.123456789",
+    "0.1234567890123456789",
+    "1.234567890123456789e5",
+  ]) {
+    assert.equal(valueToCommit("number", ` ${digits} `, "1"), digits);
+  }
+});
+
+test("saves a number a double holds as a number, however it was typed", () => {
+  assert.equal(valueToCommit("number", "1.50", "1"), 1.5);
+  assert.equal(valueToCommit("number", "123456789012345", "1"), 123_456_789_012_345);
+  assert.equal(valueToCommit("number", "0.000000000000000000123", "1"), 1.23e-19);
+  assert.equal(valueToCommit("number", "1.5000000000000000000", "1"), 1.5);
+  assert.equal(valueToCommit("number", "1000000000000000000000", "1"), 1e21);
+  assert.equal(valueToCommit("number", "1e21", "1"), 1e21);
+});
+
 test("clears a field emptied on purpose", () => {
   assert.equal(valueToCommit("number", "", "4200"), null);
   assert.equal(valueToCommit("text", "  ", "Acme"), null);
@@ -48,6 +69,13 @@ test("reads and writes a timestamp in the viewer's zone", () => {
     valueToCommit("datetime-local", "2026-03-10T11:45", "2026-03-10T11:30"),
     "2026-03-10T18:45:00.000Z",
   );
+});
+
+test("keeps the saved date when the input is left part-typed, and clears an emptied one", () => {
+  assert.equal(valueToCommit("date", "", "2025-01-31", true), undefined);
+  assert.equal(valueToCommit("datetime-local", "", "2025-01-31T09:30", true), undefined);
+  assert.equal(valueToCommit("date", "", "2025-01-31"), null);
+  assert.equal(valueToCommit("datetime-local", "", "2025-01-31T09:30"), null);
 });
 
 test("a date's input shows the calendar day alone", () => {

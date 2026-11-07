@@ -47,15 +47,15 @@ const InlineInput = ({
 
   // Escape blurs to leave the field: the blur that follows must not save what was typed.
   const cancelled = useRef(false);
-  const commit = () => {
-    if (cancelled.current) {
-      cancelled.current = false;
-      setText(initial);
-      return;
-    }
-    const next = valueToCommit(kind, text, initial);
+  const commit = (input: HTMLInputElement | HTMLTextAreaElement) => {
+    const next = cancelled.current
+      ? undefined
+      : valueToCommit(kind, text, initial, input.validity.badInput);
+    cancelled.current = false;
     if (next === undefined) {
       setText(initial);
+      // A part-typed date reads as "": over an empty field no state changes to redraw it.
+      input.value = initial;
     } else {
       onCommit(next);
     }
@@ -77,7 +77,7 @@ const InlineInput = ({
       value={text}
       placeholder="Empty"
       onChange={(event) => setText(event.target.value)}
-      onBlur={commit}
+      onBlur={(event) => commit(event.currentTarget)}
       onKeyDown={onKeyDown}
     />
   ) : (
@@ -92,9 +92,9 @@ const InlineInput = ({
       placeholder="Empty"
       onChange={(event) => setText(event.target.value)}
       onFocus={() => setFocused(true)}
-      onBlur={() => {
+      onBlur={(event) => {
         setFocused(false);
-        commit();
+        commit(event.currentTarget);
       }}
       onKeyDown={onKeyDown}
     />
