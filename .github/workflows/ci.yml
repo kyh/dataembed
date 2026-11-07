@@ -132,7 +132,6 @@ jobs:
         run: |
           mkdir -p "$RUNTIME_ARTIFACTS"
           pnpm -F @repo/web start > "$RUNTIME_ARTIFACTS/app.log" 2>&1 &
-          pnpm -F @repo/web start:eve > "$RUNTIME_ARTIFACTS/eve.log" 2>&1 &
 
       # Through the app's own proxy, so it fails on either process or on the build's proxy target.
       - name: Eve answers on the app's origin
