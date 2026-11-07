@@ -14,13 +14,18 @@ import postgres from "postgres";
 
 import { managedSchemaName } from "../datasource/managed/schema-manager";
 import { getManagedPool } from "../datasource/postgres/pool-cache";
-import { customerConnection, customerDatabaseUrl } from "../testing/connected-source";
+import {
+  customerConnection,
+  customerDatabaseUrl,
+  heldViewSql,
+  holdReads,
+} from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
-import { until } from "../testing/timing";
+import { timed, until } from "../testing/timing";
 import {
   bootstrapTestWorkspace,
   closeTestPools,
@@ -385,6 +390,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
   const customer = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
   const hex = randomBytes(4).toString("hex");
   const schema = `crm_rel_${hex}`;
+  const S = `"${schema}"`;
   /** The role the connected source logs in as, so its sessions can be counted apart. */
   const role = `de_rel_${hex}`;
 
@@ -396,25 +402,15 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
     return Number(row?.n);
   };
 
-  /** Whether a read of the source's slow view is running. */
-  const sleeping = async () => {
-    const rows = await customer.unsafe(
-      "SELECT 1 FROM pg_stat_activity WHERE usename = $1 AND wait_event = 'PgSleep'",
-      [role],
-    );
-    return rows.length > 0;
-  };
-
   before(async () => {
     await customer.unsafe(
       `CREATE SCHEMA "${schema}";
        CREATE TABLE "${schema}".things (id int PRIMARY KEY, name text);
        INSERT INTO "${schema}".things VALUES (1, 'one');
-       CREATE VIEW "${schema}".slow_things AS
-         SELECT things.id, things.name FROM "${schema}".things CROSS JOIN pg_sleep(3) AS slept;
+       ${heldViewSql(S, "things")}
        CREATE ROLE ${role} LOGIN PASSWORD 'release-pass';
        GRANT USAGE ON SCHEMA "${schema}" TO ${role};
-       GRANT SELECT ON "${schema}".things, "${schema}".slow_things TO ${role};`,
+       GRANT SELECT ON "${schema}".things, "${schema}".held_things TO ${role};`,
     );
   });
 
@@ -456,7 +452,7 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
     }
   });
 
-  test("answers while a slow read of a connected source runs to its end", async () => {
+  test("answers while a read of a connected source is held, which then runs to its end", async () => {
     const doomed = await createTestWorkspace("Doomed");
     try {
       await bootstrapTestWorkspace(doomed.organizationId);
@@ -469,14 +465,21 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
       });
       await importTables(doomed.workspace, {
         dataSource: dataSource.id,
-        tables: [{ schema, table: "slow_things" }],
+        tables: [{ schema, table: "held_things" }],
       });
-      const reading = listRecords(doomed.workspace, { object: "slow_things" });
-      await until(sleeping, "the slow read is running");
-      await deleteWorkspace(doomed.workspace, "Doomed's workspace");
-      assert.equal(await schemaExists(managedSchemaName(doomed.organizationId)), false);
-      assert.equal(await sleeping(), true, "the delete didn't wait for the read");
-      await reading;
+      const hold = await holdReads(customer, S);
+      try {
+        const reading = timed(listRecords(doomed.workspace, { object: "held_things" }));
+        await until(hold.waiting, "the read is waiting on the lock");
+        await deleteWorkspace(doomed.workspace, "Doomed's workspace");
+        assert.equal(await schemaExists(managedSchemaName(doomed.organizationId)), false);
+        assert.equal(await hold.waiting(), true, "the delete didn't wait for the read");
+        await hold.release();
+        const { error } = await reading;
+        assert.equal(error, null);
+      } finally {
+        await hold.release();
+      }
       await until(async () => (await sessionsOf(role)) === 0, "the source's sessions end", 2000);
     } finally {
       await doomed.remove();

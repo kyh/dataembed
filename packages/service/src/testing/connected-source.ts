@@ -67,6 +67,40 @@ export const customerConnection = (schema: string, via?: { host: string; port: n
 });
 
 /**
+ * A view `held_<table>` whose reads wait for `holdReads`, so a test keeps a read in flight for as
+ * long as it needs and order, not a sleep outlasting the work, proves what happens meanwhile. The
+ * wait turns `lock_timeout` off: a source transaction's would give up after 5 s. Its
+ * `statement_timeout` still ends the wait, so a delete that waits for the read fails its test
+ * instead of hanging it.
+ */
+export const heldViewSql = (S: string, table: string) => `
+CREATE FUNCTION ${S}.read_gate() RETURNS void LANGUAGE sql SET lock_timeout = 0 AS $$
+  SELECT pg_advisory_xact_lock_shared(hashtext('${S}'))
+$$;
+CREATE VIEW ${S}.held_${table} AS
+  SELECT ${table}.* FROM ${S}.${table} CROSS JOIN ${S}.read_gate() AS gate;
+`;
+
+/**
+ * Holds the reads of `heldViewSql`'s view in `S` until `release`. The lock is its own connection's,
+ * so `customer` stays free to see them `waiting`.
+ */
+export const holdReads = async (customer: postgres.Sql, S: string) => {
+  const holder = postgres(customerDatabaseUrl(), { max: 1, onnotice: () => null });
+  await holder.unsafe("SELECT pg_advisory_lock(hashtext($1))", [S]);
+  return {
+    release: () => holder.end({ timeout: 1 }),
+    waiting: async () => {
+      const rows = await customer.unsafe(
+        "SELECT 1 FROM pg_stat_activity WHERE wait_event = 'advisory' AND query LIKE $1",
+        [`%${S}%`],
+      );
+      return rows.length > 0;
+    },
+  };
+};
+
+/**
  * Creates the schema, runs `fixtureSql(S)` in it (S is the quoted schema name), connects it as a
  * data source of a fresh workspace and imports `tables`. `via` connects the data source through
  * another host and port (a proxy in front of the customer database). A setup that fails undoes
