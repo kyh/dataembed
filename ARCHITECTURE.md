@@ -493,7 +493,8 @@ attributes, the query, `config` with `onConfigChange` (an updater), and `options
 `onOptionsChange` (`options` is null when the stored ones don't parse). A type that is off, unknown
 or crashes falls back to the table, with a notice. The table binds eagerly (`Component`), since it
 is every type's `Original`; the board binds lazily (`load`), which keeps dnd-kit out of the page's
-bundle.
+bundle. Until a lazy type's code is here the frame shows `Header` and `Toolbar` over a skeleton, so
+the tabs stay.
 
 A board's columns are its select field's options, plus a `No <field>` column. Each reads
 `records.list` with `group`, on top of the view's filter, and pages on its own. Moving a card sets

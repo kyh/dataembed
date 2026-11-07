@@ -3,6 +3,7 @@
 import { createContext, use, useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { Skeleton } from "@repo/ui/components/skeleton";
 
 import { BUNDLED_MANIFESTS } from "@repo/bundled-plugins/manifests";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -71,6 +72,21 @@ const FrameHeader = ({ add, count }: ViewTypeHeaderProps) => (
 /** The toolbar row, with what the view type adds at its end. */
 const FrameToolbar = ({ children }: { children?: ReactNode }) => (
   <ViewToolbar {...useChrome().toolbar}>{children}</ViewToolbar>
+);
+
+/**
+ * A lazy view type until its code is here. The tabs live in the type's own `Header`, so this
+ * keeps them: it shows on a first switch to the type, and it replaces the server's HTML when a
+ * change reaches the type's boundary before hydration could get through it (no error says so).
+ */
+const LoadingViewType = () => (
+  <>
+    <FrameHeader />
+    <FrameToolbar />
+    <div className="p-4">
+      <Skeleton className="h-96 w-full" />
+    </div>
+  </>
 );
 
 /** The table, bound to the view type's own props, with a notice above it. */
@@ -149,7 +165,12 @@ const ViewBody = ({
   }
   const { Component, declaration } = viewType;
   return (
-    <ContributionBoundary id={viewType.type} title={declaration.title} fallback={renderCrashed}>
+    <ContributionBoundary
+      id={viewType.type}
+      title={declaration.title}
+      fallback={renderCrashed}
+      loading={<LoadingViewType />}
+    >
       <Component {...props} />
     </ContributionBoundary>
   );

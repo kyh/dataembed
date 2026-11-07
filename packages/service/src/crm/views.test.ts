@@ -103,6 +103,14 @@ const updateOverHeldRow = async (
   await updating;
 };
 
+/** Lists the deals' views again and again: every read has all `count` of them. */
+const keepsReading = async (viewer: Parameters<typeof getObject>[0], count: number) => {
+  for (let read = 0; read < 100; read += 1) {
+    const { views } = await getObject(viewer, "deals");
+    assert.equal(views.length, count, "a read lists every view its reader sees");
+  }
+};
+
 describe("views", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let deals: ObjectWithSchema;
@@ -422,6 +430,34 @@ describe("views", { skip: dbSuiteSkip }, () => {
       reorderViews(fixture.workspace, { object: "deals", views: [...ids, ids[0] ?? ""] }),
       hasCode("BAD_REQUEST", "Name each view once."),
     );
+    await deleteView(fixture.workspace, { object: "deals", view: second.id });
+    await deleteView(member(), { object: "deals", view: theirs.id });
+  });
+
+  test("reads during reorders list every view, for the owner and for a member", async () => {
+    const { view: second } = await make({ name: "Turning" });
+    const { view: theirs } = await createView(member(), {
+      name: "Mia's turn",
+      object: "deals",
+      personal: true,
+      type: "table",
+    });
+    const { views: ownerViews } = await getObject(fixture.workspace, "deals");
+    const { views: memberViews } = await getObject(member(), "deals");
+    const order = ownerViews.map(({ id }) => id);
+    const reorders = async () => {
+      for (let turn = 0; turn < 40; turn += 1) {
+        await reorderViews(fixture.workspace, {
+          object: "deals",
+          views: turn % 2 === 0 ? order.toReversed() : order,
+        });
+      }
+    };
+    await Promise.all([
+      reorders(),
+      keepsReading(fixture.workspace, ownerViews.length),
+      keepsReading(member(), memberViews.length),
+    ]);
     await deleteView(fixture.workspace, { object: "deals", view: second.id });
     await deleteView(member(), { object: "deals", view: theirs.id });
   });

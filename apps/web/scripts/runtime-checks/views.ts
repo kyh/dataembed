@@ -1,5 +1,6 @@
 /** Views: the board, group-by, the board plugin's switch, personal views and view order. */
 import assert from "node:assert/strict";
+import { setTimeout } from "node:timers/promises";
 
 import type { Locator, Page } from "playwright";
 
@@ -25,6 +26,12 @@ import {
 
 const EVERY_COLUMN = { height: 800, width: 2300 };
 const KEY_LANDS_MS = 2000;
+/** Enough for a page that asked for the board's code to hydrate past it. */
+const HYDRATES_MS = 500;
+
+const CHUNKS = "**/_next/static/chunks/**";
+/** Text only the board's code has, which finds its chunk in a build and in `next dev`. */
+const BOARD_CODE = "Hide empty columns";
 
 const GLOBEX = "Globex pilot (sample)";
 const ACME = "Acme annual plan (sample)";
@@ -59,6 +66,33 @@ export const viewSaved = async (page: Page, steps: () => Promise<void>) => {
   await settled(page);
 };
 
+/**
+ * Does `load`, which has the page ask for the board's code, and answers only after the page has
+ * hydrated without it: the tabs are the view type's `Header`, so they must outlast its loading.
+ */
+const tabsStayWhileBoardLoads = async (page: Page, load: () => Promise<void>) => {
+  const tabs = await tabNames(page);
+  const answer = Promise.withResolvers<null>();
+  let asked = false;
+  await page.route(CHUNKS, async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    if (body.includes(BOARD_CODE)) {
+      asked = true;
+      await answer.promise;
+    }
+    await route.fulfill({ body, response });
+  });
+  await load();
+  await eventually(() => Promise.resolve(assert.ok(asked, "the page asks for the board's code")));
+  await setTimeout(HYDRATES_MS, 0);
+  assert.deepEqual(await tabNames(page), tabs, "the tabs stay while the board's code loads");
+  answer.resolve(null);
+  await shown(card(page, GLOBEX));
+  await page.unroute(CHUNKS);
+  await settled(page);
+};
+
 export const board: Check = {
   id: 4,
   run: async (run) => {
@@ -67,8 +101,7 @@ export const board: Check = {
     const { close, page } = await open(run, run.owner, path);
     assert.deepEqual(await tabNames(page), ["All deals", "Pipeline"], "the template's views");
 
-    await openTab(page, "Pipeline");
-    await shown(card(page, GLOBEX));
+    await tabsStayWhileBoardLoads(page, () => openTab(page, "Pipeline"));
     assert.equal(
       await page.getByRole("button", { name: /^Move .* \(sample\)$/u }).count(),
       3,
@@ -81,6 +114,9 @@ export const board: Check = {
     await shown(card(column(page, "Won"), GLOBEX));
     await reload(page);
     await shown(card(column(page, "Won"), GLOBEX));
+    await tabsStayWhileBoardLoads(page, async () => {
+      await page.reload({ waitUntil: "commit" });
+    });
 
     await page.getByRole("link", { exact: true, name: GLOBEX }).click();
     await page.waitForURL(new RegExp(`/${slug}/objects/deals/`, "u"));
