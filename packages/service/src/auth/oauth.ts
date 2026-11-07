@@ -58,8 +58,10 @@ type OAuthProviderPath = OAuthProviderEndpoints[keyof OAuthProviderEndpoints]["p
  * provider refuses it over HTTP; `auth.api` calls it, as the discovery routes do), or disabled
  * (404). Disabled are reading, changing and deleting consents and clients with a session:
  * `connectedApps` lists and revokes grants, and `update-consent` would widen a grant past the
- * consent page's checks. The keys are checked against the provider's types, so an upgrade that
- * adds, renames or drops an endpoint fails typecheck here until it is classified.
+ * consent page's checks. So is OpenID's `end-session`: `openid` isn't offered, so no app holds the
+ * id token it takes or finds it in any metadata, and its confirmation would be a third cookie the
+ * Privacy Policy doesn't list. The keys are checked against the provider's types, so an upgrade
+ * that adds, renames or drops an endpoint fails typecheck here until it is classified.
  */
 const OAUTH_PROVIDER_PATHS = {
   // The endpoint is server-only (the path-inserted discovery route calls it), but the provider's
@@ -81,8 +83,8 @@ const OAUTH_PROVIDER_PATHS = {
   "/oauth2/create-client": "disabled",
   "/oauth2/delete-client": "disabled",
   "/oauth2/delete-consent": "disabled",
-  "/oauth2/end-session": "served",
-  "/oauth2/end-session/confirm": "served",
+  "/oauth2/end-session": "disabled",
+  "/oauth2/end-session/confirm": "disabled",
   "/oauth2/get-client": "disabled",
   "/oauth2/get-clients": "disabled",
   "/oauth2/get-consent": "disabled",

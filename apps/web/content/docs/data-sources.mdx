@@ -91,9 +91,10 @@ For a connected source, Dataembed stores:
 - the connection details — host, port, database, user, schemas, encryption setting, CA certificate and access — and the **password, encrypted** with AES-256-GCM and never sent back to the browser;
 - the objects and fields imported from your tables (names, types, keys, references), and your saved views;
 - values of Dataembed-only fields (AI fields and other overlay fields), with their sources;
-- the activity log of changes made through Dataembed, including the values that changed.
+- the activity log of changes made through Dataembed, including the values that changed;
+- each of those records' keys, as the text of the row's primary key.
 
-It does not store the rows themselves.
+It does not store the rows themselves. The copilot is the exception: rows it reads are part of its conversation, and stay in that conversation's history in the agent runtime.
 
 ## Limits
 

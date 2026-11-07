@@ -245,6 +245,19 @@ export const AuthForm = ({ className, type, githubEnabled, nextPath, ...props }:
           )}
         </form.Subscribe>
       </form>
+      {type === "register" && (
+        <p className="text-muted-foreground px-8 text-center text-sm">
+          By creating an account you agree to the{" "}
+          <a href="/terms" target="_blank" rel="noreferrer" className="underline">
+            Terms of Use
+          </a>{" "}
+          and acknowledge the{" "}
+          <a href="/privacy" target="_blank" rel="noreferrer" className="underline">
+            Privacy Policy
+          </a>
+          .
+        </p>
+      )}
     </div>
   );
 };

@@ -619,7 +619,8 @@ packages/service/src/datasource/
   and its tables' metadata (objects, fields, a row estimate). Its rows stay there, and every read
   goes to the source. Our database holds the app-only data: views, layouts, overlay values with
   their provenance, and the activity log. That log is where source values can reach us: a write
-  made through dataembed records the before and after of the fields it changed.
+  made through dataembed records the before and after of the fields it changed. The copilot's
+  session history is the other: rows it reads are tool results, which eve keeps.
 - **Conformance.** `datasource/conformance/` is what any `SourceReader` must answer: one dataset
   and its list, filter and refusal cases. A kind runs it from a test of its own
   (`postgres/conformance.test.ts`).
@@ -628,6 +629,8 @@ packages/service/src/datasource/
   derived from `BETTER_AUTH_SECRET`. Set `DATA_ENCRYPTION_KEY` in production, from the start:
   envelopes sealed with any other key (the derived one, before it was set; an older one) don't
   open, and their secrets have to be entered again (a data source asks for its password).
+  GitHub's access token is apart: better-auth encrypts it under `BETTER_AUTH_SECRET`
+  (`account.encryptOAuthTokens`), and nothing reads it after sign-in.
 
 ## Plugins
 
@@ -983,6 +986,9 @@ the `copilot` plugin (`plugins/copilot`), the side panel's section, loaded on it
   reads as that same message, as a stopped eve answers with its proxy's bare text. A workspace with
   no model reads `needs_configuration` first and eve isn't asked, so a conversation open there
   waits out the client's 40 s.
+- What stays: eve has no delete. Retiring a session, or letting it expire, leaves its stored data
+  where it is, and `agent_thread`, the only link from a person to a session, goes with the thread,
+  so the Privacy Policy promises no deletion of a conversation's history.
 - Page context: each message carries the page beside the chat as `currentPage`
   (`plugins/copilot/src/turn-context.ts`): its `path`, `page` (`home`, `object` or `record`), the
   `sections` showing there, the object, view and record, and the selected records (at most 30
@@ -1094,7 +1100,8 @@ review.
 ## Workspaces and members
 
 `organization`, `member` and `invitation` are better-auth's organization tables; its plugin keeps
-them, and its endpoints are disabled (404). Roles are `owner`, `admin` and `member`: owners and
+them, and its endpoints are disabled (404), as are the admin plugin's: it stays for the ban it
+enforces. Roles are `owner`, `admin` and `member`: owners and
 admins manage data sources, plugins, AI settings, API keys and the team; only owners delete the
 workspace; everyone works with records, views and the copilot.
 

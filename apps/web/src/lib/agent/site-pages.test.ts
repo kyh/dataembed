@@ -146,9 +146,9 @@ describe("prose pages", () => {
 });
 
 describe("legal pages", () => {
-  test("carry the October 25, 2026 revision", () => {
-    assert.equal(privacyPage.dateline, "Effective as of October 25, 2026.");
-    assert.equal(termsPage.dateline, "**Version 3.0 Last revised:** October 25, 2026");
+  test("carry the November 7, 2026 revision", () => {
+    assert.equal(privacyPage.dateline, "Effective as of November 7, 2026.");
+    assert.equal(termsPage.dateline, "**Version 3.0 Last revised:** November 7, 2026");
   });
 
   test("leave no template placeholder or drafting note behind", () => {

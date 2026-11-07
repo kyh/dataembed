@@ -62,9 +62,27 @@ export const DISABLED_ORGANIZATION_PATHS = Object.values(workspaces.endpoints).m
   (endpoint) => endpoint.path,
 );
 
+/**
+ * The admin plugin keeps the person's `banned` columns and refuses a banned person a session. Its
+ * endpoints are all disabled: nothing here works across workspaces, and the Privacy Policy says a
+ * workspace is visible only to its members, its API keys and its connected apps, which
+ * `/admin/impersonate-user` would break.
+ */
+const operators = admin();
+
+/** Every `/admin/*` endpoint: they answer 404. */
+export const DISABLED_ADMIN_PATHS = Object.values(operators.endpoints).map(
+  (endpoint) => endpoint.path,
+);
+
 /** better-auth for this app; made once, on first use (`getAuth`). */
 const createAuth = () =>
   betterAuth({
+    account: {
+      // Nothing reads GitHub's token after sign-in, but the Privacy Policy says it is stored
+      // encrypted. The key is the auth secret, not `DATA_ENCRYPTION_KEY`.
+      encryptOAuthTokens: true,
+    },
     advanced: {
       // What better-auth hands off (the reset email, pruning the rate-limit table, revoking the
       // OAuth tokens tied to a session that ends) starts at once but isn't awaited by the response:
@@ -142,7 +160,11 @@ const createAuth = () =>
         },
       },
     },
-    disabledPaths: [...DISABLED_ORGANIZATION_PATHS, ...DISABLED_OAUTH_PATHS],
+    disabledPaths: [
+      ...DISABLED_ORGANIZATION_PATHS,
+      ...DISABLED_ADMIN_PATHS,
+      ...DISABLED_OAUTH_PATHS,
+    ],
     emailAndPassword: {
       enabled: true,
       minPasswordLength: PASSWORD_MIN_LENGTH,
@@ -168,7 +190,7 @@ const createAuth = () =>
         ? ([oAuthProxy({ currentURL: APP_URL, productionURL: oAuthProxyProductionUrl })] as const)
         : ([] as const)),
       workspaces,
-      admin(),
+      operators,
       ...oauthPlugins(),
       nextCookies(),
     ],

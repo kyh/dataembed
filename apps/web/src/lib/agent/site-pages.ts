@@ -234,7 +234,7 @@ export const contactPage: ProsePage = {
 const NAME = siteConfig.name;
 const NAME_CAPS = NAME.toUpperCase();
 const EMAIL = `[${siteConfig.email}](mailto:${siteConfig.email})`;
-const REVISED = "October 25, 2026";
+const REVISED = "November 7, 2026";
 
 const GENERAL_LEGAL_CREDIT =
   'This template was prepared and made publicly available by General Legal, PC ("General Legal"). It is provided for general reference purposes only and does not constitute, and should not be construed as, legal advice, or an endorsement or review of any particular transaction in which it is used. Use of this template does not create an attorney-client relationship with General Legal. General Legal has not reviewed, and takes no position on, any modifications made to this document or the deal terms it is used to document.';
@@ -243,7 +243,7 @@ const PURPOSES =
   "Service delivery and operations; Compliance and protection; Data sharing in the context of corporate events";
 const ADVISORS_AUTHORITIES_TRANSFEREES =
   "professional advisors; authorities and others; business transferees";
-const CONTENT_RECIPIENTS = `Service providers (hosting, database, AI and search providers); third parties you designate, such as the databases you connect and the agents you give an API key; ${ADVISORS_AUTHORITIES_TRANSFEREES}`;
+const CONTENT_RECIPIENTS = `Service providers (hosting, database, AI and search providers); third parties you designate, such as the databases you connect and the agents and apps you give access; ${ADVISORS_AUTHORITIES_TRANSFEREES}`;
 
 const privacySections: ProseBlock[] = [
   h2("Personal information we collect"),
@@ -251,27 +251,27 @@ const privacySections: ProseBlock[] = [
     "**Information you provide to us.** Personal information you may provide to us through the Service or otherwise includes:",
   ),
   bullets(
-    '**Contact data**, such as your email address and your name. If you sign up with an email address, the Service uses the part of the address before the "@" as your name.',
+    '**Contact data**, such as your email address and your name, and the email addresses of the people you invite to a workspace, who may not have an account. If you sign up with an email address, the Service uses the part of the address before the "@" as your name.',
     "**Profile data**, such as the password that you may set to establish an online account on the Service, which we store only in hashed form.",
     "**Communications data** based on our exchanges with you, including when you contact us by email, through social media, or otherwise.",
     "**User-generated content and input data**, such as the content of your workspace: the objects, fields and views you define; the records you create, edit or import and the values in them, including values computed by AI with the sources and passages cited for them; comments; the activity log of who changed which record and how; the messages you send to the copilot and its replies; and plugin settings, as well as associated metadata. Metadata includes information on how, when, where and by whom a piece of content was created and how it has been changed.",
-    "**Credentials for other services**, such as the address, user name and password of a database you connect and the API keys you enter for AI and search providers, which we store encrypted and use only to act on your instructions, and the workspace API keys you create, which we store only as a one-way hash with a short display prefix.",
+    "**Credentials for other services**, such as the password of a database you connect and the API keys you enter for AI and search providers, which we store encrypted and use only to act on your instructions, and the workspace API keys you create, which we store only as a one-way hash with a short display prefix. We store a connected database's address and user name unencrypted. For each app you connect over OAuth, we keep its registration details (such as its name, web address and contact addresses), the permissions you grant it and its tokens, which we store only as a one-way hash. If you give a password or key to the copilot in chat instead of entering it on a Settings page, or have the copilot create a workspace API key, that value passes through the AI model provider and stays in the conversation's history in the agent runtime, outside this encryption and hashing.",
     "**Other data** not specifically listed here, which we will use as described in this Privacy Policy or as otherwise disclosed at the time of collection.",
   ),
   p(
     "**Third-party sources.** We may combine personal information we receive from you with personal information falling within one of the categories identified above that we obtain from other sources, such as:",
   ),
   bullets(
-    "**Databases you connect**, whose tables the Service reads, and changes when you allow it, to show and edit your records. We do not copy their rows into our database; we store only what the Service adds to them, such as values computed by AI, comments, and the activity log of changes made through the Service, which includes the values changed.",
+    "**Databases you connect**, whose tables the Service reads, and changes when you allow it, to show and edit your records. We do not copy their rows into our database; we store what the Service adds to them, such as values computed by AI, comments, and the activity log of changes made through the Service, which includes the values changed, along with the key of each record these refer to (the text of the row's primary key, which is personal information if the key is, for example, an email address) and the metadata of the tables you import, such as table and column names and the labels of enumerated values. Rows the copilot reads are different: they become part of its conversation, so they reach the AI model provider and stay in the conversation's history in the agent runtime (see [Retention](#retention)).",
     "**Public sources**, such as the publicly available web pages, including public profiles and posts, that the Service searches and reads when you ask it to find records on the web or to compute a field from a record's website.",
-    "**Third-party services**, such as GitHub, that you use to log into your Service account. This data includes your name (or, if you have not set one, your GitHub username), the email address of your GitHub account, your profile picture and your GitHub account ID, together with the access token GitHub issues for the sign-in, as made available to us based on your account settings on that service.",
+    "**Third-party services**, such as GitHub, that you use to log into your Service account. This data includes your name (or, if you have not set one, your GitHub username), the email address of your GitHub account, your profile picture and your GitHub account ID, together with the access token GitHub issues for the sign-in, which we store encrypted, as made available to us based on your account settings on that service.",
     "**Service providers** that provide services on our behalf or help us operate the Service or our business, such as the search providers that return results when you ask the Service to find records on the web.",
   ),
   p(
     "**Automatic data collection.** We and our service providers may automatically log information about you, your computer or mobile device, and your interaction over time with the Service, our communications and other online services, such as:",
   ),
   bullets(
-    "**Device data**, such as your IP address and the user agent your browser sends, which identifies your browser type and version and your operating system. Each sign-in session records the IP address and user agent it was created from and the rate limiter on our sign-in service records the IP address of each request your browser makes to it, including the automatic check of whether you are signed in.",
+    "**Device data**, such as your IP address and the user agent your browser sends, which identifies your browser type and version and your operating system. Each sign-in session records the IP address and user agent it was created from and the rate limiter on our sign-in service records the IP address of each request your browser makes to it, except the automatic check of whether you are signed in.",
   ),
   p(
     "For more information concerning our automatic collection of data, please see the [Tracking & Other Technologies](#tracking--other-technologies) section below.",
@@ -293,7 +293,7 @@ const privacySections: ProseBlock[] = [
     "The Service shows no ads. We do not use advertising or social media cookies, and nothing on the Service tracks you across other websites.",
   ),
   p(
-    '**Chat and other artificial intelligence ("AI") technologies**, such as the AI models we reach through the Vercel AI Gateway, including those of Anthropic, OpenAI and Perplexity, or with an Anthropic or OpenAI API key that your workspace provides, that we use to operate the AI features of the Service: the copilot you can chat with about your records, fields whose values AI computes for each record from a prompt, and finding records on the web. The model provider (and Vercel, when the AI Gateway is used) may access and use your messages to the copilot, the prompts you write, and the record values, page context and web page text sent with them, and the search providers Exa, Parallel and Firecrawl may access and use the search queries written from your descriptions, in each case to facilitate the provision of the Service. None of them receives your account details.',
+    "**Chat and other artificial intelligence (\"AI\") technologies**, such as the AI models we reach through the Vercel AI Gateway, including those of Anthropic and OpenAI, or with an Anthropic or OpenAI API key that your workspace provides, that we use to operate the AI features of the Service: the copilot you can chat with about your records, fields whose values AI computes for each record from a prompt, and finding records on the web. The model provider (and Vercel, when the AI Gateway is used) may access and use your messages to the copilot, including any password or key you type there, the prompts you write, the record values, page context and web page text sent with them, and whatever the copilot's tools return. That can include the names and email addresses of your workspace's members, the email addresses of people invited to it, the names in its activity log, the host and user name of a connected database (when an owner or admin uses the copilot) and a workspace API key the copilot creates. Perplexity (through the AI Gateway) and the search providers Exa, Parallel and Firecrawl may access and use your search queries, which the Service writes from your descriptions or the copilot or an agent writes and which can contain record values, in each case to facilitate the provision of the Service.",
   ),
   p(
     "For information concerning your choices with respect to the use of tracking technologies, see the [Your choices](#your-choices) section below.",
@@ -338,14 +338,17 @@ const privacySections: ProseBlock[] = [
   ),
   p("Specifically:"),
   bullets(
-    "We keep your account information until your account is closed, and your workspace's content until it is deleted, either by you or by us when we close your account at your request.",
+    "We keep your account information, including the access token of a GitHub sign-in, until your account is closed, and your workspace's content until it is deleted, either by you or by us when we close your account at your request. Copilot conversations are the exception, as described below.",
     "Deleting a record deletes it, together with the values the Service stored for it; the activity log keeps the record's history, including the deletion, until the object it belonged to or the workspace is deleted.",
     "The connection details of a database you connect, including its encrypted password, are kept until you disconnect it. Workspace API keys are kept, as a hash, until the workspace is deleted; revoking one stops it working at once.",
-    "Deleting a copilot conversation removes it from your conversations and retires its agent session. The session's message history stays in the storage of the agent runtime until we delete it on request (see [Your choices](#your-choices)).",
+    "Deleting a copilot conversation removes it from your conversations and retires its agent session, but does not delete what the agent runtime stored for that session: your messages, the copilot's replies and the results of its tools, including rows it read from a database you connected and any password or key given to it in chat. Deleting your workspace or closing your account does not delete it either. The Service has no way to delete this history, so we do not offer to delete it on request; it stays in the storage of the agent runtime for as long as Vercel keeps that runtime's data under our plan.",
     "A sign-in session expires after seven days unless your use of the Service renews it. Signing out deletes that session's record, including the IP address and user agent stored with it; the record of a session that expires without a sign-out is kept until your account is closed.",
-    "The rate limiter on our sign-in service keeps the IP address of each request in a counter that expires one minute after its last request; expired counters are deleted as later requests arrive.",
+    "The rate limiter on our sign-in service keeps the IP address of each request in a counter. A counter is kept for at least one hour after its last request and is deleted when a later request to the sign-in service clears old counters, which has no fixed deadline.",
     "Your preferences in local storage stay in your browser until you clear them.",
     "A password-reset link expires one hour after it is sent.",
+    "An invitation to a workspace expires after seven days. Its record, with the invitee's email address, is kept whatever became of it, until the workspace or the inviter's account is deleted.",
+    "The permissions you grant an app connected over OAuth and its hashed tokens are kept until the grant ends, which happens when someone revokes it, when the person who connected the app leaves or is removed from the workspace, resets their password or closes their account, and when the workspace is deleted. Each access token lasts one hour and each refresh token 30 days. An app's registration details are not tied to a workspace, and we keep them after that.",
+    "The history of background runs, such as AI fills and web searches, with their inputs, results and logs, is kept until the object a run worked on or the workspace is deleted.",
   ),
 
   h2("How we share your personal information"),
@@ -358,15 +361,15 @@ const privacySections: ProseBlock[] = [
   bullets(
     "**Vercel**, which hosts the Service, including the agent runtime that runs the copilot, and operates the Vercel AI Gateway;",
     "a managed Postgres database provider, which stores your account and your workspace, including the records of objects that are not in a database you connected;",
-    "**Exa**, **Parallel** and **Firecrawl**, which run the search queries when you ask the Service to find records on the web and return search results;",
-    "the AI model providers we reach through the Vercel AI Gateway or with your workspace's own key, such as **Anthropic**, **OpenAI** and **Perplexity**, which answer the copilot and compute AI field values and search plans from your messages and prompts and the record values and web page text sent with them; and",
-    "**Resend**, which sends password-reset emails and receives only your email address and the reset link.",
+    "**Exa**, **Parallel**, **Firecrawl** and **Perplexity** (through the Vercel AI Gateway), which run the search queries when you, the copilot or an agent search the web and return search results;",
+    "the AI model providers we reach through the Vercel AI Gateway or with your workspace's own key, such as **Anthropic** and **OpenAI**, which answer the copilot and compute AI field values and search plans from your messages and prompts, the record values and web page text sent with them, and the results of the copilot's tools, which can include member, activity and connection details; and",
+    "**Resend**, which sends password-reset emails and workspace invitations. For a password reset it receives your email address and the reset link; for an invitation it receives the invitee's email address, the inviter's name, the inviter's email address once verified, the workspace's name, the role offered and the invitation link.",
   ),
   p(
-    "The search and model providers handle the data they receive under their own privacy policies, and we never share your account details with them.",
+    "The search and model providers handle the data they receive under their own privacy policies.",
   ),
   p(
-    "**Third parties designated by you.** We may share your personal information with third parties where you have instructed us or provided your consent to do so, including the databases you connect, which receive the changes you make to their records, and the agents and scripts you give a workspace API key, which can read and change your workspace within the scopes you choose.",
+    "**Third parties designated by you.** We may share your personal information with third parties where you have instructed us or provided your consent to do so, including the databases you connect, which receive the changes you make to their records, the agents and scripts you give a workspace API key, which can read and change your workspace within the scopes you choose, and the apps you connect over OAuth, which can read and change it within the permissions you grant.",
   ),
   p(
     "**Linked third-party services.** If you log into the Service with, or otherwise link your Service account to, a social media or other third-party service, such as GitHub, we may share your personal information with that third-party service. The third party's use of the shared information will be governed by its privacy policy and the settings associated with your account with the third-party service.",
@@ -381,7 +384,7 @@ const privacySections: ProseBlock[] = [
     `**Business transferees.** We may disclose personal information in the context of actual or prospective business transactions (e.g., investments in ${NAME}, financing of ${NAME}, or the sale, transfer or merger of all or part of ${NAME} or its assets). For example, we may need to share certain personal information with prospective counterparties and their advisers. We may also disclose your personal information to an acquirer, successor, or assignee of ${NAME} as part of any merger, acquisition, sale of assets, or similar transaction, and/or in the event of an insolvency, bankruptcy, or receivership in which personal information is transferred to one or more third parties as one of our business assets.`,
   ),
   p(
-    "**Other users and the public.** Your workspace is visible only to the people signed in to it and to the API keys you create for it. Information you choose to share with others, such as data you export or make available to an agent, can be seen, collected and used by others, including being cached, copied, screen captured or stored elsewhere by others (e.g., search engines), and we are not responsible for any such use of this information.",
+    "**Other users and the public.** Your workspace is visible only to the people signed in to it, to the API keys you create for it and to the apps connected to it over OAuth. Information you choose to share with others, such as data you read through the API or make available to an agent, can be seen, collected and used by others, including being cached, copied, screen captured or stored elsewhere by others (e.g., search engines), and we are not responsible for any such use of this information.",
   ),
 
   h2("Your choices"),
@@ -404,7 +407,7 @@ const privacySections: ProseBlock[] = [
     "**Linked third-party platforms.** If you choose to connect to the Service through your social media account or other third-party platform, such as GitHub, you may be able to use your settings in your account with that platform to limit the information we receive from it. If you revoke our ability to access information from a third-party platform, that choice will not apply to information that we have already received from that third party.",
   ),
   p(
-    `**Delete your content or close your account.** You can delete records, objects, views, copilot conversations, connected databases and API keys yourself at any time, in the Service or through the JSON API. To close your account, or to have the message history of your copilot conversations deleted, email ${EMAIL} from the address on your account: we will delete your workspace and everything in it, including those histories, and then your account and everything else associated with it. A database you connected is not changed when your account is closed.`,
+    `**Delete your content or close your account.** You can delete records, objects, views and connected databases and revoke API keys yourself at any time, in the Service or through the JSON API, and delete your copilot conversations in the Service. To close your account, email ${EMAIL} from the address on your account: we will delete your workspace and everything the Service stores in it, and then your account and everything else associated with it, with two exceptions. Other workspaces you were a member of keep your name in their activity logs, value sources and run history, as the author of what you did there. And the agent runtime keeps the message history of your copilot conversations, which the Service cannot delete (see [Retention](#retention)). A database you connected is not changed when your account is closed.`,
   ),
 
   h2("Other sites and services"),
@@ -526,7 +529,7 @@ const privacySections: ProseBlock[] = [
         "Contact data",
         "Identifiers; California Customer Records (Cal. Civ. Code §1798.80(e))",
         PURPOSES,
-        `Service providers (hosting, database and email delivery); ${ADVISORS_AUTHORITIES_TRANSFEREES}`,
+        `Service providers (hosting, database, email delivery and AI); third parties you designate, such as the agents and apps you give access; ${ADVISORS_AUTHORITIES_TRANSFEREES}`,
         "None",
       ],
       [
@@ -554,14 +557,14 @@ const privacySections: ProseBlock[] = [
         "Credentials for other services",
         "Sensitive personal information (account log-in credentials)",
         PURPOSES,
-        `Service providers (hosting and database); the services the credentials are for; ${ADVISORS_AUTHORITIES_TRANSFEREES}`,
+        `Service providers (hosting and database; AI, for connection details the copilot reads and any credential given to it in chat); the services the credentials are for; ${ADVISORS_AUTHORITIES_TRANSFEREES}`,
         "None",
       ],
       [
         "Data from third-party services (GitHub sign-in)",
         "Identifiers; California Customer Records (Cal. Civ. Code §1798.80(e)); Audio, electronic, visual or similar information (your profile picture); Sensitive personal information (account log-in credentials)",
         PURPOSES,
-        `Service providers (hosting and database); ${ADVISORS_AUTHORITIES_TRANSFEREES}`,
+        `Service providers (hosting and database; email delivery and AI, for your name and email address); ${ADVISORS_AUTHORITIES_TRANSFEREES}`,
         "None",
       ],
       [
@@ -757,7 +760,7 @@ export const termsPage: ProsePage = {
       `1.1 **Creating an Account.** Some features of the Site may require you to register for an account. When you register, you agree to provide accurate and complete information and to keep that information current. You can delete your account at any time by emailing ${EMAIL} from the address on your account. We may suspend or terminate your account as described in Section 8.`,
     ),
     p(
-      "1.2 **Account Security.** You are responsible for keeping your login credentials and your workspace API keys confidential and for all activity that occurs under your account, including activity of the agents and scripts you give an API key. If you believe your account has been accessed without your authorization, please notify us immediately. We are not liable for any losses resulting from your failure to keep your credentials secure.",
+      "1.2 **Account Security.** You are responsible for keeping your login credentials and your workspace API keys confidential and for all activity that occurs under your account, including activity of the agents and scripts you give an API key and the apps you connect over OAuth. If you believe your account has been accessed without your authorization, please notify us immediately. We are not liable for any losses resulting from your failure to keep your credentials secure.",
     ),
 
     h2("2. Access to the Site"),
@@ -765,7 +768,7 @@ export const termsPage: ProsePage = {
       "2.1 **License.** Subject to these Terms, we grant you a limited, non-exclusive, non-transferable, revocable license to access and use the Site for your own personal or internal business purposes.",
     ),
     p(
-      "2.2 **Restrictions.** You may not: (i) license, sell, rent, lease, transfer, assign, distribute, or commercially exploit the Site or any content on it; (ii) modify, create derivative works from, disassemble, reverse-compile, or reverse-engineer any part of the Site; (iii) access the Site in order to build a similar or competing product or service; or (iv) copy, reproduce, distribute, republish, download, display, post, or transmit any part of the Site except as expressly permitted by these Terms. All copyright and proprietary notices on the Site must be kept intact on any copies you are permitted to make.",
+      "2.2 **Restrictions.** You may not: (i) license, sell, rent, lease, transfer, assign, distribute, or commercially exploit the Site or any content on it; (ii) modify, create derivative works from, disassemble, reverse-compile, or reverse-engineer any part of the Site; (iii) access the Site in order to build a similar or competing product or service; or (iv) copy, reproduce, distribute, republish, download, display, post, or transmit any part of the Site except as expressly permitted by these Terms. All copyright and proprietary notices on the Site must be kept intact on any copies you are permitted to make. Nothing in this Section 2 or Section 10.7 narrows any license that comes with source code we make available.",
     ),
     p(
       "2.3 **Changes to the Site.** We may modify, suspend, or discontinue the Site (or any part of it) at any time, with or without notice. We are not liable to you or any third party for any such modification, suspension, or discontinuation.",
@@ -780,7 +783,7 @@ export const termsPage: ProsePage = {
       "2.6 **Feedback.** If you share feedback or suggestions about the Site with us, you grant us a perpetual, irrevocable, worldwide, non-exclusive, fully-paid, royalty-free license to use that feedback freely, in any manner and for any purpose, without attribution. Please do not submit any feedback that you consider proprietary or confidential.",
     ),
     p(
-      '2.7 **Your Content.** The Site is a CRM: it stores and shows the records of your workspace, reads and changes the databases you connect to it, and computes and finds data with AI and web search through third-party providers. You own your workspace\'s content, including the records, fields, views, prompts and messages you submit, the data in the databases you connect, and the values the Site computes or finds for you ("**Your Content**"), but the web pages the Site cites, and any passages quoted from them, remain the property of their owners. You grant us a non-exclusive, worldwide, royalty-free license to host, store, copy, process and display Your Content, and to send it to the search and AI providers described in our Privacy Policy, solely to operate the Site and provide it to you. You are responsible for Your Content and for how you use it, including for having a lawful basis to process personal information about others, and you represent that you have all rights needed to submit it, to connect the databases you connect, and to use the Site as you do. Section 2.2 does not restrict your use of Your Content, including data you export.',
+      '2.7 **Your Content.** The Site is a CRM: it stores and shows the records of your workspace, reads and changes the databases you connect to it, and computes and finds data with AI and web search through third-party providers. You own your workspace\'s content, including the records, fields, views, prompts and messages you submit, the data in the databases you connect, and the values the Site computes or finds for you ("**Your Content**"), but the web pages the Site cites, and any passages quoted from them, remain the property of their owners. You grant us a non-exclusive, worldwide, royalty-free license to host, store, copy, process and display Your Content, and to send it to the search and AI providers described in our Privacy Policy, solely to operate the Site and provide it to you. You are responsible for Your Content and for how you use it, including for having a lawful basis to process personal information about others, and you represent that you have all rights needed to submit it, to connect the databases you connect, and to use the Site as you do. Section 2.2 does not restrict your use of Your Content, including data you take out of the Site through the API.',
     ),
     p(
       "2.8 **Acceptable Use.** You may not: (i) circumvent, or attempt to circumvent, the Site's rate limits or access controls; (ii) put abusive load on the Site, or use it to put abusive load on a database or website; (iii) connect a database you are not authorized to use; or (iv) use the Site for anything illegal. We may suspend accounts or block traffic that violates this Section 2.8.",
@@ -794,7 +797,7 @@ export const termsPage: ProsePage = {
       `3.1 **Processing of Personal Data.** By using the Site, you acknowledge that you have read and understand our Privacy Policy and that ${NAME} will process your personal data and other information in accordance with the Privacy Policy. If there is a conflict between these Terms and the Privacy Policy with respect to the collection, use, or processing of your personal data, the Privacy Policy will control.`,
     ),
     p(
-      '3.2 **Cookies and Tracking Technologies.** The Site may use cookies, web beacons, pixels, and similar tracking technologies ("**Tracking Technologies**") to collect information about your use of the Site. For details on what Tracking Technologies the Site uses, what information they collect, and how you can manage your preferences, please refer to the [Tracking & Other Technologies](/privacy#tracking--other-technologies) section of our Privacy Policy.',
+      "3.2 **Cookies and Browser Storage.** The Site uses essential cookies and your browser's local storage, and no web beacons, pixels, analytics or advertising technologies. For details on what the Site uses, what information it keeps, and how you can manage your preferences, please refer to the [Tracking & Other Technologies](/privacy#tracking--other-technologies) section of our Privacy Policy.",
     ),
 
     h2("4. Indemnification"),
@@ -818,7 +821,7 @@ export const termsPage: ProsePage = {
       `THE SITE IS PROVIDED "AS IS" AND "AS AVAILABLE." TO THE FULLEST EXTENT PERMITTED BY LAW, ${NAME_CAPS} AND ITS SUPPLIERS DISCLAIM ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND NON-INFRINGEMENT. WE DO NOT WARRANT THAT THE SITE WILL BE UNINTERRUPTED, ERROR-FREE, SECURE, OR FREE OF VIRUSES OR HARMFUL CODE. WHERE APPLICABLE LAW REQUIRES WARRANTIES, THEY ARE LIMITED TO 90 DAYS FROM YOUR FIRST USE.`,
     ),
     p(
-      "VALUES COMPUTED BY AI, RECORDS FOUND ON THE WEB AND THE COPILOT'S ANSWERS COME FROM AI MODELS AND THIRD-PARTY WEB PAGES, AND MAY BE INCOMPLETE, OUT OF DATE OR WRONG: CHECK THE CITED SOURCES BEFORE RELYING ON THEM, AND REVIEW EACH CHANGE THE COPILOT OR AN AGENT PROPOSES BEFORE YOU APPROVE IT. CHANGES MADE THROUGH THE SITE TO A DATABASE YOU CONNECT ARE MADE IN THAT DATABASE; KEEP YOUR OWN BACKUPS. WE DO NOT GUARANTEE UPTIME OR THAT YOUR CONTENT WILL NEVER BE LOST, SO EXPORT ANYTHING YOU CANNOT AFFORD TO LOSE.",
+      "VALUES COMPUTED BY AI, RECORDS FOUND ON THE WEB AND THE COPILOT'S ANSWERS COME FROM AI MODELS AND THIRD-PARTY WEB PAGES, AND MAY BE INCOMPLETE, OUT OF DATE OR WRONG: CHECK THE CITED SOURCES BEFORE RELYING ON THEM, AND REVIEW EACH CHANGE THE COPILOT PROPOSES BEFORE YOU APPROVE IT. ONLY THE COPILOT ASKS FOR APPROVAL: AGENTS AND APPS YOU CONNECT MAKE THEIR CHANGES AT ONCE, WITHIN THE ACCESS YOU GIVE THEM. CHANGES MADE THROUGH THE SITE TO A DATABASE YOU CONNECT ARE MADE IN THAT DATABASE; KEEP YOUR OWN BACKUPS. WE DO NOT GUARANTEE UPTIME OR THAT YOUR CONTENT WILL NEVER BE LOST, SO USE THE API TO KEEP YOUR OWN COPY OF ANYTHING YOU CANNOT AFFORD TO LOSE.",
     ),
 
     h2("7. Limitation of Liability"),
@@ -892,7 +895,7 @@ export const termsPage: ProsePage = {
       "11.3 **Arbitration Rules.** Arbitrations will be administered by JAMS (www.jamsadr.com). Claims under $250,000 (excluding fees and interest) will use JAMS' Streamlined Arbitration Rules; larger claims will use JAMS' Comprehensive Arbitration Rules. Unless the parties agree otherwise, arbitration will be conducted in the county where you live. All arbitration materials and documents are confidential.",
     ),
     p(
-      "11.4 **Arbitration Request.** The arbitration request must include: (i) your contact information and account username (if applicable); (ii) a description of the claims and supporting facts; (iii) the relief you're seeking and a good-faith damages estimate; (iv) confirmation that you completed the informal resolution process; and (v) proof of any required filing fee payment.",
+      "11.4 **Arbitration Request.** The arbitration request must include: (i) your contact information and the email address of your account (if applicable); (ii) a description of the claims and supporting facts; (iii) the relief you're seeking and a good-faith damages estimate; (iv) confirmation that you completed the informal resolution process; and (v) proof of any required filing fee payment.",
     ),
     p(
       "11.5 **Authority of Arbitrator.** The arbitrator has authority to resolve all arbitrable disputes, including questions about the scope and enforceability of this arbitration agreement – except that courts (not arbitrators) will decide: (i) challenges to the class action waiver below; (ii) disputes about arbitration fees; (iii) whether a condition precedent to arbitration has been satisfied; and (iv) which version of this agreement applies. The arbitrator may award the same relief as a court, but on an individual basis only. The arbitrator's award is final and binding, and judgment may be entered in any court with jurisdiction.",

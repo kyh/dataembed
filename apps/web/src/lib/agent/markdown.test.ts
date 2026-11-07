@@ -49,7 +49,7 @@ describe("renderInline", () => {
 describe("renderProsePageMarkdown", () => {
   test("renders the heading, summary, date and every section", () => {
     const body = renderProsePageMarkdown(privacyPage, ORIGIN);
-    assert.match(body, /^# Privacy Policy\n\n> [^\n]+\n\nEffective as of October 25, 2026\.\n/u);
+    assert.match(body, /^# Privacy Policy\n\n> [^\n]+\n\nEffective as of November 7, 2026\.\n/u);
     for (const block of privacyPage.blocks) {
       if (block.kind === "heading") {
         const marker = block.level === 3 ? "###" : "##";
@@ -74,7 +74,7 @@ describe("renderProsePageMarkdown", () => {
     const body = renderProsePageMarkdown(termsPage, ORIGIN);
     assert.match(
       body,
-      /^# Terms of Use\n\n> [^\n]+\n\n\*\*Version 3\.0 Last revised:\*\* October 25, 2026\n/u,
+      /^# Terms of Use\n\n> [^\n]+\n\n\*\*Version 3\.0 Last revised:\*\* November 7, 2026\n/u,
     );
     assert.ok(body.includes("\n## 1. Accounts\n"));
     assert.ok(body.includes("\n## 11. Dispute Resolution\n"));

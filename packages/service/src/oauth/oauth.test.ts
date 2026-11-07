@@ -817,7 +817,7 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
     assert.deepEqual(await db.query.session.findMany({ where: { userId: owner.id } }), []);
   });
 
-  test("the provider's own consent and client endpoints answer 404", async () => {
+  test("the provider's own consent, client and logout endpoints answer 404", async () => {
     const owner = await person("Pat");
     for (const path of DISABLED_OAUTH_PATHS) {
       const cookie = owner.headers.get("cookie") ?? "";
@@ -830,7 +830,13 @@ describe("OAuth for MCP clients", { skip: dbSuiteSkip }, () => {
       const read = await authFetch(`${path}?id=x&client_id=x`, { headers: { cookie } });
       assert.equal(read.status, 404, `GET ${path}`);
     }
-    for (const path of ["/oauth2/update-consent", "/oauth2/get-consents", "/oauth2/get-clients"]) {
+    for (const path of [
+      "/oauth2/update-consent",
+      "/oauth2/get-consents",
+      "/oauth2/get-clients",
+      "/oauth2/end-session",
+      "/oauth2/end-session/confirm",
+    ]) {
       assert.ok(DISABLED_OAUTH_PATHS.includes(path), path);
     }
   });
