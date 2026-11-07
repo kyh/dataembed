@@ -45,6 +45,8 @@ export interface ConsoleProblem {
 
 /** A failed response a check provokes on purpose (Chromium logs each one as a console error). */
 interface ExpectedFailure {
+  /** What the link logs in development for an answer that isn't the server's own. */
+  logged?: string;
   path: string;
   status: number;
 }
@@ -81,11 +83,13 @@ const invitationOf = z.object({ invitation: z.object({ id: z.string() }) });
 
 const isExpected = (run: Run, message: ConsoleMessage) => {
   const { url } = message.location();
-  return (
-    message.text().startsWith("Failed to load resource") &&
-    run.expectedFailures.some(
-      ({ path, status }) => url.includes(path) && message.text().includes(`status of ${status}`),
-    )
+  const text = message.text();
+  return run.expectedFailures.some(
+    ({ logged, path, status }) =>
+      (text.startsWith("Failed to load resource") &&
+        url.includes(path) &&
+        text.includes(`status of ${status}`)) ||
+      (logged !== undefined && text.includes(logged)),
   );
 };
 

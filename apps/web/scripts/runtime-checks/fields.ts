@@ -23,6 +23,7 @@ import {
   absent,
   DESKTOP,
   eventually,
+  expectingFailures,
   gone,
   gridRowId,
   hideAndReturn,
@@ -688,14 +689,16 @@ const enter = async (field: Locator, text: string) => {
 
 /**
  * A view's changes, reloaded away from before any request of theirs left: in the quiet period, and
- * behind a first save held in the browser.
+ * behind a first save held in the browser. And a save that failed with its page staying, which no
+ * later exit sends over what the view stores by then.
  */
 const viewSavesOutlivePage = async (
   run: Run,
   page: Page,
   slug: string,
-  readViews: () => Promise<z.infer<typeof viewsOf>>,
+  call: Awaited<ReturnType<typeof fieldWorkspace>>["call"],
 ) => {
+  const readViews = () => call("objects/get", { object: "companies" }, viewsOf);
   const { views } = await readViews();
   const [view] = views;
   assert.ok(view, "the template made a view of companies");
@@ -819,6 +822,50 @@ const viewSavesOutlivePage = async (
 
   await reload(page);
   await shown(rowHeight.getByText("Short"));
+
+  const pickThatFails = (name: string) =>
+    expectingFailures(
+      run,
+      [{ logged: "MalformedResponseError: Gateway Timeout", path: VIEW_WRITE, status: 504 }],
+      async () => {
+        await page.route(
+          `**/api/orpc/${VIEW_WRITE}`,
+          (route) => route.fulfill({ body: "timed out", status: 504 }),
+          { times: 1 },
+        );
+        await pickRowHeight(name);
+        await shown(toast(page, "Gateway Timeout"));
+      },
+    );
+  const other = "Other view";
+  await call("views/create", { name: other, object: "companies", type: "table" }, z.unknown());
+  await reload(page);
+
+  await pickThatFails("Tall");
+  await call(
+    "views/update",
+    { config: { rowHeight: "medium" }, object: "companies", view: view.id },
+    z.unknown(),
+  );
+  await hideAndReturn(page);
+  await setTimeout(LEFT_MS, 0);
+  await storedHeightIs("medium", "a save that failed goes no further, on the view it failed on");
+
+  await reload(page);
+  await shown(rowHeight.getByText("Medium"));
+  await pickThatFails("Tall");
+  const tabs = page.getByRole("tablist", { name: "Companies views" }).getByRole("tab");
+  await tabs.filter({ hasText: other }).click();
+  await page.waitForURL((url) => !url.href.includes(view.id));
+  await settled(page);
+  await tabs.first().click();
+  await page.waitForURL((url) => url.href.includes(view.id));
+  await shown(rowHeight.getByText("Medium"));
+  await pickRowHeight("Extra tall");
+  await storedHeightIs("extra-tall", "a view opened again saves from what it stores");
+  await hideAndReturn(page);
+  await setTimeout(LEFT_MS, 0);
+  await storedHeightIs("extra-tall", "and the draft a save failed in doesn't come back over it");
 };
 
 export const saveOutlivesPage: Check = {
@@ -869,9 +916,7 @@ export const saveOutlivesPage: Check = {
     await reload(page);
     await shown(fieldRow(page, "Industry").getByText("Retail"));
 
-    await viewSavesOutlivePage(run, page, slug, () =>
-      call("objects/get", { object: "companies" }, viewsOf),
-    );
+    await viewSavesOutlivePage(run, page, slug, call);
   },
   title: "A save outlives its page",
 };

@@ -1,5 +1,3 @@
-import { ORPCError } from "@orpc/client";
-
 import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { ViewConfig, ViewSharedConfig } from "@repo/contract/crm/view-schema";
 
@@ -81,9 +79,10 @@ interface ViewDraftOptions {
  * sent after it can tell. So once both are over the save sent on leaving goes again, and saves go
  * one at a time from there.
  *
- * The browser fails a save it cancels before `pagehide` has reached every listener, so `leave` can
- * hear of a page going just after that save failed. A failed save is forgotten, but unless the
- * server refused it, what it carried still goes on `leave`, once.
+ * The browser fails a save it cancels while `pagehide` is still reaching the page's listeners, so
+ * `leave` can hear of a page going just after that save failed. A failed save stays under way until
+ * its task is over, and in that task `leave` sends what it carried. It goes no further: no exit
+ * after that task cut it off, and by then the view may store something newer.
  */
 export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: ViewDraftOptions) => {
   let draft = saved;
@@ -95,8 +94,6 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
   let stored: ViewConfig | null = null;
   // A change not handed to the queue yet.
   let unsaved = false;
-  // The newest save got no answer, as one the page cancels on its way out, and goes on `leave`.
-  let cutOff = false;
   let saving = 0;
   let queue: Promise<void> = Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -134,7 +131,6 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
     leaving: boolean,
     save = nextViewSave(lastSent, next, type, unanswered ?? lastSent),
   ) => {
-    cutOff = false;
     if (save === null) {
       return null;
     }
@@ -153,12 +149,16 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
         stored = answer;
       }
       landed = save;
-    } catch (error) {
+    } catch {
+      // Under way until the task is over: if `pagehide` caused this, `leave` may be yet to hear it.
+      // oxlint-disable-next-line promise/avoid-new -- a timer, which has no promise form in the browser
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
       // The view keeps what it had; the save's mutation showed why. A newer save already carries
       // what this one did, and it is what `lastSent` now tells.
       if (sent === sends) {
         lastSent = previous;
-        cutOff = !leaving && !(error instanceof ORPCError);
       }
     }
     if (sent === sends) {
@@ -206,7 +206,7 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
   };
 
   /** Whether the draft holds what the view may not store yet, for `leave` to send. */
-  const pending = () => unsaved || cutOff || saving > 0;
+  const pending = () => unsaved || saving > 0;
 
   return {
     /** Applies a change to the draft, saving it after the quiet period. */

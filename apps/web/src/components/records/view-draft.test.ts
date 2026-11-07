@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { describe, test } from "node:test";
 import { setImmediate as settle, setTimeout as sleep } from "node:timers/promises";
-import { ORPCError } from "@orpc/client";
 
 import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
@@ -49,7 +48,6 @@ const slowServer = (start: ViewConfig = short) => {
   const outliving: number[] = [];
   const requests: EventTarget[] = [];
   const saved: boolean[] = [];
-  const failures: Error[] = [];
   const send = async (save: ViewSave) => {
     const index = sent.push(save) - 1;
     const request = new EventTarget();
@@ -60,7 +58,7 @@ const slowServer = (start: ViewConfig = short) => {
       await once(request, "answered");
     }
     if (!saved[index]) {
-      throw failures[index] ?? new Error("offline");
+      throw new Error("offline");
     }
     stored = applied(stored, save);
     return stored;
@@ -85,12 +83,7 @@ const slowServer = (start: ViewConfig = short) => {
     },
     heights: () => sent.map((save) => save.config?.rowHeight),
     outliving,
-    refuse: (index: number, why?: Error) => {
-      if (why) {
-        failures[index] = why;
-      }
-      reply(index, false);
-    },
+    refuse: (index: number) => reply(index, false),
     send,
     sendLeaving: (save: ViewSave) => {
       outliving.push(sent.length);
@@ -132,6 +125,19 @@ const resolved = async (done: Promise<void>) => {
   await settle();
   return over;
 };
+
+/** Lets what a failure set off run within the task it came in, as a page going fails its saves. */
+const sameTask = async () => {
+  for (let tick = 0; tick < 50; tick += 1) {
+    await Promise.resolve();
+  }
+};
+
+/**
+ * Past the task a failure came in, which `settle` alone may not reach. Called before the failure's
+ * own timer starts, so it has to outlast that with room to spare.
+ */
+const nextTask = () => sleep(20);
 
 /** How often the draft changes from now on. */
 const countChanges = (draft: Draft) => {
@@ -401,34 +407,48 @@ describe("leaving the page", () => {
     assert.equal(server.stored().rowHeight, "tall");
   });
 
-  test("a save that failed goes again: a page cancels one before saying it is going", async () => {
+  test("a save failed in the task the page goes in leaves: `pagehide` cancels one on its way", async () => {
+    const server = slowServer();
+    const draft = draftOn(server);
+    const failed = save(draft, tall);
+    await settle();
+    server.refuse(0);
+    await sameTask();
+    assert.equal(draft.pending(), true, "the exit that cancelled it can still be on its way");
+    draft.leave();
+    assert.deepEqual(server.heights(), ["tall", "tall"]);
+    assert.deepEqual(server.outliving, [1]);
+    server.answerTheRest();
+    await failed;
+    assert.equal(server.stored().rowHeight, "tall");
+  });
+
+  test("a save failed in an earlier task doesn't: no exit cut it off", async () => {
     const server = slowServer();
     const draft = draftOn(server);
     const failed = save(draft, tall);
     await settle();
     server.refuse(0);
     await failed;
-    assert.equal(draft.pending(), true);
-    draft.leave();
-    assert.deepEqual(server.heights(), ["tall", "tall"]);
-    assert.deepEqual(server.outliving, [1]);
-    server.answer(1);
-    await draft.flush();
-    assert.equal(server.stored().rowHeight, "tall");
-    assert.equal(server.sent.length, 2, "nothing else overlapped it");
     assert.equal(draft.pending(), false);
-  });
-
-  test("a save the server refused doesn't: it would only be refused again", async () => {
-    const server = slowServer();
-    const draft = draftOn(server);
-    const refused = save(draft, tall);
-    await settle();
-    server.refuse(0, new ORPCError("NOT_FOUND"));
-    await refused;
-    assert.equal(draft.pending(), false);
+    server.elsewhere({ rowHeight: "medium" });
     draft.leave();
     assert.equal(server.sent.length, 1);
+    assert.equal(server.stored().rowHeight, "medium", "it would put back what the view replaced");
+    assert.equal(draft.current().rowHeight, "tall", "the draft keeps it for the next save");
+  });
+
+  test("a failed save keeps a later turn waiting no longer than its task", async () => {
+    const server = slowServer();
+    const draft = draftOn(server);
+    const first = save(draft, tall);
+    const next = save(draft, medium);
+    await settle();
+    server.refuse(0);
+    await nextTask();
+    assert.deepEqual(server.heights(), ["tall", "medium"]);
+    server.answer(1);
+    await Promise.all([first, next]);
   });
 
   test("a save sent on leaving that failed doesn't go again on leaving", async () => {
@@ -616,7 +636,7 @@ describe("a page that comes back after leaving", () => {
     const { both, draft } = await overtaken(server);
     const back = save(draft, short);
     server.refuse(0);
-    await settle();
+    await nextTask();
     server.answer(1);
     await settle();
     server.answer(2);
@@ -647,6 +667,19 @@ describe("a page that comes back after leaving", () => {
     assert.equal(server.stored().rowHeight, "extra-tall");
     assert.deepEqual(server.stored().sorts, byName);
     assert.deepEqual(server.sent.at(-1), server.sent[2]);
+  });
+
+  test("the older save's answer stays out of the draft, though the repeat failed", async () => {
+    const server = slowServer();
+    const { both, draft } = await overtaken(server);
+    server.answer(1);
+    await settle();
+    server.answer(0);
+    await settle();
+    server.refuse(2);
+    await both();
+    assert.equal(draft.current().rowHeight, "medium");
+    assert.deepEqual(draft.current().sorts, byName);
   });
 
   test("a save sent on leaving that failed doesn't go again", async () => {

@@ -1315,20 +1315,30 @@ only. The saves of the quiet period go without `keepalive` (`diesWithPage`), so 
 save can't be overtaken: the browser cancels a save left on its way, which would otherwise land
 after the save sent on leaving and put an older value back. That save names every part the view may
 store differently either way, so it stands in for the one cancelled and for a change undone
-meanwhile. The browser fails a save it cancels before `pagehide` has reached every listener, so the
-draft can hear of the exit after the failure: what a save left unanswered carried gets that one more
-go. A page only hidden cancels nothing: the older save goes on and can be stored or answered last,
+meanwhile. The browser fails a save it cancels while `pagehide` is still reaching the page's
+listeners, so the draft can hear of the exit just after the failure (measured in Chromium: on a
+reload, a link or a move to another site, inside `pagehide`'s own task; closing a tab fails nothing).
+A failed save stays under way until its task is over, so that exit still sends what it carried.
+That is its only further go: past that task it is forgotten, on screen or not, and no exit sends it.
+The person was told it failed, and by then the view can store something newer.
+A page only hidden cancels nothing: the older save goes on and can be stored or answered last,
 which puts its value in the view or in the cached read. So once the two are over the save sent on
 leaving goes again, as a routine save, both then ending on the newer value, and saves go one at a
 time from there.
 
 What can still be lost:
 
-- A save sent on leaving that doesn't fit the quota dies with the page, and with it the save it
-  stood in for. So does any other write over the quota that hasn't finished when the page goes.
+- A save sent on leaving that doesn't fit the quota goes without `keepalive`, so it can die with the
+  page, and with it the save it stood in for. So can any other write over the quota that hasn't
+  finished when the page goes.
 - A routine save the server already holds can't be cancelled. If it is applied after the save sent
   on leaving and the page is gone, nothing sends that one again: the older value stays, for the
   parts both name.
+- A routine save a browser cancels in a task before `pagehide`'s: it is forgotten, as any failed
+  save is, before the exit is heard. Chromium doesn't do this; Firefox and Safari aren't measured.
+- A newer save, where two drafts overlap. Opening a view again makes a new draft (a view tab, a type
+  switch), and nothing orders it after the old one: until the old draft's saves are answered, they
+  can land after the new draft's, and a page exit sends the old draft again.
 - A value still in a debounce when its input goes inside the app: a filter's typed text, with its
   menu closed or its view left within the 300 ms, doesn't reach the draft. Unmounting doesn't call
   it on: that is also how a row removed or an operator changed goes, and the value would put the
@@ -1339,7 +1349,8 @@ What can still be lost:
 - A browser that fires neither event (it crashes, the process is killed) takes the draft with it.
 
 A page reloaded under a write can read before it lands, and shows the value it replaced until its
-next read.
+next read. A save sent on leaving loses that race, every time in Chromium: `pagehide` comes with
+the next page's answer, so the reload's own request left first.
 
 ## Not in v1
 

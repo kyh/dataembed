@@ -117,6 +117,16 @@ const waited = (ms: number) =>
     await sleep(ms);
   });
 
+/** An answer that never comes: the network failed. */
+const offline = () => Promise.reject(new TypeError("Failed to fetch"));
+
+/** Lets what a failure set off run within the task it came in, as a page going fails its saves. */
+const sameTask = async () => {
+  for (let tick = 0; tick < 500; tick += 1) {
+    await Promise.resolve();
+  }
+};
+
 /** A view with a save of `tall` out and unanswered, and a change to `medium` after it. */
 const withSaveUnanswered = async (t: TestContext) => {
   const { promise: answer, resolve } = Promise.withResolvers<null>();
@@ -201,17 +211,38 @@ describe("useViewDraft", () => {
     await settled(release);
   });
 
-  test("after unmounting, a save the page's going cut off still leaves with it", async (t) => {
+  test("after unmounting, a save cancelled as the page goes still leaves with it", async (t) => {
     const { promise: cancelled, reject: cancel } = Promise.withResolvers<null>();
     const { sent, unmount, update } = await openView(t, () => cancelled);
     await settled(() => update("tall"));
     await unmount();
-    await settled(() => cancel(new TypeError("Failed to fetch")));
-    await settled(pageHide);
+    await act(async () => {
+      cancel(new TypeError("Failed to fetch"));
+      await sameTask();
+      pageHide();
+    });
     assert.deepEqual(sent, [
       { keepalive: undefined, rowHeight: "tall" },
       { keepalive: true, rowHeight: "tall" },
     ]);
+  });
+
+  test("a save that failed before the view went stays failed, whatever the page does", async (t) => {
+    const { sent, unmount, update } = await openView(t, offline);
+    await settled(() => update("tall"));
+    await waited(QUIET_PERIOD_OVER_MS);
+    await unmount();
+    await settled(pageHide);
+    assert.deepEqual(sent, [{ keepalive: undefined, rowHeight: "tall" }]);
+  });
+
+  test("a save that failed on the view on screen goes no further either", async (t) => {
+    const { sent, unmount, update } = await openView(t, offline);
+    await settled(() => update("tall"));
+    await waited(QUIET_PERIOD_OVER_MS);
+    await settled(() => hide(t));
+    assert.deepEqual(sent, [{ keepalive: undefined, rowHeight: "tall" }]);
+    await unmount();
   });
 
   test("stops hearing the page once the last save settled", async (t) => {
@@ -225,6 +256,22 @@ describe("useViewDraft", () => {
     assert.equal(hears(added.mock.calls) - hears(removed.mock.calls), 1, "the draft's listener");
     await settled(release);
     await waited(0);
+    assert.equal(hears(added.mock.calls) - hears(removed.mock.calls), 0);
+  });
+
+  test("stops hearing the page once a failed save is over too", async (t) => {
+    const added = t.mock.method(window, "addEventListener");
+    const removed = t.mock.method(window, "removeEventListener");
+    const hears = (calls: typeof added.mock.calls | typeof removed.mock.calls) =>
+      calls.filter(({ arguments: [type] }) => type === "pagehide").length;
+
+    const { promise: cancelled, reject: cancel } = Promise.withResolvers<null>();
+    const { unmount, update } = await openView(t, () => cancelled);
+    await settled(() => update("tall"));
+    await unmount();
+    assert.equal(hears(added.mock.calls) - hears(removed.mock.calls), 1, "the draft's listener");
+    await settled(() => cancel(new TypeError("Failed to fetch")));
+    await waited(5);
     assert.equal(hears(added.mock.calls) - hears(removed.mock.calls), 0);
   });
 });
