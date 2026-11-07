@@ -8,7 +8,12 @@ import { classifyModelError, describeModelError } from "@repo/plugin-sdk/model-e
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
 import type { AiConfig } from "../config";
-import { OUTPUT_TYPE_GUIDANCE, buildOutputSchema, coerceOutputValue } from "../output";
+import {
+  OUTPUT_TYPE_GUIDANCE,
+  buildOutputSchema,
+  coerceOutputValue,
+  isUnfitAnswer,
+} from "../output";
 import { formatValue, renderPrompt } from "../template";
 import type { Grounding } from "./web-grounding";
 import { fetchGrounding } from "./web-grounding";
@@ -104,24 +109,32 @@ const clip = (text: string | null | undefined, max: number): string | undefined 
   return trimmed.length > 0 ? trimmed.slice(0, max) : undefined;
 };
 
+const unfitAnswer = (outputType: AiConfig["outputType"]) =>
+  `The model's answer didn't fit the ${outputType} format. Run it again or make the prompt more specific.`;
+
 /**
  * The message a failed cell stores for a model call that threw `cause`: everyone who can see the
  * grid reads it, so it's the SDK's safe words, naming the output type an answer didn't fit.
  */
 const cellError = (cause: unknown, outputType: AiConfig["outputType"]): string =>
-  classifyModelError(cause).kind === "format"
-    ? `The model's answer didn't fit the ${outputType} format. Run it again or make the prompt more specific.`
-    : describeModelError(cause);
+  classifyModelError(cause).kind === "format" ? unfitAnswer(outputType) : describeModelError(cause);
 
 /**
  * Computes one AI cell: renders the prompt with the record's values, optionally reads the
- * record's website, asks the model for a typed answer, and returns the cell write (`done` with
- * value and provenance, or `failed` with a safe error message and the old value kept). Throws
- * only when the run was aborted.
+ * record's website, asks the model for a typed answer, and returns the cell write: `done` with
+ * value and provenance (a null value when the model found nothing), or `failed` with a safe error
+ * message and the old value kept, for a call that failed or an answer that doesn't fit the output
+ * type. Throws only when the run was aborted.
  */
 export const computeCell = async (scope: FillScope, task: CellTask): Promise<CellWrite> => {
   const { ctx } = scope;
   const { attribute, config, record } = task;
+  const failed = (error: string): CellWrite => ({
+    attributeId: attribute.id,
+    error,
+    recordId: record.id,
+    status: "failed",
+  });
   try {
     const grounding =
       config.grounding === "web"
@@ -134,6 +147,9 @@ export const computeCell = async (scope: FillScope, task: CellTask): Promise<Cel
       output: Output.object({ schema: buildOutputSchema(config) }),
       prompt: buildPrompt(scope, task, grounding),
     });
+    if (isUnfitAnswer(config, output.value)) {
+      return failed(unfitAnswer(config.outputType));
+    }
     const provenance: Provenance = {
       actor: ctx.actor,
       evidence: clip(output.evidence, PROVENANCE_TEXT_MAX_CHARS),
@@ -158,11 +174,6 @@ export const computeCell = async (scope: FillScope, task: CellTask): Promise<Cel
       `[plugin:${ctx.pluginId}] AI cell ${attribute.slug} failed for record ${record.id}`,
       error,
     );
-    return {
-      attributeId: attribute.id,
-      error: cellError(error, config.outputType),
-      recordId: record.id,
-      status: "failed",
-    };
+    return failed(cellError(error, config.outputType));
   }
 };
