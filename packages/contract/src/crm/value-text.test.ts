@@ -55,7 +55,7 @@ describe("isNumericText", () => {
 
 describe("significantDigits", () => {
   test("counts the digits between the outer zeros, whatever the sign and the exponent", () => {
-    const counts = { "-12.50": 3, "0": 0, "0.0015": 2, "100": 1, "1.5e300": 2, "+007": 1 };
+    const counts = { "+007": 1, "-12.50": 3, "0": 0, "0.0015": 2, "1.5e300": 2, "100": 1 };
     for (const [text, digits] of Object.entries(counts)) {
       assert.equal(significantDigits(text), digits, text);
     }

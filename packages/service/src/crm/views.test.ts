@@ -9,6 +9,7 @@ import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { view as viewTable } from "@repo/db/drizzle-schema";
+import { z } from "zod";
 
 import { setPluginEnabled } from "../plugins/runtime";
 import { dbSuiteSkip } from "../testing/db-suite";
@@ -51,24 +52,32 @@ const viewNamed = (schema: ObjectWithSchema, name: string): View => {
   return found;
 };
 
+const backendsOf = z.array(z.object({ pid: z.number() }));
+
 /** Locks the view's row inside `tx`, and answers the backend holding it. */
 const holdRow = async (tx: DbExecutor, id: string) => {
   await tx.select({ id: viewTable.id }).from(viewTable).where(eq(viewTable.id, id)).for("update");
-  const [holder] = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
-  return holder?.pid;
+  const [holder] = backendsOf.parse(await tx.execute(sql`SELECT pg_backend_pid() AS pid`));
+  assert.ok(holder, "the transaction has a backend");
+  return holder.pid;
 };
 
-/** Waits until a transaction waits for the backend `pid`, and answers its backend. */
-const waiterOn = async (pid: unknown) => {
-  let waiter: unknown = null;
-  await until(async () => {
-    const [blocked] = await db.execute(
+const waitersOn = async (pid: number) =>
+  backendsOf.parse(
+    await db.execute(
       sql`SELECT pid FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`,
-    );
-    waiter = blocked?.pid ?? null;
-    return waiter !== null;
+    ),
+  );
+
+/** Waits until a transaction waits for the backend `pid`, and answers its backend. */
+const waiterOn = async (pid: number) => {
+  await until(async () => {
+    const waiters = await waitersOn(pid);
+    return waiters.length > 0;
   }, "a transaction waits for the row");
-  return waiter;
+  const [waiter] = await waitersOn(pid);
+  assert.ok(waiter, "it waits until the row is let go");
+  return waiter.pid;
 };
 
 /**
