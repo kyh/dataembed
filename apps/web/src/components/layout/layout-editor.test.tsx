@@ -70,7 +70,11 @@ const Editor = ({
   useEffect(() => {
     onEditor(editor);
   });
-  return null;
+  return (
+    <LayoutEditorProvider editor={editor}>
+      <LayoutEditorToolbar />
+    </LayoutEditorProvider>
+  );
 };
 
 /**
@@ -125,7 +129,7 @@ const serveConflicts = async (t: TestContext) => {
   await once(server, "listening");
   t.after(() => server.close());
   const { port } = z.object({ port: z.number() }).parse(server.address());
-  Object.assign(window.location, { origin: `http://127.0.0.1:${port}` });
+  window.location.assign(`http://127.0.0.1:${port}`);
 };
 
 const inEditor = (editor: LayoutEditor, ui: React.ReactNode) =>
@@ -187,6 +191,20 @@ describe("a layout's edit mode", () => {
     assert.match(slot, /<h2[^>]*>Two<\/h2>/u, "the page shows the draft's preview");
     assert.doesNotMatch(slot, /<h2[^>]*>One<\/h2>/u);
     assert.doesNotMatch(slot, /Two options/u);
+  });
+
+  test("Escape leaves the layout in edit mode, not a draft waiting for it", async (t) => {
+    const { page, showPage, sidebar } = await mountWorkspace(t);
+    await settled(() => page().dispatch({ type: "start" }));
+    await showPage(false);
+    await settled(() => sidebar().dispatch({ type: "start" }));
+    await showPage(true);
+
+    await settled(() =>
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })),
+    );
+    assert.equal(sidebar().draft, null);
+    assert.deepEqual(page().draft?.ops, []);
   });
 
   test("a conflict that was cancelled doesn't follow the next session", async (t) => {
