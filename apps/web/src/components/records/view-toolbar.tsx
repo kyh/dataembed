@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import type { FilterGroup, SortItem } from "@repo/contract/crm/filter-schema";
-import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import type { PluginInfo, Run } from "@repo/contract/plugin/plugin-schema";
 import type { DataGridFilterMenuProps } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
 import { DataGridFilterMenu } from "@repo/datagrid/components/data-grid/data-grid-filter-menu";
 import type { DataGridSortMenuProps } from "@repo/datagrid/components/data-grid/data-grid-sort-menu";
@@ -18,10 +18,11 @@ export interface ViewToolbarProps {
   /** The view's filter as drafted (unfinished conditions included). */
   filter: FilterGroup;
   filterFields: DataGridFilterMenuProps["fields"];
-  objectId: string;
   onFilterChange: (filter: FilterGroup) => void;
   onSearch: (text: string) => void;
   onSortsChange: (sorts: SortItem[]) => void;
+  /** The object's plugin runs. */
+  runs: readonly Run[];
   searchPlaceholder: string;
   /** Bumped to clear the search box. */
   searchResetKey: number;
@@ -39,10 +40,10 @@ export const ViewToolbar = ({
   children,
   filter,
   filterFields,
-  objectId,
   onFilterChange,
   onSearch,
   onSortsChange,
+  runs,
   searchPlaceholder,
   searchResetKey,
   setupPlugins,
@@ -56,7 +57,7 @@ export const ViewToolbar = ({
     {children}
     <div className="ms-auto flex items-center gap-2">
       <PluginSetupNotice plugins={setupPlugins} />
-      <ActiveRuns objectId={objectId} />
+      <ActiveRuns runs={runs} />
     </div>
   </div>
 );
