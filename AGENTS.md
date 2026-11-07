@@ -217,7 +217,9 @@ pnpm verify           # typecheck · lint · format · test
   fails when a pnpm patch no longer applies), then runs typecheck, lint, format, a schema push
   and a second one that must change nothing (`pnpm -F db push:check`), test, build, and the
   copilot's build (`pnpm -F @repo/web build:eve`, which also prepares its sandbox template) on
-  every PR and every push to main; `pnpm verify` locally is typecheck, lint, format and test.
+  every PR and every push to main; `pnpm verify` locally is typecheck, lint, format and test. Its
+  `runtime` job builds both, starts `next start` and `start:eve`, fails unless `/eve/v1/health`
+  answers on the app's origin, and runs the runtime suite below.
 - **Typecheck covers the routes.** `apps/web`'s `typecheck` runs `next typegen` before `tsc`: it
   writes `next-env.d.ts` and `.next/types` (both ignored by git; no build or database needed), so
   a page, layout or route handler takes Next's generated
@@ -323,6 +325,8 @@ Playwright's Chromium. Check 11 asks eve for its health on the app's origin, so 
 and not for a deployment). Production refuses data-source TLS Off, so on `next start` the
 data-sources check stops at that refusal; its connect and import steps run on `next dev`.
 `next build` type-checks `apps/web/scripts/**`, so a type error in a script fails the app build.
+When CI's `runtime` job fails it uploads a `runtime-artifacts` folder: these, plus `app.log` and
+`eve.log`, the two servers' output.
 
 Don't stop at typecheck — open the flow and look at it.
 

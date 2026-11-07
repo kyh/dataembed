@@ -9,7 +9,8 @@ agents. This file only adds the Claude-specific conventions below.
 
 Gate every change with `pnpm verify` (typecheck · lint · format · test). CI runs the same steps
 plus a frozen-lockfile install, a schema push that a second push must leave unchanged
-(`pnpm -F db push:check`), `pnpm build` and the copilot's `pnpm -F @repo/web build:eve`
+(`pnpm -F db push:check`), `pnpm build` and the copilot's `pnpm -F @repo/web build:eve`, and a
+`runtime` job runs the runtime suite against `next start` with `start:eve` beside it
 (`.github/workflows/ci.yml`, on every PR and every push to main).
 
 **`pnpm lint` is a clean gate.** `oxlint.config.ts` extends the ultracite presets (core, react,
