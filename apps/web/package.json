@@ -53,6 +53,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "catalog:",
     "@kyh/tsconfig": "catalog:",
     "@modelcontextprotocol/client": "catalog:",
     "@tailwindcss/postcss": "catalog:",

@@ -1,4 +1,4 @@
-import "./client-dom";
+import "./browser";
 
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
