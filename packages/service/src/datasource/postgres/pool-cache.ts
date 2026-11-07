@@ -196,7 +196,7 @@ const trimToCapacity = () => {
 };
 
 const openPool = async (connection: ExternalConnection, allowPrivate: boolean) => {
-  const target = await resolveHost(connection.host, { allowPrivate });
+  const target = await resolveHost(connection, { allowPrivate });
   return { sql: createExternalSql(connection, target), target };
 };
 
@@ -233,7 +233,7 @@ const revalidate = async (
   try {
     const [{ target }, fresh] = await Promise.all([
       entry.ready,
-      resolveHost(connection.host, { allowPrivate }),
+      resolveHost(connection, { allowPrivate }),
     ]);
     return fresh.addresses.includes(target.address);
   } catch (error) {
@@ -318,7 +318,7 @@ const sideAddressOf = async (connection: ExternalConnection, options: ExternalPo
       // The pool never opened: resolve the host below.
     }
   }
-  return await resolveHost(connection.host, {
+  return await resolveHost(connection, {
     allowPrivate: options.allowPrivateHosts ?? env.DATA_SOURCE_ALLOW_PRIVATE_HOSTS,
   });
 };

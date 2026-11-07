@@ -32,6 +32,20 @@ const CONNECTION_ERROR_MESSAGES: Record<ConnectionErrorKind, string> = {
     "Couldn't reach the database server. Check the host and port, and that it accepts connections from the internet.",
 };
 
+const OWN_DATABASE_MESSAGE =
+  "This is the database Dataembed itself runs on, so it can't be a data source. Connect a different database.";
+
+/** Only whoever runs the server can act on this, so production doesn't show it to its users. */
+const PRIVATE_HOST_HINT =
+  "To connect one in development, set DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true and restart the server.";
+
+/** What a connection logs in to, and as whom. */
+interface HostLogin {
+  database: string;
+  host: string;
+  username: string;
+}
+
 export interface ResolvedHost {
   /** The IP literal the driver connects to; DNS is not consulted again. */
   address: string;
@@ -45,7 +59,7 @@ export interface ResolvedHost {
 type HostLookup = (hostname: string) => Promise<string[]>;
 
 interface ResolveHostOptions {
-  /** `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`: skip the blocklist (local development only). */
+  /** `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`: skip both checks (local development only). */
   allowPrivate: boolean;
   lookup?: HostLookup;
 }
@@ -67,8 +81,12 @@ const systemLookup: HostLookup = async (hostname) => {
 
 const isProduction = () => process.env.NODE_ENV === "production";
 
-const blockedHost = (message = CONNECTION_ERROR_MESSAGES.blocked_host) =>
-  connectionError("blocked_host", message);
+const privateHostMessage = () =>
+  isProduction()
+    ? CONNECTION_ERROR_MESSAGES.blocked_host
+    : `${CONNECTION_ERROR_MESSAGES.blocked_host} ${PRIVATE_HOST_HINT}`;
+
+const blockedHost = (message = privateHostMessage()) => connectionError("blocked_host", message);
 
 /**
  * Validates a user-supplied host and returns it lowercased, with IPv6 brackets removed. Throws a
@@ -91,26 +109,47 @@ export const normalizeHost = (host: string) => {
   return candidate.toLowerCase();
 };
 
-const hostOfUrl = (url: string | undefined) => {
-  if (!url) {
-    return null;
-  }
+/** Where `POSTGRES_URL` logs in; null when it can't be read. */
+const ownLogin = (): HostLogin | null => {
   try {
-    return new URL(url).hostname.replaceAll(/^\[|\]$/gu, "").toLowerCase();
+    const url = new URL(process.env.POSTGRES_URL ?? "");
+    return {
+      database: decodeURIComponent(url.pathname.slice(1)),
+      host: url.hostname.replaceAll(/^\[|\]$/gu, "").toLowerCase(),
+      username: decodeURIComponent(url.username),
+    };
   } catch {
     return null;
   }
 };
 
 /**
- * Resolves and vets a host. Unless `allowPrivate`, every resolved address must be public and the
- * host must not be our own database server; the first address is pinned.
+ * Whether a login is our own. The host alone can't say: a shared pooler's serves every tenant,
+ * told apart by the user and database (Supabase's: `postgres.<project>`, database `postgres`). The
+ * port doesn't count, as a pooler and the server behind it answer on different ones. A part the
+ * URL leaves out matches anything: the driver fills it in from elsewhere.
+ *
+ * This catches a mistake. It compares names, so an IP literal gets past it: what keeps people out
+ * of our database is its credentials.
  */
-export const resolveHost = async (host: string, options: ResolveHostOptions) => {
-  const hostname = normalizeHost(host);
+const isOwnLogin = ({ database, host, username }: HostLogin) => {
+  const own = ownLogin();
+  return (
+    own?.host === host &&
+    (own.database === "" || own.database === database) &&
+    (own.username === "" || own.username === username)
+  );
+};
+
+/**
+ * Resolves and vets a connection's host. Unless `allowPrivate`, every resolved address must be
+ * public and the login must not be our own; the first address is pinned.
+ */
+export const resolveHost = async (login: HostLogin, options: ResolveHostOptions) => {
+  const hostname = normalizeHost(login.host);
   const literal = isIP(hostname) !== 0;
-  if (!options.allowPrivate && hostname === hostOfUrl(process.env.POSTGRES_URL)) {
-    throw blockedHost();
+  if (!options.allowPrivate && isOwnLogin({ ...login, host: hostname })) {
+    throw blockedHost(OWN_DATABASE_MESSAGE);
   }
   let addresses: string[] = [hostname];
   if (!literal) {

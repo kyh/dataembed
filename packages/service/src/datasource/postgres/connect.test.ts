@@ -18,6 +18,33 @@ const hasConnectionKind = (kind: string) => (thrown: Error) => connectionKindOf(
 
 const lookupTo = (addresses: string[]) => () => Promise.resolve(addresses);
 
+const READER = { database: "crm", username: "reader" };
+
+const loginTo = (host: string, login = READER) => ({ ...login, host });
+
+const refusedAsPrivate = () => resolveHost(loginTo("127.0.0.1"), { allowPrivate: false });
+
+const hasMessage = (pattern: RegExp) => (thrown: Error) => pattern.test(thrown.message);
+
+/** Runs `work` with `name` set to `value`, then puts it back. */
+const withEnvironment = async (
+  name: "NODE_ENV" | "POSTGRES_URL",
+  value: string,
+  work: () => Promise<void>,
+) => {
+  const previous = process.env[name];
+  process.env[name] = value;
+  try {
+    await work();
+  } finally {
+    if (previous === undefined) {
+      Reflect.deleteProperty(process.env, name);
+    } else {
+      process.env[name] = previous;
+    }
+  }
+};
+
 const withCode = (code: string) => Object.assign(new Error(`failure ${code}`), { code });
 
 describe("normalizeHost", () => {
@@ -143,7 +170,7 @@ describe("IP classification", () => {
 
 describe("resolveHost", () => {
   test("pins the first address and keeps the name for TLS", async () => {
-    const resolved = await resolveHost("DB.example.com", {
+    const resolved = await resolveHost(loginTo("DB.example.com"), {
       allowPrivate: false,
       lookup: lookupTo(["8.8.8.8", "2001:4860:4860::8888"]),
     });
@@ -155,42 +182,138 @@ describe("resolveHost", () => {
   });
 
   test("uses IP literals as-is, without a server name", async () => {
-    const resolved = await resolveHost("8.8.4.4", { allowPrivate: false });
+    const resolved = await resolveHost(loginTo("8.8.4.4"), { allowPrivate: false });
     assert.deepEqual(resolved, { address: "8.8.4.4", addresses: ["8.8.4.4"], servername: null });
   });
 
   test("blocks a name if any address is private", async () => {
     await assert.rejects(
-      resolveHost("rebind.example.com", {
+      resolveHost(loginTo("rebind.example.com"), {
         allowPrivate: false,
         lookup: lookupTo(["8.8.8.8", "127.0.0.1"]),
       }),
       hasConnectionKind("blocked_host"),
     );
     await assert.rejects(
-      resolveHost("169.254.169.254", { allowPrivate: false }),
+      resolveHost(loginTo("169.254.169.254"), { allowPrivate: false }),
       hasConnectionKind("blocked_host"),
     );
   });
 
   test("allows private addresses when configured to", async () => {
-    const resolved = await resolveHost("localhost", {
+    const resolved = await resolveHost(loginTo("localhost"), {
       allowPrivate: true,
       lookup: lookupTo(["127.0.0.1"]),
     });
     assert.equal(resolved.address, "127.0.0.1");
   });
 
+  describe("a private address", () => {
+    test("in development, the refusal names the setting that lifts it", async () => {
+      await withEnvironment("NODE_ENV", "development", async () => {
+        await assert.rejects(refusedAsPrivate(), hasMessage(/private or reserved/u));
+        await assert.rejects(
+          refusedAsPrivate(),
+          hasMessage(/DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true and restart/u),
+        );
+      });
+    });
+
+    test("in production it doesn't: only whoever runs the server could use it", async () => {
+      await withEnvironment("NODE_ENV", "production", async () => {
+        await assert.rejects(refusedAsPrivate(), hasMessage(/private or reserved/u));
+        await assert.rejects(refusedAsPrivate(), (thrown: Error) => {
+          assert.doesNotMatch(thrown.message, /DATA_SOURCE_ALLOW_PRIVATE_HOSTS/u);
+          return true;
+        });
+      });
+    });
+  });
+
+  describe("our own database", () => {
+    const POOLER = "aws-0-us-east-1.pooler.supabase.com";
+    const OURS = `postgresql://postgres.ours:secret@${POOLER}:6543/postgres`;
+    const options = { allowPrivate: false, lookup: lookupTo(["8.8.8.8"]) };
+    const ownLogin = { database: "postgres", username: "postgres.ours" };
+
+    test("is refused for what it is, not as a private address", async () => {
+      await withEnvironment("POSTGRES_URL", OURS, async () => {
+        await assert.rejects(
+          resolveHost(loginTo(POOLER.toUpperCase(), ownLogin), options),
+          (thrown: Error) => {
+            assert.equal(connectionKindOf(thrown), "blocked_host");
+            assert.match(thrown.message, /database Dataembed itself runs on/u);
+            assert.doesNotMatch(thrown.message, /private or reserved/u);
+            return true;
+          },
+        );
+      });
+    });
+
+    test("another tenant of a shared pooler's host isn't ours", async () => {
+      await withEnvironment("POSTGRES_URL", OURS, async () => {
+        for (const login of [
+          { database: "postgres", username: "postgres.theirs" },
+          { database: "theirs", username: "postgres.ours" },
+        ]) {
+          const resolved = await resolveHost(loginTo(POOLER, login), options);
+          assert.equal(resolved.address, "8.8.8.8", login.username);
+        }
+      });
+    });
+
+    test("reads the URL's escapes, as the driver does", async () => {
+      const url = "postgresql://app%40corp:secret@db.example.com/my%20crm";
+      await withEnvironment("POSTGRES_URL", url, async () => {
+        await assert.rejects(
+          resolveHost(
+            loginTo("db.example.com", { database: "my crm", username: "app@corp" }),
+            options,
+          ),
+          hasConnectionKind("blocked_host"),
+        );
+      });
+    });
+
+    test("what the URL leaves out matches anything: it could be any of them", async () => {
+      await withEnvironment("POSTGRES_URL", "postgresql://db.example.com", async () => {
+        await assert.rejects(
+          resolveHost(loginTo("db.example.com"), options),
+          hasConnectionKind("blocked_host"),
+        );
+      });
+    });
+
+    test("a URL that can't be read refuses nothing", async () => {
+      for (const url of ["not a url", ""]) {
+        await withEnvironment("POSTGRES_URL", url, async () => {
+          const resolved = await resolveHost(loginTo("db.example.com"), options);
+          assert.equal(resolved.address, "8.8.8.8");
+        });
+      }
+    });
+
+    test("development's setting lifts it", async () => {
+      await withEnvironment("POSTGRES_URL", OURS, async () => {
+        const resolved = await resolveHost(loginTo(POOLER, ownLogin), {
+          ...options,
+          allowPrivate: true,
+        });
+        assert.equal(resolved.address, "8.8.8.8");
+      });
+    });
+  });
+
   test("reports resolution failures as unreachable", async () => {
     await assert.rejects(
-      resolveHost("missing.example.com", {
+      resolveHost(loginTo("missing.example.com"), {
         allowPrivate: false,
         lookup: () => Promise.reject(withCode("ENOTFOUND")),
       }),
       hasConnectionKind("unreachable"),
     );
     await assert.rejects(
-      resolveHost("empty.example.com", { allowPrivate: false, lookup: lookupTo([]) }),
+      resolveHost(loginTo("empty.example.com"), { allowPrivate: false, lookup: lookupTo([]) }),
       hasConnectionKind("unreachable"),
     );
   });

@@ -16,7 +16,7 @@ export const Warning = ({ children }: { children: ReactNode }) => (
 
 const ERROR_TITLES: Record<ConnectionErrorKind, string> = {
   auth: "The user or password was rejected",
-  blocked_host: "That host isn't allowed",
+  blocked_host: "That connection isn't allowed",
   database_not_found: "No database by that name",
   permission: "The user lacks a permission it needs",
   timeout: "The server didn't answer in time",

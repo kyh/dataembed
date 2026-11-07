@@ -542,8 +542,8 @@ packages/service/src/datasource/
   record-id.ts             canonical record ids (single key value, or JSON array for composites)
   kinds/                   each kind's server side, by id (open, typeMap, ddl; evict and
                            testConnection for a kind people connect, release for one they don't)
-  postgres/connect.ts      host parsing, SSRF guard (private ranges blocked unless
-                           DATA_SOURCE_ALLOW_PRIVATE_HOSTS), pinned IP + verified TLS name
+  postgres/connect.ts      host parsing, SSRF guard (private ranges and our own login blocked
+                           unless DATA_SOURCE_ALLOW_PRIVATE_HOSTS), pinned IP + verified TLS name
   postgres/open.ts         opens an external or a managed source on its pool
   postgres/pool-cache.ts   LRU of postgres.js pools keyed by dataSourceId:secretVersion
   postgres/introspect.ts   pg_catalog introspection (tables, columns, keys, FKs, enums, CHECK lists)
