@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import type { EveMessage } from "eve/react";
 
 import { agentToolNamed } from "@repo/contract/agent-catalog";
@@ -53,24 +53,45 @@ export const agentCallsOf = (calls: readonly FinishedCall[]): AgentCall[] =>
     return tool === undefined ? [] : [{ input: call.input, path: tool.path }];
   });
 
+type FinishedCallTracker = ReturnType<typeof createFinishedCallTracker>;
+
 /**
- * Keeps the page beside the copilot up to date with its writes (`useHost().applyAgentCalls`).
- * The calls already done when the conversation finished loading (its history) are skipped: only
- * what the copilot does while it is open counts.
+ * Each thread's tracker, for the tab's life: closing the panel unmounts the conversation, but the
+ * turn goes on, and what it finishes meanwhile still has to reach the page.
  */
-export const useCopilotWrites = (messages: readonly EveMessage[], loading: boolean) => {
+const trackers = new Map<string, FinishedCallTracker>();
+
+/**
+ * The thread's calls that finished since this tab last looked at it. The first look finds the
+ * thread's history: its calls count as seen, and change nothing now.
+ */
+export const callsFinishedSince = (
+  threadId: string,
+  messages: readonly EveMessage[],
+): FinishedCall[] => {
+  const tracker = trackers.get(threadId);
+  if (tracker !== undefined) {
+    return tracker(messages);
+  }
+  const history = createFinishedCallTracker();
+  history(messages);
+  trackers.set(threadId, history);
+  return [];
+};
+
+/**
+ * Keeps the page beside the copilot up to date with its writes (`useHost().applyAgentCalls`),
+ * those finished while the panel was closed included, once it opens on the thread again.
+ */
+export const useCopilotWrites = (
+  threadId: string,
+  messages: readonly EveMessage[],
+  loading: boolean,
+) => {
   const { applyAgentCalls } = useHost();
-  const tracker = useRef<ReturnType<typeof createFinishedCallTracker> | null>(null);
   useEffect(() => {
-    if (loading) {
-      return;
+    if (!loading) {
+      void applyAgentCalls(agentCallsOf(callsFinishedSince(threadId, messages)));
     }
-    if (tracker.current === null) {
-      // The history: its calls count as seen, and change nothing now.
-      tracker.current = createFinishedCallTracker();
-      tracker.current(messages);
-      return;
-    }
-    void applyAgentCalls(agentCallsOf(tracker.current(messages)));
-  }, [applyAgentCalls, loading, messages]);
+  }, [applyAgentCalls, loading, messages, threadId]);
 };

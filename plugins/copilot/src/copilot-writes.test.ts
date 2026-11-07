@@ -3,7 +3,12 @@ import { describe, test } from "node:test";
 
 import type { EveMessage } from "eve/react";
 
-import { agentCallsOf, createFinishedCallTracker, finishedCallsIn } from "./copilot-writes";
+import {
+  agentCallsOf,
+  callsFinishedSince,
+  createFinishedCallTracker,
+  finishedCallsIn,
+} from "./copilot-writes";
 
 const assistant = (parts: EveMessage["parts"]): EveMessage => ({
   id: crypto.randomUUID(),
@@ -75,6 +80,45 @@ describe("createFinishedCallTracker", () => {
     // Rebuilt messages (a replayed projection) are read again; only the call not yet reported
     // (the one pushed in place above) comes back.
     assert.deepEqual(names(track([{ ...first }, { ...finished }])), ["records_delete"]);
+  });
+});
+
+const thread = () => crypto.randomUUID();
+
+describe("callsFinishedSince", () => {
+  test("a thread's first look finds its history, which changes nothing now", () => {
+    const id = thread();
+    const history = assistant([toolPart("records_create", "create-1", "output-available")]);
+    assert.deepEqual(callsFinishedSince(id, [history]), []);
+
+    const next = assistant([toolPart("records_update", "update-1", "output-available")]);
+    assert.deepEqual(names(callsFinishedSince(id, [history, next])), ["records_update"]);
+  });
+
+  test("a call that finished while the conversation was closed counts when it opens again", () => {
+    const id = thread();
+    const approved = toolPart("views_update", "update-1", "input-available");
+    assert.deepEqual(callsFinishedSince(id, [assistant([approved])]), []);
+
+    // The panel closes and the turn goes on: the conversation replays as new messages on reopen.
+    const replayed = [
+      assistant([toolPart("views_update", "update-1", "output-available")]),
+      assistant([toolPart("records_create", "create-1", "output-available")]),
+    ];
+    assert.deepEqual(names(callsFinishedSince(id, replayed)), ["views_update", "records_create"]);
+    assert.deepEqual(
+      callsFinishedSince(
+        id,
+        replayed.map((message) => ({ ...message })),
+      ),
+      [],
+    );
+  });
+
+  test("threads don't share what they saw", () => {
+    const calls = [assistant([toolPart("records_create", "create-1", "output-available")])];
+    assert.deepEqual(callsFinishedSince(thread(), calls), []);
+    assert.deepEqual(callsFinishedSince(thread(), calls), []);
   });
 });
 
