@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { EllipsisIcon } from "lucide-react";
 import {
   DropdownMenu,
@@ -21,6 +22,7 @@ import type { FieldValueContext } from "@repo/plugin-sdk/contributions/field-typ
 
 import type { BoardColumn } from "./columns";
 import { columnKeyOf } from "./columns";
+import type { MoveFocus } from "./move-focus";
 
 const isEmpty = (value: RecordRow["values"][string] | undefined) =>
   value === undefined || value === null || value === "";
@@ -34,6 +36,7 @@ interface BoardCardProps {
   fields: readonly Attribute[];
   /** False when its group-by field can't be changed here: it stays put. */
   movable: boolean;
+  moveFocus: MoveFocus;
   object: CrmObject;
   onMove: (column: BoardColumn) => void;
   title: string;
@@ -51,12 +54,17 @@ export const BoardCard = ({
   current,
   fields,
   movable,
+  moveFocus,
   object,
   onMove,
   title,
 }: BoardCardProps) => {
   const { navigate, slug } = useHost();
+  const menu = useRef<HTMLButtonElement>(null);
   const others = columns.filter((column) => column.value !== current.value);
+  useEffect(() => {
+    moveFocus.cardMounted(card.id, menu.current);
+  }, [card.id, moveFocus]);
   return (
     <KanbanItem
       render={<li />}
@@ -79,6 +87,7 @@ export const BoardCard = ({
           </RecordLink>
           <DropdownMenu>
             <DropdownMenuTrigger
+              ref={menu}
               aria-label={`${title} options`}
               className="pointer-events-auto -my-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-100 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 md:opacity-0 md:group-hover/card:opacity-100 md:focus-visible:opacity-100 md:aria-expanded:opacity-100"
             >

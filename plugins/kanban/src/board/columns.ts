@@ -18,7 +18,7 @@ export interface BoardColumn {
 /** At most this many option columns are shown (each pages its own records). */
 export const MAX_BOARD_COLUMNS = 50;
 /** A card shows at most this many fields besides its title. */
-const MAX_CARD_FIELDS = 6;
+export const MAX_CARD_FIELDS = 6;
 
 /** Every column of the board, in the field's option order, "No <field>" last. */
 export const allColumnsOf = (groupBy: Attribute): BoardColumn[] => [
@@ -70,6 +70,13 @@ export const withGroupHidden = (
   return { ...options, hiddenGroups: hidden ? [...others, value] : others };
 };
 
+/** Whether cards can show the attribute: it is visible, and not the title or the group-by. */
+const isCardField = (attribute: Attribute, groupById: string, labelId: string | null) =>
+  !attribute.isHidden &&
+  !attribute.isSystem &&
+  attribute.id !== groupById &&
+  attribute.id !== labelId;
+
 /**
  * The attributes cards show, in the view's column order (attributes it doesn't list after the
  * listed ones, as the table shows them): the visible ones, minus the title and the group-by
@@ -91,14 +98,28 @@ export const cardFieldsOf = (
     ...attributes.filter((attribute) => !listed.has(attribute.id)),
   ];
   return ordered
-    .filter(
-      (attribute) =>
-        !attribute.isHidden &&
-        !attribute.isSystem &&
-        attribute.id !== groupById &&
-        attribute.id !== labelId,
-    )
+    .filter((attribute) => isCardField(attribute, groupById, labelId))
     .slice(0, MAX_CARD_FIELDS);
+};
+
+/**
+ * What the Fields menu offers: each field cards can show, ticked when they do (`shown`). Once
+ * cards are full the others are disabled: what keeps them off is the limit, not `hidden`, so a
+ * tick would change nothing, or push a shown field off.
+ */
+export const cardFieldChoices = (
+  attributes: readonly Attribute[],
+  shown: readonly Attribute[],
+  groupById: string,
+  labelId: string | null,
+) => {
+  const full = shown.length >= MAX_CARD_FIELDS;
+  return attributes
+    .filter((attribute) => isCardField(attribute, groupById, labelId))
+    .map((attribute) => {
+      const checked = shown.some((field) => field.id === attribute.id);
+      return { attribute, checked, disabled: full && !checked };
+    });
 };
 
 /**
