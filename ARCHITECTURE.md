@@ -514,10 +514,10 @@ component `ViewTypeProps`: `Header` (the page header and view switcher), `Toolba
 sort, notices, runs), `Original` (the table, bound to the same props), the object and its
 attributes, the query, `config` with `onConfigChange` (an updater), and `options` with
 `onOptionsChange` (`options` is null when the stored ones don't parse). A type that is off, unknown
-or crashes falls back to the table, with a notice. The table binds eagerly (`Component`), since it
-is every type's `Original`; the board binds lazily (`load`), which keeps dnd-kit out of the page's
-bundle. Until a lazy type's code is here the frame shows `Header` and `Toolbar` over a skeleton, so
-the tabs stay.
+or crashes falls back to the table, with a notice. Every view type binds eagerly (`Component`, the
+only binding the SDK takes for one): `Header` puts the page's tabs inside the type, and a change
+from above that reaches a type whose code is still loading would swap its server HTML for a
+skeleton, tabs and all.
 
 A board's columns are its select field's options, plus a `No <field>` column. Each reads
 `records.list` with `group`, on top of the view's filter, and pages on its own. Moving a card sets
@@ -684,7 +684,7 @@ the same schema, refuse an undeclared key, and `null` resets a key.
 
 **Bindings.** `definePluginApp` takes one map per contribution kind, exhaustive by type: a
 contribution without a binding doesn't compile. A component binds as `{ Component }`, in the page's
-bundle, or `{ load }`, loaded on its first render and out of it (the board, the copilot's dock, the
+bundle, or a panel as `{ load }`, loaded on its first render and out of it (the copilot's dock, the
 evidence panel). `ContributionBoundary` (`apps/web/src/plugins/contribution-boundary.tsx`) wraps
 each one: a crash shows `<title> couldn't load · Retry` in its place and the page stays, a lazy one
 shows a skeleton, and one this build doesn't know (deploy skew) shows as unknown.

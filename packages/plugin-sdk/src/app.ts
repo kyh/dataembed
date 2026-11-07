@@ -33,7 +33,7 @@ import type {
   HostPanelProps,
   PanelAppBinding,
 } from "./contributions/panels";
-import type { ComponentBinding } from "./contributions/base";
+import type { ComponentBinding, EagerBinding } from "./contributions/base";
 import type { HostViewTypeProps, ViewTypeAppBinding } from "./contributions/view-types";
 import type {
   ConnectableKindIdsOf,
@@ -115,7 +115,7 @@ export interface PluginAppDefinition {
         }
       >
     >;
-    readonly viewTypes?: Readonly<Record<string, ComponentBinding<HostViewTypeProps>>>;
+    readonly viewTypes?: Readonly<Record<string, EagerBinding<HostViewTypeProps>>>;
   };
   readonly manifest: PluginManifest;
 }

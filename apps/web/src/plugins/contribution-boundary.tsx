@@ -56,23 +56,19 @@ const logCrash =
 
 /**
  * What a plugin's UI renders inside: a crash stays in its section (the
- * chip, or the caller's `fallback`, offers a retry) and a lazy one shows a skeleton, or the
- * caller's `loading`, while it loads. Keyed by the contribution's full id, so moving to another
- * one starts afresh.
+ * chip, or the caller's `fallback`, offers a retry) and a lazy one shows a skeleton while it
+ * loads. Keyed by the contribution's full id, so moving to another one starts afresh.
  */
 export const ContributionBoundary = ({
   children,
   fallback,
   id,
-  loading,
   title,
 }: {
   children: ReactNode;
   /** Replaces the crash chip (the view frame renders the table here). */
   fallback?: CrashFallback;
   id: string;
-  /** Replaces the skeleton (the view frame keeps its header and toolbar). */
-  loading?: ReactNode;
   title: string;
 }) => {
   const crash = useMemo(() => ({ fallback: fallback ?? null, title }), [fallback, title]);
@@ -87,7 +83,7 @@ export const ContributionBoundary = ({
         onReset={onReset}
         FallbackComponent={Crashed}
       >
-        <Suspense fallback={loading ?? <Skeleton className="h-16" />}>{children}</Suspense>
+        <Suspense fallback={<Skeleton className="h-16" />}>{children}</Suspense>
       </ErrorBoundary>
     </BoundaryContext>
   );

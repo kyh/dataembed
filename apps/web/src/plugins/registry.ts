@@ -117,7 +117,7 @@ const viewTypesOf = (manifest: PluginManifest, bindings: AppBindingsOf): ClientV
     return binding
       ? [
           {
-            Component: componentOf(binding),
+            Component: binding.Component,
             core: manifest.tier === "core",
             declaration,
             pluginId: manifest.id,

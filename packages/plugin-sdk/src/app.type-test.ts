@@ -3,6 +3,7 @@
  * Each `@ts-expect-error` is a binding or declaration the compiler must refuse; a directive whose
  * line compiles fails typecheck.
  */
+import { lazy } from "react";
 import { z } from "zod";
 
 import { attributeRef } from "@repo/contract/crm/attribute-ref";
@@ -122,6 +123,30 @@ export const mistypedOptions: Bindings = {
     board: {
       // @ts-expect-error -- the board's options.groupBy is a string
       Component: WrongBoard,
+    },
+  },
+};
+
+export const loadedViewType: Bindings = {
+  dataSourceKinds,
+  fieldTypes,
+  panels,
+  viewTypes: {
+    board: {
+      // @ts-expect-error -- a view type renders the page's tabs, so it binds as `Component`
+      load: () => Promise.resolve(Board),
+    },
+  },
+};
+
+export const lazyViewType: Bindings = {
+  dataSourceKinds,
+  fieldTypes,
+  panels,
+  viewTypes: {
+    board: {
+      // @ts-expect-error -- `lazy` loads on its first render too, whatever its type passes for
+      Component: lazy(() => Promise.resolve({ default: Board })),
     },
   },
 };

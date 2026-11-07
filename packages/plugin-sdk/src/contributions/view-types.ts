@@ -13,7 +13,7 @@ import type { View, ViewConfig, ViewSharedConfig } from "@repo/contract/crm/view
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { ContributionWhen } from "@repo/contract/plugin/when";
 
-import type { ComponentBinding, ContributionBase } from "./base";
+import type { ContributionBase, EagerBinding } from "./base";
 
 export interface ViewTypeContribution<
   O extends z.ZodObject = z.ZodObject,
@@ -63,7 +63,11 @@ export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
   view: View;
 }
 
-export type ViewTypeAppBinding<O extends z.ZodObject = z.ZodObject> = ComponentBinding<
+/**
+ * Eager, never `load`: the type renders the page's tabs (`Header`), and a change from above that
+ * reaches a type whose code is still loading swaps its server HTML for a skeleton, tabs and all.
+ */
+export type ViewTypeAppBinding<O extends z.ZodObject = z.ZodObject> = EagerBinding<
   ViewTypeProps<O>
 >;
 

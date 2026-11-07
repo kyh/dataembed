@@ -93,12 +93,12 @@ describe("plugin app registry", () => {
     assert.equal(appRegistry.actionForm("missing", "find-records"), null);
   });
 
-  test("binds the table eagerly and a board lazily, each once", () => {
+  test("binds the view types as their plugins' own components", () => {
     assert.equal(appRegistry.viewType("table")?.Component, TableView);
     const board = appRegistry.viewType("kanban/board");
     assert.ok(board);
     assert.notEqual(board.Component, TableView);
-    assert.equal(appRegistry.viewType("kanban/board")?.Component, board.Component);
+    assert.equal(board.Component, apps.get("kanban")?.bindings.viewTypes?.board?.Component);
     assert.deepEqual(
       appRegistry.viewTypes.map((viewType) => viewType.type),
       ["table", "kanban/board"],
