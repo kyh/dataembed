@@ -8,9 +8,7 @@ import { Badge } from "@repo/ui/components/badge";
 import { Icon } from "@repo/ui/components/icon";
 import { Switch } from "@repo/ui/components/switch";
 
-import { aiSetupMessageFor } from "@repo/contract/ai/ai-setup-copy";
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
-import { isNotReady } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -18,7 +16,7 @@ import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsSection } from "@/components/settings/settings-nav";
 import { orpc } from "@/orpc/client";
 
-import { BuiltInBadge, CATEGORY_LABELS, PluginStateBadge } from "./plugin-badges";
+import { BuiltInBadge, CATEGORY_LABELS, PluginStateBadge, PluginStateNote } from "./plugin-badges";
 import { addsLine } from "./plugin-contributions";
 import { usePluginToggle } from "./plugin-mutations";
 import type { PluginToggle } from "./plugin-mutations";
@@ -108,11 +106,11 @@ const SwitchedPluginCard = ({ plugin }: { plugin: PluginInfo }) => {
         </>
       }
     >
-      {isNotReady(toggle.state) && plugin.stateMessage ? (
-        <p className="text-xs text-amber-700 dark:text-amber-400">
-          {aiSetupMessageFor(plugin.stateMessage, mayChangeAi)}
-        </p>
-      ) : null}
+      <PluginStateNote
+        mayChangeAi={mayChangeAi}
+        message={plugin.stateMessage}
+        state={toggle.state}
+      />
     </PluginCard>
   );
 };

@@ -58,8 +58,8 @@ export const NO_LONGER_A_MEMBER_MESSAGE = "You no longer have access to this wor
 /**
  * The copilot acting for its person, with their role now and every scope, recorded as the
  * copilot. The person must still be a member and not banned, and the copilot on in the workspace
- * (both read on every call: an open conversation stops at its next model step or tool call once
- * its person is removed or the copilot is turned off); otherwise FORBIDDEN.
+ * (both read on every call: an open conversation's next model step and tool call are refused
+ * once its person is removed or the copilot is turned off); otherwise FORBIDDEN.
  */
 export const copilotWorkspace = async ({
   organizationId,

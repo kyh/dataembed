@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
+import { COPILOT_UNREACHABLE_MESSAGE } from "@repo/contract/ai/ai-setup-copy";
 import { recordHref } from "@repo/contract/record/record-schema";
 import {
   isWorkspaceSlug,
@@ -34,6 +35,9 @@ const TURN_TIMEOUT_MS = 90_000;
 /** How long a dropped prompt's card may outlast the Stop button: `turn.cancelled` comes after. */
 const CARD_GONE_MS = 5000;
 const MASK = "••••••";
+const COPILOT_OFF = /The copilot is turned off in this workspace/u;
+/** A conversation's next message or answer, and none of its other routes. */
+const SESSION_POST = "**/eve/v1/session/*";
 
 /** The sales template's object with a board, that board, and its columns in order. */
 const DEALS = "deals";
@@ -367,9 +371,71 @@ const copilotOff = async (leg: CopilotLeg) => {
       leg.workspace.slug,
     );
     assert.equal(answer.status, 403, `agent/token: ${JSON.stringify(answer.body)}`);
-    assert.match(JSON.stringify(answer.body), /The copilot is turned off in this workspace/u);
+    assert.match(JSON.stringify(answer.body), COPILOT_OFF);
   } finally {
     await callOk(leg.ownerKey, "plugins_set_enabled", { enabled: true, pluginId: "copilot" });
+  }
+};
+
+/**
+ * A turn parked on an approval makes no step, so turning the copilot off doesn't end it: the
+ * answer is refused until the copilot is back on, and then the same card carries the turn on.
+ */
+const parkedThroughOff = async (leg: CopilotLeg) => {
+  const { close, composer, page } = await openCopilot(
+    leg.browser,
+    leg.admin,
+    workspacePath(leg.workspace.slug),
+  );
+  const parked = `${leg.workspace.name} (parked)`;
+  const nameNow = async () =>
+    workspaceOf.parse(await callOk(leg.ownerKey, "workspace_get")).workspace.name;
+  try {
+    await ask(composer, `Call workspace_rename with ${quoted("name", parked)}`);
+    const card = await pendingApproval(page);
+    await callOk(leg.ownerKey, "plugins_set_enabled", { enabled: false, pluginId: "copilot" });
+    try {
+      await card.getByRole("button", { name: "Approve" }).click();
+      await page.getByRole("alert").filter({ hasText: COPILOT_OFF }).waitFor();
+      assert.equal(await nameNow(), leg.workspace.name, "the answer was refused");
+    } finally {
+      await callOk(leg.ownerKey, "plugins_set_enabled", { enabled: true, pluginId: "copilot" });
+    }
+    await page.reload();
+    const stillParked = await pendingApproval(page);
+    await stillParked.getByRole("button", { name: "Approve" }).click();
+    await replied(page, /Used workspace_rename/u);
+    assert.equal(await nameNow(), parked, "the turn carried on");
+  } finally {
+    await callOk(leg.ownerKey, "workspace_rename", { name: leg.workspace.name });
+    await close();
+  }
+};
+
+/** A message eve never got is offered again, and Try again sends it once eve answers. */
+const undeliveredMessage = async (leg: CopilotLeg) => {
+  const { close, composer, page } = await openCopilot(
+    leg.browser,
+    leg.member,
+    workspacePath(leg.workspace.slug),
+  );
+  try {
+    await ask(composer, "Hello");
+    await replied(page, /Bootstrap reply/u);
+    await page.route(SESSION_POST, (route) =>
+      route.fulfill({ body: "Internal Server Error", status: 500 }),
+    );
+    await ask(composer, "Who's on the team? workspace_members");
+    const retry = page
+      .getByRole("alert")
+      .filter({ hasText: COPILOT_UNREACHABLE_MESSAGE })
+      .getByRole("button", { name: "Try again" });
+    await retry.waitFor({ timeout: TURN_TIMEOUT_MS });
+    await page.unroute(SESSION_POST);
+    await retry.click();
+    await replied(page, /Used workspace_members/u);
+  } finally {
+    await close();
   }
 };
 
@@ -418,6 +484,10 @@ export const runCopilotLeg = async (leg: CopilotLeg) => {
   await limitFromCopilot(leg);
   console.log("  the copilot turned off: no token");
   await copilotOff(leg);
+  console.log("  the copilot turned off: a turn parked on an approval waits for it");
+  await parkedThroughOff(leg);
+  console.log("  a message eve never got is sent again");
+  await undeliveredMessage(leg);
   console.log("  a member's copilot leaves the workspace");
   await leaveFromCopilot(leg);
 };

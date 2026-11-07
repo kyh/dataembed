@@ -942,10 +942,16 @@ the `copilot` plugin (`plugins/copilot`), the side panel's section, loaded on it
   anything that starts or continues work. With it off, creating a session, a message or an
   approval and the stream are refused (403), as are `agent.token` and `agent.startThread`. Cancel
   and reset stay open, since they only stop work, and `agent.deleteThread` still retires the
-  thread's session. A turn already running stops there too: `copilotWorkspace` refuses its next
-  model step and tool call, so only a call already past that check still finishes. A refused step
-  fails the session, so that conversation is over for good: with the copilot back on it only offers
-  to start over. A run the copilot started carries on, since a run answers to its own plugin.
+  thread's session. A turn already running can change nothing more: `copilotWorkspace` refuses its
+  next model step and tool call, so only a call already past that check still finishes. What
+  becomes of the conversation depends on where the turn was. A refused model step fails the
+  session, so it is over for good: with the copilot back on it only offers to start over. A refused
+  tool call fails only that call, and the model is told; the step after it is refused in turn while
+  the copilot is off, but an approved call runs inside a step already checked, so the model answers
+  there and, if that ends the turn, the conversation lives. A turn parked on an approval makes no
+  step: the answer is refused while the copilot is off, and once it's back on the card still stands
+  and the turn carries on. A run the copilot started carries on, since a run answers to its own
+  plugin.
 - When eve is down: the plugin declares `requiresEve`, so reading its state (`plugins.list`,
   `plugins.get`) asks eve's health route on the app's own origin
   (`packages/service/src/agent/eve-health.ts`, for at most 3 s) and it reads `unavailable`. Settings

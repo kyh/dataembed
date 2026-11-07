@@ -47,7 +47,7 @@ Adds the **Board** view type: records as cards in columns, one per option of a s
 
 ### Copilot
 
-The conversation docked in the side panel of every page: see [Agents](./agents.mdx#the-copilot). It needs a configured model. Turning it off closes the copilot for the workspace: the button and the shortcut go, and new conversations and messages are refused. A turn already running stops at its next step, which ends its conversation for good: with the copilot back on, that one only offers to start over. A run it had started carries on, as a run answers to its own plugin. When the copilot can't be reached it reads **Unavailable**, and its panel says so and offers to try again, until it can be reached; the rest of the app carries on.
+The conversation docked in the side panel of every page: see [Agents](./agents.mdx#the-copilot). It needs a configured model. Turning it off closes the copilot for the workspace: the button and the shortcut go, and new conversations and messages are refused. A turn already running can change nothing more. Usually that ends it: it stops at its next step and its conversation is over, and with the copilot back on that one only offers to start over. An action you had just approved may show as failed instead, and the conversation goes on. A turn waiting for your approval keeps waiting: approving is refused while the copilot is off, and once it's back on you can approve and carry on. A run it had started carries on, as a run answers to its own plugin. When the copilot can't be reached it reads **Unavailable**, and its panel says so and offers to try again, until it can be reached; the rest of the app carries on.
 
 ### Web search
 

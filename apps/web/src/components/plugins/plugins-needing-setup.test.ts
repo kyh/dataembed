@@ -99,7 +99,7 @@ describe("pluginsNeedingSetup", () => {
     assert.deepEqual(ids(pluginsNeedingSetup([ready, off], [], writable)), []);
   });
 
-  test("a plugin that's on but not working now counts, as its actions are hidden too", () => {
+  test("a plugin that's on but not working now counts, as its listed actions would fail", () => {
     const actions = [action("web-search", "object", ["insert"])];
     const down = plugin("down", actions, { state: "unavailable" });
     assert.deepEqual(ids(pluginsNeedingSetup([down], [], writable)), ["down"]);

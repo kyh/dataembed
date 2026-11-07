@@ -311,7 +311,7 @@ uncalled: a new procedure needs a step in `scripts/mcp-e2e/mcp-leg.ts`. A run ta
 minutes, most of it the dev server compiling pages the first time.
 
 **The UI, end to end.** `apps/web/scripts/runtime-checks.ts` drives the UI with Playwright against
-a running server: 24 checks across plugins, the command menu, boards, views, fields, layouts, the
+a running server: 25 checks across plugins, the command menu, boards, views, fields, layouts, the
 sidebar, data sources, open pages taking outside changes, saves outliving their page and mobile,
 with no console errors or hydration warnings allowed anywhere. Start `next dev`, or `next build`
 then `next start` with `start:eve` beside it, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`, and give
