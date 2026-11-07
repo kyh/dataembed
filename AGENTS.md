@@ -190,8 +190,10 @@ reaches a task, and its cache hash, only through `globalEnv`.
   writes the proxy's target into the build, and for `start:eve`. eve's `PORT` is its own, so its
   process reads the app's origin from `BETTER_AUTH_URL`, else `APP_ORIGIN`, which `start:eve`
   defaults to `http://localhost:$PORT` (the app's `PORT`). Workflow state lands in
-  `apps/web/.eve/.workflow-data`: keep it on persistent storage. When your host runs eve itself,
-  give that process `BETTER_AUTH_URL` or `APP_ORIGIN`, and set `EVE_NEXT_PRODUCTION_ORIGIN` for
+  `apps/web/.eve/.workflow-data`: keep it on persistent storage. Next sets `NODE_ENV=production`
+  itself and eve doesn't, though copilot tools run production's checks in eve's process, so
+  `start:eve` sets it. When your host runs eve itself, give that process `NODE_ENV=production` and
+  `BETTER_AUTH_URL` or `APP_ORIGIN`, and set `EVE_NEXT_PRODUCTION_ORIGIN` for
   `next build` to an origin that forwards `/_eve_internal/eve/eve/v1/*` to eve's `/eve/v1/*`.
   Either way the browser and the server reach eve on the app's own origin: `GET /eve/v1/health`
   there answers 200 when eve is up.

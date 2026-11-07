@@ -12,7 +12,7 @@
     "mcp:e2e": "pnpm with-env tsx scripts/mcp-e2e.ts",
     "runtime:checks": "pnpm with-env tsx scripts/runtime-checks.ts",
     "start": "pnpm with-env next start",
-    "start:eve": "pnpm with-env sh -c 'APP_ORIGIN=\"${APP_ORIGIN:-http://localhost:${PORT:-3000}}\" exec eve start --host 127.0.0.1 --port \"${EVE_NEXT_PRODUCTION_PORT:-4274}\"'",
+    "start:eve": "pnpm with-env sh -c 'NODE_ENV=production APP_ORIGIN=\"${APP_ORIGIN:-http://localhost:${PORT:-3000}}\" exec eve start --host 127.0.0.1 --port \"${EVE_NEXT_PRODUCTION_PORT:-4274}\"'",
     "test": "POSTGRES_URL=postgresql://placeholder@127.0.0.1:5432/placeholder node --import tsx --test 'src/**/*.test.{ts,tsx}' 'agent/**/*.test.ts'",
     "typecheck": "next typegen && tsc --noEmit",
     "with-env": "dotenv -e ../../.env --"

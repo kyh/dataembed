@@ -31,7 +31,9 @@ const startEve = async (env: Record<string, string>) => {
   const stubs = await mkdtemp(path.join(tmpdir(), "start-eve-"));
   try {
     await writeFile(path.join(stubs, "pnpm"), '#!/bin/sh\nshift\nexec "$@"\n', { mode: 0o755 });
-    await writeFile(path.join(stubs, "eve"), '#!/bin/sh\necho "$APP_ORIGIN $*"\n', { mode: 0o755 });
+    await writeFile(path.join(stubs, "eve"), '#!/bin/sh\necho "$NODE_ENV $APP_ORIGIN $*"\n', {
+      mode: 0o755,
+    });
     const { stdout } = await run("sh", ["-c", scripts["start:eve"]], {
       env: { ...inherited, ...env, PATH: `${stubs}:${process.env.PATH ?? ""}` },
     });
@@ -75,13 +77,17 @@ test("`start:eve` serves eve on the port `next build` proxies to, naming the app
   for (const setting of ["", "5050"]) {
     assert.equal(
       await startEve({ EVE_NEXT_PRODUCTION_PORT: setting, PORT: "3147" }),
-      `http://localhost:3147 start --host 127.0.0.1 --port ${await portNextBuildProxiesTo(setting)}`,
+      `production http://localhost:3147 start --host 127.0.0.1 --port ${await portNextBuildProxiesTo(setting)}`,
     );
   }
 });
 
 test("`start:eve` keeps an origin it's given, and otherwise takes Next's default port", async () => {
   const given = await startEve({ APP_ORIGIN: "https://crm.example.com", PORT: "3147" });
-  assert.match(given, /^https:\/\/crm\.example\.com start /u);
-  assert.match(await startEve({}), /^http:\/\/localhost:3000 start /u);
+  assert.match(given, /^production https:\/\/crm\.example\.com start /u);
+  assert.match(await startEve({}), /^production http:\/\/localhost:3000 start /u);
+});
+
+test("`start:eve` runs eve in production whatever it inherits, as `next start` does the app", async () => {
+  assert.match(await startEve({ NODE_ENV: "development" }), /^production /u);
 });
