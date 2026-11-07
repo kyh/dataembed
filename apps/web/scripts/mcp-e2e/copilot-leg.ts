@@ -260,9 +260,12 @@ const adminCopilot = async (leg: CopilotLeg) => {
  * counts four characters a token, so one long message spends it all. A first message is capped,
  * so this one follows another, and it is one word: a reply of that many overflows the markdown
  * renderer's stack. Stopped, the prompt comes back with the next message, and the same id: no
- * token was spent. Approved, that message gets its reply. Each message waits for the turn before
- * it to end: sent into a running turn it steers that one, and only a new turn meets the limit. The
- * replies are matched whole, or the list holding an earlier reply and this message would match.
+ * token was spent. A message typed at that prompt waits for the answer, and eve joins it to any
+ * message after it, so an answer that is a message would match no option: both buttons have to
+ * answer past it, and none leaves a message behind. Approved, the waiting message gets its reply.
+ * Each message waits for the turn before it to end: sent into a running turn it steers that one,
+ * and only a new turn meets the limit. The replies are matched whole, or the list holding an
+ * earlier reply and this message would match.
  */
 const limitFromCopilot = async (leg: CopilotLeg) => {
   const { close, composer, page } = await openCopilot(
@@ -282,6 +285,13 @@ const limitFromCopilot = async (leg: CopilotLeg) => {
     assert.deepEqual(await card.getByRole("button").allTextContents(), ["Stop", "Approve"]);
     return card;
   };
+  const typeAtPrompt = async (message: string) => {
+    await ask(composer, message);
+    await page
+      .getByRole("button", { exact: true, name: "Stop" })
+      .nth(1)
+      .waitFor({ state: "detached", timeout: TURN_TIMEOUT_MS });
+  };
   try {
     await ask(composer, "Hello");
     await replied(page, /^Bootstrap reply.*Hello$/u);
@@ -297,9 +307,18 @@ const limitFromCopilot = async (leg: CopilotLeg) => {
 
     await ask(composer, "Once more");
     const second = await limitPrompt();
-    await second.getByRole("button", { name: "Approve" }).click();
-    await replied(page, /^Bootstrap reply.*Once more$/u);
+    await typeAtPrompt("Why did you stop?");
+    await second.getByRole("button", { name: "Stop" }).click();
+    await approvals(page).waitFor({ state: "detached", timeout: TURN_TIMEOUT_MS });
+    await turnOver();
+
+    await ask(composer, "Third time");
+    const third = await limitPrompt();
+    await typeAtPrompt("Please go on");
+    await third.getByRole("button", { name: "Approve" }).click();
+    await replied(page, /^Bootstrap reply.*Please go on$/u);
     assert.equal(await approvals(page).count(), 0, "the fresh budget ends the prompt");
+    assert.equal(await page.getByText(/^(?:continue|stop)$/u).count(), 0, "no answer is a message");
     await turnOver();
 
     await ask(composer, "And after");

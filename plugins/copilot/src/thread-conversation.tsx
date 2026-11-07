@@ -2,6 +2,8 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Client } from "eve/client";
+import type { ClientSession } from "eve/client";
 import { openConversationInputs, useEveAgent } from "eve/react";
 import type { ConversationState, EveMessage, UseEveAgentHelpers } from "eve/react";
 import { ArrowRightIcon } from "lucide-react";
@@ -51,8 +53,8 @@ const isVisiblyWorking = (message: EveMessage | undefined) => {
  * same object from render to render until one of its parts changes, so the memoized messages
  * don't re-render with every streamed chunk.
  */
-const useApprovals = (agent: EveAgent): ApprovalHandlers => {
-  const { respond, send } = agent;
+const useApprovals = (agent: EveAgent, session: ClientSession): ApprovalHandlers => {
+  const { respond } = agent;
   const { inputs } = agent.data;
   const [responding, setResponding] = useState<ReadonlyMap<string, "approve" | "deny">>(
     () => new Map(),
@@ -61,12 +63,17 @@ const useApprovals = (agent: EveAgent): ApprovalHandlers => {
     (requestId: string, optionId: string, answer: "approve" | "deny") => {
       const deliver = async () => {
         setResponding((previous) => new Map(previous).set(requestId, answer));
+        const responses = [{ optionId, requestId }];
         try {
-          // Raised again, a session-limit prompt repeats an id eve answered, and `respond` refuses
-          // that id. A message naming an option is an answer all the same.
-          await (inputs[requestId]?.status === "settled"
-            ? send(optionId)
-            : respond([{ optionId, requestId }]));
+          // Raised again, a session-limit prompt repeats an id eve answered: `respond` refuses that
+          // id, though the session takes it. A message naming an option is no answer, as eve joins
+          // it to a message it holds at the prompt and then matches neither option.
+          if (inputs[requestId]?.status === "settled") {
+            const response = await session.respond(responses);
+            await response.result();
+          } else {
+            await respond(responses);
+          }
         } catch (error) {
           const reason = error instanceof Error ? error.message : "";
           toast.error(`Couldn't send your answer${reason === "" ? "." : `: ${reason}`}`);
@@ -79,7 +86,7 @@ const useApprovals = (agent: EveAgent): ApprovalHandlers => {
       };
       void deliver();
     },
-    [inputs, respond, send],
+    [inputs, respond, session],
   );
   const disabled = agent.status === "resuming";
   return useMemo(() => ({ disabled, onRespond, responding }), [disabled, onRespond, responding]);
@@ -212,13 +219,16 @@ export const ThreadConversation = ({
   const pageContext = usePageContext();
   const queryClient = useQueryClient();
   const { orpc, showError } = useHost();
-  const agent = useEveAgent({
-    auth: { bearer: () => tokens.get(thread.id) },
-    initialSession: { sessionId: thread.eveSessionId, streamIndex: 0 },
-    resume: true,
-  });
+  const session = useMemo(
+    () =>
+      new Client({ auth: { bearer: () => tokens.get(thread.id) }, host: "" }).sessions.attach(
+        thread.eveSessionId,
+      ),
+    [thread.eveSessionId, thread.id, tokens],
+  );
+  const agent = useEveAgent({ resume: true, session });
   const { contentRef, scrollRef, scrollToBottom } = useStickToBottom();
-  const approvals = useApprovals(agent);
+  const approvals = useApprovals(agent, session);
 
   const { messages } = agent.data;
   useCopilotWrites(thread.id, messages, agent.status === "resuming");
