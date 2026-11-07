@@ -49,8 +49,9 @@ export const loadInstallation = async (
 /** Every plugin's state in a workspace, read in one query: the state of the plugin named. */
 export const loadInstallations = async (
   organizationId: string,
+  executor: DbExecutor = db,
 ): Promise<(pluginId: string) => InstallationState> => {
-  const rows = await db.query.pluginInstallation.findMany({ where: { organizationId } });
+  const rows = await executor.query.pluginInstallation.findMany({ where: { organizationId } });
   const byPlugin = new Map(rows.map((row) => [row.pluginId, row]));
   return (pluginId) => stateOf(byPlugin.get(pluginId));
 };
@@ -59,8 +60,9 @@ export const loadInstallations = async (
 export const enabledPluginIds = async (
   organizationId: string,
   registry: PluginRegistry = getPluginRegistry(),
+  executor: DbExecutor = db,
 ): Promise<ReadonlySet<string>> => {
-  const installationOf = await loadInstallations(organizationId);
+  const installationOf = await loadInstallations(organizationId, executor);
   return new Set(
     [...registry.plugins.values()]
       .filter(({ manifest }) => isEnabled(manifest, installationOf(manifest.id)))

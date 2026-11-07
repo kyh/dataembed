@@ -167,7 +167,8 @@ const offeredActions = (workspace: WorkspaceContext, plugin: LoadedPlugin, on: O
   });
 
 /**
- * Actions of enabled, ready plugins for several targets at once, in the order given: for an
+ * Actions of enabled, ready plugins for several targets at once, in the order given (a plugin
+ * whose readiness check failed keeps its actions: nothing is known to be missing): for an
  * object (with its attributes, as the caller loaded them), its object/records/attribute actions
  * (typed ones only when the object has an attribute of their type, and none whose required
  * capabilities it lacks); for `null`, workspace actions. Only the actions the caller may run
@@ -204,7 +205,7 @@ export const listPluginActionsByTarget = async (
             return [];
           }
           const state = await readinessOnce(plugin);
-          return state.ready ? actions.map(toActionInfo) : [];
+          return state.ready || state.transient ? actions.map(toActionInfo) : [];
         }),
       );
       return perPlugin.flat();
@@ -232,8 +233,8 @@ export const listPluginActions = async (
 // ─── running ────────────────────────────────────────────────────────────────
 
 /**
- * The plugin's call in the workspace, once it is enabled and ready there (PRECONDITION_FAILED
- * otherwise).
+ * The plugin's call in the workspace, once it is enabled and ready there: PRECONDITION_FAILED
+ * otherwise, or SERVICE_UNAVAILABLE when its readiness check failed.
  */
 const requireUsable = async (
   workspace: WorkspaceContext,
@@ -250,7 +251,9 @@ const requireUsable = async (
   const call = { installation, options, plugin, workspace };
   const readiness = await readinessOf(call);
   if (!readiness.ready) {
-    throw new ORPCError("PRECONDITION_FAILED", { message: readiness.message });
+    throw new ORPCError(readiness.transient ? "SERVICE_UNAVAILABLE" : "PRECONDITION_FAILED", {
+      message: readiness.message,
+    });
   }
   return call;
 };

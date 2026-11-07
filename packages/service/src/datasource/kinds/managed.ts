@@ -20,7 +20,7 @@ import type { Admit } from "../postgres/operation";
 import { createManagedSource } from "../postgres/open";
 import { MANAGED_POOL_SIZE } from "../postgres/pool-cache";
 import { postgresTypeMap } from "../postgres/type-map";
-import type { DataSourceKindServer } from "./kind-server";
+import type { DataSourceKindServer, HostedKindMembers } from "./kind-server";
 
 /** Managed-pool connections one workspace may hold at once (of `MANAGED_POOL_SIZE`). */
 export const MANAGED_SHARE_PER_WORKSPACE = 2;
@@ -59,7 +59,7 @@ const shareOf =
 const schemaOf = (connection: JsonObject) =>
   managedConnection.omit({ kind: true }).parse(connection).schema;
 
-export const managedKindServer: DataSourceKindServer<true> = {
+export const managedKindServer: DataSourceKindServer<true> & HostedKindMembers = {
   ddl: { schemaOf },
   open: ({ organizationId }) => {
     const handle = createManagedSource(shareOf(organizationId));

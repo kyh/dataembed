@@ -6,15 +6,21 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import { db } from "@repo/db/drizzle-client";
 
 import type { ConnectedFixture } from "../testing/connected-source";
-import { createConnectedFixture } from "../testing/connected-source";
+import {
+  createConnectedFixture,
+  customerConnection,
+  customerDatabaseUrl,
+} from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor } from "../testing/router-client";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { deleteDataSource } from "./data-sources";
+import { deleteDataSource, updateConnection } from "./data-sources";
 import { listRecords } from "./records";
 
 /**
@@ -114,6 +120,35 @@ describe("data source introspection", { skip: dbSuiteSkip }, () => {
       const page = await reading;
       assert.equal(page.rows.length, 1);
     } finally {
+      await other.remove();
+    }
+  });
+
+  test("saving over a connection saved since it was read is refused", async () => {
+    const other = await createConnectedFixture(FIXTURE, ["customers"]);
+    const proxy = await startPgProxy(targetOf(customerDatabaseUrl()));
+    const direct = customerConnection(other.schema).connection;
+    const change = (connection: typeof direct) =>
+      updateConnection(other.owner.workspace, { connection, dataSource: other.dataSourceId });
+    try {
+      let held = false;
+      proxy.addRule({
+        action: { kind: "delay", ms: 3000 },
+        match: /select/iu,
+        onFire: () => {
+          held = true;
+        },
+        once: true,
+      });
+      const slower = change({ ...direct, host: "127.0.0.1", port: proxy.port });
+      await until(() => held, "the slower save's connection test is held");
+      await change(direct);
+      await assert.rejects(slower, hasCode("CONFLICT"));
+      const stored = await db.query.dataSource.findFirst({ where: { id: other.dataSourceId } });
+      assert.equal(stored?.secretVersion, 2);
+      assert.equal(stored?.connection.port, direct.port);
+    } finally {
+      await proxy.close();
       await other.remove();
     }
   });

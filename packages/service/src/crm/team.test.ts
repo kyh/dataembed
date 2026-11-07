@@ -396,14 +396,25 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
     return Number(row?.n);
   };
 
+  /** Whether a read of the source's slow view is running. */
+  const sleeping = async () => {
+    const rows = await customer.unsafe(
+      "SELECT 1 FROM pg_stat_activity WHERE usename = $1 AND wait_event = 'PgSleep'",
+      [role],
+    );
+    return rows.length > 0;
+  };
+
   before(async () => {
     await customer.unsafe(
       `CREATE SCHEMA "${schema}";
        CREATE TABLE "${schema}".things (id int PRIMARY KEY, name text);
        INSERT INTO "${schema}".things VALUES (1, 'one');
+       CREATE VIEW "${schema}".slow_things AS
+         SELECT things.id, things.name FROM "${schema}".things CROSS JOIN pg_sleep(3) AS slept;
        CREATE ROLE ${role} LOGIN PASSWORD 'release-pass';
        GRANT USAGE ON SCHEMA "${schema}" TO ${role};
-       GRANT SELECT ON "${schema}".things TO ${role};`,
+       GRANT SELECT ON "${schema}".things, "${schema}".slow_things TO ${role};`,
     );
   });
 
@@ -439,6 +450,33 @@ describe("deleting a workspace", { skip: dbSuiteSkip }, () => {
         deleted: true,
       });
       assert.equal(await schemaExists(managed), false);
+      await until(async () => (await sessionsOf(role)) === 0, "the source's sessions end", 2000);
+    } finally {
+      await doomed.remove();
+    }
+  });
+
+  test("answers while a slow read of a connected source runs to its end", async () => {
+    const doomed = await createTestWorkspace("Doomed");
+    try {
+      await bootstrapTestWorkspace(doomed.organizationId);
+      const connected = customerConnection(schema);
+      const { dataSource } = await createDataSource(doomed.workspace, {
+        ...connected,
+        accessMode: "read_only",
+        connection: { ...connected.connection, password: "release-pass", username: role },
+        name: "Read-only",
+      });
+      await importTables(doomed.workspace, {
+        dataSource: dataSource.id,
+        tables: [{ schema, table: "slow_things" }],
+      });
+      const reading = listRecords(doomed.workspace, { object: "slow_things" });
+      await until(sleeping, "the slow read is running");
+      await deleteWorkspace(doomed.workspace, "Doomed's workspace");
+      assert.equal(await schemaExists(managedSchemaName(doomed.organizationId)), false);
+      assert.equal(await sleeping(), true, "the delete didn't wait for the read");
+      await reading;
       await until(async () => (await sessionsOf(role)) === 0, "the source's sessions end", 2000);
     } finally {
       await doomed.remove();

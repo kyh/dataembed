@@ -730,8 +730,8 @@ export const renameWorkspace = async (
 
 /**
  * After a workspace was deleted: releases what each of its sources holds outside our metadata
- * (`releaseSource`: its managed schema dropped, its connected databases' pools ended). Failures are
- * logged; the workspace is gone either way.
+ * (`releaseSource`: its managed schema dropped, its connected databases' pools draining after the
+ * response). Failures are logged; the workspace is gone either way.
  */
 const tearDownSources = async (sources: readonly DataSourceRow[]) => {
   for (const source of sources) {

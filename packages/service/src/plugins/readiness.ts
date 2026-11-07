@@ -2,7 +2,8 @@
  * Whether a plugin that is on can work in a workspace: AI configured (`requiresAi`), at least one
  * of its `requiresAnySecret` keys available (stored or env), and its own `status.check`s. The
  * first unmet requirement is the message. Only plugins that are on are checked, and readiness never
- * decides whether one is available (its sections stay and say what is missing).
+ * decides whether one is available (its sections stay and say what is missing). A check that
+ * fails (it threw, or passed its deadline) is `transient`: nothing is known to be missing.
  */
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
@@ -10,11 +11,17 @@ import { aiUnavailableReason, loadAiConfig } from "../ai/ai-config";
 import { withDeadline } from "../deadline";
 import type { LoadedPlugin } from "./registry";
 
-export type PluginReadinessState = { ready: true } | { message: string; ready: false };
+export type PluginReadinessState =
+  | { ready: true }
+  | { message: string; ready: false; transient: boolean };
 
 const READY: PluginReadinessState = { ready: true };
 
-const needs = (message: string): PluginReadinessState => ({ message, ready: false });
+const needs = (message: string): PluginReadinessState => ({
+  message,
+  ready: false,
+  transient: false,
+});
 
 const missingSecretsMessage = (plugin: LoadedPlugin, keys: readonly string[]) => {
   const labels = keys.map((key) => plugin.manifest.secrets[key]?.label ?? key);
@@ -50,6 +57,10 @@ export const pluginReadiness = async (
     return READY;
   } catch (error) {
     console.error(`[plugins] readiness check of ${manifest.id} failed`, error);
-    return needs(`Couldn't check whether ${manifest.name} is ready. Try again in a moment.`);
+    return {
+      message: `Couldn't check whether ${manifest.name} is ready. Try again in a moment.`,
+      ready: false,
+      transient: true,
+    };
   }
 };
