@@ -7,11 +7,16 @@ import type { Browser, BrowserContext } from "playwright";
 import { CLIENT_ADDRESS } from "./client-address";
 import type { Person } from "./people";
 
-/** A browser context signed in as `person`. */
-export const browserFor = async (browser: Browser, person: Person): Promise<BrowserContext> => {
+/** A browser context signed in as `person`, in `timezoneId` when it names one. */
+export const browserFor = async (
+  browser: Browser,
+  person: Person,
+  timezoneId?: string,
+): Promise<BrowserContext> => {
   const context = await browser.newContext({
     baseURL: person.origin,
     extraHTTPHeaders: { "x-forwarded-for": CLIENT_ADDRESS },
+    timezoneId,
   });
   const { hostname } = new URL(person.origin);
   await context.addCookies(

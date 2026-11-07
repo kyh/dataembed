@@ -1,14 +1,21 @@
-/** The field editor: what each kind of field shows and edits, in the grid and on the record page. */
+/**
+ * The field editor: what each kind of field shows and edits, in the grid and on the record page,
+ * and the values only a real browser reaches: an input left part-typed, a menu's stale value, a
+ * time in the viewer's zone.
+ */
 import assert from "node:assert/strict";
+import { setTimeout } from "node:timers/promises";
 
+import type { JsonObject } from "@repo/contract/crm/value-schema";
 import type { Locator, Page } from "playwright";
 import { z } from "zod";
 
 import type { Person } from "../mcp-e2e/people";
 import { rpcOk } from "../mcp-e2e/people";
-import type { Check } from "./harness";
+import type { Check, Run } from "./harness";
 import {
   DESKTOP,
+  eventually,
   gone,
   gridRowId,
   open,
@@ -21,11 +28,17 @@ import {
 } from "./harness";
 
 const EVERY_COLUMN = { height: 800, width: 3200 };
+/** What leaving a field gets to save before a check reads what is stored. */
+const LEFT_MS = 400;
 
 const objectOf = z.object({
-  attributes: z.array(z.object({ id: z.string(), label: z.string() })),
+  attributes: z.array(z.object({ id: z.string(), label: z.string(), slug: z.string() })),
   object: z.object({ id: z.string() }),
 });
+
+const recordValuesOf = z.object({ id: z.string(), values: z.record(z.string(), z.unknown()) });
+const rowsOf = z.object({ rows: z.array(recordValuesOf) });
+const recordOf = z.object({ record: recordValuesOf });
 
 const objectBySlug = (person: Person, slug: string, object: string) =>
   rpcOk(person, "objects/get", { object }, objectOf, slug);
@@ -156,4 +169,227 @@ export const fieldEditor: Check = {
     await close();
   },
   title: "Field editor",
+};
+
+/** A check's own workspace of the template's records, with what it adds to them over RPC. */
+const fieldWorkspace = async (run: Run, name: string) => {
+  const person = run.member;
+  const { slug } = await ownWorkspace(run, name, person);
+  const call = <T>(procedure: string, input: JsonObject, output: z.ZodType<T>) =>
+    rpcOk(person, procedure, input, output, slug);
+  const addField = async (object: string, label: string, type: string, config: JsonObject = {}) => {
+    await call("attributes/create", { config, label, object, type }, z.unknown());
+    const { attributes } = await call("objects/get", { object }, objectOf);
+    const field = attributes.find((attribute) => attribute.label === label);
+    assert.ok(field, `${label} exists`);
+    return field.id;
+  };
+  const rowsIn = async (object: string) => {
+    const { rows } = await call("records/list", { object }, rowsOf);
+    return rows;
+  };
+  return { addField, call, person, rowsIn, slug };
+};
+
+/** Whether an input holds what it can't read as a value: its own value then reads as empty. */
+const isPartTyped = (input: Locator) =>
+  input.evaluate((element) => element instanceof HTMLInputElement && element.validity.badInput);
+
+/** A multi-select's option. */
+const option = (value: string) => ({ color: "blue", label: value.toUpperCase(), value });
+
+/** Clicks away from the focused input, and gives what that saves time to land. */
+const leaveInput = async (page: Page) => {
+  await page.getByRole("heading").first().click();
+  await setTimeout(LEFT_MS, 0);
+};
+
+export const partTypedDate: Check = {
+  id: 20,
+  run: async (run) => {
+    const { addField, call, person, rowsIn, slug } = await fieldWorkspace(run, "Dates");
+    const { object } = await call("objects/get", { object: "companies" }, objectOf);
+    const closeDate = await addField(object.id, "Close date", "date");
+    const metAt = await addField(object.id, "Met at", "timestamp");
+    const [company] = await rowsIn("companies");
+    assert.ok(company, "the template's companies");
+    const recordId = company.id;
+    await call(
+      "records/update",
+      {
+        object: "companies",
+        recordId,
+        values: { [closeDate]: "2025-01-31", [metAt]: "2025-01-31T09:30:00.000Z" },
+      },
+      z.unknown(),
+    );
+    const stored = async (attribute: string) => {
+      const { record } = await call("records/get", { object: "companies", recordId }, recordOf);
+      return record.values[attribute] ?? null;
+    };
+    const { page } = await open(run, person, `/${slug}/objects/companies/${recordId}`);
+
+    const date = page.getByLabel("Close date", { exact: true });
+    await date.focus();
+    await page.keyboard.press("Backspace");
+    assert.equal(await isPartTyped(date), true, "one Backspace leaves a part-typed date");
+    assert.equal(await date.inputValue(), "", "which reads as empty");
+    await leaveInput(page);
+    assert.equal(await date.inputValue(), "2025-01-31", "leaving it shows the date again");
+    assert.equal(await stored(closeDate), "2025-01-31", "leaving it keeps the saved date");
+    await reload(page);
+    assert.equal(await date.inputValue(), "2025-01-31", "the date survives a reload");
+
+    await date.focus();
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Enter");
+    await setTimeout(LEFT_MS, 0);
+    assert.equal(await stored(closeDate), "2025-01-31", "Enter on a part-typed date keeps it");
+
+    const stamp = page.getByLabel("Met at", { exact: true });
+    const savedStamp = await stored(metAt);
+    await stamp.focus();
+    await page.keyboard.press("Backspace");
+    assert.equal(await isPartTyped(stamp), true, "a timestamp is left part-typed too");
+    await leaveInput(page);
+    assert.equal(await stored(metAt), savedStamp, "leaving it keeps the saved time");
+    assert.notEqual(await stamp.inputValue(), "", "and shows it again");
+
+    await date.focus();
+    for (const key of ["Backspace", "Tab", "Backspace", "Tab", "Backspace"]) {
+      await page.keyboard.press(key);
+    }
+    assert.equal(await isPartTyped(date), false, "every part cleared isn't part-typed");
+    await leaveInput(page);
+    await eventually(async () => {
+      assert.equal(await stored(closeDate), null, "a full clear still clears");
+    });
+
+    await date.focus();
+    await page.keyboard.press("1");
+    assert.equal(await isPartTyped(date), true, "a part-typed date on an empty field");
+    await leaveInput(page);
+    assert.equal(await stored(closeDate), null, "saves nothing");
+    assert.equal(await isPartTyped(date), false, "and leaves it empty");
+
+    await date.focus();
+    await page.keyboard.type("03152026");
+    await leaveInput(page);
+    await eventually(async () => {
+      assert.equal(await stored(closeDate), "2026-03-15", "a date typed in full saves");
+    });
+  },
+  title: "A date left part-typed",
+};
+
+export const multiSelectWithRemovedOption: Check = {
+  id: 21,
+  run: async (run) => {
+    const { addField, call, person, rowsIn, slug } = await fieldWorkspace(run, "Multi-select");
+    const { object } = await call("objects/get", { object: "companies" }, objectOf);
+    const tags = await addField(object.id, "Tags", "multi_select", {
+      options: ["a", "b", "c"].map(option),
+    });
+    const [first, second, third] = await rowsIn("companies");
+    assert.ok(first && second && third, "the template's three companies");
+    const setTags = (recordId: string, values: string[]) =>
+      call(
+        "records/update",
+        { object: "companies", recordId, values: { [tags]: values } },
+        z.unknown(),
+      );
+    await setTags(first.id, ["a", "c"]);
+    await setTags(second.id, ["a", "c"]);
+    await setTags(third.id, ["c"]);
+    await call(
+      "attributes/update",
+      { attribute: tags, config: { options: ["a", "b"].map(option) }, object: object.id },
+      z.unknown(),
+    );
+    const stored = async (recordId: string) => {
+      const { record } = await call("records/get", { object: "companies", recordId }, recordOf);
+      return record.values[tags];
+    };
+
+    const { page } = await open(run, person, `/${slug}/objects/companies/${first.id}`);
+    const openTags = () => fieldRow(page, "Tags").getByRole("button").first().click();
+    const pick = (name: string) => page.getByRole("menuitemcheckbox", { name }).click();
+    await openTags();
+    assert.deepEqual(
+      await page.getByRole("menuitemcheckbox").allTextContents(),
+      ["A", "B", "c"],
+      "the menu lists the removed value",
+    );
+    await pick("B");
+    await page.keyboard.press("Escape");
+    await eventually(async () => {
+      assert.deepEqual(await stored(first.id), ["a", "b"], "ticking b drops what no longer fits");
+    });
+
+    await visit(run, page, `/${slug}/objects/companies/${second.id}`);
+    await openTags();
+    await pick("c");
+    await page.keyboard.press("Escape");
+    await eventually(async () => {
+      assert.deepEqual(await stored(second.id), ["a"], "the removed value can be unticked");
+    });
+
+    await visit(run, page, `/${slug}/objects/companies/${third.id}`);
+    await openTags();
+    await page.keyboard.press("Escape");
+    await setTimeout(LEFT_MS, 0);
+    assert.deepEqual(await stored(third.id), ["c"], "opening and closing saves nothing");
+  },
+  title: "A multi-select with a removed option",
+};
+
+export const relatedInViewersZone: Check = {
+  id: 22,
+  run: async (run) => {
+    const { addField, call, person, rowsIn, slug } = await fieldWorkspace(run, "Related zone");
+    const people = await call("objects/get", { object: "people" }, objectOf);
+    const metOn = await addField(people.object.id, "Met on", "timestamp");
+    const company = people.attributes.find((attribute) => attribute.slug === "company");
+    assert.ok(company, "people link to companies");
+    // A related table shows an object's first fields.
+    for (const attribute of people.attributes) {
+      if (["email", "job_title", "phone", "title"].includes(attribute.slug)) {
+        await call(
+          "attributes/update",
+          { attribute: attribute.id, isHidden: true, object: people.object.id },
+          z.unknown(),
+        );
+      }
+    }
+    const linked = await rowsIn("people");
+    const contact = linked.find((row) => row.values[company.id]);
+    assert.ok(contact, "a person with a company");
+    const companyId = z.string().parse(contact.values[company.id]);
+    await call(
+      "records/update",
+      {
+        object: "people",
+        recordId: contact.id,
+        values: { [metOn]: "2026-10-25T15:04:00.000Z" },
+      },
+      z.unknown(),
+    );
+
+    const { page } = await open(
+      run,
+      person,
+      `/${slug}/objects/companies/${companyId}`,
+      DESKTOP,
+      "Asia/Tokyo",
+    );
+    await eventually(async () => {
+      // The aside is too narrow to show these columns, which stay in the page.
+      const cells = await page.locator("td").allTextContents();
+      assert.ok(
+        cells.some((text) => text.startsWith("10/26/2026") && text.includes("12:04")),
+        `the time reads in the viewer's zone: ${cells.join(" | ")}`,
+      );
+    });
+  },
+  title: "Related records in the viewer's zone",
 };
