@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { ORPCError } from "@orpc/server";
@@ -12,7 +13,7 @@ import { view as viewTable } from "@repo/db/drizzle-schema";
 import { setPluginEnabled } from "../plugins/runtime";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
-import { until } from "../testing/timing";
+import { timed, until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
@@ -23,6 +24,7 @@ import {
 } from "../testing/workspace-fixture";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { createAttribute, deleteAttribute } from "./attributes";
+import type { DbExecutor } from "./db-executor";
 import { describeWorkspace } from "./describe";
 import { createObject, getObject } from "./objects";
 import { listRecords } from "./records";
@@ -49,6 +51,26 @@ const viewNamed = (schema: ObjectWithSchema, name: string): View => {
   return found;
 };
 
+/** Locks the view's row inside `tx`, and answers the backend holding it. */
+const holdRow = async (tx: DbExecutor, id: string) => {
+  await tx.select({ id: viewTable.id }).from(viewTable).where(eq(viewTable.id, id)).for("update");
+  const [holder] = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
+  return holder?.pid;
+};
+
+/** Waits until a transaction waits for the backend `pid`, and answers its backend. */
+const waiterOn = async (pid: unknown) => {
+  let waiter: unknown = null;
+  await until(async () => {
+    const [blocked] = await db.execute(
+      sql`SELECT pid FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`,
+    );
+    waiter = blocked?.pid ?? null;
+    return waiter !== null;
+  }, "a transaction waits for the row");
+  return waiter;
+};
+
 /**
  * Runs `update` while another transaction holds the view's row, which writes `change` only once
  * the update waits for it: whatever the update read before waiting can't have seen the change.
@@ -59,15 +81,9 @@ const updateOverHeldRow = async (
   update: () => ReturnType<typeof updateView>,
 ) => {
   const { updating } = await db.transaction(async (tx) => {
-    await tx.select({ id: viewTable.id }).from(viewTable).where(eq(viewTable.id, id)).for("update");
-    const [holder] = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
+    const holder = await holdRow(tx, id);
     const started = update();
-    await until(async () => {
-      const blocked = await db.execute(
-        sql`SELECT 1 FROM pg_stat_activity WHERE ${holder?.pid}::int = ANY(pg_blocking_pids(pid))`,
-      );
-      return blocked.length > 0;
-    }, "the update waits for the row");
+    await waiterOn(holder);
     await tx.update(viewTable).set(change).where(eq(viewTable.id, id));
     return { updating: started };
   });
@@ -454,6 +470,79 @@ describe("views", { skip: dbSuiteSkip }, () => {
       await Promise.all([setPersonal(first.id, true), setPersonal(second.id, true)]);
       await Promise.all([setPersonal(first.id, false), setPersonal(second.id, false)]);
     }
+  });
+
+  test("a reorder and a view's sharing at once take their locks in one order", async () => {
+    const schema = await createObject(fixture.workspace, {
+      icon: "box",
+      labelPlural: "Locks",
+      labelSingular: "Lock",
+    });
+    const [made] = schema.views;
+    assert.ok(made, "an object starts with a view");
+    const viewIn = (prefix: string, position: number, ownerUserId: string | null) => ({
+      config: emptyViewConfig(),
+      id: `${prefix}${randomUUID().slice(prefix.length)}`,
+      name: prefix,
+      objectId: schema.object.id,
+      organizationId: fixture.organizationId,
+      ownerUserId,
+      position,
+      type: "table",
+    });
+    // First by id, by position and in the table, so a statement over all three reaches it first
+    // on any plan: without the shared views' locks it would hold it and wait for them.
+    const personal = viewIn("00000000", 0, fixture.workspace.userId);
+    const shared = viewIn("7fffffff", 1, null);
+    const held = viewIn("ffffffff", 2, null);
+    await db.insert(viewTable).values([personal, shared, held]);
+    await deleteView(fixture.workspace, { object: schema.object.id, view: made.id });
+
+    const { reordering, sharing } = await db.transaction(async (tx) => {
+      const holder = await holdRow(tx, held.id);
+      const update = updateView(fixture.workspace, {
+        object: schema.object.id,
+        personal: false,
+        view: personal.id,
+      });
+      const updater = await waiterOn(holder);
+      const reorder = reorderViews(fixture.workspace, {
+        object: schema.object.id,
+        views: [held.id, shared.id, personal.id],
+      });
+      await waiterOn(updater);
+      return { reordering: reorder, sharing: update };
+    });
+    await Promise.all([reordering, sharing]);
+
+    const { views } = await getObject(fixture.workspace, schema.object.id);
+    assert.deepEqual(
+      views.map(({ id, personal: mine }) => [id, mine]),
+      [
+        [held.id, false],
+        [shared.id, false],
+        [personal.id, false],
+      ],
+    );
+  });
+
+  test("a reorder checks the views as they stand once it holds them", async () => {
+    const { view: leaving } = await make({ name: "Racing away" });
+    const { views } = await getObject(fixture.workspace, "deals");
+    const { reordering } = await db.transaction(async (tx) => {
+      const holder = await holdRow(tx, leaving.id);
+      const reorder = timed(
+        reorderViews(fixture.workspace, {
+          object: "deals",
+          views: views.map(({ id }) => id).toReversed(),
+        }),
+      );
+      await waiterOn(holder);
+      await tx.delete(viewTable).where(eq(viewTable.id, leaving.id));
+      return { reordering: reorder };
+    });
+    const { error } = await reordering;
+    assert.ok(error && listChanged(error), `refused, not: ${error?.message}`);
   });
 
   test("removing a member removes their personal views", async () => {
