@@ -992,7 +992,7 @@ export const runBookkeeping = async (
  * booking (their settings, deadline, slot, resolution): its conditional UPDATE re-checks each
  * cell's status, so a retry is idempotent. It takes the advisory keys an attempt booking those
  * records takes, in the same order, so it never deadlocks with one on the cell rows. Fails like
- * a write without a source part (`notSaved`).
+ * a write without a source part (`notSaved`). Answers how many cells the last attempt changed.
  */
 export const updateCellStatusIf = async (
   organizationId: string,
@@ -1001,16 +1001,17 @@ export const updateCellStatusIf = async (
   statuses: readonly RecordValueRow["status"][],
 ) => {
   if (writes.length === 0 || statuses.length === 0) {
-    return;
+    return 0;
   }
   const locks = recordLocks(writes.map((write) => write.recordId));
   const outcome = await runAttempts(organizationId, BOOKKEEPING_BUDGET_MS, async (tx, step) => {
     await lockKeys(tx, organizationId, objectId, locks, step);
-    await updateOverlayStatusIf(tx, organizationId, objectId, writes, statuses, step);
+    return await updateOverlayStatusIf(tx, organizationId, objectId, writes, statuses, step);
   });
   if (!outcome.ok) {
     throw notSaved(outcome.cause, outcome.failure);
   }
+  return outcome.value;
 };
 
 /**

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 
 import type { FilterGroup } from "@repo/contract/crm/filter-schema";
-import type { CellWrite, JsonValue } from "@repo/contract/crm/value-schema";
+import type { CellStatus, CellWrite, JsonValue } from "@repo/contract/crm/value-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
 import { eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -435,6 +435,47 @@ describe("record service on the managed source", { skip: dbSuiteSkip }, () => {
     assert.equal(byRecord.get(running)?.provenance?.model, "test/model", "provenance kept");
     assert.equal(byRecord.has(absent), false, "an idle cell isn't created");
     assert.equal(await eventCount(), events, "status-only: no events");
+  });
+
+  test("cell writes answer how many cells they wrote", async () => {
+    const { attribute } = await createAttribute(fixture.workspace, {
+      config: { plugin: { prompt: "A motto." } },
+      label: "Motto",
+      object: companies.object.id,
+      type: "ai-enrich/ai",
+    });
+    const page = await listRecords(fixture.workspace, { object: "companies" });
+    const [first = "", second = ""] = page.rows.map((row) => row.id);
+    assert.ok(second, "two companies");
+    const cell = (recordId: string, status: CellStatus): CellWrite => ({
+      attributeId: attribute.id,
+      recordId,
+      status,
+    });
+    const written = (cells: CellWrite[], onlyIfStatus?: CellStatus[]) =>
+      setRecordCells(fixture.workspace, { cells, object: "companies", onlyIfStatus });
+
+    assert.deepEqual(await written([]), { written: 0 });
+    assert.deepEqual(await written([cell(first, "running"), cell(second, "queued")]), {
+      written: 2,
+    });
+    assert.deepEqual(await written([cell(first, "queued"), cell(first, "running")]), {
+      written: 1,
+    });
+    const gone = "00000000-0000-4000-8000-000000000000";
+    assert.deepEqual(await written([cell(gone, "running")]), { written: 0 });
+    assert.deepEqual(await written([cell(first, "running"), cell(gone, "running")]), {
+      written: 1,
+    });
+
+    await written([cell(second, "done")]);
+    assert.deepEqual(
+      await written(
+        [first, second, gone].map((recordId) => cell(recordId, "idle")),
+        ["queued", "running"],
+      ),
+      { written: 1 },
+    );
   });
 
   test("views keep sanitized configs, naming attributes by id, and drive list", async () => {

@@ -186,6 +186,49 @@ describe("fillJob", () => {
     assert.deepEqual(log, ["info: Done: 2 filled, 0 failed."]);
   });
 
+  it("skips a cell whose record goes while its model call is out, and fills the rest", async () => {
+    const store = makeCellStore(rows);
+    const model = echoModel((recordName) => {
+      if (recordName === "beta") {
+        store.rows.splice(1, 1);
+      }
+      return Promise.resolve();
+    });
+    const { log, run } = makeRun();
+    const result = await runToEnd(
+      contextWith(store.records, model),
+      explicit(["1", "2", "3"]),
+      run,
+    );
+    assert.deepEqual(result, { cancelled: false, failed: 0, filled: 2, processed: 3 });
+    assert.deepEqual(log, ["info: Done: 2 filled, 0 failed."]);
+  });
+
+  it("spends no model call on a cell whose record is gone", async () => {
+    const asked: string[] = [];
+    const model = echoModel((recordName) => {
+      asked.push(recordName);
+      return Promise.resolve();
+    });
+    const store = makeCellStore(rows);
+    const deletedOnceRead: PluginContext["records"] = {
+      ...store.records,
+      getMany: async (options) => {
+        const found = await store.records.getMany(options);
+        store.rows.splice(1, 1);
+        return found;
+      },
+    };
+    const { run } = makeRun();
+    const result = await runToEnd(
+      contextWith(deletedOnceRead, model),
+      explicit(["1", "2", "3"]),
+      run,
+    );
+    assert.deepEqual(asked.toSorted(), ["acme", "gamma"]);
+    assert.deepEqual(result, { cancelled: false, failed: 0, filled: 2, processed: 3 });
+  });
+
   it("spends no model call on a cell whose field is gone", async () => {
     const asked: string[] = [];
     const model = echoModel((recordName) => {

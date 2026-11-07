@@ -11,11 +11,12 @@ const fieldRefusal = (attributeId: string, message: string) =>
  * Records and overlay cell writes kept in memory: `list` pages through the rows two at a time
  * (so tests cross page boundaries), counting them on the first page only as the record service
  * does; `setCells` records every write in order and applies its value and status (read back
- * through `cells`, like the record service's rows). With `onlyIfStatus` it behaves like the
- * record service: status-only writes (a value is refused), and a cell is written only if it is
- * stored with one of those statuses; skipped cells aren't recorded as writes. `refuses` says why
- * a cell's field refuses a write (null when it doesn't): `setCells` then rejects with
- * `fieldRefusal`, nothing written.
+ * through `cells`, like the record service's rows) and, like it, answers how many cells it wrote:
+ * a cell of a row that's gone (`rows` is the store's own list) is recorded but not counted. With
+ * `onlyIfStatus` it behaves like the record service: status-only writes (a value is refused), and
+ * a cell is written only if it is stored with one of those statuses; skipped cells aren't recorded
+ * as writes. `refuses` says why a cell's field refuses a write (null when it doesn't): `setCells`
+ * then rejects with `fieldRefusal`, nothing written.
  */
 export const makeCellStore = (
   initial: RecordRow[],
@@ -52,6 +53,7 @@ export const makeCellStore = (
           return Promise.reject(fieldRefusal(cell.attributeId, refusal));
         }
       }
+      let written = 0;
       for (const cell of cells) {
         const row = rows.find((candidate) => candidate.id === cell.recordId);
         const stored = row?.cells[cell.attributeId]?.status;
@@ -63,6 +65,7 @@ export const makeCellStore = (
           row.values[cell.attributeId] = cell.value;
         }
         if (row) {
+          written += 1;
           const previous = row.cells[cell.attributeId];
           row.cells[cell.attributeId] = {
             error: cell.error === undefined ? (previous?.error ?? null) : cell.error,
@@ -72,7 +75,7 @@ export const makeCellStore = (
           };
         }
       }
-      return Promise.resolve();
+      return Promise.resolve({ written });
     },
     update: unavailable,
   };

@@ -365,7 +365,8 @@ const STATUS_UPDATE_CHUNK = 500;
  * cell another writer moved on meanwhile is left alone. Cells with no stored row are skipped,
  * never created; values, provenance and `status_seq` are left as they are: a release completes
  * the mark it releases, so writes ordered after that mark still override it and writes ordered
- * before it don't. In a bookkeeping attempt, like `writeOverlayRows`.
+ * before it don't. Answers how many cells it changed. In a bookkeeping attempt, like
+ * `writeOverlayRows`.
  */
 export const updateOverlayStatusIf = async (
   tx: DbTransaction,
@@ -379,6 +380,7 @@ export const updateOverlayStatusIf = async (
     statuses.map((status) => sql`${status}`),
     sql`, `,
   );
+  let changed = 0;
   for (let start = 0; start < writes.length; start += STATUS_UPDATE_CHUNK) {
     const cells = writes.slice(start, start + STATUS_UPDATE_CHUNK).map((write) => ({
       attribute_id: write.attributeId,
@@ -387,7 +389,7 @@ export const updateOverlayStatusIf = async (
       status: write.status,
     }));
     step();
-    await tx.execute(sql`UPDATE public.record_value AS rv
+    const { count } = await tx.execute(sql`UPDATE public.record_value AS rv
 SET status = cell.status::cell_status,
   error = cell.error,
   updated_at = now()
@@ -399,7 +401,9 @@ WHERE rv.organization_id = ${organizationId}
   AND rv.attribute_id = cell.attribute_id
   AND rv.record_id = cell.record_id
   AND rv.status::text IN (${allowed})`);
+    changed += count;
   }
+  return changed;
 };
 
 /**

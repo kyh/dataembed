@@ -1487,7 +1487,8 @@ const releasesUnderCanonicalIds = async (scope: RecordScope, writes: readonly Ov
  * book in. When the bookkeeping fails nothing was saved and it
  * fails (GATEWAY_TIMEOUT or SERVICE_UNAVAILABLE), as it does when the source can't be reached.
  * No `record.updated` is announced, so enrichment can't trigger itself. A write of more than
- * `MAX_CELLS_PER_WRITE` cells is refused (BAD_REQUEST) before anything is written.
+ * `MAX_CELLS_PER_WRITE` cells is refused (BAD_REQUEST) before anything is written. Answers how many
+ * cells it wrote: each cell once, however many of its writes named it, less those dropped.
  *
  * With `onlyIfStatus` (status-only writes; BAD_REQUEST otherwise), each cell is written only if
  * its stored status is one of those at that moment, atomically (`updateCellStatusIf`: retried
@@ -1502,7 +1503,7 @@ export const setRecordCells = (
   input: { cells: readonly CellWrite[]; object: string; onlyIfStatus?: readonly CellStatus[] },
   load?: LoadObjectRows,
 ) =>
-  loggedWrite("set cells", input.object, async (write) => {
+  loggedWrite("set cells", input.object, async (write): Promise<{ written: number }> => {
     const { onlyIfStatus } = input;
     if (onlyIfStatus && input.cells.some((cell) => cell.value !== undefined)) {
       throw badRequest(
@@ -1512,17 +1513,17 @@ export const setRecordCells = (
     const scope = await openWrite(workspace, write, load);
     const requested = input.cells.map((cell) => toOverlayWrite(scope, cell, workspace));
     if (requested.length === 0) {
-      return;
+      return { written: 0 };
     }
     assertCellCount(requested.length);
     if (onlyIfStatus) {
-      await updateCellStatusIf(
+      const written = await updateCellStatusIf(
         workspace.organizationId,
         scope.object.id,
         mergeCellWrites(await releasesUnderCanonicalIds(scope, requested)),
         onlyIfStatus,
       );
-      return;
+      return { written };
     }
     const proved = await proveRecords(
       scope,
@@ -1533,9 +1534,11 @@ export const setRecordCells = (
       return row ? [{ ...cell, recordId: row.id }] : [];
     });
     if (!proved.proof || writes.length === 0) {
-      return;
+      return { written: 0 };
     }
-    await bookProved(scope, enrichedPlan(planBase(scope, write), writes), proved.proof);
+    const plan = enrichedPlan(planBase(scope, write), writes);
+    const { dropped } = await bookProved(scope, plan, proved.proof);
+    return { written: plan.records.flatMap((record) => record.cells).length - dropped.length };
   });
 
 // ─── search, related, timeline ──────────────────────────────────────────────

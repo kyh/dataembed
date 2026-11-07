@@ -37,7 +37,7 @@ describe("autoRunOnCreate", () => {
         ...makeContext().records,
         setCells: ({ cells }) => {
           cellWrites.push(...cells);
-          return Promise.resolve();
+          return Promise.resolve({ written: cells.length });
         },
       },
       runs: {

@@ -663,9 +663,9 @@ and `slug`. What changes where it renders comes from hooks: `useWorkspaceRole`, 
 `PluginContext` (handed to every execute/step/handler) is workspace-scoped: `workspace`, `actor`,
 `settings`, `secrets.get(key)` (falls back to the declared env var), `records` (the record
 service; `setCells({ object, cells, onlyIfStatus? })` writes plugin cells, and with
-`onlyIfStatus` only those whose stored status still matches, atomically; a value is checked
-against the field as it is now, not the step's memo, and a refusal is BAD_REQUEST with
-`attributeErrorData`), `objects`,
+`onlyIfStatus` only those whose stored status still matches, atomically, and answers `{ written }`,
+the cells it stored; a value is checked against the field as it is now, not the step's memo, and a
+refusal is BAD_REQUEST with `attributeErrorData`), `objects`,
 `ai.model()` / `ai.modelId()` (the workspace's model, BYO key or gateway; null when AI isn't
 configured), `web.fetchPage(url)` (SSRF-guarded page fetch → text), `kv`,
 `runs.start({ jobId, input, title, key? })` (`key`: a run this plugin already started with it is
