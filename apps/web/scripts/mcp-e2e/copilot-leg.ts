@@ -184,7 +184,7 @@ const boardFromCopilot = async (leg: CopilotLeg) => {
   }
 };
 
-/** An admin's copilot: open-world reads ask, secrets are masked, a removal is approved. */
+/** An admin's copilot: open-world calls ask, secrets are masked, a removal is approved. */
 const adminCopilot = async (leg: CopilotLeg) => {
   const { close, composer, page } = await openCopilot(
     leg.browser,

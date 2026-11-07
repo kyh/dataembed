@@ -23,6 +23,7 @@ import {
   procedureOfMutation,
   READ_PROCEDURES,
   readsRefreshed,
+  refreshRecordReads,
 } from "./mutation-effects";
 import { createQueryClient } from "./query-client";
 
@@ -300,6 +301,92 @@ describe("a mutation's effects", () => {
       object: deals,
       views: [saved, mine],
     });
+  });
+
+  test("a read on its way when a view saves can't put the old view back", async () => {
+    const queryClient = createQueryClient();
+    const queryKey = orpc.objects.get.queryKey({ input: { object: "deals" } });
+    const before = { attributes: [], object: deals, views: [allDeals] };
+    const saved = { ...allDeals, config: { ...allDeals.config, rowHeight: "tall" as const } };
+    const after = { ...before, views: [saved] };
+    const answers: (() => void)[] = [];
+    let reads = 0;
+    const observer = new QueryObserver(queryClient, {
+      queryFn: () => {
+        reads += 1;
+        if (reads === 1) {
+          return before;
+        }
+        // The second read left before the save, and answers the view as it was.
+        return reads === 2
+          ? // oxlint-disable-next-line promise/avoid-new -- a read the test answers when it chooses
+            new Promise((resolve) => {
+              answers.push(() => resolve(before));
+            })
+          : after;
+      },
+      queryKey,
+    });
+    const unsubscribe = observer.subscribe(() => null);
+    await settle();
+
+    void queryClient.refetchQueries({ queryKey });
+    await settle();
+    await run(
+      queryClient,
+      orpc.views.update.mutationOptions({ mutationFn: answer({ view: saved }) }),
+      { object: deals.id, view: allDeals.id },
+    );
+    for (const answerRead of answers.splice(0)) {
+      answerRead();
+    }
+    await settle();
+
+    assert.deepEqual(queryClient.getQueryData(queryKey), after);
+    assert.equal(reads, 3);
+    unsubscribe();
+  });
+
+  test("a data source's test refreshes what shows the outcome it recorded", async () => {
+    const queryClient = createQueryClient();
+    const list = await showRead(queryClient, orpc.dataSources.list.queryKey({ input: {} }));
+    const detail = await showRead(
+      queryClient,
+      orpc.dataSources.get.queryKey({ input: { dataSource: "s1" } }),
+    );
+    await run(
+      queryClient,
+      orpc.dataSources.test.mutationOptions({
+        mutationFn: answer({ kind: "auth", message: "No", ok: false }),
+      }),
+      { dataSource: "s1" },
+    );
+    assert.deepEqual([list.fetches(), detail.fetches()], [1, 1]);
+  });
+
+  test("a new object refreshes the data sources, which count their objects", async () => {
+    const queryClient = createQueryClient();
+    const sources = await showRead(queryClient, orpc.dataSources.list.queryKey({ input: {} }));
+    await run(
+      queryClient,
+      orpc.objects.create.mutationOptions({
+        mutationFn: answer({ attributes: [], object: deals, views: [allDeals] }),
+      }),
+      { labelPlural: "Deals", labelSingular: "Deal" },
+    );
+    assert.equal(sources.fetches(), 1);
+  });
+
+  test("removing a member refreshes the API keys and apps revoked with them", async () => {
+    const queryClient = createQueryClient();
+    const keys = await showRead(queryClient, orpc.apiKeys.list.queryKey({ input: {} }));
+    const apps = await showRead(queryClient, orpc.connectedApps.list.queryKey({ input: {} }));
+    await run(
+      queryClient,
+      orpc.workspace.removeMember.mutationOptions({ mutationFn: answer({ removed: true }) }),
+      { email: "ada@example.com" },
+    );
+    assert.deepEqual([keys.fetches(), apps.fetches()], [1, 1]);
   });
 
   test("reordering an object's views reads its schema again, and nothing of its records", async () => {
@@ -777,7 +864,49 @@ describe("a mutation's effects", () => {
   });
 });
 
+describe("refreshRecordReads", () => {
+  test("refreshes every read of records a page shows, and nothing else", async () => {
+    const queryClient = createQueryClient();
+    const record = await showRead(queryClient, orpc.records.get.queryKey({ input: recordInput }));
+    const events = await showRead(
+      queryClient,
+      orpc.records.events.queryKey({ input: recordInput }),
+    );
+    const related = await showRead(
+      queryClient,
+      orpc.records.related.queryKey({ input: recordInput }),
+    );
+    const list = await showRead(
+      queryClient,
+      orpc.records.list.queryKey({ input: { object: "companies" } }),
+    );
+    const schema = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "companies" } }),
+    );
+
+    await refreshRecordReads(queryClient);
+
+    assert.deepEqual(
+      [record.fetches(), events.fetches(), related.fetches(), list.fetches()],
+      [1, 1, 1, 1],
+    );
+    assert.equal(schema.fetches(), 0);
+  });
+});
+
 describe("a copilot tool call's effects", () => {
+  test("a data source's test refreshes what shows its outcome, like the form's", async () => {
+    const queryClient = createQueryClient();
+    const list = await showRead(queryClient, orpc.dataSources.list.queryKey({ input: {} }));
+    const effects = await applyToolCallEffects(queryClient, {
+      input: { dataSource: "Workspace database" },
+      path: ["dataSources", "test"],
+    });
+    assert.ok(effects);
+    assert.equal(list.fetches(), 1);
+  });
+
   test("a write refreshes what the procedure's mutation would, without its answer", async () => {
     const queryClient = createQueryClient();
     const schema = await showRead(

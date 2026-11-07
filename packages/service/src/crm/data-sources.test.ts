@@ -6,6 +6,9 @@ import { after, before, describe, test } from "node:test";
 
 import type { Scope } from "@repo/contract/access";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
+import { eq } from "@repo/db";
+import { db } from "@repo/db/drizzle-client";
+import { dataSource } from "@repo/db/drizzle-schema";
 
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture } from "../testing/connected-source";
@@ -14,7 +17,8 @@ import { hasCode } from "../testing/errors";
 import { routerClientFor } from "../testing/router-client";
 import { until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
-import { deleteDataSource } from "./data-sources";
+import { deleteDataSource, introspectDataSource } from "./data-sources";
+import { syncDataSource } from "./import";
 import { listRecords } from "./records";
 
 /**
@@ -94,6 +98,26 @@ describe("data source introspection", { skip: dbSuiteSkip }, () => {
       only.tables.map((table) => [table.name, table.columns.map((column) => column.name)]),
       [["payroll", ["id", "salary"]]],
     );
+  });
+
+  test("reading the catalog changes nothing: only a sync says the source was last read for it", async () => {
+    const stamped = async () => {
+      const [row] = await db
+        .select({ at: dataSource.introspectedAt })
+        .from(dataSource)
+        .where(eq(dataSource.id, fixture.dataSourceId));
+      return row?.at ?? null;
+    };
+    await db
+      .update(dataSource)
+      .set({ introspectedAt: null })
+      .where(eq(dataSource.id, fixture.dataSourceId));
+
+    await introspectDataSource(fixture.owner.workspace, { dataSource: fixture.dataSourceId });
+    assert.equal(await stamped(), null);
+
+    await syncDataSource(fixture.owner.workspace, fixture.dataSourceId);
+    assert.ok(await stamped());
   });
 
   test("disconnecting answers at once, while a slow read of the source runs to its end", async () => {

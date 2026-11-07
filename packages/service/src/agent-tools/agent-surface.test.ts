@@ -275,6 +275,18 @@ describe("the agent surface", () => {
     assert.equal(asks("records_list"), false);
   });
 
+  test("a data source's test says it writes: it records the outcome, and differently each time", () => {
+    assert.deepEqual(toolNamed("data_sources_test").annotations, {
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+      readOnlyHint: false,
+      title: "Test a data source",
+    });
+    assert.equal(asks("data_sources_test"), true);
+    assert.equal(toolNamed("data_sources_introspect").annotations.readOnlyHint, true);
+  });
+
   test("MCP annotations state every hint, from the access", () => {
     for (const tool of AGENT_TOOLS) {
       const { destructive, idempotent, kind, openWorld } = tool.access;
