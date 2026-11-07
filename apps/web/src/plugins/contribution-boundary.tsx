@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import type { FallbackProps, OnErrorCallback } from "react-error-boundary";
 import { RotateCwIcon, TriangleAlertIcon } from "lucide-react";
+import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Skeleton } from "@repo/ui/components/skeleton";
 
@@ -72,9 +73,16 @@ export const ContributionBoundary = ({
 }) => {
   const crash = useMemo(() => ({ fallback: fallback ?? null, title }), [fallback, title]);
   const onError = useMemo(() => logCrash(id), [id]);
+  // A query that threw keeps its error until reset; retrying without this would throw it again.
+  const { reset: onReset } = useQueryErrorResetBoundary();
   return (
     <BoundaryContext value={crash}>
-      <ErrorBoundary resetKeys={[id]} onError={onError} FallbackComponent={Crashed}>
+      <ErrorBoundary
+        resetKeys={[id]}
+        onError={onError}
+        onReset={onReset}
+        FallbackComponent={Crashed}
+      >
         <Suspense fallback={<Skeleton className="h-16" />}>{children}</Suspense>
       </ErrorBoundary>
     </BoundaryContext>
