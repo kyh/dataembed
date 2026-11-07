@@ -7,7 +7,7 @@
  */
 
 /** The column types every kind maps: what `crm_cf_` tables are made of. */
-export const NEUTRAL_TYPES = [
+const NEUTRAL_TYPES = [
   "text",
   "integer",
   "decimal",
@@ -38,7 +38,7 @@ export const NOW = new Date("2024-03-15T12:00:00Z");
 
 export const OWNER_A = "0000000a-0000-4000-8000-000000000001";
 export const OWNER_B = "0000000b-0000-4000-8000-000000000002";
-export const OWNER_C = "0000000c-0000-4000-8000-000000000003";
+const OWNER_C = "0000000c-0000-4000-8000-000000000003";
 
 /**
  * Deals: a single key, NULLs and empty strings, case variants ("Alpha"/"alpha", "gamma"/"Gamma"),

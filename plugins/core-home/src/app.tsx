@@ -5,7 +5,7 @@ import { GetStartedPanel } from "./get-started-panel";
 import { manifest } from "./manifest";
 import { ObjectsPanel } from "./objects-panel";
 
-/** The home page's sections, rendered with the page (core UI binds eagerly, O38). */
+/** The home page's sections, rendered with the page (core UI binds eagerly). */
 export default definePluginApp(manifest, {
   panels: {
     activity: { Component: ActivityPanel },

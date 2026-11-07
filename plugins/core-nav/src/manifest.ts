@@ -3,8 +3,8 @@ import { definePluginManifest } from "@repo/plugin-sdk/manifest";
 import { z } from "zod";
 
 /**
- * The sidebar's objects: which to leave out, by slug (O37: slugs never change, so people and
- * agents write the same value, and a deleted object's entry is harmless).
+ * The sidebar's objects: which to leave out, by slug: slugs never change, so people and agents
+ * write the same value, and a deleted object's entry is harmless.
  */
 export const objectsOptions = z.object({
   hidden: z.array(slugSchema).max(500).default([]).meta({

@@ -6,7 +6,7 @@ import { ObjectsOptionsForm } from "./objects-options-form";
 import { ObjectsSection } from "./objects-section";
 import { SettingsSection } from "./settings-section";
 
-/** The sidebar's sections, rendered with the shell (core UI binds eagerly, O38). */
+/** The sidebar's sections, rendered with the shell (core UI binds eagerly). */
 export default definePluginApp(manifest, {
   panels: {
     home: { Component: HomeLink },

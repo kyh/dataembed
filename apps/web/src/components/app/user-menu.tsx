@@ -52,7 +52,7 @@ const THEMES = [
 
 /**
  * The signed-in person: name and email, the workspace's settings, the theme picker, and sign out.
- * Settings is always here (O36), so a sidebar whose Settings section is hidden still reaches them.
+ * Settings is always here, so a sidebar whose Settings section is hidden still reaches them.
  */
 export const UserMenu = ({ email, name }: UserMenuProps) => {
   const [signingOut, setSigningOut] = useState(false);

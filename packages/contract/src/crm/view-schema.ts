@@ -38,7 +38,7 @@ const viewColumnsSchema = z
 
 /** The table: what a view shows unless a plugin's view type says otherwise. */
 export const TABLE_VIEW_TYPE = "table";
-export const viewTypeIdSchema = typeIdSchema.describe(
+const viewTypeIdSchema = typeIdSchema.describe(
   "table, or a plugin's view type such as kanban/board",
 );
 
@@ -164,8 +164,8 @@ export const sanitizeViewConfig = <T extends ViewAttribute>(
   };
 };
 
-/** Whether this build can show a view's type here now (O34): else the view shows as the table. */
-export const VIEW_TYPE_STATES = ["available", "plugin_off", "unknown"] as const;
+/** Whether this build can show a view's type here now: else the view shows as the table. */
+const VIEW_TYPE_STATES = ["available", "plugin_off", "unknown"] as const;
 export type ViewTypeState = (typeof VIEW_TYPE_STATES)[number];
 
 export interface View {
@@ -208,7 +208,7 @@ export const createViewInput = z.object({
 export type CreateViewInput = z.infer<typeof createViewInput>;
 
 /** A saved view of an object, by its id or its name there. */
-export const viewRefSchema = z
+const viewRefSchema = z
   .string()
   .trim()
   .min(1)

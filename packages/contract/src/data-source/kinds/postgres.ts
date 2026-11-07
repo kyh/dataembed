@@ -10,7 +10,7 @@ import { defineDataSourceKind } from "../kind";
 /** A Postgres identifier (a database, user, schema or table name). */
 export const identifierSchema = z.string().trim().min(1).max(63);
 
-export const hostSchema = z
+const hostSchema = z
   .string()
   .trim()
   .min(1, "Host is required")
@@ -20,7 +20,7 @@ export const hostSchema = z
   .refine((host) => host.split(":").length !== 2, "Put the port in the port field, not the host");
 
 /** A database password: write-only, never returned or echoed. */
-export const passwordSchema = z
+const passwordSchema = z
   .string()
   .max(1000)
   .meta({ writeOnly: true })
@@ -34,7 +34,7 @@ const PEM_CERTIFICATES =
  * TLS: `verify-full` checks the certificate chain (against `ca` when set, else the system CAs)
  * and the host name; `disable` sends everything in the clear and is refused in production.
  */
-export const POSTGRES_SSL_MODES = ["verify-full", "disable"] as const;
+const POSTGRES_SSL_MODES = ["verify-full", "disable"] as const;
 export type PostgresSslMode = (typeof POSTGRES_SSL_MODES)[number];
 
 export const postgresConnection = z.object({

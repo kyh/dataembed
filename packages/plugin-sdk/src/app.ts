@@ -247,7 +247,7 @@ export interface AgentCall {
 }
 
 /**
- * What the app gives plugin UI: only members fixed for the workspace (O31), so the value never
+ * What the app gives plugin UI: only members fixed for the workspace, so the value never
  * changes while a workspace's pages are open and no consumer re-renders because of it.
  */
 export interface PluginHost {

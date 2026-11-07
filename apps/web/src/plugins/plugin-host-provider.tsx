@@ -66,7 +66,7 @@ const fieldTypeOf = (type: string) => {
 
 /**
  * What plugin UI reaches the app through (`useHost()`): built once per workspace, so it never
- * changes while the workspace's pages are open (O31). What changes (the viewer's role, the page
+ * changes while the workspace's pages are open. What changes (the viewer's role, the page
  * context, the side panel) plugin UI reads through the SDK's hooks where it renders.
  */
 export const PluginHostProvider = ({ children }: { children: ReactNode }) => {

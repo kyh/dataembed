@@ -6,7 +6,7 @@ import { FieldsPanel } from "./fields-panel";
 import { manifest } from "./manifest";
 import { RelatedPanel } from "./related-panel";
 
-/** Core UI binds eagerly: the record page's sections render with the page (O38). */
+/** Core UI binds eagerly: the record page's sections render with the page. */
 export default definePluginApp(manifest, {
   panels: {
     activity: { Component: ActivityPanel },

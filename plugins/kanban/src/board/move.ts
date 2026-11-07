@@ -19,10 +19,7 @@ const withTotal = (page: RecordPage, delta: number): RecordPage => ({
 });
 
 /** The column's pages without the card, its total one less. */
-export const withoutCard = (
-  data: ColumnPages | undefined,
-  recordId: string,
-): ColumnPages | undefined => {
+const withoutCard = (data: ColumnPages | undefined, recordId: string): ColumnPages | undefined => {
   if (!data?.pages.some((page) => page.rows.some((row) => row.id === recordId))) {
     return data;
   }

@@ -35,9 +35,9 @@ export const BUNDLED_MANIFESTS = [
   copilotInstructions,
 ] as const;
 
-export type BundledManifest = (typeof BUNDLED_MANIFESTS)[number];
+type BundledManifest = (typeof BUNDLED_MANIFESTS)[number];
 export type BundledId = BundledManifest["id"];
 
-/** Plugins whose app half lives in apps/web: the table is the host's own grid and every view type's Original (O12). Pinned by test. */
+/** Plugins whose app half lives in apps/web: the table is the host's own grid and every view type's Original. Pinned by test. */
 export const IN_APP_PLUGIN_IDS = ["core-views"] as const satisfies readonly BundledId[];
 export type InAppPluginId = (typeof IN_APP_PLUGIN_IDS)[number];

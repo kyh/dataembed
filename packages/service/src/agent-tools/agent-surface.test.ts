@@ -41,7 +41,7 @@ walkProcedureContractsSync(contract, (procedure, path) => {
 
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
 
-/** chars / 3.5 of the tools/list JSON: how the spec measures a tool list's tokens. */
+/** chars / 3.5 of the tools/list JSON: the estimate the token budget below is set in. */
 const tokensOf = (tools: readonly AgentTool[]) =>
   Math.round(JSON.stringify(tools.map(listedTool)).length / 3.5);
 

@@ -75,7 +75,7 @@ const asideCandidates = (layout: Layout) =>
     .toSorted(byDefaultPlace);
 
 /**
- * Edit mode's "Show side panel" (O35): the side panel shows its first shown section, so off hides
+ * Edit mode's "Show side panel": the side panel shows its first shown section, so off hides
  * every section placed in it, and on shows the first candidate by default order. Absent when the
  * workspace has nothing it could show there.
  */

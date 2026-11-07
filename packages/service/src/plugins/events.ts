@@ -4,7 +4,7 @@
  * services emit (record events from `crm/announcements.ts`, at least once); each event goes to the
  * plugin runtime's dispatch (`event-dispatch.ts`), which fans it out to the enabled plugins'
  * `api.events.on` handlers, and to any observer (`onWorkspaceEvent`). The dispatch is the one
- * late-bound edge (O16): the services emit here and can't import the runtime (it builds on them),
+ * late-bound edge: the services emit here and can't import the runtime (it builds on them),
  * yet every entry point that writes — the API, MCP, the copilot's tools — must reach plugins.
  *
  * Events are announcements: listeners can't veto or change the write, and a listener that throws

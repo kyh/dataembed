@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { DataSourceKindDeclaration } from "@repo/contract/data-source/kind";
 import type { IconName } from "@repo/contract/icon";
 import type { PluginCategory } from "@repo/contract/plugin/plugin-schema";
-import type { ContributionKind, PluginTier, TypeKind } from "@repo/contract/plugin/type-id";
+import type { ContributionKind, PluginTier } from "@repo/contract/plugin/type-id";
 import { CONTRIBUTION_KINDS, localIdSchema, pluginIdSchema } from "@repo/contract/plugin/type-id";
 import type { ContributionWhen } from "@repo/contract/plugin/when";
 
@@ -88,7 +88,7 @@ const declarationsOf = (
   CONTRIBUTION_KINDS.map((kind) => [kind, contributes[kind] ?? []]);
 
 /**
- * Declares a manifest, strictly [herdr] for what types can't say: throws PluginLoadError
+ * Declares a manifest, strictly for what types can't say: throws PluginLoadError
  * invalid_manifest (an id's format, an empty when.attributeTypes) or duplicate_id (a local id twice
  * within a kind). Checks that need z.toJSONSchema run in the server registry, keeping this cheap in
  * the browser. Returns it shallowly frozen (never its zod schemas).
@@ -149,15 +149,6 @@ export type LocalIdsOf<M, Kind extends ContributionKind> = [Declared<M, Kind>] e
   : Declared<M, Kind> extends { id: infer I extends string }
     ? I
     : never;
-
-/** The full ids a manifest's contributions of one kind get (contributionId, O4). */
-export type FullIdOf<M extends PluginManifest, Kind extends ContributionKind> = M extends {
-  tier: "core";
-}
-  ? Kind extends TypeKind
-    ? LocalIdsOf<M, Kind>
-    : `${M["id"]}/${LocalIdsOf<M, Kind>}`
-  : `${M["id"]}/${LocalIdsOf<M, Kind>}`;
 
 export type ContributionOf<M, Kind extends ContributionKind, I extends string> = Extract<
   Declared<M, Kind>,

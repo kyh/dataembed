@@ -78,6 +78,5 @@ export const ICON_NAMES = [
 export type IconName = (typeof ICON_NAMES)[number];
 export type ObjectIconName = (typeof OBJECT_ICON_NAMES)[number];
 
-export const iconNameSchema = z.enum(ICON_NAMES);
 /** An object's icon: agents see the list. */
 export const objectIconSchema = z.enum(OBJECT_ICON_NAMES);

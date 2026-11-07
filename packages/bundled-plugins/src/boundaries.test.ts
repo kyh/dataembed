@@ -45,7 +45,7 @@ const sourcesOf = (id: string) =>
       return { path, text: readFileSync(path, "utf-8") };
     });
 
-/** What a plugin may depend on (§1.1); `react` and `@tanstack/react-query` only as peers. */
+/** What a plugin may depend on; `react` and `@tanstack/react-query` only as peers. */
 const ALLOWED_DEPENDENCIES = new Set([
   "@base-ui/utils",
   "@repo/contract",

@@ -1,7 +1,7 @@
 /**
  * View types: how an object's records page shows them (the table, a board). Declared in the
  * manifest with the options a view of the type takes; the app binds the component that renders
- * it. The host's table is every view type's `Original`, to delegate to [bb].
+ * it. The host's table is every view type's `Original`, to delegate to.
  */
 import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
@@ -55,7 +55,7 @@ export interface ViewTypeProps<O extends z.ZodObject = z.ZodObject> {
   onSelectionChange: (recordIds: readonly string[]) => void;
   /** This type's options parsed; null when the stored ones no longer parse (e.g. their field is gone). */
   options: z.output<O> | null;
-  /** [bb] Original: the table bound to these props, with a notice above it. */
+  /** The table bound to these props, with a notice above it. */
   Original: ComponentType<{ notice?: ReactNode }>;
   query: ViewQuery;
   /** The host's toolbar row (search, filter, sort, notices, runs). Children go at its end. */

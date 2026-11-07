@@ -2,7 +2,7 @@ import { definePluginApp } from "@repo/plugin-sdk/app";
 
 import { manifest } from "./manifest";
 
-/** The board loads on its first render, so dnd-kit stays out of the page's bundle (O38). */
+/** The board loads on its first render, so dnd-kit stays out of the page's bundle. */
 export default definePluginApp(manifest, {
   viewTypes: {
     board: {

@@ -4,7 +4,7 @@
  * runtime and nothing is global but the app's one registry, built on first use.
  *
  * `createPluginRegistry` is pure: it runs each server entry's `setup` once against a collecting
- * API and validates, strictly [herdr], what the compiler can't see — refusing a plugin with a
+ * API and validates, strictly, what the compiler can't see — refusing a plugin with a
  * `PluginLoadError` naming its code. It resolves every contribution once: field types (the core
  * ones included) with their server bindings, view types and panels with their options' JSON
  * Schemas, templates with their bodies. Actions and jobs are stored with their generics erased

@@ -14,7 +14,7 @@ import { useSyncExternalStore } from "react";
 const STORAGE_KEY = "dataembed:aside-open";
 
 /** Where the side panel docks beside the page (and where pages can be customized); below it, it's a sheet. */
-export const DESKTOP_QUERY = "(min-width: 768px)";
+const DESKTOP_QUERY = "(min-width: 768px)";
 
 const isDesktop = () => window.matchMedia(DESKTOP_QUERY).matches;
 

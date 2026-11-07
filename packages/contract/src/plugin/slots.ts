@@ -14,7 +14,7 @@ interface SlotSpec {
 }
 
 /**
- * The closed slot catalog [proposal §3.3]: where panels go, arranged by layout documents. A slot
+ * The closed slot catalog: where panels go, arranged by layout documents. A slot
  * ships only when a core plugin fills it. View types are not slots: a view's type picks its
  * renderer (registry.viewTypes).
  */
