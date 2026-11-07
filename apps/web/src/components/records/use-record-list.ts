@@ -36,6 +36,7 @@ interface RecordListParams {
   object: string;
   search: string;
   sorts: SortItem[];
+  timeZone: string;
 }
 
 export interface RecordUpdate {
@@ -77,9 +78,6 @@ const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
   return merged;
 };
 
-/** The viewer's IANA zone, which date filters ("is today", "on 2026-10-25") are meant in. */
-const viewerTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
 /**
  * One object's records for the grid: keyset pages loaded as the grid scrolls, with the view's
  * filter, sorts and search applied server-side, plus optimistic writes against the loaded pages.
@@ -101,7 +99,7 @@ export const useRecordList = (params: RecordListParams) => {
       object: params.object,
       search: params.search,
       sorts: params.sorts,
-      timeZone: viewerTimeZone(),
+      timeZone: params.timeZone,
     }),
   });
   const { queryKey } = options;
