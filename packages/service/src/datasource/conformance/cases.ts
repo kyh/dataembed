@@ -184,6 +184,35 @@ export const LIST_CASES: readonly ListCase[] = [
     name: "records other than these ids",
   },
   {
+    // "alpha" exactly: 2; by id: 3, 5.
+    expected: ["2", "3", "5"],
+    filter: any(condition("title", "eq", "alpha"), {
+      kind: "records",
+      negate: false,
+      recordIds: ["3", "5"],
+    }),
+    name: "an or-group of a column and records",
+  },
+  {
+    // Checked: 1, 4, 6; other than 1 to 7: 8.
+    expected: ["1", "4", "6", "8"],
+    filter: any(condition("won", "eq", "true"), {
+      kind: "records",
+      negate: true,
+      recordIds: ["1", "2", "3", "4", "5", "6", "7"],
+    }),
+    name: "an or-group of a column and records other than these ids",
+  },
+  {
+    expected: ["2"],
+    filter: any(condition("title", "eq", "alpha"), {
+      kind: "records",
+      negate: false,
+      recordIds: [],
+    }),
+    name: "an or-group whose records match nothing keeps its column",
+  },
+  {
     expected: ["1", "5"],
     name: "search across columns, case-insensitively",
     search: { columns: ["title", "meta"], text: "GOLD" },

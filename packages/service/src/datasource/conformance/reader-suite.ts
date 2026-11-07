@@ -231,6 +231,7 @@ export const readerConformance = (harness: ConformanceHarness) => {
     const budget = { cap: 100, timeoutMs: 5000 };
     const base = { filter: null, now: NOW, object, search: null, timeZone: "UTC" };
     const won = { conditions: [condition("won", "eq", "true")], join: "and" as const };
+    assert.deepEqual(await target.reader.count(base, budget), { count: 8, exact: true });
     assert.deepEqual(await target.reader.count({ ...base, filter: won }, budget), {
       count: 3,
       exact: true,
@@ -289,15 +290,15 @@ export const readerConformance = (harness: ConformanceHarness) => {
 
   test("matchIds pairs each id with its row, compared as the source compares the key", async () => {
     const deals = bindingOf("deals");
-    const matched = await target.reader.matchIds(deals, ["01", "5", "005", "99"], []);
+    const matched = await target.reader.matchIds(deals, ["01", "5", "005", "99"], ["title"]);
     assert.deepEqual(
       matched
-        .map(({ requested, row }) => [requested, row.id])
+        .map(({ requested, row }) => [requested, row.id, row.values.title])
         .toSorted(([a], [b]) => String(a).localeCompare(String(b))),
       [
-        ["005", "5"],
-        ["01", "1"],
-        ["5", "5"],
+        ["005", "5", "Beta 50% off"],
+        ["01", "1", "Alpha"],
+        ["5", "5", "Beta 50% off"],
       ],
     );
     const upper = JSON.stringify(["01", OWNER_A.toUpperCase()]);
