@@ -1,5 +1,5 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import type { JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import type {
   SanitizeViewContext,
@@ -66,22 +66,46 @@ const sortedKeys = (value: JsonValue): JsonValue => {
 /** JSON with every object's keys sorted: Postgres jsonb hands objects back in its own key order. */
 const canonical = (value: JsonValue | undefined) => JSON.stringify(sortedKeys(value ?? null));
 
+type SharedPart = keyof ViewSharedConfig;
+
 /**
- * The shared parts as the server stores them, as JSON: parsing with the schema drops what isn't
- * saved and fixes the key order. A draft that doesn't parse can't be compared; it counts as
- * changed, for the server to judge.
+ * A shared part as the server stores it, as JSON: parsing with the schema drops what isn't saved
+ * and fixes the key order. A part that doesn't parse can't be compared; it counts as changed, for
+ * the server to judge.
  */
-const storedShared = (config: ViewConfig) => {
-  const parsed = viewSharedConfigSchema.safeParse(savableConfig(config));
+const storedPart = (config: ViewConfig, part: SharedPart) => {
+  const parsed = viewSharedConfigSchema.shape[part].safeParse(savableConfig(config)[part]);
   return parsed.success ? JSON.stringify(parsed.data) : null;
 };
 
-/** Whether saving `next` would change the shared parts the view stores (`saved`). */
-export const changesSharedConfig = (saved: ViewConfig, next: ViewConfig) => {
-  const json = storedShared(next);
-  return json === null || json !== storedShared(saved);
+/** The savable shared parts of `next` that the view stores differently in `saved`, by name. */
+export const sharedConfigChanges = (
+  saved: ViewConfig,
+  next: ViewConfig,
+): Partial<ViewSharedConfig> => {
+  const changed = (part: SharedPart) => {
+    const json = storedPart(next, part);
+    return json === null || json !== storedPart(saved, part);
+  };
+  const { columns, filter, rowHeight, sorts } = savableConfig(next);
+  return {
+    ...(changed("columns") && { columns }),
+    ...(changed("filter") && { filter }),
+    ...(changed("rowHeight") && { rowHeight }),
+    ...(changed("sorts") && { sorts }),
+  };
 };
 
 /** Whether `next` holds other options for `type` than `saved` does (key order aside). */
 export const changesOptions = (saved: ViewConfig, next: ViewConfig, type: string) =>
   canonical(saved.options[type] ?? {}) !== canonical(next.options[type] ?? {});
+
+/** The options of `type` that `next` holds differently from `saved`, by name. */
+export const optionChanges = (saved: ViewConfig, next: ViewConfig, type: string): JsonObject => {
+  const stored = saved.options[type] ?? {};
+  return Object.fromEntries(
+    Object.entries(next.options[type] ?? {}).filter(
+      ([name, value]) => canonical(value) !== canonical(stored[name]),
+    ),
+  );
+};
