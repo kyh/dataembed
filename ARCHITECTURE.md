@@ -29,6 +29,11 @@ This file is the map. `AGENTS.md` is the runnable guide; `CLAUDE.md` the Claude 
    API key's or an OAuth grant's workspace, or the one the copilot's token names), never from an
    id the client sends. See [Workspaces and members](#workspaces-and-members).
 
+The product follows Twenty: a CRM its users shape themselves. The plugin architecture is anchored
+on [bb](https://github.com/get-bb/bb), and layered defaults with provenance come from herdr: a
+layout says whether each section's place, visibility and options came from its declaration or a
+layer (`LayerSource`, `packages/contract/src/layout/layout-schema.ts`).
+
 ## Packages
 
 ```
@@ -578,6 +583,14 @@ packages/service/src/datasource/
   `kind`, never a secret, and parsed by the kind's schema on every read; its credentials are sealed
   in `secrets`. Reads go through the neutral `SourceReader`. Every shipped kind is Postgres, so
   writes go through `PostgresWriter`, whose intent hook and transaction ids are Postgres'.
+- **Other engines.** Postgres is the only engine, by choice. A new one is a new kind: its
+  declaration in the contract, its server in `datasource/kinds/`, a `SourceReader` that passes the
+  conformance suite, and a plugin's app binding. The write side isn't neutral yet: `SourceHandle`
+  types `writer` and `commitChecks` as Postgres', and a read-only source still goes through
+  `writer.proveRecords` for its overlay values and comments, so a kind on another engine widens
+  that seam first. A read-only Snowflake kind is designed and not built: the SQL API,
+  server-generated key pairs, overlay-only edits and cost controls
+  (https://claude.ai/artifact/Guq4zkGS3T3wimyVnV42RD, which only the owner can open).
 - **Pages.** The web's data-source pages name no kind (`apps/web/src/components/data-sources/`: the
   list, the detail page, `ConnectSourceDialog`, the table picker). A kind's app binding brings what
   differs: `ConnectionForm` (the dialog's body, inside a `ContributionBoundary`),
@@ -663,6 +676,10 @@ export default definePluginApp(manifest, {
   actionForms: { "run-column": Form },     // optional; default is a schema-driven form
 });
 ```
+
+**Contributions are data.** They are declared in the manifest and bound by the typed server and
+app entries, not registered from client code as in bb: the server resolves layouts from them, and
+agents discover them without running UI code.
 
 **Ids.** A contribution's full id is `<pluginId>/<localId>` (`ai-enrich/ai`, `kanban/board`,
 `core-record/fields`). A core plugin's field types, view types and data-source kinds are bare
@@ -802,11 +819,11 @@ MCP declares `listChanged: false`, so skills as MCP resources would need change 
 | `copilot-instructions` | Copilot instructions | default | the workspace's notes for agents                                      |
 
 **Trust and boundaries.** First-party plugins are trusted code. Third-party ones come later, as
-remote apps or sandboxed iframes, never in-process. The boundary keeps first-party plugins honest:
-`pluginBoundary` in `oxlint.config.ts` bars `@repo/service`, `@repo/db`, `@repo/bundled-plugins`,
-other plugins, `@/…`, `next` and oRPC's client, and `packages/bundled-plugins/src/boundaries.test.ts`
-holds a plugin to an allowed list of dependencies at catalog versions and to one raw call,
-`host.orpc.agent.token.call`.
+remote apps or sandboxed iframes, never in-process: this is a hosted multi-tenant app. The boundary
+keeps first-party plugins honest: `pluginBoundary` in `oxlint.config.ts` bars `@repo/service`,
+`@repo/db`, `@repo/bundled-plugins`, other plugins, `@/…`, `next` and oRPC's client, and
+`packages/bundled-plugins/src/boundaries.test.ts` holds a plugin to an allowed list of dependencies
+at catalog versions and to one raw call, `host.orpc.agent.token.call`.
 
 ## Layouts and slots
 
@@ -875,8 +892,9 @@ section, its occupant.
   (`editLayoutOf`).
 - **Agents.** `layouts_get`, `layouts_history`, `layouts_update` and `layouts_restore` take the same
   ops and refuse the same way. The copilot's approval card shows a layout change as Before → After
-  (`plugins/copilot/src/layout-diff.ts`). That diff is only unit-tested: eve's mock can't write
-  arrays, so no end-to-end run has shown it.
+  (`plugins/copilot/src/layout-diff.ts`). On a real model's run that card shows Before and After
+  correctly, and the stored layout matches it. eve's mock can't write arrays, so what CI runs never
+  reaches the card, and unit tests hold it there.
 - **Object order isn't a layout.** `object.position` is one order for the sidebar, the home page and
   object lists, set by `objects.reorder` (`reorderObjects`, `crm/objects.ts`), which names every
   object once.
@@ -1281,3 +1299,6 @@ Calendar views, dashboards, lists (Attio-style list entries), a record layer tha
 objects, slot groups, options versioning, `plugins.query`, sorting by overlay attributes,
 third-party plugin install, outbound webhooks, private-network data sources, real-time
 collaboration.
+
+Deferred until something shipped uses them: bb's exclusive-slot preference, pre-write hooks,
+per-plugin skills.

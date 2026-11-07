@@ -183,9 +183,12 @@ reaches a task, and its cache hash, only through `globalEnv`.
   proxy's. Vercel needs neither.
 - **Self-hosting the copilot.** Vercel builds and runs eve as a service of the project by itself.
   Elsewhere eve is a second process: `next start` proxies `/eve/v1/*` to it but doesn't start it.
-  Run `pnpm -F @repo/web build:eve` (`eve build`: it compiles the agent into `apps/web/.output`) as
-  well as `pnpm build`, then `pnpm -F @repo/web start:eve` beside `pnpm -F @repo/web start`, with
-  the same environment and under a process manager. `start:eve` serves that output on
+  eve's docs say it does; if eve changes to match, `start:eve` double-starts, so check on every eve
+  upgrade. Run `pnpm -F @repo/web build:eve` (`eve build`: it compiles the agent into
+  `apps/web/.output`) as well as `pnpm build`, then `pnpm -F @repo/web start:eve` beside
+  `pnpm -F @repo/web start`, with the same environment and under a supervisor: the README's
+  [Running under a supervisor](README.md#running-under-a-supervisor) has the restart policy, the
+  process group, the health probe and a sample unit. `start:eve` serves that output on
   `127.0.0.1:4274`. `EVE_NEXT_PRODUCTION_PORT` changes the port: set it for `next build`, which
   writes the proxy's target into the build, and for `start:eve`. eve's `PORT` is its own, so its
   process reads the app's origin from `BETTER_AUTH_URL`, else `APP_ORIGIN`, which `start:eve`
@@ -198,6 +201,18 @@ reaches a task, and its cache hash, only through `globalEnv`.
   Either way the browser and the server reach eve on the app's own origin: `GET /eve/v1/health`
   there answers 200 when eve is up, and **Settings → Plugins** shows Copilot **Unavailable** when
   it doesn't (**Needs configuration** while the workspace has no model, which comes first).
+- **`build:eve` without Docker.** `eve build` prepares a sandbox template for every agent, whether
+  it opens one or not, on the first provider the machine offers: Docker when a daemon answers, else
+  microsandbox on Apple Silicon or Linux with KVM, else just-bash. microsandbox's package isn't
+  installed here, so that case stops at `failed to initialize sandbox template "root"`. Add
+  `--skip-sandbox-prewarm` to skip the template. eve's docs say not to deploy such output, as it
+  can't start a sandbox; this agent never starts one, so for it that output is safe to deploy. eve
+  opens a sandbox only on demand: for a default tool (`defaultTools: false`), a tool calling
+  `ctx.getSandbox()` (none does), or a file in a message or a tool's result (the panel sends text,
+  the tools return JSON). A file part posted straight to eve with a person's token is the one way
+  left, and it only fails that conversation (`Sandbox template "__root__" is not provisioned`). A
+  change that adds any of these (a default tool, `agent/sandbox.ts`, attachments) needs the
+  template: `build:eve` without the flag, and a provider wherever eve runs.
 - **Auth rate limits** are per client IP, counted in Postgres: sign-in 10/min, sign-up 5/min,
   password-reset requests 3 per 5 min, every other `/api/auth` path 100/min (a few account paths
   are stricter; session reads aren't counted). Per person, on the same counters
@@ -226,12 +241,21 @@ pnpm verify           # typecheck · lint · format · test
   a page, layout or route handler takes Next's generated
   `PageProps<"/[workspace]/objects/[slug]">`, `LayoutProps<…>` or `RouteContext<…>`, and props
   that don't fit the route fail typecheck, not only `next build`.
+  A bare `tsc` in `apps/web` with no `.next/types` caches `PageProps` errors in
+  `apps/web/.cache/tsbuildinfo.json`, and they outlive `next typegen`. Use `pnpm typecheck`; if it
+  happens, delete that file.
 - **Tests are `node:test` + tsx** in `packages/service`, `packages/contract`,
   `packages/plugin-sdk`, `packages/bundled-plugins`, `packages/datagrid`, `plugins/*` and
   `apps/web`. Database suites run when `TEST_POSTGRES_URL` points at a Postgres with the schema
   pushed (CI sets it) and skip otherwise; `TEST_DATASOURCE_URL` optionally points the
   external-source suites at a separate "customer" database. turbo passes both through to `test`.
   Never module-mock — test against a real Postgres.
+  Never skip, disable or quarantine a test to get past a failure: find the cause. The only skips
+  are for what the machine lacks (`TEST_POSTGRES_URL` unset, no `citext`).
+- **Counting tests.** `pnpm test` is `turbo run test`, which stops at the first failing package.
+  On macOS two service tests always fail by platform (`fetch-page` needs a `127.0.0.2` loopback,
+  `pg-proxy` needs `tcp_user_timeout`) and can cancel other packages' tests, so count there with
+  `pnpm exec turbo run test --continue`. CI runs both on Linux.
 - **Lint is a clean gate.** `oxlint.config.ts` extends the ultracite presets (`core`, `react`,
   `anti-slop`, and `next` for `apps/web` and `packages/service`); every rule is an error. It adds
   two import fences: the plugin boundary on `plugins/**` (see "Rules that matter") and, on
@@ -323,12 +347,28 @@ RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only
 
 `RUNTIME_ARTIFACTS` names a folder for a failed check's screenshots and aria snapshots. It needs
 Playwright's Chromium. Check 11 asks eve for its health on the app's origin, so `next start` needs
-`build:eve`'s output (`--skip-sandbox-prewarm` builds it without Docker or microsandbox, for this
-and not for a deployment). Production refuses data-source TLS Off, so on `next start` the
-data-sources check stops at that refusal; its connect and import steps, and the numbers check's
-connected table, run on `next dev`. `next build` type-checks `apps/web/scripts/**`, so a type error in a script fails the app build.
+`build:eve`'s output (without Docker, see "`build:eve` without Docker" above). Production refuses
+data-source TLS Off, so on `next start` the data-sources check stops at that refusal; its connect
+and import steps, and the numbers check's connected table, run on `next dev`.
+`next build` type-checks `apps/web/scripts/**`, so a type error in a script fails the app build.
 When CI's `runtime` job fails it uploads a `runtime-artifacts` folder: these, plus `app.log` and
 `eve.log`, the two servers' output.
+
+**What a real model covers.** Nothing in CI runs a real model, and nothing above does either: the
+e2e's copilot runs on eve's mock, `ai-fill.test.ts` stands a mock in for the model, and the runtime
+suite sets AI values by hand. They hold the app's side: which tools a caller gets, what waits for
+approval, what a card shows, what a write stores. They don't reach the model's side: which tool it
+picks, what it writes as input (the mock can't write arrays, so `layouts_update` never reaches its
+Before → After card), the same tool twice in one thread (the mock repeats a call's id, so the
+second never runs), an AI field's answers and their evidence. So two things only a person can run,
+with a key in a workspace (Settings → AI & agents), after a change that reaches them:
+
+1. **A copilot smoke.** Ask for a read, approve a write and a layout change, and check what was
+   stored.
+2. **A fill smoke.** Run an AI field over a few records and read its answers and evidence.
+
+Each is one model on one workspace: a look, not a gate, and it replaces none of the checks above.
+An agent session doesn't run either: they spend a real key.
 
 Don't stop at typecheck — open the flow and look at it.
 
@@ -398,6 +438,8 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
   route segment `dynamic`/`revalidate` exports are not allowed.
 - **No `any`, no non-null `!`, no `as` casts** (a justified `// SAFETY:` comment is the
   exception). Kebab-case filenames. Model state so illegal states can't be represented.
+- **No code debt.** No shims, compatibility layers, upgrade steps, backfills, dead code or
+  "temporary" layers: delete whatever a change replaces.
 - **`pnpm db:push` is destructive on a dirty database.** `pnpm db:push-remote` targets production;
   never run it from an agent session.
 - **Dates.** Record and grid values use `formatDateForDisplay` from
