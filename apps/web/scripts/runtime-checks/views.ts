@@ -83,15 +83,20 @@ const reloadWithBoardCodeHeld = async (page: Page) => {
     }
     await route.fulfill({ body, response });
   });
-  await page.reload({ waitUntil: "commit" });
-  await eventually(() => Promise.resolve(assert.ok(asked, "the page asks for the board's code")));
-  await shown(column(page, "Won"));
-  await setTimeout(HYDRATES_MS, 0);
-  assert.deepEqual(await tabNames(page), tabs, "the tabs stay while the board's code loads");
-  assert.ok(await column(page, "Won").isVisible(), "and so does the server's board");
-  answer.resolve(null);
+  try {
+    await page.reload({ waitUntil: "commit" });
+    await eventually(() => Promise.resolve(assert.ok(asked, "the page asks for the board's code")));
+    await shown(column(page, "Won"));
+    await setTimeout(HYDRATES_MS, 0);
+    assert.deepEqual(await tabNames(page), tabs, "the tabs stay while the board's code loads");
+    assert.ok(await column(page, "Won").isVisible(), "and so does the server's board");
+  } finally {
+    answer.resolve(null);
+    // The route's end sends on what it holds and refuses a later `fulfill`: a throw no check would
+    // catch. `wait` can't prevent it, as the first handler to finish ends the route for the others.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
   await shown(card(page, GLOBEX));
-  await page.unroute(CHUNKS);
   await settled(page);
 };
 
