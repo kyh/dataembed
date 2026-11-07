@@ -20,7 +20,7 @@ import { startBackground } from "../runs/background";
 import { APP_URL, VERCEL_PRODUCTION_URL } from "./app-url";
 import { clientIpConfig, SPOOFABLE_CLIENT_IP_WARNING } from "./client-ip";
 import { DISABLED_OAUTH_PATHS, oauthPlugins } from "./oauth";
-import { sendEmail } from "./send-email";
+import { sendEmail, sendsFromTestSender, TEST_SENDER_WARNING } from "./send-email";
 
 // Only proxy OAuth callbacks on Vercel deployments that know their
 // production URL — never fall back to a foreign domain.
@@ -43,6 +43,9 @@ const clientIp = clientIpConfig({
 });
 if (clientIp.spoofable && process.env.NODE_ENV === "production") {
   console.warn(`[auth] ${SPOOFABLE_CLIENT_IP_WARNING}`);
+}
+if (sendsFromTestSender(env)) {
+  console.warn(`[auth] ${TEST_SENDER_WARNING}`);
 }
 
 /**

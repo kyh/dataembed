@@ -6,6 +6,16 @@ interface SendEmailInput {
   text: string;
 }
 
+export const TEST_SENDER_WARNING =
+  "EMAIL_FROM is on resend.dev, which only delivers to the Resend account's own address: password resets and invitations won't reach anyone else. Set it to an address on a domain verified in Resend";
+
+/** Whether email goes out from Resend's shared test domain (`EMAIL_FROM`'s default). */
+export const sendsFromTestSender = ({
+  EMAIL_FROM,
+  RESEND_API_KEY,
+}: Pick<typeof env, "EMAIL_FROM" | "RESEND_API_KEY">) =>
+  Boolean(RESEND_API_KEY) && EMAIL_FROM.includes("@resend.dev");
+
 /**
  * Minimal transactional email helper. Sends via Resend's HTTP API when
  * RESEND_API_KEY is set. Outside production, an unset key logs the message
