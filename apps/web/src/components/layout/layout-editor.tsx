@@ -1,6 +1,15 @@
 "use client";
 
-import { createContext, use, useEffect, useEffectEvent, useId, useReducer, useState } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useReducer,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { ChevronDownIcon, HistoryIcon, Undo2Icon } from "lucide-react";
 import { ORPCError } from "@orpc/client";
@@ -27,6 +36,8 @@ import type { DraftAction, LayoutDraft } from "./draft";
 import { draftReducer, previewLayout, titleIn } from "./draft";
 import { claimEditMode, releaseEditMode, useEditModeHolder } from "./edit-mode-store";
 import { LayoutHistorySheet } from "./layout-history-sheet";
+import type { MoveFocus } from "./move-focus";
+import { createMoveFocus } from "./move-focus";
 import { useIsDesktop } from "./shell-aside-store";
 
 /** A page's stored layout, as the page prefetched it (record pages name their object by the URL's slug). */
@@ -49,6 +60,7 @@ export interface LayoutEditor {
   layout: Layout;
   /** Leaves edit mode, asking first when there are changes to lose. */
   leave: () => void;
+  moveFocus: MoveFocus;
   /** Why the draft can't be previewed (its ops no longer apply to the stored layout). */
   previewError: string | null;
   /** Resets a whole layer at once (the toolbar's Reset menu, the Customized chip). */
@@ -174,6 +186,12 @@ export const useLayoutEditor = (
     return () => releaseEditMode(editorId);
   }, [editing, editingElsewhere, editorId]);
 
+  const moveFocus = useMemo(() => createMoveFocus(), []);
+  // After the frames' own effects: a frame of this commit has had its turn.
+  useEffect(() => {
+    moveFocus.settled();
+  });
+
   const preview = draft === null ? null : previewLayout(stored, draft, parseOptions);
   const layout = preview?.ok ? preview.layout : stored;
 
@@ -226,6 +244,7 @@ export const useLayoutEditor = (
     editingElsewhere,
     layout,
     leave,
+    moveFocus,
     previewError: preview && !preview.ok ? preview.error : null,
     reset: (audience) =>
       resetting.mutate({

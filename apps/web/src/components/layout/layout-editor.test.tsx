@@ -217,6 +217,18 @@ describe("a layout's edit mode", () => {
     assert.equal(page().draft, null);
   });
 
+  test("a move no frame showed takes no focus from a later one", async (t) => {
+    const { page } = await mountWorkspace(t);
+    await settled(() => page().dispatch({ type: "start" }));
+    await settled(() => {
+      page().moveFocus.follow(ONE);
+      page().dispatch({ op: HIDE_ONE, type: "op" });
+    });
+    let focused = false;
+    page().moveFocus.frameMounted(ONE, { focus: () => (focused = true) });
+    assert.equal(focused, false);
+  });
+
   test("actions in one event build on each other, and the last one is announced", async (t) => {
     const { page } = await mountWorkspace(t);
     await settled(() => page().dispatch({ type: "start" }));
