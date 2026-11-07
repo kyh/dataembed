@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { isIsoTimestamp, isNumericText, jsonFromText, jsonText, valueText } from "./value-text";
+import {
+  isIsoTimestamp,
+  isNumericText,
+  jsonFromText,
+  jsonText,
+  significantDigits,
+  valueText,
+} from "./value-text";
 
 describe("date and time validation", () => {
   test("isIsoTimestamp checks the date against the calendar, early years included", () => {
@@ -42,6 +49,15 @@ describe("isNumericText", () => {
     }
     for (const text of ["", "-", "1,000", "0x10", "NaN", "1e", " 1", "9".repeat(101)]) {
       assert.equal(isNumericText(text), false, text);
+    }
+  });
+});
+
+describe("significantDigits", () => {
+  test("counts the digits between the outer zeros, whatever the sign and the exponent", () => {
+    const counts = { "-12.50": 3, "0": 0, "0.0015": 2, "100": 1, "1.5e300": 2, "+007": 1 };
+    for (const [text, digits] of Object.entries(counts)) {
+      assert.equal(significantDigits(text), digits, text);
     }
   });
 });

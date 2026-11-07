@@ -11,7 +11,12 @@
  */
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate, isText, jsonValueSchema } from "@repo/contract/crm/value-schema";
-import { isIsoTimestamp, isNumericText } from "@repo/contract/crm/value-text";
+import {
+  isIsoTimestamp,
+  isNumericText,
+  MAX_EXACT_DIGITS,
+  significantDigits,
+} from "@repo/contract/crm/value-text";
 
 import type { ColumnKind } from "../source";
 import type { PgColumn } from "./binding";
@@ -24,18 +29,10 @@ const PG_TIMESTAMP_TEXT =
   /^(?<date>\d{4}-\d{2}-\d{2}) (?<time>\d{2}:\d{2}:\d{2}(?:\.\d+)?)(?:(?<sign>[+-])(?<hours>\d{2})(?::(?<minutes>\d{2}))?)?$/u;
 const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-/** Doubles hold every decimal of up to 15 significant digits exactly enough to round-trip. */
-const MAX_EXACT_DIGITS = 15;
-
 const isNumber = (value: JsonValue): value is number => typeof value === "number";
 const isBoolean = (value: JsonValue): value is boolean => typeof value === "boolean";
 
 export const isUuidText = (text: string) => UUID_TEXT.test(text);
-
-const significantDigits = (text: string) => {
-  const [mantissa = ""] = text.replace(/^[+-]/u, "").split(/[eE]/u);
-  return mantissa.replace(".", "").replace(/^0+/u, "").replace(/0+$/u, "").length;
-};
 
 /**
  * Numeric text → number when it converts without losing precision (safe integers; decimals with
