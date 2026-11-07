@@ -364,6 +364,36 @@ describe("a mutation's effects", () => {
     assert.deepEqual([list.fetches(), detail.fetches()], [1, 1]);
   });
 
+  test("a data source's save refused because it moved reads the source again", async () => {
+    const queryClient = createQueryClient();
+    const list = await showRead(queryClient, orpc.dataSources.list.queryKey({ input: {} }));
+    const detail = await showRead(
+      queryClient,
+      orpc.dataSources.get.queryKey({ input: { dataSource: "s1" } }),
+    );
+    const moved = refusal(new ORPCError("CONFLICT", { message: "It changed meanwhile." }));
+    await assert.rejects(
+      run(queryClient, orpc.dataSources.update.mutationOptions({ mutationFn: moved }), {
+        dataSource: "s1",
+        name: "Warehouse",
+      }),
+    );
+    assert.deepEqual([list.fetches(), detail.fetches()], [1, 1]);
+    await assert.rejects(
+      run(queryClient, orpc.dataSources.updateConnection.mutationOptions({ mutationFn: moved }), {
+        connection: {
+          database: "app",
+          host: "db.example.com",
+          kind: "postgres",
+          password: "secret",
+          username: "reader",
+        },
+        dataSource: "s1",
+      }),
+    );
+    assert.deepEqual([list.fetches(), detail.fetches()], [2, 2]);
+  });
+
   test("a new object refreshes the data sources, which count their objects", async () => {
     const queryClient = createQueryClient();
     const sources = await showRead(queryClient, orpc.dataSources.list.queryKey({ input: {} }));

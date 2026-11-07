@@ -302,8 +302,12 @@ export const MUTATION_EFFECTS = {
   "dataSources.test": {
     invalidate: () => [orpc.dataSources.list.key(), orpc.dataSources.get.key()],
   },
-  "dataSources.update": { invalidate: () => DATA_SOURCE_READS },
-  "dataSources.updateConnection": { invalidate: () => DATA_SOURCE_READS },
+  // Both refused (CONFLICT) when the source the caller read moved meanwhile.
+  "dataSources.update": { invalidate: () => DATA_SOURCE_READS, refused: () => DATA_SOURCE_READS },
+  "dataSources.updateConnection": {
+    invalidate: () => DATA_SOURCE_READS,
+    refused: () => DATA_SOURCE_READS,
+  },
   "layouts.restore": layoutWrite,
   "layouts.update": layoutWrite,
   // A visit to the new slug before it existed cached "Not found": it goes, so the object's page
