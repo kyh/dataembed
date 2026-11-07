@@ -39,7 +39,7 @@ import {
 } from "@repo/contract/crm/view-schema";
 import { and, asc, eq, inArray, isNull, max, or, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { view } from "@repo/db/drizzle-schema";
+import { crmObject, view } from "@repo/db/drizzle-schema";
 
 import { enabledPluginIds } from "../plugins/installation-store";
 import { getPluginRegistry, registeredFieldType } from "../plugins/registry";
@@ -444,12 +444,22 @@ const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) =>
 
 /**
  * Locks the object's shared views inside `tx`, so two changes at once can't take away its last
- * one. Always in id order, and always before any single view's row (`lockViewRow`) or a statement
- * over several (`reorderViews`): a transaction that held a row while it took these would deadlock
- * against another doing the same.
+ * one. The object's row comes first, as in `deleteObject`, and it is what orders these writers:
+ * a privacy change rewrites which views are shared, so a list read before it commits and one read
+ * after name different rows, and no order of rows holds between them. `FOR NO KEY UPDATE`: what
+ * only references the object (a new view, a record's bookkeeping) is still written meanwhile.
+ *
+ * Always before any single view's row (`lockViewRow`) or a statement over several
+ * (`reorderViews`): a transaction that held a row while it took these would deadlock against
+ * another doing the same.
  */
-const lockSharedViews = (tx: DbExecutor, organizationId: string, objectId: string) =>
-  tx
+const lockSharedViews = async (tx: DbExecutor, organizationId: string, objectId: string) => {
+  await tx
+    .select({ id: crmObject.id })
+    .from(crmObject)
+    .where(and(eq(crmObject.organizationId, organizationId), eq(crmObject.id, objectId)))
+    .for("no key update");
+  return tx
     .select({ id: view.id })
     .from(view)
     .where(
@@ -461,6 +471,7 @@ const lockSharedViews = (tx: DbExecutor, organizationId: string, objectId: strin
     )
     .orderBy(asc(view.id))
     .for("update");
+};
 
 /** A view of the workspace `viewer` sees as it stands now, locked inside `tx`; else NOT_FOUND. */
 const lockViewRow = async (tx: DbExecutor, viewer: Viewer, id: string) => {

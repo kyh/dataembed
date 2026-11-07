@@ -27,12 +27,13 @@ import { createWorkspaceContext } from "../workspace/workspace-context";
 import { createAttribute, deleteAttribute } from "./attributes";
 import type { DbExecutor } from "./db-executor";
 import { describeWorkspace } from "./describe";
-import { createObject, getObject } from "./objects";
+import { createObject, deleteObject, getObject } from "./objects";
 import { listRecords } from "./records";
 import { removeMember } from "./team";
 import { createView, deleteView, reorderViews, updateView } from "./views";
 
 const BOARD = "kanban/board";
+const STORM_ROUNDS = 40;
 
 /** A refusal of a view order that isn't the views the caller sees now. */
 const listChanged = (error: Error) =>
@@ -51,6 +52,9 @@ const viewNamed = (schema: ObjectWithSchema, name: string): View => {
   assert.ok(found, `view ${name}`);
   return found;
 };
+
+/** A view id that sorts where `prefix` does. */
+const viewIdAt = (prefix: string) => `${prefix}${randomUUID().slice(prefix.length)}`;
 
 const backendsOf = z.array(z.object({ pid: z.number() }));
 
@@ -119,6 +123,40 @@ describe("views", { skip: dbSuiteSkip }, () => {
 
   const setPersonal = (id: string, personal: boolean) =>
     updateView(fixture.workspace, { object: "deals", personal, view: id });
+
+  /** A view's row as a test makes it, to pick where its id sorts. */
+  const viewRow = (objectId: string, id: string, position: number, ownerUserId: string | null) => ({
+    config: emptyViewConfig(),
+    id,
+    name: id.slice(0, 8),
+    objectId,
+    organizationId: fixture.organizationId,
+    ownerUserId,
+    position,
+    type: "table",
+  });
+
+  /**
+   * An object whose views are one of the owner's and two shared. The personal one comes first by
+   * id, by position and in the table, so a statement over all three reaches it first on any plan:
+   * without the shared views' locks it would hold it and wait for them.
+   */
+  const objectOfThreeViews = async (labelPlural: string, labelSingular: string) => {
+    const schema = await createObject(fixture.workspace, {
+      icon: "box",
+      labelPlural,
+      labelSingular,
+    });
+    const [made] = schema.views;
+    assert.ok(made, "an object starts with a view");
+    const objectId = schema.object.id;
+    const personal = viewRow(objectId, viewIdAt("00000000"), 0, fixture.workspace.userId);
+    const shared = viewRow(objectId, viewIdAt("7fffffff"), 1, null);
+    const held = viewRow(objectId, viewIdAt("ffffffff"), 2, null);
+    await db.insert(viewTable).values([personal, shared, held]);
+    await deleteView(fixture.workspace, { object: objectId, view: made.id });
+    return { held, objectId, personal, shared };
+  };
 
   before(async () => {
     fixture = await createTestWorkspace("Owen");
@@ -482,41 +520,18 @@ describe("views", { skip: dbSuiteSkip }, () => {
   });
 
   test("a reorder and a view's sharing at once take their locks in one order", async () => {
-    const schema = await createObject(fixture.workspace, {
-      icon: "box",
-      labelPlural: "Locks",
-      labelSingular: "Lock",
-    });
-    const [made] = schema.views;
-    assert.ok(made, "an object starts with a view");
-    const viewIn = (prefix: string, position: number, ownerUserId: string | null) => ({
-      config: emptyViewConfig(),
-      id: `${prefix}${randomUUID().slice(prefix.length)}`,
-      name: prefix,
-      objectId: schema.object.id,
-      organizationId: fixture.organizationId,
-      ownerUserId,
-      position,
-      type: "table",
-    });
-    // First by id, by position and in the table, so a statement over all three reaches it first
-    // on any plan: without the shared views' locks it would hold it and wait for them.
-    const personal = viewIn("00000000", 0, fixture.workspace.userId);
-    const shared = viewIn("7fffffff", 1, null);
-    const held = viewIn("ffffffff", 2, null);
-    await db.insert(viewTable).values([personal, shared, held]);
-    await deleteView(fixture.workspace, { object: schema.object.id, view: made.id });
+    const { held, objectId, personal, shared } = await objectOfThreeViews("Locks", "Lock");
 
     const { reordering, sharing } = await db.transaction(async (tx) => {
       const holder = await holdRow(tx, held.id);
       const update = updateView(fixture.workspace, {
-        object: schema.object.id,
+        object: objectId,
         personal: false,
         view: personal.id,
       });
       const updater = await waiterOn(holder);
       const reorder = reorderViews(fixture.workspace, {
-        object: schema.object.id,
+        object: objectId,
         views: [held.id, shared.id, personal.id],
       });
       await waiterOn(updater);
@@ -524,7 +539,7 @@ describe("views", { skip: dbSuiteSkip }, () => {
     });
     await Promise.all([reordering, sharing]);
 
-    const { views } = await getObject(fixture.workspace, schema.object.id);
+    const { views } = await getObject(fixture.workspace, objectId);
     assert.deepEqual(
       views.map(({ id, personal: mine }) => [id, mine]),
       [
@@ -532,6 +547,103 @@ describe("views", { skip: dbSuiteSkip }, () => {
         [shared.id, false],
         [personal.id, false],
       ],
+    );
+  });
+
+  test("writers that listed the shared views either side of a sharing don't deadlock", async () => {
+    const { held, objectId, personal, shared } = await objectOfThreeViews("Lists", "List");
+
+    // The reorder lists the shared views before the personal one joins them, then waits for
+    // `held` with `shared` locked. The update's list has the personal view, first by id: it locks
+    // that and waits for `shared`, and the reorder, let go, comes for the personal view.
+    const { reordering, unsharing } = await db.transaction(async (last) => {
+      const lastHolder = await holdRow(last, held.id);
+      const reorder = await db.transaction(async (first) => {
+        const firstHolder = await holdRow(first, shared.id);
+        const started = reorderViews(fixture.workspace, {
+          object: objectId,
+          views: [held.id, shared.id, personal.id],
+        });
+        await waiterOn(firstHolder);
+        await first
+          .update(viewTable)
+          .set({ ownerUserId: null })
+          .where(eq(viewTable.id, personal.id));
+        return { started };
+      });
+      const reorderer = await waiterOn(lastHolder);
+      const update = updateView(fixture.workspace, {
+        object: objectId,
+        personal: true,
+        view: personal.id,
+      });
+      await waiterOn(reorderer);
+      return { reordering: reorder.started, unsharing: update };
+    });
+    await Promise.all([reordering, unsharing]);
+
+    const { views } = await getObject(fixture.workspace, objectId);
+    assert.deepEqual(
+      views.map(({ id, personal: mine }) => [id, mine]),
+      [
+        [held.id, false],
+        [shared.id, false],
+        [personal.id, true],
+      ],
+    );
+  });
+
+  test("a reorder and its object's deletion don't deadlock", async () => {
+    const { held, objectId, personal, shared } = await objectOfThreeViews("Endings", "Ending");
+
+    const { deleting, reordering } = await db.transaction(async (tx) => {
+      const holder = await holdRow(tx, held.id);
+      const reorder = reorderViews(fixture.workspace, {
+        object: objectId,
+        views: [held.id, shared.id, personal.id],
+      });
+      const reorderer = await waiterOn(holder);
+      const deletion = deleteObject(fixture.workspace, objectId);
+      await waiterOn(reorderer);
+      return { deleting: deletion, reordering: reorder };
+    });
+    await Promise.all([deleting, reordering]);
+
+    const rows = await db.select().from(viewTable).where(eq(viewTable.objectId, objectId));
+    assert.deepEqual(rows, []);
+  });
+
+  test("privacy changes and reorders in a storm don't deadlock", async () => {
+    const { held, objectId, personal, shared } = await objectOfThreeViews("Storms", "Storm");
+    const second = viewRow(objectId, viewIdAt("1fffffff"), 3, null);
+    const third = viewRow(objectId, viewIdAt("3fffffff"), 4, null);
+    await db.insert(viewTable).values([second, third]);
+    const flipping = [personal.id, second.id, third.id];
+    const order = [held.id, shared.id, ...flipping];
+
+    const flips = async (id: string) => {
+      for (let round = 0; round < STORM_ROUNDS; round += 1) {
+        await updateView(fixture.workspace, {
+          object: objectId,
+          personal: round % 2 === 1,
+          view: id,
+        });
+      }
+    };
+    const reorders = async (offset: number) => {
+      for (let round = 0; round < STORM_ROUNDS; round += 1) {
+        const turn = (round + offset) % order.length;
+        await reorderViews(fixture.workspace, {
+          object: objectId,
+          views: [...order.slice(turn), ...order.slice(0, turn)],
+        });
+      }
+    };
+
+    const outcomes = await Promise.allSettled([...flipping.map(flips), reorders(0), reorders(2)]);
+    assert.deepEqual(
+      outcomes.flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason] : [])),
+      [],
     );
   });
 

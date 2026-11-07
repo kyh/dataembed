@@ -472,9 +472,16 @@ type: the refusal names the plugin to turn on.
 
 A view is shared, or personal to `owner_user_id`. Only its owner sees a personal view, and it goes
 with their membership. Every object keeps a shared view: the last one can't be deleted or made
-personal (`assertAnotherSharedView`, `crm/views.ts`). `views.reorder` takes every view the caller
-sees, and other members' personal views keep their positions; a list that changed since it was read
-is a BAD_REQUEST with `data.reason: "list-changed"`.
+personal. `views.reorder` takes every view the caller sees, and other members' personal views keep
+their positions; a list that changed since it was read is a BAD_REQUEST with
+`data.reason: "list-changed"`.
+
+A privacy change, a shared view's delete and a reorder each lock the object's row and then its
+shared views (`lockSharedViews`, `crm/views.ts`), so they run one at a time per object, and one at
+a time with the object's delete, which takes that row first too. The row is what orders them: a
+privacy change rewrites which views are shared, so no order of the views alone holds between a
+writer that listed them before it and one that listed them after. `FOR NO KEY UPDATE`: new views
+and record bookkeeping, which only reference the object, aren't held up.
 
 The records page (`components/records/object-view.tsx`) frames every view type. It hands the type's
 component `ViewTypeProps`: `Header` (the page header and view switcher), `Toolbar` (search, filter,
