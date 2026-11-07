@@ -56,8 +56,15 @@ describe("get started steps", () => {
     );
     assert.deepEqual(
       stepsOf("member").map((step) => step.href),
-      [`/${SLUG}/objects/deals`, "/docs/agents", `/${SLUG}/settings/members`],
+      [`/${SLUG}/objects/deals`, `/${SLUG}/settings/ai`, `/${SLUG}/settings/members`],
     );
+  });
+
+  test("a member's agent needs nothing from an admin: any member connects one by signing in", () => {
+    const agent = stepsOf("member").find((step) => step.title === "Use your own agent");
+    assert.ok(agent);
+    assert.match(agent.description, /sign in/u);
+    assert.doesNotMatch(agent.description, /\b(?:admin|key)\b/iu);
   });
 
   test("setup steps are done once what they ask for is there", () => {

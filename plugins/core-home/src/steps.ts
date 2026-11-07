@@ -86,9 +86,9 @@ export const memberSteps = (
       ]),
   {
     description:
-      "Claude Code, Cursor or your own agent can work on the CRM over MCP, with a key from an admin.",
+      "Claude Code, Cursor or your own agent can work on the CRM over MCP: add its URL and sign in.",
     done: false,
-    href: "/docs/agents",
+    href: settingsHref(slug, "ai"),
     icon: "bot",
     title: "Use your own agent",
   },
