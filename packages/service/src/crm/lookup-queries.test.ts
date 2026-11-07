@@ -19,8 +19,8 @@ import { getObject } from "./objects";
 import { getRecords, updateRecords } from "./records";
 
 /**
- * How many source transactions a lookup by id costs, counted on a database of its own (its
- * `pg_stat_database` counters see nothing else): ids that aren't in canonical form, or name no
+ * How many source transactions a lookup by id costs, counted on a database of its own so no other
+ * test lands on its `pg_stat_database` counters: ids that aren't in canonical form, or name no
  * record, are settled by one more query however many there are.
  */
 describe("record lookups by id", { skip: dbSuiteSkip }, () => {
@@ -52,11 +52,18 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
     return count;
   };
 
-  /** Source transactions `work` ran (whether it succeeded or not). */
+  /**
+   * Source transactions `work` runs: the least of a few runs, because an autovacuum worker's visit
+   * lands on the same counters (a new database gets one within seconds) and only ever adds.
+   */
   const countTransactions = async (work: () => Promise<void>) => {
-    const start = await transactions();
-    await work().catch(() => null);
-    return (await transactions()) - start;
+    const costs: number[] = [];
+    for (let run = 0; run < 3; run += 1) {
+      const start = await transactions();
+      await work();
+      costs.push((await transactions()) - start);
+    }
+    return Math.min(...costs);
   };
 
   before(async () => {
@@ -113,19 +120,15 @@ describe("record lookups by id", { skip: dbSuiteSkip }, () => {
       }),
       canonical + 1,
     );
-    await assert.rejects(
-      updateRecords(ws, {
-        object: "people",
-        updates: missing.map((recordId) => ({ recordId, values: { [nameId]: "x" } })),
-      }),
-      { code: "NOT_FOUND" },
-    );
     assert.equal(
       await countTransactions(async () => {
-        await updateRecords(ws, {
-          object: "people",
-          updates: missing.map((recordId) => ({ recordId, values: { [nameId]: "x" } })),
-        });
+        await assert.rejects(
+          updateRecords(ws, {
+            object: "people",
+            updates: missing.map((recordId) => ({ recordId, values: { [nameId]: "x" } })),
+          }),
+          { code: "NOT_FOUND" },
+        );
       }),
       canonical + 1,
     );
