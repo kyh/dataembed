@@ -79,7 +79,6 @@ export const board: Check = {
     await page.setViewportSize(EVERY_COLUMN);
     await drag(page, card(page, GLOBEX), column(page, "Won"));
     await shown(card(column(page, "Won"), GLOBEX));
-    await settled(page);
     await reload(page);
     await shown(card(column(page, "Won"), GLOBEX));
 
@@ -313,7 +312,6 @@ export const personalViewsAndOrder: Check = {
     await eventually(async () => {
       assert.deepEqual(await tabNames(page), ["Pipeline", "All deals", PERSONAL], "dragged");
     });
-    await settled(page);
     await reload(page);
     assert.deepEqual(await tabNames(page), ["Pipeline", "All deals", PERSONAL], "after a reload");
     await reload(member.page);
@@ -338,7 +336,6 @@ export const personalViewsAndOrder: Check = {
     await eventually(async () => {
       assert.deepEqual(await tabNames(page), ["Pipeline", PERSONAL, "All deals"], "moved left");
     });
-    await settled(page);
     await reload(page);
     assert.deepEqual(await tabNames(page), ["Pipeline", PERSONAL, "All deals"], "after a reload");
     await reload(member.page);

@@ -21,7 +21,6 @@ import {
   open,
   ownWorkspace,
   reload,
-  settled,
   shown,
   toast,
   visit,
@@ -149,7 +148,6 @@ export const fieldEditor: Check = {
     await page.keyboard.press("Escape");
     await gone(picker);
 
-    await settled(page);
     await reload(page);
     await shown(revenue.getByText("€"));
     await shown(tier.getByText("Gold"));

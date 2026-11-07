@@ -137,6 +137,8 @@ const watchApiCalls = (page: Page) => {
   });
   page.on("requestfinished", (request) => calls.delete(request));
   page.on("requestfailed", (request) => calls.delete(request));
+  // A call its document took with it reports neither.
+  page.on("domcontentloaded", () => calls.clear());
 };
 
 /**
@@ -186,8 +188,9 @@ export const open = async (
   return session;
 };
 
-/** Reloads the page, as a second request. */
+/** Reloads the page, as a second request, once it can't cut off a call already made. */
 export const reload = async (page: Page) => {
+  await settled(page);
   await page.reload();
   await settled(page);
 };
