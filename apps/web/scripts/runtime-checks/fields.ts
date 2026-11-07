@@ -28,6 +28,7 @@ import {
   open,
   ownWorkspace,
   reload,
+  settled,
   shown,
   toast,
   visit,
@@ -36,13 +37,31 @@ import {
 const CLIPBOARD = ["clipboard-read", "clipboard-write"];
 const EVERY_COLUMN = { height: 800, width: 3200 };
 const RECORD_WRITE = "records/update";
+const VIEW_WRITE = "views/update";
 const KIB = 1024;
 /** What leaving a field gets to save before a check reads what is stored. */
 const LEFT_MS = 400;
+/** Past a view change's quiet period: a save then waits its turn rather than its timer. */
+const QUIET_PERIOD_OVER_MS = 800;
+/** What a held call that survived its page gets to land, after the save that overtook it. */
+const OVERTAKEN_MS = 1000;
 
 const objectOf = z.object({
   attributes: z.array(z.object({ id: z.string(), label: z.string(), slug: z.string() })),
   object: z.object({ id: z.string() }),
+});
+
+const viewsOf = z.object({
+  views: z.array(
+    z.object({
+      config: z.object({
+        filter: z.object({ conditions: z.array(z.object({ value: z.unknown() })) }),
+        rowHeight: z.string(),
+        sorts: z.array(z.unknown()),
+      }),
+      id: z.string(),
+    }),
+  ),
 });
 
 const recordValuesOf = z.object({ id: z.string(), values: z.record(z.string(), z.unknown()) });
@@ -664,6 +683,81 @@ const enter = async (field: Locator, text: string) => {
   await field.blur();
 };
 
+/**
+ * A view's changes, reloaded away from before any request of theirs left: in the quiet period, and
+ * behind a first save held in the browser.
+ */
+const viewSavesOutlivePage = async (
+  run: Run,
+  page: Page,
+  slug: string,
+  readViews: () => Promise<z.infer<typeof viewsOf>>,
+) => {
+  const { views } = await readViews();
+  const [view] = views;
+  assert.ok(view, "the template made a view of companies");
+  const stored = async () => {
+    const { views: now } = await readViews();
+    const found = now.find(({ id }) => id === view.id);
+    assert.ok(found, "the view is still there");
+    return found.config;
+  };
+  const storedHeightIs = (height: string, why: string) =>
+    eventually(async () => {
+      const config = await stored();
+      assert.equal(config.rowHeight, height, why);
+    });
+
+  await visit(run, page, `/${slug}/objects/companies?view=${view.id}`);
+  const rowHeight = page.getByRole("combobox", { name: "Row height" });
+  const pickRowHeight = async (name: string) => {
+    await rowHeight.click();
+    await page.getByRole("option", { exact: true, name }).click();
+  };
+
+  await pickRowHeight("Tall");
+  await page.reload();
+  await storedHeightIs("tall", "a click reloaded away from at once is saved");
+
+  await settled(page);
+  const { held: firstHeld } = await holdCall(page, VIEW_WRITE);
+  await pickRowHeight("Medium");
+  const first = await firstHeld;
+  await pickRowHeight("Extra tall");
+  await setTimeout(QUIET_PERIOD_OVER_MS, 0);
+  await page.reload();
+  await first.continue();
+  await setTimeout(OVERTAKEN_MS, 0);
+  await storedHeightIs("extra-tall", "the click made last wins, its save having queued");
+
+  await settled(page);
+  const { held: heightHeld } = await holdCall(page, VIEW_WRITE);
+  await pickRowHeight("Short");
+  const height = await heightHeld;
+  await page.getByRole("button", { exact: true, name: "Sort" }).click();
+  await page.getByRole("button", { exact: true, name: "Add sort" }).click();
+  await setTimeout(QUIET_PERIOD_OVER_MS, 0);
+  await page.reload();
+  await height.continue();
+  await setTimeout(OVERTAKEN_MS, 0);
+  await storedHeightIs("short", "the first of two saves lands");
+  const { sorts } = await stored();
+  assert.equal(sorts.length, 1, "and so does the one queued behind it");
+
+  await settled(page);
+  await page.getByRole("button", { name: "Filter" }).click();
+  await page.getByRole("button", { exact: true, name: "Add filter" }).click();
+  await page.getByLabel("Name filter value").fill("acme");
+  await page.reload();
+  await eventually(async () => {
+    const { filter } = await stored();
+    assert.equal(filter.conditions[0]?.value, "acme", "a filter value just typed is saved");
+  });
+
+  await reload(page);
+  await shown(rowHeight.getByText("Short"));
+};
+
 export const saveOutlivesPage: Check = {
   id: 24,
   run: async (run) => {
@@ -711,6 +805,10 @@ export const saveOutlivesPage: Check = {
     });
     await reload(page);
     await shown(fieldRow(page, "Industry").getByText("Retail"));
+
+    await viewSavesOutlivePage(run, page, slug, () =>
+      call("objects/get", { object: "companies" }, viewsOf),
+    );
   },
   title: "A save outlives its page",
 };

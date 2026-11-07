@@ -49,9 +49,11 @@ export const accessAt = (path: readonly string[]): Access | undefined => {
 /**
  * What a call tells the link besides its input: the workspace it acts in, by slug (the page's
  * URL names it), sent as `WORKSPACE_HEADER`. A call outside any workspace (the person's
- * workspaces, an invitation) names none.
+ * workspaces, an invitation) names none. `diesWithPage` is for a write its page sends again on its
+ * way out: it doesn't outlive the page as a write otherwise does (`keepalive`).
  */
 export interface CallContext {
+  diesWithPage?: boolean;
   workspace?: string;
 }
 

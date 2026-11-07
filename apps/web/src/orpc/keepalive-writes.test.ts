@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import type { TestContext } from "node:test";
 import { setImmediate as settle } from "node:timers/promises";
 
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
@@ -87,6 +88,18 @@ describe("createCallFetch", () => {
     const reads = await keptAliveOf(READ_PROCEDURES);
     assert.ok(reads.length > 0);
     assert.ok(!reads.some(Boolean), "no read has it");
+  });
+
+  test("sends a write that dies with its page without it, and doesn't count it", async () => {
+    const page = browser({ stalled: true });
+    const callFetch = createCallFetch(page.send);
+    void callFetch(URL_OF_CALL, call(KEEPALIVE_QUOTA_BYTES), WRITE, { diesWithPage: true });
+    void callFetch(URL_OF_CALL, call(KEEPALIVE_QUOTA_BYTES), WRITE);
+    await settle();
+    assert.deepEqual(keptAlive(page), [false, true]);
+    for (const { finish } of page.sent) {
+      finish();
+    }
   });
 
   test("sends a call of no procedure without it", async () => {
@@ -203,11 +216,25 @@ describe("createCallFetch", () => {
     assert.deepEqual(await response.json(), { code: "CONFLICT" });
   });
 
-  test("hands back an empty answer as it came: a new response can't take its status", async () => {
-    // `Response.error()` is as a redirect the link doesn't follow reaches it: empty, and status 0.
-    for (const empty of [Response.error(), new Response(null, { status: 204 })]) {
-      const callFetch = createCallFetch(() => Promise.resolve(empty));
-      assert.equal(await callFetch(URL_OF_CALL, call(10), WRITE), empty);
+  test("hands back a bodiless answer as it came: a new response can't take its status", async () => {
+    // `Response.error()` is as a redirect the link doesn't follow reaches it: no body, and status 0.
+    for (const bodiless of [Response.error(), new Response(null, { status: 204 })]) {
+      const callFetch = createCallFetch(() => Promise.resolve(bodiless));
+      assert.equal(await callFetch(URL_OF_CALL, call(10), WRITE), bodiless);
+    }
+  });
+
+  test("leaves a gateway's empty body for the link to read, whatever its status", async () => {
+    const headers = { "content-length": "0", "content-type": "text/html" };
+    for (const status of [200, 502, 503, 504]) {
+      const callFetch = createCallFetch(() =>
+        Promise.resolve(new Response("", { headers, status })),
+      );
+      const response = await callFetch(URL_OF_CALL, call(10), WRITE);
+      assert.equal(response.status, status);
+      assert.equal(response.headers.get("content-type"), "text/html");
+      assert.equal(response.bodyUsed, false);
+      assert.equal(await response.text(), "");
     }
   });
 
@@ -226,16 +253,22 @@ describe("createCallFetch", () => {
   });
 });
 
+/** Has the app's link get `answer`, on a window: `client.ts` reads its origin there. */
+const answering = (t: TestContext, answer: (url: string, init: RequestInit) => Response) => {
+  t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) =>
+    Promise.resolve(answer(url, init)),
+  );
+  Reflect.set(globalThis, "window", { location: { origin: "http://localhost" } });
+  t.after(() => Reflect.deleteProperty(globalThis, "window"));
+};
+
 describe("the app's link", () => {
   test("sends its mutations with keepalive and its queries without", async (t) => {
     const keepalive = new Map<string, boolean | undefined>();
-    t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
+    answering(t, (url, init) => {
       keepalive.set(new URL(url).pathname, init.keepalive);
-      return Promise.resolve(Response.json({ json: { rows: [] } }));
+      return Response.json({ json: { rows: [] } });
     });
-    // `client.ts` reads its origin from the window, so its link refuses to run on a server.
-    Reflect.set(globalThis, "window", { location: { origin: "http://localhost" } });
-    t.after(() => Reflect.deleteProperty(globalThis, "window"));
 
     const queryClient = new QueryClient();
     await queryClient.fetchQuery(
@@ -254,5 +287,27 @@ describe("the app's link", () => {
         ["/api/orpc/records/update", true],
       ],
     );
+  });
+
+  test("sends a mutation that dies with its page without keepalive", async (t) => {
+    const keepalive: (boolean | undefined)[] = [];
+    answering(t, (_url, init) => {
+      keepalive.push(init.keepalive);
+      return Response.json({ json: {} });
+    });
+    const context = { diesWithPage: true };
+    await new MutationObserver(
+      new QueryClient(),
+      orpc.records.update.mutationOptions({ context }),
+    ).mutate({ object: "companies", recordId: "record", values: {} });
+    assert.deepEqual(keepalive, [undefined]);
+  });
+
+  test("names a gateway's empty answer by its status, as a plain fetch would", async (t) => {
+    answering(t, () => new Response("", { headers: { "content-length": "0" }, status: 502 }));
+    const mutation = new MutationObserver(new QueryClient(), orpc.records.update.mutationOptions());
+    await assert.rejects(mutation.mutate({ object: "companies", recordId: "record", values: {} }), {
+      message: "Bad Gateway",
+    });
   });
 });

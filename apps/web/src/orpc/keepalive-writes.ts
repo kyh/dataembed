@@ -11,6 +11,7 @@
 import { z } from "zod";
 
 import { accessAt } from "@repo/contract";
+import type { CallContext } from "@repo/contract";
 
 /** The Fetch standard's limit on the bodies of a page's unfinished keepalive fetches, together. */
 export const KEEPALIVE_QUOTA_BYTES = 64 * 1024;
@@ -27,14 +28,24 @@ const bytesOf = (body: RequestInit["body"]) => {
 
 /**
  * The link's `fetch`, for one page: it sends the call of the procedure at `path` with `keepalive`
- * when the contract declares it a write and it fits what's left of the quota.
+ * when the contract declares it a write, the call doesn't say it dies with its page and it fits
+ * what's left of the quota.
  */
 export const createCallFetch = (send: Send = (url, init) => globalThis.fetch(url, init)) => {
   let inFlightBytes = 0;
 
-  return async (url: string, init: RequestInit, path: readonly string[]) => {
+  return async (
+    url: string,
+    init: RequestInit,
+    path: readonly string[],
+    { diesWithPage = false }: CallContext = {},
+  ) => {
     const bytes = bytesOf(init.body);
-    if (accessAt(path)?.kind !== "write" || inFlightBytes + bytes > KEEPALIVE_QUOTA_BYTES) {
+    if (
+      diesWithPage ||
+      accessAt(path)?.kind !== "write" ||
+      inFlightBytes + bytes > KEEPALIVE_QUOTA_BYTES
+    ) {
       return send(url, init);
     }
     inFlightBytes += bytes;
@@ -44,8 +55,9 @@ export const createCallFetch = (send: Send = (url, init) => globalThis.fetch(url
       // in: given back any sooner, the next write of a burst would be refused. The link reads the
       // whole answer before its call resolves, so waiting here costs it nothing.
       const answer = await response.arrayBuffer();
-      // No new response can take an empty answer's status: a redirect's 0, a 204.
-      return answer.byteLength === 0 ? response : new Response(answer, response);
+      // No new response can take a bodiless answer's status (a redirect's 0, a 204), and reading
+      // one leaves it readable. An empty body is still a body, spent now, so that one needs a copy.
+      return response.body === null ? response : new Response(answer, response);
     } finally {
       inFlightBytes -= bytes;
     }

@@ -1293,14 +1293,42 @@ back to refreshing: a layout change refreshes `layouts.get`.
 The page beside the copilot stays where it is, so a read of what a call deleted that the page
 still shows is read again (the record page then says "Not found") rather than kept stale.
 
-A write outlives the page that made it: the link sends every call the contract declares
+A write sent outlives the page that made it: the link sends every call the contract declares
 `kind: "write"` with `keepalive` (`orpc/keepalive-writes.ts`), so a reload or a closed tab just
-after a click doesn't take the save with it. The bodies of a page's unfinished keepalive fetches
+after the request left doesn't take it along. The bodies of a page's unfinished keepalive fetches
 may total 64 KiB, one counting until its whole answer is in, and past that the browser refuses
 with the TypeError of a failed network, which can't be retried: the write may have landed. So the
-link keeps the same count, and a call that wouldn't fit goes without `keepalive`: a large write
-works, and only leaving the page while it's on its way can cost it. A page reloaded under a write
-can read before it lands, and shows the value it replaced until its next read.
+link keeps the same count, and a call that wouldn't fit goes without `keepalive`: it works, but
+leaving the page before its request is done can cost it. That counts for all writes in flight
+together: a small one sent beside a large one can be the one that goes without.
+
+`keepalive` only keeps a request that exists, and a view's changes wait: out a quiet period, then
+for their turn, one save at a time (`view-draft.ts`). So when the page may be going (`usePageExit`:
+it is hidden, the last a phone is sure to report, or `pagehide`, for a browser that unloads it
+without that) or the view unmounts, the draft sends what it holds at once, with `keepalive`, past a
+save still unanswered, and what was queued stays back. A value still in a debounce (a filter's
+typed text, `useDebouncedCallback`) reaches the draft first. The saves of the quiet period go
+without `keepalive` (`diesWithPage`), so that a page's last save can't be overtaken: the browser
+cancels a save left on its way, which would otherwise land after the save sent on leaving and put
+an older value back. That save names every part the view may store differently either way, so it
+stands in for the one cancelled and for a change undone meanwhile. On a page that comes back (only
+hidden, a while), the two overlap: the newest save's answer is the one taken in, the older one's
+failure changes nothing, and saves go one at a time again.
+
+What can still be lost:
+
+- A save sent on leaving that doesn't fit the quota dies with the page, and with it the save it
+  stood in for. So does any other write over the quota that hasn't finished when the page goes.
+- A routine save the server already holds can't be cancelled. If it is applied after the save sent
+  on leaving, the older value stays, for the parts both name. On a page only hidden, whose routine
+  save goes on, that takes a slow request; its next read then shows what's stored.
+- A write that needs an earlier answer can't leave without it: the values of a paste into rows it
+  had to add (the rows' ids), and a view's type switch behind its pending saves (they name the old
+  type's options, which the server would apply to the new type).
+- A browser that fires neither event (it crashes, the process is killed) takes the draft with it.
+
+A page reloaded under a write can read before it lands, and shows the value it replaced until its
+next read.
 
 ## Not in v1
 

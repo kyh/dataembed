@@ -31,7 +31,7 @@ export const onNotAMember = (listener: (workspace: string) => void) => {
 const sendCall = createCallFetch();
 
 const link = new RPCLink<CallContext>({
-  fetch: (url, init, _options, path) => sendCall(url, init, path),
+  fetch: (url, init, { context }, path) => sendCall(url, init, path, context),
   headers: ({ context }) =>
     context.workspace === undefined ? {} : { [WORKSPACE_HEADER]: context.workspace },
   interceptors: [
