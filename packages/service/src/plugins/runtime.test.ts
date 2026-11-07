@@ -255,6 +255,15 @@ const statusOptions = {
         statusChecks += 1;
         return Promise.reject(new Error("The check ran"));
       });
+      api.actions.register({
+        description: "Does nothing.",
+        execute: () => Promise.resolve({ kind: "result" }),
+        icon: "box",
+        id: "ping",
+        input: z.object({}),
+        target: "workspace",
+        title: "Ping",
+      });
     }),
   }),
 };
@@ -432,6 +441,25 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
     );
     assert.equal(on.state, "needs_configuration");
     assert.equal(statusChecks, 1);
+  });
+
+  test("a readiness check that fails hides nothing: its actions stay, and running one is an outage", async () => {
+    const message = "Couldn't check whether Status kit is ready. Try again in a moment.";
+    const [listed] = await listPlugins(fixture.workspace, statusOptions);
+    assert.deepEqual([listed?.state, listed?.stateMessage], ["needs_configuration", message]);
+    const actions = await listPluginActions(fixture.workspace, {}, statusOptions);
+    assert.deepEqual(
+      actions.map((action) => action.id),
+      ["ping"],
+    );
+    await assert.rejects(
+      runPluginAction(
+        fixture.workspace,
+        { actionId: "ping", input: {}, pluginId: "status-kit", target: {} },
+        statusOptions,
+      ),
+      hasCode("SERVICE_UNAVAILABLE", message),
+    );
   });
 
   test("stores secrets encrypted per workspace and plugin, write-only", async () => {
