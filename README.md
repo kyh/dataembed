@@ -54,11 +54,25 @@ anyone else, and a send that fails is only logged.
 A deploy doesn't touch the database. A person pushes the schema with `pnpm db:push-remote`, never
 an agent or CI: it reads `POSTGRES_URL` (or `POSTGRES_URL_NON_POOLING`) from
 `.env.production.local` and brings that database to the schema in the code. There are no
-migrations: onto an older schema the push is destructive, dropping what the code no longer has, and
-it only asks about tables and columns that hold data. So read the plan first:
-`pnpm db:push-remote --explain` prints the SQL and runs nothing; where data would go, it stops until
-you pass the `--hints` it names. The push has to land with the deploy, as the code and the schema
-must match.
+migrations: onto an older schema the push is destructive, dropping what the code no longer has. The
+push has to land with the deploy, as the code and the schema must match.
+
+Read the plan first, from a terminal: `pnpm db:push-remote --explain` runs nothing.
+
+- **It asks rename or create** wherever the code has a table the database lacks while the database
+  has one the code lacks, with or without data, and likewise for two columns of one table: that is
+  an older schema after a rename. Answering create drops the old one and what it holds.
+- **It prints every statement, then warns of data loss:** a dropped table that has rows, a dropped
+  column of a table that has rows. An empty table, a column of an empty table and a changed column
+  type get no warning, so read the SQL, not only the warnings.
+
+`pnpm db:push-remote` then asks the rename questions again and, where it would warn, offers
+"No, abort" or "Yes, I want to execute all statements", without listing the statements. Otherwise
+it applies at once.
+
+Without a terminal neither command asks. Any of those questions stops it at `missing_hints` with a
+non-zero exit and nothing applied, naming the `--hints` that answer it. With none open, `--explain`
+prints the SQL and the push applies it.
 
 ### Self-hosting
 
@@ -95,8 +109,9 @@ Run both processes under a supervisor: nothing else restarts them.
   hung process, so point your monitor at it as well.
 - **Keep `apps/web/.eve/.workflow-data` on persistent storage.** It holds the copilot's
   conversations and running turns. With it a restart keeps settled conversations, which read back,
-  and approvals still waiting, which can be approved. Without it they open empty. A release into a
-  new directory, a replaced container and `pnpm -F @repo/web clean` all lose it.
+  and approvals still waiting, which can be approved. Without it they open empty, and a message
+  sent there comes back `Not sent`. A release into a new directory, a replaced container and
+  `pnpm -F @repo/web clean` all lose it.
 - **A running turn waits out a restart.** Stopped or killed mid-turn, eve holds that turn until the
   step's lease ends, 860 seconds after the step began (`WORKFLOW_INLINE_OWNERSHIP_LEASE_SECONDS`),
   or until eve starts, if it stayed down longer. Meanwhile the panel shows Thinking, and a message

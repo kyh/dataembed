@@ -195,8 +195,9 @@ reaches a task, and its cache hash, only through `globalEnv`.
   process reads the app's origin from `BETTER_AUTH_URL`, else `APP_ORIGIN`, which `start:eve`
   defaults to `http://localhost:$PORT` (the app's `PORT`). Workflow state lands in
   `apps/web/.eve/.workflow-data`: keep it on persistent storage. A turn cut off by a restart comes
-  back only once its step's 860-second lease has ended, so a test of one has to wait that long:
-  until then it looks stuck for good. Next sets `NODE_ENV=production`
+  back only once its step's 860-second lease has ended: until then it looks stuck for good. A test
+  of one sets `WORKFLOW_INLINE_OWNERSHIP_LEASE_SECONDS=20` for `start:eve` rather than wait that
+  long. Next sets `NODE_ENV=production`
   itself and eve doesn't, though copilot tools run production's checks in eve's process, so
   `start:eve` sets it. When your host runs eve itself, give that process `NODE_ENV=production` and
   `BETTER_AUTH_URL` or `APP_ORIGIN`, and set `EVE_NEXT_PRODUCTION_ORIGIN` for
