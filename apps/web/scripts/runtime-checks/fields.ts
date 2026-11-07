@@ -376,13 +376,9 @@ export const relatedInViewersZone: Check = {
       z.unknown(),
     );
 
-    const { page } = await open(
-      run,
-      person,
-      `/${slug}/objects/companies/${companyId}`,
-      DESKTOP,
-      "Asia/Tokyo",
-    );
+    const { page } = await open(run, person, `/${slug}/objects/companies/${companyId}`, DESKTOP, {
+      timezoneId: "Asia/Tokyo",
+    });
     await eventually(async () => {
       // The aside is too narrow to show these columns, which stay in the page.
       const cells = await page.locator("td").allTextContents();
@@ -393,4 +389,122 @@ export const relatedInViewersZone: Check = {
     });
   },
   title: "Related records in the viewer's zone",
+};
+
+/** 2^53 + 1: the first whole number a double can't hold, so it reads as 9007199254740992. */
+const UNSAFE_INTEGER = "9007199254740993";
+/** The reader's number, whose 16 digits an editor's text reads back as decimal text. */
+const SAFE_16_DIGITS = 1_234_567_890_123_456;
+const GRID_WRITE = "/api/orpc/records/updateMany";
+
+export const exactNumbers: Check = {
+  id: 23,
+  run: async (run) => {
+    const { addField, call, person, rowsIn, slug } = await fieldWorkspace(run, "Numbers");
+    const { object } = await call("objects/get", { object: "companies" }, objectOf);
+    const shares = await addField(object.id, "Shares", "number");
+    const units = await addField(object.id, "Units", "number");
+    const rate = await addField(object.id, "Rate", "number");
+    const worth = await addField(object.id, "Worth", "currency", { currency: "USD" });
+    const score = await addField(object.id, "Score", "ai-enrich/ai", {
+      plugin: { outputType: "number", prompt: "How big is {{name}}?" },
+    });
+    const [company] = await rowsIn("companies");
+    assert.ok(company, "the template's companies");
+    const recordId = company.id;
+    await call(
+      "records/update",
+      {
+        object: "companies",
+        recordId,
+        values: {
+          [rate]: "-0.1234567890123456789",
+          [score]: 1.23456789,
+          [shares]: UNSAFE_INTEGER,
+          [units]: SAFE_16_DIGITS,
+          [worth]: "9007199254740993.129",
+        },
+      },
+      z.unknown(),
+    );
+    const stored = async (attribute: string) => {
+      const { record } = await call("records/get", { object: "companies", recordId }, recordOf);
+      return record.values[attribute] ?? null;
+    };
+
+    const { page } = await open(run, person, `/${slug}/objects/companies`, EVERY_COLUMN);
+    const cellOf = (attribute: string) =>
+      page.locator(`[role="gridcell"][data-row-id="${recordId}"][data-column-id="${attribute}"]`);
+    await shown(cellOf(shares).getByText("9,007,199,254,740,993", { exact: true }));
+    await shown(cellOf(rate).getByText("-0.1234567890123456789", { exact: true }));
+    await shown(cellOf(worth).getByText("$9,007,199,254,740,993.129", { exact: true }));
+    await shown(cellOf(score).getByText("1.23456789", { exact: true }));
+
+    const writes: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith(GRID_WRITE)) {
+        writes.push(request.url());
+      }
+    });
+    const closeUnchanged = async (attribute: string, digits: string) => {
+      await cellOf(attribute).click();
+      await page.keyboard.press("Enter");
+      const editor = cellOf(attribute).getByRole("textbox");
+      assert.equal(await editor.inputValue(), digits, "the editor opens on the digits");
+      await page.keyboard.press("Enter");
+      await gone(editor);
+    };
+    await closeUnchanged(shares, UNSAFE_INTEGER);
+    await closeUnchanged(units, String(SAFE_16_DIGITS));
+    await setTimeout(LEFT_MS, 0);
+    assert.deepEqual(writes, [], "an editor closed unchanged writes nothing");
+
+    await cellOf(shares).click();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("9007199254740995");
+    await page.keyboard.press("Enter");
+    await shown(cellOf(shares).getByText("9,007,199,254,740,995", { exact: true }));
+    await eventually(async () => {
+      assert.equal(await stored(shares), "9007199254740995", "a typed number keeps its digits");
+    });
+
+    await reload(page);
+    await shown(cellOf(shares).getByText("9,007,199,254,740,995", { exact: true }));
+
+    await page.setViewportSize(DESKTOP);
+    await visit(run, page, `/${slug}/objects/companies/${recordId}`);
+    const field = page.getByLabel("Shares", { exact: true });
+    await shown(field);
+    assert.equal(await field.inputValue(), "9,007,199,254,740,995", "formatted when unfocused");
+    await field.focus();
+    assert.equal(await field.inputValue(), "9007199254740995", "as typed when focused");
+    await leaveInput(page);
+    assert.equal(await field.inputValue(), "9,007,199,254,740,995", "formatted again");
+    assert.equal(
+      await page.getByLabel("Rate", { exact: true }).inputValue(),
+      "-0.1234567890123456789",
+    );
+    assert.equal(
+      await page.getByLabel("Worth", { exact: true }).inputValue(),
+      "$9,007,199,254,740,993.129",
+    );
+    await shown(fieldRow(page, "Score").getByText("1.23456789", { exact: true }));
+
+    const german = await open(run, person, `/${slug}/objects/companies/${recordId}`, DESKTOP, {
+      locale: "de-DE",
+    });
+    await eventually(async () => {
+      assert.equal(
+        await german.page.getByLabel("Shares", { exact: true }).inputValue(),
+        "9.007.199.254.740.995",
+        "grouped as the viewer's locale does",
+      );
+    });
+    assert.equal(
+      await german.page.getByLabel("Rate", { exact: true }).inputValue(),
+      "-0,1234567890123456789",
+    );
+    await shown(fieldRow(german.page, "Score").getByText("1,23456789", { exact: true }));
+  },
+  title: "Exact numbers past what a double holds",
 };

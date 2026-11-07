@@ -1,5 +1,12 @@
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate } from "@repo/contract/crm/value-schema";
+import {
+  fractionDigits,
+  isDecimalText,
+  isNumericText,
+  MAX_EXACT_DIGITS,
+  significantDigits,
+} from "@repo/contract/crm/value-text";
 
 import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
 
@@ -48,16 +55,30 @@ export const getTextCellValue = (value: CellValue): string => {
   return JSON.stringify(value);
 };
 
-export const getNumberCellValue = (value: CellValue): number | null => {
+/** A number cell's value: a number, or the decimal text of one a double would round. */
+export type NumberCellValue = number | `${number}`;
+
+export const getNumberCellValue = (value: CellValue): NumberCellValue | null => {
   if (isNumberValue(value)) {
     return Number.isFinite(value) ? value : null;
   }
-  if (!isTextValue(value) || value.trim() === "") {
+  const text = isTextValue(value) ? value.trim() : "";
+  if (!isDecimalText(text)) {
     return null;
   }
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
+  const parsed = Number(text);
+  return isNumericText(text) &&
+    Number.isFinite(parsed) &&
+    significantDigits(text) <= MAX_EXACT_DIGITS
+    ? parsed
+    : text;
 };
+
+/** Whether two number cell values are one number: a float's digits read back as decimal text. */
+export const getIsSameNumberCellValue = (
+  a: NumberCellValue | null,
+  b: NumberCellValue | null,
+): boolean => String(a) === String(b);
 
 /** Steps this close to a whole number count as whole (`0.3 / 0.1` is `2.9999999999999996`). */
 const STEP_TOLERANCE = 1e-9;
@@ -69,13 +90,17 @@ const STEP_TOLERANCE = 1e-9;
 export const parseNumberCellText = (
   text: string,
   { max, min, step }: { max?: number; min?: number; step?: number } = {},
-): number | null => {
+): NumberCellValue | null => {
   const value = getNumberCellValue(text);
-  if (value === null || (min !== undefined && value < min) || (max !== undefined && value > max)) {
+  if (value === null) {
+    return null;
+  }
+  const amount = Number(value);
+  if ((min !== undefined && amount < min) || (max !== undefined && amount > max)) {
     return null;
   }
   if (step !== undefined && step > 0) {
-    const steps = (value - (min ?? 0)) / step;
+    const steps = (amount - (min ?? 0)) / step;
     if (Math.abs(steps - Math.round(steps)) > STEP_TOLERANCE) {
       return null;
     }
@@ -121,31 +146,53 @@ export const getEmptyCellValue = (variant?: CellVariant): JsonValue => {
   return null;
 };
 
-/** Plain numbers: grouped, up to 6 decimals ("4,242.5"). */
+/** Plain numbers: grouped, a float's noise cut at 6 decimals ("4,242.5"). */
 const NUMBER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 6 };
+
+/** The most decimals `Intl.NumberFormat` takes: it throws past this. */
+const MAX_FORMAT_DECIMALS = 100;
 
 /** Formatters by locale and options: building one costs far more than formatting with it. */
 const numberFormats = new Map<string, Intl.NumberFormat>();
 
+const numberFormat = (locale: string | undefined, options: Intl.NumberFormatOptions) => {
+  const key = JSON.stringify([locale, options]);
+  let format = numberFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, options);
+    numberFormats.set(key, format);
+  }
+  return format;
+};
+
 /**
  * A number cell's text, and the app's one number format: `formatOptions` (a currency, say) or
- * plain grouped numbers, in `locale` (the viewer's when omitted).
+ * plain grouped numbers, in `locale` (the viewer's when omitted). A stored number keeps every
+ * digit, past the format's own decimals; one no format can write shows as it is. `Intl` reads
+ * decimal text exactly, but only inside a double's range: past it the text would read `∞`.
  */
 export const formatNumberCellValue = (
-  value: number | null,
+  value: NumberCellValue | null,
   formatOptions: Intl.NumberFormatOptions = NUMBER_FORMAT,
   locale?: string,
 ): string => {
   if (value === null) {
     return "";
   }
-  const key = JSON.stringify([locale, formatOptions]);
-  let format = numberFormats.get(key);
-  if (!format) {
-    format = new Intl.NumberFormat(locale, formatOptions);
-    numberFormats.set(key, format);
+  const format = numberFormat(locale, formatOptions);
+  const text = String(value);
+  // Past 15 digits a double is a float's noise: the reader sends a decimal that long as text.
+  if (isNumberValue(value) && significantDigits(text) > MAX_EXACT_DIGITS) {
+    return format.format(value);
   }
-  return format.format(value);
+  const decimals = fractionDigits(text);
+  if (decimals > MAX_FORMAT_DECIMALS || !Number.isFinite(Number(value))) {
+    return text;
+  }
+  const { maximumFractionDigits = 0 } = format.resolvedOptions();
+  return decimals > maximumFractionDigits
+    ? numberFormat(locale, { ...formatOptions, maximumFractionDigits: decimals }).format(value)
+    : format.format(value);
 };
 
 /** A local calendar day as `YYYY-MM-DD`, the year in 4 digits as `parseLocalDate` reads it. */

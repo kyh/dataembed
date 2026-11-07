@@ -114,7 +114,10 @@ interface RecordRow {
 
 Values are normalized by the reader: numbers → `number` (or their text when a number would lose
 precision: an integer past the safe range, a decimal of over 15 significant digits), `date` →
-`YYYY-MM-DD`, `timestamp/timestamptz` → ISO string, arrays → arrays, json → `JsonValue`.
+`YYYY-MM-DD`, `timestamp/timestamptz` → ISO string, arrays → arrays, json → `JsonValue`. That text
+stays text to the screen: `getNumberCellValue` keeps it, and `formatNumberCellValue` writes every
+digit in the viewer's locale, or the text as it is where `Intl` can't (over 100 decimals, past a
+double's range).
 
 A write's bookkeeping (its overlay values and the activity event) lands in our database, the
 change in the source, never in one transaction (`crm/bookkeeping.ts`). Every write is ordered by

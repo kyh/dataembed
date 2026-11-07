@@ -2,14 +2,7 @@
 import { getNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import {
-  isNumericText,
-  jsonFromText,
-  jsonText,
-  MAX_EXACT_DIGITS,
-  significantDigits,
-  valueText,
-} from "@repo/contract/crm/value-text";
+import { jsonFromText, jsonText, valueText } from "@repo/contract/crm/value-text";
 
 /** The input a core field edits in: its HTML input type, or a number or JSON text. */
 export type InputKind =
@@ -61,9 +54,7 @@ const fromInputText = (kind: InputKind, text: string): JsonValue => {
     return null;
   }
   if (kind === "number") {
-    return isNumericText(trimmed) && significantDigits(trimmed) > MAX_EXACT_DIGITS
-      ? trimmed
-      : getNumberCellValue(trimmed);
+    return getNumberCellValue(trimmed);
   }
   if (kind === "json") {
     return jsonFromText(trimmed) ?? null;

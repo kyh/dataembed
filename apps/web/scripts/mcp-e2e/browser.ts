@@ -7,15 +7,22 @@ import type { Browser, BrowserContext } from "playwright";
 import { CLIENT_ADDRESS } from "./client-address";
 import type { Person } from "./people";
 
-/** A browser context signed in as `person`, in `timezoneId` when it names one. */
+/** Where a browser says its viewer is. */
+export interface ViewerPlace {
+  locale?: string;
+  timezoneId?: string;
+}
+
+/** A browser context signed in as `person`, in the `locale` and `timezoneId` it names. */
 export const browserFor = async (
   browser: Browser,
   person: Person,
-  timezoneId?: string,
+  { locale, timezoneId }: ViewerPlace = {},
 ): Promise<BrowserContext> => {
   const context = await browser.newContext({
     baseURL: person.origin,
     extraHTTPHeaders: { "x-forwarded-for": CLIENT_ADDRESS },
+    locale,
     timezoneId,
   });
   const { hostname } = new URL(person.origin);

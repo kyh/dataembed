@@ -8,6 +8,7 @@ import { setTimeout } from "node:timers/promises";
 import type { Browser, BrowserContext, ConsoleMessage, Locator, Page, Request } from "playwright";
 import { z } from "zod";
 
+import type { ViewerPlace } from "../mcp-e2e/browser";
 import { browserFor } from "../mcp-e2e/browser";
 import type { Person } from "../mcp-e2e/people";
 import { browserFetch, rpcOk } from "../mcp-e2e/people";
@@ -167,15 +168,15 @@ export const visit = async (run: Run, page: Page, path: string) => {
   run.visited.add(path);
 };
 
-/** A browser of `person`, at `path`, its console watched, in `timezoneId` when it names one. */
+/** A browser of `person`, at `path`, its console watched, in the `place` it names. */
 export const open = async (
   run: Run,
   person: Person,
   path: string,
   viewport = DESKTOP,
-  timezoneId?: string,
+  place?: ViewerPlace,
 ): Promise<Session> => {
-  const context = await browserFor(run.browser, person, timezoneId);
+  const context = await browserFor(run.browser, person, place);
   context.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
   context.setDefaultTimeout(ACTION_TIMEOUT_MS);
   watch(run, context);

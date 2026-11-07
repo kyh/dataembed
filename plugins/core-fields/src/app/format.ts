@@ -1,8 +1,8 @@
 /**
  * Core values as plain text, the same on the server render and the first client render: option
  * labels for selects, money in its currency, numbers with separators, "Yes"/"No" for checkboxes,
- * and dates and timestamps pinned to UTC and en-US. Once hydrated (`viewer`), dates and timestamps
- * read as the grid shows them: in the viewer's locale and zone.
+ * and dates and timestamps pinned to UTC, all in en-US. Once hydrated (`viewer`), numbers, dates
+ * and timestamps read as the grid shows them: in the viewer's locale and zone.
  */
 import {
   formatDateForDisplay,
@@ -28,15 +28,21 @@ export const currencyFormatOf = (attribute: Attribute): Intl.NumberFormatOptions
   style: "currency",
 });
 
-const numberText = (value: JsonValue, options?: Intl.NumberFormatOptions) => {
+const numberText = (
+  value: JsonValue,
+  { viewer }: { viewer: boolean },
+  options?: Intl.NumberFormatOptions,
+) => {
   const number = getNumberCellValue(value);
-  return number === null ? valueText(value) : formatNumberCellValue(number, options, "en-US");
+  return number === null
+    ? valueText(value)
+    : formatNumberCellValue(number, options, viewer ? undefined : "en-US");
 };
 
-export const formatNumber: FormatValue = (_attribute, value) => numberText(value);
+export const formatNumber: FormatValue = (_attribute, value, context) => numberText(value, context);
 
-export const formatCurrency: FormatValue = (attribute, value) =>
-  numberText(value, currencyFormatOf(attribute));
+export const formatCurrency: FormatValue = (attribute, value, context) =>
+  numberText(value, context, currencyFormatOf(attribute));
 
 export const formatCheckbox: FormatValue = (_attribute, value) => (value === true ? "Yes" : "No");
 

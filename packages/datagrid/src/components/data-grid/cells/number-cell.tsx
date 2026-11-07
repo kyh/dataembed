@@ -7,6 +7,7 @@ import { getColumnLabel } from "../../../lib/data-grid-columns";
 import type { CellValue, DataGridCellProps } from "../../../lib/data-grid-types";
 import {
   formatNumberCellValue,
+  getIsSameNumberCellValue,
   getNumberCellValue,
   parseNumberCellText,
 } from "../../../lib/data-grid-values";
@@ -27,7 +28,11 @@ export const NumberCell = <TData extends RowData>(props: DataGridCellProps<TData
       const text = inputRef.current?.value ?? "";
       const next = parseNumberCellText(text, numberOpts);
       // An entry that isn't a number the cell takes keeps the old value rather than clearing it.
-      if (!readOnly && next !== value && (next !== null || text.trim() === "")) {
+      if (
+        !readOnly &&
+        !getIsSameNumberCellValue(next, value) &&
+        (next !== null || text.trim() === "")
+      ) {
         cell.setValue(next);
       }
     }, [cell, numberOpts, readOnly, value]),

@@ -146,23 +146,25 @@ const emptyOr = (value: JsonValue, text: () => string) =>
   value === null || value === "" ? "" : text();
 
 /** A number (or rating): typed as text, shown with separators while not being edited. */
-export const NumberEditor = (props: FieldEditorProps) => (
-  <InlineInput
-    {...lineEditorProps(props)}
-    display={emptyOr(props.value, () =>
-      formatNumber(props.attribute, props.value, { viewer: false }),
-    )}
-    kind="number"
-  />
-);
+export const NumberEditor = (props: FieldEditorProps) => {
+  const viewer = useIsHydrated();
+  return (
+    <InlineInput
+      {...lineEditorProps(props)}
+      display={emptyOr(props.value, () => formatNumber(props.attribute, props.value, { viewer }))}
+      kind="number"
+    />
+  );
+};
 
 /** An amount: typed as a number, shown as money in the field's currency while not being edited. */
-export const CurrencyEditor = (props: FieldEditorProps) => (
-  <InlineInput
-    {...lineEditorProps(props)}
-    display={emptyOr(props.value, () =>
-      formatCurrency(props.attribute, props.value, { viewer: false }),
-    )}
-    kind="number"
-  />
-);
+export const CurrencyEditor = (props: FieldEditorProps) => {
+  const viewer = useIsHydrated();
+  return (
+    <InlineInput
+      {...lineEditorProps(props)}
+      display={emptyOr(props.value, () => formatCurrency(props.attribute, props.value, { viewer }))}
+      kind="number"
+    />
+  );
+};

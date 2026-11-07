@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactElement, SyntheticEvent } from "react";
+import { useIsHydrated } from "@base-ui/utils/hydration";
 import { CheckIcon, CircleAlertIcon, ClockIcon, PlayIcon, RotateCwIcon, XIcon } from "lucide-react";
 import { cn } from "cn";
 import { z } from "zod";
@@ -9,6 +10,7 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import {
   formatDateForDisplay,
   formatNumberCellValue,
+  getNumberCellValue,
   getUrlHref,
 } from "@repo/datagrid/lib/data-grid-values";
 import type { FieldCellProps } from "@repo/plugin-sdk/contributions/field-type-app";
@@ -28,7 +30,6 @@ export const VERDICT_STYLES: Record<Verdict, { className: string; label: string 
 };
 
 const stringSchema = z.string();
-const numberSchema = z.number();
 const booleanSchema = z.boolean();
 
 const ICON_BUTTON_CLASS =
@@ -39,8 +40,15 @@ const stop = (event: SyntheticEvent) => event.stopPropagation();
 const displayUrl = (url: string): string =>
   url.replace(/^https?:\/\/(?:www\.)?/u, "").replace(/\/$/u, "");
 
-/** The stored value rendered for its output type; null when there is nothing to show. */
-const renderValue = (outputType: OutputType, value: JsonValue): ReactElement | null => {
+/**
+ * The stored value rendered for its output type; null when there is nothing to show. A number
+ * reads in en-US until hydrated (`viewer`), as the server rendered it.
+ */
+const renderValue = (
+  outputType: OutputType,
+  value: JsonValue,
+  viewer: boolean,
+): ReactElement | null => {
   switch (outputType) {
     case "verdict": {
       const verdict = verdictSchema.safeParse(value);
@@ -66,10 +74,12 @@ const renderValue = (outputType: OutputType, value: JsonValue): ReactElement | n
       );
     }
     case "number": {
-      const number = numberSchema.safeParse(value);
-      return number.success ? (
-        <span className="truncate tabular-nums">{formatNumberCellValue(number.data)}</span>
-      ) : null;
+      const number = getNumberCellValue(value);
+      return number === null ? null : (
+        <span className="truncate tabular-nums">
+          {formatNumberCellValue(number, undefined, viewer ? undefined : "en-US")}
+        </span>
+      );
     }
     default: {
       const text = stringSchema.safeParse(value);
@@ -141,6 +151,7 @@ const RunButton = ({
  * retry button when it failed.
  */
 export const AiCell = ({ attribute, meta, onRun, value }: FieldCellProps) => {
+  const viewer = useIsHydrated();
   const { outputType } = readConfigDraft(attribute.config.plugin ?? {});
   const status = meta?.status ?? "idle";
   const frame = "group/ai-cell flex h-full min-w-0 items-center gap-1.5";
@@ -178,7 +189,7 @@ export const AiCell = ({ attribute, meta, onRun, value }: FieldCellProps) => {
     );
   }
 
-  const content = renderValue(outputType, value);
+  const content = renderValue(outputType, value, viewer);
   const provenance = meta?.provenance ?? null;
   return (
     <span className={frame}>

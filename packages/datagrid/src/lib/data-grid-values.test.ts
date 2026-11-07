@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 
 import type { CellOpts } from "./data-grid-types";
+import type { NumberCellValue } from "./data-grid-values";
 import {
   combineDateAndTime,
   formatDateForDisplay,
@@ -13,6 +14,7 @@ import {
   formatPinnedDateTime,
   getEmptyCellValue,
   getIsSameJsonValue,
+  getIsSameNumberCellValue,
   getNumberCellValue,
   getOptionsCellValue,
   getTextCellValue,
@@ -41,6 +43,14 @@ const DISPLAY_DATE_TIME: Intl.DateTimeFormatOptions = {
 const isEnUs = new Intl.DateTimeFormat().resolvedOptions().locale === "en-US";
 /** Newer ICU puts a narrow no-break space before AM/PM. */
 const plainSpaces = (text: string) => text.replaceAll(/\s/gu, " ");
+
+const USD: Intl.NumberFormatOptions = { currency: "USD", style: "currency" };
+const YEN: Intl.NumberFormatOptions = { currency: "JPY", style: "currency" };
+const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+
+/** A stored value as a number cell shows it. */
+const shownNumber = (value: JsonValue, options?: Intl.NumberFormatOptions, locale = "en-US") =>
+  formatNumberCellValue(getNumberCellValue(value), options, locale);
 
 const STATUS: CellOpts = {
   options: [
@@ -95,6 +105,124 @@ describe("cell value coercion", () => {
     }
     assert.equal(parseNumberCellText("0.3", { step: 0.1 }), 0.3);
     assert.equal(parseNumberCellText("-12.5"), -12.5);
+  });
+
+  it("reads a number a double would round as its text, trimmed", () => {
+    for (const text of [
+      "9007199254740993",
+      "-9007199254740993",
+      "0.1234567890123456789",
+      "12345678901234567.50",
+      "1.234567890123456789e5",
+      `1${"0".repeat(400)}`,
+      `0.${"0".repeat(400)}1`,
+    ]) {
+      assert.equal(getNumberCellValue(` ${text} `), text);
+    }
+  });
+
+  it("reads a number a double holds as a number, however it's written", () => {
+    assert.equal(getNumberCellValue("1.50"), 1.5);
+    assert.equal(getNumberCellValue("123456789012345"), 123_456_789_012_345);
+    assert.equal(getNumberCellValue("1000000000000000000000"), 1e21);
+    assert.equal(getNumberCellValue("-1.5e3"), -1500);
+  });
+
+  it("reads no number from text that isn't a decimal", () => {
+    for (const text of ["NaN", "Infinity", "-Infinity", "0x10", "1,000", ""]) {
+      assert.equal(getNumberCellValue(text), null, text);
+    }
+  });
+
+  it("takes a typed or pasted number with all its digits, inside the cell's limits", () => {
+    const digits = "9007199254740993";
+    assert.equal(parseNumberCellText(digits), digits);
+    assert.equal(parseNumberCellText(digits, { max: 5, min: 1, step: 1 }), null);
+    assert.deepEqual(parsePastedCellValue(digits, { variant: "number" }), { value: digits });
+  });
+
+  it("sees an editor closed unchanged as the same number, whatever its form", () => {
+    const stored: NumberCellValue[] = [
+      0.1 + 0.2,
+      2 / 3,
+      1_234_567_890_123_456,
+      1e21,
+      "9007199254740993",
+    ];
+    for (const value of stored) {
+      const reopened = parseNumberCellText(String(value));
+      assert.equal(getIsSameNumberCellValue(reopened, value), true, String(value));
+    }
+    assert.equal(getIsSameNumberCellValue(null, null), true);
+    assert.equal(getIsSameNumberCellValue(null, 0), false);
+    assert.equal(getIsSameNumberCellValue("9007199254740993", "9007199254740992"), false);
+    assert.equal(getIsSameNumberCellValue("9007199254740993", 9_007_199_254_740_992), false);
+  });
+
+  it("formats every digit of a number a double would round", () => {
+    assert.equal(shownNumber("9007199254740993"), "9,007,199,254,740,993");
+    assert.equal(shownNumber("-9007199254740993"), "-9,007,199,254,740,993");
+    assert.equal(
+      shownNumber("123456789012345678901234567890"),
+      "123,456,789,012,345,678,901,234,567,890",
+    );
+    assert.equal(shownNumber("0.1234567890123456789"), "0.1234567890123456789");
+    assert.equal(shownNumber("-1234567890.123456789"), "-1,234,567,890.123456789");
+    assert.equal(shownNumber("12345678901234567.50"), "12,345,678,901,234,567.5");
+    assert.equal(shownNumber("1.234567890123456789e5"), "123,456.7890123456789");
+  });
+
+  it("formats every decimal a stored number has, past the format's own", () => {
+    assert.equal(shownNumber(1.23456789), "1.23456789");
+    assert.equal(shownNumber(-0.0000001), "-0.0000001");
+    assert.equal(shownNumber(1e21), "1,000,000,000,000,000,000,000");
+  });
+
+  it("groups and marks exact digits as the locale does", () => {
+    const digits = "-9007199254740993.5";
+    assert.equal(shownNumber(digits, undefined, "de-DE"), "-9.007.199.254.740.993,5");
+    assert.equal(shownNumber(digits, undefined, "en-IN"), "-9,00,71,99,25,47,40,993.5");
+  });
+
+  it("formats exact digits as a currency, keeping the currency's own decimals", () => {
+    assert.equal(shownNumber("9007199254740993", USD), "$9,007,199,254,740,993.00");
+    assert.equal(shownNumber("-9007199254740993.5", USD), "-$9,007,199,254,740,993.50");
+    assert.equal(shownNumber("9007199254740993.129", USD), "$9,007,199,254,740,993.129");
+    assert.equal(shownNumber("12.345", USD), "$12.345");
+    assert.equal(shownNumber("1234.5", USD), "$1,234.50");
+    assert.equal(shownNumber("9007199254740993", YEN), "¥9,007,199,254,740,993");
+    assert.equal(shownNumber("9007199254740993.5", YEN), "¥9,007,199,254,740,993.5");
+    assert.equal(
+      plainSpaces(shownNumber("9007199254740993.5", USD, "de-DE")),
+      "9.007.199.254.740.993,50 $",
+    );
+  });
+
+  it("formats exact digits as a percent", () => {
+    assert.equal(shownNumber("0.1234567890123456789", PERCENT), "12.34567890123456789%");
+    assert.equal(shownNumber("-0.125", PERCENT), "-12.5%");
+    assert.equal(shownNumber("90071992547409.93", PERCENT), "9,007,199,254,740,993%");
+  });
+
+  it("shows as it is a number no format writes exactly", () => {
+    for (const text of [
+      `0.${"1".repeat(101)}`,
+      `-0.${"1".repeat(101)}`,
+      `1${"0".repeat(400)}`,
+      `-${"9".repeat(309)}`,
+      `0.${"0".repeat(400)}1`,
+    ]) {
+      assert.equal(shownNumber(text), text);
+    }
+    const huge = `${"9".repeat(309)}.5`;
+    assert.equal(shownNumber(huge, USD), huge);
+  });
+
+  it("formats digits up to the edge of what a format writes exactly", () => {
+    const decimals = `0.${"1".repeat(100)}`;
+    assert.equal(shownNumber(decimals), decimals);
+    const widest = "9".repeat(308);
+    assert.equal(shownNumber(widest).replaceAll(",", ""), widest);
   });
 
   it("keeps only string-like option values", () => {

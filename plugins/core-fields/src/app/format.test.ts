@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
-import { formatDateForDisplay } from "@repo/datagrid/lib/data-grid-values";
+import { formatDateForDisplay, formatNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 import { makeAttribute } from "@repo/plugin-sdk/testing";
 
 import {
+  currencyFormatOf,
   formatCheckbox,
   formatCurrency,
   formatDate,
@@ -30,6 +31,40 @@ describe("core values as text", () => {
     assert.equal(formatCurrency(field("currency"), "2500", pinned), "$2,500.00");
     assert.equal(formatNumber(field("number"), 1_250_000, pinned), "1,250,000");
     assert.equal(formatNumber(field("number"), "not a number", pinned), "not a number");
+  });
+
+  test("shows every digit of a number a double would round, as numbers and as money", () => {
+    const number = field("number");
+    assert.equal(formatNumber(number, "9007199254740993", pinned), "9,007,199,254,740,993");
+    assert.equal(formatNumber(number, "-9007199254740993", pinned), "-9,007,199,254,740,993");
+    assert.equal(formatNumber(number, "0.1234567890123456789", pinned), "0.1234567890123456789");
+    assert.equal(formatNumber(number, 1.23456789, pinned), "1.23456789");
+    assert.equal(
+      formatCurrency(field("currency", { currency: "EUR" }), "9007199254740993.129", pinned),
+      "€9,007,199,254,740,993.129",
+    );
+    assert.equal(
+      formatCurrency(field("currency"), "-9007199254740993", pinned),
+      "-$9,007,199,254,740,993.00",
+    );
+  });
+
+  test("once hydrated, numbers read as the grid shows them, in the viewer's locale", () => {
+    const digits = "-9007199254740993.5";
+    assert.equal(formatNumber(field("number"), digits, viewer), formatNumberCellValue(digits));
+    const money = field("currency", { currency: "EUR" });
+    assert.equal(
+      formatCurrency(money, digits, viewer),
+      formatNumberCellValue(digits, currencyFormatOf(money)),
+    );
+  });
+
+  test("shows what no number format writes as it is", () => {
+    const number = field("number");
+    const huge = `1${"0".repeat(400)}`;
+    assert.equal(formatNumber(number, huge, pinned), huge);
+    assert.equal(formatNumber(number, "NaN", pinned), "NaN");
+    assert.equal(formatNumber(number, "Infinity", pinned), "Infinity");
   });
 
   test("shows option labels for selects", () => {

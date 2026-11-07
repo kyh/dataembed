@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@base-ui/utils": "catalog:",
     "@repo/contract": "workspace:^",
     "@repo/datagrid": "workspace:*",
     "@repo/plugin-sdk": "workspace:^",

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  fractionDigits,
+  isDecimalText,
   isIsoTimestamp,
   isNumericText,
   jsonFromText,
@@ -49,6 +51,34 @@ describe("isNumericText", () => {
     }
     for (const text of ["", "-", "1,000", "0x10", "NaN", "1e", " 1", "9".repeat(101)]) {
       assert.equal(isNumericText(text), false, text);
+    }
+  });
+});
+
+describe("isDecimalText", () => {
+  test("takes a decimal of any length, nothing else", () => {
+    for (const text of ["42", "-1.5", "6.02e23", "9".repeat(101)]) {
+      assert.equal(isDecimalText(text), true, text);
+    }
+    for (const text of ["", "-", "0x10", "NaN", "Infinity", " 1"]) {
+      assert.equal(isDecimalText(text), false, text);
+    }
+  });
+});
+
+describe("fractionDigits", () => {
+  test("counts the decimals a text writes, trailing zeros aside and its exponent applied", () => {
+    const counts = {
+      "-12.50": 1,
+      "0.0015": 4,
+      "1.25e1": 1,
+      "1.5e-7": 8,
+      "1.5e300": 0,
+      "100": 0,
+      "1e+21": 0,
+    };
+    for (const [text, digits] of Object.entries(counts)) {
+      assert.equal(fractionDigits(text), digits, text);
     }
   });
 });

@@ -12,7 +12,7 @@ test("saves a number typed into a number field", () => {
 });
 
 test("keeps the saved number when the text isn't one", () => {
-  for (const typo of ["1e", "-", "4,2", "abc", "Infinity"]) {
+  for (const typo of ["1e", "-", "4,2", "abc", "Infinity", "0x10"]) {
     assert.equal(valueToCommit("number", typo, "4200"), undefined, typo);
   }
 });
@@ -24,6 +24,7 @@ test("saves a number a double can't hold as the text typed, so no digit is lost"
     "1234567890.123456789",
     "0.1234567890123456789",
     "1.234567890123456789e5",
+    "9".repeat(150),
   ]) {
     assert.equal(valueToCommit("number", ` ${digits} `, "1"), digits);
   }

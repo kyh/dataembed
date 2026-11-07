@@ -31,8 +31,11 @@ export const isIsoTimestamp = (text: string) => {
   );
 };
 
+/** True for a decimal number in plain or exponent notation, however long a stored one runs. */
+export const isDecimalText = (text: string): text is `${number}` => DECIMAL_TEXT.test(text);
+
 /** True for a finite decimal number in plain or exponent notation. */
-export const isNumericText = (text: string) => text.length <= 100 && DECIMAL_TEXT.test(text);
+export const isNumericText = (text: string) => text.length <= 100 && isDecimalText(text);
 
 /** A double holds every decimal of up to this many significant digits. */
 export const MAX_EXACT_DIGITS = 15;
@@ -41,6 +44,13 @@ export const MAX_EXACT_DIGITS = 15;
 export const significantDigits = (text: string) => {
   const [mantissa = ""] = text.replace(/^[+-]/u, "").split(/[eE]/u);
   return mantissa.replace(".", "").replace(/^0+/u, "").replace(/0+$/u, "").length;
+};
+
+/** How many decimals a decimal's text writes, its exponent applied: trailing zeros don't count. */
+export const fractionDigits = (text: string) => {
+  const [mantissa = "", exponent = "0"] = text.split(/[eE]/u);
+  const [, fraction = ""] = mantissa.split(".");
+  return Math.max(0, fraction.replace(/0+$/u, "").length - Number(exponent));
 };
 
 /** A record value as plain text: scalars as they are, lists comma-joined, objects as JSON. */

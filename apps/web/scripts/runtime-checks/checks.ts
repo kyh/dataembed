@@ -3,6 +3,7 @@ import { commandMenu } from "./command-menu";
 import { evidenceAndCopilot } from "./copilot";
 import { dataSources } from "./data-sources";
 import {
+  exactNumbers,
   fieldEditor,
   multiSelectWithRemovedOption,
   partTypedDate,
@@ -42,6 +43,7 @@ export const CHECKS: readonly Check[] = [
   partTypedDate,
   multiSelectWithRemovedOption,
   relatedInViewersZone,
+  exactNumbers,
   mobile,
   consoleIconsHydration,
 ];
