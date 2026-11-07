@@ -5,12 +5,14 @@ import { ORPCError } from "@orpc/server";
 import type { View } from "@repo/contract/crm/view-schema";
 import { emptyViewConfig } from "@repo/contract/crm/view-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
+import { eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { view as viewTable } from "@repo/db/drizzle-schema";
 
 import { setPluginEnabled } from "../plugins/runtime";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
+import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   addMember,
@@ -47,6 +49,31 @@ const viewNamed = (schema: ObjectWithSchema, name: string): View => {
   return found;
 };
 
+/**
+ * Runs `update` while another transaction holds the view's row, which writes `change` only once
+ * the update waits for it: whatever the update read before waiting can't have seen the change.
+ */
+const updateOverHeldRow = async (
+  id: string,
+  change: Partial<typeof viewTable.$inferInsert>,
+  update: () => ReturnType<typeof updateView>,
+) => {
+  const { updating } = await db.transaction(async (tx) => {
+    await tx.select({ id: viewTable.id }).from(viewTable).where(eq(viewTable.id, id)).for("update");
+    const [holder] = await tx.execute(sql`SELECT pg_backend_pid() AS pid`);
+    const started = update();
+    await until(async () => {
+      const blocked = await db.execute(
+        sql`SELECT 1 FROM pg_stat_activity WHERE ${holder?.pid}::int = ANY(pg_blocking_pids(pid))`,
+      );
+      return blocked.length > 0;
+    }, "the update waits for the row");
+    await tx.update(viewTable).set(change).where(eq(viewTable.id, id));
+    return { updating: started };
+  });
+  await updating;
+};
+
 describe("views", { skip: dbSuiteSkip }, () => {
   let fixture: TestWorkspace;
   let deals: ObjectWithSchema;
@@ -64,6 +91,9 @@ describe("views", { skip: dbSuiteSkip }, () => {
   /** A view made by the owner: a shared table unless `parts` say otherwise. */
   const make = (parts: Partial<Parameters<typeof createView>[1]> & { name: string }) =>
     createView(fixture.workspace, { object: "deals", personal: false, type: "table", ...parts });
+
+  const setPersonal = (id: string, personal: boolean) =>
+    updateView(fixture.workspace, { object: "deals", personal, view: id });
 
   before(async () => {
     fixture = await createTestWorkspace("Owen");
@@ -392,6 +422,38 @@ describe("views", { skip: dbSuiteSkip }, () => {
       updateView(fixture.workspace, { object: "companies", personal: true, view: only.id }),
       (error: Error) => hasCode("BAD_REQUEST")(error) && error.message.includes("everyone sees"),
     );
+  });
+
+  test("an update keeps what another write changed while it waited for the row", async () => {
+    const { view } = await make({ name: "Racing config" });
+    const sorts = [{ attributeId: attributeId(deals, "amount"), direction: "desc" as const }];
+    await updateOverHeldRow(view.id, { config: { ...emptyViewConfig(), rowHeight: "tall" } }, () =>
+      updateView(fixture.workspace, { config: { sorts }, object: "deals", view: view.id }),
+    );
+    const { config } = viewNamed(await getObject(fixture.workspace, "deals"), "Racing config");
+    assert.equal(config.rowHeight, "tall");
+    assert.deepEqual(config.sorts, sorts);
+  });
+
+  test("a rename doesn't share a view made personal while it waited for the row", async () => {
+    const { view } = await make({ name: "Racing owner" });
+    await updateOverHeldRow(view.id, { ownerUserId: fixture.workspace.userId }, () =>
+      updateView(fixture.workspace, { name: "Renamed", object: "deals", view: view.id }),
+    );
+    const [stored] = await db.select().from(viewTable).where(eq(viewTable.id, view.id));
+    assert.equal(stored?.name, "Renamed");
+    assert.equal(stored?.ownerUserId, fixture.workspace.userId);
+  });
+
+  test("shared views made personal at once take their locks in one order", async () => {
+    const [{ view: first }, { view: second }] = await Promise.all([
+      make({ name: "Racing first" }),
+      make({ name: "Racing second" }),
+    ]);
+    for (let round = 0; round < 10; round += 1) {
+      await Promise.all([setPersonal(first.id, true), setPersonal(second.id, true)]);
+      await Promise.all([setPersonal(first.id, false), setPersonal(second.id, false)]);
+    }
   });
 
   test("removing a member removes their personal views", async () => {

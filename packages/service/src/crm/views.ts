@@ -225,11 +225,15 @@ const requireViewType = (type: string): RegisteredViewType => {
 };
 
 /** BAD_REQUEST unless views of `viewType` can be made here: its plugin is on. */
-const assertViewTypeOn = async (organizationId: string, viewType: RegisteredViewType) => {
+const assertViewTypeOn = async (
+  executor: DbExecutor,
+  organizationId: string,
+  viewType: RegisteredViewType,
+) => {
   if (viewType.tier === "core") {
     return;
   }
-  const enabled = await enabledPluginIds(organizationId);
+  const enabled = await enabledPluginIds(organizationId, getPluginRegistry(), executor);
   if (!enabled.has(viewType.pluginId)) {
     const kind = viewType.declaration.title.toLowerCase();
     throw badRequest(
@@ -439,17 +443,12 @@ const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) =>
 };
 
 /**
- * Inside `tx`, BAD_REQUEST unless the object keeps a shared view other than `viewId`: its shared
- * views are locked, so two changes at once can't take away its last one.
+ * Locks the object's shared views inside `tx`, so two changes at once can't take away its last
+ * one. Always in id order, and always before any single view's row (`lockViewRow`): a transaction
+ * that held its own row while it took these would deadlock against another doing the same.
  */
-const assertAnotherSharedView = async (
-  tx: DbExecutor,
-  organizationId: string,
-  objectId: string,
-  viewId: string,
-  message: string,
-) => {
-  const shared = await tx
+const lockSharedViews = (tx: DbExecutor, organizationId: string, objectId: string) =>
+  tx
     .select({ id: view.id })
     .from(view)
     .where(
@@ -459,15 +458,25 @@ const assertAnotherSharedView = async (
         isNull(view.ownerUserId),
       ),
     )
+    .orderBy(asc(view.id))
     .for("update");
-  if (!shared.some((row) => row.id !== viewId)) {
-    throw badRequest(message);
+
+/** A view of the workspace `viewer` sees as it stands now, locked inside `tx`; else NOT_FOUND. */
+const lockViewRow = async (tx: DbExecutor, viewer: Viewer, id: string) => {
+  const [row] = await tx
+    .select()
+    .from(view)
+    .where(and(visibleTo(viewer), eq(view.id, id)))
+    .for("update");
+  if (!row) {
+    throw notFound("No such view in this workspace.");
   }
+  return row;
 };
 
 export const createView = async (workspace: WorkspaceContext, input: CreateViewInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
-  await assertViewTypeOn(workspace.organizationId, requireViewType(input.type));
+  await assertViewTypeOn(db, workspace.organizationId, requireViewType(input.type));
   const attributes = await loadAttributeRows(db, workspace.organizationId, object.id);
   const { config, row } = await insertViewFromInput(
     db,
@@ -487,61 +496,67 @@ export const createView = async (workspace: WorkspaceContext, input: CreateViewI
  * Renames a view, changes the parts of its shared config the patch names (see
  * `mergeConfigPatch`), switches its type, merges options into its type's, or makes it personal
  * or shared. Options are read again only when they are given or the type changes, so a board
- * whose field was deleted can still be renamed.
+ * whose field was deleted can still be renamed. It merges into the row as it stands under a lock,
+ * so a write at the same moment keeps the parts this one doesn't name.
  */
 export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
-  const { object, row: existing } = await resolveViewRow(workspace, input);
-  const attributes = await loadAttributeRows(db, workspace.organizationId, existing.objectId);
-  const stored = readViewConfig(existing, attributes);
-  const nextType = input.type ?? existing.type;
-  const switching = nextType !== existing.type;
-  let { options } = stored;
-  if (switching || input.options !== undefined) {
-    const viewType = requireViewType(nextType);
-    if (switching) {
-      await assertViewTypeOn(workspace.organizationId, viewType);
+  const { object, row: found } = await resolveViewRow(workspace, input);
+  const attributes = await loadAttributeRows(db, workspace.organizationId, found.objectId);
+  const { config, row } = await db.transaction(async (tx) => {
+    const shared =
+      input.personal === undefined
+        ? []
+        : await lockSharedViews(tx, workspace.organizationId, found.objectId);
+    const existing = await lockViewRow(tx, workspace, found.id);
+    const stored = readViewConfig(existing, attributes);
+    const nextType = input.type ?? existing.type;
+    const switching = nextType !== existing.type;
+    let { options } = stored;
+    if (switching || input.options !== undefined) {
+      const viewType = requireViewType(nextType);
+      if (switching) {
+        await assertViewTypeOn(tx, workspace.organizationId, viewType);
+      }
+      const merged = jsonObjectSchema.parse(
+        mergeConfigPatch(stored.options[nextType] ?? {}, input.options ?? {}),
+      );
+      options = withTypeOptions(
+        options,
+        nextType,
+        resolveViewOptions(object, attributes, viewType, merged),
+      );
     }
-    const merged = jsonObjectSchema.parse(
-      mergeConfigPatch(stored.options[nextType] ?? {}, input.options ?? {}),
+    const sharedConfig = withAttributeIds(
+      object,
+      attributes,
+      parseOrBadRequest(
+        viewSharedConfigSchema,
+        mergeConfigPatch(sharedOf(stored), input.config),
+        "view config",
+      ),
     );
-    options = withTypeOptions(
-      options,
-      nextType,
-      resolveViewOptions(object, attributes, viewType, merged),
-    );
-  }
-  const shared = withAttributeIds(
-    object,
-    attributes,
-    parseOrBadRequest(
-      viewSharedConfigSchema,
-      mergeConfigPatch(sharedOf(stored), input.config),
-      "view config",
-    ),
-  );
-  const config = sanitized({ ...shared, options }, attributes);
-  const ownerUserId =
-    input.personal === undefined ? existing.ownerUserId : ownerFor(workspace, input.personal);
-  const row = await db.transaction(async (tx) => {
-    if (existing.ownerUserId === null && ownerUserId !== null) {
-      await assertAnotherSharedView(
-        tx,
-        workspace.organizationId,
-        existing.objectId,
-        existing.id,
+    const next = sanitized({ ...sharedConfig, options }, attributes);
+    const ownerUserId =
+      input.personal === undefined ? existing.ownerUserId : ownerFor(workspace, input.personal);
+    if (
+      existing.ownerUserId === null &&
+      ownerUserId !== null &&
+      !shared.some(({ id }) => id !== existing.id)
+    ) {
+      throw badRequest(
         `${object.labelPlural} needs a view everyone sees: share another one before making this one yours.`,
       );
     }
     const [updated] = await tx
       .update(view)
-      .set({ config, name: input.name ?? existing.name, ownerUserId, type: nextType })
-      .where(and(visibleTo(workspace), eq(view.id, existing.id)))
+      .set({ config: next, name: input.name ?? existing.name, ownerUserId, type: nextType })
+      .where(eq(view.id, existing.id))
       .returning();
-    return updated;
+    if (!updated) {
+      throw new Error("Updating the view returned no row.");
+    }
+    return { config: next, row: updated };
   });
-  if (!row) {
-    throw notFound("No such view in this workspace.");
-  }
   const state = await viewTypeStates(workspace.organizationId)(row.type);
   return { view: toView(row, config, state) };
 };
@@ -550,13 +565,12 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
   const { object, row: existing } = await resolveViewRow(workspace, ref);
   await db.transaction(async (tx) => {
     if (existing.ownerUserId === null) {
-      await assertAnotherSharedView(
-        tx,
-        workspace.organizationId,
-        existing.objectId,
-        existing.id,
-        `${object.labelPlural}' last shared view can't be deleted: an object always has a view everyone sees.`,
-      );
+      const shared = await lockSharedViews(tx, workspace.organizationId, existing.objectId);
+      if (!shared.some(({ id }) => id !== existing.id)) {
+        throw badRequest(
+          `${object.labelPlural}' last shared view can't be deleted: an object always has a view everyone sees.`,
+        );
+      }
     }
     await tx.delete(view).where(and(visibleTo(workspace), eq(view.id, existing.id)));
   });
