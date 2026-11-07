@@ -157,14 +157,16 @@ export const openViewTakesChanges: Check = {
     assert.equal(tweaked.rowHeight, "tall");
     await rowsAre(page, [GLOBEX], "and stays shown");
 
-    await viewSaved(page, async () => {
-      await pickRowHeight(page, "Medium");
-      await outside("Acme");
-    });
+    await outside("Acme");
+    await viewSaved(page, () => pickRowHeight(page, "Medium"));
     assert.deepEqual(saves.at(-1), saveOf("medium"));
-    const overlapped = await stored();
-    assert.deepEqual(overlapped.filter, filterFor("Acme"), "a save leaves a change it overlaps");
-    assert.equal(overlapped.rowHeight, "medium");
+    const unread = await stored();
+    assert.deepEqual(
+      unread.filter,
+      filterFor("Acme"),
+      "a save leaves a change the page hasn't read",
+    );
+    assert.equal(unread.rowHeight, "medium");
     await rowsAre(page, [ACME], "and its answer brings that change");
 
     await outside("Initech");

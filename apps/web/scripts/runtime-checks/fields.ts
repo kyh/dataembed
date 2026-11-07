@@ -313,13 +313,16 @@ export const multiSelectWithRemovedOption: Check = {
 
     const { page } = await open(run, person, `/${slug}/objects/companies/${first.id}`);
     const openTags = () => fieldRow(page, "Tags").getByRole("button").first().click();
-    const pick = (name: string) => page.getByRole("menuitemcheckbox", { name }).click();
+    const pick = (name: string) =>
+      page.getByRole("menuitemcheckbox", { exact: true, name }).click();
     await openTags();
-    assert.deepEqual(
-      await page.getByRole("menuitemcheckbox").allTextContents(),
-      ["A", "B", "c"],
-      "the menu lists the removed value",
-    );
+    await eventually(async () => {
+      assert.deepEqual(
+        await page.getByRole("menuitemcheckbox").allTextContents(),
+        ["A", "B", "c"],
+        "the menu lists the removed value",
+      );
+    });
     await pick("B");
     await page.keyboard.press("Escape");
     await eventually(async () => {
