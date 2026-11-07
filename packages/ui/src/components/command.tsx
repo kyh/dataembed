@@ -25,6 +25,7 @@ const Command = ({ className, ...props }: React.ComponentProps<typeof CommandPri
   />
 );
 
+/** The title and description sit inside the popup, so they exist only while it is open. */
 const CommandDialog = ({
   title = "Command Palette",
   description = "Search for a command to run...",
@@ -44,7 +45,6 @@ const CommandDialog = ({
       className={cn("top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0", className)}
       showCloseButton={showCloseButton}
     >
-      {/* Inside the popup, so the title and description exist only while it is open. */}
       <DialogHeader className="sr-only">
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>

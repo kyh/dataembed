@@ -54,13 +54,13 @@ export const FieldsOptionsForm = ({
         {rows.map((attribute) => {
           const at = shown.indexOf(attribute.id);
           const checkboxId = `${id}-${attribute.id}`;
+          const onlyOneShown = at !== -1 && shown.length === 1;
           return (
             <li key={attribute.id} className="flex items-center gap-2 text-sm">
               <Checkbox
                 id={checkboxId}
                 checked={at !== -1}
-                // The section always shows a field: the last one stays.
-                disabled={at !== -1 && shown.length === 1}
+                disabled={onlyOneShown}
                 onCheckedChange={(checked) => toggle(attribute.id, checked)}
               />
               <label htmlFor={checkboxId} className="flex min-w-0 flex-1 items-center gap-1.5">

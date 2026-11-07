@@ -89,7 +89,10 @@ const PluginCard = ({
   );
 };
 
-/** A plugin a workspace turns on or off: its switch, state, and whether it follows its default. */
+/**
+ * A plugin a workspace turns on or off: its switch, state, and whether it follows its default. A
+ * plugin that's off needs nothing yet; its readiness shows once it's turned on.
+ */
 const SwitchedPluginCard = ({ plugin }: { plugin: PluginInfo }) => {
   const toggle = usePluginToggle(plugin);
   const mayChangeAi = useMayCall(["ai", "updateSettings"]);
@@ -104,7 +107,6 @@ const SwitchedPluginCard = ({ plugin }: { plugin: PluginInfo }) => {
         </>
       }
     >
-      {/* A plugin that's off needs nothing yet; its readiness shows once it's turned on. */}
       {toggle.state === "needs_configuration" && plugin.stateMessage ? (
         <p className="text-xs text-amber-700 dark:text-amber-400">
           {aiSetupMessageFor(plugin.stateMessage, mayChangeAi)}

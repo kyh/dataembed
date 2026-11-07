@@ -98,13 +98,13 @@ const hasSettings = (plugin: PluginInfo) => {
 
 /**
  * The plugin's settings, from its zod schema (as JSON Schema with its current values): read-only
- * for members. A cleared field resets to its default; only what changed is saved.
+ * for members. A cleared field resets to its default; only what changed is saved. Keyed by the
+ * values, so the form starts afresh once the page has the saved ones.
  */
 const PluginSettings = ({ plugin, readOnly }: { plugin: PluginInfo; readOnly: boolean }) => {
   const update = useUpdatePluginSettings();
   return (
     <JsonSchemaForm
-      // A fresh form once the page has the saved values.
       key={JSON.stringify(plugin.settings.values)}
       schema={plugin.settings.schema}
       values={plugin.settings.values}
@@ -129,7 +129,11 @@ const PluginHeaderControl = ({ plugin, toggle }: { plugin: PluginInfo; toggle: P
     </label>
   );
 
-/** A plugin's page: switch, readiness, settings, secrets and what it adds. */
+/**
+ * A plugin's page: switch, readiness, settings, secrets and what it adds. A plugin that's off
+ * needs nothing yet: its readiness shows once it's turned on, linking to the AI settings when what
+ * it needs is the workspace's model.
+ */
 export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
   const workspace = useWorkspaceSlug();
   const { plugin } = useSuspenseQuery(orpc.plugins.get.queryOptions({ input: { pluginId } })).data;
@@ -166,7 +170,6 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
               : "Only workspace admins can turn this plugin on or off and change its settings."}
           </AdminOnlyNote>
         )}
-        {/* A plugin that's off needs nothing yet; its readiness shows once it's turned on. */}
         {toggle.state === "needs_configuration" ? (
           <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
             <TriangleAlertIcon
@@ -177,7 +180,6 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
               {plugin.stateMessage === null
                 ? "This plugin needs configuration before it can run."
                 : aiSetupMessageFor(plugin.stateMessage, mayChangeAi)}{" "}
-              {/* A plugin that needs the workspace's model: fixed in the AI settings. */}
               {mayChangeAi && pointsToAiSettings(plugin.stateMessage) ? (
                 <Link
                   href={settingsHref(workspace, "ai")}
