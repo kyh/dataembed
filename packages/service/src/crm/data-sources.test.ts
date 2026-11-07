@@ -15,12 +15,14 @@ import {
   createConnectedFixture,
   customerConnection,
   customerDatabaseUrl,
+  heldViewSql,
+  holdReads,
 } from "../testing/connected-source";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
 import { startPgProxy, targetOf } from "../testing/pg-proxy";
 import { routerClientFor } from "../testing/router-client";
-import { until } from "../testing/timing";
+import { timed, until } from "../testing/timing";
 import { closeTestPools } from "../testing/workspace-fixture";
 import { deleteDataSource, introspectDataSource, updateConnection } from "./data-sources";
 import { syncDataSource } from "./import";
@@ -36,12 +38,11 @@ CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
 CREATE TABLE ${S}.payroll (id int PRIMARY KEY, salary numeric NOT NULL);
 `;
 
-/** A view whose every read takes 3 s. */
-const SLOW = (S: string) => `
+/** A view a test holds reads of. */
+const HELD = (S: string) => `
 CREATE TABLE ${S}.customers (id int PRIMARY KEY, name text NOT NULL);
 INSERT INTO ${S}.customers VALUES (1, 'Ann');
-CREATE VIEW ${S}.slow_customers AS
-  SELECT customers.id, customers.name FROM ${S}.customers CROSS JOIN pg_sleep(3) AS slept;
+${heldViewSql(S, "customers")}
 `;
 
 describe("data source introspection", { skip: dbSuiteSkip }, () => {
@@ -125,23 +126,22 @@ describe("data source introspection", { skip: dbSuiteSkip }, () => {
     assert.ok(await stamped());
   });
 
-  test("disconnecting answers at once, while a slow read of the source runs to its end", async () => {
-    const other = await createConnectedFixture(SLOW, ["slow_customers"]);
+  test("disconnecting answers while a read of the source is held, which then runs to its end", async () => {
+    const other = await createConnectedFixture(HELD, ["held_customers"]);
     try {
-      const reading = listRecords(other.owner.workspace, { object: "slow_customers" });
-      await until(async () => {
-        const sleeping = await other.customer.unsafe(
-          "SELECT 1 FROM pg_stat_activity WHERE wait_event = 'PgSleep' AND query LIKE $1",
-          [`%${other.schema}%`],
-        );
-        return sleeping.length > 0;
-      }, "the slow read is running");
-      const started = Date.now();
-      await deleteDataSource(other.owner.workspace, other.dataSourceId);
-      assert.ok(Date.now() - started < 1000, `disconnecting took ${Date.now() - started} ms`);
-      // The read in flight finishes on the pool being drained.
-      const page = await reading;
-      assert.equal(page.rows.length, 1);
+      const hold = await holdReads(other.customer, other.S);
+      try {
+        const reading = timed(listRecords(other.owner.workspace, { object: "held_customers" }));
+        await until(hold.waiting, "the read is waiting on the lock");
+        await deleteDataSource(other.owner.workspace, other.dataSourceId);
+        assert.equal(await hold.waiting(), true, "disconnecting didn't wait for the read");
+        await hold.release();
+        // The read in flight finishes on the pool being drained.
+        const { value: page } = await reading;
+        assert.equal(page?.rows.length, 1);
+      } finally {
+        await hold.release();
+      }
     } finally {
       await other.remove();
     }

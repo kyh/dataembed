@@ -46,9 +46,10 @@ Deploys to Vercel as a single project — the eve copilot ships as a private ser
 Next.js app. Set `DATA_ENCRYPTION_KEY` (32 random bytes, base64) from the first deploy, so stored
 credentials survive an auth-secret rotation, and `RESEND_API_KEY` so password-reset email can be
 sent. Self-hosting works too: build the copilot with `pnpm -F @repo/web build:eve` as well as
-`pnpm build` before `pnpm -F @repo/web start`, set `BETTER_AUTH_URL` to the origin you serve the
-app from, or sign-up fails with `INVALID_ORIGIN`, and behind a proxy set `AUTH_CLIENT_IP_HEADER`
-or `AUTH_TRUSTED_PROXIES` so the sign-in rate limits see real client addresses.
+`pnpm build`, run `pnpm -F @repo/web start:eve` beside `pnpm -F @repo/web start` (`next start`
+doesn't start the copilot by itself), set `BETTER_AUTH_URL` to the origin you serve the app from,
+or sign-up fails with `INVALID_ORIGIN`, and behind a proxy set `AUTH_CLIENT_IP_HEADER` or
+`AUTH_TRUSTED_PROXIES` so the sign-in rate limits see real client addresses.
 
 ## License
 

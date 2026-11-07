@@ -38,7 +38,7 @@ const requireCopilotOn = async (workspace: WorkspaceContext) => {
 
 const agent = os.agent.use(requireWorkspace);
 
-// The server reaches eve's HTTP channel on the app's own origin: withEve serves `/eve/v1/*` there
+// The server reaches eve's HTTP channel on the app's own origin: withEve proxies `/eve/v1/*` there
 // in every topology (next dev, Vercel, next start, and a split host via EVE_NEXT_PRODUCTION_ORIGIN).
 export const agentRouter = {
   deleteThread: agent.deleteThread.handler(async ({ context, input }) => ({

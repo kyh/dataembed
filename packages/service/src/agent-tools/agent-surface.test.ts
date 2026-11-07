@@ -182,6 +182,14 @@ describe("the agent surface", () => {
     assert.equal(toolNameOf(["dataSources", "importTables"]), "data_sources_import_tables");
   });
 
+  test("plugin tools point at stateMessage: a failed readiness check names nothing missing", () => {
+    for (const name of ["plugins_get", "plugins_list"]) {
+      const { description } = toolNamed(name);
+      assert.match(description, /needs_configuration[^)]*stateMessage says why/u, name);
+      assert.doesNotMatch(description, /what it lacks/u, name);
+    }
+  });
+
   test("every input is one z.object whose JSON Schema is an object; none names a workspace", () => {
     for (const { path, procedure } of procedures) {
       const input = inputSchemaOf(procedure);

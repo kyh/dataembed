@@ -139,21 +139,22 @@ answer's `json.token` (`de_…`) is shown only there.
 
 `.env` at the repo root; every app loads it via `dotenv -e ../../.env`. See `.env.example`.
 
-| Key                                                       | Needed for                                                                         |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `POSTGRES_URL`                                            | **Required.** Our database: metadata, overlay, and every managed workspace.        |
-| `POSTGRES_URL_NON_POOLING`                                | Optional: a direct connection drizzle-kit uses instead (behind a pooler).          |
-| `BETTER_AUTH_SECRET`                                      | **Required.** Sessions; root for derived keys (agent tokens, run engine).          |
-| `BETTER_AUTH_URL`                                         | **Required** off `localhost:$PORT` and Vercel: the auth origin (see below).        |
-| `DATA_ENCRYPTION_KEY`                                     | Encrypts stored credentials. Set it in production (see below).                     |
-| `AI_GATEWAY_API_KEY` / `AI_DEFAULT_MODEL`                 | Default model access for workspaces that don't bring their own key.                |
-| `EXA_API_KEY` · `PARALLEL_API_KEY` · `FIRECRAWL_API_KEY`  | Deployment-wide fallbacks for the web-search plugin's per-workspace secrets.       |
-| `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`                         | `true` lets data sources (only) use private/loopback hosts. Development only.      |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`               | Shows and wires the GitHub sign-in button.                                         |
-| `RESEND_API_KEY` / `EMAIL_FROM`                           | Password-reset (**required in production**) and invitation email; dev logs links.  |
-| `EVE_NEXT_PRODUCTION_PORT` / `EVE_NEXT_PRODUCTION_ORIGIN` | Self-hosted copilot: where `next start` reaches the built eve service (see below). |
-| `AUTH_TRUSTED_PROXIES` / `AUTH_CLIENT_IP_HEADER`          | Self-hosted behind a proxy: which client IP the sign-in rate limits key on.        |
-| `VERCEL_AUTOMATION_BYPASS_SECRET`                         | Set by Vercel's automation bypass: the server's calls to itself pass protection.   |
+| Key                                                       | Needed for                                                                        |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `POSTGRES_URL`                                            | **Required.** Our database: metadata, overlay, and every managed workspace.       |
+| `POSTGRES_URL_NON_POOLING`                                | Optional: a direct connection drizzle-kit uses instead (behind a pooler).         |
+| `BETTER_AUTH_SECRET`                                      | **Required.** Sessions; root for derived keys (agent tokens, run engine).         |
+| `BETTER_AUTH_URL`                                         | **Required** off `localhost:$PORT` and Vercel: the auth origin (see below).       |
+| `DATA_ENCRYPTION_KEY`                                     | Encrypts stored credentials. Set it in production (see below).                    |
+| `AI_GATEWAY_API_KEY` / `AI_DEFAULT_MODEL`                 | Default model access for workspaces that don't bring their own key.               |
+| `EXA_API_KEY` · `PARALLEL_API_KEY` · `FIRECRAWL_API_KEY`  | Deployment-wide fallbacks for the web-search plugin's per-workspace secrets.      |
+| `DATA_SOURCE_ALLOW_PRIVATE_HOSTS`                         | `true` lets data sources (only) use private/loopback hosts. Development only.     |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`               | Shows and wires the GitHub sign-in button.                                        |
+| `RESEND_API_KEY` / `EMAIL_FROM`                           | Password-reset (**required in production**) and invitation email; dev logs links. |
+| `EVE_NEXT_PRODUCTION_PORT` / `EVE_NEXT_PRODUCTION_ORIGIN` | Self-hosted copilot: where `next build` points the `/eve/v1/*` proxy (see below). |
+| `APP_ORIGIN`                                              | Self-hosted copilot: the app's origin for eve, when `BETTER_AUTH_URL` is unset.   |
+| `AUTH_TRUSTED_PROXIES` / `AUTH_CLIENT_IP_HEADER`          | Self-hosted behind a proxy: which client IP the sign-in rate limits key on.       |
+| `VERCEL_AUTOMATION_BYPASS_SECRET`                         | Set by Vercel's automation bypass: the server's calls to itself pass protection.  |
 
 Missing keys disable a feature rather than crashing boot — `packages/service/src/env.ts` parses the
 package's environment once, with a default or `optional()` for every key. A malformed one fails
@@ -181,12 +182,19 @@ reaches a task, and its cache hash, only through `globalEnv`.
   at boot). Don't expose `next start` directly: it can't tell a client's `X-Forwarded-For` from a
   proxy's. Vercel needs neither.
 - **Self-hosting the copilot.** Vercel builds and runs eve as a service of the project by itself.
-  Elsewhere, run `pnpm -F @repo/web build:eve` (`eve build`: it compiles the agent into
-  `apps/web/.output`) as well as `pnpm build`; `next start` then starts that service on port 4274
-  (`EVE_NEXT_PRODUCTION_PORT` changes it) and proxies `/eve/v1/*` to it. When your host runs eve
-  itself, set `EVE_NEXT_PRODUCTION_ORIGIN` to the origin serving eve's private route prefix, for
-  the build and `next start` alike. Either way the browser and the server reach eve on the app's
-  own origin.
+  Elsewhere eve is a second process: `next start` proxies `/eve/v1/*` to it but doesn't start it.
+  Run `pnpm -F @repo/web build:eve` (`eve build`: it compiles the agent into `apps/web/.output`) as
+  well as `pnpm build`, then `pnpm -F @repo/web start:eve` beside `pnpm -F @repo/web start`, with
+  the same environment and under a process manager. `start:eve` serves that output on
+  `127.0.0.1:4274`. `EVE_NEXT_PRODUCTION_PORT` changes the port: set it for `next build`, which
+  writes the proxy's target into the build, and for `start:eve`. eve's `PORT` is its own, so its
+  process reads the app's origin from `BETTER_AUTH_URL`, else `APP_ORIGIN`, which `start:eve`
+  defaults to `http://localhost:$PORT` (the app's `PORT`). Workflow state lands in
+  `apps/web/.eve/.workflow-data`: keep it on persistent storage. When your host runs eve itself,
+  give that process `BETTER_AUTH_URL` or `APP_ORIGIN`, and set `EVE_NEXT_PRODUCTION_ORIGIN` for
+  `next build` to an origin that forwards `/_eve_internal/eve/eve/v1/*` to eve's `/eve/v1/*`.
+  Either way the browser and the server reach eve on the app's own origin: `GET /eve/v1/health`
+  there answers 200 when eve is up.
 - **Auth rate limits** are per client IP, counted in Postgres: sign-in 10/min, sign-up 5/min,
   password-reset requests 3 per 5 min, every other `/api/auth` path 100/min (a few account paths
   are stricter; session reads aren't counted). Per person, on the same counters
@@ -299,17 +307,20 @@ minutes, most of it the dev server compiling pages the first time.
 **The UI, end to end.** `apps/web/scripts/runtime-checks.ts` drives the UI with Playwright against
 a running server: 22 checks across plugins, the command menu, boards, views, fields, layouts, the
 sidebar, data sources, open pages taking outside changes and mobile, with no console errors or
-hydration warnings allowed anywhere. Start `next dev`, or `next build` then `next start`, with
-`DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`, and give the suite the server's `POSTGRES_URL`:
+hydration warnings allowed anywhere. Start `next dev`, or `next build` then `next start` with
+`start:eve` beside it, with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`, and give the suite the
+server's `POSTGRES_URL`:
 
 ```sh
 RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only=4,10 for a subset
 ```
 
 `RUNTIME_ARTIFACTS` names a folder for a failed check's screenshots and aria snapshots. It needs
-Playwright's Chromium. Production refuses data-source TLS Off, so on `next start` the data-sources
-check stops at that refusal; its connect and import steps run on `next dev`. `next build`
-type-checks `apps/web/scripts/**`, so a type error in a script fails the app build.
+Playwright's Chromium. Check 11 asks eve for its health on the app's origin, so `next start` needs
+`build:eve`'s output (`--skip-sandbox-prewarm` builds it without Docker or microsandbox, for this
+and not for a deployment). Production refuses data-source TLS Off, so on `next start` the
+data-sources check stops at that refusal; its connect and import steps run on `next dev`.
+`next build` type-checks `apps/web/scripts/**`, so a type error in a script fails the app build.
 
 Don't stop at typecheck — open the flow and look at it.
 

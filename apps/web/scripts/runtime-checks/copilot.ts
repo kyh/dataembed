@@ -1,4 +1,4 @@
-/** AI evidence on a record page, and an admin turning the copilot off. */
+/** AI evidence on a record page, eve on the app's origin, an admin turning the copilot off. */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
@@ -35,6 +35,13 @@ export const evidenceAndCopilot: Check = {
 
     const dock = page.locator("[data-side-panel]");
     const toggle = page.getByRole("button", { name: /^(?:Open|Close) Copilot/u });
+    const eve = await fetch(`${run.origin}/eve/v1/health`);
+    assert.equal(
+      eve.status,
+      200,
+      "eve answers on the app's origin (`next start` needs `start:eve`)",
+    );
+
     const threadId = randomUUID();
     const before = await rpc(run.owner, "agent/token", { threadId }, slug);
     assert.equal(before.status, 404, "with the copilot on, only the unknown thread is refused");
