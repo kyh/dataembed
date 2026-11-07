@@ -6,17 +6,12 @@ import type { InfiniteData } from "@tanstack/react-query";
 
 import type { SortItem } from "@repo/contract/crm/filter-schema";
 import type { JsonValue, RecordRow, recordValuesInput } from "@repo/contract/crm/value-schema";
-import type { RecordPage, WrittenRecord } from "@repo/contract/record/record-schema";
+import type { RecordPage } from "@repo/contract/record/record-schema";
+import { withTotal } from "@repo/contract/record/record-schema";
 import { z } from "zod";
 
 /** One column's loaded pages, as its infinite query caches them. */
 export type ColumnPages = InfiniteData<RecordPage, string | undefined>;
-
-const withTotal = (page: RecordPage, delta: number): RecordPage => ({
-  ...page,
-  total:
-    page.total === null ? null : { ...page.total, count: Math.max(0, page.total.count + delta) },
-});
 
 /** The column's pages without the card, its total one less. */
 const withoutCard = (data: ColumnPages | undefined, recordId: string): ColumnPages | undefined => {
@@ -154,10 +149,6 @@ export const moveCardInPages = ({ compare, from, row, to }: CardMove) => ({
   from: withoutCard(from, row.id),
   to: withCard(withoutCard(to, row.id), row, compare),
 });
-
-/** The record a write read back, as a card; null when the write returned only its id. */
-export const readBackRow = (record: WrittenRecord): RecordRow | null =>
-  record.readBack ? { cells: record.cells, id: record.id, values: record.values } : null;
 
 /** The column's pages with the card a write read back in place of the one shown. */
 export const withReadBack = (

@@ -16,6 +16,7 @@ import { recordValuesInput } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
 import type { ReferenceLabels } from "@repo/contract/record/record-schema";
+import { readBackRow } from "@repo/contract/record/record-schema";
 import { recordTitle } from "@repo/contract/record/record-title";
 import { objectHref } from "@repo/contract/workspace/workspace-paths";
 import type { RecordSlotContext } from "@repo/plugin-sdk/contributions/panels";
@@ -40,7 +41,6 @@ import { useReferenceLabels } from "@/components/records/records-context";
 import type { OptimisticWrite } from "@/components/records/optimistic-writes";
 import { applyWrite, revertWrite } from "@/components/records/optimistic-writes";
 import { usePluginRunner } from "@/components/records/use-plugin-runner";
-import { readBackRow } from "@/components/records/written-records";
 import { orpc } from "@/orpc/client";
 
 export const RecordViewSkeleton = () => (

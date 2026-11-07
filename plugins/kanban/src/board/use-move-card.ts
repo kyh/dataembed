@@ -6,11 +6,12 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { readBackRow } from "@repo/contract/record/record-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 
 import type { BoardColumn } from "./columns";
 import type { ColumnPages, WrittenValues } from "./move";
-import { groupValueOf, moveCardInPages, readBackRow, withReadBack } from "./move";
+import { groupValueOf, moveCardInPages, withReadBack } from "./move";
 
 /** A column the board shows, with the key its records are cached under. */
 export interface LoadedColumn {
