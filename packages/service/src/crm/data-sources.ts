@@ -30,7 +30,7 @@ import type { WorkspaceContext } from "../workspace/workspace-context";
 import { assertScope, hasScope, isWorkspaceAdmin } from "../workspace/workspace-context";
 import type { DataSourceRow } from "./dto";
 import { toDataSource } from "./dto";
-import { badRequest } from "./errors";
+import { badRequest, conflict } from "./errors";
 import { requireDataSourceRef } from "./metadata";
 import { dataSourceNameTaken, NAME_INDEXES, violatesIndex } from "./names";
 import {
@@ -202,7 +202,11 @@ const settingsAfter = async (row: DataSourceRow, input: UpdateDataSourceInput) =
   };
 };
 
-/** Saves `changes` on a connected source, a concurrent writer taking its name being CONFLICT. */
+/**
+ * Saves `changes` on a connected source, a concurrent writer taking its name being CONFLICT. So is
+ * a connection saved since `row` was read: writing the version it wrote would keep alive the pool
+ * opened under that version, on the settings this save replaces.
+ */
 const saveSource = async (
   workspace: WorkspaceContext,
   row: DataSourceRow,
@@ -213,12 +217,16 @@ const saveSource = async (
       .update(dataSource)
       .set(changes)
       .where(
-        and(eq(dataSource.organizationId, workspace.organizationId), eq(dataSource.id, row.id)),
+        and(
+          eq(dataSource.organizationId, workspace.organizationId),
+          eq(dataSource.id, row.id),
+          eq(dataSource.secretVersion, row.secretVersion),
+        ),
       )
       .returning(),
   );
   if (!updated) {
-    throw new Error("Updating the data source returned no row.");
+    throw conflict(`"${row.name}" changed while this was saving, so nothing was saved. Try again.`);
   }
   return updated;
 };
