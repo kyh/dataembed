@@ -6,7 +6,6 @@ import {
   useEffect,
   useEffectEvent,
   useId,
-  useMemo,
   useReducer,
   useState,
 } from "react";
@@ -186,7 +185,8 @@ export const useLayoutEditor = (
     return () => releaseEditMode(editorId);
   }, [editing, editingElsewhere, editorId]);
 
-  const moveFocus = useMemo(() => createMoveFocus(), []);
+  // oxlint-disable-next-line react/hook-use-state -- made once for the editor's life: nothing sets it
+  const [moveFocus] = useState(createMoveFocus);
   // After the frames' own effects: a frame of this commit has had its turn.
   useEffect(() => {
     moveFocus.settled();
