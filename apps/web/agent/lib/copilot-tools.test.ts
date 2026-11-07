@@ -19,6 +19,7 @@ if (databaseUrl) {
   process.env.POSTGRES_URL = databaseUrl;
 }
 
+const { APP_URL } = await import("@repo/service/auth/app-url");
 const { COPILOT_AUTHENTICATOR } = await import("@repo/service/agent-tools/copilot-auth");
 const { AGENT_TOOLS, agentToolsFor, findAgentTool } =
   await import("@repo/service/agent-tools/registry");
@@ -131,7 +132,7 @@ describe("the copilot's tools for a workspace member", { skip }, async () => {
       .object({ record: z.object({ id: z.string(), url: z.string() }) })
       .parse(created);
     assert.ok(
-      record.url.startsWith(`http://localhost:3000/${fixture.slug}/objects/companies/`),
+      record.url.startsWith(`${APP_URL}/${fixture.slug}/objects/companies/`),
       `a link into the workspace: ${record.url}`,
     );
     const events = await runCopilotCall(
