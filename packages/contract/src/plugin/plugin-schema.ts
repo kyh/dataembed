@@ -153,7 +153,7 @@ export interface PluginInfo {
   settings: { schema: JsonObject; values: JsonObject };
   /** The one source of truth for on/off: on is `state !== "disabled"`. */
   state: PluginState;
-  /** What a plugin that needs configuration lacks; null otherwise. */
+  /** Why a plugin in `needs_configuration` isn't ready, as a sentence to show; null otherwise. */
   stateMessage: string | null;
   tier: PluginTier;
 }

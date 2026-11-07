@@ -109,7 +109,7 @@ Tools name objects and fields by **slug** (or id, or a field's label), and views
 
 `views_create` makes a view of any type `workspace_describe` lists under `viewTypes`, with its `options`: `{"type":"kanban/board","options":{"groupBy":"stage"}}` makes a board. `personal: true` keeps it to the person the agent acts for. `views_update` switches a view's `type` (each type keeps its options), and `views_reorder` sets the order, naming every view the caller sees once; other people's personal views keep their places. `records_list` takes `group` (`{"attributeId":"stage","value":"won"}`, `null` for no value) to read one column of a board. `objects_reorder` sets the order of the workspace's objects.
 
-A view says whether its type can show (`typeState`), and a plugin says whether it's on (`state`, with `stateMessage` for what's missing).
+A view says whether its type can show (`typeState`), and a plugin says whether it's on (`state`, with `stateMessage` for why it isn't ready).
 
 ### Page layouts
 

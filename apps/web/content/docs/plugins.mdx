@@ -17,7 +17,7 @@ A plugin's page has its settings and keys, and **What it adds** lists what it co
 
 - **Settings** are ordinary values (numbers, text, choices) stored per workspace.
 - **API keys** (secrets) are write-only: the page shows only whether a key is **Set** by the workspace, comes **From environment** (the deployment provides one), or is **Not set**. Keys are stored encrypted.
-- **Needs configuration** means the plugin is on but can't run yet — no AI model, or no search key — and says what's missing. Its actions stay hidden in the grid until it's ready.
+- **Needs configuration** means the plugin is on but can't run yet — no AI model, or no search key — and says why. Its actions stay hidden in the grid until it's ready. If the check itself couldn't finish, the plugin says that instead, its actions stay, and running one asks you to try again.
 
 Turning a plugin on or off and changing its settings and keys is for owners and admins.
 
