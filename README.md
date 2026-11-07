@@ -54,8 +54,10 @@ anyone else, and a send that fails is only logged.
 A deploy doesn't touch the database. A person pushes the schema with `pnpm db:push-remote`, never
 an agent or CI: it reads `POSTGRES_URL` (or `POSTGRES_URL_NON_POOLING`) from
 `.env.production.local` and brings that database to the schema in the code. There are no
-migrations: onto an older schema the push is destructive, dropping what the code no longer has, so
-read what it asks before you confirm. It has to land with the deploy, as the code and the schema
+migrations: onto an older schema the push is destructive, dropping what the code no longer has, and
+it only asks about tables and columns that hold data. So read the plan first:
+`pnpm db:push-remote --explain` prints the SQL and runs nothing; where data would go, it stops until
+you pass the `--hints` it names. The push has to land with the deploy, as the code and the schema
 must match.
 
 ### Self-hosting
@@ -76,7 +78,7 @@ sign-in rate limits see real client addresses.
 `build:eve` also prepares a sandbox template, which wants Docker. Without it, on Apple Silicon or
 Linux with KVM, the build stops at `failed to initialize sandbox template "root"`: run
 `pnpm -F @repo/web build:eve --skip-sandbox-prewarm` instead. That output is safe to deploy, since
-the copilot has no shell or file tools and never opens a sandbox
+the copilot has no shell or file tools and the panel never makes it open a sandbox
 ([why](AGENTS.md#environment), under "`build:eve` without Docker").
 
 ### Running under a supervisor
@@ -92,9 +94,16 @@ Run both processes under a supervisor: nothing else restarts them.
   on eve's own port (`127.0.0.1:4274`) it answers for eve alone. A supervisor sees an exit, not a
   hung process, so point your monitor at it as well.
 - **Keep `apps/web/.eve/.workflow-data` on persistent storage.** It holds the copilot's
-  conversations and running turns. With it a restart loses nothing: conversations read back, and
-  an approval still waiting can be approved. Without it they open empty. A release into a new
-  directory, a replaced container and `pnpm -F @repo/web clean` all lose it.
+  conversations and running turns. With it a restart keeps settled conversations, which read back,
+  and approvals still waiting, which can be approved. Without it they open empty. A release into a
+  new directory, a replaced container and `pnpm -F @repo/web clean` all lose it.
+- **A running turn waits out a restart.** Stopped or killed mid-turn, eve holds that turn until the
+  step's lease ends, 860 seconds after the step began (`WORKFLOW_INLINE_OWNERSHIP_LEASE_SECONDS`),
+  or until eve starts, if it stayed down longer. Meanwhile the panel shows Thinking, and a message
+  in that conversation waits behind the turn. Then eve re-runs the step and the turn finishes, so
+  an approved write lands some 14 minutes after its approval. Leave such a turn alone: redo the
+  write in a new conversation and the late one lands on top of it. eve re-runs the whole step, so a
+  write that had already gone through runs twice.
 
 A sample systemd unit for the copilot, for a checkout at `/srv/dataembed` with `.env` in it, which
 both scripts read, and `pnpm` on the unit's `PATH`. `ExecStartPost` holds the unit as starting

@@ -188,12 +188,15 @@ reaches a task, and its cache hash, only through `globalEnv`.
   `apps/web/.output`) as well as `pnpm build`, then `pnpm -F @repo/web start:eve` beside
   `pnpm -F @repo/web start`, with the same environment and under a supervisor: the README's
   [Running under a supervisor](README.md#running-under-a-supervisor) has the restart policy, the
-  process group, the health probe and a sample unit. `start:eve` serves that output on
+  process group, the health probe, what a restart does to a running turn and a sample unit.
+  `start:eve` serves that output on
   `127.0.0.1:4274`. `EVE_NEXT_PRODUCTION_PORT` changes the port: set it for `next build`, which
   writes the proxy's target into the build, and for `start:eve`. eve's `PORT` is its own, so its
   process reads the app's origin from `BETTER_AUTH_URL`, else `APP_ORIGIN`, which `start:eve`
   defaults to `http://localhost:$PORT` (the app's `PORT`). Workflow state lands in
-  `apps/web/.eve/.workflow-data`: keep it on persistent storage. Next sets `NODE_ENV=production`
+  `apps/web/.eve/.workflow-data`: keep it on persistent storage. A turn cut off by a restart comes
+  back only once its step's 860-second lease has ended, so a test of one has to wait that long:
+  until then it looks stuck for good. Next sets `NODE_ENV=production`
   itself and eve doesn't, though copilot tools run production's checks in eve's process, so
   `start:eve` sets it. When your host runs eve itself, give that process `NODE_ENV=production` and
   `BETTER_AUTH_URL` or `APP_ORIGIN`, and set `EVE_NEXT_PRODUCTION_ORIGIN` for

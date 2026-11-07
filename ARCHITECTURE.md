@@ -893,8 +893,8 @@ section, its occupant.
 - **Agents.** `layouts_get`, `layouts_history`, `layouts_update` and `layouts_restore` take the same
   ops and refuse the same way. The copilot's approval card shows a layout change as Before → After
   (`plugins/copilot/src/layout-diff.ts`). On a real model's run that card shows Before and After
-  correctly, and the stored layout matches it. eve's mock can't write arrays, so what CI runs never
-  reaches the card, and unit tests hold it there.
+  correctly, and the stored layout matches it. eve's mock can't write arrays, so the e2e never
+  reaches the card, CI runs no copilot turn, and unit tests hold it there.
 - **Object order isn't a layout.** `object.position` is one order for the sidebar, the home page and
   object lists, set by `objects.reorder` (`reorderObjects`, `crm/objects.ts`), which names every
   object once.
