@@ -113,6 +113,8 @@ export const recordPage: Check = {
         "Drag Activity",
       ]);
     });
+    // Not straight after the drag: dnd-kit swallows clicks, an Enter's too, just after a drop.
+    await sectionAction(page, "Activity", "Hide");
     // A drag stays in its slot: the menu is what moves a section to another.
     const relatedMenu = page.getByRole("button", { exact: true, name: "Related records options" });
     await relatedMenu.focus();
@@ -126,7 +128,6 @@ export const recordPage: Check = {
         "focus follows the section Move to moved",
       );
     });
-    await sectionAction(page, "Activity", "Hide");
     await sectionAction(page, "Fields", "Configure…");
     const sheet = page.getByRole("dialog", { name: "Configure Fields" });
     await sheet.getByRole("checkbox", { name: "Domain" }).click();
