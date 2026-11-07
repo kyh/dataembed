@@ -140,15 +140,22 @@ const openBoard = async (
     );
     return null;
   };
-  renderToString(
-    <QueryClientProvider client={queryClient}>
-      <PluginHostContext value={fakeHost({ orpc })}>
-        <Probe />
-      </PluginHostContext>
-    </QueryClientProvider>,
-  );
-  const [move] = moves;
-  assert.ok(move);
+  /** Renders the board, and moves cards as that render of it does. */
+  const show = () => {
+    renderToString(
+      <QueryClientProvider client={queryClient}>
+        <PluginHostContext value={fakeHost({ orpc })}>
+          <Probe />
+        </PluginHostContext>
+      </QueryClientProvider>,
+    );
+    const move = moves.at(-1);
+    assert.ok(move);
+    return async (recordId: string, to: string) => {
+      move(recordId, columnFor(to));
+      await ticks();
+    };
+  };
 
   const keyOf = (value: string) => columns.find(({ column }) => column.value === value)?.key ?? [];
   const pagesOf = (value: string) => queryClient.getQueryData<ColumnPages>(keyOf(value));
@@ -175,10 +182,9 @@ const openBoard = async (
       await ticks();
     },
     isFetching: (value: string) => queryClient.isFetching({ queryKey: keyOf(value) }) > 0,
-    move: async (recordId: string, to: string) => {
-      move(recordId, columnFor(to));
-      await ticks();
-    },
+    move: show(),
+    /** The board opened again, as going to another view and back does. */
+    reopen: show,
     saves,
     settle: async (answer: () => void) => {
       answer();
@@ -310,6 +316,37 @@ describe("a failed move", () => {
     assert.equal(board.fetches("won"), 2);
     assert.equal(board.fetches("lost"), 1, "a column it didn't touch stays");
     assert.deepEqual(board.board(), { lead: ["c1"], lost: ["c3"], won: ["c2"] });
+    board.close();
+  });
+});
+
+describe("a move outliving its board", () => {
+  test("the board opened after it holds its read until the move settles", async () => {
+    const board = await openBoard({ lead: ["c1", "c2"], won: [] });
+    await board.move("c1", "won");
+    const moveReopened = board.reopen();
+    await moveReopened("c2", "won");
+    await board.settle(answerOf(board, "c2").fail);
+    assert.equal(board.fetches("lead"), 1, "a read now would drop the first move");
+    assert.deepEqual(board.board(), { lead: ["c2"], won: ["c1"] });
+
+    await board.settle(answerOf(board, "c1").saved);
+    assert.equal(board.fetches("lead"), 2);
+    assert.deepEqual(board.board(), { lead: ["c2"], won: ["c1"] });
+    board.close();
+  });
+
+  test("what it leaves to read is read once the board opened after it settles", async () => {
+    const board = await openBoard({ lead: ["c1", "c2"], won: [] });
+    await board.move("c1", "won");
+    const moveReopened = board.reopen();
+    await moveReopened("c2", "won");
+    await board.settle(answerOf(board, "c1").fail);
+    assert.equal(board.fetches("lead"), 1, "a read now would drop the second move");
+
+    await board.settle(answerOf(board, "c2").saved);
+    assert.equal(board.fetches("lead"), 2);
+    assert.deepEqual(board.board(), { lead: ["c1"], won: ["c2"] });
     board.close();
   });
 });

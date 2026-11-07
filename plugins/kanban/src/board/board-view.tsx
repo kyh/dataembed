@@ -370,7 +370,8 @@ const Board = ({
   const startedIn = useRef<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [addingTo, setAddingTo] = useState<string | null>(null);
-  const moveFocus = useMemo(() => createMoveFocus(), []);
+  // oxlint-disable-next-line react/hook-use-state -- made once for the board's life: nothing sets it
+  const [moveFocus] = useState(createMoveFocus);
   const cards = dragging ?? cached;
 
   const titleOf = (card: RecordRow) =>

@@ -1,8 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { QueryKey } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
@@ -31,8 +30,8 @@ interface MoveInFlight {
 }
 
 /**
- * A board's moves in flight, and what they leave to read again once the last settles: a read
- * while one is in flight would drop it from the columns it wrote to.
+ * The moves in flight, and what they leave to read again once the last settles: a read while one
+ * is in flight would drop it from the columns it wrote to.
  */
 const createMoveBatch = () => {
   let inFlight = 0;
@@ -53,6 +52,18 @@ const createMoveBatch = () => {
       inFlight += 1;
     },
   };
+};
+
+/**
+ * Each query client's moves. A board opened again shares columns with the one before it, whose
+ * moves go on settling, so the batch outlives both.
+ */
+const moveBatches = new WeakMap<QueryClient, ReturnType<typeof createMoveBatch>>();
+
+const moveBatchOf = (queryClient: QueryClient) => {
+  const batch = moveBatches.get(queryClient) ?? createMoveBatch();
+  moveBatches.set(queryClient, batch);
+  return batch;
 };
 
 export interface BoardWriteTargets {
@@ -98,7 +109,7 @@ export const useMoveCard = ({
 }) => {
   const { orpc } = useHost();
   const queryClient = useQueryClient();
-  const moves = useMemo(() => createMoveBatch(), []);
+  const moves = moveBatchOf(queryClient);
   const pagesOf = (key: QueryKey) => queryClient.getQueryData<ColumnPages>(key);
   const holding = (recordId: string) =>
     columns.find((loaded) => hasCard(pagesOf(loaded.key), recordId));
