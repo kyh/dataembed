@@ -1061,7 +1061,6 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
           [tenant.organizationId, people.object.id, note, JSON.stringify(ids)],
         );
         let stalledAt = 0;
-        let stalledPort = 0;
         // postgres.js sends a statement with parameters in two steps (its text first, to learn
         // the parameters' types; then the values and Execute): the reply stalls from the second.
         appProxy?.addRule({
@@ -1073,9 +1072,8 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
               action: { kind: "stall" },
               inTransaction: CELL_READ,
               match: /[\s\S]/u,
-              onFire: ({ upstream }) => {
+              onFire: () => {
                 stalledAt = Date.now();
-                stalledPort = upstream.localPort ?? 0;
               },
               once: true,
             });
@@ -1089,23 +1087,34 @@ describe("bookkeeping when the connection to our database breaks", { skip }, () 
           }),
         );
         await until(() => stalledAt > 0, "the attempt's reply stalled", BOOKKEEPING_BUDGET_MS);
-        // Named by its connection's port: pg_stat_activity shows every backend of the server,
-        // and others block writing replies too. It holds the object's key; time how long it lives.
-        let blocked = false;
+        // Found by what it's doing, in this database: other suites' backends block writing replies
+        // too, and a client port can't name it, because Docker's port mapping hides the proxy's.
+        let orphan = 0;
         await until(
           async () => {
-            const [backend] = await direct.unsafe(
-              `SELECT wait_event FROM pg_stat_activity WHERE client_port = $1`,
-              [stalledPort],
+            const [row] = await direct.unsafe(
+              `SELECT pid FROM pg_stat_activity
+               WHERE datname = current_database()
+                 AND wait_event = 'ClientWrite'
+                 AND query LIKE '%record_value%'`,
             );
-            blocked ||= backend?.wait_event === "ClientWrite";
-            return !backend;
+            orphan = row ? Number(row.pid) : 0;
+            return orphan > 0;
+          },
+          "a backend blocked writing its reply",
+          BOOKKEEPING_BUDGET_MS,
+        );
+        await until(
+          async () => {
+            const rows = await direct.unsafe(`SELECT 1 FROM pg_stat_activity WHERE pid = $1`, [
+              orphan,
+            ]);
+            return rows.length === 0;
           },
           "the orphan was ended",
           BOOKKEEPING_BUDGET_MS,
         );
         const lived = Date.now() - stalledAt;
-        assert.ok(blocked, "the orphan blocked writing its reply");
         assert.ok(lived < 8000, `the orphan lived ${lived} ms after the stall`);
         const result = await outcome;
         assert.equal(result.error, null, String(result.error));
