@@ -12,12 +12,18 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  EVE_TELEMETRY_DISABLED: 1
+  # Build/test placeholder (32+ characters): better-auth refuses its default secret.
+  BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-for-anything-0000
+
 jobs:
   ci:
     runs-on: ubuntu-latest
     # The auth suite's sign-up path depends on better-auth's real hook and
     # transaction ordering, which no mock reproduces.
-    services:
+    services: &postgres-service
       postgres:
         image: postgres:17
         env:
@@ -30,16 +36,13 @@ jobs:
         ports:
           - 5432:5432
     env:
-      TURBO_TELEMETRY_DISABLED: 1
-      TEST_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      TEST_POSTGRES_URL: &postgres-url postgresql://postgres:postgres@127.0.0.1:5432/postgres
       # next build evaluates the Drizzle client while collecting page data, and
       # that module throws on a missing connection string. Nothing connects:
       # postgres.js dials lazily, better-auth (and the OAuth provider's seeding of
       # its resource row) starts on its first request, and no page queries during
       # the build. Same placeholder the package test scripts use.
       POSTGRES_URL: postgresql://placeholder@127.0.0.1:5432/placeholder
-      # Build/test placeholder (32+ characters): better-auth refuses its default secret.
-      BETTER_AUTH_SECRET: ci-placeholder-secret-not-used-for-anything-0000
     steps:
       - uses: actions/checkout@v6
 
@@ -87,5 +90,63 @@ jobs:
       # would otherwise first fail a deploy. Self-hosting serves this output.
       - name: Build the copilot (eve)
         run: pnpm -F @repo/web build:eve
-        env:
-          EVE_TELEMETRY_DISABLED: 1
+
+  # What only a running server shows: eve as a second process beside `next start`, production's
+  # refusals, real timing. No check runs a model, so this job has no key.
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services: *postgres-service
+    env:
+      POSTGRES_URL: *postgres-url
+      DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true"
+      # Not the defaults, which would still answer if either never reached the build.
+      PORT: 3100
+      EVE_NEXT_PRODUCTION_PORT: 4275
+      RUNTIME_ORIGIN: http://localhost:3100
+      RUNTIME_ARTIFACTS: ${{ github.workspace }}/runtime-artifacts
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/setup@v2
+        with:
+          runtime: node@24
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm -F @repo/web exec playwright install --with-deps chromium
+
+      - name: Push schema
+        run: pnpm db:push
+
+      - name: Build
+        run: pnpm build
+
+      - name: Build the copilot (eve)
+        run: pnpm -F @repo/web build:eve
+
+      - name: Start the app and the copilot
+        run: |
+          mkdir -p "$RUNTIME_ARTIFACTS"
+          pnpm -F @repo/web start > "$RUNTIME_ARTIFACTS/app.log" 2>&1 &
+          pnpm -F @repo/web start:eve > "$RUNTIME_ARTIFACTS/eve.log" 2>&1 &
+
+      # Through the app's own proxy, so it fails on either process or on the build's proxy target.
+      - name: Eve answers on the app's origin
+        run: >-
+          curl --fail --silent --show-error --output /dev/null
+          --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
+          "$RUNTIME_ORIGIN/eve/v1/health"
+
+      - name: Runtime checks
+        run: pnpm -F @repo/web runtime:checks
+
+      - name: Upload what failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-artifacts
+          path: ${{ env.RUNTIME_ARTIFACTS }}
