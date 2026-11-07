@@ -113,9 +113,21 @@ export const recordPage: Check = {
         "Drag Activity",
       ]);
     });
-    // A drag stays in its slot: the menu is what moves a section to another.
-    await sectionAction(page, "Related records", "Move to tabs");
+    // Not straight after the drag: dnd-kit swallows clicks, an Enter's too, just after a drop.
     await sectionAction(page, "Activity", "Hide");
+    // A drag stays in its slot: the menu is what moves a section to another.
+    const relatedMenu = page.getByRole("button", { exact: true, name: "Related records options" });
+    await relatedMenu.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { exact: true, name: "Move to tabs" }).focus();
+    await page.keyboard.press("Enter");
+    await eventually(async () => {
+      assert.equal(
+        await relatedMenu.evaluate((menu) => menu === document.activeElement),
+        true,
+        "focus follows the section Move to moved",
+      );
+    });
     await sectionAction(page, "Fields", "Configure…");
     const sheet = page.getByRole("dialog", { name: "Configure Fields" });
     await sheet.getByRole("checkbox", { name: "Domain" }).click();
@@ -297,4 +309,78 @@ export const conflict: Check = {
     await assertHomeSections(first.page, ["Objects"]);
   },
   title: "Conflict",
+};
+
+export const editModeAcrossPages: Check = {
+  id: 15,
+  run: async (run) => {
+    const { slug } = await ownWorkspace(run, "Edit mode", run.member);
+    const { page } = await open(run, run.member, `/${slug}`);
+    await assertHomeSections(page, ["Objects", "Get started", "Recent activity"]);
+    const customizeSidebar = page.getByRole("button", { exact: true, name: "Customize sidebar" });
+    const homeToolbar = page.getByRole("toolbar", { name: "Customize home page" });
+    const sidebarToolbar = page.getByRole("toolbar", { name: "Customize sidebar" });
+    const save = (toolbar: typeof homeToolbar) =>
+      toolbar.getByRole("button", { exact: true, name: "Save" });
+    const leaveHome = async () => {
+      await nav(page).getByRole("link", { name: "Companies" }).click();
+      await page.waitForURL(new RegExp(`/${slug}/objects/companies`, "u"));
+      await settled(page);
+    };
+
+    await startCustomizing(page);
+    await sectionAction(page, "Get started", "Hide");
+    await leaveHome();
+    await eventually(async () => {
+      assert.equal(await customizeSidebar.isEnabled(), true, "a hidden page holds nothing");
+    });
+
+    await page.goBack();
+    await shown(save(homeToolbar));
+    await eventually(async () => {
+      assert.equal(await customizeSidebar.isDisabled(), true, "the page holds edit mode again");
+    });
+
+    await leaveHome();
+    await startCustomizing(page, "Customize sidebar");
+    await page.goBack();
+    await shown(homeToolbar.getByText("Finish customizing the other layout"));
+    await absent(save(homeToolbar));
+    await shown(save(sidebarToolbar));
+
+    await page.keyboard.press("Escape");
+    await gone(sidebarToolbar);
+    await staysAbsent(page.getByRole("alertdialog"));
+    await shown(save(homeToolbar));
+    await homeToolbar.getByRole("button", { exact: true, name: "Cancel" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
+    await gone(homeToolbar);
+  },
+  title: "Edit mode across pages",
+};
+
+export const cancelledConflict: Check = {
+  id: 16,
+  run: async (run) => {
+    const { slug } = await ownWorkspace(run, "Cancelled conflict", run.member);
+    const first = await open(run, run.member, `/${slug}`);
+    const second = await open(run, run.member, `/${slug}`);
+
+    await startCustomizing(first.page);
+    await sectionAction(first.page, "Get started", "Hide");
+    await startCustomizing(second.page);
+    await sectionAction(second.page, "Recent activity", "Hide");
+    await saveLayout(first.page);
+    await expectingFailures(run, [{ path: UPDATE, status: 409 }], async () => {
+      await toolbarOf(second.page).getByRole("button", { exact: true, name: "Save" }).click();
+      await shown(second.page.getByText(CONFLICT));
+    });
+
+    await toolbarOf(second.page).getByRole("button", { exact: true, name: "Cancel" }).click();
+    await second.page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
+    await gone(toolbarOf(second.page));
+    await startCustomizing(second.page);
+    await staysAbsent(second.page.getByText(CONFLICT));
+  },
+  title: "A cancelled conflict",
 };

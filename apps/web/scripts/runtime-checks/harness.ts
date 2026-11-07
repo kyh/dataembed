@@ -119,14 +119,15 @@ export const visit = async (run: Run, page: Page, path: string) => {
   run.visited.add(path);
 };
 
-/** A browser of `person`, at `path`, its console watched. */
+/** A browser of `person`, at `path`, its console watched, in `timezoneId` when it names one. */
 export const open = async (
   run: Run,
   person: Person,
   path: string,
   viewport = DESKTOP,
+  timezoneId?: string,
 ): Promise<Session> => {
-  const context = await browserFor(run.browser, person);
+  const context = await browserFor(run.browser, person, timezoneId);
   context.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
   context.setDefaultTimeout(ACTION_TIMEOUT_MS);
   watch(run, context);
@@ -242,15 +243,15 @@ export const expectingFailures = async <T>(
   }
 };
 
-/** Invites `person` into the workspace as `role`, and accepts as them. */
+/** `inviter` invites `person` into the workspace as `role`, and they accept. */
 export const join = async (
-  run: Run,
+  inviter: Person,
   person: Person,
   slug: string,
   role: "admin" | "member" = "member",
 ) => {
   const { invitation } = await rpcOk(
-    run.owner,
+    inviter,
     "workspace/invite",
     { email: person.email, role },
     invitationOf,
@@ -261,10 +262,16 @@ export const join = async (
 
 /**
  * A workspace of its own for a check that changes what others read (each is set up as sign-up's
- * is), with the member in it. New workspaces are limited to 10 an hour per person.
+ * is), with both of the run's people in it: the last check reads every page as each. New
+ * workspaces are limited to 10 an hour per person, so a check one person drives alone makes its
+ * own as the member (`owner`), leaving the owner's limit to the checks that need the two roles.
  */
-export const ownWorkspace = async (run: Run, name: string): Promise<Workspace> => {
-  const { workspace } = await rpcOk(run.owner, "workspace/create", { name }, membershipOf);
-  await join(run, run.member, workspace.slug);
+export const ownWorkspace = async (
+  run: Run,
+  name: string,
+  owner = run.owner,
+): Promise<Workspace> => {
+  const { workspace } = await rpcOk(owner, "workspace/create", { name }, membershipOf);
+  await join(owner, owner === run.owner ? run.member : run.owner, workspace.slug);
   return workspace;
 };

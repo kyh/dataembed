@@ -200,6 +200,7 @@ const EnumSelect = ({
   );
 };
 
+/** A number's input, in a wrapper: a field stretches its children, and this keeps its width. */
 const NumberInput = ({
   disabled,
   error,
@@ -212,7 +213,6 @@ const NumberInput = ({
   return (
     <Field data-invalid={error !== null}>
       <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
-      {/* Fields stretch their children; the wrapper lets the input keep its own width. */}
       <div>
         <Input
           id={id}

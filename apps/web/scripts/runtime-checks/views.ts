@@ -45,11 +45,11 @@ const openTab = async (page: Page, name: string) => {
 const column = (page: Page, label: string) =>
   page.getByRole("list", { name: new RegExp(`^${label}, `, "u") });
 
-const card = (scope: Page | Locator, title: string) =>
+export const card = (scope: Page | Locator, title: string) =>
   scope.getByRole("button", { exact: true, name: `Move ${title}` });
 
 /** Does `steps`, then waits for the view's save: the page saves a pause after the last change. */
-const viewSaved = async (page: Page, steps: () => Promise<void>) => {
+export const viewSaved = async (page: Page, steps: () => Promise<void>) => {
   const saved = page.waitForResponse(
     (response) => response.url().endsWith("/api/orpc/views/update") && response.ok(),
   );

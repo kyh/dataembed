@@ -2,7 +2,14 @@
 import { getNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
-import { isNumericText, jsonFromText, jsonText, valueText } from "@repo/contract/crm/value-text";
+import {
+  isNumericText,
+  jsonFromText,
+  jsonText,
+  MAX_EXACT_DIGITS,
+  significantDigits,
+  valueText,
+} from "@repo/contract/crm/value-text";
 
 /** The input a core field edits in: its HTML input type, or a number or JSON text. */
 export type InputKind =
@@ -14,14 +21,6 @@ export type InputKind =
   | "date"
   | "datetime-local"
   | "json";
-
-/** A double holds every decimal of up to this many significant digits. */
-const MAX_EXACT_DIGITS = 15;
-
-const significantDigits = (text: string) => {
-  const [mantissa = ""] = text.replace(/^[+-]/u, "").split(/[eE]/u);
-  return mantissa.replace(".", "").replace(/^0+/u, "").replace(/0+$/u, "").length;
-};
 
 const pad = (value: number) => String(value).padStart(2, "0");
 

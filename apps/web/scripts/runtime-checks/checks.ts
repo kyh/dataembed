@@ -2,9 +2,21 @@
 import { commandMenu } from "./command-menu";
 import { evidenceAndCopilot } from "./copilot";
 import { dataSources } from "./data-sources";
-import { fieldEditor } from "./fields";
+import {
+  fieldEditor,
+  multiSelectWithRemovedOption,
+  partTypedDate,
+  relatedInViewersZone,
+} from "./fields";
 import type { Check } from "./harness";
-import { conflict, homeAndSidebar, recordPage } from "./layouts";
+import {
+  cancelledConflict,
+  conflict,
+  editModeAcrossPages,
+  homeAndSidebar,
+  recordPage,
+} from "./layouts";
+import { openBoardTakesChanges, openViewTakesChanges, recordFollowsRun } from "./open-pages";
 import { pluginsPage, workspaceInstructions } from "./plugins";
 import { board, groupByAndPlugin, personalViewsAndOrder } from "./views";
 import { consoleIconsHydration, mobile } from "./whole-app";
@@ -20,8 +32,16 @@ export const CHECKS: readonly Check[] = [
   recordPage,
   homeAndSidebar,
   conflict,
+  editModeAcrossPages,
+  cancelledConflict,
   evidenceAndCopilot,
   dataSources,
+  openViewTakesChanges,
+  openBoardTakesChanges,
+  recordFollowsRun,
+  partTypedDate,
+  multiSelectWithRemovedOption,
+  relatedInViewersZone,
   mobile,
   consoleIconsHydration,
 ];

@@ -444,8 +444,9 @@ const resolveViewRow = async (workspace: WorkspaceContext, ref: ViewRefInput) =>
 
 /**
  * Locks the object's shared views inside `tx`, so two changes at once can't take away its last
- * one. Always in id order, and always before any single view's row (`lockViewRow`): a transaction
- * that held its own row while it took these would deadlock against another doing the same.
+ * one. Always in id order, and always before any single view's row (`lockViewRow`) or a statement
+ * over several (`reorderViews`): a transaction that held a row while it took these would deadlock
+ * against another doing the same.
  */
 const lockSharedViews = (tx: DbExecutor, organizationId: string, objectId: string) =>
   tx
@@ -587,28 +588,31 @@ export const deleteView = async (workspace: WorkspaceContext, ref: ViewRefInput)
  */
 export const reorderViews = async (workspace: WorkspaceContext, input: ReorderViewsInput) => {
   const object = await requireObjectRow(db, workspace.organizationId, input.object);
-  const rows = await loadViewRows(db, workspace, [object.id]);
-  const ordered = input.views.map((ref) => {
-    const row = findViewRow(object, rows, ref);
-    if (!row) {
-      throw listChanged(noSuchView(object, rows, ref).message);
+  await db.transaction(async (tx) => {
+    await lockSharedViews(tx, workspace.organizationId, object.id);
+    const rows = await loadViewRows(tx, workspace, [object.id]);
+    const ordered = input.views.map((ref) => {
+      const row = findViewRow(object, rows, ref);
+      if (!row) {
+        throw listChanged(noSuchView(object, rows, ref).message);
+      }
+      return row;
+    });
+    const ids = new Set(ordered.map((row) => row.id));
+    if (ids.size !== ordered.length) {
+      throw badRequest("Name each view once.");
     }
-    return row;
+    if (ids.size !== rows.length) {
+      throw listChanged(
+        `Name every view of ${object.labelPlural} you see in its new order: ${rows.length} of them, not ${ids.size}.`,
+      );
+    }
+    const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
+    await tx
+      .update(view)
+      .set({ position: sql`(CASE ${view.id} ${sql.join(positions, sql` `)} END)::integer` })
+      .where(and(visibleTo(workspace), inArray(view.id, [...ids])));
   });
-  const ids = new Set(ordered.map((row) => row.id));
-  if (ids.size !== ordered.length) {
-    throw badRequest("Name each view once.");
-  }
-  if (ids.size !== rows.length) {
-    throw listChanged(
-      `Name every view of ${object.labelPlural} you see in its new order: ${rows.length} of them, not ${ids.size}.`,
-    );
-  }
-  const positions = ordered.map((row, position) => sql`WHEN ${row.id}::uuid THEN ${position}`);
-  await db
-    .update(view)
-    .set({ position: sql`(CASE ${view.id} ${sql.join(positions, sql` `)} END)::integer` })
-    .where(and(visibleTo(workspace), inArray(view.id, [...ids])));
   return { ok: true };
 };
 
