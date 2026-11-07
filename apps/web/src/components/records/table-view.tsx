@@ -116,6 +116,7 @@ export const TableView = ({
     object: object.id,
     search: query.search,
     sorts: [...query.sorts],
+    timeZone: query.timeZone,
   });
   const references = useReferenceLabels(list.referenceLabels);
 

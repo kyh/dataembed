@@ -1,45 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
 import { LoaderCircleIcon } from "lucide-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@repo/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@repo/ui/components/popover";
-import { toast } from "@repo/ui/components/sonner";
 
 import type { Run } from "@repo/contract/plugin/plugin-schema";
 import { formatCount } from "@repo/contract/text";
 import { orpc } from "@/orpc/client";
 
-const ACTIVE_POLL_MS = 2000;
-/** Runs started elsewhere (the copilot, an agent, a teammate) are noticed this often. */
-const IDLE_POLL_MS = 15_000;
-
-const isActive = (run: Run) => run.status === "queued" || run.status === "running";
+import { isActive } from "./run-watcher";
 
 const progressText = (run: Run) => {
   const { done, label, total } = run.progress;
   const count = total === null ? formatCount(done) : `${formatCount(done)}/${formatCount(total)}`;
   return label ? `${label} · ${count}` : count;
-};
-
-/** A signature that changes whenever any run moves, so records refetch as work lands. */
-const progressSignature = (runs: Run[]) =>
-  runs.map((run) => `${run.id}:${run.status}:${run.progress.done}`).join("|");
-
-const announceEnd = (run: Run) => {
-  if (run.status === "failed") {
-    // A failure stays until it is dismissed: it is easy to miss, and nothing else records it.
-    toast.error(`${run.title} failed`, {
-      closeButton: true,
-      description: run.error ?? undefined,
-      duration: Number.POSITIVE_INFINITY,
-    });
-  } else if (run.status === "cancelled") {
-    toast.info(`${run.title} was cancelled`);
-  } else {
-    toast.success(`${run.title} finished`);
-  }
 };
 
 const RunRow = ({ run }: { run: Run }) => {
@@ -76,41 +51,9 @@ const RunRow = ({ run }: { run: Run }) => {
   );
 };
 
-/**
- * Plugin runs working on this object (enrichments, find-records), polled every 2 s while any is
- * active; each step of progress refreshes the records so new values appear as they land.
- * Renders nothing when runs aren't available.
- */
-export const ActiveRuns = ({ objectId }: { objectId: string }) => {
-  const queryClient = useQueryClient();
-  const runs = useQuery({
-    ...orpc.runs.list.queryOptions({ input: { limit: 20, object: objectId } }),
-    refetchInterval: (query) =>
-      (query.state.data?.runs ?? []).some(isActive) ? ACTIVE_POLL_MS : IDLE_POLL_MS,
-    retry: false,
-  });
-  const all = useMemo(() => runs.data?.runs ?? [], [runs.data]);
-  const active = all.filter(isActive);
-  const signature = progressSignature(all);
-  const previous = useRef<string | null>(null);
-  const watched = useRef(new Set<string>());
-
-  useEffect(() => {
-    if (previous.current !== null && previous.current !== signature) {
-      void queryClient.invalidateQueries({ queryKey: orpc.records.list.key() });
-      void queryClient.invalidateQueries({ queryKey: orpc.records.get.key() });
-    }
-    previous.current = signature;
-    // Say how runs seen running here ended; runs that ended before the page opened stay quiet.
-    for (const run of all) {
-      if (isActive(run)) {
-        watched.current.add(run.id);
-      } else if (watched.current.delete(run.id)) {
-        announceEnd(run);
-      }
-    }
-  }, [all, queryClient, signature]);
-
+/** The runs in progress among `runs`: a count that opens to each one's progress and its Cancel. */
+export const ActiveRuns = ({ runs }: { runs: readonly Run[] }) => {
+  const active = runs.filter(isActive);
   if (active.length === 0) {
     return null;
   }

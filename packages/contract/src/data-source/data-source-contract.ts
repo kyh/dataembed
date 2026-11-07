@@ -148,7 +148,7 @@ export const dataSourceContract = {
       }),
       access({
         callers: "agents",
-        kind: "read",
+        kind: "write",
         openWorld: true,
         role: "admin",
         scope: "settings:manage",

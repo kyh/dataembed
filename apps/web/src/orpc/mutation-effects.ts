@@ -67,7 +67,6 @@ export const READ_PROCEDURES = [
   "dataSources.get",
   "dataSources.introspect",
   "dataSources.list",
-  "dataSources.test",
   "dataSources.testConnection",
   "layouts.get",
   "layouts.history",
@@ -299,14 +298,22 @@ export const MUTATION_EFFECTS = {
     invalidate: () => [...DATA_SOURCE_READS, orpc.workspace.get.key()],
   },
   "dataSources.sync": { invalidate: () => DATA_SOURCE_READS },
+  // The outcome is recorded on the source: its status, last error and when it was checked.
+  "dataSources.test": {
+    invalidate: () => [orpc.dataSources.list.key(), orpc.dataSources.get.key()],
+  },
   "dataSources.update": { invalidate: () => DATA_SOURCE_READS },
   "dataSources.updateConnection": { invalidate: () => DATA_SOURCE_READS },
   "layouts.restore": layoutWrite,
   "layouts.update": layoutWrite,
   // A visit to the new slug before it existed cached "Not found": it goes, so the object's page
-  // reads it rather than throwing that error again.
+  // reads it rather than throwing that error again. Its source counts one object more.
   "objects.create": {
-    invalidate: () => [orpc.objects.list.key(), orpc.workspace.get.key()],
+    invalidate: () => [
+      orpc.objects.list.key(),
+      orpc.dataSources.list.key(),
+      orpc.workspace.get.key(),
+    ],
     refused: () => [orpc.objects.list.key()],
     retire: ({ output }) =>
       output === undefined ? [] : [orpc.objects.get.key({ input: { object: output.object.slug } })],
@@ -379,6 +386,12 @@ export const MUTATION_EFFECTS = {
           { queryKey: orpc.objects.get.key() },
           (data) => data && withView(data, view),
         );
+        // A read already on its way may have left before the save: its answer would put the old
+        // view back, and an open view follows what's cached. It starts over instead.
+        void queryClient.invalidateQueries({
+          predicate: (query) => query.state.fetchStatus === "fetching",
+          queryKey: orpc.objects.get.key(),
+        });
       },
     },
   },
@@ -390,10 +403,12 @@ export const MUTATION_EFFECTS = {
   "workspace.delete": { ...teamChange([]), leavesWorkspace: true },
   "workspace.invite": teamChange([orpc.workspace.invitations.key()]),
   "workspace.leave": { ...teamChange([]), leavesWorkspace: true },
-  // Invitations to a removed member are revoked with them.
+  // Invitations to a removed member, their API keys and their apps' grants are revoked with them.
   "workspace.removeMember": teamChange([
     orpc.workspace.members.key(),
     orpc.workspace.invitations.key(),
+    orpc.apiKeys.list.key(),
+    orpc.connectedApps.list.key(),
   ]),
   "workspace.rename": teamChange([orpc.workspace.get.key(), orpc.workspace.list.key()]),
   "workspace.revokeInvitation": teamChange([orpc.workspace.invitations.key()]),
@@ -507,6 +522,10 @@ const refresh = async (queryClient: QueryClient, { doubted, ended, kept, refresh
     ),
   ]);
 };
+
+/** Refreshes what shows records: a run writes them on the server, where no effect follows it. */
+export const refreshRecordReads = (queryClient: QueryClient) =>
+  refresh(queryClient, { ...emptyBatch(), refreshes: [...RECORD_READS] });
 
 /** A settled mutation, as the MutationCache hands it over. */
 interface Settled {

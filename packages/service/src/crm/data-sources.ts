@@ -329,11 +329,8 @@ export const testDataSource = async (
  * Introspects a source's schemas with full column detail (the workspace database's `schemas` is
  * its own schema).
  */
-export const introspectDetail = async (row: DataSourceRow) => {
-  const tables = await openSource(row).reader.introspect(row.schemas);
-  await db.update(dataSource).set({ introspectedAt: new Date() }).where(eq(dataSource.id, row.id));
-  return tables;
-};
+export const introspectDetail = (row: DataSourceRow) =>
+  openSource(row).reader.introspect(row.schemas);
 
 export const tableKey = (schema: string, table: string) => `${schema}\u0000${table}`;
 

@@ -14,7 +14,7 @@ import { DATA_SOURCE_KINDS } from "@repo/contract/data-source/kinds";
 import { humanize } from "@repo/contract/text";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { attribute, crmObject } from "@repo/db/drizzle-schema";
+import { attribute, crmObject, dataSource } from "@repo/db/drizzle-schema";
 
 import type { IntrospectedColumnDetail, IntrospectedTableDetail } from "../datasource/source";
 import type { WorkspaceContext } from "../workspace/workspace-context";
@@ -57,6 +57,10 @@ interface ImportTable extends Omit<IntrospectedTableDetail, "columns"> {
 const importSnapshot = async (source: DataSourceRow): Promise<ImportTable[]> => {
   const { attributeType } = typeMapOf(source);
   const tables = await introspectDetail(source);
+  await db
+    .update(dataSource)
+    .set({ introspectedAt: new Date() })
+    .where(eq(dataSource.id, source.id));
   return tables.map((table) => ({
     ...table,
     columns: table.columns.map((column) => ({

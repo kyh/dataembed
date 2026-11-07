@@ -212,7 +212,7 @@ export const ThreadConversation = ({
   const approvals = useApprovals(agent);
 
   const { messages } = agent.data;
-  useCopilotWrites(messages, agent.status === "resuming");
+  useCopilotWrites(thread.id, messages, agent.status === "resuming");
   const busy = agent.status === "submitted" || agent.status === "streaming";
   const lastUser = messages.findLast((message) => message.role === "user");
   const lastUserText = lastUser ? userMessageText(lastUser) : (firstMessage ?? "");

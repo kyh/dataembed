@@ -7,7 +7,13 @@ import type { ViewConfig } from "@repo/contract/crm/view-schema";
 import { z } from "zod";
 
 import type { ViewTypeOf } from "./view-config";
-import { changesOptions, changesSharedConfig, sanitizeDraft, savableConfig } from "./view-config";
+import {
+  changesOptions,
+  optionChanges,
+  sanitizeDraft,
+  savableConfig,
+  sharedConfigChanges,
+} from "./view-config";
 
 const KEEP = "00000000-0000-4000-8000-000000000001";
 const OTHER = "00000000-0000-4000-8000-000000000002";
@@ -54,7 +60,7 @@ describe("savableConfig", () => {
   });
 });
 
-describe("changesSharedConfig", () => {
+describe("sharedConfigChanges", () => {
   test("ignores what is never saved: unfinished filter rows, key order", () => {
     const draft: ViewConfig = {
       ...config,
@@ -66,7 +72,7 @@ describe("changesSharedConfig", () => {
         join: config.filter.join,
       },
     };
-    assert.equal(changesSharedConfig(config, draft), false);
+    assert.deepEqual(sharedConfigChanges(config, draft), {});
     // Postgres jsonb hands the saved config back with its keys in its own order.
     // oxlint-disable-next-line sort-keys -- the point of the test: the same config, keys reordered
     const reordered: ViewConfig = {
@@ -77,17 +83,28 @@ describe("changesSharedConfig", () => {
       filter: { join: config.filter.join, conditions: config.filter.conditions },
       columns: config.columns,
     };
-    assert.equal(changesSharedConfig(config, reordered), false);
+    assert.deepEqual(sharedConfigChanges(config, reordered), {});
   });
 
-  test("sees a real change", () => {
-    assert.equal(changesSharedConfig(config, { ...config, sorts: [] }), true);
-    assert.equal(changesSharedConfig(config, { ...config, rowHeight: "tall" }), true);
+  test("names each part that really changed, and only those", () => {
+    assert.deepEqual(sharedConfigChanges(config, { ...config, sorts: [] }), { sorts: [] });
+    assert.deepEqual(sharedConfigChanges(config, { ...config, rowHeight: "tall" }), {
+      rowHeight: "tall",
+    });
+    assert.deepEqual(sharedConfigChanges(config, { ...config, columns: [], rowHeight: "tall" }), {
+      columns: [],
+      rowHeight: "tall",
+    });
+  });
+
+  test("a part that doesn't parse counts as changed, for the server to judge", () => {
+    const repeated: ViewConfig = { ...config, columns: [...config.columns, ...config.columns] };
+    assert.deepEqual(sharedConfigChanges(repeated, repeated), { columns: repeated.columns });
   });
 
   test("a change of options is no change of the shared parts", () => {
     const withBoard = { ...config, options: { "kanban/board": { groupBy: KEEP } } };
-    assert.equal(changesSharedConfig(config, withBoard), false);
+    assert.deepEqual(sharedConfigChanges(config, withBoard), {});
   });
 });
 
@@ -117,6 +134,29 @@ describe("changesOptions", () => {
       options: { ...stored.options, "acme/gantt": { zoom: "week" } },
     };
     assert.equal(changesOptions(stored, other, "kanban/board"), false);
+  });
+});
+
+describe("optionChanges", () => {
+  const stored: ViewConfig = {
+    ...config,
+    options: { "kanban/board": { groupBy: KEEP, hideEmptyGroups: false } },
+  };
+
+  test("names the options of the type that changed, and only those", () => {
+    const hidden: ViewConfig = {
+      ...config,
+      options: { "kanban/board": { groupBy: KEEP, hideEmptyGroups: true } },
+    };
+    assert.deepEqual(optionChanges(stored, hidden, "kanban/board"), { hideEmptyGroups: true });
+    assert.deepEqual(optionChanges(stored, stored, "kanban/board"), {});
+  });
+
+  test("a type with no options yet takes every option named", () => {
+    assert.deepEqual(optionChanges(config, stored, "kanban/board"), {
+      groupBy: KEEP,
+      hideEmptyGroups: false,
+    });
   });
 });
 
