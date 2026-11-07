@@ -830,7 +830,8 @@ section, its occupant.
   what it read, previewed through the contract's own resolver. The toolbar offers "Apply to" (Just
   me by default, or Everyone), Undo, History, Reset, Cancel and Save. One edit mode runs at a time
   across the app, the sidebar's and the page's (`edit-mode-store.ts`); Customize is disabled
-  meanwhile. `CustomizeButton` shows from `md` up, to whoever may call `layouts.update`; below `md`
+  meanwhile, and a draft shown again while another holds it offers only Cancel until that one ends.
+  `CustomizeButton` shows from `md` up, to whoever may call `layouts.update`; below `md`
   the toolbar only offers Cancel. Reset and `CustomizedChip` ("Customized for you · Reset") save at
   once. A conflict keeps the draft and says so. Escape leaves edit mode, unless a dialog, menu or
   listbox has the key, or the side panel does. The tabs slot edits as a row of chips

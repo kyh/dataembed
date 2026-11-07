@@ -61,6 +61,10 @@ export const draftReducer = (
   }
 };
 
+/** A section's title in `layout`; its id when the layout no longer has it. */
+export const titleIn = (layout: Layout) => (id: string) =>
+  layout.contributions.find((contribution) => contribution.id === id)?.title ?? id;
+
 export type Preview = { layout: Layout; ok: true } | { error: string; ok: false };
 
 /**

@@ -6,8 +6,9 @@ import { useSyncExternalStore } from "react";
  * Which layout editor is in edit mode: one at a time across the app, though the sidebar and the
  * page each have their own, so only one toolbar, one Save and one Escape handler are ever live. A
  * tiny external store, like the side panel's, so the sidebar's editor and the page's share it
- * without a provider around both. An editor claims edit mode when it starts and releases it when
- * it stops or unmounts; while another holds it, Customize is disabled.
+ * without a provider around both. An editor claims edit mode when it starts, and again when its
+ * page shows with a draft; it releases it when it stops, hides or unmounts. While another holds
+ * it, Customize is disabled and a draft waits.
  */
 
 type Listener = () => void;
