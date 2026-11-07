@@ -7,6 +7,12 @@ import { WORKSPACE_SLUG_SOURCE } from "@repo/contract/workspace/workspace-paths"
 const withMDX = createMDX();
 
 /**
+ * `withEve` spawns eve with a PORT of its own, so eve's process can't tell the app's origin from
+ * PORT. It inherits this environment, set here before the spawn: `auth/app-url.ts` reads it.
+ */
+process.env.APP_ORIGIN = `http://localhost:${process.env.PORT ?? "3000"}`;
+
+/**
  * On every response. No page may be framed (clickjacking: the app has one-click writes and
  * deletes); `frame-ancestors` is the only CSP directive, so Next's inline scripts keep working.
  */
