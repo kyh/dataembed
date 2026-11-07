@@ -29,10 +29,10 @@ const offersObjectAction = (
     attributes.some((attribute) => action.attributeTypes.includes(attribute.type)));
 
 /**
- * Plugins that are on and matter on this object but can't run yet (no AI key, no search key): ones
- * whose fields it has, or with an object action it could offer (one that, say, adds records needs
- * an object that takes inserts; one for AI fields needs an AI field). Their actions are hidden
- * until then, so this says why, and where to fix it.
+ * Plugins that are on and matter on this object but aren't ready (no AI key, no search key, or a
+ * check that failed): ones whose fields it has, or with an object action it could offer (one that,
+ * say, adds records needs an object that takes inserts; one for AI fields needs an AI field). One
+ * that lacks something has its actions hidden until then, so this says why, and where to fix it.
  */
 export const pluginsNeedingSetup = (
   plugins: PluginInfo[],

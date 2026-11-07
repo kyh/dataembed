@@ -141,7 +141,8 @@ const watchApiCalls = (page: Page) => {
 
 /**
  * Waits until the page's requests are done: its pickers then hold what they will, and a reload
- * can't cut off a save. `networkidle` fires once per load, so it says nothing of a call made since.
+ * can't cut off a call already made. `networkidle` fires once per load, so it says nothing of one
+ * made since.
  */
 export const settled = async (page: Page) => {
   await page.waitForLoadState("networkidle");

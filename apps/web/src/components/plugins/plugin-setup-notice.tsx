@@ -12,7 +12,7 @@ import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCallOnceKnown } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
 
-/** "Setup needed" for the plugins `pluginsNeedingSetup` picked, with where to fix each. */
+/** "Not ready" for the plugins `pluginsNeedingSetup` picked, with why, and where to fix each. */
 export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
   // Members can't change the AI settings: they're asked to go to an admin, with no link there.
   const mayChangeAi = useMayCallOnceKnown(["ai", "updateSettings"]);
@@ -34,8 +34,8 @@ export const PluginSetupNotice = ({ plugins }: { plugins: PluginInfo[] }) => {
         <TriangleAlertIcon />
         <span className="hidden md:inline">
           {plugins.length === 1
-            ? `${plugins[0]?.name}: setup needed`
-            : `${plugins.length} plugins need setup`}
+            ? `${plugins[0]?.name}: not ready`
+            : `${plugins.length} plugins aren't ready`}
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 gap-3">
