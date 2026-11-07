@@ -193,6 +193,70 @@ describe("model-friendly inputs through the router", { skip: dbSuiteSkip }, () =
     assert.equal(joined.config.filter.conditions.length, 1, "a join change keeps the conditions");
   });
 
+  test("a numbered save arriving after a later one of its draft stores nothing", async () => {
+    const { view } = await client.views.create({ name: "Numbered", object: "companies" });
+    const saved = (rowHeight: "medium" | "tall", draft: string, turn: number) =>
+      client.views.update({
+        config: { rowHeight },
+        object: "companies",
+        saveTurn: { draft, turn },
+        view: view.id,
+      });
+
+    await saved("tall", "one", 2);
+    const { view: older } = await saved("medium", "one", 1);
+    assert.equal(older.config.rowHeight, "tall", "it answers the view as it stands");
+    assert.deepEqual(older.saveTurn, { draft: "one", turn: 2 });
+
+    const { view: later } = await saved("medium", "one", 3);
+    assert.equal(later.config.rowHeight, "medium");
+
+    const { view: other } = await saved("tall", "two", 1);
+    assert.equal(other.config.rowHeight, "tall", "only a draft's own turns have an order");
+  });
+
+  test("a write that isn't numbered neither waits for a turn nor takes one", async () => {
+    const { view } = await client.views.create({ name: "Unnumbered", object: "companies" });
+    const turn = { draft: "one", turn: 2 };
+    await client.views.update({
+      config: { rowHeight: "tall" },
+      object: "companies",
+      saveTurn: turn,
+      view: view.id,
+    });
+
+    const { view: renamed } = await client.views.update({
+      config: { rowHeight: "medium" },
+      name: "Renamed",
+      object: "companies",
+      view: view.id,
+    });
+    assert.equal(renamed.config.rowHeight, "medium");
+    assert.deepEqual(renamed.saveTurn, turn);
+
+    const { view: late } = await client.views.update({
+      config: { rowHeight: "short" },
+      object: "companies",
+      saveTurn: { draft: "one", turn: 1 },
+      view: view.id,
+    });
+    assert.equal(late.config.rowHeight, "medium", "the draft's turn still stands");
+  });
+
+  test("saves of one draft at the same moment end on the later turn", async () => {
+    const { view } = await client.views.create({ name: "At once", object: "companies" });
+    const saved = (rowHeight: "medium" | "tall", turn: number) =>
+      client.views.update({
+        config: { rowHeight },
+        object: "companies",
+        saveTurn: { draft: "one", turn },
+        view: view.id,
+      });
+    await Promise.all([saved("tall", 2), saved("medium", 1)]);
+    const { views } = await client.objects.get({ object: "companies" });
+    assert.equal(views.find(({ id }) => id === view.id)?.config.rowHeight, "tall");
+  });
+
   test("an attribute's config update merges: a new prompt keeps the output type", async () => {
     const { attribute } = await client.attributes.create({
       config: {

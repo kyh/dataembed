@@ -87,6 +87,7 @@ export const toView = (row: ViewRow, config: View["config"], typeState: View["ty
     objectId: row.objectId,
     personal: row.ownerUserId !== null,
     position: row.position,
+    saveTurn: row.saveTurn,
     type: row.type,
     typeState,
   };

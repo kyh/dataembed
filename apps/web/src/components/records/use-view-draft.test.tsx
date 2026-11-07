@@ -25,11 +25,17 @@ const view: View = {
   objectId: "object",
   personal: false,
   position: 0,
+  saveTurn: null,
   type: "table",
   typeState: "available",
 };
 
-const saveOf = z.object({ json: z.object({ config: z.object({ rowHeight: z.string() }) }) });
+const saveOf = z.object({
+  json: z.object({
+    config: z.object({ rowHeight: z.string() }),
+    saveTurn: z.object({ draft: z.string(), turn: z.number() }),
+  }),
+});
 
 interface Controls {
   /** Changes the view through a debounce, as a filter's value reaches the draft. */
@@ -83,9 +89,11 @@ const openView = async (
   answered: () => Promise<null> = () => Promise.resolve(null),
 ) => {
   const sent: { keepalive: boolean | undefined; rowHeight: string }[] = [];
+  const turns: z.infer<typeof saveOf>["json"]["saveTurn"][] = [];
   t.mock.method(globalThis, "fetch", async (_url: string, { body, keepalive }: RequestInit) => {
     const { json } = saveOf.parse(JSON.parse(String(body)));
     sent.push({ keepalive, rowHeight: json.config.rowHeight });
+    turns.push(json.saveTurn);
     await answered();
     return Response.json({ json: { view } });
   });
@@ -100,7 +108,7 @@ const openView = async (
   const { render, unmount } = await mount(tree(false));
   await render(tree(true));
   const controls = await opened;
-  return { ...controls, sent, unmount };
+  return { ...controls, sent, turns, unmount };
 };
 
 const pageHide = () => window.dispatchEvent(new Event("pagehide"));
@@ -120,13 +128,6 @@ const waited = (ms: number) =>
 /** An answer that never comes: the network failed. */
 const offline = () => Promise.reject(new TypeError("Failed to fetch"));
 
-/** Lets what a failure set off run within the task it came in, as a page going fails its saves. */
-const sameTask = async () => {
-  for (let tick = 0; tick < 500; tick += 1) {
-    await Promise.resolve();
-  }
-};
-
 /** A view with a save of `tall` out and unanswered, and a change to `medium` after it. */
 const withSaveUnanswered = async (t: TestContext) => {
   const { promise: answer, resolve } = Promise.withResolvers<null>();
@@ -138,13 +139,35 @@ const withSaveUnanswered = async (t: TestContext) => {
 };
 
 describe("useViewDraft", () => {
-  test("saves a change after its quiet period, in a save that dies with the page", async (t) => {
+  test("saves a change after its quiet period, in a save that outlives the page", async (t) => {
     const { sent, unmount, update } = await openView(t);
     await settled(() => update("tall"));
     assert.deepEqual(sent, [], "not yet");
     await waited(QUIET_PERIOD_OVER_MS);
-    assert.deepEqual(sent, [{ keepalive: undefined, rowHeight: "tall" }]);
+    assert.deepEqual(sent, [{ keepalive: true, rowHeight: "tall" }]);
     await unmount();
+  });
+
+  test("numbers its saves under one name, for the server to keep them in order", async (t) => {
+    const { release, turns, unmount } = await withSaveUnanswered(t);
+    await settled(pageHide);
+    const [first, second] = turns;
+    assert.ok(first && second, "both saves left");
+    assert.equal(second.draft, first.draft);
+    assert.deepEqual([first.turn, second.turn], [1, 2]);
+    await settled(release);
+    await unmount();
+  });
+
+  test("another draft saves under another name, as turns only order one draft's", async (t) => {
+    const one = await openView(t);
+    await settled(() => one.update("tall"));
+    await one.unmount();
+    t.mock.restoreAll();
+    const other = await openView(t);
+    await settled(() => other.update("medium"));
+    await other.unmount();
+    assert.notEqual(one.turns[0]?.draft, other.turns[0]?.draft);
   });
 
   test("on pagehide, sends a change in its quiet period to outlive the page", async (t) => {
@@ -186,17 +209,17 @@ describe("useViewDraft", () => {
     const { sent, unmount, update } = await openView(t);
     await settled(() => update("tall"));
     await unmount();
-    assert.deepEqual(sent, [{ keepalive: undefined, rowHeight: "tall" }]);
+    assert.deepEqual(sent, [{ keepalive: true, rowHeight: "tall" }]);
   });
 
   test("on unmounting, a change waits its turn, as nothing cancels the save before it", async (t) => {
     const { release, sent, unmount } = await withSaveUnanswered(t);
     await unmount();
-    assert.deepEqual(sent, [{ keepalive: undefined, rowHeight: "tall" }]);
+    assert.deepEqual(sent, [{ keepalive: true, rowHeight: "tall" }]);
     await settled(release);
     assert.deepEqual(sent, [
-      { keepalive: undefined, rowHeight: "tall" },
-      { keepalive: undefined, rowHeight: "medium" },
+      { keepalive: true, rowHeight: "tall" },
+      { keepalive: true, rowHeight: "medium" },
     ]);
   });
 
@@ -205,26 +228,10 @@ describe("useViewDraft", () => {
     await unmount();
     await settled(pageHide);
     assert.deepEqual(sent, [
-      { keepalive: undefined, rowHeight: "tall" },
+      { keepalive: true, rowHeight: "tall" },
       { keepalive: true, rowHeight: "medium" },
     ]);
     await settled(release);
-  });
-
-  test("after unmounting, a save cancelled as the page goes still leaves with it", async (t) => {
-    const { promise: cancelled, reject: cancel } = Promise.withResolvers<null>();
-    const { sent, unmount, update } = await openView(t, () => cancelled);
-    await settled(() => update("tall"));
-    await unmount();
-    await act(async () => {
-      cancel(new TypeError("Failed to fetch"));
-      await sameTask();
-      pageHide();
-    });
-    assert.deepEqual(sent, [
-      { keepalive: undefined, rowHeight: "tall" },
-      { keepalive: true, rowHeight: "tall" },
-    ]);
   });
 
   test("a save that failed before the view went stays failed, whatever the page does", async (t) => {
@@ -233,7 +240,7 @@ describe("useViewDraft", () => {
     await waited(QUIET_PERIOD_OVER_MS);
     await unmount();
     await settled(pageHide);
-    assert.deepEqual(sent, [{ keepalive: undefined, rowHeight: "tall" }]);
+    assert.deepEqual(sent, [{ keepalive: true, rowHeight: "tall" }]);
   });
 
   test("a save that failed on the view on screen goes no further either", async (t) => {
@@ -241,7 +248,7 @@ describe("useViewDraft", () => {
     await settled(() => update("tall"));
     await waited(QUIET_PERIOD_OVER_MS);
     await settled(() => hide(t));
-    assert.deepEqual(sent, [{ keepalive: undefined, rowHeight: "tall" }]);
+    assert.deepEqual(sent, [{ keepalive: true, rowHeight: "tall" }]);
     await unmount();
   });
 

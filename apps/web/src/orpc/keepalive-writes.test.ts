@@ -90,18 +90,6 @@ describe("createCallFetch", () => {
     assert.ok(!reads.some(Boolean), "no read has it");
   });
 
-  test("sends a write that dies with its page without it, and doesn't count it", async () => {
-    const page = browser({ stalled: true });
-    const callFetch = createCallFetch(page.send);
-    void callFetch(URL_OF_CALL, call(KEEPALIVE_QUOTA_BYTES), WRITE, { diesWithPage: true });
-    void callFetch(URL_OF_CALL, call(KEEPALIVE_QUOTA_BYTES), WRITE);
-    await settle();
-    assert.deepEqual(keptAlive(page), [false, true]);
-    for (const { finish } of page.sent) {
-      finish();
-    }
-  });
-
   test("sends a call of no procedure without it", async () => {
     const page = browser();
     await createCallFetch(page.send)(URL_OF_CALL, call(10), ["records", "nothing"]);
@@ -300,20 +288,6 @@ describe("the app's link", () => {
         ["/api/orpc/records/update", true],
       ],
     );
-  });
-
-  test("sends a mutation that dies with its page without keepalive", async (t) => {
-    const keepalive: (boolean | undefined)[] = [];
-    answering(t, (_url, init) => {
-      keepalive.push(init.keepalive);
-      return Response.json({ json: {} });
-    });
-    const context = { diesWithPage: true };
-    await new MutationObserver(
-      new QueryClient(),
-      orpc.records.update.mutationOptions({ context }),
-    ).mutate({ object: "companies", recordId: "record", values: {} });
-    assert.deepEqual(keepalive, [undefined]);
   });
 
   test("names a gateway's empty answer by its status, as a plain fetch would", async (t) => {

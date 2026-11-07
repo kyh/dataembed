@@ -161,6 +161,7 @@ const allDeals: View = {
   objectId: deals.id,
   personal: false,
   position: 0,
+  saveTurn: null,
   type: "table",
   typeState: "available",
 };
@@ -301,6 +302,42 @@ describe("a mutation's effects", () => {
       object: deals,
       views: [saved, mine],
     });
+  });
+
+  test("an older save's answer, coming last, doesn't put its value back", async () => {
+    const queryClient = createQueryClient();
+    const schema = await showRead(
+      queryClient,
+      orpc.objects.get.queryKey({ input: { object: "deals" } }),
+      { attributes: [], object: deals, views: [allDeals] },
+    );
+    const answered = (rowHeight: "medium" | "tall", turn: number, draft = "draft") => ({
+      ...allDeals,
+      config: { ...allDeals.config, rowHeight },
+      saveTurn: { draft, turn },
+    });
+    const saved = (view: View) =>
+      run(queryClient, orpc.views.update.mutationOptions({ mutationFn: answer({ view }) }), {
+        object: deals.id,
+        view: allDeals.id,
+      });
+
+    const newest = answered("tall", 2);
+    await saved(newest);
+    await saved(answered("medium", 1));
+    assert.deepEqual(schema.query()?.state.data, {
+      attributes: [],
+      object: deals,
+      views: [newest],
+    });
+
+    const other = answered("medium", 1, "another draft");
+    await saved(other);
+    assert.deepEqual(
+      schema.query()?.state.data,
+      { attributes: [], object: deals, views: [other] },
+      "only a draft's own turns have an order",
+    );
   });
 
   test("a read on its way when a view saves can't put the old view back", async () => {

@@ -176,6 +176,8 @@ export interface View {
   /** Only its owner sees it ("Just me"). */
   personal: boolean;
   position: number;
+  /** The newest numbered save it stored (`views.update`). */
+  saveTurn: ViewSaveTurn | null;
   /** "table", or a plugin's view type ("kanban/board"). */
   type: string;
   /** `plugin_off`: its plugin is off in this workspace; `unknown`: no bundled plugin declares it. */
@@ -222,6 +224,20 @@ export const viewRefInput = z.object({
 });
 export type ViewRefInput = z.infer<typeof viewRefInput>;
 
+/**
+ * A save's place among the saves of one draft: the edits of a view in one page. Saves that overlap
+ * can land in any order, and one sent on a page's way out has nobody left to send it again.
+ */
+export const viewSaveTurnSchema = z.object({
+  draft: z.string().min(1).max(64),
+  turn: z.number().int().positive(),
+});
+export type ViewSaveTurn = z.infer<typeof viewSaveTurnSchema>;
+
+/** Whether `turn` comes before `other`: only turns of one draft have an order. */
+export const isOlderTurn = (turn: ViewSaveTurn | null, other: ViewSaveTurn | null) =>
+  turn !== null && other !== null && turn.draft === other.draft && turn.turn < other.turn;
+
 export const updateViewInput = viewRefInput.extend({
   config: viewConfigPatchSchema
     .optional()
@@ -236,6 +252,11 @@ export const updateViewInput = viewRefInput.extend({
     .boolean()
     .optional()
     .describe("true makes it yours alone; false shares it with everyone"),
+  saveTurn: viewSaveTurnSchema
+    .optional()
+    .describe(
+      "Where this save stands among its draft's: stored only if no later one was. Leave it out unless you number your saves",
+    ),
   type: viewTypeIdSchema
     .optional()
     .describe(

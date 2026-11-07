@@ -109,6 +109,7 @@ const render = (
             objectId: "object-1",
             personal: false,
             position: 0,
+            saveTurn: null,
             type: "kanban/board",
             typeState: "available",
           }}

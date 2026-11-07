@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
+import { chromium } from "playwright";
 import type {
   Browser,
   BrowserContext,
@@ -231,6 +232,17 @@ export const holdAnswer = async (page: Page, procedure: string) => {
   );
   return { held };
 };
+
+/**
+ * Chromium as a person runs it: Playwright's own launch turns the back/forward cache off, and a page
+ * left for that cache stays alive, its calls with it.
+ */
+export const launchWithPageCache = () =>
+  chromium.launch({
+    args: ["--enable-features=BackForwardCache"],
+    channel: "chromium",
+    ignoreDefaultArgs: ["--disable-back-forward-cache"],
+  });
 
 /** Has the page report it was hidden and came back, as a tab looked away from does. */
 export const hideAndReturn = (page: Page) =>

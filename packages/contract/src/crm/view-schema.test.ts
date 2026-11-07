@@ -8,6 +8,7 @@ import type { ViewAttribute, ViewConfig, ViewTypeSpec } from "./view-schema";
 import {
   createViewInput,
   emptyViewConfig,
+  isOlderTurn,
   reorderViewsInput,
   sanitizeViewConfig,
   viewConfigPatchSchema,
@@ -245,6 +246,22 @@ describe("view config schemas", () => {
     assert.equal(reorderViewsInput.safeParse({ object: "deals", views: ["All"] }).success, true);
     const many = Array.from({ length: 501 }, (_, index) => `View ${index}`);
     assert.equal(reorderViewsInput.safeParse({ object: "deals", views: many }).success, false);
+  });
+});
+
+describe("isOlderTurn", () => {
+  const second = { draft: "one", turn: 2 };
+
+  it("orders the turns of one draft", () => {
+    assert.equal(isOlderTurn({ draft: "one", turn: 1 }, second), true);
+    assert.equal(isOlderTurn(second, second), false);
+    assert.equal(isOlderTurn({ draft: "one", turn: 3 }, second), false);
+  });
+
+  it("orders nothing else: another draft's turn, or no turn at all", () => {
+    assert.equal(isOlderTurn({ draft: "two", turn: 1 }, second), false);
+    assert.equal(isOlderTurn(null, second), false);
+    assert.equal(isOlderTurn(second, null), false);
   });
 });
 

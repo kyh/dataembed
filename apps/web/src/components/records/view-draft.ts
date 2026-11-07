@@ -15,30 +15,30 @@ export interface ViewSave {
 /**
  * What to send for a draft of a view of `type`, given the config last sent for the view: the
  * savable shared parts that changed and the type's options that did, or `null` when the view
- * would store the same thing (an unfinished filter row, a search, a change undone). While the
- * last one sent is unanswered, `unanswered` is what the view stores if it doesn't land: a save that
- * can't wait to hear names the parts that differ from either.
+ * would store the same thing (an unfinished filter row, a search, a change undone). `mayStore` is
+ * what else the view may hold by the time this save lands, as saves on their way land in any order
+ * or don't: the parts that differ from any of those are named too, so the view ends on the draft.
  */
 export const nextViewSave = (
   lastSent: ViewConfig,
   draft: ViewConfig,
   type: string,
-  unanswered = lastSent,
+  mayStore: readonly ViewConfig[] = [],
 ): ViewSave | null => {
   const savable = savableConfig(draft);
-  const config = {
-    ...sharedConfigChanges(unanswered, savable),
-    ...sharedConfigChanges(lastSent, savable),
-  };
-  const options = {
-    ...optionChanges(unanswered, savable, type),
-    ...optionChanges(lastSent, savable, type),
-  };
-  const save: ViewSave = {
+  const config = sharedConfigChanges(lastSent, savable);
+  const options = optionChanges(lastSent, savable, type);
+  if (Object.keys(config).length === 0 && Object.keys(options).length === 0) {
+    return null;
+  }
+  for (const other of mayStore) {
+    Object.assign(config, sharedConfigChanges(other, savable));
+    Object.assign(options, optionChanges(other, savable, type));
+  }
+  return {
     ...(Object.keys(config).length > 0 && { config }),
     ...(Object.keys(options).length > 0 && { options }),
   };
-  return Object.keys(save).length > 0 ? save : null;
 };
 
 const asIs = (config: ViewConfig) => config;
@@ -48,10 +48,11 @@ interface ViewDraftOptions {
   delayMs: number;
   /** What the view stores when the draft starts. */
   saved: ViewConfig;
-  /** Sends one save, answering what the view stores now; rejects when it isn't saved (and says why itself). It dies with its page. */
-  send: (save: ViewSave) => Promise<ViewConfig>;
-  /** Sends one save as `send` does, except that it outlives its page. */
-  sendLeaving: (save: ViewSave) => Promise<ViewConfig>;
+  /**
+   * Sends the draft's `turn`-th save, which outlives its page, answering what the view stores now;
+   * rejects when it isn't saved (and says why itself).
+   */
+  send: (save: ViewSave, turn: number) => Promise<ViewConfig>;
   /** The view's type: the options a draft changes are this type's. */
   type: string;
 }
@@ -59,10 +60,9 @@ interface ViewDraftOptions {
 /**
  * A view's configuration as the page edits it, kept with what the view stores. Changes apply at
  * once and are saved after `delayMs`, or on `flush`, one request at a time in the order they were
- * made, so an older save can't land after a newer one. Each draft is compared with the config last
- * *sent*, not the last one confirmed: a change undone while the change's own save is in flight is
- * saved too. A failed save is forgotten, so the next draft is compared with what the view still
- * stores.
+ * made. Each draft is compared with the config last *sent*, not the last one confirmed: a change
+ * undone while the change's own save is in flight is saved too. A failed save is forgotten, so the
+ * next draft is compared with what the view still stores.
  *
  * `stored` hands over the view as the page now reads it. A change made elsewhere (the copilot, a
  * teammate) replaces the parts it changed; the rest of the draft stays, an unfinished filter row
@@ -70,26 +70,19 @@ interface ViewDraftOptions {
  * its answer then carries both.
  *
  * `leave` is for a page that may be going, when nothing can wait: no timer fires and no answer
- * comes once it has gone. What the draft holds goes at once, past any save still unanswered, and
- * the saves queued behind that one stay back. It can't count on that save landing, and that save
- * dies with the page: if it outlived it, it could land after the save sent on leaving and put an
- * older value back. So the save sent on leaving names every part the view may store differently
- * whichever way that one ended. A page that comes back had that save live on: stored or answered
- * last, it can put the older value back, in the view or in the page's read of it, and only a save
- * sent after it can tell. So once both are over the save sent on leaving goes again, and saves go
- * one at a time from there.
- *
- * The browser fails a save it cancels while `pagehide` is still reaching the page's listeners, so
- * `leave` can hear of a page going just after that save failed. A failed save stays under way until
- * its task is over, and in that task `leave` sends what it carried. It goes no further: no exit
- * after that task cut it off, and by then the view may store something newer.
+ * comes once it has gone. What hasn't left goes at once, past any save still unanswered, and the
+ * saves queued behind that one stay back. Nothing cancels the saves it passed, and they can land
+ * after it, on a page that went or one that stayed. The server keeps them in the order of their
+ * turns: an older one landing last stores nothing. So the save that passes them stands for them,
+ * and names every part the view may store differently however they ended.
  */
-export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: ViewDraftOptions) => {
+export const createViewDraft = ({ delayMs, saved, send, type }: ViewDraftOptions) => {
   let draft = saved;
   let prepare = asIs;
-  let lastSent = saved;
-  // What the view stores if the save on its way doesn't land, until a save sent on leaving covers it.
-  let unanswered: ViewConfig | null = null;
+  // What the newest save answered carried, or what the view stored before any did.
+  let landed = saved;
+  // The saves newer than that one and not answered, oldest first.
+  let onTheirWay: { config: ViewConfig; turn: number }[] = [];
   // The newest word of what the view stores, until the draft can take it in.
   let stored: ViewConfig | null = null;
   // A change not handed to the queue yet.
@@ -97,9 +90,8 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
   let saving = 0;
   let queue: Promise<void> = Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // How many saves went out, the newest of them answered, and how often the page was left.
+  // How many saves went out, and how often the page was left.
   let sends = 0;
-  let newestAnswered = 0;
   let leavings = 0;
   const listeners = new Set<() => void>();
 
@@ -114,9 +106,9 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
     if (stored === null || unsaved || saving > 0) {
       return;
     }
-    const known = lastSent;
+    const known = landed;
     const now = stored;
-    lastSent = now;
+    landed = now;
     stored = null;
     const parts = sharedConfigChanges(known, now);
     const options = changesOptions(known, now, type);
@@ -125,46 +117,31 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
     }
   };
 
-  /** Sends what `next` calls for, or `save` when given; answers with what landed, if it did. */
-  const run = async (
-    next: ViewConfig,
-    leaving: boolean,
-    save = nextViewSave(lastSent, next, type, unanswered ?? lastSent),
-  ) => {
+  /** Sends what `next` calls for, if anything. */
+  const run = async (next: ViewConfig) => {
+    const lastSent = onTheirWay.at(-1)?.config ?? landed;
+    const mayStore = [landed, ...onTheirWay.map(({ config }) => config)];
+    const save = nextViewSave(lastSent, next, type, mayStore);
     if (save === null) {
-      return null;
+      return;
     }
-    const previous = unanswered ?? lastSent;
-    let landed: ViewSave | null = null;
     sends += 1;
-    const sent = sends;
-    lastSent = savableConfig(next);
-    unanswered = leaving ? null : previous;
+    const sending = { config: savableConfig(next), turn: sends };
+    onTheirWay.push(sending);
     try {
       // The answer, not the page's read of it: the page renders it after this settles, and until
       // then shows an older save's echo, which would pass for a change made elsewhere.
-      const answer = await (leaving ? sendLeaving : send)(save);
-      if (sent > newestAnswered) {
-        newestAnswered = sent;
+      const answer = await send(save, sending.turn);
+      if (onTheirWay.includes(sending)) {
+        landed = sending.config;
         stored = answer;
+        // What's older can't change the view now, wherever it is.
+        onTheirWay = onTheirWay.filter(({ turn }) => turn > sending.turn);
       }
-      landed = save;
     } catch {
-      // Under way until the task is over: if `pagehide` caused this, `leave` may be yet to hear it.
-      // oxlint-disable-next-line promise/avoid-new -- a timer, which has no promise form in the browser
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
-      // The view keeps what it had; the save's mutation showed why. A newer save already carries
-      // what this one did, and it is what `lastSent` now tells.
-      if (sent === sends) {
-        lastSent = previous;
-      }
+      // The view keeps what it had; the save's mutation showed why.
+      onTheirWay = onTheirWay.filter((other) => other !== sending);
     }
-    if (sent === sends) {
-      unanswered = null;
-    }
-    return landed;
   };
 
   /** Puts `turn` on the queue; once it is over, the draft can take in what the view stores. */
@@ -198,7 +175,7 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
       enqueue(async (before) => {
         await before;
         if (leavingsSoFar === leavings) {
-          await run(next, false);
+          await run(next);
         }
       });
     }
@@ -218,21 +195,17 @@ export const createViewDraft = ({ delayMs, saved, send, sendLeaving, type }: Vie
     },
     current: () => draft,
     flush,
-    /** Sends what the view doesn't store for sure yet, now, in one save that outlives the page. */
+    /** Sends what hasn't left yet, now, past any save still unanswered. */
     leave: () => {
       clearTimeout(timer);
       if (!pending()) {
         return;
       }
-      const overtaking = saving > 0;
       unsaved = false;
       leavings += 1;
       const next = prepare(draft);
       enqueue(async (before) => {
-        const [, landed] = await Promise.all([before, run(next, true)]);
-        if (overtaking && landed !== null) {
-          await run(lastSent, false, landed);
-        }
+        await Promise.all([before, run(next)]);
       });
     },
     pending,

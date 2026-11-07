@@ -10,7 +10,7 @@ import type { AttributeConfig } from "@repo/contract/crm/attribute-schema";
 import { ATTRIBUTE_DRIFTS, ATTRIBUTE_STORAGES } from "@repo/contract/crm/attribute-schema";
 import type { Actor, JsonObject, JsonValue, Provenance } from "@repo/contract/crm/value-schema";
 import { CELL_STATUSES } from "@repo/contract/crm/value-schema";
-import type { ViewConfig } from "@repo/contract/crm/view-schema";
+import type { ViewConfig, ViewSaveTurn } from "@repo/contract/crm/view-schema";
 import {
   ACCESS_MODES,
   DATA_SOURCE_STATUSES,
@@ -401,6 +401,8 @@ export const view = pgTable.withRLS(
     /** A personal view's owner, who alone sees it; null: everyone in the workspace sees it. */
     ownerUserId: text("owner_user_id"),
     position: integer("position").default(0).notNull(),
+    /** The newest numbered save stored: an older one of its draft, arriving later, stores nothing. */
+    saveTurn: jsonb("save_turn").$type<ViewSaveTurn>(),
     /** "table", or a plugin's view type ("kanban/board"). Every insert names it. */
     type: text("type").notNull(),
     updatedAt: updatedAt(),

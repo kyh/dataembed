@@ -32,6 +32,7 @@ import type {
 } from "@repo/contract/crm/view-schema";
 import {
   emptyViewConfig,
+  isOlderTurn,
   sanitizeViewConfig,
   TABLE_VIEW_TYPE,
   viewConfigSchema,
@@ -537,7 +538,9 @@ export const createView = async (workspace: WorkspaceContext, input: CreateViewI
  * `mergeConfigPatch`), switches its type, merges options into its type's, or makes it personal
  * or shared. Options are read again only when they are given or the type changes, so a board
  * whose field was deleted can still be renamed. It merges into the row as it stands under a lock,
- * so a write at the same moment keeps the parts this one doesn't name.
+ * so a write at the same moment keeps the parts this one doesn't name. A numbered save arriving
+ * after a later one of its draft changes nothing and answers the view as it stands: a draft's
+ * later save names all its older one did.
  */
 export const updateView = async (workspace: WorkspaceContext, input: UpdateViewInput) => {
   const { object, row: found } = await resolveViewRow(workspace, input);
@@ -549,6 +552,9 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
         : await lockSharedViews(tx, workspace.organizationId, found.objectId);
     const existing = await lockViewRow(tx, workspace, found.id);
     const stored = readViewConfig(existing, attributes);
+    if (isOlderTurn(input.saveTurn ?? null, existing.saveTurn)) {
+      return { config: stored, row: existing };
+    }
     const nextType = input.type ?? existing.type;
     const switching = nextType !== existing.type;
     let { options } = stored;
@@ -589,7 +595,13 @@ export const updateView = async (workspace: WorkspaceContext, input: UpdateViewI
     }
     const [updated] = await tx
       .update(view)
-      .set({ config: next, name: input.name ?? existing.name, ownerUserId, type: nextType })
+      .set({
+        config: next,
+        name: input.name ?? existing.name,
+        ownerUserId,
+        saveTurn: input.saveTurn ?? existing.saveTurn,
+        type: nextType,
+      })
       .where(eq(view.id, existing.id))
       .returning();
     if (!updated) {

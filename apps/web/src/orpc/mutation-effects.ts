@@ -22,6 +22,7 @@ import type { ContractClient } from "@repo/contract";
 import { inputSchemaOf, procedureAt } from "@repo/contract/agent-catalog";
 import type { ProcedurePath } from "@repo/contract/agent-catalog";
 import type { View } from "@repo/contract/crm/view-schema";
+import { isOlderTurn } from "@repo/contract/crm/view-schema";
 import { listChangedData } from "@repo/contract/error-data";
 import type { Layout } from "@repo/contract/layout/layout-schema";
 import type { ObjectWithSchema } from "@repo/contract/object/object-schema";
@@ -201,9 +202,14 @@ const readsOfRecord = (object: string, recordId: string): readonly QueryKey[] =>
   orpc.records.events.key({ input: { object, recordId } }),
 ];
 
-/** An object's cached schema with `view` in place of the view it saved. */
+/**
+ * An object's cached schema with `view` in place of the view it saved. Saves that overlap can be
+ * answered out of their order: the older answer, coming last, doesn't put its value back.
+ */
 const withView = (data: ObjectWithSchema, view: View): ObjectWithSchema =>
-  data.views.some((candidate) => candidate.id === view.id)
+  data.views.some(
+    (candidate) => candidate.id === view.id && !isOlderTurn(view.saveTurn, candidate.saveTurn),
+  )
     ? {
         ...data,
         views: data.views.map((candidate) => (candidate.id === view.id ? view : candidate)),

@@ -13,13 +13,15 @@ import { appRegistry } from "@/plugins/registry";
 import { sanitizeDraft, sharedConfigOf } from "./view-config";
 import type { ViewTypeOf } from "./view-config";
 import { createViewDraft } from "./view-draft";
-import type { ViewSave } from "./view-draft";
 
 /** Quiet period after the last change before the view is saved. */
 const SAVE_DELAY_MS = 600;
 
 /** The view types this bundle knows, as sanitizing a draft reads them. */
 const viewTypeOf: ViewTypeOf = (type) => appRegistry.viewType(type)?.spec;
+
+/** A name no other draft has. Not `crypto.randomUUID`: only https has it, and a self-host may not. */
+const newDraftName = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
 
 /**
  * A view's configuration as the page edits it: the shared parts (the table's columns, filter,
@@ -35,24 +37,24 @@ const viewTypeOf: ViewTypeOf = (type) => appRegistry.viewType(type)?.spec;
  * and options the view shows, queries with and saves.
  */
 export const useViewDraft = (view: View, attributes: readonly Attribute[]) => {
-  // Mutations, so their effects apply (the saved view goes into the cached schema). Their
-  // `mutateAsync` still sends after the view unmounts, as leaving it below does. `leave` counts on
-  // the routine saves dying with the page (`createViewDraft`).
-  const { mutateAsync: saveView } = useMutation(
-    orpc.views.update.mutationOptions({ context: { diesWithPage: true } }),
-  );
-  const { mutateAsync: saveViewLeaving } = useMutation(orpc.views.update.mutationOptions());
+  // A mutation, so its effects apply (the saved view goes into the cached schema). Its `mutateAsync`
+  // still sends after the view unmounts, as leaving it below does.
+  const { mutateAsync: saveView } = useMutation(orpc.views.update.mutationOptions());
   // oxlint-disable-next-line react/hook-use-state -- made once for the view's life: nothing sets it
   const [store] = useState(() => {
-    const sentWith = (save: typeof saveView) => async (changes: ViewSave) => {
-      const answer = await save({ ...changes, object: view.objectId, view: view.id });
-      return answer.view.config;
-    };
+    const name = newDraftName();
     return createViewDraft({
       delayMs: SAVE_DELAY_MS,
       saved: view.config,
-      send: sentWith(saveView),
-      sendLeaving: sentWith(saveViewLeaving),
+      send: async (changes, turn) => {
+        const answer = await saveView({
+          ...changes,
+          object: view.objectId,
+          saveTurn: { draft: name, turn },
+          view: view.id,
+        });
+        return answer.view.config;
+      },
       type: view.type,
     });
   });
@@ -69,9 +71,8 @@ export const useViewDraft = (view: View, attributes: readonly Attribute[]) => {
   }, [store, view.config]);
 
   // Leaving the view (switching tabs, navigating away) isn't leaving the page: what's pending goes
-  // now, in its turn, as nothing cancels a slow save that a newer one would overtake. The page can
-  // still go before that turn comes, so it is heard for as long as the draft holds anything, past
-  // the view's own life.
+  // now, in its turn. The page can still go before that turn comes, so it is heard for as long as
+  // the draft holds anything, past the view's own life.
   useEffect(() => {
     const stopHearing = onPageExit(store.leave);
     const saveAll = async () => {

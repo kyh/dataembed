@@ -29,6 +29,7 @@ import {
   hideAndReturn,
   holdAnswer,
   holdCall,
+  launchWithPageCache,
   open,
   ownWorkspace,
   reload,
@@ -688,14 +689,63 @@ const enter = async (field: Locator, text: string) => {
 };
 
 /**
+ * A page left for the back/forward cache, with a first save on its way: that page isn't gone, so
+ * the browser cancels nothing, and the save lands after the one sent on leaving. Coming back, the
+ * draft goes on saving.
+ */
+const viewSaveLeftInPageCache = async (
+  run: Run,
+  person: Person,
+  viewPath: string,
+  storedHeightIs: (height: string, why: string) => Promise<void>,
+) => {
+  const browser = await launchWithPageCache();
+  try {
+    const { page } = await open({ ...run, browser }, person, viewPath);
+    const rowHeight = page.getByRole("combobox", { name: "Row height" });
+    const pickRowHeight = async (name: string) => {
+      await rowHeight.click();
+      await page.getByRole("option", { exact: true, name }).click();
+    };
+    const { held: firstHeld } = await holdCall(page, VIEW_WRITE);
+    await pickRowHeight("Medium");
+    const first = await firstHeld;
+    await pickRowHeight("Tall");
+    await setTimeout(QUIET_PERIOD_OVER_MS, 0);
+    await page.evaluate(() => {
+      document.documentElement.dataset.left = "yes";
+    });
+    const anotherSite = new URL("/auth/login", run.origin);
+    anotherSite.hostname = "127.0.0.1";
+    await page.goto(anotherSite.href, { waitUntil: "commit" });
+    await storedHeightIs("tall", "a page left for the cache stores its last click");
+    await first.continue();
+    await setTimeout(OVERTAKEN_MS, 0);
+    await storedHeightIs("tall", "and a save it left on its way, landing last, doesn't stay");
+
+    await page.goBack({ waitUntil: "commit" });
+    await shown(rowHeight.getByText("Tall"));
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.left),
+      "yes",
+      "the page came back from the cache",
+    );
+    await pickRowHeight("Short");
+    await storedHeightIs("short", "and its draft goes on saving");
+  } finally {
+    await browser.close();
+  }
+};
+
+/**
  * A view's changes, reloaded away from before any request of theirs left: in the quiet period, and
- * behind a first save held in the browser. And a save that failed with its page staying, which no
- * later exit sends over what the view stores by then.
+ * behind a first save held in the browser. Saves that overlap, landing out of their order: the last
+ * click stands. And a save that failed with its page staying, which no later exit sends over what
+ * the view stores by then.
  */
 const viewSavesOutlivePage = async (
   run: Run,
-  page: Page,
-  slug: string,
+  { page, person, slug }: { page: Page; person: Person; slug: string },
   call: Awaited<ReturnType<typeof fieldWorkspace>>["call"],
 ) => {
   const readViews = () => call("objects/get", { object: "companies" }, viewsOf);
@@ -773,14 +823,14 @@ const viewSavesOutlivePage = async (
   await storedHeightIs("medium", "a view left in the app, then the page, is saved");
 
   await visit(run, page, viewPath);
-  const { held: cancelledHeld } = await holdCall(page, VIEW_WRITE);
+  const { held: onItsWayHeld } = await holdCall(page, VIEW_WRITE);
   await pickRowHeight("Tall");
-  const cancelled = await cancelledHeld;
+  const onItsWay = await onItsWayHeld;
   await leaveForPeople();
   await page.reload();
-  await cancelled.continue();
+  await onItsWay.continue();
   await setTimeout(OVERTAKEN_MS, 0);
-  await storedHeightIs("tall", "and so is a save its page cancelled, after leaving the view");
+  await storedHeightIs("tall", "and so is a save on its way when the view, then the page, went");
 
   await visit(run, page, viewPath);
   const { held: leftHeld } = await holdCall(page, VIEW_WRITE);
@@ -822,6 +872,39 @@ const viewSavesOutlivePage = async (
 
   await reload(page);
   await shown(rowHeight.getByText("Short"));
+  const { held: leavingHeld } = await holdCall(page, VIEW_WRITE);
+  await pickRowHeight("Medium");
+  await hideAndReturn(page);
+  const leaving = await leavingHeld;
+  await pickRowHeight("Tall");
+  await page.reload();
+  await storedHeightIs("tall", "a save sent on leaving doesn't hold up a newer one");
+  await leaving.continue();
+  await setTimeout(OVERTAKEN_MS, 0);
+  await storedHeightIs("tall", "and, outliving its page to land last, doesn't stay");
+
+  await reload(page);
+  await shown(rowHeight.getByText("Tall"));
+  const { held: passedTwiceHeld } = await holdCall(page, VIEW_WRITE);
+  await pickRowHeight("Medium");
+  const passedTwice = await passedTwiceHeld;
+  await pickRowHeight("Short");
+  await hideAndReturn(page);
+  await setTimeout(LEFT_MS, 0);
+  await pickRowHeight("Extra tall");
+  await hideAndReturn(page);
+  await storedHeightIs(
+    "extra-tall",
+    "a page hidden twice under one slow save stores its last click",
+  );
+  await passedTwice.continue();
+  await settled(page);
+  await page.reload();
+  await setTimeout(OVERTAKEN_MS, 0);
+  await storedHeightIs("extra-tall", "and that save, landing last, leaves it stored");
+
+  await reload(page);
+  await shown(rowHeight.getByText("Extra tall"));
 
   const pickThatFails = (name: string) =>
     expectingFailures(
@@ -866,6 +949,11 @@ const viewSavesOutlivePage = async (
   await hideAndReturn(page);
   await setTimeout(LEFT_MS, 0);
   await storedHeightIs("extra-tall", "and the draft a save failed in doesn't come back over it");
+
+  // `next dev` keeps its pages out of that cache: their live reload socket does.
+  if (run.mode === "production") {
+    await viewSaveLeftInPageCache(run, person, viewPath, storedHeightIs);
+  }
 };
 
 export const saveOutlivesPage: Check = {
@@ -916,7 +1004,7 @@ export const saveOutlivesPage: Check = {
     await reload(page);
     await shown(fieldRow(page, "Industry").getByText("Retail"));
 
-    await viewSavesOutlivePage(run, page, slug, call);
+    await viewSavesOutlivePage(run, { page, person, slug }, call);
   },
   title: "A save outlives its page",
 };

@@ -92,7 +92,7 @@ delete cascade`. Our own database needs PostgreSQL 15 or later: `layout`'s uniqu
 | `record_value`        | The overlay: `(attribute_id, record_id)` → `value` jsonb + `status` (`idle/queued/running/done/failed`) + `error` + `provenance` (actor, sources, evidence, model). AI and plugin attribute values live here for every source kind.                                                                                                                                                                                                                 |
 | `record_event`        | Activity timeline + audit log per record: `created/updated/deleted/enriched/comment`, actor (`user/agent/plugin/api_key/oauth/system`), `changes[]` (a value a later edit replaced first is `superseded`), `announce_at` (plugins still to be told, at least once).                                                                                                                                                                                 |
 | `record_write_intent` | The outbox of source writes not booked yet (see Records): `write_id`, its `seq` and `seq_at`, the bookkeeping `plan`, the source transaction's `source_xid` and `source_identity`, `clears`, and the sweep's `next_attempt_at` (lease or backoff), `attempts` and `last_error`. Inserted right before the source COMMIT; booking the write deletes it.                                                                                              |
-| `view`                | Saved view per object: `type` (`table`, or a plugin's: `kanban/board`), `config` jsonb (`ViewConfig`: columns, filter, sorts, row height, and `options` per view type), `owner_user_id` (a personal view's owner; null: shared), `position`. See [Views](#views).                                                                                                                                                                                   |
+| `view`                | Saved view per object: `type` (`table`, or a plugin's: `kanban/board`), `config` jsonb (`ViewConfig`: columns, filter, sorts, row height, and `options` per view type), `owner_user_id` (a personal view's owner; null: shared), `position`, `save_turn` (the newest numbered save stored). See [Views](#views).                                                                                                                                    |
 | `plugin_installation` | Per-workspace plugin state, keyed by `(organization_id, plugin_id)`: `enabled` (null: the plugin follows its tier; core plugins never get a value), `settings` jsonb (non-secret), `secrets` (GCM envelope of a JSON map, write-only over the API). No row: the manifest's defaults, until a change stores one.                                                                                                                                     |
 | `plugin_kv`           | Small per-workspace plugin storage `(organization_id, plugin_id, key) → jsonb`.                                                                                                                                                                                                                                                                                                                                                                     |
 | `layout`              | One layer of a page's layout: `surface`, `object_id` (the record page's object; null for the shell and home), `user_id` (a member's layer; null: everyone's), `doc` (the layer's changes to the defaults), `revision`. See [Layouts and slots](#layouts-and-slots).                                                                                                                                                                                 |
@@ -1295,8 +1295,7 @@ still shows is read again (the record page then says "Not found") rather than ke
 
 A write sent outlives the page that made it: the link sends every call the contract declares
 `kind: "write"` with `keepalive` (`orpc/keepalive-writes.ts`), so a reload or a closed tab just
-after the request left doesn't take it along. Only a call that says it `diesWithPage` goes without,
-as a view's routine saves do (below). The bodies of a page's unfinished keepalive fetches
+after the request left doesn't take it along. The bodies of a page's unfinished keepalive fetches
 may total 64 KiB, one counting until its whole answer is in, and past that the browser refuses
 with the TypeError of a failed network, which can't be retried: the write may have landed. So the
 link keeps the same count, and a call that wouldn't fit goes without `keepalive`: it works, but
@@ -1305,44 +1304,38 @@ together: a small one sent beside a large one can be the one that goes without.
 
 `keepalive` only keeps a request that exists, and a view's changes wait: out a quiet period, then
 for their turn, one save at a time (`view-draft.ts`). Leaving the view inside the app ends the quiet
-period and keeps the turns: nothing cancels a slow save there, so a newer one mustn't pass it. When
-the page may be going (`onPageExit`: it is hidden, the last a phone is sure to report, or
-`pagehide`, for a browser that unloads it without that), no turn is sure to come: the draft sends
-what it holds at once, with `keepalive`, past a save still unanswered, and what was queued stays
-back. It listens for as long as it holds anything, past the view's own life. A value still in a
-debounce (a filter's typed text, `useDebouncedCallback`) reaches the draft first, on a page exit
-only. The saves of the quiet period go without `keepalive` (`diesWithPage`), so that a page's last
-save can't be overtaken: the browser cancels a save left on its way, which would otherwise land
-after the save sent on leaving and put an older value back. That save names every part the view may
-store differently either way, so it stands in for the one cancelled and for a change undone
-meanwhile. The browser fails a save it cancels while `pagehide` is still reaching the page's
-listeners, so the draft can hear of the exit just after the failure (measured in Chromium: on a
-reload, a link or a move to another site, inside `pagehide`'s own task; closing a tab fails nothing).
-A failed save stays under way until its task is over, so that exit still sends what it carried.
-That is its only further go: past that task it is forgotten, on screen or not, and no exit sends it.
-The person was told it failed, and by then the view can store something newer.
-A page only hidden cancels nothing: the older save goes on and can be stored or answered last,
-which puts its value in the view or in the cached read. So once the two are over the save sent on
-leaving goes again, as a routine save, both then ending on the newer value, and saves go one at a
-time from there.
+period and keeps the turns. When the page may be going (`onPageExit`: it is hidden, the last a phone
+is sure to report, or `pagehide`, for a browser that unloads it without that), no turn is sure to
+come: the draft sends what hasn't left at once, past any save still unanswered, and what was queued
+stays back. It listens for as long as it holds anything, past the view's own life. A value still in
+a debounce (a filter's typed text, `useDebouncedCallback`) reaches the draft first, on a page exit
+only.
+
+Nothing cancels a save once it left: it has `keepalive`, and the page may not even be gone, only
+hidden or in the back/forward cache. So a draft's saves can land in any order, and a page that went
+can't send one again. The server keeps their order: each save names its draft and its turn
+(`views.update`'s `saveTurn`), the view stores the newest turn it took, and a save arriving after a
+later turn of its draft stores nothing and answers the view as it stands. A save that passes others
+names every part the view may store differently however they ended (`nextViewSave`), so it stands
+for them whichever landed, and nothing has to follow it. Answers can come out of order too: the
+cached read keeps the later turn (`withView`), as does the draft. A write without a turn (a rename,
+a type switch, an agent's) goes as it comes, and leaves the view's turn as it was.
 
 What can still be lost:
 
-- A save sent on leaving that doesn't fit the quota goes without `keepalive`, so it can die with the
-  page, and with it the save it stood in for. So can any other write over the quota that hasn't
-  finished when the page goes.
-- A routine save the server already holds can't be cancelled. If it is applied after the save sent
-  on leaving and the page is gone, nothing sends that one again: the older value stays, for the
-  parts both name.
-- A routine save a browser cancels in a task before `pagehide`'s: it is forgotten, as any failed
-  save is, before the exit is heard. Chromium doesn't do this; Firefox and Safari aren't measured.
-- A newer save, where two drafts overlap. Opening a view again makes a new draft (a view tab, a type
-  switch), and nothing orders it after the old one: until the old draft's saves are answered, they
-  can land after the new draft's, and a page exit sends the old draft again.
+- A save that doesn't fit the quota goes without `keepalive`, so it can die with the page, and the
+  change it carried with it. So can any other write over the quota that hasn't finished when the
+  page goes.
+- A newer save, where two drafts overlap. Turns order one draft's saves, and the view keeps the
+  newest turn of the last draft that saved. Opening a view again makes a new draft (a view tab, a
+  type switch, a reload): a save of the old draft still on its way can land after the new draft's,
+  and a page exit sends the old draft again. Two tabs on one view are two drafts as well.
 - A value still in a debounce when its input goes inside the app: a filter's typed text, with its
   menu closed or its view left within the 300 ms, doesn't reach the draft. Unmounting doesn't call
   it on: that is also how a row removed or an operator changed goes, and the value would put the
   old row back.
+- Text in an inline field that still has the focus (a record's Name): it commits on blur, and a page
+  going doesn't blur it.
 - A write that needs an earlier answer can't leave without it: the values of a paste into rows it
   had to add (the rows' ids), and a view's type switch behind its pending saves (they name the old
   type's options, which the server would apply to the new type).

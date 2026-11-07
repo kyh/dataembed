@@ -11,7 +11,6 @@
 import { z } from "zod";
 
 import { accessAt } from "@repo/contract";
-import type { CallContext } from "@repo/contract";
 
 /** The Fetch standard's limit on the bodies of a page's unfinished keepalive fetches, together. */
 export const KEEPALIVE_QUOTA_BYTES = 64 * 1024;
@@ -28,24 +27,14 @@ const bytesOf = (body: RequestInit["body"]) => {
 
 /**
  * The link's `fetch`, for one page: it sends the call of the procedure at `path` with `keepalive`
- * when the contract declares it a write, the call doesn't say it dies with its page and it fits
- * what's left of the quota.
+ * when the contract declares it a write and it fits what's left of the quota.
  */
 export const createCallFetch = (send: Send = (url, init) => globalThis.fetch(url, init)) => {
   let inFlightBytes = 0;
 
-  return async (
-    url: string,
-    init: RequestInit,
-    path: readonly string[],
-    { diesWithPage = false }: CallContext = {},
-  ) => {
+  return async (url: string, init: RequestInit, path: readonly string[]) => {
     const bytes = bytesOf(init.body);
-    if (
-      diesWithPage ||
-      accessAt(path)?.kind !== "write" ||
-      inFlightBytes + bytes > KEEPALIVE_QUOTA_BYTES
-    ) {
+    if (accessAt(path)?.kind !== "write" || inFlightBytes + bytes > KEEPALIVE_QUOTA_BYTES) {
       return send(url, init);
     }
     inFlightBytes += bytes;
