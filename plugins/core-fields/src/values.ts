@@ -69,6 +69,12 @@ const optionValues = (config: AttributeConfig) =>
 const isOption = (values: ReadonlySet<string>, value: string) =>
   values.size === 0 || values.has(value);
 
+/** `items` less those the field doesn't allow: what a select list can be saved with. */
+export const allowedOptions = (config: AttributeConfig, items: readonly string[]) => {
+  const values = optionValues(config);
+  return items.filter((item) => isOption(values, item));
+};
+
 export const selectValue = (config: AttributeConfig) => {
   const values = optionValues(config);
   const expected = values.size > 0 ? `Pick one of: ${selectOptionList(config)}` : "Enter a value";

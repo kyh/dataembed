@@ -21,6 +21,7 @@ import {
 } from "@repo/ui/components/dropdown-menu";
 
 import { EDITOR_SURFACE } from "./inline-input";
+import { draftToCommit, unlistedValues } from "./multi-select-draft";
 
 const Empty = () => <span className="text-muted-foreground/60">Empty</span>;
 
@@ -73,13 +74,10 @@ export const SelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) =
   );
 };
 
-const sameItems = (left: readonly string[], right: readonly string[]) =>
-  left.length === right.length && left.every((item, index) => item === right[index]);
-
 /**
- * Any options from the field's list. Toggles build on a local draft while the menu is open and
- * save once when it closes, so quick clicks never race each other's saves (each would otherwise
- * start from the same stale list).
+ * Any options from the field's list, and any saved values since removed from it, so they can be
+ * unticked. Toggles build on a local draft while the menu is open and save once when it closes, so
+ * quick clicks never race each other's saves (each would otherwise start from the same stale list).
  */
 export const MultiSelectEditor = ({ attribute, onCommit, value }: FieldEditorProps) => {
   const options = attribute.config.options ?? [];
@@ -88,14 +86,23 @@ export const MultiSelectEditor = ({ attribute, onCommit, value }: FieldEditorPro
   // The open menu's selection; null while closed, so the saved value shows (and follows saves).
   const [draft, setDraft] = useState<string[] | null>(null);
   const selected = draft ?? saved;
+  const items = [
+    ...options,
+    ...unlistedValues(options, saved).map((item) => ({
+      color: undefined,
+      label: item,
+      value: item,
+    })),
+  ];
 
   const onOpenChange = (open: boolean) => {
     if (open) {
       setDraft(saved);
       return;
     }
-    if (draft !== null && !sameItems(draft, saved)) {
-      onCommit(draft);
+    const next = draft === null ? undefined : draftToCommit(attribute.config, draft, saved);
+    if (next !== undefined) {
+      onCommit(next);
     }
     setDraft(null);
   };
@@ -124,14 +131,14 @@ export const MultiSelectEditor = ({ attribute, onCommit, value }: FieldEditorPro
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
-        {options.map((option) => (
+        {items.map((item) => (
           <DropdownMenuCheckboxItem
-            key={option.value}
-            checked={selected.includes(option.value)}
-            onCheckedChange={(checked) => toggle(option.value, checked)}
+            key={item.value}
+            checked={selected.includes(item.value)}
+            onCheckedChange={(checked) => toggle(item.value, checked)}
             closeOnClick={false}
           >
-            <SelectOptionBadge color={option.color}>{option.label}</SelectOptionBadge>
+            <SelectOptionBadge color={item.color}>{item.label}</SelectOptionBadge>
           </DropdownMenuCheckboxItem>
         ))}
       </DropdownMenuContent>
