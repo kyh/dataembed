@@ -390,14 +390,17 @@ interface ResolvedPlan {
   dropped: DroppedCell[];
   /** The events, one per record listed, all at the write's `seq`. */
   events: ResolvedEvent[];
+  /** How many of the plan's cells hold a part of this write once it is booked. */
+  written: number;
 }
 
 /**
  * Which parts of a cell a write at `seq` sets over what is stored, and whether a write with a
  * higher `seq` set its value part first (`superseded`; one stored at this very `seq` is this
- * write's own, an attempt that committed unseen: neither applied nor superseded).
+ * write's own, an attempt that committed unseen: neither applied nor superseded, but `own`).
  */
 const appliedParts = (seq: number, cell: OverlayWrite, stored: StoredCell | undefined) => ({
+  own: stored?.statusSeq === seq || stored?.valueSeq === seq,
   status: (stored?.statusSeq ?? 0) < seq,
   superseded: cell.value !== undefined && (stored?.valueSeq ?? 0) > seq,
   value: cell.value !== undefined && (stored?.valueSeq ?? 0) < seq,
@@ -538,12 +541,14 @@ const byAttributeThenRecord = (a: OverlayWrite, b: OverlayWrite) => {
  * its attribute is gone, its record is tombstoned (it is then reported as dropped), or writes
  * with a higher `seq` already set both its parts. Events list the column changes of live
  * attributes and the cell parts written, each from the value the record held before this write
- * (stored, as a pending clear will leave it), and the values a higher `seq` superseded.
+ * (stored, as a pending clear will leave it), and the values a higher `seq` superseded. `written`
+ * counts the cells left holding a part of this write: those written, and those an attempt that
+ * committed unseen wrote.
  */
 export const resolvePlan = (plan: BookkeepingPlan, state: BookkeepingState): ResolvedPlan => {
   const { seq } = plan.seq;
   const clears = clearsRecords(plan);
-  const resolved: ResolvedPlan = { cells: [], cleared: [], dropped: [], events: [] };
+  const resolved: ResolvedPlan = { cells: [], cleared: [], dropped: [], events: [], written: 0 };
   for (const record of plan.records) {
     const ended = state.tombstoned.has(record.recordId);
     const tombstoned = plan.kind !== "deleted" && plan.kind !== "comment" && ended;
@@ -560,12 +565,15 @@ export const resolvePlan = (plan: BookkeepingPlan, state: BookkeepingState): Res
         ...live.map((cell) => ({ attributeId: cell.attributeId, recordId: record.recordId })),
       );
     } else {
-      resolved.cells.push(
-        ...live.filter((cell) => {
-          const parts = appliedParts(seq, cell, stored?.get(cell.attributeId));
-          return parts.status || parts.value;
-        }),
-      );
+      for (const cell of live) {
+        const { own, status, value } = appliedParts(seq, cell, stored?.get(cell.attributeId));
+        if (status || value) {
+          resolved.cells.push(cell);
+        }
+        if (status || value || own) {
+          resolved.written += 1;
+        }
+      }
     }
     const changes = changesOf(
       plan,

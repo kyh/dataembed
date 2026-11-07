@@ -1488,7 +1488,9 @@ const releasesUnderCanonicalIds = async (scope: RecordScope, writes: readonly Ov
  * fails (GATEWAY_TIMEOUT or SERVICE_UNAVAILABLE), as it does when the source can't be reached.
  * No `record.updated` is announced, so enrichment can't trigger itself. A write of more than
  * `MAX_CELLS_PER_WRITE` cells is refused (BAD_REQUEST) before anything is written. Answers how many
- * cells it wrote: each cell once, however many of its writes named it, less those dropped.
+ * cells hold this write once booked, each once however many of its writes named it: not those
+ * dropped, those whose field or object went after the prove, or those writes ordered after it
+ * already replaced.
  *
  * With `onlyIfStatus` (status-only writes; BAD_REQUEST otherwise), each cell is written only if
  * its stored status is one of those at that moment, atomically (`updateCellStatusIf`: retried
@@ -1536,9 +1538,12 @@ export const setRecordCells = (
     if (!proved.proof || writes.length === 0) {
       return { written: 0 };
     }
-    const plan = enrichedPlan(planBase(scope, write), writes);
-    const { dropped } = await bookProved(scope, plan, proved.proof);
-    return { written: plan.records.flatMap((record) => record.cells).length - dropped.length };
+    const { written } = await bookProved(
+      scope,
+      enrichedPlan(planBase(scope, write), writes),
+      proved.proof,
+    );
+    return { written };
   });
 
 // ─── search, related, timeline ──────────────────────────────────────────────

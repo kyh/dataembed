@@ -26,6 +26,8 @@ import { quoteIdent } from "../datasource/postgres/sql";
 import { onWorkspaceEvent } from "../plugins/events";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture, customerDatabaseUrl } from "../testing/connected-source";
+import type { CellWrite } from "@repo/contract/crm/value-schema";
+
 import { REFUSE, REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -50,6 +52,7 @@ import {
 import type { WorkspaceContext } from "../workspace/workspace-context";
 import { createWorkspaceContext } from "../workspace/workspace-context";
 import { MANAGED_SHARE_PER_WORKSPACE } from "../datasource/kinds/managed";
+import { deleteAttribute } from "./attributes";
 import { BOOKKEEPING_BUDGET_MS, isRetryable, runBookkeeping } from "./bookkeeping";
 import { createdPlan, deletedPlan, enrichedPlan, updatedPlan } from "./bookkeeping-plan";
 import { sweepIntents } from "./bookkeeping-recovery";
@@ -2569,6 +2572,177 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
     const [cell] = await cellsOf(managed.objectId, recordId);
     return cell ? [cell.status, cell.value] : null;
   };
+
+  const AI_ANSWER = "AI answer";
+  const AI_FAILURE = "AI failed";
+
+  /** A cell write the `setCells` of `heldSetCells` holds: an answer, or with no value a failure. */
+  const heldWrite = (attributeId: string, recordId: string, value?: string): CellWrite =>
+    value === undefined
+      ? { attributeId, error: AI_FAILURE, recordId, status: "failed" }
+      : { attributeId, recordId, status: "done", value };
+
+  /**
+   * A `setCells` of `cells` held between its proof and its booking: it took its `seq`, then our
+   * database refuses its rows until `meanwhile` is done, so what that writes is ordered after it
+   * and books first.
+   */
+  const heldSetCells = async (
+    target: Target,
+    object: string,
+    cells: CellWrite[],
+    meanwhile: () => Promise<void>,
+  ) => {
+    const holding = await createSwitch(true);
+    const refused = await createCounter();
+    try {
+      return await withAppTrigger(
+        "record_value",
+        target.organizationId,
+        `IF (NEW.value = '"${AI_ANSWER}"'::jsonb OR NEW.error = '${AI_FAILURE}') AND ${holding.on}
+         THEN ${refused.tick} ${REFUSE} END IF;`,
+        async () => {
+          const writing = setRecordCells(target.workspace, { cells, object });
+          await until(
+            async () => (await refused.count()) > 0,
+            "the write proved its records and is booking",
+          );
+          await meanwhile();
+          await holding.set(false);
+          return await writing;
+        },
+      );
+    } finally {
+      await Promise.all([holding.drop(), refused.drop()]);
+    }
+  };
+
+  /** Target `recordId`'s note as [status, value]. */
+  const noteIn = async (target: Target, recordId: string) => {
+    const cells = await cellsOf(target.objectId, recordId);
+    const note = cells.find((cell) => cell.attributeId === target.noteId);
+    return note ? [note.status, note.value] : null;
+  };
+
+  test("B39 setCells counts a cell a write ordered after it replaced as not stored, the rest as stored", async () => {
+    for (const target of targets) {
+      const replaced = await newRecord(target, "Replaced", "start");
+      const kept = await newRecord(target, "Kept", "start");
+
+      const answers = await heldSetCells(
+        target,
+        target.slug,
+        [heldWrite(target.noteId, replaced, AI_ANSWER), heldWrite(target.noteId, kept, AI_ANSWER)],
+        async () => {
+          await setNote(target, replaced, "typed");
+        },
+      );
+
+      assert.deepEqual(answers, { written: 1 }, target.kind);
+      assert.deepEqual(await noteIn(target, replaced), ["done", "typed"], target.kind);
+      assert.deepEqual(await noteIn(target, kept), ["done", AI_ANSWER], target.kind);
+    }
+  });
+
+  test("B39 setCells counts a status a later status replaced as not stored, a value under that status as stored", async () => {
+    for (const target of targets) {
+      const mark = (recordId: string) => async () => {
+        await setRecordCells(target.workspace, {
+          cells: [{ attributeId: target.noteId, recordId, status: "running" }],
+          object: target.slug,
+        });
+      };
+      const failed = await newRecord(target, "Failed", "start");
+      const answered = await newRecord(target, "Answered", "start");
+
+      const failure = await heldSetCells(
+        target,
+        target.slug,
+        [heldWrite(target.noteId, failed)],
+        mark(failed),
+      );
+      const answer = await heldSetCells(
+        target,
+        target.slug,
+        [heldWrite(target.noteId, answered, AI_ANSWER)],
+        mark(answered),
+      );
+
+      assert.deepEqual(failure, { written: 0 }, target.kind);
+      assert.deepEqual(await noteIn(target, failed), ["running", "start"], target.kind);
+      assert.deepEqual(answer, { written: 1 }, target.kind);
+      assert.deepEqual(await noteIn(target, answered), ["running", AI_ANSWER], target.kind);
+    }
+  });
+
+  test("B39 setCells doesn't count a cell whose field was deleted after its proof", async () => {
+    for (const target of targets) {
+      const recordId = await newRecord(target, "Kept", "start");
+      const doomed = await overlayAttribute(target.workspace, target.objectId, "Doomed");
+
+      const answers = await heldSetCells(
+        target,
+        target.slug,
+        [heldWrite(target.noteId, recordId, AI_ANSWER), heldWrite(doomed, recordId, AI_ANSWER)],
+        async () => {
+          await deleteAttribute(target.workspace, { attribute: doomed, object: target.objectId });
+        },
+      );
+
+      assert.deepEqual(answers, { written: 1 }, target.kind);
+      assert.deepEqual(await noteIn(target, recordId), ["done", AI_ANSWER], target.kind);
+    }
+  });
+
+  test("B39 setCells doesn't count a cell whose object was deleted after its proof", async () => {
+    const { object } = await createObject(managed.workspace, {
+      icon: "box",
+      labelPlural: "Leads",
+      labelSingular: "Lead",
+    });
+    const score = await overlayAttribute(managed.workspace, object.id, "Score");
+    const { record } = await createRecord(managed.workspace, { object: object.id, values: {} });
+
+    const answers = await heldSetCells(
+      managed,
+      object.id,
+      [heldWrite(score, record.id, AI_ANSWER)],
+      async () => {
+        await deleteObject(managed.workspace, object.id);
+      },
+    );
+
+    assert.deepEqual(answers, { written: 0 });
+  });
+
+  test("B40 a booking that finds its own attempt landed answers what that stored, not what it planned", async () => {
+    const options = { budgetMs: BOOKKEEPING_BUDGET_MS, label: "test" };
+    const kept = await newRecord(managed, "Kept", "start");
+    const replaced = await newRecord(managed, "Replaced", "start");
+    const marked = await newRecord(managed, "Marked", "start");
+    const answered = await seqNow();
+    const queued = await seqNow();
+    await setNote(managed, replaced, "typed");
+    // Its event is what a retry finds of an answer; a mark has none and is resolved as new.
+    const answers = {
+      ...enrichedPlan(managedBase(), [
+        noteWrite(kept, "done", AI_ANSWER),
+        noteWrite(replaced, "done", AI_ANSWER),
+      ]),
+      seq: answered,
+    };
+    const mark = { ...enrichedPlan(managedBase(), [noteWrite(marked, "queued")]), seq: queued };
+
+    for (const plan of [answers, mark]) {
+      const first = await runBookkeeping(plan, options);
+      const again = await runBookkeeping(plan, options);
+      assert.ok(first.ok && again.ok);
+      assert.equal(first.written, 1);
+      assert.equal(again.written, 1);
+    }
+    assert.deepEqual(await noteOf(kept), ["done", AI_ANSWER]);
+    assert.deepEqual(await noteOf(replaced), ["done", "typed"]);
+  });
 
   test("G8a/G8d a value booked at a lower seq after a status mark sets the value, not the status; a release keeps the mark's seq", async () => {
     const recordId = await newRecord(managed, "Marked", "start");

@@ -19,7 +19,7 @@ interface BatchOutcome {
   /** The first failure's message, for the run log. */
   firstError: string | null;
   filled: number;
-  /** Cells whose record or attribute no longer exists. */
+  /** Cells whose record or attribute no longer exists, or that a later write took over. */
   skipped: number;
   /** Cells not started because the run was cancelled; their status is untouched. */
   unstarted: CellRef[];
@@ -47,8 +47,11 @@ export const queuedWrites = (cells: readonly CellRef[]): CellWrite[] =>
 export const cellsOf = (recordIds: readonly string[], attributeIds: readonly string[]): CellRef[] =>
   recordIds.flatMap((recordId) => attributeIds.map((attributeId) => ({ attributeId, recordId })));
 
-/** What became of one cell's write: stored, dropped with its record, or refused by its field. */
-type WriteResult = { kind: "gone" | "written" } | { kind: "refused"; message: string };
+/**
+ * What became of one cell's write: stored, not stored (its record is gone, or a later write of the
+ * cell came first), or refused by its field.
+ */
+type WriteResult = { kind: "lost" | "written" } | { kind: "refused"; message: string };
 
 const writeCell = async (scope: FillScope, write: CellWrite): Promise<WriteResult> => {
   try {
@@ -56,7 +59,7 @@ const writeCell = async (scope: FillScope, write: CellWrite): Promise<WriteResul
       cells: [write],
       object: scope.object.id,
     });
-    return { kind: written > 0 ? "written" : "gone" };
+    return { kind: written > 0 ? "written" : "lost" };
   } catch (error) {
     const refusal = fieldRefusal.safeParse(error);
     if (!refusal.success) {
@@ -69,8 +72,9 @@ const writeCell = async (scope: FillScope, write: CellWrite): Promise<WriteResul
 /**
  * Marks a cell `running`, computes it and writes the result. A value its field refuses (the field
  * changed since the run read it) fails this cell alone, its old value kept, with the refusal's
- * words. Answers the write that stuck, or null when none did: its record is gone, or its field is
- * and refuses even a status.
+ * words. Answers the write that stuck, or null when none did: its record is gone, its field is
+ * and refuses even a status, or a later write of the cell came first (a lost mark ends the cell
+ * there: the run leaves that write alone).
  */
 const fillCell = async (
   scope: FillScope,

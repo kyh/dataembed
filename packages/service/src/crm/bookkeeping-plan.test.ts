@@ -663,6 +663,41 @@ describe("bookkeeping plans", () => {
     ]);
   });
 
+  test("written counts the cells left holding a part of the write, not the cells it planned", () => {
+    const plan = at(
+      enrichedPlan(base("w-960"), [
+        valueCell("over-a-lower-seq", NOTE, "answer"),
+        valueCell("under-a-later-mark", NOTE, "answer"),
+        valueCell("replaced", NOTE, "answer"),
+        statusCell("marked-later", NOTE, "failed"),
+        valueCell("written-by-an-unseen-attempt", NOTE, "answer"),
+        valueCell("field-gone", SCORE, 1),
+        valueCell("ended", NOTE, "answer"),
+      ]),
+      960,
+    );
+    const resolved = resolvePlan(
+      plan,
+      state({
+        liveAttributeIds: new Set([NOTE]),
+        stored: stored({
+          "marked-later": { [NOTE]: storedCell("typed", 970) },
+          "over-a-lower-seq": { [NOTE]: storedCell("old", 950) },
+          replaced: { [NOTE]: storedCell("typed", 970) },
+          "under-a-later-mark": { [NOTE]: storedCell("old", 950, 970, "running") },
+          "written-by-an-unseen-attempt": { [NOTE]: storedCell("answer", 960) },
+        }),
+        tombstoned: new Set(["ended"]),
+      }),
+    );
+    assert.equal(resolved.written, 3);
+    assert.deepEqual(
+      resolved.cells.map((cell) => cell.recordId),
+      ["over-a-lower-seq", "under-a-later-mark"],
+    );
+    assert.deepEqual(resolved.dropped, [{ attributeId: NOTE, recordId: "ended" }]);
+  });
+
   test("an intent's plan round-trips through JSON; a status-only cell has no value or provenance", () => {
     const plan = updatedPlan(
       base("00000000-0000-4000-8000-0000000000aa"),

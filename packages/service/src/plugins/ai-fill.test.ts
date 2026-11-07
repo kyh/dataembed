@@ -9,9 +9,12 @@ import { MockLanguageModelV4 } from "ai/test";
 
 import { createAttribute, deleteAttribute, updateAttribute } from "../crm/attributes";
 import { getObject } from "../crm/objects";
-import { deleteRecords, getRecords, setRecordCells } from "../crm/records";
+import { deleteRecords, getRecords, setRecordCells, updateRecord } from "../crm/records";
+import { REFUSE, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
+import { createCounter, createSwitch } from "../testing/record-state";
 import { createRecord } from "../testing/records";
+import { until } from "../testing/timing";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import {
   bootstrapTestWorkspace,
@@ -26,7 +29,9 @@ import { getPluginRegistry } from "./registry";
  * ai-enrich's fill job on a real record service, with only the model stood in (the test
  * environment has no AI key): a field that changes or a record that goes while a run computes its
  * cells fails or skips those cells alone, the rest of the batch is filled, and an answer that
- * doesn't fit its field never erases a value.
+ * doesn't fit its field never erases a value. A write held at its booking (it proved its record
+ * and took its `seq`, then our database refuses it) lets another write of the cell book first, so
+ * the counts are checked against what the cell holds, with no timing involved.
  */
 const USAGE = {
   inputTokens: { cacheRead: 0, cacheWrite: 0, noCache: 1, total: 1 },
@@ -263,6 +268,83 @@ describe("an AI fill on a real record service", { skip: dbSuiteSkip }, () => {
       rows.map((row) => [row.id, row.values[summary]]),
       [[lasting, "Summed up"]],
     );
+  });
+
+  /**
+   * Fills `recordId`'s `attributeId`, its writes that `held` (SQL on `NEW`) picks out refused at
+   * booking until a person has typed "typed" in that cell: an edit with the higher `seq`, booked
+   * first.
+   */
+  const fillAgainstAnEdit = async (options: {
+    attributeId: string;
+    held: string;
+    model: MockLanguageModelV4;
+    recordId: string;
+  }) => {
+    const { attributeId, held, model, recordId } = options;
+    const holding = await createSwitch(true);
+    const refused = await createCounter();
+    try {
+      return await withAppTrigger(
+        "record_value",
+        fixture.organizationId,
+        `IF NEW.attribute_id = '${attributeId}' AND ${held} AND ${holding.on} THEN ${refused.tick} ${REFUSE} END IF;`,
+        async () => {
+          const filling = fill([attributeId], model, [recordId]);
+          await until(
+            async () => (await refused.count()) > 0,
+            "the write proved its record and is booking",
+          );
+          await updateRecord(fixture.workspace, {
+            object: "companies",
+            recordId,
+            values: { [attributeId]: "typed" },
+          });
+          await holding.set(false);
+          return await filling;
+        },
+      );
+    } finally {
+      await Promise.all([holding.drop(), refused.drop()]);
+    }
+  };
+
+  test("a cell edited while its answer was being saved keeps the edit, not counted as filled", async () => {
+    const [recordId = ""] = recordIds;
+    const attributeId = await aiField("Contested", { prompt: "Contest {{name}}" });
+
+    const { log, result } = await fillAgainstAnEdit({
+      attributeId,
+      held: `NEW.value = '"AI answer"'::jsonb`,
+      model: answering(() => Promise.resolve("AI answer")),
+      recordId,
+    });
+
+    assert.deepEqual(result, { cancelled: false, failed: 0, filled: 0, processed: 1 });
+    assert.deepEqual(log, ["info: Done: 0 filled, 0 failed."]);
+    const [cell] = await cellsOf(attributeId);
+    assert.equal(cell?.value, "typed");
+  });
+
+  test("a cell edited before its run's mark landed is left to the edit, the model not asked", async () => {
+    const [recordId = ""] = recordIds;
+    const attributeId = await aiField("Taken", { prompt: "Take {{name}}" });
+    let asked = 0;
+
+    const { result } = await fillAgainstAnEdit({
+      attributeId,
+      held: "NEW.status = 'running'",
+      model: answering(() => {
+        asked += 1;
+        return Promise.resolve("AI answer");
+      }),
+      recordId,
+    });
+
+    assert.deepEqual(result, { cancelled: false, failed: 0, filled: 0, processed: 1 });
+    assert.equal(asked, 0);
+    const [cell] = await cellsOf(attributeId);
+    assert.equal(cell?.value, "typed");
   });
 
   test("an answer that isn't a date or URL fails its cell and keeps the value", async () => {

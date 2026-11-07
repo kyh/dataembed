@@ -78,7 +78,8 @@ export interface RecordsApi {
    * cell refused for its field (a value it doesn't take, a field since deleted) rejects with a
    * BAD_REQUEST whose `data` parses as `attributeErrorData` (`@repo/contract/error-data`) and whose
    * message is written for people; every other rejection is a failure to retry or report. Cells of
-   * a record that no longer exists aren't refused but dropped: `written` counts the cells stored.
+   * a record that no longer exists aren't refused but dropped, and a cell a later write already
+   * replaced is left as it is: `written` counts the cells stored.
    */
   setCells: (options: SetCellsOptions) => Promise<{ written: number }>;
   update: (options: {

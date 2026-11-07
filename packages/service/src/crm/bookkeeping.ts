@@ -388,7 +388,7 @@ export const takeSeq = async () => {
   }
 };
 
-/** What booking a write did: its events, and cells a concurrent delete dropped. */
+/** What booking a write did: its events, its cells stored, those a concurrent delete dropped. */
 interface Booked {
   dropped: DroppedCell[];
   /**
@@ -402,9 +402,11 @@ interface Booked {
    * still to be announced (`announcements.ts`).
    */
   events: RecordEventRow[];
+  /** How many of the plan's cells hold a part of this write (`resolvePlan`). */
+  written: number;
 }
 
-const NOTHING_BOOKED: Booked = { dropped: [], ended: [], events: [] };
+const NOTHING_BOOKED: Booked = { dropped: [], ended: [], events: [], written: 0 };
 
 /** Rows per event insert. */
 const EVENT_CHUNK = 1000;
@@ -553,6 +555,19 @@ WHERE intent.organization_id = ${plan.organizationId}
   AND entry ->> 'recordId' IN ${idList(recordIds)}
 GROUP BY 1`);
   return new Map(pendingClearRowsSchema.parse(rows).map((row) => [row.recordId, Number(row.seq)]));
+};
+
+/** The stored cells of the plan's records, read under the keys its booking holds. */
+const storedCellsOf = async (tx: DbTransaction, plan: BookkeepingPlan, step: () => void) => {
+  const withCells = plan.records.filter((record) => record.cells.length > 0);
+  step();
+  return await loadOverlayRows(
+    tx,
+    plan.organizationId,
+    plan.objectId,
+    [...new Set(withCells.flatMap((record) => record.cells.map((cell) => cell.attributeId)))],
+    withCells.map((record) => record.recordId),
+  );
 };
 
 /** Where an attempt is, for ending it on the server and resolving its COMMIT. */
@@ -876,17 +891,15 @@ const bookPlan =
     step();
     const booked = await tx.select().from(recordEvent).where(eq(recordEvent.writeId, writeId));
     if (booked.length > 0) {
-      // Booked already (its COMMIT landed, its reply didn't). What a write with a source part
-      // dropped is reported again: the cells of its records a clearing event above its seq ended.
-      const { dropped } = hasSourcePart(plan)
-        ? resolvePlan(plan, {
-            liveAttributeIds: live,
-            pendingClears: new Map(),
-            stored: new Map(),
-            tombstoned: await tombstonedRecords(tx, plan, step),
-          })
-        : NOTHING_BOOKED;
-      return { ...NOTHING_BOOKED, dropped, events: booked };
+      // Booked already (its COMMIT landed, its reply didn't). What it dropped is reported again
+      // (the cells of its records a clearing event above its seq ended), and what it wrote.
+      const { dropped, written } = resolvePlan(plan, {
+        liveAttributeIds: live,
+        pendingClears: new Map(),
+        stored: await storedCellsOf(tx, plan, step),
+        tombstoned: await tombstonedRecords(tx, plan, step),
+      });
+      return { ...NOTHING_BOOKED, dropped, events: booked, written };
     }
     const tombstoned = await tombstonedRecords(tx, plan, step);
     if (plan.kind === "updated" && !plan.sourcePart && tombstoned.size > 0) {
@@ -894,19 +907,11 @@ const bookPlan =
       // nothing (its caller fails it NOT_FOUND, as its source part would have).
       return { ...NOTHING_BOOKED, ended: [...tombstoned] };
     }
-    const withCells = plan.records.filter((record) => record.cells.length > 0);
-    step();
-    const rows = await loadOverlayRows(
-      tx,
-      organizationId,
-      objectId,
-      [...new Set(withCells.flatMap((record) => record.cells.map((cell) => cell.attributeId)))],
-      withCells.map((record) => record.recordId),
-    );
+    const stored = await storedCellsOf(tx, plan, step);
     const resolved = resolvePlan(plan, {
       liveAttributeIds: live,
       pendingClears: await pendingClearsOf(tx, plan, step),
-      stored: rows,
+      stored,
       tombstoned,
     });
     await clearOverlayRowsBefore(tx, organizationId, objectId, resolved.cleared, seq, step);
@@ -940,7 +945,7 @@ const bookPlan =
       step();
       await tx.delete(recordWriteIntent).where(eq(recordWriteIntent.writeId, writeId));
     }
-    return { ...NOTHING_BOOKED, dropped: resolved.dropped, events };
+    return { ...NOTHING_BOOKED, dropped: resolved.dropped, events, written: resolved.written };
   };
 
 interface BookkeepingOptions {
