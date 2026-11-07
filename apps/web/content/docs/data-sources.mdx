@@ -99,5 +99,6 @@ It does not store the rows themselves.
 
 - **Public hosts only.** The database must be reachable from the internet. Hosts that resolve to private or reserved addresses (`10.x`, `192.168.x`, `127.0.0.1`, link-local, …) are refused, and private networking (VPC peering, tunnels) isn't supported yet. Self-hosted development deployments can lift the check for data sources with `DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`; pages that plugins fetch from the web stay limited to public hosts either way.
 - **Postgres only**, and only the schemas you list. Foreign tables are read-only.
+- **Tables and views without a key are read whole.** With no key to page by, every page of the grid scans the whole table or view. On a large one that can pass the 15-second statement timeout, and the grid shows an error instead. Sort by an indexed column, or give it a record key on indexed columns; a key without an index doesn't help.
 - **Connection attempts** (testing new connection details, connecting, changing a connection) are limited to 30 per person per minute, counted across every server instance.
 - Sorting by Dataembed-only fields isn't supported yet.

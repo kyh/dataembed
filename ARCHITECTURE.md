@@ -506,8 +506,8 @@ packages/service/src/datasource/
                            count, checkKey, getMany, matchIds), ObjectBinding, SourceTypeMap
   handle.ts                SourceHandle: an opened source's reader, writer and commit checks
   record-id.ts             canonical record ids (single key value, or JSON array for composites)
-  kinds/                   each kind's server side, by id (open, release, typeMap, ddl; evict and
-                           testConnection for a kind people connect)
+  kinds/                   each kind's server side, by id (open, typeMap, ddl; evict and
+                           testConnection for a kind people connect, release for one they don't)
   postgres/connect.ts      host parsing, SSRF guard (private ranges blocked unless
                            DATA_SOURCE_ALLOW_PRIVATE_HOSTS), pinned IP + verified TLS name
   postgres/open.ts         opens an external or a managed source on its pool
@@ -640,7 +640,8 @@ is on until an admin turns it off. `plugin_installation.enabled` stays null unti
 plugin follows its tier (`followsDefault`). `PluginInfo.state` is `enabled`, `disabled` or
 `needs_configuration`, and `stateMessage` says why: the first of `requiresAi`, `requiresAnySecret`
 and `api.status.check` that isn't met. Readiness never decides availability: a plugin that needs
-configuration keeps its sections, and they say what is missing.
+configuration keeps its sections, and they say what is missing. A check that fails reads the same
+but lacks nothing: its actions stay listed, and running one answers SERVICE_UNAVAILABLE.
 
 **Settings.** `settings` is a zod object, every key defaulted or optional and titled with `.meta`.
 The settings page renders a form from its JSON Schema. Reads parse key by key, so a stored value
