@@ -1,16 +1,18 @@
 "use client";
 
+import { useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
+import { readBackRow } from "@repo/contract/record/record-schema";
 import { useHost } from "@repo/plugin-sdk/app";
 
 import type { BoardColumn } from "./columns";
-import type { ColumnPages, WrittenValues } from "./move";
-import { groupValueOf, moveCardInPages, readBackRow, withReadBack } from "./move";
+import type { CardMoved, ColumnPages, WrittenValues } from "./move";
+import { groupValueOf, hasCard, moveCardInPages, undoCardMove, withReadBack } from "./move";
 
 /** A column the board shows, with the key its records are cached under. */
 export interface LoadedColumn {
@@ -18,8 +20,40 @@ export interface LoadedColumn {
   key: QueryKey;
 }
 
-/** What a move changed, to put back if it fails. */
-type MoveSnapshot = readonly { data: ColumnPages | undefined; key: QueryKey }[];
+/** What one move did, for when it settles. */
+interface MoveInFlight {
+  /** The columns it touched: a failure reads them again. */
+  touched: readonly QueryKey[];
+  /** What to undo if it fails; null when it changed nothing in the cache. */
+  undo: { from: QueryKey; moved: CardMoved; to: QueryKey } | null;
+  /** The touched columns that had no data: any read of them may be from before the write. */
+  unread: readonly QueryKey[];
+}
+
+/**
+ * A board's moves in flight, and what they leave to read again once the last settles: a read
+ * while one is in flight would drop it from the columns it wrote to.
+ */
+const createMoveBatch = () => {
+  let inFlight = 0;
+  let toRead: QueryKey[] = [];
+  return {
+    /** A move settled, leaving `keys` to read: returns all that are left once it was the last. */
+    settled: (keys: readonly QueryKey[]) => {
+      inFlight -= 1;
+      toRead.push(...keys);
+      if (inFlight > 0) {
+        return [];
+      }
+      const left = toRead;
+      toRead = [];
+      return left;
+    },
+    started: () => {
+      inFlight += 1;
+    },
+  };
+};
 
 export interface BoardWriteTargets {
   /** Every column the board shows: all of them are in `meta.updated`. */
@@ -41,9 +75,11 @@ export const columnWith = (
 /**
  * Moving a card to another column: its group-by field set to the column's option (none clears
  * it). Before the server answers, the card leaves its column and lands in the other at its
- * sorted place (`moveCardInPages`); a failure puts both back, and the answer replaces the card
- * with the record as stored. Every loaded column is in `meta.updated`: a move changes only the
- * two it wrote, so the record write's effects refetch none of them.
+ * sorted place (`moveCardInPages`), and the answer replaces it with the record as stored. Moves
+ * overlap, so a failure undoes its own card alone (`undoCardMove`). Every loaded column is in
+ * `meta.updated`: a move changes only the two it wrote, so the record write's effects refetch
+ * none of them; for most failures they read nothing again, so what a failed move touched is read
+ * here (`createMoveBatch`).
  */
 export const useMoveCard = ({
   columns,
@@ -54,53 +90,77 @@ export const useMoveCard = ({
 }: BoardWriteTargets & {
   /** How the columns' cards sort; null: a card lands first. */
   compare: ((a: RecordRow, b: RecordRow) => number) | null;
-  /** Called once a move is in the cache (the board drops what it showed while dragging). */
-  onMoved: () => void;
+  /**
+   * Called once a move is in the cache (the board drops what it showed while dragging), `shown`
+   * when the target column shows the card.
+   */
+  onMoved: (recordId: string, shown: boolean) => void;
 }) => {
   const { orpc } = useHost();
   const queryClient = useQueryClient();
+  const moves = useMemo(() => createMoveBatch(), []);
+  const pagesOf = (key: QueryKey) => queryClient.getQueryData<ColumnPages>(key);
   const holding = (recordId: string) =>
-    columns.find((loaded) =>
-      queryClient
-        .getQueryData<ColumnPages>(loaded.key)
-        ?.pages.some((page) => page.rows.some((row) => row.id === recordId)),
-    );
+    columns.find((loaded) => hasCard(pagesOf(loaded.key), recordId));
+
+  /**
+   * Reads columns from the server again. A first load still running goes first: a refetch would
+   * join it, and it may be from before the write.
+   */
+  const readAgain = async (keys: readonly QueryKey[]) => {
+    await Promise.all(keys.map((queryKey) => queryClient.cancelQueries({ queryKey })));
+    await Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  };
 
   const mutation = useMutation(
-    orpc.records.update.mutationOptions<MoveSnapshot>({
+    orpc.records.update.mutationOptions<MoveInFlight>({
       meta: { updated: columns.map((loaded) => loaded.key) },
-      onError: (_failure, _input, snapshot) => {
-        for (const { data, key } of snapshot ?? []) {
-          queryClient.setQueryData(key, data);
+      onError: (_failure, _input, move) => {
+        if (move?.undo) {
+          const { from, moved, to } = move.undo;
+          const undone = undoCardMove({ from: pagesOf(from), to: pagesOf(to) }, moved);
+          queryClient.setQueryData(from, undone.from);
+          queryClient.setQueryData(to, undone.to);
         }
       },
       onMutate: async ({ recordId, values }) => {
+        moves.started();
         const source = holding(recordId);
         const target = columnWith(columns, values, groupBy.id);
-        const touched = [source, target].filter((loaded) => loaded !== undefined);
-        await Promise.all(touched.map(({ key }) => queryClient.cancelQueries({ queryKey: key })));
-        const snapshot = touched.map(({ key }) => ({
-          data: queryClient.getQueryData<ColumnPages>(key),
-          key,
-        }));
-        const from = source ? queryClient.getQueryData<ColumnPages>(source.key) : undefined;
+        const touched = [source, target].flatMap((loaded) => (loaded ? [loaded.key] : []));
+        const unread = touched.filter((key) => pagesOf(key) === undefined);
+        // A first load cancelled here would never start again: only a read of what shows goes.
+        await Promise.all(
+          touched
+            .filter((key) => !unread.includes(key))
+            .map((queryKey) => queryClient.cancelQueries({ queryKey })),
+        );
+        const from = source ? pagesOf(source.key) : undefined;
         const row = from?.pages.flatMap((page) => page.rows).find((card) => card.id === recordId);
-        if (row && source && target && source !== target) {
-          const moved = moveCardInPages({
-            compare,
-            from,
-            row: {
-              ...row,
-              values: { ...row.values, [groupBy.id]: groupValueOf(values, groupBy.id) },
-            },
-            to: queryClient.getQueryData<ColumnPages>(target.key),
-          });
-          queryClient.setQueryData(source.key, moved.from);
-          queryClient.setQueryData(target.key, moved.to);
+        if (!row || !source || !target || source === target) {
+          onMoved(recordId, false);
+          return { touched, undo: null, unread };
         }
-        onMoved();
-        return snapshot;
+        const moved = moveCardInPages({
+          compare,
+          from,
+          row: {
+            ...row,
+            values: { ...row.values, [groupBy.id]: groupValueOf(values, groupBy.id) },
+          },
+          to: pagesOf(target.key),
+        });
+        queryClient.setQueryData(source.key, moved.from);
+        queryClient.setQueryData(target.key, moved.to);
+        onMoved(recordId, hasCard(moved.to, recordId));
+        return {
+          touched,
+          undo: moved.undo && { from: source.key, moved: moved.undo, to: target.key },
+          unread,
+        };
       },
+      onSettled: (_answer, failure, _input, move) =>
+        readAgain(moves.settled((failure ? move?.touched : move?.unread) ?? [])),
       onSuccess: ({ record }, { values }) => {
         const target = columnWith(columns, values, groupBy.id);
         if (target) {

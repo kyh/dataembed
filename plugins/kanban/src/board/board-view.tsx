@@ -38,15 +38,19 @@ import type { BoardColumn } from "./columns";
 import {
   allColumnsOf,
   boardColumnsOf,
+  cardFieldChoices,
   cardFieldsOf,
   columnKeyOf,
   MAX_BOARD_COLUMNS,
+  MAX_CARD_FIELDS,
   shownColumns,
   withFieldHidden,
   withGroupHidden,
 } from "./columns";
 import type { ColumnPages } from "./move";
 import { cardsOf, compareRows } from "./move";
+import type { MoveFocus } from "./move-focus";
+import { createMoveFocus } from "./move-focus";
 import { NewCard, useAddCard } from "./new-card";
 import type { ColumnListParams } from "./use-board-column";
 import {
@@ -79,10 +83,20 @@ const DOT_CLASS_NAMES: Record<SelectOptionColor, string> = {
   teal: "bg-teal-500",
 };
 
-const isSelect = (attribute: Attribute) =>
-  attribute.filterVariant === "select" && !attribute.isHidden;
+const isSelect = (attribute: Attribute) => attribute.filterVariant === "select";
+
+/** What the picker offers; a hidden select keeps grouping a board that already uses it. */
+const canGroupBy = (attribute: Attribute) => isSelect(attribute) && !attribute.isHidden;
 
 const cardId = (card: RecordRow) => card.id;
+
+/**
+ * Cards keep the view's sort order, and columns their options' order: a drop only changes data
+ * when it moves a card to another column.
+ */
+const keepOrder = () => {
+  // Nothing to reorder.
+};
 
 /** Every column's reference labels, merged (what card fields that point at records show). */
 const mergedLabels = (data: readonly (ColumnPages | undefined)[]): ReferenceLabels => {
@@ -107,8 +121,8 @@ const GroupBySelect = ({
   onPick: (attributeId: string) => void;
   value: string | null;
 }) => {
-  const choices = attributes.filter(isSelect);
-  const chosen = choices.find((attribute) => attribute.id === value);
+  const choices = attributes.filter(canGroupBy);
+  const chosen = attributes.find((attribute) => attribute.id === value);
   return (
     <Select
       value={value}
@@ -142,7 +156,7 @@ const MissingGroupBy = ({
 }) => (
   <span className="flex flex-wrap items-center gap-2">
     This board&apos;s group-by field is gone.
-    {attributes.some(isSelect) ? (
+    {attributes.some(canGroupBy) ? (
       <GroupBySelect attributes={attributes} label="Group by" onPick={onPick} value={null} />
     ) : (
       <span>Add a select field to group by.</span>
@@ -159,6 +173,7 @@ interface ColumnProps {
   column: BoardColumn;
   fields: readonly Attribute[];
   movable: boolean;
+  moveFocus: MoveFocus;
   /** Adding a card here (the title is the object's label field); null when cards can't be added. */
   newCard: { add: (label: string) => Promise<void>; pending: boolean } | null;
   onAddingChange: (adding: boolean) => void;
@@ -177,6 +192,7 @@ const Column = ({
   context,
   fields,
   movable,
+  moveFocus,
   newCard,
   onAddingChange,
   onHide,
@@ -233,6 +249,7 @@ const Column = ({
         {count ? <span className="text-xs text-muted-foreground tabular-nums">{count}</span> : null}
         <DropdownMenu>
           <DropdownMenuTrigger
+            ref={moveFocus.columnMenu(columnKeyOf(column))}
             aria-label={`${column.label} column options`}
             className="flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background/60 focus-visible:ring-2 focus-visible:ring-ring/50"
           >
@@ -259,6 +276,7 @@ const Column = ({
             current={column}
             fields={fields}
             movable={movable}
+            moveFocus={moveFocus}
             object={context.object}
             onMove={(target) => onMove(card.id, target)}
             title={titleOf(card)}
@@ -280,6 +298,16 @@ const Column = ({
       {footer}
     </KanbanColumn>
   );
+};
+
+/**
+ * A column hidden for being empty, still read: a write refetches only what is observed, so
+ * without this its total stays 0, and a card moved in shows nowhere.
+ */
+const HiddenEmptyColumn = ({ column, params }: Pick<ColumnProps, "column" | "params">) => {
+  const { orpc } = useHost();
+  useBoardColumn(orpc, params, column, true);
+  return null;
 };
 
 /** The board of a view whose options name its group-by field. */
@@ -342,6 +370,7 @@ const Board = ({
   const startedIn = useRef<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [addingTo, setAddingTo] = useState<string | null>(null);
+  const moveFocus = useMemo(() => createMoveFocus(), []);
   const cards = dragging ?? cached;
 
   const titleOf = (card: RecordRow) =>
@@ -366,7 +395,10 @@ const Board = ({
     compare: sortsLoaded ? compareRows(query.sorts) : null,
     groupBy,
     object,
-    onMoved: stopDragging,
+    onMoved: (recordId, shownThere) => {
+      stopDragging();
+      moveFocus.moved(recordId, shownThere);
+    },
   });
   const addCard = useAddCard({ columns: loaded, groupBy, object });
 
@@ -389,6 +421,7 @@ const Board = ({
 
   const moveTo = (recordId: string, column: BoardColumn) => {
     const card = cardWithId(recordId);
+    moveFocus.follow(recordId, columnKeyOf(column));
     move(recordId, column);
     setAnnouncement(`Moved ${card ? titleOf(card) : "the card"} to ${column.label}`);
   };
@@ -396,6 +429,7 @@ const Board = ({
   const movable = groupBy.writable.update;
   const canAdd = object.canInsert && groupBy.writable.create && label?.writable.create === true;
   const firstKey = shown[0] ? columnKeyOf(shown[0]) : null;
+  const fieldChoices = cardFieldChoices(attributes, fields, groupBy.id, label?.id ?? null);
 
   return (
     <>
@@ -419,28 +453,26 @@ const Board = ({
             Fields
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-52">
-            {attributes
-              .filter(
-                (attribute) =>
-                  !attribute.isHidden &&
-                  !attribute.isSystem &&
-                  attribute.id !== groupBy.id &&
-                  attribute.id !== label?.id,
-              )
-              .map((attribute) => (
-                <DropdownMenuCheckboxItem
-                  key={attribute.id}
-                  checked={fields.some((field) => field.id === attribute.id)}
-                  onCheckedChange={(checked) =>
-                    onConfigChange((previous) => ({
-                      ...previous,
-                      columns: withFieldHidden(previous.columns, attribute.id, !checked),
-                    }))
-                  }
-                >
-                  {attribute.label}
-                </DropdownMenuCheckboxItem>
-              ))}
+            {fieldChoices.map(({ attribute, checked, disabled }) => (
+              <DropdownMenuCheckboxItem
+                key={attribute.id}
+                checked={checked}
+                disabled={disabled}
+                onCheckedChange={(next) =>
+                  onConfigChange((previous) => ({
+                    ...previous,
+                    columns: withFieldHidden(previous.columns, attribute.id, !next),
+                  }))
+                }
+              >
+                {attribute.label}
+              </DropdownMenuCheckboxItem>
+            ))}
+            {fieldChoices.some((choice) => choice.disabled) ? (
+              <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                Cards show {MAX_CARD_FIELDS} fields at most. Untick one to make room.
+              </p>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
         <DropdownMenu>
@@ -515,11 +547,7 @@ const Board = ({
             stopDragging();
           }
         }}
-        // Cards keep the view's sort order, and columns their options' order: a drop only
-        // changes data when it moves a card to another column.
-        onMove={() => {
-          // Nothing to reorder.
-        }}
+        onMove={keepOrder}
         accessibility={{
           announcements: {
             onDragCancel: ({ active }) => `Moving ${titleById(active.id)} was cancelled.`,
@@ -544,6 +572,7 @@ const Board = ({
                   context={context}
                   fields={fields}
                   movable={movable}
+                  moveFocus={moveFocus}
                   newCard={
                     canAdd && label
                       ? {
@@ -568,6 +597,11 @@ const Board = ({
           }
         </KanbanOverlay>
       </Kanban>
+      {columns
+        .filter((column) => !shown.includes(column))
+        .map((column) => (
+          <HiddenEmptyColumn key={columnKeyOf(column)} column={column} params={params} />
+        ))}
     </>
   );
 };
@@ -575,7 +609,7 @@ const Board = ({
 /**
  * A board view: the records as cards in a column per option of a select field (`groupBy`). A
  * board whose group-by field is gone (deleted, or no longer a select) shows the table, with a
- * picker for another field.
+ * picker for another field; hiding the field leaves it there, so the board stays.
  */
 export const BoardView = (props: BoardViewProps) => {
   const { attributes, onOptionsChange, options, Original } = props;

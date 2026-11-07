@@ -18,6 +18,7 @@ import type {
   ReferenceLabels,
   WrittenRecord,
 } from "@repo/contract/record/record-schema";
+import { withTotal } from "@repo/contract/record/record-schema";
 import { pluralize } from "@repo/contract/text";
 import { orpc } from "@/orpc/client";
 
@@ -61,12 +62,6 @@ const mapRows = (data: ListData | undefined, mapRow: (row: RecordRow) => RecordR
 /** The written records in place of their rows (those not read back leave their row as is). */
 const replaceRows = (data: ListData | undefined, written: WrittenRecord[]) =>
   mapPages(data, (page) => ({ ...page, rows: withWrittenRecords(page.rows, written) }));
-
-const withTotal = (page: RecordPage, delta: number): RecordPage => ({
-  ...page,
-  total:
-    page.total === null ? null : { ...page.total, count: Math.max(0, page.total.count + delta) },
-});
 
 const mergeLabels = (pages: RecordPage[]): ReferenceLabels => {
   const merged: ReferenceLabels = {};

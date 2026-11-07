@@ -1,15 +1,6 @@
 import type { JsonValue, RecordRow } from "@repo/contract/crm/value-schema";
 import type { WrittenRecord } from "@repo/contract/record/record-schema";
-
-/**
- * The row a written record shows as: the record as stored, or null when the write returned its id
- * alone (`readBack: false`: it couldn't read the record back, the read failing or taking too
- * long, our database slow or down after the change was saved). Such a record replaces nothing on
- * screen (it would blank every field); the caller keeps what it shows and lets a refetch bring
- * the stored values.
- */
-export const readBackRow = (record: WrittenRecord): RecordRow | null =>
-  record.readBack ? { cells: record.cells, id: record.id, values: record.values } : null;
+import { readBackRow } from "@repo/contract/record/record-schema";
 
 /** `rows` with each record a write read back put in place of its row; the others as they are. */
 export const withWrittenRecords = (

@@ -6,12 +6,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Input } from "@repo/ui/components/input";
 
 import { recordValuesInput } from "@repo/contract/crm/value-schema";
+import { readBackRow } from "@repo/contract/record/record-schema";
 
 import { useHost } from "@repo/plugin-sdk/app";
 
 import type { BoardColumn } from "./columns";
 import type { ColumnPages } from "./move";
-import { readBackRow, withCard } from "./move";
+import { withCard } from "./move";
 import type { BoardWriteTargets } from "./use-move-card";
 import { columnWith } from "./use-move-card";
 

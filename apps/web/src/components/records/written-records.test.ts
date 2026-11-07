@@ -3,8 +3,9 @@ import { describe, test } from "node:test";
 
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 import type { WrittenRecord } from "@repo/contract/record/record-schema";
+import { readBackRow } from "@repo/contract/record/record-schema";
 
-import { createdRow, readBackRow, withCreatedRows, withWrittenRecords } from "./written-records";
+import { createdRow, withCreatedRows, withWrittenRecords } from "./written-records";
 
 const row = (id: string, name: string): RecordRow => ({
   cells: {},

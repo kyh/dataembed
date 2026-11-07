@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import type { RecordRow } from "@repo/contract/crm/value-schema";
 
 import type { ColumnPages } from "./move";
-import { cardsOf, compareRows, moveCardInPages, withCard } from "./move";
+import { cardsOf, compareRows, moveCardInPages, undoCardMove, withCard } from "./move";
 
 const card = (id: string, values: RecordRow["values"] = {}): RecordRow => ({
   cells: {},
@@ -81,15 +81,82 @@ describe("moveCardInPages", () => {
     assert.equal(moved.from, lead);
     assert.equal(moved.to, undefined);
   });
+});
 
-  test("a snapshot taken before the move restores both columns", () => {
-    const snapshot = { from: lead, to: won };
-    const moved = moveCardInPages({ compare: null, from: lead, row: card("acme"), to: won });
-    assert.notDeepEqual(moved, snapshot);
-    // The columns' data are new objects: the snapshot is what they were.
-    assert.deepEqual(ids(snapshot.from), [["acme", "globex"]]);
-    assert.deepEqual(ids(snapshot.to), [["beta"], ["delta"]]);
-    assert.equal(totalOf(snapshot.to), 2);
+describe("undoCardMove", () => {
+  const lead = column([[card("acme"), card("globex")], [card("hooli")]], 3);
+  const won = column([[card("beta")]], 1);
+  const moveOut = (id: string) => {
+    const { undo, ...moved } = moveCardInPages({
+      compare: null,
+      from: lead,
+      row: card(id),
+      to: won,
+    });
+    assert.ok(undo);
+    return { moved, undo };
+  };
+
+  test("puts the card back at its place, on its page, with the card as it was", () => {
+    const stored = column([[card("acme", { stage: "lead" })]], 1);
+    const { undo, ...moved } = moveCardInPages({
+      compare: null,
+      from: stored,
+      row: card("acme", { stage: "won" }),
+      to: won,
+    });
+    assert.ok(undo);
+    const undone = undoCardMove(moved, undo);
+    assert.deepEqual(undone.from?.pages[0]?.rows, stored.pages[0]?.rows);
+
+    const later = moveOut("hooli");
+    const back = undoCardMove(later.moved, later.undo);
+    assert.deepEqual(ids(back.from), [["acme", "globex"], ["hooli"]]);
+    assert.deepEqual(ids(back.to), [["beta"]]);
+    assert.equal(totalOf(back.from), 3);
+    assert.equal(totalOf(back.to), 1);
+  });
+
+  test("takes out only its own card: what another move did since stays", () => {
+    const first = moveOut("acme");
+    const second = moveCardInPages({
+      compare: null,
+      from: first.moved.from,
+      row: card("globex"),
+      to: first.moved.to,
+    });
+    const undone = undoCardMove(second, first.undo);
+    assert.deepEqual(ids(undone.from), [["acme"], ["hooli"]]);
+    assert.deepEqual(ids(undone.to), [["globex", "beta"]]);
+  });
+
+  test("leaves a card that left the column the move put it in", () => {
+    const { moved, undo } = moveOut("acme");
+    const lost = column([[]], 0);
+    const later = moveCardInPages({ compare: null, from: moved.to, row: card("acme"), to: lost });
+    const undone = undoCardMove({ from: moved.from, to: later.from }, undo);
+    assert.equal(undone.from, moved.from);
+    assert.equal(undone.to, later.from);
+  });
+
+  test("shows no card twice when a read brought it back meanwhile", () => {
+    const { moved, undo } = moveOut("acme");
+    const undone = undoCardMove({ from: lead, to: moved.to }, undo);
+    assert.deepEqual(ids(undone.from), [["acme", "globex"], ["hooli"]]);
+    assert.equal(totalOf(undone.from), 3);
+  });
+
+  test("touches nothing of a column that wasn't loaded", () => {
+    const { undo, ...moved } = moveCardInPages({
+      compare: null,
+      from: lead,
+      row: card("acme"),
+      to: undefined,
+    });
+    assert.ok(undo);
+    assert.equal(undoCardMove(moved, undo).to, undefined);
+    const loaded = column([[card("beta")]], 1);
+    assert.equal(totalOf(undoCardMove({ from: moved.from, to: loaded }, undo).to), 1);
   });
 });
 

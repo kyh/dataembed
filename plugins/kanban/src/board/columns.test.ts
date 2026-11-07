@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
+import type { ViewColumn } from "@repo/contract/crm/view-schema";
 
 import { boardOptions } from "../manifest";
 import {
   boardColumnsOf,
+  cardFieldChoices,
   cardFieldsOf,
   columnKeyOf,
   shownColumns,
@@ -135,6 +137,47 @@ describe("card fields", () => {
   test("show at most six", () => {
     const many = Array.from({ length: 9 }, (_, index) => attribute(`field${index}`));
     assert.equal(cardFieldsOf({ columns: [] }, many, "stage", null).length, 6);
+  });
+
+  describe("in the Fields menu", () => {
+    const many = Array.from({ length: 9 }, (_, index) => attribute(`field${index}`));
+    const menuOf = (columns: ViewColumn[]) =>
+      cardFieldChoices(many, cardFieldsOf({ columns }, many, "stage", null), "stage", null);
+
+    test("past the limit can't be ticked: a tick would change nothing", () => {
+      const listed = many.map((field) => ({ attributeId: field.id, hidden: false }));
+      const choices = menuOf(listed);
+      assert.deepEqual(
+        choices.filter((choice) => choice.checked).map((choice) => choice.attribute.id),
+        ["field0", "field1", "field2", "field3", "field4", "field5"],
+      );
+      assert.deepEqual(
+        choices.filter((choice) => choice.disabled).map((choice) => choice.attribute.id),
+        ["field6", "field7", "field8"],
+      );
+    });
+
+    test("past the limit can't push a shown field off either", () => {
+      const seventh = menuOf([]).find((choice) => choice.attribute.id === "field6");
+      assert.equal(seventh?.disabled, true);
+    });
+
+    test("under the limit can all be ticked, and a shown one can always be unticked", () => {
+      const hidden = many.map((field, index) => ({ attributeId: field.id, hidden: index > 3 }));
+      const choices = menuOf(hidden);
+      assert.equal(choices.filter((choice) => choice.checked).length, 4);
+      assert.equal(
+        choices.some((choice) => choice.disabled),
+        false,
+      );
+    });
+
+    test("leave out what no card shows", () => {
+      assert.deepEqual(
+        cardFieldChoices(attributes, [], "stage", "name").map((choice) => choice.attribute.id),
+        ["amount", "owner"],
+      );
+    });
   });
 
   test("hide and show in the view's columns, which the table shares", () => {

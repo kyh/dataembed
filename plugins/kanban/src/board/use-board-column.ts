@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { notifyManager, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
@@ -92,7 +92,8 @@ export const useColumnsData = (keys: readonly QueryKey[]): readonly (ColumnPages
   const queryClient = useQueryClient();
   const latest = useRef<readonly (ColumnPages | undefined)[]>([]);
   const subscribe = useCallback(
-    (notify: () => void) => queryClient.getQueryCache().subscribe(notify),
+    // Scheduled: the cache also speaks while a column's observer is created, during a render.
+    (notify: () => void) => queryClient.getQueryCache().subscribe(notifyManager.batchCalls(notify)),
     [queryClient],
   );
   const read = useCallback(() => {

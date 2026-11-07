@@ -1,10 +1,11 @@
 {
   "extends": "@kyh/tsconfig/base.json",
   "compilerOptions": {
-    "lib": ["ES2023", "dom", "dom.iterable"],
-    "jsx": "preserve",
+    "lib": ["ES2024", "dom", "dom.iterable"],
+    "jsx": "react-jsx",
     "types": ["node"]
   },
-  "include": ["src"],
+  // tsx compiles only what this matches, and the board's tests render @repo/ui's JSX.
+  "include": ["src", "../../packages/ui/src"],
   "exclude": ["node_modules"]
 }

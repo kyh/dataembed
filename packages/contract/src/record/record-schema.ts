@@ -158,6 +158,13 @@ export interface RecordPage {
   total: { count: number; exact: boolean } | null;
 }
 
+/** The page with its total moved by `delta`, never below 0; a page with no total keeps none. */
+export const withTotal = (page: RecordPage, delta: number): RecordPage => ({
+  ...page,
+  total:
+    page.total === null ? null : { ...page.total, count: Math.max(0, page.total.count + delta) },
+});
+
 /**
  * A record a write saved: as stored (`readBack: true`, as `records.get` returns it), or only its
  * canonical id (`readBack: false`) when the write read nothing back: the caller can't read records
@@ -165,6 +172,16 @@ export interface RecordPage {
  * slow or down). Either way it was saved: read it with `records.get`, never write it again.
  */
 export type WrittenRecord = (RecordRow & { readBack: true }) | { id: string; readBack: false };
+
+/**
+ * The row a written record shows as: the record as stored, or null when the write returned its id
+ * alone (`readBack: false`: it couldn't read the record back, the read failing or taking too
+ * long, our database slow or down after the change was saved). Such a record replaces nothing on
+ * screen (it would blank every field); the caller keeps what it shows and lets a refetch bring
+ * the stored values.
+ */
+export const readBackRow = (record: WrittenRecord): RecordRow | null =>
+  record.readBack ? { cells: record.cells, id: record.id, values: record.values } : null;
 
 /**
  * A write that saved its change to the record's data source, with a note on its bookkeeping in
