@@ -50,7 +50,7 @@ import { FieldEditorSheet } from "@/components/fields/field-editor-sheet";
 import { useDeleteAttribute } from "@/components/fields/use-attribute-mutations";
 import { AdminOnlyNote } from "@/components/settings/admin-only-note";
 import { SettingsBackLink, SettingsSection } from "@/components/settings/settings-nav";
-import { useIsWorkspaceAdmin } from "@/hooks/use-may-call";
+import { useIsWorkspaceAdmin } from "@/hooks/use-is-workspace-admin";
 import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 import { isRefusal, readsRefreshed } from "@/orpc/mutation-effects";

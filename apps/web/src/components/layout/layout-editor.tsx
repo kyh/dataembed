@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, use, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { createContext, use, useEffect, useEffectEvent, useId, useReducer, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronDownIcon, HistoryIcon, Undo2Icon } from "lucide-react";
 import { ORPCError } from "@orpc/client";
@@ -24,7 +24,7 @@ import { showError } from "@/lib/show-error";
 import { orpc } from "@/orpc/client";
 
 import type { DraftAction, LayoutDraft } from "./draft";
-import { draftReducer, previewLayout } from "./draft";
+import { draftReducer, previewLayout, titleIn } from "./draft";
 import { claimEditMode, releaseEditMode, useEditModeHolder } from "./edit-mode-store";
 import { LayoutHistorySheet } from "./layout-history-sheet";
 import { useIsDesktop } from "./shell-aside-store";
@@ -40,7 +40,10 @@ export interface LayoutEditor {
   conflict: boolean;
   dispatch: (action: DraftAction) => void;
   draft: LayoutDraft | null;
-  /** Another layout is in edit mode (the sidebar's or the page's): this one can't start meanwhile. */
+  /**
+   * Another layout is in edit mode (the sidebar's or the page's): this one can't start meanwhile,
+   * and a draft it already has waits for that one to finish, offering only Cancel.
+   */
   editingElsewhere: boolean;
   /** What the page shows: the draft's preview while editing, else the stored layout. */
   layout: Layout;
@@ -78,15 +81,12 @@ export const LayoutEditorProvider = ({
   editor: LayoutEditor;
 }) => <LayoutEditorContext value={editor}>{children}</LayoutEditorContext>;
 
-const titleIn = (layout: Layout, id: string) =>
-  layout.contributions.find((contribution) => contribution.id === id)?.title ?? id;
-
 /** What a change did, in a few words, read from the preview it made. */
 const announcementOf = (op: LayoutOp, layout: Layout): string => {
   if (op.op === "reset") {
-    return op.id === undefined ? "Layout reset" : `${titleIn(layout, op.id)} reset`;
+    return op.id === undefined ? "Layout reset" : `${titleIn(layout)(op.id)} reset`;
   }
-  const title = titleIn(layout, op.id);
+  const title = titleIn(layout)(op.id);
   switch (op.op) {
     case "configure": {
       return `${title} configured`;
@@ -118,6 +118,28 @@ const announcementOf = (op: LayoutOp, layout: Layout): string => {
   }
 };
 
+interface EditorState {
+  announcement: string;
+  draft: LayoutDraft | null;
+}
+
+/** The draft after `action`, and what it did when it is a change, read from the preview it made. */
+const editorReducer = (
+  state: EditorState,
+  {
+    action,
+    parseOptions,
+    stored,
+  }: { action: DraftAction; parseOptions: OptionsParser; stored: Layout },
+): EditorState => {
+  const draft = draftReducer(state.draft, action);
+  if (action.type !== "op" || !draft) {
+    return { ...state, draft };
+  }
+  const shown = previewLayout(stored, draft, parseOptions);
+  return { announcement: announcementOf(action.op, shown.ok ? shown.layout : stored), draft };
+};
+
 /** The CONFLICT of a save over a layer someone saved meanwhile (`layoutChangedData`). */
 const isLayoutChanged = (error: Error | null) =>
   error instanceof ORPCError && layoutChangedData.safeParse(error.data).success;
@@ -127,33 +149,30 @@ const isLayoutChanged = (error: Error | null) =>
  * page prefetched), the draft, its preview through the contract's own resolver, and saving it.
  * A save's answer goes into the cache (mutation-effects.ts), so the page goes from the preview
  * straight to the saved layout. `parseOptions` reads sections' options (`panelOptionsParser`).
- * One layout is in edit mode at a time (`edit-mode-store.ts`): starting claims it, and stopping or
- * unmounting gives it back.
+ * One layout is in edit mode at a time (`edit-mode-store.ts`): starting claims it, and stopping,
+ * hiding or unmounting gives it back. A page hidden in edit mode keeps its draft (Next keeps a
+ * left route in a hidden `Activity`), so showing it claims again, or waits for the holder.
  */
 export const useLayoutEditor = (
   target: LayoutTarget,
   parseOptions: OptionsParser,
 ): LayoutEditor => {
   const stored = useSurfaceLayout(target);
-  const [draft, setDraft] = useState<LayoutDraft | null>(null);
-  // The draft as of the last action, which the next one reduces: several actions in one event
-  // (an op, then closing its sheet; a hide for each side-panel section) each build on the one
-  // before, where the render's `draft` would have each start over.
-  const draftRef = useRef(draft);
-  useEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
-  const [announcement, setAnnouncement] = useState("");
+  const [{ announcement, draft }, reduce] = useReducer(editorReducer, {
+    announcement: "",
+    draft: null,
+  });
   const wide = useIsDesktop();
   const editorId = useId();
   const holder = useEditModeHolder();
   const editing = draft !== null;
+  const editingElsewhere = holder !== null && holder !== editorId;
   useEffect(() => {
-    if (!editing) {
+    if (!editing || editingElsewhere || !claimEditMode(editorId)) {
       return;
     }
     return () => releaseEditMode(editorId);
-  }, [editing, editorId]);
+  }, [editing, editingElsewhere, editorId]);
 
   const preview = draft === null ? null : previewLayout(stored, draft, parseOptions);
   const layout = preview?.ok ? preview.layout : stored;
@@ -162,17 +181,8 @@ export const useLayoutEditor = (
     if (action.type === "start" && !claimEditMode(editorId)) {
       return;
     }
-    const next = draftReducer(draftRef.current, action);
-    draftRef.current = next;
-    setDraft(next);
-    if (action.type === "op" && next) {
-      const shown = previewLayout(stored, next, parseOptions);
-      setAnnouncement(announcementOf(action.op, shown.ok ? shown.layout : stored));
-    }
+    reduce({ action, parseOptions, stored });
   };
-
-  // The toolbar goes with edit mode: the Customize button takes focus back (`CustomizeButton`).
-  const stop = () => setDraft(null);
 
   const saving = useMutation(
     orpc.layouts.update.mutationOptions({
@@ -183,10 +193,17 @@ export const useLayoutEditor = (
           showError(error);
         }
       },
-      onSuccess: stop,
+      onSuccess: () => dispatch({ type: "stop" }),
     }),
   );
   const resetting = useMutation(orpc.layouts.update.mutationOptions());
+
+  // The toolbar goes with edit mode: the Customize button takes focus back (`CustomizeButton`).
+  // A refused save's error goes too, or the next session would open saying it conflicted.
+  const stop = () => {
+    dispatch({ type: "stop" });
+    saving.reset();
+  };
 
   const leave = () => {
     if (!draft || draft.ops.length === 0) {
@@ -206,7 +223,7 @@ export const useLayoutEditor = (
     conflict: isLayoutChanged(saving.error),
     dispatch,
     draft,
-    editingElsewhere: holder !== null && holder !== editorId,
+    editingElsewhere,
     layout,
     leave,
     previewError: preview && !preview.ok ? preview.error : null,
@@ -354,24 +371,37 @@ const ToolbarNotice = ({ draft }: { draft: LayoutDraft }) => {
 /**
  * Edit mode's toolbar, sticky under the page header: who the changes apply to, Undo, History,
  * Reset, Cancel and Save, and a live region announcing each change. Escape leaves (asking first
- * when there are changes). Below `md` it only offers Cancel.
+ * when there are changes). Below `md`, or while another layout holds edit mode, it only offers
+ * Cancel; then Escape belongs to that layout.
  */
 export const LayoutEditorToolbar = () => {
   const editor = useLayoutEditorContext();
-  const { announcement, dispatch, draft, layout, leave, save, saving, stored, target, wide } =
-    editor;
+  const {
+    announcement,
+    dispatch,
+    draft,
+    editingElsewhere,
+    layout,
+    leave,
+    save,
+    saving,
+    stored,
+    target,
+    wide,
+  } = editor;
   const [history, setHistory] = useState(false);
-  useEscapeToLeave(draft !== null, leave);
+  useEscapeToLeave(draft !== null && !editingElsewhere, leave);
   if (!draft) {
     return null;
   }
+  const editable = wide && !editingElsewhere;
   return (
     <div
       role="toolbar"
       aria-label={`Customize ${pageNameOf(layout)}`}
       className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur"
     >
-      {wide ? (
+      {editable ? (
         <>
           <span className="text-sm font-medium">Apply to</span>
           <AudienceToggle draft={draft} dispatch={dispatch} />
@@ -392,13 +422,17 @@ export const LayoutEditorToolbar = () => {
           <ToolbarNotice draft={draft} />
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">Customize on a wider screen</p>
+        <p className="text-sm text-muted-foreground">
+          {editingElsewhere
+            ? "Finish customizing the other layout to carry on here"
+            : "Customize on a wider screen"}
+        </p>
       )}
       <div className="ml-auto flex items-center gap-2">
         <Button variant="ghost" size="sm" onClick={leave}>
           Cancel
         </Button>
-        {wide ? (
+        {editable ? (
           <Button size="sm" disabled={draft.ops.length === 0} loading={saving} onClick={save}>
             Save
           </Button>

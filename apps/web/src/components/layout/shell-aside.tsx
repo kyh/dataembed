@@ -35,7 +35,10 @@ const useAsideShortcut = (enabled: boolean) => {
 
 const close = () => setAsideOpen(false);
 
-/** The shell layout's `shell.aside` occupant, docked or in a sheet; nothing without one. */
+/**
+ * The shell layout's `shell.aside` occupant, docked or in a sheet; nothing without one. Docked,
+ * it is marked `data-side-panel`, whose keys edit mode's Escape leaves alone (`useEscapeToLeave`).
+ */
 const AsideOccupant = () => {
   const layout = useSurfaceLayout({ surface: "shell" });
   const open = useAsideOpen();
@@ -57,7 +60,6 @@ const AsideOccupant = () => {
     return open ? (
       <aside
         aria-label={occupant.title}
-        // Edit mode's Escape leaves the side panel's keys alone (`useEscapeToLeave`).
         data-side-panel=""
         className="flex w-[22rem] shrink-0 flex-col border-l border-sidebar-border lg:w-[26rem]"
       >

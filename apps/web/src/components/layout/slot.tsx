@@ -19,6 +19,7 @@ import { appRegistry } from "@/plugins/registry";
 import { AddSectionMenu } from "./add-section-menu";
 import { ConfigureSectionSheet } from "./configure-section-sheet";
 import { useLayoutEditorContext } from "./layout-editor";
+import type { PageSlot } from "./section-frame";
 import { SectionFrame } from "./section-frame";
 
 /** How each slot frames its sections: as they are, under a title, or as tabs. */
@@ -46,9 +47,6 @@ const EDIT_LAYOUTS = {
 
 /** How edit mode lays out the frames of `slot` (`EDIT_LAYOUTS`). */
 export const editLayoutOf = (slot: SlotId) => EDIT_LAYOUTS[SLOT_FRAMES[slot]];
-
-/** A slot the page arranges (the side panel is the shell's `ShellAside`). */
-type PageSlot = Exclude<SlotId, "shell.aside">;
 
 interface SlotProps<S extends PageSlot> {
   /** What its sections get from the page (a record's, for a record page's slots). */
@@ -205,16 +203,16 @@ const SlotTabs = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
 
 /**
  * A slot of the page: its shown sections in order, each in its boundary, framed as the slot
- * frames them (`SLOT_FRAMES`). In edit mode (from `md` up) it shows every placed section as a
- * frame instead, sortable, with Add section.
+ * frames them (`SLOT_FRAMES`). In edit mode (from `md` up, and unless the draft waits for another
+ * layout) it shows every placed section as a frame instead, sortable, with Add section.
  */
 export const Slot = <S extends PageSlot>({ context, slot }: SlotProps<S>) => {
-  const { draft, layout, wide } = useLayoutEditorContext();
+  const { draft, editingElsewhere, layout, wide } = useLayoutEditorContext();
   const resolved = slotIn(layout.slots, slot);
   if (!resolved) {
     return null;
   }
-  if (draft && wide) {
+  if (draft && wide && !editingElsewhere) {
     return <EditSlot context={context} resolved={resolved} slot={slot} />;
   }
   if (SLOT_FRAMES[slot] === "tabs") {

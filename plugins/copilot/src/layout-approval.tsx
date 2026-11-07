@@ -15,7 +15,9 @@ const sectionList = (titles: readonly string[]) => (titles.length > 0 ? titles.j
  * What a `layouts_update` call asks to change, in its approval card: who it is for, one line per
  * op, then Before → After for each slot whose sections change. The stored layout is the page's
  * own read of it when it is cached (a record page's, by its object's slug), else read now; until
- * it is known, or when the ops no longer apply to it, the lines say what the call does.
+ * it is known, or when the ops no longer apply to it, the lines say what the call does. They are
+ * the ops of one call, in the order they apply, keyed by place: an op has no id, and a line can
+ * repeat.
  */
 export const LayoutApproval = ({ input }: { input: UpdateLayoutInput }) => {
   const { orpc } = useHost();
@@ -30,7 +32,6 @@ export const LayoutApproval = ({ input }: { input: UpdateLayoutInput }) => {
       <p className="font-medium">{AUDIENCE_LABELS[change.audience]}</p>
       <ul className="flex list-disc flex-col gap-0.5 pl-4">
         {change.lines.map((line, index) => (
-          // The ops of one call, in the order they apply: they have no id, and a line can repeat.
           <li key={index}>{line}</li>
         ))}
       </ul>

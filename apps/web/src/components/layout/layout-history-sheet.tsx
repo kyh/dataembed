@@ -21,8 +21,7 @@ import type {
 import { TimeAgo } from "@/components/app/time-ago";
 import { orpc } from "@/orpc/client";
 
-const titleIn = (layout: Layout) => (id: string) =>
-  layout.contributions.find((contribution) => contribution.id === id)?.title ?? id;
+import { titleIn } from "./draft";
 
 /** What a version changed, one line per op ("Hide Related records"), or the version it restored. */
 const changeLines = ({ change }: LayoutRevision, layout: Layout): string[] =>

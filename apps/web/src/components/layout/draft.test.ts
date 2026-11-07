@@ -5,7 +5,7 @@ import type { Layout, LayoutContributionInfo } from "@repo/contract/layout/layou
 import { keepOptions } from "@repo/contract/layout/resolve-layout";
 
 import type { DraftAction, LayoutDraft } from "./draft";
-import { draftReducer, NEW_DRAFT, previewLayout } from "./draft";
+import { draftReducer, NEW_DRAFT, previewLayout, titleIn } from "./draft";
 
 const section = (id: string, title: string, order: number): LayoutContributionInfo => ({
   default: { order, placed: true, slot: "home.main" },
@@ -102,5 +102,10 @@ describe("the layout draft", () => {
     const result = previewLayout(LAYOUT, draft, keepOptions);
     assert.equal(result.ok, false);
     assert.match(result.ok ? "" : result.error, /isn't a section of the home page/u);
+  });
+
+  test("names a section by its title, or by its id once the layout no longer has it", () => {
+    assert.equal(titleIn(LAYOUT)(ACTIVITY), "Recent activity");
+    assert.equal(titleIn(LAYOUT)("core-home/gone"), "core-home/gone");
   });
 });
