@@ -9,6 +9,7 @@ import {
   drag,
   eventually,
   expectingFailures,
+  focused,
   gone,
   gridRowId,
   open,
@@ -121,13 +122,7 @@ export const recordPage: Check = {
     await page.keyboard.press("Enter");
     await page.getByRole("menuitem", { exact: true, name: "Move to tabs" }).focus();
     await page.keyboard.press("Enter");
-    await eventually(async () => {
-      assert.equal(
-        await relatedMenu.evaluate((menu) => menu === document.activeElement),
-        true,
-        "focus follows the section Move to moved",
-      );
-    });
+    await focused(relatedMenu);
     await sectionAction(page, "Fields", "Configure…");
     const sheet = page.getByRole("dialog", { name: "Configure Fields" });
     await sheet.getByRole("checkbox", { name: "Domain" }).click();

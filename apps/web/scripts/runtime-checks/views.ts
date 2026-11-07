@@ -10,6 +10,7 @@ import {
   assertNoSidewaysScroll,
   drag,
   eventually,
+  focused,
   gone,
   open,
   ownWorkspace,
@@ -122,18 +123,12 @@ export const board: Check = {
     const menuOf = page.getByRole("button", { exact: true, name: `${ACME} options` });
     await menuOf.focus();
     await page.keyboard.press("Enter");
-    await shown(page.getByRole("menuitem", { exact: true, name: "Move to" }));
+    await focused(page.getByRole("menuitem", { exact: true, name: "Move to" }));
     await page.keyboard.press("ArrowRight");
-    await shown(page.getByRole("menuitem", { exact: true, name: "Lead" }));
+    await focused(page.getByRole("menuitem", { exact: true, name: "Lead" }));
     await page.keyboard.press("Enter");
     await shown(card(column(page, "Lead"), ACME));
-    await eventually(async () => {
-      assert.equal(
-        await menuOf.evaluate((menu) => menu === document.activeElement),
-        true,
-        "focus follows the card Move to moved",
-      );
-    });
+    await focused(menuOf);
     await settled(page);
 
     await viewSaved(page, async () => {

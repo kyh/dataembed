@@ -167,6 +167,20 @@ export const eventually = async (
 /** Waits for the locator's first match to show. */
 export const shown = (locator: Locator) => locator.first().waitFor();
 
+/**
+ * Waits for the locator to have focus. A menu takes it just after showing, and a key pressed before
+ * then lands on what had it.
+ */
+export const focused = async (locator: Locator) => {
+  await eventually(async () => {
+    assert.equal(
+      await locator.evaluate((element) => element === document.activeElement),
+      true,
+      `${locator} has focus`,
+    );
+  });
+};
+
 /** Waits until nothing the locator matches shows. */
 export const gone = async (locator: Locator) => {
   await eventually(async () => {
