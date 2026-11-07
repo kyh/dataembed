@@ -55,8 +55,8 @@ const createMoveBatch = () => {
 };
 
 /**
- * Each query client's moves. A board opened again shares columns with the one before it, whose
- * moves go on settling, so the batch outlives both.
+ * One batch per query client, spanning its boards: a read matches by key prefix, so a plain board's
+ * read also reaches the sorted, filtered or wider boards of its object.
  */
 const moveBatches = new WeakMap<QueryClient, ReturnType<typeof createMoveBatch>>();
 
