@@ -101,6 +101,9 @@ const presentedObjectOf = z.object({
   views: z.array(z.object({ config: z.unknown(), id: z.string() }).loose()),
 });
 const runOf = z.object({ run: z.object({ id: z.string(), status: z.string() }).loose() });
+const cellsOf = z.object({
+  records: z.array(z.object({ cells: z.record(z.string(), z.string()).optional() }).loose()),
+});
 const pluginOf = z.object({ plugin: z.object({ state: z.string(), tier: z.string() }) });
 const contributionsOf = z.object({
   plugin: z.object({
@@ -679,6 +682,13 @@ const runPlugins = async (owner: Agent, object: string) => {
     await callOk(owner, "runs_get", { runId: started.run.id, waitSeconds: 20 }),
   );
   console.log(`  run ${waited.run.id}: ${waited.run.status}`);
+  assert.equal(waited.run.status, "completed", "the run reached its end");
+  const { records } = cellsOf.parse(await callOk(owner, "records_list", { object }));
+  assert.deepEqual(
+    records.filter(({ cells }) => /^(?:queued|running)$/u.test(cells?.headcount ?? "")),
+    [],
+    "and left no cell of its column queued or running",
+  );
   runOf.parse(await callOk(owner, "runs_cancel", { runId: started.run.id }));
 };
 
