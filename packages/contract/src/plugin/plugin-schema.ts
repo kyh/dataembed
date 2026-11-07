@@ -99,7 +99,8 @@ export type PluginCategory = (typeof PLUGIN_CATEGORIES)[number];
 
 /**
  * Whether a plugin works in this workspace now: `disabled` is off (never for core);
- * `needs_configuration` is on but lacking something (`stateMessage`). On = not `disabled`.
+ * `needs_configuration` is on but not ready: it lacks something, or its readiness check failed
+ * and nothing is known to be missing (`stateMessage` says which). On = not `disabled`.
  */
 export type PluginState = "enabled" | "disabled" | "needs_configuration";
 
