@@ -7,6 +7,7 @@ import { after, afterEach, before, describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { ORPCError } from "@orpc/server";
+import type { CellWrite } from "@repo/contract/crm/value-schema";
 import { and, eq, isNotNull, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import {
@@ -26,8 +27,6 @@ import { quoteIdent } from "../datasource/postgres/sql";
 import { onWorkspaceEvent } from "../plugins/events";
 import type { ConnectedFixture } from "../testing/connected-source";
 import { createConnectedFixture, customerDatabaseUrl } from "../testing/connected-source";
-import type { CellWrite } from "@repo/contract/crm/value-schema";
-
 import { REFUSE, REFUSE_FOR_GOOD, withAppTrigger } from "../testing/app-trigger";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -2742,6 +2741,48 @@ describe("record bookkeeping", { skip: dbSuiteSkip }, () => {
     }
     assert.deepEqual(await noteOf(kept), ["done", AI_ANSWER]);
     assert.deepEqual(await noteOf(replaced), ["done", "typed"]);
+  });
+
+  /** What booking an answer to managed `recordId`'s note again says, after `meanwhile`. */
+  const retriedAnswer = async (recordId: string, meanwhile: () => Promise<void>) => {
+    const options = { budgetMs: BOOKKEEPING_BUDGET_MS, label: "test" };
+    const plan = {
+      ...enrichedPlan(managedBase(), [noteWrite(recordId, "done", AI_ANSWER)]),
+      seq: await seqNow(),
+    };
+    const first = await runBookkeeping(plan, options);
+    assert.ok(first.ok);
+    assert.equal(first.written, 1);
+    await meanwhile();
+    const again = await runBookkeeping(plan, options);
+    assert.ok(again.ok);
+    return again;
+  };
+
+  test("B40 a retry counts an answer whose value stands under a later status mark", async () => {
+    const recordId = await newRecord(managed, "Marked", "start");
+
+    const { written } = await retriedAnswer(recordId, async () => {
+      await setRecordCells(managed.workspace, {
+        cells: [{ attributeId: managed.noteId, recordId, status: "running" }],
+        object: managed.slug,
+      });
+    });
+
+    assert.equal(written, 1);
+    assert.deepEqual(await noteOf(recordId), ["running", AI_ANSWER]);
+  });
+
+  test("B40 a retry doesn't count an answer a later delete cleared, and reports it dropped", async () => {
+    const recordId = await newRecord(managed, "Deleted", "start");
+
+    const { dropped, written } = await retriedAnswer(recordId, async () => {
+      await deleteRecords(managed.workspace, { object: managed.slug, recordIds: [recordId] });
+    });
+
+    assert.equal(written, 0);
+    assert.deepEqual(dropped, [{ attributeId: managed.noteId, recordId }]);
+    assert.equal(await noteOf(recordId), null);
   });
 
   test("G8a/G8d a value booked at a lower seq after a status mark sets the value, not the status; a release keeps the mark's seq", async () => {
