@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 
-import type { Browser, BrowserContext, ConsoleMessage, Locator, Page } from "playwright";
+import type { Browser, BrowserContext, ConsoleMessage, Locator, Page, Request } from "playwright";
 import { z } from "zod";
 
 import { browserFor } from "../mcp-e2e/browser";
@@ -18,6 +18,8 @@ const NAVIGATION_TIMEOUT_MS = 180_000;
 const ACTION_TIMEOUT_MS = 30_000;
 const EVENTUALLY_TIMEOUT_MS = 30_000;
 const STAYS_ABSENT_MS = 500;
+/** A call goes out just after the click that makes it, not with it. */
+const CALL_STARTS_MS = 100;
 
 export const DESKTOP = { height: 800, width: 1280 };
 export const PHONE = { height: 844, width: 390 };
@@ -103,8 +105,51 @@ const watch = (run: Run, context: BrowserContext) => {
   });
 };
 
-/** Waits until the page's requests are done: its pickers then hold what they will. */
-export const settled = (page: Page) => page.waitForLoadState("networkidle");
+/** Retries `assertion` until it holds, for what the page shows some time after a click. */
+export const eventually = async (
+  assertion: () => Promise<void>,
+  timeout = EVENTUALLY_TIMEOUT_MS,
+) => {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    try {
+      await assertion();
+      return;
+    } catch (error) {
+      if (Date.now() > deadline) {
+        throw error;
+      }
+      await setTimeout(200, 0);
+    }
+  }
+};
+
+/** What each page has asked the app's API and not yet heard back on. */
+const apiCalls = new WeakMap<Page, Set<Request>>();
+
+const watchApiCalls = (page: Page) => {
+  const calls = new Set<Request>();
+  apiCalls.set(page, calls);
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/orpc/")) {
+      calls.add(request);
+    }
+  });
+  page.on("requestfinished", (request) => calls.delete(request));
+  page.on("requestfailed", (request) => calls.delete(request));
+};
+
+/**
+ * Waits until the page's requests are done: its pickers then hold what they will, and a reload
+ * can't cut off a save. `networkidle` fires once per load, so it says nothing of a call made since.
+ */
+export const settled = async (page: Page) => {
+  await page.waitForLoadState("networkidle");
+  await eventually(async () => {
+    await setTimeout(CALL_STARTS_MS, 0);
+    assert.equal(apiCalls.get(page)?.size, 0, "the page's API calls are done");
+  });
+};
 
 export interface Session {
   close: () => Promise<void>;
@@ -132,6 +177,7 @@ export const open = async (
   context.setDefaultTimeout(ACTION_TIMEOUT_MS);
   watch(run, context);
   const page = await context.newPage();
+  watchApiCalls(page);
   await page.setViewportSize(viewport);
   const session: Session = { close: () => context.close(), context, page };
   run.sessions.push(session);
@@ -143,25 +189,6 @@ export const open = async (
 export const reload = async (page: Page) => {
   await page.reload();
   await settled(page);
-};
-
-/** Retries `assertion` until it holds, for what the page shows some time after a click. */
-export const eventually = async (
-  assertion: () => Promise<void>,
-  timeout = EVENTUALLY_TIMEOUT_MS,
-) => {
-  const deadline = Date.now() + timeout;
-  for (;;) {
-    try {
-      await assertion();
-      return;
-    } catch (error) {
-      if (Date.now() > deadline) {
-        throw error;
-      }
-      await setTimeout(200, 0);
-    }
-  }
 };
 
 /** Waits for the locator's first match to show. */
