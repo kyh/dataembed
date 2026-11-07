@@ -22,8 +22,6 @@ import type { Person } from "../mcp-e2e/people";
 import { browserFetch, rpcOk } from "../mcp-e2e/people";
 import { membershipOf } from "../mcp-e2e/shapes";
 
-/** A first request to a page of `next dev` compiles it. */
-const NAVIGATION_TIMEOUT_MS = 180_000;
 const ACTION_TIMEOUT_MS = 30_000;
 const EVENTUALLY_TIMEOUT_MS = 30_000;
 const STAYS_ABSENT_MS = 500;
@@ -185,7 +183,6 @@ export const open = async (
   place?: ViewerPlace,
 ): Promise<Session> => {
   const context = await browserFor(run.browser, person, place);
-  context.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
   context.setDefaultTimeout(ACTION_TIMEOUT_MS);
   watch(run, context);
   const page = await context.newPage();

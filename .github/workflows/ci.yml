@@ -150,3 +150,60 @@ jobs:
         with:
           name: runtime-artifacts
           path: ${{ env.RUNTIME_ARTIFACTS }}
+
+  # What only `next dev` reaches: production refuses data-source TLS Off and this Postgres has no
+  # TLS, so connecting and importing run here, and so does every agent tool. No key: the copilot
+  # runs on eve's mock model and mcp:e2e itself serves the stand-in at ANTHROPIC_BASE_URL.
+  runtime-dev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services: *postgres-service
+    env:
+      POSTGRES_URL: *postgres-url
+      DATA_SOURCE_ALLOW_PRIVATE_HOSTS: "true"
+      ANTHROPIC_BASE_URL: http://127.0.0.1:4318/v1
+      EVE_MOCK_AUTHORED_MODELS: 1
+      PORT: 3100
+      MCP_E2E_ORIGIN: &dev-origin http://localhost:3100
+      RUNTIME_ORIGIN: *dev-origin
+      RUNTIME_ARTIFACTS: ${{ github.workspace }}/runtime-artifacts
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/setup@v2
+        with:
+          runtime: node@24
+          cache: true
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm -F @repo/web exec playwright install --with-deps chromium
+
+      - name: Push schema
+        run: pnpm db:push
+
+      - name: Start the dev server
+        run: |
+          mkdir -p "$RUNTIME_ARTIFACTS"
+          pnpm -F @repo/web dev > "$RUNTIME_ARTIFACTS/dev.log" 2>&1 &
+
+      - name: Eve answers on the app's origin
+        run: >-
+          curl --fail --silent --show-error --output /dev/null
+          --retry 60 --retry-delay 1 --retry-all-errors --max-time 5
+          "$RUNTIME_ORIGIN/eve/v1/health"
+
+      - name: Every agent tool (MCP e2e)
+        run: pnpm -F @repo/web mcp:e2e
+
+      - name: Data sources (connect, edit, import)
+        run: pnpm -F @repo/web runtime:checks --only=12
+
+      - name: Upload what failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-dev-artifacts
+          path: ${{ env.RUNTIME_ARTIFACTS }}

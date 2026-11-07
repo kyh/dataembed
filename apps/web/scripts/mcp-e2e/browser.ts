@@ -7,6 +7,9 @@ import type { Browser, BrowserContext } from "playwright";
 import { CLIENT_ADDRESS } from "./client-address";
 import type { Person } from "./people";
 
+/** A first request to a page of `next dev` compiles it. */
+const NAVIGATION_TIMEOUT_MS = 180_000;
+
 /** Where a browser says its viewer is. */
 export interface ViewerPlace {
   locale?: string;
@@ -25,6 +28,7 @@ export const browserFor = async (
     locale,
     timezoneId,
   });
+  context.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
   const { hostname } = new URL(person.origin);
   await context.addCookies(
     [...person.cookies].map(([name, value]) => ({

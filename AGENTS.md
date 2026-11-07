@@ -240,7 +240,9 @@ pnpm verify           # typecheck · lint · format · test
   copilot's build (`pnpm -F @repo/web build:eve`, which also prepares its sandbox template) on
   every PR and every push to main; `pnpm verify` locally is typecheck, lint, format and test. Its
   `runtime` job builds both, starts `next start` and `start:eve`, fails unless `/eve/v1/health`
-  answers on the app's origin, and runs the runtime suite below.
+  answers on the app's origin, and runs the runtime suite below. Its `runtime-dev` job starts
+  `next dev` on eve's mock model, with the same health check, and runs the MCP e2e and the
+  data-sources check, whose connect and import steps `next start` never reaches (both below).
 - **Typecheck covers the routes.** `apps/web`'s `typecheck` runs `next typegen` before `tsc`: it
   writes `next-env.d.ts` and `.next/types` (both ignored by git; no build or database needed), so
   a page, layout or route handler takes Next's generated
