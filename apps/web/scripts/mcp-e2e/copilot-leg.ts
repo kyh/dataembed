@@ -83,6 +83,13 @@ const pendingApproval = async (page: Page) => {
   return card;
 };
 
+/** A card's rows, label to value. */
+const cardRows = async (card: Locator) => {
+  const labels = await card.getByRole("term").allTextContents();
+  const values = await card.getByRole("definition").allTextContents();
+  return Object.fromEntries(labels.map((label, index) => [label, values[index]]));
+};
+
 const quoted = (field: string, value: string | number) => `${field}: "${value}"`;
 
 /** A member's copilot: no admin tools, and reads run without asking. */
@@ -165,6 +172,7 @@ const boardFromCopilot = async (leg: CopilotLeg) => {
     );
     const update = await pendingApproval(page);
     await update.getByText(/^Update a view/u).waitFor();
+    assert.deepEqual(await cardRows(update), { Object: DEALS, Type: type, View: PIPELINE });
     await update.getByRole("button", { name: "Approve" }).click();
     await replied(page, /Used views_update/u);
   };
@@ -213,6 +221,11 @@ const adminCopilot = async (leg: CopilotLeg) => {
     const card = (await setKey.textContent()) ?? "";
     assert.ok(card.includes(MASK), "the card masks the key");
     assert.ok(!card.includes(typedKey), "and never shows it");
+    assert.deepEqual(
+      await cardRows(setKey),
+      { "API key": MASK, Model: STAND_IN_MODEL_ID, Provider: "anthropic" },
+      "a row per field, the key's masked",
+    );
     await setKey.getByRole("button", { name: "Deny" }).click();
     await replied(page, /Used ai_set_api_key|failed|denied/iu);
 

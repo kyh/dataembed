@@ -4,21 +4,22 @@ import { memo } from "react";
 import type { ReactNode } from "react";
 import type { EveDynamicToolPart, EveMessage, EveMessagePart } from "eve/react";
 import { BrainIcon, DatabaseIcon, GlobeIcon, PencilIcon, PlusIcon, WrenchIcon } from "lucide-react";
+import { cn } from "cn";
 import { ApprovalCard } from "@repo/ui/components/ai/approval-card";
 import { Message, MessageContent, MessageFooter } from "@repo/ui/components/ai/message";
 import { Trace, TraceCode, TraceItem } from "@repo/ui/components/ai/trace";
 import type { TraceStatus } from "@repo/ui/components/ai/trace";
 
 import { toolNameOf } from "@repo/contract/agent-catalog";
-import type { JsonObject, JsonValue } from "@repo/contract/crm/value-schema";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonValueSchema } from "@repo/contract/crm/value-schema";
 import { updateLayoutInput } from "@repo/contract/layout/layout-schema";
 import { z } from "zod";
 
 import { CopilotMarkdown } from "./copilot-markdown";
 import { LayoutApproval } from "./layout-approval";
-import { describeToolCall, proposedRecords } from "./tool-display";
-import type { ToolIcon } from "./tool-display";
+import { approvalGroups, describeToolCall } from "./tool-display";
+import type { ApprovalValue, ToolIcon } from "./tool-display";
 
 const TOOL_ICONS: Record<ToolIcon, ReactNode> = {
   add: <PlusIcon />,
@@ -113,49 +114,71 @@ const ToolRowImpl = ({ part }: { part: EveDynamicToolPart }) => {
 /** Memoized: eve hands back a part it didn't change as the same object, so it isn't re-read. */
 const ToolRow = memo(ToolRowImpl);
 
-/** One record's proposed values as `slug: value` rows. */
-const ValueRows = ({ values }: { values: JsonObject }) => (
-  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-    {Object.entries(values).map(([key, value]) => (
-      <div key={key} className="contents">
-        <dt className="font-mono text-muted-foreground">{key}</dt>
-        <dd className="min-w-0 wrap-break-word">
-          {value === null ? (
-            <span className="text-muted-foreground">(clear)</span>
-          ) : (
-            displayValue(value)
-          )}
-        </dd>
-      </div>
-    ))}
-  </dl>
-);
+/**
+ * A value of an approval card, whole: a person approves exactly this. A nested value takes the
+ * row's full width below its label, so depth doesn't squeeze it into the value column. A label
+ * breaks anywhere: one that only breaks at need keeps its full width as the column's minimum, and
+ * a long attribute name would leave its value no room. A list is numbered, as its order and its
+ * length can both be what is approved; its items are keyed by place, as the call lists them.
+ */
+const ApprovalRows = ({ value }: { value: ApprovalValue }) => {
+  switch (value.kind) {
+    case "fields": {
+      return (
+        <dl className="grid grid-cols-[fit-content(40%)_minmax(0,1fr)] gap-x-3 gap-y-1">
+          {value.fields.map((field) => {
+            const nested = field.value.kind === "fields" || field.value.kind === "list";
+            return (
+              <div key={field.key} className="contents">
+                <dt className={cn("wrap-anywhere text-muted-foreground", nested && "col-span-2")}>
+                  {field.label}
+                </dt>
+                <dd className={cn("min-w-0 wrap-break-word", nested && "col-span-2 border-l pl-2")}>
+                  <ApprovalRows value={field.value} />
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      );
+    }
+    case "list": {
+      return (
+        <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-muted-foreground">
+          {value.items.map((item, index) => (
+            <li key={index} className="min-w-0">
+              <ApprovalRows value={item} />
+            </li>
+          ))}
+        </ol>
+      );
+    }
+    case "none": {
+      return <span className="text-muted-foreground">{value.text}</span>;
+    }
+    default: {
+      return <span className="whitespace-pre-wrap">{value.text}</span>;
+    }
+  }
+};
 
 /**
- * The values a record write would save, as `slug: value` rows per record (`proposedRecords`);
- * other input as JSON. Secrets are already masked (`describeToolCall`).
+ * What a call would do, field by field (`approvalGroups`). Secrets are already masked. Its groups
+ * are keyed by place, in the order the call lists them: none has an id yet.
  */
 const ProposedValues = ({ input }: { input: JsonValue | undefined }) => {
-  const records = proposedRecords(input);
-  if (!records) {
-    const text = formatJson(input);
-    return text ? <TraceCode>{text}</TraceCode> : null;
-  }
-  if (records.every((record) => Object.keys(record.values).length === 0)) {
+  const groups = approvalGroups(input);
+  if (groups.length === 0) {
     return null;
   }
   return (
     <div className="flex flex-col gap-2">
-      {records.map((record, index) => (
-        <div
-          // The records of one call, in the order the call lists them: none has an id yet.
-          key={index}
-          className="flex flex-col gap-1 rounded-md bg-muted/60 p-2"
-        >
-          {record.heading ? (
-            <p className="text-xs font-medium text-muted-foreground">{record.heading}</p>
+      {groups.map((group, index) => (
+        <div key={index} className="flex flex-col gap-1 rounded-md bg-muted/60 p-2">
+          {group.heading ? (
+            <p className="text-xs font-medium text-muted-foreground">{group.heading}</p>
           ) : null}
-          <ValueRows values={record.values} />
+          <ApprovalRows value={{ fields: group.fields, kind: "fields" }} />
         </div>
       ))}
     </div>

@@ -9,7 +9,35 @@ import {
   WRITE_ONLY_MASK,
 } from "@repo/contract/agent-catalog";
 
-import { describeToolCall, proposedRecords } from "./tool-display";
+import type { JsonValue } from "@repo/contract/crm/value-schema";
+
+import { approvalGroups, describeToolCall, proposedRecords } from "./tool-display";
+import type { ApprovalValue } from "./tool-display";
+
+const shownAs = (text: string) => ({ kind: "text", text });
+const shownNone = (text: string) => ({ kind: "none", text });
+
+/** The rows of a call that writes no record. */
+const rowsOf = (input: JsonValue) => {
+  const [group] = approvalGroups(input);
+  assert.ok(group, "the input has rows");
+  return group.fields;
+};
+
+/** Every text a value shows, however deep. */
+const shownTexts = (value: ApprovalValue): string[] => {
+  switch (value.kind) {
+    case "fields": {
+      return value.fields.flatMap((field) => [field.label, ...shownTexts(field.value)]);
+    }
+    case "list": {
+      return value.items.flatMap(shownTexts);
+    }
+    default: {
+      return [value.text];
+    }
+  }
+};
 
 describe("describeToolCall", () => {
   test("a call reads as its tool's summary and what it acts on, in each state", () => {
@@ -227,5 +255,225 @@ describe("proposedRecords", () => {
     assert.equal(proposedRecords({ email: "ada@acme.com" }), null);
     assert.equal(proposedRecords({ object: "deals", recordIds: ["7"] }), null);
     assert.equal(proposedRecords(), null);
+  });
+});
+
+describe("approvalGroups", () => {
+  test("a write's input is a row per field, each by a label and in the call's order", () => {
+    const input = Object.fromEntries([
+      ["object", "companies"],
+      ["view", "All companies"],
+      ["name", "Every company"],
+    ]);
+    assert.deepEqual(approvalGroups(input), [
+      {
+        fields: [
+          { key: "object", label: "Object", value: shownAs("companies") },
+          { key: "view", label: "View", value: shownAs("All companies") },
+          { key: "name", label: "Name", value: shownAs("Every company") },
+        ],
+        heading: null,
+      },
+    ]);
+  });
+
+  test("labels read as words, with initialisms in capitals", () => {
+    const labels = {
+      accessMode: "Access mode",
+      apiKey: "API key",
+      ca: "CA",
+      domain_name: "Domain name",
+      exaApiKey: "Exa API key",
+      expiresInDays: "Expires in days",
+      imageUrl: "Image URL",
+      pluginId: "Plugin ID",
+      recordIds: "Record IDs",
+      sslMode: "SSL mode",
+    };
+    assert.deepEqual(
+      rowsOf(Object.fromEntries(Object.keys(labels).map((key) => [key, "x"]))).map(
+        (row) => row.label,
+      ),
+      Object.values(labels),
+    );
+  });
+
+  test("a value that says nothing still has a row that says so", () => {
+    assert.deepEqual(
+      rowsOf({ a: null, b: "", c: "  ", d: [], e: {}, f: false, g: true, h: 0 }).map(
+        (row) => row.value,
+      ),
+      [
+        shownNone("(clear)"),
+        shownNone("(blank)"),
+        shownNone("(blank)"),
+        shownNone("(none)"),
+        shownNone("(none)"),
+        shownAs("No"),
+        shownAs("Yes"),
+        shownAs("0"),
+      ],
+    );
+  });
+
+  test("nested values keep their shape", () => {
+    assert.deepEqual(
+      rowsOf({
+        config: { filter: { join: "and" }, sorts: [{ attribute: "stage", direction: "asc" }] },
+        scopes: ["records:read", "schema:read"],
+      }),
+      [
+        {
+          key: "config",
+          label: "Config",
+          value: {
+            fields: [
+              {
+                key: "filter",
+                label: "Filter",
+                value: {
+                  fields: [{ key: "join", label: "Join", value: shownAs("and") }],
+                  kind: "fields",
+                },
+              },
+              {
+                key: "sorts",
+                label: "Sorts",
+                value: {
+                  items: [
+                    {
+                      fields: [
+                        { key: "attribute", label: "Attribute", value: shownAs("stage") },
+                        { key: "direction", label: "Direction", value: shownAs("asc") },
+                      ],
+                      kind: "fields",
+                    },
+                  ],
+                  kind: "list",
+                },
+              },
+            ],
+            kind: "fields",
+          },
+        },
+        {
+          key: "scopes",
+          label: "Scopes",
+          value: { items: [shownAs("records:read"), shownAs("schema:read")], kind: "list" },
+        },
+      ],
+    );
+  });
+
+  test("nothing is cut: a long value stays whole, its lines and all", () => {
+    const message = `first line\n\n${"a long note ".repeat(1000)}\nlast line`;
+    assert.deepEqual(rowsOf({ message }), [
+      { key: "message", label: "Message", value: shownAs(message) },
+    ]);
+    const recordIds = Array.from({ length: 200 }, (_, index) => `record-${index}`);
+    assert.deepEqual(shownTexts({ fields: rowsOf({ recordIds }), kind: "fields" }), [
+      "Record IDs",
+      ...recordIds,
+    ]);
+  });
+
+  test("two keys that read alike stay two rows, told apart by key", () => {
+    assert.deepEqual(
+      rowsOf({ firstName: "Ada", first_name: "Grace" }).map((row) => [row.key, row.label]),
+      [
+        ["firstName", "First name"],
+        ["first_name", "First name"],
+      ],
+    );
+  });
+
+  test("every secret of every tool stays masked, however deep it sits", () => {
+    const secret = "sk-live-do-not-show";
+    const withSecret = (path: string): JsonValue => {
+      const [field = "", ...rest] = path.split(".");
+      return { [field]: rest.length > 0 ? withSecret(rest.join(".")) : secret };
+    };
+    const tools = agentCatalog().filter((tool) => tool.writeOnly.length > 0);
+    assert.ok(tools.length > 0);
+    for (const tool of tools) {
+      for (const path of tool.writeOnly) {
+        const shown = approvalGroups(describeToolCall(tool.name, withSecret(path)).input).flatMap(
+          (group) => shownTexts({ fields: group.fields, kind: "fields" }),
+        );
+        assert.ok(shown.includes(WRITE_ONLY_MASK), `${tool.name}: ${path}`);
+        assert.ok(!shown.some((value) => value.includes(secret)), `${tool.name}: ${path}`);
+      }
+    }
+  });
+
+  test("a map of secrets is masked value by value, and a clear stays a clear", () => {
+    const { input } = describeToolCall("plugins_set_secrets", {
+      pluginId: "web-search",
+      secrets: { exaApiKey: "sk-live", parallelApiKey: null },
+    });
+    assert.deepEqual(rowsOf(input ?? null), [
+      { key: "pluginId", label: "Plugin ID", value: shownAs("web-search") },
+      {
+        key: "secrets",
+        label: "Secrets",
+        value: {
+          fields: [
+            { key: "exaApiKey", label: "Exa API key", value: shownAs(WRITE_ONLY_MASK) },
+            { key: "parallelApiKey", label: "Parallel API key", value: shownNone("(clear)") },
+          ],
+          kind: "fields",
+        },
+      },
+    ]);
+  });
+
+  test("a record write lists its records, each value by a label", () => {
+    assert.deepEqual(
+      approvalGroups({
+        object: "deals",
+        updates: [
+          { recordId: "7", values: { deal_stage: "won", tags: ["a", "b"] } },
+          { recordId: "8", values: { deal_stage: null } },
+        ],
+      }),
+      [
+        {
+          fields: [
+            { key: "deal_stage", label: "Deal stage", value: shownAs("won") },
+            {
+              key: "tags",
+              label: "Tags",
+              value: { items: [shownAs("a"), shownAs("b")], kind: "list" },
+            },
+          ],
+          heading: "7",
+        },
+        {
+          fields: [{ key: "deal_stage", label: "Deal stage", value: shownNone("(clear)") }],
+          heading: "8",
+        },
+      ],
+    );
+  });
+
+  test("a record among others can be empty; a write with no values at all shows nothing", () => {
+    assert.deepEqual(
+      approvalGroups({ object: "deals", records: [{ values: { name: "A" } }, { values: {} }] }).map(
+        (group) => [group.heading, group.fields.length],
+      ),
+      [
+        ["Record 1 of 2", 1],
+        ["Record 2 of 2", 0],
+      ],
+    );
+    assert.deepEqual(approvalGroups({ object: "deals", recordId: "7", values: {} }), []);
+  });
+
+  test("input that isn't an object still shows; no input shows nothing", () => {
+    assert.deepEqual(approvalGroups("go"), [
+      { fields: [{ key: "input", label: "Input", value: shownAs("go") }], heading: null },
+    ]);
+    assert.deepEqual(approvalGroups({}), []);
+    assert.deepEqual(approvalGroups(), []);
   });
 });
