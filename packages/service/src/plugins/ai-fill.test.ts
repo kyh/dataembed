@@ -282,7 +282,10 @@ describe("an AI fill on a real record service", { skip: dbSuiteSkip }, () => {
         object: companies.object.id,
       });
 
-      const { result } = await fill([attribute], answering(() => Promise.resolve(typed)));
+      const { result } = await fill(
+        [attribute],
+        answering(() => Promise.resolve(typed)),
+      );
 
       const reason = `The model's answer didn't fit the ${outputType} format. Run it again or make the prompt more specific.`;
       assert.deepEqual(result, { cancelled: false, failed: 6, filled: 0, processed: 6 });
@@ -291,7 +294,10 @@ describe("an AI fill on a real record service", { skip: dbSuiteSkip }, () => {
         NAMES.map(() => ({ error: reason, status: "failed", value: held })),
       );
 
-      const emptied = await fill([attribute], answering(() => Promise.resolve(null)));
+      const emptied = await fill(
+        [attribute],
+        answering(() => Promise.resolve(null)),
+      );
 
       assert.deepEqual(emptied.result, { cancelled: false, failed: 0, filled: 6, processed: 6 });
       assert.deepEqual(

@@ -55,6 +55,16 @@ const scopeWith = (model: MockLanguageModelV4, ctx = makeContext()): FillScope =
   object: makeObject({ labelAttributeId: name.id }),
 });
 
+/** The cell an AI field of `outputType` gets when the model answers `value`. */
+const answerCell = (outputType: string, value: JsonValue) => {
+  const model = answeringModel({ evidence: null, reasoning: "From the site.", value }, []);
+  return computeCell(scopeWith(model), {
+    attribute: sellsToBanks,
+    config: aiConfigSchema.parse({ outputType, prompt: "Find it" }),
+    record,
+  });
+};
+
 describe("computeCell", () => {
   it("renders the prompt, reads the website and records provenance", async () => {
     const prompts: string[] = [];
@@ -154,15 +164,6 @@ describe("computeCell", () => {
     assert.equal(write.status, "failed");
     assert.match(write.error ?? "", /didn't fit the verdict format/u);
   });
-
-  const answerCell = (outputType: string, value: JsonValue) => {
-    const model = answeringModel({ evidence: null, reasoning: "From the site.", value }, []);
-    return computeCell(scopeWith(model), {
-      attribute: sellsToBanks,
-      config: aiConfigSchema.parse({ outputType, prompt: "Find it" }),
-      record,
-    });
-  };
 
   it("fails a date or URL answer that doesn't read as one, so the old value stays", async () => {
     for (const [outputType, answer] of [

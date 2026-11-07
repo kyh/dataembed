@@ -90,7 +90,8 @@ const fillCell = async (
     error: `${UNFIT_ANSWER} ${result.message}`,
     status: "failed",
   };
-  return (await writeCell(scope, failed)).kind === "written" ? failed : null;
+  const settled = await writeCell(scope, failed);
+  return settled.kind === "written" ? failed : null;
 };
 
 /**

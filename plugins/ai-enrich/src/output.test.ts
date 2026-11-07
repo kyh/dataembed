@@ -5,12 +5,7 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 
 import type { AiConfig } from "./config";
 import { DEFAULT_CONFIG } from "./config";
-import {
-  buildOutputSchema,
-  coerceOutputValue,
-  isUnfitAnswer,
-  storedAiValueSchema,
-} from "./output";
+import { buildOutputSchema, coerceOutputValue, isUnfitAnswer, storedAiValueSchema } from "./output";
 
 const configFor = (outputType: AiConfig["outputType"], options: string[] = []): AiConfig => ({
   ...DEFAULT_CONFIG,
