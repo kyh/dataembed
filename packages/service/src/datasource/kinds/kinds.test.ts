@@ -42,6 +42,7 @@ describe("data-source kind servers", () => {
       const server = kindServerOf(kind);
       assert.equal(server.ddl !== null, DATA_SOURCE_KINDS[kind].capabilities.ddl, kind);
       assert.equal("testConnection" in server && "evict" in server, isConnectableKind(kind), kind);
+      assert.equal("release" in server, !isConnectableKind(kind), kind);
     }
   });
 

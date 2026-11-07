@@ -83,7 +83,6 @@ export const postgresKindServer: DataSourceKindServer<false> & ConnectableKindMe
       }),
     );
   },
-  release: ({ cacheKey }) => evictExternalPool(cacheKey),
   testConnection: async ({ accessMode, connection }) => {
     assertReadableCa(connection.ca);
     const cacheKey = `unsaved:${randomUUID()}`;

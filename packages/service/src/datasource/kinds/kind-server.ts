@@ -1,8 +1,8 @@
 /**
- * What the service does with a data-source kind: how it opens a stored source, releases what a
- * deleted workspace's source holds, maps its column types, and (a kind people connect) tests new
- * details and evicts a source's cached instances. The contract declares each kind
- * (`DATA_SOURCE_KINDS`); `./index.ts` maps every declared id to its server here.
+ * What the service does with a data-source kind: how it opens a stored source, maps its column
+ * types, and either (a kind people connect) tests new details and evicts a source's cached
+ * instances, or (one that isn't) releases what a deleted workspace's source holds. The contract
+ * declares each kind (`DATA_SOURCE_KINDS`); `./index.ts` maps every declared id to its server here.
  *
  * A kind module never reaches the network itself (the lint fences `kinds/**`): it opens through
  * the data-source layer (`../postgres/open.ts`).
@@ -38,9 +38,13 @@ export interface DataSourceKindServer<Ddl extends boolean = boolean> {
   ddl: Ddl extends true ? DdlTarget : null;
   /** Opens a stored source; cheap per call. */
   open: (input: OpenSourceInput) => SourceHandle;
-  /** Its workspace is gone: release what it holds outside our metadata (a pool; a schema). */
-  release: (input: Pick<OpenSourceInput, "cacheKey" | "connection">) => Promise<void>;
   typeMap: SourceTypeMap;
+}
+
+/** What a kind that keeps its data in our database also does. */
+export interface HostedKindMembers {
+  /** Its workspace is gone: drops what it holds outside our metadata (a schema). */
+  release: (input: Pick<OpenSourceInput, "connection">) => Promise<void>;
 }
 
 /** What a kind people connect also does. */

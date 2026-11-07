@@ -115,9 +115,19 @@ export const evictSource = (row: ConnectableSourceRow) => {
   scheduleBackground(() => draining, `release the connection of data source ${row.id}`);
 };
 
-/** Its workspace is gone: releases what the source holds outside our metadata (a pool; a schema). */
-export const releaseSource = (row: DataSourceRow) =>
-  kindServerOf(row.kind).release({ cacheKey: cacheKeyOf(row), connection: row.connection });
+/**
+ * Its workspace is gone: releases what the source holds outside our metadata. A connected source
+ * is evicted (`evictSource`: its pool drains in the background); what a hosted one holds is gone
+ * when this settles.
+ */
+export const releaseSource = async (row: DataSourceRow) => {
+  const { connection, kind } = row;
+  if (isConnectableKind(kind)) {
+    evictSource({ ...row, kind });
+    return;
+  }
+  await kindServerOf(kind).release({ connection });
+};
 
 /** How a source's kind maps its column types (to attribute types and bindings). */
 export const typeMapOf = (row: Pick<DataSourceRow, "kind">): SourceTypeMap =>
