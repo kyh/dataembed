@@ -671,11 +671,12 @@ export default definePluginApp(manifest, {
 
 **Tiers and state.** A `core` plugin is always on: turning one off is refused. A `default` plugin
 is on until an admin turns it off. `plugin_installation.enabled` stays null until then, and the
-plugin follows its tier (`followsDefault`). `PluginInfo.state` is `enabled`, `disabled` or
-`needs_configuration`, and `stateMessage` says why: the first of `requiresAi`, `requiresAnySecret`
-and `api.status.check` that isn't met. Readiness never decides availability: a plugin that needs
-configuration keeps its sections, and they say what is missing. A check that fails reads the same
-but lacks nothing: its actions stay listed, and running one answers SERVICE_UNAVAILABLE.
+plugin follows its tier (`followsDefault`). `PluginInfo.state` is `enabled`, `disabled`,
+`needs_configuration` or `unavailable`, and `stateMessage` says why: the first of `requiresAi`,
+`requiresAnySecret`, `api.status.check` and `requiresEve` that isn't met. Readiness never decides
+availability: a plugin that needs configuration keeps its sections, and they say what is missing.
+`unavailable` lacks nothing to set up: a check that failed, or eve not answering. Its actions stay
+listed, and running one answers SERVICE_UNAVAILABLE.
 
 **Settings.** `settings` is a zod object, every key defaulted or optional and titled with `.meta`.
 The settings page renders a form from its JSON Schema. Reads parse key by key, so a stored value
@@ -934,14 +935,30 @@ the `copilot` plugin (`plugins/copilot`), the side panel's section, loaded on it
   the stream, cancel and reset. `compact` would summarize with the session's placeholder model (a
   BYO key's model exists only per step), so it and `clear` are refused. The channel also checks
   that the person is still a member of the workspace and not banned, on every request and again
-  before every model step and tool call. A follow-up message marks the thread active.
+  before every model step and tool call (`copilotWorkspace`). A follow-up message marks the thread
+  active.
 - Turning it off: every request to the channel goes through `admitCopilotRequest`
   (`packages/service/src/agent-tools/copilot-admission.ts`), which also needs the plugin on for
   anything that starts or continues work. With it off, creating a session, a message or an
   approval and the stream are refused (403), as are `agent.token` and `agent.startThread`. Cancel
   and reset stay open, since they only stop work, and `agent.deleteThread` still retires the
-  thread's session. A turn already running when the copilot is turned off isn't cut off: its next
-  request is refused.
+  thread's session. A turn already running stops there too: `copilotWorkspace` refuses its next
+  model step and tool call, so only a call already past that check still finishes. A refused step
+  fails the session, so that conversation is over for good: with the copilot back on it only offers
+  to start over. A run the copilot started carries on, since a run answers to its own plugin.
+- When eve is down: the plugin declares `requiresEve`, so reading its state (`plugins.list`,
+  `plugins.get`) asks eve's health route on the app's own origin
+  (`packages/service/src/agent/eve-health.ts`, for at most 3 s) and it reads `unavailable`. Settings
+  pages wait on that read; a grid makes it beside its page (`usePluginCatalog`, at most once a
+  minute), and `plugins.listActions` doesn't ask. eve's client retries opening a stream for about
+  40 s and has no way to shorten that, so the panel reads the plugin's state whenever a conversation
+  view opens, and every 10 s while it reads `unavailable`
+  (`plugins/copilot/src/use-copilot-outage.ts`): the notice takes the place of the loader and the
+  suggestions until eve answers. Then the suggestions return by themselves and a conversation whose
+  client is still retrying reconnects; one whose client gave up waits for Try again. A 5xx from eve
+  reads as that same message, as a stopped eve answers with its proxy's bare text. A workspace with
+  no model reads `needs_configuration` first and eve isn't asked, so a conversation open there
+  waits out the client's 40 s.
 - Page context: each message carries the page beside the chat as `currentPage`
   (`plugins/copilot/src/turn-context.ts`): its `path`, `page` (`home`, `object` or `record`), the
   `sections` showing there, the object, view and record, and the selected records (at most 30

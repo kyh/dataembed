@@ -35,8 +35,9 @@ export const ACCESS_CHECK_FAILED_MESSAGE = "The copilot couldn't check your acce
 /**
  * The workspace the caller's copilot acts in now, with the person's role. Throws, with a message
  * safe to show, for an unverified caller, a person who left, was removed or banned
- * (`NO_LONGER_A_MEMBER_MESSAGE`), and when that can't be checked (`ACCESS_CHECK_FAILED_MESSAGE`;
- * the cause is logged, never attached, since it holds the failed query).
+ * (`NO_LONGER_A_MEMBER_MESSAGE`), a copilot turned off (`COPILOT_OFF_MESSAGE`), and when that
+ * can't be checked (`ACCESS_CHECK_FAILED_MESSAGE`; the cause is logged, never attached, since it
+ * holds the failed query).
  */
 export const copilotStanding = async (
   caller: CopilotCaller | null,
@@ -45,7 +46,7 @@ export const copilotStanding = async (
   try {
     return await copilotWorkspace(principal);
   } catch (error) {
-    // The refusal of someone no longer in the workspace says so in safe words.
+    // A refusal already says why in safe words.
     if (error instanceof ORPCError) {
       throw error;
     }

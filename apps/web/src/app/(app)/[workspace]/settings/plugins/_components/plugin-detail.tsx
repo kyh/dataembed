@@ -8,6 +8,7 @@ import { Icon } from "@repo/ui/components/icon";
 
 import { aiSetupMessageFor, pointsToAiSettings } from "@repo/contract/ai/ai-setup-copy";
 import type { ActionTargetKind, PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import { isNotReady } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -170,7 +171,7 @@ export const PluginDetail = ({ pluginId }: { pluginId: string }) => {
               : "Only workspace admins can turn this plugin on or off and change its settings."}
           </AdminOnlyNote>
         )}
-        {toggle.state === "needs_configuration" ? (
+        {isNotReady(toggle.state) ? (
           <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
             <TriangleAlertIcon
               className="mt-0.5 size-4 shrink-0 text-amber-500"

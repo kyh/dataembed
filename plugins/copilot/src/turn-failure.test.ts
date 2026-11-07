@@ -1,11 +1,68 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { ClientError } from "eve/client";
+
+import { COPILOT_UNREACHABLE_MESSAGE } from "@repo/contract/ai/ai-setup-copy";
 import { MODEL_ERROR_MESSAGES } from "@repo/plugin-sdk/model-error";
 
-import { describeFailure, isAuthFailure, latestFailure } from "./turn-failure";
+import {
+  approvalFailureMessage,
+  describeFailure,
+  isAuthFailure,
+  isServerFailure,
+  isUndelivered,
+  latestFailure,
+  requestFailureMessage,
+} from "./turn-failure";
 
 const GATEWAY_TEXT = "AI Gateway received no credentials.";
+
+describe("a failed request to eve", () => {
+  test("from a server reads the same whatever it answered", () => {
+    const html = new ClientError(502, "<html></html>", { "content-type": "text/html" });
+    for (const error of [new ClientError(500, "Internal Server Error"), html]) {
+      assert.equal(isServerFailure(error), true);
+      assert.equal(requestFailureMessage(error), COPILOT_UNREACHABLE_MESSAGE);
+    }
+  });
+
+  test("eve refused, or never sent, keeps its own words", () => {
+    for (const error of [new ClientError(403, "Not yours."), new Error("Failed to fetch")]) {
+      assert.equal(isServerFailure(error), false);
+      assert.equal(requestFailureMessage(error), error.message);
+    }
+  });
+
+  test("answering an approval reads the same way", () => {
+    assert.equal(
+      approvalFailureMessage(new ClientError(500, "Internal Server Error")),
+      `Couldn't send your answer: ${COPILOT_UNREACHABLE_MESSAGE}`,
+    );
+    assert.equal(
+      approvalFailureMessage(new ClientError(403, "Not yours.")),
+      "Couldn't send your answer: Not yours.",
+    );
+    assert.equal(approvalFailureMessage(), "Couldn't send your answer.");
+  });
+});
+
+describe("isUndelivered", () => {
+  const submitted = { metadata: { status: "submitted" } } as const;
+  const failed = { metadata: { status: "failed" } } as const;
+
+  test("is true of a message eve never got, and of one whose turn failed", () => {
+    assert.equal(isUndelivered(failed, { status: "completed" }), true);
+    assert.equal(isUndelivered(failed), true);
+    assert.equal(isUndelivered(submitted, { status: "failed" }), true);
+  });
+
+  test("is false of a message on its way or answered", () => {
+    assert.equal(isUndelivered(submitted, { status: "completed" }), false);
+    assert.equal(isUndelivered(submitted), false);
+    assert.equal(isUndelivered(), false);
+  });
+});
 
 describe("latestFailure", () => {
   test("is the last turn or session failure", () => {

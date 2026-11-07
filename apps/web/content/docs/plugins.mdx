@@ -10,14 +10,15 @@ Every feature ships as a **plugin**, the core ones too: the table, the record pa
 
 Open **Settings → Plugins**. It has two lists:
 
-- **Plugins** are the ones a workspace can turn off. Each has a switch and a readiness badge (**Ready**, **Off** or **Needs configuration**), reads **On by default** until someone sets its switch, and **Configure** opens its page.
+- **Plugins** are the ones a workspace can turn off. Each has a switch and a readiness badge (**Ready**, **Off**, **Needs configuration** or **Unavailable**), reads **On by default** until someone sets its switch, and **Configure** opens its page.
 - **Built-in** is what the app is made of. These are always on, with no switch; **Details** opens the same page.
 
 A plugin's page has its settings and keys, and **What it adds** lists what it contributes.
 
 - **Settings** are ordinary values (numbers, text, choices) stored per workspace.
 - **API keys** (secrets) are write-only: the page shows only whether a key is **Set** by the workspace, comes **From environment** (the deployment provides one), or is **Not set**. Keys are stored encrypted.
-- **Needs configuration** means the plugin is on but can't run yet — no AI model, or no search key — and says why. Its actions stay hidden in the grid until it's ready. If the check itself couldn't finish, the plugin says that instead, its actions stay, and running one asks you to try again.
+- **Needs configuration** means the plugin is on but can't run yet — no AI model, or no search key — and says why. Its actions stay hidden in the grid until it's ready.
+- **Unavailable** means nothing is missing, but the plugin isn't working right now: its check couldn't finish, or the copilot can't be reached. It says why, its actions stay, and running one asks you to try again.
 
 Turning a plugin on or off and changing its settings and keys is for owners and admins.
 
@@ -46,7 +47,7 @@ Adds the **Board** view type: records as cards in columns, one per option of a s
 
 ### Copilot
 
-The conversation docked in the side panel of every page: see [Agents](./agents.mdx#the-copilot). It needs a configured model. Turning it off closes the copilot for the workspace: the button and the shortcut go, and new conversations and messages are refused. A turn already running isn't cut off; its next request is refused.
+The conversation docked in the side panel of every page: see [Agents](./agents.mdx#the-copilot). It needs a configured model. Turning it off closes the copilot for the workspace: the button and the shortcut go, and new conversations and messages are refused. A turn already running stops at its next step, which ends its conversation for good: with the copilot back on, that one only offers to start over. A run it had started carries on, as a run answers to its own plugin. When the copilot can't be reached it reads **Unavailable**, and its panel says so and offers to try again, until it can be reached; the rest of the app carries on.
 
 ### Web search
 

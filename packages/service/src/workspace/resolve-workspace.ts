@@ -18,7 +18,7 @@ import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 import type { MemberRole } from "@repo/contract/workspace/workspace-schema";
 import { ORPCError } from "@orpc/server";
 
-import { COPILOT_ACTOR_NAME } from "../agent-tools/copilot-auth";
+import { COPILOT_ACTOR_NAME, COPILOT_OFF_MESSAGE, copilotIsOn } from "../agent-tools/copilot-auth";
 import type { ApiKeyPrincipal } from "../api-keys/api-key-auth";
 import type { Session } from "../auth/auth";
 import type { OAuthPrincipal } from "../oauth/oauth-auth";
@@ -57,16 +57,23 @@ export const NO_LONGER_A_MEMBER_MESSAGE = "You no longer have access to this wor
 
 /**
  * The copilot acting for its person, with their role now and every scope, recorded as the
- * copilot. The person must still be a member and not banned (one query, on every call: a removed
- * person's open conversation stops at its next tool call); otherwise FORBIDDEN.
+ * copilot. The person must still be a member and not banned, and the copilot on in the workspace
+ * (both read on every call: an open conversation stops at its next model step or tool call once
+ * its person is removed or the copilot is turned off); otherwise FORBIDDEN.
  */
 export const copilotWorkspace = async ({
   organizationId,
   userId,
 }: CopilotRequestPrincipal): Promise<WorkspaceContext & { role: MemberRole }> => {
-  const stored = await standingRole(organizationId, userId);
+  const [stored, on] = await Promise.all([
+    standingRole(organizationId, userId),
+    copilotIsOn(organizationId),
+  ]);
   if (stored === null) {
     throw new ORPCError("FORBIDDEN", { message: NO_LONGER_A_MEMBER_MESSAGE });
+  }
+  if (!on) {
+    throw new ORPCError("FORBIDDEN", { message: COPILOT_OFF_MESSAGE });
   }
   const role = strongestRole(stored);
   return {

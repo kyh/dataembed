@@ -30,11 +30,23 @@ import type { ApprovalHandlers } from "./message-parts";
 import { deliverAnswer, heldAtLimit } from "./session-limit";
 import type { ThreadTokens } from "./thread-tokens";
 import { toTurnContext } from "./turn-context";
-import { describeFailure, latestFailure } from "./turn-failure";
+import {
+  approvalFailureMessage,
+  describeFailure,
+  isServerFailure,
+  isUndelivered,
+  latestFailure,
+  requestFailureMessage,
+} from "./turn-failure";
 import type { FailureNotice } from "./turn-failure";
+import { useCopilotOutage } from "./use-copilot-outage";
+import type { CopilotOutage } from "./use-copilot-outage";
 import { useStickToBottom } from "./use-stick-to-bottom";
 
 type EveAgent = UseEveAgentHelpers<ConversationState>;
+
+/** What the tail of a conversation reads of its agent. */
+type ConversationAgent = Pick<EveAgent, "data" | "error" | "events" | "resume" | "status">;
 
 /** Whether the reply is visibly moving (text streaming, or a tool call still being written). */
 const isVisiblyWorking = (message: EveMessage | undefined) => {
@@ -69,8 +81,7 @@ const useApprovals = (agent: EveAgent, session: ClientSession): ApprovalHandlers
             session,
           });
         } catch (error) {
-          const reason = error instanceof Error ? error.message : "";
-          toast.error(`Couldn't send your answer${reason === "" ? "." : `: ${reason}`}`);
+          toast.error(approvalFailureMessage(error instanceof Error ? error : undefined));
         }
         setResponding((previous) => {
           const next = new Map(previous);
@@ -113,37 +124,56 @@ const ConversationError = ({
   );
 };
 
-/** What went wrong, from the stream's failure event when it has one (it carries the details). */
+/**
+ * What went wrong: eve not answering, else the stream's failure event when it has one (it carries
+ * the details).
+ */
 const failureNotice = (
-  agent: EveAgent,
+  agent: ConversationAgent,
   provider: AiProvider | null,
   fallback: string,
 ): FailureNotice => {
-  const failure = latestFailure(agent.events);
+  const failure = isServerFailure(agent.error) ? null : latestFailure(agent.events);
   if (failure) {
     return describeFailure(failure, provider);
   }
-  return { linkToSettings: false, message: agent.error?.message ?? fallback };
+  return {
+    linkToSettings: false,
+    message: agent.error ? requestFailureMessage(agent.error) : fallback,
+  };
 };
 
 /** The tail of the conversation: a loader while the copilot works, or what went wrong. */
-const ConversationStatus = ({
+export const ConversationStatus = ({
   agent,
   onResend,
   onStartOver,
+  outage,
   provider,
 }: {
-  agent: EveAgent;
+  agent: ConversationAgent;
   /** The workspace's model provider, to word model failures (null until known). */
   provider: AiProvider | null;
-  /** Sends the person's last message again, when the turn it started failed. */
+  /** Sends the person's last message again, when it wasn't delivered or its turn failed. */
   onResend: (() => void) | null;
   /** The session ended for good: carry on in a new conversation. */
   onStartOver: (() => void) | null;
+  outage: CopilotOutage;
 }) => {
   const { messages } = agent.data;
-  if (agent.status === "resuming" && messages.length === 0) {
-    return <LoadingState label="Loading conversation" />;
+  if (agent.status === "resuming") {
+    if (outage.message !== null) {
+      return (
+        <CopilotError
+          message={outage.message}
+          retryLabel="Try again"
+          onRetry={() => outage.recheck()}
+        />
+      );
+    }
+    if (messages.length === 0) {
+      return <LoadingState label="Loading conversation" />;
+    }
   }
   if (onStartOver) {
     return (
@@ -165,10 +195,11 @@ const ConversationStatus = ({
     return (
       <ConversationError
         notice={failureNotice(agent, provider, "The copilot stopped unexpectedly.")}
-        retryLabel={onResend ? "Try again" : "Reconnect"}
+        retryLabel={onResend || isServerFailure(agent.error) ? "Try again" : "Reconnect"}
         onRetry={
           onResend ??
           (() => {
+            outage.recheck();
             void resume();
           })
         }
@@ -223,6 +254,7 @@ export const ThreadConversation = ({
   const agent = useEveAgent({ resume: true, session });
   const { contentRef, scrollRef, scrollToBottom } = useStickToBottom();
   const approvals = useApprovals(agent, session);
+  const outage = useCopilotOutage();
 
   const { messages } = agent.data;
   useCopilotWrites(thread.id, messages, agent.status === "resuming");
@@ -250,7 +282,9 @@ export const ThreadConversation = ({
     try {
       await agent.cancel();
     } catch (error) {
-      showError(error instanceof Error ? error : "Couldn't stop the copilot.");
+      showError(
+        error instanceof Error ? requestFailureMessage(error) : "Couldn't stop the copilot.",
+      );
     }
   };
 
@@ -273,6 +307,7 @@ export const ThreadConversation = ({
           {limit ? <SessionLimitApproval approvals={approvals} limit={limit} /> : null}
           <ConversationStatus
             agent={agent}
+            outage={outage}
             provider={aiProvider}
             onStartOver={
               ended && lastUserText
@@ -282,7 +317,7 @@ export const ThreadConversation = ({
                 : null
             }
             onResend={
-              lastTurn?.status === "failed" && lastUserText
+              isUndelivered(lastUser, lastTurn) && lastUserText
                 ? () => {
                     void send(lastUserText);
                   }

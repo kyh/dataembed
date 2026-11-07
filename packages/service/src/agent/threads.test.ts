@@ -6,6 +6,7 @@ import type { Server } from "node:http";
 import { createServer } from "node:http";
 import { after, before, describe, test } from "node:test";
 
+import { COPILOT_UNREACHABLE_MESSAGE } from "@repo/contract/ai/ai-setup-copy";
 import { inArray } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
 import { agentThread } from "@repo/db/drizzle-schema";
@@ -207,10 +208,10 @@ describe("copilot threads", { skip: dbSuiteSkip }, () => {
   test("fails cleanly when eve can't start the session", async () => {
     failCreates = true;
     const before_ = await listThreads(fixture.workspace);
-    await assert.rejects(
-      startThread(fixture.workspace, { message: "Hello again" }, origin),
-      hasCode("BAD_GATEWAY"),
-    );
+    await assert.rejects(startThread(fixture.workspace, { message: "Hello again" }, origin), {
+      code: "BAD_GATEWAY",
+      message: COPILOT_UNREACHABLE_MESSAGE,
+    });
     await assert.rejects(
       startThread(fixture.workspace, { message: "Anyone there?" }, "http://127.0.0.1:9"),
       hasCode("BAD_GATEWAY"),

@@ -1,6 +1,7 @@
 import type { Attribute } from "@repo/contract/crm/attribute-schema";
 import type { CrmObject } from "@repo/contract/object/object-schema";
 import type { PluginActionInfo, PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import { isNotReady } from "@repo/contract/plugin/plugin-schema";
 import { parseContributionId } from "@repo/contract/plugin/type-id";
 
 /** What an object must allow for an action that `requires` each capability. */
@@ -41,7 +42,7 @@ export const pluginsNeedingSetup = (
 ) =>
   plugins.filter(
     (plugin) =>
-      plugin.state === "needs_configuration" &&
+      isNotReady(plugin.state) &&
       (attributes.some((attribute) => parseContributionId(attribute.type).pluginId === plugin.id) ||
         plugin.actions.some((action) => offersObjectAction(action, object, attributes))),
   );

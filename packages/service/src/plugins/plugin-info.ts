@@ -126,9 +126,13 @@ const stateOf = ({ installation, plugin, readiness }: PluginInfoSource) => {
   if (!isEnabled(plugin.manifest, installation) || readiness === null) {
     return { state: "disabled", stateMessage: null } as const;
   }
-  return readiness.ready
-    ? ({ state: "enabled", stateMessage: null } as const)
-    : ({ state: "needs_configuration", stateMessage: readiness.message } as const);
+  if (readiness.ready) {
+    return { state: "enabled", stateMessage: null } as const;
+  }
+  return {
+    state: readiness.transient ? "unavailable" : "needs_configuration",
+    stateMessage: readiness.message,
+  } as const;
 };
 
 export const toPluginInfo = (source: PluginInfoSource): PluginInfo => {

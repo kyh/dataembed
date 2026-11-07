@@ -26,5 +26,6 @@ export const manifest = definePluginManifest({
   id: "copilot",
   name: "Copilot",
   requiresAi: true,
+  requiresEve: true,
   tier: "default",
 });

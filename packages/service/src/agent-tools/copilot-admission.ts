@@ -13,11 +13,12 @@
  * while the copilot is off: deleting a thread then (`agent.deleteThread` stays open) still
  * retires its eve session, which nothing could retry once the thread row is gone.
  */
-import { COPILOT_OFF_MESSAGE, copilotIsOn } from "../routers/agent-router";
 import { NO_LONGER_A_MEMBER_MESSAGE } from "../workspace/resolve-workspace";
 import type { CopilotDecision, CopilotRequest } from "./copilot-auth";
 import {
   authorizeCopilotRequest,
+  COPILOT_OFF_MESSAGE,
+  copilotIsOn,
   copilotPrincipalIsMember,
   copilotSubject,
   isSessionStop,

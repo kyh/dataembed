@@ -439,14 +439,14 @@ describe("plugin runtime", { skip: dbSuiteSkip }, () => {
       { enabled: true, pluginId: "status-kit" },
       statusOptions,
     );
-    assert.equal(on.state, "needs_configuration");
+    assert.equal(on.state, "unavailable");
     assert.equal(statusChecks, 1);
   });
 
   test("a readiness check that fails hides nothing: its actions stay, and running one is an outage", async () => {
     const message = "Couldn't check whether Status kit is ready. Try again in a moment.";
     const [listed] = await listPlugins(fixture.workspace, statusOptions);
-    assert.deepEqual([listed?.state, listed?.stateMessage], ["needs_configuration", message]);
+    assert.deepEqual([listed?.state, listed?.stateMessage], ["unavailable", message]);
     const actions = await listPluginActions(fixture.workspace, {}, statusOptions);
     assert.deepEqual(
       actions.map((action) => action.id),

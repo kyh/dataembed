@@ -17,6 +17,10 @@ export const ASK_ADMIN_FOR_AI =
 export const ASK_ADMIN_FOR_AI_CREDENTIALS =
   "The model provider rejected this workspace's AI credentials. Ask a workspace admin to check the AI settings.";
 
+/** What anyone reads while eve, which runs the copilot, doesn't answer: nothing there to set up. */
+export const COPILOT_UNREACHABLE_MESSAGE =
+  "The copilot can't be reached right now. Try again in a moment.";
+
 /**
  * Whether a service message (a plugin's status, a failed call) is fixed in the AI settings: it
  * names them (`AI_SETTINGS_LOCATION`).

@@ -5,6 +5,7 @@
  * tokens pinned to that session (`agent-token.ts`). Threads belong to the person who started them.
  */
 import type { AgentThread, AgentToken, StartThreadInput } from "@repo/contract/ai/ai-schema";
+import { COPILOT_UNREACHABLE_MESSAGE } from "@repo/contract/ai/ai-setup-copy";
 import { displayName } from "@repo/contract/workspace/display-name";
 import { and, desc, eq, sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -154,10 +155,7 @@ export const startThread = async (
   } catch (error) {
     await db.delete(agentThread).where(eq(agentThread.id, created.id));
     console.error(`[agent] couldn't start an eve session at ${eveUrl}`, error);
-    throw new ORPCError("BAD_GATEWAY", {
-      cause: error,
-      message: "The copilot couldn't start a conversation right now. Try again in a moment.",
-    });
+    throw new ORPCError("BAD_GATEWAY", { cause: error, message: COPILOT_UNREACHABLE_MESSAGE });
   }
 };
 

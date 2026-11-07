@@ -10,6 +10,7 @@ import { Switch } from "@repo/ui/components/switch";
 
 import { aiSetupMessageFor } from "@repo/contract/ai/ai-setup-copy";
 import type { PluginInfo } from "@repo/contract/plugin/plugin-schema";
+import { isNotReady } from "@repo/contract/plugin/plugin-schema";
 import { settingsHref } from "@repo/contract/workspace/workspace-paths";
 import { useMayCall } from "@repo/plugin-sdk/app";
 import { useWorkspaceSlug } from "@/components/app/workspace-provider";
@@ -107,7 +108,7 @@ const SwitchedPluginCard = ({ plugin }: { plugin: PluginInfo }) => {
         </>
       }
     >
-      {toggle.state === "needs_configuration" && plugin.stateMessage ? (
+      {isNotReady(toggle.state) && plugin.stateMessage ? (
         <p className="text-xs text-amber-700 dark:text-amber-400">
           {aiSetupMessageFor(plugin.stateMessage, mayChangeAi)}
         </p>

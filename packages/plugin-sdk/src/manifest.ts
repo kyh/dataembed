@@ -59,6 +59,8 @@ export interface PluginManifest<
   requiresAi?: boolean;
   /** Needs at least one of these secrets (stored or env fallback); names only declared ones (typed). */
   requiresAnySecret?: readonly string[];
+  /** Reports unavailable while eve, the copilot's own process, doesn't answer. */
+  requiresEve?: boolean;
   secrets: K;
   /** Workspace settings: every key defaulted or optional; `.meta({ title, description, examples })`. */
   settings: S;

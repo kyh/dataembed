@@ -20,7 +20,8 @@ if (databaseUrl) {
 }
 
 const { APP_URL } = await import("@repo/service/auth/app-url");
-const { COPILOT_AUTHENTICATOR } = await import("@repo/service/agent-tools/copilot-auth");
+const { COPILOT_AUTHENTICATOR, COPILOT_OFF_MESSAGE } =
+  await import("@repo/service/agent-tools/copilot-auth");
 const { AGENT_TOOLS, agentToolsFor, findAgentTool } =
   await import("@repo/service/agent-tools/registry");
 const { NO_LONGER_A_MEMBER_MESSAGE } = await import("@repo/service/workspace/resolve-workspace");
@@ -57,6 +58,7 @@ describe("the copilot's tools for a workspace member", { skip }, async () => {
   const { and, eq } = await import("@repo/db");
   const { db } = await import("@repo/db/drizzle-client");
   const { member, user } = await import("@repo/db/drizzle-schema-auth");
+  const { setPluginEnabled } = await import("@repo/service/plugins/runtime");
   const fixtures = await import("@repo/service/testing/workspace-fixture");
   const { stepModel } = await import("./copilot-model");
 
@@ -163,6 +165,41 @@ describe("the copilot's tools for a workspace member", { skip }, async () => {
       .object({ view: z.object({ options: z.object({ groupBy: z.string() }), type: z.string() }) })
       .parse(await runCopilotCall(toolNamed("views_create"), input, caller));
     assert.deepEqual(created.view, { options: { groupBy: "stage" }, type: "kanban/board" });
+  });
+
+  test("once it is turned off, a running turn's calls and steps are refused and change nothing", async () => {
+    const caller = callerFor(COPILOT_AUTHENTICATOR, fixture.organizationId, memberId);
+    const { record } = z
+      .object({ record: z.object({ id: z.string() }) })
+      .parse(
+        await runCopilotCall(
+          toolNamed("records_create"),
+          { object: "companies", records: [{ values: { name: "Before Off" } }] },
+          caller,
+        ),
+      );
+    const company = { object: "companies", recordId: record.id };
+    const stored = () => runCopilotCall(toolNamed("records_get"), company, caller);
+    const write = () =>
+      runCopilotCall(
+        toolNamed("records_update"),
+        { ...company, values: { name: "After" } },
+        caller,
+      );
+
+    await setPluginEnabled(fixture.workspace, { enabled: false, pluginId: "copilot" });
+    try {
+      const refused = { message: COPILOT_OFF_MESSAGE };
+      await assert.rejects(write(), refused);
+      await assert.rejects(stored(), refused);
+      await assert.rejects(resolveCopilotTools(caller), refused);
+      await assert.rejects(stepModel(caller), refused);
+    } finally {
+      await setPluginEnabled(fixture.workspace, { enabled: true, pluginId: "copilot" });
+    }
+    assert.match(JSON.stringify(await stored()), /Before Off/u);
+    await write();
+    assert.match(JSON.stringify(await stored()), /"After"/u);
   });
 
   test("once the person is removed, tools, calls and model steps refuse in safe words", async () => {

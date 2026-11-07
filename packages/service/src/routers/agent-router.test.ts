@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 
 import { WORKSPACE_HEADER } from "@repo/contract/workspace/workspace-schema";
 
+import { COPILOT_OFF_MESSAGE, copilotIsOn } from "../agent-tools/copilot-auth";
 import { setPluginEnabled } from "../plugins/runtime";
 import { dbSuiteSkip } from "../testing/db-suite";
 import { hasCode } from "../testing/errors";
@@ -14,7 +15,6 @@ import { routerClientFor } from "../testing/router-client";
 import { fakeSession } from "../testing/session";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
-import { COPILOT_OFF_MESSAGE, copilotIsOn } from "./agent-router";
 
 /**
  * The copilot's procedures while its plugin is off: nothing reaches eve (no conversation starts,

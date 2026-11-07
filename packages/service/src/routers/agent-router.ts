@@ -1,6 +1,5 @@
 /** Copilot threads. Threads belong to the person who started them: people only (see the contract). */
-import type { BundledId } from "@repo/bundled-plugins/manifests";
-
+import { COPILOT_OFF_MESSAGE, copilotIsOn } from "../agent-tools/copilot-auth";
 import {
   deleteThread,
   listThreads,
@@ -11,17 +10,7 @@ import {
 import { APP_URL } from "../auth/app-url";
 import { forbidden } from "../crm/errors";
 import { os, requireWorkspace } from "../orpc";
-import { isPluginEnabled } from "../plugins/installation-store";
 import type { WorkspaceContext } from "../workspace/workspace-context";
-
-/** The plugin that is the copilot's UI: turning it off closes the copilot for the workspace. */
-const COPILOT_PLUGIN: BundledId = "copilot";
-
-export const COPILOT_OFF_MESSAGE = "The copilot is turned off in this workspace.";
-
-/** Whether the workspace has the copilot on (the plugin's own on/off; readiness aside). */
-export const copilotIsOn = (organizationId: string) =>
-  isPluginEnabled(organizationId, COPILOT_PLUGIN);
 
 /**
  * Refuses a conversation's start or a token while the copilot is off: no work reaches eve then

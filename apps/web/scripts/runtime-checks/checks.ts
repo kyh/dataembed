@@ -1,6 +1,6 @@
 /** Every runtime check, in order. */
 import { commandMenu } from "./command-menu";
-import { evidenceAndCopilot } from "./copilot";
+import { copilotWhileEveIsDown, evidenceAndCopilot } from "./copilot";
 import { dataSources } from "./data-sources";
 import {
   exactNumbers,
@@ -37,6 +37,7 @@ export const CHECKS: readonly Check[] = [
   editModeAcrossPages,
   cancelledConflict,
   evidenceAndCopilot,
+  copilotWhileEveIsDown,
   dataSources,
   openViewTakesChanges,
   openBoardTakesChanges,

@@ -88,7 +88,7 @@ describe("AI settings that can't be loaded", { skip }, async () => {
     await admin.unsafe(`CREATE ROLE ${probeRole} LOGIN BYPASSRLS PASSWORD '${probePassword}'`);
     await admin.unsafe(`GRANT USAGE ON SCHEMA public TO ${probeRole}`);
     await admin.unsafe(
-      `GRANT SELECT ON public.member, public."user", public.organization TO ${probeRole}`,
+      `GRANT SELECT ON public.member, public."user", public.organization, public.plugin_installation TO ${probeRole}`,
     );
     await admin`INSERT INTO public."user" (id, name, email, email_verified, created_at, updated_at)
       VALUES (${userId}, 'Probe', ${`${userId}@example.com`}, false, now(), now())`;

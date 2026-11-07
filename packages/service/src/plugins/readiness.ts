@@ -1,13 +1,17 @@
 /**
  * Whether a plugin that is on can work in a workspace: AI configured (`requiresAi`), at least one
- * of its `requiresAnySecret` keys available (stored or env), and its own `status.check`s. The
- * first unmet requirement is the message. Only plugins that are on are checked, and readiness never
- * decides whether one is available (its sections stay and say what is missing). A check that
- * fails (it threw, or passed its deadline) is `transient`: nothing is known to be missing.
+ * of its `requiresAnySecret` keys available (stored or env), its own `status.check`s, and eve
+ * answering (`requiresEve`). The first unmet requirement is the message. Only plugins that are on
+ * are checked, and readiness never decides whether one is available (its sections stay and say
+ * what is missing). A check that fails (it threw, or passed its deadline) and eve not answering
+ * are `transient`: nothing is known to be missing.
  */
+import { COPILOT_UNREACHABLE_MESSAGE } from "@repo/contract/ai/ai-setup-copy";
 import type { PluginContext } from "@repo/plugin-sdk/server";
 
+import { eveAnswers } from "../agent/eve-health";
 import { aiUnavailableReason, loadAiConfig } from "../ai/ai-config";
+import { APP_URL } from "../auth/app-url";
 import { withDeadline } from "../deadline";
 import type { LoadedPlugin } from "./registry";
 
@@ -21,6 +25,12 @@ const needs = (message: string): PluginReadinessState => ({
   message,
   ready: false,
   transient: false,
+});
+
+const down = (message: string): PluginReadinessState => ({
+  message,
+  ready: false,
+  transient: true,
 });
 
 const missingSecretsMessage = (plugin: LoadedPlugin, keys: readonly string[]) => {
@@ -54,13 +64,12 @@ export const pluginReadiness = async (
         return needs(result.message ?? `${manifest.name} needs configuration.`);
       }
     }
+    if (manifest.requiresEve && !(await eveAnswers(APP_URL, ctx.signal))) {
+      return down(COPILOT_UNREACHABLE_MESSAGE);
+    }
     return READY;
   } catch (error) {
     console.error(`[plugins] readiness check of ${manifest.id} failed`, error);
-    return {
-      message: `Couldn't check whether ${manifest.name} is ready. Try again in a moment.`,
-      ready: false,
-      transient: true,
-    };
+    return down(`Couldn't check whether ${manifest.name} is ready. Try again in a moment.`);
   }
 };

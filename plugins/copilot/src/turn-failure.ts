@@ -1,8 +1,36 @@
+import type { ConversationState, EveMessage } from "eve/react";
 import { z } from "zod";
 
 import type { AiProvider } from "@repo/contract/ai/ai-schema";
 import { AI_PROVIDER_LABELS, AI_SETTINGS_LOCATION } from "@repo/contract/ai/ai-schema";
+import { COPILOT_UNREACHABLE_MESSAGE } from "@repo/contract/ai/ai-setup-copy";
 import { MODEL_ERROR_MESSAGES } from "@repo/plugin-sdk/model-error";
+
+/** A request to eve that a server failed: eve's `ClientError`, read by its status. */
+const serverFailureSchema = z.object({ status: z.number().min(500) });
+
+/** Whether a request to eve failed on the server's side (eve, or the proxy in front of it). */
+export const isServerFailure = (error: Error | undefined): boolean =>
+  serverFailureSchema.safeParse(error).success;
+
+/**
+ * What to tell the person about a failed request to eve. A stopped eve answers with its proxy's
+ * bare "Internal Server Error", or a page of HTML, so a server failure's own words aren't shown.
+ */
+export const requestFailureMessage = (error: Error): string =>
+  isServerFailure(error) ? COPILOT_UNREACHABLE_MESSAGE : error.message;
+
+/** What the person reads when their answer to an approval didn't go through. */
+export const approvalFailureMessage = (error?: Error): string => {
+  const reason = error ? requestFailureMessage(error) : "";
+  return `Couldn't send your answer${reason === "" ? "." : `: ${reason}`}`;
+};
+
+/** Whether the person's last message is theirs to send again: it never arrived, or its turn failed. */
+export const isUndelivered = (
+  message?: Pick<EveMessage, "metadata">,
+  turn?: Pick<ConversationState["turns"][string], "status">,
+): boolean => turn?.status === "failed" || message?.metadata?.status === "failed";
 
 /** What eve reports on `turn.failed` / `session.failed`. */
 const turnFailureSchema = z.object({

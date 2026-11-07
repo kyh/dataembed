@@ -7,13 +7,13 @@ import { after, before, describe, test } from "node:test";
 
 import { mintAgentToken } from "../agent/agent-token";
 import { setPluginEnabled } from "../plugins/runtime";
-import { COPILOT_OFF_MESSAGE } from "../routers/agent-router";
 import { dbSuiteSkip } from "../testing/db-suite";
 import type { TestWorkspace } from "../testing/workspace-fixture";
 import { closeTestPools, createTestWorkspace } from "../testing/workspace-fixture";
 import { NO_LONGER_A_MEMBER_MESSAGE } from "../workspace/resolve-workspace";
 import { admitCopilotRequest } from "./copilot-admission";
 import type { CopilotDecision } from "./copilot-auth";
+import { COPILOT_OFF_MESSAGE } from "./copilot-auth";
 
 /**
  * The eve channel's admission: while the copilot is off, nothing starts or continues work, but

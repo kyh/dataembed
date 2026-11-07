@@ -105,7 +105,7 @@ export const sessionModel = async (caller: CopilotCaller | null) => {
  */
 export const stepModel = async (caller: CopilotCaller | null) => {
   const { organizationId } = copilotPrincipal(caller);
-  // Every step re-checks membership, so a turn ends once its person is removed.
+  // Every step re-checks, so a turn ends once its person is removed or the copilot turned off.
   const config = await loadAiSettings(organizationId, copilotStanding(caller));
   const resolved = modelForConfig(config);
   if (!resolved) {

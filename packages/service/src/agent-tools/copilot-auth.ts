@@ -20,15 +20,26 @@
  * and standing the router reads afresh on every call (`resolve-workspace.ts`), recorded as the
  * copilot acting for them.
  */
+import type { BundledId } from "@repo/bundled-plugins/manifests";
 import { z } from "zod";
 
 import { verifyAgentToken } from "../agent/agent-token";
 import type { CopilotRequestPrincipal } from "../orpc-context";
+import { isPluginEnabled } from "../plugins/installation-store";
 import { personHasStanding } from "../workspace/membership";
 
 export const COPILOT_AUTHENTICATOR = "dataembed-agent-token";
 /** Shown as the actor of every change the copilot makes. */
 export const COPILOT_ACTOR_NAME = "Copilot";
+
+/** The plugin that is the copilot's UI: turning it off closes the copilot for the workspace. */
+const COPILOT_PLUGIN: BundledId = "copilot";
+
+export const COPILOT_OFF_MESSAGE = "The copilot is turned off in this workspace.";
+
+/** Whether the workspace has the copilot on (the plugin's own on/off; readiness aside). */
+export const copilotIsOn = (organizationId: string) =>
+  isPluginEnabled(organizationId, COPILOT_PLUGIN);
 
 const EVE_PREFIX = "/eve/v1";
 const SESSION_ROUTE = /^\/eve\/v1\/session\/(?<sessionId>[^/]+)(?<action>\/.*)?$/u;

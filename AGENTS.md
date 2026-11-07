@@ -196,7 +196,8 @@ reaches a task, and its cache hash, only through `globalEnv`.
   `BETTER_AUTH_URL` or `APP_ORIGIN`, and set `EVE_NEXT_PRODUCTION_ORIGIN` for
   `next build` to an origin that forwards `/_eve_internal/eve/eve/v1/*` to eve's `/eve/v1/*`.
   Either way the browser and the server reach eve on the app's own origin: `GET /eve/v1/health`
-  there answers 200 when eve is up.
+  there answers 200 when eve is up, and **Settings → Plugins** shows Copilot **Unavailable** when
+  it doesn't (**Needs configuration** while the workspace has no model, which comes first).
 - **Auth rate limits** are per client IP, counted in Postgres: sign-in 10/min, sign-up 5/min,
   password-reset requests 3 per 5 min, every other `/api/auth` path 100/min (a few account paths
   are stricter; session reads aren't counted). Per person, on the same counters

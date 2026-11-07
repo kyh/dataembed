@@ -24,6 +24,7 @@ import { ThreadList } from "./thread-list";
 import { createThreadTokens } from "./thread-tokens";
 import type { ThreadTokens } from "./thread-tokens";
 import { toTurnContext } from "./turn-context";
+import { useCopilotOutage } from "./use-copilot-outage";
 
 /** A token cache per workspace for the page's life: threads keep their tokens across panel opens. */
 const tokenCaches = new Map<string, ThreadTokens>();
@@ -155,6 +156,7 @@ const NewConversation = ({
   starter: StartThread;
 }) => {
   const { mutation, start } = starter;
+  const outage = useCopilotOutage();
   const sentMessage = mutation.variables?.message ?? null;
   const showConversation = (mutation.isPending || mutation.isError) && sentMessage !== null;
 
@@ -172,7 +174,12 @@ const NewConversation = ({
             ) : null}
           </div>
         ) : (
-          <CopilotWelcome aiReady={aiReady} aiStatusMessage={aiStatusMessage} onPick={start} />
+          <CopilotWelcome
+            aiReady={aiReady}
+            aiStatusMessage={aiStatusMessage}
+            onPick={start}
+            outage={outage}
+          />
         )}
       </div>
       <div className="shrink-0 p-3 pt-0">

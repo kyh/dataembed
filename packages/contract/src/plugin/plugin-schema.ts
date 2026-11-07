@@ -99,10 +99,15 @@ export type PluginCategory = (typeof PLUGIN_CATEGORIES)[number];
 
 /**
  * Whether a plugin works in this workspace now: `disabled` is off (never for core);
- * `needs_configuration` is on but not ready: it lacks something, or its readiness check failed
- * and nothing is known to be missing (`stateMessage` says which). On = not `disabled`.
+ * `needs_configuration` is on but lacks something to set up; `unavailable` is on and lacks
+ * nothing, but what it runs on can't be reached or its readiness check failed, which no setting
+ * fixes (`stateMessage` says why, for both). On = not `disabled`.
  */
-export type PluginState = "enabled" | "disabled" | "needs_configuration";
+export type PluginState = "enabled" | "disabled" | "needs_configuration" | "unavailable";
+
+/** Whether a plugin that is on can't work now, for either reason. */
+export const isNotReady = (state: PluginState) =>
+  state === "needs_configuration" || state === "unavailable";
 
 interface ContributionInfoBase {
   description: string | null;
@@ -153,7 +158,7 @@ export interface PluginInfo {
   settings: { schema: JsonObject; values: JsonObject };
   /** The one source of truth for on/off: on is `state !== "disabled"`. */
   state: PluginState;
-  /** Why a plugin in `needs_configuration` isn't ready, as a sentence to show; null otherwise. */
+  /** Why a plugin that is on isn't ready (`isNotReady`), as a sentence to show; null otherwise. */
   stateMessage: string | null;
   tier: PluginTier;
 }
