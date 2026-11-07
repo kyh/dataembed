@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  fractionDigits,
   isDecimalText,
   isIsoTimestamp,
   isNumericText,
+  isSameDecimal,
   jsonFromText,
   jsonText,
+  parseDecimal,
   significantDigits,
   valueText,
 } from "./value-text";
@@ -66,29 +67,74 @@ describe("isDecimalText", () => {
   });
 });
 
-describe("fractionDigits", () => {
-  test("counts the decimals a text writes, trailing zeros aside and its exponent applied", () => {
-    const counts = {
-      "-12.50": 1,
-      "0.0015": 4,
-      "1.25e1": 1,
-      "1.5e-7": 8,
-      "1.5e300": 0,
-      "100": 0,
-      "1e+21": 0,
-    };
-    for (const [text, digits] of Object.entries(counts)) {
-      assert.equal(fractionDigits(text), digits, text);
-    }
-  });
-});
-
 describe("significantDigits", () => {
   test("counts the digits between the outer zeros, whatever the sign and the exponent", () => {
     const counts = { "+007": 1, "-12.50": 3, "0": 0, "0.0015": 2, "1.5e300": 2, "100": 1 };
     for (const [text, digits] of Object.entries(counts)) {
       assert.equal(significantDigits(text), digits, text);
     }
+  });
+
+  test("takes time in line with a run of zeros that doesn't reach the end", () => {
+    const started = performance.now();
+    assert.equal(significantDigits(`1${"0".repeat(64_000)}1`), 64_002);
+    assert.ok(performance.now() - started < 500, "a quadratic scan takes seconds here");
+  });
+});
+
+describe("parseDecimal", () => {
+  test("reads the value a text writes, however it's written", () => {
+    const value = { digits: "15", negative: false, point: 1 };
+    for (const text of ["1.5", "1.50", "+1.5", "01.5", "15e-1", "0.15e1", "1.5e0", ".15E+1"]) {
+      assert.deepEqual(parseDecimal(text), value, text);
+    }
+    assert.deepEqual(parseDecimal("-1500"), { digits: "15", negative: true, point: 4 });
+    assert.deepEqual(parseDecimal("0.0015"), { digits: "15", negative: false, point: -2 });
+    assert.deepEqual(parseDecimal("1.5e-7"), { digits: "15", negative: false, point: -6 });
+  });
+
+  test("reads zero as one value, whatever its sign and exponent", () => {
+    for (const text of ["0", "-0", "0.00", "0e999999999", "-.0e-5"]) {
+      assert.deepEqual(parseDecimal(text), { digits: "", negative: false, point: 0 }, text);
+    }
+  });
+
+  test("reads every digit a numeric stores", () => {
+    const widest = "9".repeat(131_072);
+    assert.deepEqual(parseDecimal(widest), { digits: widest, negative: false, point: 131_072 });
+    assert.deepEqual(parseDecimal(`0.${"0".repeat(16_382)}1`), {
+      digits: "1",
+      negative: false,
+      point: -16_382,
+    });
+  });
+
+  test("reads nothing from what isn't a decimal, or whose point is past any stored number's", () => {
+    for (const text of ["", "abc", "Infinity", "NaN", "0x10", "1e131073", "1e-131074"]) {
+      assert.equal(parseDecimal(text), null, text);
+    }
+  });
+});
+
+describe("isSameDecimal", () => {
+  test("sees one number however each text writes it", () => {
+    assert.equal(isSameDecimal("1.50", "1.5"), true);
+    assert.equal(isSameDecimal("1e+21", "1000000000000000000000"), true);
+    assert.equal(isSameDecimal("1.2345678901234566e-7", "0.00000012345678901234566"), true);
+    assert.equal(isSameDecimal("-0", "0.0"), true);
+  });
+
+  test("sees two numbers a digit apart, past what a double holds", () => {
+    assert.equal(isSameDecimal("9007199254740993", "9007199254740992"), false);
+    assert.equal(isSameDecimal("1e-400", "0"), false);
+    assert.equal(isSameDecimal("1.5", "-1.5"), false);
+    assert.equal(isSameDecimal("15", "1.5"), false);
+  });
+
+  test("compares what it can't read as text", () => {
+    assert.equal(isSameDecimal("1e999999999", "1e999999999"), true);
+    assert.equal(isSameDecimal("1e999999999", "2e999999999"), false);
+    assert.equal(isSameDecimal("1e400", "Infinity"), false);
   });
 });
 

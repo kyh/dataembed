@@ -65,7 +65,7 @@ import type {
 } from "./data-grid-types";
 import {
   getEmptyCellValue,
-  getIsSameJsonValue,
+  getIsSameCellValue,
   parsePastedCellValue,
   parseTsv,
   quoteTsvField,
@@ -369,8 +369,11 @@ const asDataGrid = <TFeatures extends TableFeatures, TData extends RowData>(
 const getIsTableReadOnly = (table: DataGridTable): boolean =>
   Boolean(table.options.readOnly) || !table.options.onCellsUpdate;
 
+const getColumnVariant = (table: DataGridTable, columnId: string) =>
+  table.getAllFlatColumnsById()[columnId]?.columnDef.meta?.cell?.variant;
+
 const getEmptyValueForColumn = (table: DataGridTable, columnId: string): JsonValue =>
-  getEmptyCellValue(table.getAllFlatColumnsById()[columnId]?.columnDef.meta?.cell?.variant);
+  getEmptyCellValue(getColumnVariant(table, columnId));
 
 const getCanEditColumn = (column: DataGridColumn): boolean => {
   const { table } = column;
@@ -513,7 +516,7 @@ const updateCells = (table: DataGridTable, updates: CellUpdate | CellUpdate[]): 
     }
     seen.add(key);
     const previous = toJsonValue(getRowCellValue(row, columnId));
-    if (!getIsSameJsonValue(previous, value)) {
+    if (!getIsSameCellValue(previous, value, getColumnVariant(table, columnId))) {
       changes.push({ columnId, next: value, previous, rowId });
     }
   }

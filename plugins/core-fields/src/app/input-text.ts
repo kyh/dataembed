@@ -1,5 +1,5 @@
 /** The text in a record page field's input, and the value leaving it saves. */
-import { getNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
+import { getIsSameCellValue, getNumberCellValue } from "@repo/datagrid/lib/data-grid-values";
 
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { jsonFromText, jsonText, valueText } from "@repo/contract/crm/value-text";
@@ -69,10 +69,10 @@ const fromInputText = (kind: InputKind, text: string): JsonValue => {
 
 /**
  * What leaving an input with `text` saves: its value (`null` clears the field), or `undefined` to
- * keep the saved one: nothing changed, or the text isn't a value (a typo in a number, JSON that
- * doesn't parse), which keeps it rather than clearing it. So does `badInput`, the input's own
- * validity flag: a date left part-typed reads as "", exactly as a cleared one does, and only this
- * tells them apart.
+ * keep the saved one: nothing changed (a number by value: `1.50` over `1.5`), or the text isn't a
+ * value (a typo in a number, JSON that doesn't parse), which keeps it rather than clearing it. So
+ * does `badInput`, the input's own validity flag: a date left part-typed reads as "", exactly as a
+ * cleared one does, and only this tells them apart.
  */
 export const valueToCommit = (
   kind: InputKind,
@@ -84,5 +84,8 @@ export const valueToCommit = (
     return undefined;
   }
   const value = fromInputText(kind, text);
+  if (kind === "number" && getIsSameCellValue(initial, value, "number")) {
+    return undefined;
+  }
   return value === null && text.trim() !== "" ? undefined : value;
 };

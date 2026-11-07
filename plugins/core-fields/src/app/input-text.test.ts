@@ -25,6 +25,9 @@ test("saves a number a double can't hold as the text typed, so no digit is lost"
     "0.1234567890123456789",
     "1.234567890123456789e5",
     "9".repeat(150),
+    "1e400",
+    "1e-400",
+    "1.23456789012345e-320",
   ]) {
     assert.equal(valueToCommit("number", ` ${digits} `, "1"), digits);
   }
@@ -33,10 +36,22 @@ test("saves a number a double can't hold as the text typed, so no digit is lost"
 test("saves a number a double holds as a number, however it was typed", () => {
   assert.equal(valueToCommit("number", "1.50", "1"), 1.5);
   assert.equal(valueToCommit("number", "123456789012345", "1"), 123_456_789_012_345);
+  assert.equal(valueToCommit("number", "1234567890123456", "1"), 1_234_567_890_123_456);
+  assert.equal(valueToCommit("number", "0.30000000000000004", "1"), 0.1 + 0.2);
   assert.equal(valueToCommit("number", "0.000000000000000000123", "1"), 1.23e-19);
   assert.equal(valueToCommit("number", "1.5000000000000000000", "1"), 1.5);
   assert.equal(valueToCommit("number", "1000000000000000000000", "1"), 1e21);
   assert.equal(valueToCommit("number", "1e21", "1"), 1e21);
+});
+
+test("keeps the saved number when the text writes that number another way", () => {
+  assert.equal(valueToCommit("number", "1.50", "1.5"), undefined);
+  assert.equal(valueToCommit("number", "1000000000000000000000", "1e+21"), undefined);
+  assert.equal(
+    valueToCommit("number", "1234567890123456", toInputText("number", "1234567890123456.0")),
+    undefined,
+  );
+  assert.equal(valueToCommit("number", "9007199254740993", "9007199254740992"), "9007199254740993");
 });
 
 test("clears a field emptied on purpose", () => {

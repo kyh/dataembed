@@ -10,8 +10,10 @@ import type { JsonValue } from "@repo/contract/crm/value-schema";
 import {
   formatDateForDisplay,
   formatNumberCellValue,
+  formatPinnedDate,
   getNumberCellValue,
   getUrlHref,
+  parseLocalDate,
 } from "@repo/datagrid/lib/data-grid-values";
 import type { FieldCellProps } from "@repo/plugin-sdk/contributions/field-type-app";
 import { ShimmerText } from "@repo/ui/components/ai/shimmer-text";
@@ -40,9 +42,16 @@ const stop = (event: SyntheticEvent) => event.stopPropagation();
 const displayUrl = (url: string): string =>
   url.replace(/^https?:\/\/(?:www\.)?/u, "").replace(/\/$/u, "");
 
+const dateText = (text: string, viewer: boolean): string => {
+  if (parseLocalDate(text) === null) {
+    return text;
+  }
+  return viewer ? formatDateForDisplay(text) : formatPinnedDate(`${text.slice(0, 10)}T00:00:00Z`);
+};
+
 /**
- * The stored value rendered for its output type; null when there is nothing to show. A number
- * reads in en-US until hydrated (`viewer`), as the server rendered it.
+ * The stored value rendered for its output type; null when there is nothing to show. A number or
+ * a date reads in en-US until hydrated (`viewer`), as the server rendered it.
  */
 const renderValue = (
   outputType: OutputType,
@@ -108,7 +117,7 @@ const renderValue = (
       }
       return (
         <span className="truncate" title={text.data}>
-          {outputType === "date" ? formatDateForDisplay(text.data) : text.data}
+          {outputType === "date" ? dateText(text.data, viewer) : text.data}
         </span>
       );
     }

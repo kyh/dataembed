@@ -323,8 +323,8 @@ RUNTIME_ORIGIN=http://localhost:3000 pnpm -F @repo/web runtime:checks   # --only
 Playwright's Chromium. Check 11 asks eve for its health on the app's origin, so `next start` needs
 `build:eve`'s output (`--skip-sandbox-prewarm` builds it without Docker or microsandbox, for this
 and not for a deployment). Production refuses data-source TLS Off, so on `next start` the
-data-sources check stops at that refusal; its connect and import steps run on `next dev`.
-`next build` type-checks `apps/web/scripts/**`, so a type error in a script fails the app build.
+data-sources check stops at that refusal; its connect and import steps, and the numbers check's
+connected table, run on `next dev`. `next build` type-checks `apps/web/scripts/**`, so a type error in a script fails the app build.
 When CI's `runtime` job fails it uploads a `runtime-artifacts` folder: these, plus `app.log` and
 `eve.log`, the two servers' output.
 
@@ -403,6 +403,9 @@ an MCP client's workspace picker and consent) and the signed-in app (`(app)`) ar
   that mustn't depend on the viewer (an API key's expiry, what the server renders until the
   viewer's date replaces it) uses `formatPinnedDate` or `formatPinnedDateTime` from the same
   module (en-US, UTC).
+- **Numbers.** Record and grid values use `formatNumberCellValue` from the same module: the digits
+  stored, however many (a double's are `String(n)`'s; a format's decimals are a floor, never a
+  cap), in the viewer's locale, or `en-US` until hydrated on a page the server renders.
 
 ## Adding a plugin
 

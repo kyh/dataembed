@@ -1,12 +1,6 @@
 import type { JsonValue } from "@repo/contract/crm/value-schema";
 import { isCalendarDate } from "@repo/contract/crm/value-schema";
-import {
-  fractionDigits,
-  isDecimalText,
-  isNumericText,
-  MAX_EXACT_DIGITS,
-  significantDigits,
-} from "@repo/contract/crm/value-text";
+import { isDecimalText, isSameDecimal, parseDecimal } from "@repo/contract/crm/value-text";
 
 import type { CellOpts, CellSelectOption, CellValue, CellVariant } from "./data-grid-types";
 
@@ -55,7 +49,7 @@ export const getTextCellValue = (value: CellValue): string => {
   return JSON.stringify(value);
 };
 
-/** A number cell's value: a number, or the decimal text of one a double would round. */
+/** A number cell's value: a number, or the decimal text of one a double would change. */
 export type NumberCellValue = number | `${number}`;
 
 export const getNumberCellValue = (value: CellValue): NumberCellValue | null => {
@@ -67,40 +61,56 @@ export const getNumberCellValue = (value: CellValue): NumberCellValue | null => 
     return null;
   }
   const parsed = Number(text);
-  return isNumericText(text) &&
-    Number.isFinite(parsed) &&
-    significantDigits(text) <= MAX_EXACT_DIGITS
-    ? parsed
-    : text;
+  return isSameDecimal(text, String(parsed)) ? parsed : text;
 };
 
-/** Whether two number cell values are one number: a float's digits read back as decimal text. */
+/** Whether two number cell values are one number, written as a double or as text. */
 export const getIsSameNumberCellValue = (
   a: NumberCellValue | null,
   b: NumberCellValue | null,
-): boolean => String(a) === String(b);
+): boolean => (a === null || b === null ? a === b : isSameDecimal(String(a), String(b)));
+
+/** Whether `next` leaves a cell as it is: in a number cell, a number however it reads back. */
+export const getIsSameCellValue = (
+  current: CellValue,
+  next: CellValue,
+  variant?: CellVariant,
+): boolean => {
+  if (getIsSameJsonValue(current, next)) {
+    return true;
+  }
+  if (variant !== "number") {
+    return false;
+  }
+  const [a, b] = [getNumberCellValue(current), getNumberCellValue(next)];
+  return a !== null && b !== null && getIsSameNumberCellValue(a, b);
+};
 
 /** Steps this close to a whole number count as whole (`0.3 / 0.1` is `2.9999999999999996`). */
 const STEP_TOLERANCE = 1e-9;
 
 /**
  * Typed or pasted text as a number cell's value: null for text that isn't a number, or for a
- * number the cell doesn't take (below its `min`, above its `max`, off its `step` from `min`).
+ * number the cell doesn't take (below its `min`, above its `max`, off its `step` from `min`). A
+ * cell's limits are doubles, so one with any refuses what only text holds: it would pass as the
+ * double it rounds to, and the text is what would be saved.
  */
 export const parseNumberCellText = (
   text: string,
   { max, min, step }: { max?: number; min?: number; step?: number } = {},
 ): NumberCellValue | null => {
   const value = getNumberCellValue(text);
-  if (value === null) {
+  if (value === null || (max === undefined && min === undefined && step === undefined)) {
+    return value;
+  }
+  if (!isNumberValue(value)) {
     return null;
   }
-  const amount = Number(value);
-  if ((min !== undefined && amount < min) || (max !== undefined && amount > max)) {
+  if ((min !== undefined && value < min) || (max !== undefined && value > max)) {
     return null;
   }
   if (step !== undefined && step > 0) {
-    const steps = (amount - (min ?? 0)) / step;
+    const steps = (value - (min ?? 0)) / step;
     if (Math.abs(steps - Math.round(steps)) > STEP_TOLERANCE) {
       return null;
     }
@@ -146,11 +156,8 @@ export const getEmptyCellValue = (variant?: CellVariant): JsonValue => {
   return null;
 };
 
-/** Plain numbers: grouped, a float's noise cut at 6 decimals ("4,242.5"). */
-const NUMBER_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 6 };
-
-/** The most decimals `Intl.NumberFormat` takes: it throws past this. */
-const MAX_FORMAT_DECIMALS = 100;
+/** How far a percent moves a number's point. */
+const PERCENT_POINT = 2;
 
 /** Formatters by locale and options: building one costs far more than formatting with it. */
 const numberFormats = new Map<string, Intl.NumberFormat>();
@@ -165,34 +172,83 @@ const numberFormat = (locale: string | undefined, options: Intl.NumberFormatOpti
   return format;
 };
 
+/** `digits` as `options` group them, in the locale's numerals: at any length, through `BigInt`. */
+const writtenDigits = (
+  digits: string,
+  locale: string | undefined,
+  options: Intl.NumberFormatOptions,
+) =>
+  numberFormat(locale, { ...options, maximumFractionDigits: 0, minimumFractionDigits: 0 })
+    .formatToParts(BigInt(digits))
+    .flatMap(({ type, value }) => (type === "integer" || type === "group" ? [value] : []))
+    .join("");
+
 /**
  * A number cell's text, and the app's one number format: `formatOptions` (a currency, say) or
- * plain grouped numbers, in `locale` (the viewer's when omitted). A stored number keeps every
- * digit, past the format's own decimals; one no format can write shows as it is. `Intl` reads
- * decimal text exactly, but only inside a double's range: past it the text would read `∞`.
+ * plain grouped numbers, in `locale` (the viewer's when omitted). It shows the digits stored, a
+ * double's being `String(n)`'s, however many: a format's decimals are a floor, never a cap.
+ *
+ * `Intl` reads decimal text exactly only inside a double's range and to 100 decimals, and a percent
+ * scales the double. So it only frames the number (sign, currency, separator), and its digits go
+ * in by `writtenDigits`.
  */
 export const formatNumberCellValue = (
   value: NumberCellValue | null,
-  formatOptions: Intl.NumberFormatOptions = NUMBER_FORMAT,
+  formatOptions: Intl.NumberFormatOptions = {},
   locale?: string,
 ): string => {
   if (value === null) {
     return "";
   }
-  const format = numberFormat(locale, formatOptions);
   const text = String(value);
-  // Past 15 digits a double is a float's noise: the reader sends a decimal that long as text.
-  if (isNumberValue(value) && significantDigits(text) > MAX_EXACT_DIGITS) {
-    return format.format(value);
-  }
-  const decimals = fractionDigits(text);
-  if (decimals > MAX_FORMAT_DECIMALS || !Number.isFinite(Number(value))) {
+  const decimal = parseDecimal(text);
+  if (decimal === null) {
     return text;
   }
-  const { maximumFractionDigits = 0 } = format.resolvedOptions();
-  return decimals > maximumFractionDigits
-    ? numberFormat(locale, { ...formatOptions, maximumFractionDigits: decimals }).format(value)
-    : format.format(value);
+  const { minimumFractionDigits = 0, style } = numberFormat(
+    locale,
+    formatOptions,
+  ).resolvedOptions();
+  const percent = style === "percent";
+  const { digits, negative } = decimal;
+  const point = decimal.point + (percent ? PERCENT_POINT : 0);
+  const split = Math.max(point, 0);
+  const whole = digits.slice(0, split).padEnd(point, "0");
+  const fraction = `${"0".repeat(split - point)}${digits.slice(split)}`.padEnd(
+    minimumFractionDigits,
+    "0",
+  );
+  const plain: Intl.NumberFormatOptions = { ...formatOptions, style: "decimal" };
+  // A locale can group money unlike plain numbers (de-AT), and a percent scales what it's given.
+  const wholeDigits = writtenDigits(whole, locale, percent ? plain : formatOptions);
+  // The leading 1 carries the fraction's leading zeros through `BigInt`.
+  const [, ...fractionDigits] = writtenDigits(`1${fraction}`, locale, {
+    ...plain,
+    useGrouping: false,
+  });
+  return numberFormat(locale, {
+    ...formatOptions,
+    maximumFractionDigits: 1,
+    minimumFractionDigits: 1,
+  })
+    .formatToParts(negative ? -1 : 1)
+    .map((part) => {
+      switch (part.type) {
+        case "integer": {
+          return wholeDigits;
+        }
+        case "fraction": {
+          return fractionDigits.join("");
+        }
+        case "decimal": {
+          return fraction === "" ? "" : part.value;
+        }
+        default: {
+          return part.value;
+        }
+      }
+    })
+    .join("");
 };
 
 /** A local calendar day as `YYYY-MM-DD`, the year in 4 digits as `parseLocalDate` reads it. */

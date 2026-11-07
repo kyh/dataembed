@@ -113,11 +113,17 @@ interface RecordRow {
 ```
 
 Values are normalized by the reader: numbers → `number` (or their text when a number would lose
-precision: an integer past the safe range, a decimal of over 15 significant digits), `date` →
-`YYYY-MM-DD`, `timestamp/timestamptz` → ISO string, arrays → arrays, json → `JsonValue`. That text
-stays text to the screen: `getNumberCellValue` keeps it, and `formatNumberCellValue` writes every
-digit in the viewer's locale, or the text as it is where `Intl` can't (over 100 decimals, past a
-double's range).
+precision: an integer past the safe range, a `numeric` of over 15 significant digits; a float
+column is a double already, and so is a number in an overlay field unless it was written as text
+a double would change), `date` → `YYYY-MM-DD`, `timestamp/timestamptz` → ISO string, arrays →
+arrays, json → `JsonValue`. That text stays text to the screen: `getNumberCellValue` keeps any
+text a double would change. `formatNumberCellValue` shows the digits stored, with no cap: text's
+every digit, a double's shortest round-trip digits (what `String(n)` holds) written out in plain
+decimals, grouped and marked in the viewer's locale at any length. A format's decimals are only a
+floor, and a percent scales the decimal text, never the double. An exponent past any stored
+number's point (`1e999999`, which only an overlay field's text can hold) shows as written. The
+same number can read back as a double or as text, so cells compare numbers by value
+(`getIsSameCellValue`): writing one over itself is no write.
 
 A write's bookkeeping (its overlay values and the activity event) lands in our database, the
 change in the source, never in one transaction (`crm/bookkeeping.ts`). Every write is ordered by

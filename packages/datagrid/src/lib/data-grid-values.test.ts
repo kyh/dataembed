@@ -13,6 +13,7 @@ import {
   formatPinnedDate,
   formatPinnedDateTime,
   getEmptyCellValue,
+  getIsSameCellValue,
   getIsSameJsonValue,
   getIsSameNumberCellValue,
   getNumberCellValue,
@@ -86,9 +87,9 @@ describe("cell value coercion", () => {
     assert.equal(getNumberCellValue(null), null);
   });
 
-  it("formats numbers grouped, up to 6 decimals, or as the column's currency", () => {
+  it("formats numbers grouped, with every digit stored, or as the column's currency", () => {
     assert.equal(formatNumberCellValue(4242, undefined, "en-US"), "4,242");
-    assert.equal(formatNumberCellValue(2 / 3, undefined, "en-US"), "0.666667");
+    assert.equal(formatNumberCellValue(2 / 3, undefined, "en-US"), "0.6666666666666666");
     assert.equal(
       formatNumberCellValue(4200, { currency: "EUR", style: "currency" }, "en-US"),
       "€4,200.00",
@@ -107,7 +108,20 @@ describe("cell value coercion", () => {
     assert.equal(parseNumberCellText("-12.5"), -12.5);
   });
 
-  it("reads a number a double would round as its text, trimmed", () => {
+  it("holds the digits to a cell's limits, not the double they round to", () => {
+    const rating = { max: 5, min: 1, step: 1 };
+    for (const refused of [
+      "1.00000000000000000001",
+      "5.00000000000000000001",
+      "0.99999999999999999999",
+    ]) {
+      assert.equal(parseNumberCellText(refused, rating), null, refused);
+      assert.deepEqual(parsePastedCellValue(refused, { variant: "number", ...rating }), null);
+    }
+    assert.equal(parseNumberCellText("5.000000000000000000000", rating), 5);
+  });
+
+  it("reads a number a double would change as its text, trimmed", () => {
     for (const text of [
       "9007199254740993",
       "-9007199254740993",
@@ -116,6 +130,11 @@ describe("cell value coercion", () => {
       "1.234567890123456789e5",
       `1${"0".repeat(400)}`,
       `0.${"0".repeat(400)}1`,
+      "1e400",
+      "1e-400",
+      "-1e-400",
+      "1.23456789012345e-320",
+      "1e999999999",
     ]) {
       assert.equal(getNumberCellValue(` ${text} `), text);
     }
@@ -126,6 +145,21 @@ describe("cell value coercion", () => {
     assert.equal(getNumberCellValue("123456789012345"), 123_456_789_012_345);
     assert.equal(getNumberCellValue("1000000000000000000000"), 1e21);
     assert.equal(getNumberCellValue("-1.5e3"), -1500);
+  });
+
+  it("reads a double's own digits as that double, however long they run", () => {
+    for (const value of [
+      0.1 + 0.2,
+      2 / 3,
+      1_234_567_890_123_456,
+      123_456_789.1234567,
+      1.2345678901234566e-7,
+      5e-324,
+      Number.MAX_VALUE,
+    ]) {
+      assert.equal(getNumberCellValue(String(value)), value);
+      assert.deepEqual(parsePastedCellValue(String(value), { variant: "number" }), { value });
+    }
   });
 
   it("reads no number from text that isn't a decimal", () => {
@@ -159,6 +193,42 @@ describe("cell value coercion", () => {
     assert.equal(getIsSameNumberCellValue("9007199254740993", 9_007_199_254_740_992), false);
   });
 
+  it("sees a number cell's value as the same number, whichever way each reads", () => {
+    const same: [JsonValue, JsonValue][] = [
+      [1_234_567_890_123_456, "1234567890123456"],
+      [123_456_789.1234567, "123456789.1234567"],
+      [0.1 + 0.2, "0.30000000000000004"],
+      [1.2345678901234566e-7, "0.00000012345678901234566"],
+      ["1234567890.123456", 1_234_567_890.123456],
+      ["1234567890123456.50", 1_234_567_890_123_456.5],
+      ["1.50", 1.5],
+      [1e21, "1000000000000000000000"],
+      ["0", "-0.00"],
+    ];
+    for (const [stored, written] of same) {
+      assert.equal(getIsSameCellValue(stored, written, "number"), true, String(written));
+      assert.equal(getIsSameCellValue(written, stored, "number"), true, String(written));
+    }
+    const changed: [JsonValue, JsonValue][] = [
+      ["9007199254740993", 9_007_199_254_740_992],
+      ["0.1000000000000000000000001", 0.1],
+      ["1e-400", 0],
+      ["1e-400", "1e-401"],
+      [5, -5],
+      ["NaN", null],
+      ["1e999999999", "2e999999999"],
+    ];
+    for (const [stored, written] of changed) {
+      assert.equal(getIsSameCellValue(stored, written, "number"), false, String(stored));
+    }
+  });
+
+  it("sees text in any other cell as the text it is", () => {
+    assert.equal(getIsSameCellValue("1.50", "1.5", "short-text"), false);
+    assert.equal(getIsSameCellValue("1.50", 1.5), false);
+    assert.equal(getIsSameCellValue("a", "a", "short-text"), true);
+  });
+
   it("formats every digit of a number a double would round", () => {
     assert.equal(shownNumber("9007199254740993"), "9,007,199,254,740,993");
     assert.equal(shownNumber("-9007199254740993"), "-9,007,199,254,740,993");
@@ -178,10 +248,74 @@ describe("cell value coercion", () => {
     assert.equal(shownNumber(1e21), "1,000,000,000,000,000,000,000");
   });
 
+  it("shows a double's shortest digits whole, written out in plain decimals", () => {
+    assert.equal(shownNumber(123_456_789.1234567), "123,456,789.1234567");
+    assert.equal(shownNumber(0.1234567890123456), "0.1234567890123456");
+    assert.equal(shownNumber(1.2345678901234566e-7), "0.00000012345678901234566");
+    assert.equal(shownNumber(0.1 + 0.2), "0.30000000000000004");
+    assert.equal(shownNumber(-(0.1 + 0.2)), "-0.30000000000000004");
+    assert.equal(shownNumber(1_234_567_890_123_456), "1,234,567,890,123,456");
+    assert.equal(shownNumber(1.5e-300), `0.${"0".repeat(299)}15`);
+    assert.equal(shownNumber(5e-324), `0.${"0".repeat(323)}5`);
+    assert.equal(
+      shownNumber(Number.MAX_VALUE).replaceAll(",", ""),
+      `17976931348623157${"0".repeat(292)}`,
+    );
+    assert.equal(shownNumber(0), "0");
+    assert.equal(shownNumber(-0), "0");
+  });
+
+  it("takes a format's decimals as a floor, never a cap", () => {
+    assert.equal(shownNumber(123_456_789.1234567, USD), "$123,456,789.1234567");
+    assert.equal(shownNumber(0.1 + 0.2, USD), "$0.30000000000000004");
+    assert.equal(shownNumber(12.345, USD), "$12.345");
+    assert.equal(shownNumber(1234.5, USD), "$1,234.50");
+    assert.equal(shownNumber(0, USD), "$0.00");
+    assert.equal(shownNumber(0.5, YEN), "¥0.5");
+    assert.equal(shownNumber(12, YEN), "¥12");
+    assert.equal(plainSpaces(shownNumber(1, { currency: "KWD", style: "currency" })), "KWD 1.000");
+  });
+
   it("groups and marks exact digits as the locale does", () => {
     const digits = "-9007199254740993.5";
     assert.equal(shownNumber(digits, undefined, "de-DE"), "-9.007.199.254.740.993,5");
     assert.equal(shownNumber(digits, undefined, "en-IN"), "-9,00,71,99,25,47,40,993.5");
+  });
+
+  it("writes what Intl writes wherever Intl is exact", () => {
+    const options: Intl.NumberFormatOptions[] = [
+      {},
+      USD,
+      YEN,
+      PERCENT,
+      { currency: "EUR", style: "currency" },
+      { currency: "USD", currencySign: "accounting", style: "currency" },
+    ];
+    const values: `${number}`[] = ["0", "1234.5", "-1234567.891", "0.001", "-0.5", "1000000"];
+    for (const locale of [
+      "en-US",
+      "de-DE",
+      "fr-FR",
+      "en-IN",
+      "es-ES",
+      "ar-EG",
+      "hi-IN-u-nu-deva",
+      "de-AT",
+      "de-CH",
+      "fr-CH",
+      "pt-PT",
+    ]) {
+      for (const option of options) {
+        const exact = new Intl.NumberFormat(locale, { ...option, maximumFractionDigits: 20 });
+        for (const value of values) {
+          assert.equal(
+            shownNumber(value, option, locale),
+            exact.format(value),
+            `${locale} ${value}`,
+          );
+        }
+      }
+    }
   });
 
   it("formats exact digits as a currency, keeping the currency's own decimals", () => {
@@ -204,25 +338,51 @@ describe("cell value coercion", () => {
     assert.equal(shownNumber("90071992547409.93", PERCENT), "9,007,199,254,740,993%");
   });
 
-  it("shows as it is a number no format writes exactly", () => {
-    for (const text of [
-      `0.${"1".repeat(101)}`,
-      `-0.${"1".repeat(101)}`,
-      `1${"0".repeat(400)}`,
-      `-${"9".repeat(309)}`,
-      `0.${"0".repeat(400)}1`,
-    ]) {
-      assert.equal(shownNumber(text), text);
-    }
-    const huge = `${"9".repeat(309)}.5`;
-    assert.equal(shownNumber(huge, USD), huge);
+  it("scales a percent on its decimal text, never on the double", () => {
+    assert.equal(shownNumber(0.07, PERCENT), "7%");
+    assert.equal(shownNumber("0.07", PERCENT), "7%");
+    assert.equal(shownNumber(1.1, PERCENT), "110%");
+    assert.equal(shownNumber(0.285, PERCENT), "28.5%");
+    assert.equal(shownNumber(0.1 + 0.2, PERCENT), "30.000000000000004%");
+    assert.equal(shownNumber(5e-324, PERCENT), `0.${"0".repeat(321)}5%`);
+    assert.equal(shownNumber(0, PERCENT), "0%");
+    assert.equal(shownNumber(-0.07, PERCENT, "de-DE").replaceAll(/\s/gu, ""), "-7%");
   });
 
-  it("formats digits up to the edge of what a format writes exactly", () => {
-    const decimals = `0.${"1".repeat(100)}`;
-    assert.equal(shownNumber(decimals), decimals);
-    const widest = "9".repeat(308);
-    assert.equal(shownNumber(widest).replaceAll(",", ""), widest);
+  it("groups and marks an integer of any size, with its currency", () => {
+    const huge = `1${"0".repeat(400)}`;
+    assert.equal(shownNumber(`1${"0".repeat(33)}`), `1${",000".repeat(11)}`);
+    assert.equal(shownNumber(huge), `10${",000".repeat(133)}`);
+    assert.equal(shownNumber(`-${huge}`), `-10${",000".repeat(133)}`);
+    assert.equal(shownNumber(huge, USD), `$10${",000".repeat(133)}.00`);
+    assert.equal(plainSpaces(shownNumber(huge, USD, "de-DE")), `10${".000".repeat(133)},00 $`);
+    assert.equal(shownNumber(`${"9".repeat(309)}.5`, USD), `$${"999,".repeat(102)}999.50`);
+    assert.equal(shownNumber(`9${"0".repeat(131_071)}`).replaceAll(",", "").length, 131_072);
+  });
+
+  it("keeps every digit of a long fraction, with the locale's separator", () => {
+    const ones = "1".repeat(101);
+    assert.equal(shownNumber(`0.${ones}`), `0.${ones}`);
+    assert.equal(shownNumber(`-0.${ones}`), `-0.${ones}`);
+    assert.equal(shownNumber(`0.${ones}`, undefined, "de-DE"), `0,${ones}`);
+    assert.equal(shownNumber(`0.${"0".repeat(400)}1`), `0.${"0".repeat(400)}1`);
+    assert.equal(shownNumber("1e-400"), `0.${"0".repeat(399)}1`);
+    assert.equal(shownNumber("1.23456789012345e-320"), `0.${"0".repeat(319)}123456789012345`);
+    assert.equal(shownNumber(`1234.${ones}`, USD), `$1,234.${ones}`);
+    assert.equal(shownNumber(`1.${"7".repeat(16_383)}`), `1.${"7".repeat(16_383)}`);
+  });
+
+  it("writes a long fraction in the locale's numerals", () => {
+    const shown = shownNumber("0.0120000000000000000000000000000000000001", undefined, "ar-EG");
+    assert.equal(shown, `٠٫٠١٢${"٠".repeat(36)}١`);
+  });
+
+  it("shows as it is an exponent no one can read written out", () => {
+    for (const text of ["1e999999999", "-1.5e-999999999", "1e131073"]) {
+      assert.equal(shownNumber(text), text);
+      assert.equal(shownNumber(text, USD), text);
+    }
+    assert.equal(shownNumber("1e131071").length, 174_762);
   });
 
   it("keeps only string-like option values", () => {

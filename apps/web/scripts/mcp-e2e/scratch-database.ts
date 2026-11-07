@@ -1,7 +1,8 @@
 /**
  * The customer database the e2e connects as a data source: a scratch schema `mcp_e2e` with two
- * tables, the second referencing the first, in the dev Postgres (`POSTGRES_URL`). The dev server
- * must allow private hosts (`DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`) to reach it.
+ * tables, the second referencing the first, and one of numbers, in the dev Postgres
+ * (`POSTGRES_URL`). The dev server must allow private hosts
+ * (`DATA_SOURCE_ALLOW_PRIVATE_HOSTS=true`) to reach it.
  */
 import { sql } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
@@ -29,7 +30,10 @@ const dropSchema = () =>
     await tx.execute(sql.raw(`DROP SCHEMA IF EXISTS ${SCRATCH_SCHEMA} CASCADE`));
   });
 
-/** Creates the schema afresh: `accounts` and `contacts` (→ accounts), with a few rows. */
+/**
+ * Creates the schema afresh, with a few rows: `accounts`, `contacts` (→ accounts), and `measures`,
+ * whose numbers use every digit their columns hold.
+ */
 export const createScratchDatabase = async () => {
   await dropSchema();
   await db.execute(sql.raw(`CREATE SCHEMA ${SCRATCH_SCHEMA}`));
@@ -51,6 +55,16 @@ export const createScratchDatabase = async () => {
   await db.execute(
     sql.raw(
       `INSERT INTO ${SCRATCH_SCHEMA}.contacts (account_id, email) VALUES (1, 'peter@initech.example'), (1, 'milton@initech.example'), (2, 'gavin@hooli.example')`,
+    ),
+  );
+  await db.execute(
+    sql.raw(
+      `CREATE TABLE ${SCRATCH_SCHEMA}.measures (id serial PRIMARY KEY, count bigint, ratio float8, amount numeric)`,
+    ),
+  );
+  await db.execute(
+    sql.raw(
+      `INSERT INTO ${SCRATCH_SCHEMA}.measures (count, ratio, amount) VALUES (1234567890123456, 123456789.1234567, 1234567890.123456), (9007199254740993, 1.2345678901234566e-07, 0.5), (1, 0.30000000000000004, 0.25)`,
     ),
   );
 };

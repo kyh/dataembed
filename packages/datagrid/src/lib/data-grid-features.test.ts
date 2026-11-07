@@ -17,8 +17,26 @@ interface TestRow {
 }
 
 const ROWS: TestRow[] = [
-  { id: "r1", values: { name: "Acme", stage: "lead", tags: ["smb"] } },
-  { id: "r2", values: { name: "Globex", stage: "won", tags: [] } },
+  {
+    id: "r1",
+    values: {
+      amount: 1_234_567_890_123_456,
+      name: "Acme",
+      ratio: 123_456_789.1234567,
+      stage: "lead",
+      tags: ["smb"],
+    },
+  },
+  {
+    id: "r2",
+    values: {
+      amount: "1234567890.123456",
+      name: "Globex",
+      ratio: 1.2345678901234566e-7,
+      stage: "won",
+      tags: [],
+    },
+  },
 ];
 
 const COLUMNS: ColumnDef<DataGridFeatures, TestRow>[] = [
@@ -53,10 +71,24 @@ const COLUMNS: ColumnDef<DataGridFeatures, TestRow>[] = [
   },
 ];
 
+const NUMBER_COLUMNS: ColumnDef<DataGridFeatures, TestRow>[] = [
+  {
+    accessorFn: (row) => row.values.amount,
+    id: "amount",
+    meta: { cell: { variant: "number" }, label: "Amount" },
+  },
+  {
+    accessorFn: (row) => row.values.ratio,
+    id: "ratio",
+    meta: { cell: { variant: "number" }, label: "Ratio" },
+  },
+];
+
 interface GridOptions {
   /** Where `onRowsAdd` puts new rows; omit for a grid without it. */
   addRowsAt?: "end" | "start";
   canEditCells?: boolean;
+  columns?: ColumnDef<DataGridFeatures, TestRow>[];
   readOnly?: boolean;
 }
 
@@ -65,7 +97,7 @@ const createGrid = (options: GridOptions = {}) => {
   const deletes: string[][] = [];
   const notices: DataGridNotice[] = [];
   const table = constructTable({
-    columns: COLUMNS,
+    columns: options.columns ?? COLUMNS,
     data: ROWS,
     // Vanilla (non-React) reactivity, as `useTable` would install React's.
     features: tableFeatures({
@@ -210,6 +242,39 @@ describe("paste overflow", () => {
   it("still starts at the focused row when new rows land above it", async () => {
     assert.deepEqual(await pasteBelowLastRow("start"), [
       [{ columnId: "name", rowId: "r2", value: "a" }],
+    ]);
+  });
+});
+
+/** Pastes `clipboardText` into a number cell. */
+const pasteInto = async (rowId: string, columnId: string, clipboardText: string) => {
+  const { table, writes } = createGrid({ columns: NUMBER_COLUMNS });
+  table.setFocusedCell(rowId, columnId);
+  table.setPasteDialog({ clipboardText, open: false, rowsNeeded: 0 });
+  await table.pasteCells();
+  return { table, writes };
+};
+
+describe("paste over a number", () => {
+  it("writes nothing for the number the cell holds, as a double or as text", async () => {
+    for (const row of ROWS) {
+      for (const columnId of ["amount", "ratio"]) {
+        const { table, writes } = await pasteInto(row.id, columnId, String(row.values[columnId]));
+        assert.deepEqual(writes, [], `${row.id} ${columnId}`);
+        assert.equal(table.getCanUndo(), false, "nothing to undo");
+      }
+    }
+  });
+
+  it("writes nothing for that number written another way", async () => {
+    const { writes } = await pasteInto("r2", "amount", "1234567890.1234560");
+    assert.deepEqual(writes, []);
+  });
+
+  it("writes a number one digit away, past what a double holds", async () => {
+    const { writes } = await pasteInto("r2", "amount", "1234567890.12345600000000000001");
+    assert.deepEqual(writes, [
+      [{ columnId: "amount", rowId: "r2", value: "1234567890.12345600000000000001" }],
     ]);
   });
 });

@@ -40,17 +40,63 @@ export const isNumericText = (text: string) => text.length <= 100 && isDecimalTe
 /** A double holds every decimal of up to this many significant digits. */
 export const MAX_EXACT_DIGITS = 15;
 
+/**
+ * `digits` less its trailing zeros. `/0+$/` retries from every zero of a run that stops short of
+ * the end, which is quadratic in the thousands of digits a numeric stores.
+ */
+const withoutTrailingZeros = (digits: string) => {
+  let end = digits.length;
+  while (digits[end - 1] === "0") {
+    end -= 1;
+  }
+  return digits.slice(0, end);
+};
+
 /** How many significant digits a decimal's text writes: outer zeros don't count. */
 export const significantDigits = (text: string) => {
   const [mantissa = ""] = text.replace(/^[+-]/u, "").split(/[eE]/u);
-  return mantissa.replace(".", "").replace(/^0+/u, "").replace(/0+$/u, "").length;
+  return withoutTrailingZeros(mantissa.replace(".", "")).replace(/^0+/u, "").length;
 };
 
-/** How many decimals a decimal's text writes, its exponent applied: trailing zeros don't count. */
-export const fractionDigits = (text: string) => {
+/** A decimal's exact value, `0.digits × 10^point`: its digits have no outer zeros, zero none. */
+export interface Decimal {
+  digits: string;
+  negative: boolean;
+  point: number;
+}
+
+/** No stored number's point is further from its digits: a numeric's whole digits stop here. */
+const MAX_POINT = 131_072;
+
+/**
+ * The value a decimal's text writes, however it's written. Null for text that isn't a decimal, or
+ * whose exponent puts its point past `MAX_POINT`: only text holds that, and no one could read its
+ * zeros written out.
+ */
+export const parseDecimal = (text: string): Decimal | null => {
+  if (!isDecimalText(text)) {
+    return null;
+  }
   const [mantissa = "", exponent = "0"] = text.split(/[eE]/u);
-  const [, fraction = ""] = mantissa.split(".");
-  return Math.max(0, fraction.replace(/0+$/u, "").length - Number(exponent));
+  const [whole = "", fraction = ""] = mantissa.replace(/^[+-]/u, "").split(".");
+  const written = `${whole}${fraction}`;
+  const unpadded = written.replace(/^0+/u, "");
+  const digits = withoutTrailingZeros(unpadded);
+  if (digits === "") {
+    return { digits, negative: false, point: 0 };
+  }
+  const point = whole.length - written.length + unpadded.length + Number(exponent);
+  return Math.abs(point) > MAX_POINT ? null : { digits, negative: text.startsWith("-"), point };
+};
+
+/** Whether two decimals' texts write one number; what `parseDecimal` can't read compares as text. */
+export const isSameDecimal = (a: string, b: string) => {
+  const [first, second] = [parseDecimal(a), parseDecimal(b)];
+  return first === null || second === null
+    ? a === b
+    : first.digits === second.digits &&
+        first.negative === second.negative &&
+        first.point === second.point;
 };
 
 /** A record value as plain text: scalars as they are, lists comma-joined, objects as JSON. */

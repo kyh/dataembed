@@ -12,6 +12,12 @@ import { z } from "zod";
 
 import type { Person } from "../mcp-e2e/people";
 import { rpcOk } from "../mcp-e2e/people";
+import {
+  createScratchDatabase,
+  dropScratchDatabase,
+  SCRATCH_SCHEMA,
+  scratchConnection,
+} from "../mcp-e2e/scratch-database";
 import type { Check, Run } from "./harness";
 import {
   DESKTOP,
@@ -27,6 +33,7 @@ import {
   visit,
 } from "./harness";
 
+const CLIPBOARD = ["clipboard-read", "clipboard-write"];
 const EVERY_COLUMN = { height: 800, width: 3200 };
 const RECORD_WRITE = "records/update";
 const KIB = 1024;
@@ -398,12 +405,123 @@ export const relatedInViewersZone: Check = {
 const UNSAFE_INTEGER = "9007199254740993";
 /** The reader's number, whose 16 digits an editor's text reads back as decimal text. */
 const SAFE_16_DIGITS = 1_234_567_890_123_456;
+/** A double of 16 digits, as a float column or an added field holds it: never text. */
+const LONG_DOUBLE = 123_456_789.1234567;
 const GRID_WRITE = "/api/orpc/records/updateMany";
+
+const gridCell = (page: Page, recordId: string, attribute: string) =>
+  page.locator(`[role="gridcell"][data-row-id="${recordId}"][data-column-id="${attribute}"]`);
+
+/** What the page sends to write the grid's cells, from now on. */
+const gridWrites = (page: Page) => {
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith(GRID_WRITE)) {
+      writes.push(request.url());
+    }
+  });
+  return writes;
+};
+
+/** Copies the cells from `first` to `last` and pastes them over themselves. */
+const pasteOverItself = async (page: Page, first: Locator, last: Locator) => {
+  await first.click();
+  await last.click({ modifiers: ["Shift"] });
+  await page.keyboard.press("ControlOrMeta+c");
+  await shown(toast(page, / copied$/u));
+  await page.keyboard.press("ControlOrMeta+v");
+  await shown(toast(page, / pasted$/u));
+  await setTimeout(LEFT_MS, 0);
+};
+
+/**
+ * A connected table's numbers: a bigint, a float8 and a numeric column, and number fields added to
+ * it, whose values live in our database and so never pass the reader. Only `next dev` gets here:
+ * production refuses TLS Off, the one way to a local Postgres.
+ */
+const connectedNumbers = async (
+  run: Run,
+  { addField, call, person, slug }: Awaited<ReturnType<typeof fieldWorkspace>>,
+) => {
+  await createScratchDatabase();
+  if (!run.atEnd.includes(dropScratchDatabase)) {
+    run.atEnd.push(dropScratchDatabase);
+  }
+  const { dataSource } = await call(
+    "dataSources/create",
+    {
+      accessMode: "read_write",
+      connection: scratchConnection(),
+      name: "Measures",
+      schemas: [SCRATCH_SCHEMA],
+    },
+    z.object({ dataSource: z.object({ id: z.string() }) }),
+  );
+  await call(
+    "dataSources/importTables",
+    { dataSource: dataSource.id, tables: [{ schema: SCRATCH_SCHEMA, table: "measures" }] },
+    z.unknown(),
+  );
+  const object = "measures";
+  const figure = await addField(object, "Figure", "number");
+  const value = await addField(object, "Value", "currency", { currency: "USD" });
+  const { attributes } = await call("objects/get", { object }, objectOf);
+  const column = (name: string) => {
+    const attribute = attributes.find(({ slug: field }) => field === name);
+    assert.ok(attribute, `${name} is imported`);
+    return attribute.id;
+  };
+  const [count, ratio, amount] = [column("count"), column("ratio"), column("amount")];
+  const [long, tiny, noisy] = ["1", "2", "3"];
+  await call(
+    "records/update",
+    { object, recordId: long, values: { [figure]: LONG_DOUBLE, [value]: LONG_DOUBLE } },
+    z.unknown(),
+  );
+  await call(
+    "records/update",
+    { object, recordId: tiny, values: { [figure]: "1e-400" } },
+    z.unknown(),
+  );
+
+  const { context, page } = await open(run, person, `/${slug}/objects/${object}`, EVERY_COLUMN);
+  await context.grantPermissions(CLIPBOARD);
+  const shows = (recordId: string, attribute: string, text: string) =>
+    shown(gridCell(page, recordId, attribute).getByText(text, { exact: true }));
+  await shows(long, count, "1,234,567,890,123,456");
+  await shows(tiny, count, "9,007,199,254,740,993");
+  await shows(long, ratio, "123,456,789.1234567");
+  await shows(tiny, ratio, "0.00000012345678901234566");
+  await shows(noisy, ratio, "0.30000000000000004");
+  await shows(long, amount, "$1,234,567,890.123456");
+  await shows(long, figure, "123,456,789.1234567");
+  await shows(long, value, "$123,456,789.1234567");
+  await shows(tiny, figure, `0.${"0".repeat(399)}1`);
+
+  const writes = gridWrites(page);
+  await pasteOverItself(page, gridCell(page, long, count), gridCell(page, long, value));
+  await pasteOverItself(page, gridCell(page, noisy, ratio), gridCell(page, noisy, ratio));
+  assert.deepEqual(writes, [], "a value pasted over itself writes nothing");
+
+  await page.setViewportSize(DESKTOP);
+  await visit(run, page, `/${slug}/objects/${object}/${long}`);
+  const field = page.getByLabel("Figure", { exact: true });
+  await shown(field);
+  assert.equal(await field.inputValue(), "123,456,789.1234567", "whole when unfocused");
+  await field.focus();
+  assert.equal(await field.inputValue(), String(LONG_DOUBLE), "as stored when focused");
+  await leaveInput(page);
+  assert.equal(
+    await page.getByLabel("Value", { exact: true }).inputValue(),
+    "$123,456,789.1234567",
+  );
+};
 
 export const exactNumbers: Check = {
   id: 23,
   run: async (run) => {
-    const { addField, call, person, rowsIn, slug } = await fieldWorkspace(run, "Numbers");
+    const workspace = await fieldWorkspace(run, "Numbers");
+    const { addField, call, person, rowsIn, slug } = workspace;
     const { object } = await call("objects/get", { object: "companies" }, objectOf);
     const shares = await addField(object.id, "Shares", "number");
     const units = await addField(object.id, "Units", "number");
@@ -411,6 +529,9 @@ export const exactNumbers: Check = {
     const worth = await addField(object.id, "Worth", "currency", { currency: "USD" });
     const score = await addField(object.id, "Score", "ai-enrich/ai", {
       plugin: { outputType: "number", prompt: "How big is {{name}}?" },
+    });
+    const founded = await addField(object.id, "Founded", "ai-enrich/ai", {
+      plugin: { outputType: "date", prompt: "When was {{name}} founded?" },
     });
     const [company] = await rowsIn("companies");
     assert.ok(company, "the template's companies");
@@ -421,8 +542,9 @@ export const exactNumbers: Check = {
         object: "companies",
         recordId,
         values: {
+          [founded]: "2026-01-31",
           [rate]: "-0.1234567890123456789",
-          [score]: 1.23456789,
+          [score]: LONG_DOUBLE,
           [shares]: UNSAFE_INTEGER,
           [units]: SAFE_16_DIGITS,
           [worth]: "9007199254740993.129",
@@ -435,20 +557,16 @@ export const exactNumbers: Check = {
       return record.values[attribute] ?? null;
     };
 
-    const { page } = await open(run, person, `/${slug}/objects/companies`, EVERY_COLUMN);
-    const cellOf = (attribute: string) =>
-      page.locator(`[role="gridcell"][data-row-id="${recordId}"][data-column-id="${attribute}"]`);
+    const { context, page } = await open(run, person, `/${slug}/objects/companies`, EVERY_COLUMN);
+    await context.grantPermissions(CLIPBOARD);
+    const cellOf = (attribute: string) => gridCell(page, recordId, attribute);
     await shown(cellOf(shares).getByText("9,007,199,254,740,993", { exact: true }));
     await shown(cellOf(rate).getByText("-0.1234567890123456789", { exact: true }));
     await shown(cellOf(worth).getByText("$9,007,199,254,740,993.129", { exact: true }));
-    await shown(cellOf(score).getByText("1.23456789", { exact: true }));
+    await shown(cellOf(score).getByText("123,456,789.1234567", { exact: true }));
+    await shown(cellOf(founded).getByText("1/31/2026", { exact: true }));
 
-    const writes: string[] = [];
-    page.on("request", (request) => {
-      if (request.url().endsWith(GRID_WRITE)) {
-        writes.push(request.url());
-      }
-    });
+    const writes = gridWrites(page);
     const closeUnchanged = async (attribute: string, digits: string) => {
       await cellOf(attribute).click();
       await page.keyboard.press("Enter");
@@ -461,6 +579,8 @@ export const exactNumbers: Check = {
     await closeUnchanged(units, String(SAFE_16_DIGITS));
     await setTimeout(LEFT_MS, 0);
     assert.deepEqual(writes, [], "an editor closed unchanged writes nothing");
+    await pasteOverItself(page, cellOf(units), cellOf(units));
+    assert.deepEqual(writes, [], "a value pasted over itself writes nothing");
 
     await cellOf(shares).click();
     await page.keyboard.press("Enter");
@@ -491,7 +611,8 @@ export const exactNumbers: Check = {
       await page.getByLabel("Worth", { exact: true }).inputValue(),
       "$9,007,199,254,740,993.129",
     );
-    await shown(fieldRow(page, "Score").getByText("1.23456789", { exact: true }));
+    await shown(fieldRow(page, "Score").getByText("123,456,789.1234567", { exact: true }));
+    await shown(fieldRow(page, "Founded").getByText("1/31/2026", { exact: true }));
 
     const german = await open(run, person, `/${slug}/objects/companies/${recordId}`, DESKTOP, {
       locale: "de-DE",
@@ -507,7 +628,23 @@ export const exactNumbers: Check = {
       await german.page.getByLabel("Rate", { exact: true }).inputValue(),
       "-0,1234567890123456789",
     );
-    await shown(fieldRow(german.page, "Score").getByText("1,23456789", { exact: true }));
+    await shown(fieldRow(german.page, "Score").getByText("123.456.789,1234567", { exact: true }));
+    await shown(fieldRow(german.page, "Founded").getByText("31.1.2026", { exact: true }));
+    await german.page.setViewportSize(EVERY_COLUMN);
+    await visit(run, german.page, `/${slug}/objects/companies`);
+    await shown(
+      gridCell(german.page, recordId, score).getByText("123.456.789,1234567", { exact: true }),
+    );
+    await shown(gridCell(german.page, recordId, founded).getByText("31.1.2026", { exact: true }));
+    await shown(
+      gridCell(german.page, recordId, worth).getByText("9.007.199.254.740.993,129 $", {
+        exact: true,
+      }),
+    );
+
+    if (run.mode === "development") {
+      await connectedNumbers(run, workspace);
+    }
   },
   title: "Exact numbers past what a double holds",
 };
