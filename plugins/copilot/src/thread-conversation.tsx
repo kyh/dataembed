@@ -27,7 +27,7 @@ import {
   userMessageText,
 } from "./message-parts";
 import type { ApprovalHandlers } from "./message-parts";
-import { heldAtLimit } from "./session-limit";
+import { deliverAnswer, heldAtLimit } from "./session-limit";
 import type { ThreadTokens } from "./thread-tokens";
 import { toTurnContext } from "./turn-context";
 import { describeFailure, latestFailure } from "./turn-failure";
@@ -63,17 +63,11 @@ const useApprovals = (agent: EveAgent, session: ClientSession): ApprovalHandlers
     (requestId: string, optionId: string, answer: "approve" | "deny") => {
       const deliver = async () => {
         setResponding((previous) => new Map(previous).set(requestId, answer));
-        const responses = [{ optionId, requestId }];
         try {
-          // Raised again, a session-limit prompt repeats an id eve answered: `respond` refuses that
-          // id, though the session takes it. A message naming an option is no answer, as eve joins
-          // it to a message it holds at the prompt and then matches neither option.
-          if (inputs[requestId]?.status === "settled") {
-            const response = await session.respond(responses);
-            await response.result();
-          } else {
-            await respond(responses);
-          }
+          await deliverAnswer([{ optionId, requestId }], inputs[requestId]?.status, {
+            respond,
+            session,
+          });
         } catch (error) {
           const reason = error instanceof Error ? error.message : "";
           toast.error(`Couldn't send your answer${reason === "" ? "." : `: ${reason}`}`);

@@ -119,6 +119,19 @@ describe("the approval card", () => {
     );
   });
 
+  test("free-form JSON keeps its keys and nulls: the card asks the catalog for the tool's", () => {
+    const html = cardOf("plugins_run_action", {
+      action: "sync",
+      input: { firstName: "B", first_name: "A", gone: null },
+    });
+    assert.deepEqual(rowsOf(html), [
+      ["Action", "sync"],
+      ["Input", "firstNameB"],
+      ["first_name", "A"],
+      ["gone", "(null)"],
+    ]);
+  });
+
   test("a call that takes nothing has no rows", () => {
     assert.deepEqual(rowsOf(cardOf("workspace_leave", {})), []);
   });

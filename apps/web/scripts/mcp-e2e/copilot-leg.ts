@@ -31,6 +31,8 @@ const workspacesOf = z.object({ workspaces: z.array(z.object({ id: z.string() })
 const recordIdsOf = z.object({ records: z.array(z.object({ id: z.string() })) });
 
 const TURN_TIMEOUT_MS = 90_000;
+/** How long a dropped prompt's card may outlast the Stop button: `turn.cancelled` comes after. */
+const CARD_GONE_MS = 5000;
 const MASK = "••••••";
 
 /** The sales template's object with a board, that board, and its columns in order. */
@@ -263,6 +265,9 @@ const adminCopilot = async (leg: CopilotLeg) => {
  * token was spent. A message typed at that prompt waits for the answer, and eve joins it to any
  * message after it, so an answer that is a message would match no option: both buttons have to
  * answer past it, and none leaves a message behind. Approved, the waiting message gets its reply.
+ * Stopped from the composer as it meets the limit, a turn takes the prompt with it, with nothing
+ * in the stream to settle it: the card goes. A stop that lands once the turn parked cancels
+ * nothing, and the prompt stays, so a card still up has to answer.
  * Each message waits for the turn before it to end: sent into a running turn it steers that one,
  * and only a new turn meets the limit. The replies are matched whole, or the list holding an
  * earlier reply and this message would match.
@@ -292,11 +297,30 @@ const limitFromCopilot = async (leg: CopilotLeg) => {
       .nth(1)
       .waitFor({ state: "detached", timeout: TURN_TIMEOUT_MS });
   };
+  const stopFromComposer = async () => {
+    const stop = page
+      .locator("form")
+      .filter({ has: composer })
+      .getByRole("button", { exact: true, name: "Stop" });
+    // Without waiting for the button to settle: the turn meets the limit within moments.
+    await stop.click({ force: true });
+    await stop.waitFor({ state: "detached", timeout: TURN_TIMEOUT_MS });
+    try {
+      await approvals(page).waitFor({ state: "detached", timeout: CARD_GONE_MS });
+    } catch {
+      await approvals(page).getByRole("button", { name: "Stop" }).click();
+      await approvals(page).waitFor({ state: "detached", timeout: TURN_TIMEOUT_MS });
+    }
+  };
   try {
     await ask(composer, "Hello");
     await replied(page, /^Bootstrap reply.*Hello$/u);
     await ask(composer, "w".repeat(800_100));
     await replied(page, /^Bootstrap reply.*www$/u);
+    await turnOver();
+
+    await ask(composer, "Stopped at once");
+    await stopFromComposer();
     await turnOver();
 
     await ask(composer, "Still there?");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { heldAtLimit } from "./session-limit";
+import { deliverAnswer, heldAtLimit } from "./session-limit";
 
 const LIMIT = {
   action: {
@@ -35,6 +35,7 @@ const parked = [
   { data: {}, type: "turn.completed" },
   { data: {}, type: "session.waiting" },
 ];
+const cancelled = { data: {}, type: "turn.cancelled" };
 
 describe("heldAtLimit", () => {
   test("is the prompt eve raised, through the turn parking on it", () => {
@@ -52,9 +53,19 @@ describe("heldAtLimit", () => {
   });
 
   test("is the prompt raised again with the id of one answered: no tokens were spent since", () => {
-    const again = [requested, ...parked, resolved, { data: {}, type: "turn.cancelled" }, requested];
+    const again = [requested, ...parked, resolved, cancelled, requested];
     assert.equal(heldAtLimit([...again, ...parked])?.requestId, LIMIT.requestId);
     assert.equal(heldAtLimit([...again, ...parked, resolved]), null);
+  });
+
+  test("lets go when a cancelled turn takes the prompt with it: eve resolves nothing for it", () => {
+    const stopped = [requested, ...parked, cancelled, { data: {}, type: "session.waiting" }];
+    assert.equal(heldAtLimit(stopped), null);
+  });
+
+  test("is the prompt raised again after a cancelled turn took it", () => {
+    const stopped = [requested, ...parked, cancelled];
+    assert.equal(heldAtLimit([...stopped, requested, ...parked])?.requestId, LIMIT.requestId);
   });
 
   test("a tool's approval is no limit, and an answer to one doesn't release it", () => {
@@ -81,5 +92,44 @@ describe("heldAtLimit", () => {
 
   test("no events hold nothing", () => {
     assert.equal(heldAtLimit([]), null);
+  });
+});
+
+describe("deliverAnswer", () => {
+  const responses = [{ optionId: "continue", requestId: LIMIT.requestId }];
+
+  /** The routes one answer took, in order. */
+  const routesOf = async (status?: "open" | "responded" | "settled") => {
+    const taken: string[] = [];
+    await deliverAnswer(responses, status, {
+      respond: (answers) => {
+        assert.deepEqual(answers, responses);
+        taken.push("store");
+        return Promise.resolve();
+      },
+      session: {
+        respond: (answers) => {
+          assert.deepEqual(answers, responses);
+          taken.push("session");
+          return Promise.resolve({
+            result: () => {
+              taken.push("turn's end");
+              return Promise.resolve({});
+            },
+          });
+        },
+      },
+    });
+    return taken;
+  };
+
+  test("answers an open prompt through the store", async () => {
+    assert.deepEqual(await routesOf("open"), ["store"]);
+    assert.deepEqual(await routesOf(), ["store"]);
+  });
+
+  test("answers an id the store refuses through the session, up to the turn's end", async () => {
+    assert.deepEqual(await routesOf("settled"), ["session", "turn's end"]);
+    assert.deepEqual(await routesOf("responded"), ["session", "turn's end"]);
   });
 });
