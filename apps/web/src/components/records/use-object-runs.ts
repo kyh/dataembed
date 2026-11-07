@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { toast } from "@repo/ui/components/sonner";
 
 import type { Run } from "@repo/contract/plugin/plugin-schema";
@@ -30,6 +31,21 @@ const announceEnd = (run: Run) => {
 };
 
 /**
+ * The runs each tab has announced the end of. Each page watches for itself, and one hidden in an
+ * `Activity` still holds the runs it watched, so showing it again would repeat another page.
+ */
+const announcedRuns = new WeakMap<QueryClient, Set<string>>();
+
+const announceOnce = (queryClient: QueryClient, run: Run) => {
+  const announced = announcedRuns.get(queryClient) ?? new Set<string>();
+  announcedRuns.set(queryClient, announced);
+  if (!announced.has(run.id)) {
+    announced.add(run.id);
+    announceEnd(run);
+  }
+};
+
+/**
  * Plugin runs working on this object (enrichments, find-records), polled every 2 s while any is
  * active. Every page of an object or a record watches them through its runner, so the values a run
  * fills in appear wherever they show. Empty when runs aren't available.
@@ -46,14 +62,17 @@ export const useObjectRuns = (objectId: string) => {
   // oxlint-disable-next-line react/hook-use-state -- made once for the page's life: nothing sets it
   const [watch] = useState(() =>
     createRunWatcher({
-      announce: announceEnd,
+      announce: (run) => announceOnce(queryClient, run),
       refresh: () => {
         void refreshRecordReads(queryClient);
       },
     }),
   );
+  // No answer yet isn't an empty list: looking at one would make the first answer read as a change.
   useEffect(() => {
-    watch(runs);
-  }, [runs, watch]);
+    if (query.data !== undefined) {
+      watch(query.data.runs);
+    }
+  }, [query.data, watch]);
   return runs;
 };
