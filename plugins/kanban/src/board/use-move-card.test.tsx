@@ -1,0 +1,361 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { setImmediate as settled } from "node:timers/promises";
+import { renderToString } from "react-dom/server";
+import { InfiniteQueryObserver, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { MutationOptions } from "@tanstack/react-query";
+
+import type { RecordRow } from "@repo/contract/crm/value-schema";
+import type { RecordPage, WrittenRecord } from "@repo/contract/record/record-schema";
+import { PluginHostContext } from "@repo/plugin-sdk/app";
+import { fakeHost } from "@repo/plugin-sdk/testing";
+
+import type { BoardColumn } from "./columns";
+import type { ColumnPages, WrittenValues } from "./move";
+import { compareRows } from "./move";
+import type { LoadedColumn } from "./use-move-card";
+import { useMoveCard } from "./use-move-card";
+
+const cardIn = (id: string, stage: string, extra: RecordRow["values"] = {}): RecordRow => ({
+  cells: {},
+  id,
+  values: { name: id, stage, ...extra },
+});
+
+const columnFor = (value: string): BoardColumn => ({ color: null, label: value, value });
+
+/** A move the hook wrote, and the answers the test can give it. */
+interface Save {
+  fail: () => void;
+  input: { recordId: string; values: WrittenValues };
+  saved: () => void;
+}
+
+const ticks = async (left = 8): Promise<void> => {
+  await settled();
+  return left > 0 ? ticks(left - 1) : undefined;
+};
+
+/**
+ * A board on a real query client: columns observed as the board observes them, reading a fake
+ * server, and the real `useMoveCard` (captured through a render) writing to it.
+ */
+const openBoard = async (
+  stored: Record<string, string[]>,
+  {
+    compare = null,
+    more = [],
+    unread = [],
+  }: {
+    compare?: ((a: RecordRow, b: RecordRow) => number) | null;
+    /** Columns the server has more cards of than their first page. */
+    more?: string[];
+    /** Columns whose first read is still running when the board opens. */
+    unread?: string[];
+  } = {},
+) => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const state = { down: false };
+  const fetches = new Map<string, number>();
+  const firstReads = new Map<string, () => void>();
+
+  const pageOf = (value: string, ids: readonly string[]): RecordPage => ({
+    nextCursor: more.includes(value) ? "next" : null,
+    referenceLabels: {},
+    rows: ids.map((id) => cardIn(id, value, { amount: Number(id.replaceAll(/\D/gu, "")) })),
+    total: { count: ids.length + (more.includes(value) ? 25 : 0), exact: true },
+  });
+
+  const read = async (value: string): Promise<RecordPage> => {
+    fetches.set(value, (fetches.get(value) ?? 0) + 1);
+    if (state.down) {
+      throw new Error("The source is down");
+    }
+    const page = pageOf(value, stored[value] ?? []);
+    if (fetches.get(value) === 1 && unread.includes(value)) {
+      const held = Promise.withResolvers<null>();
+      firstReads.set(value, () => held.resolve(null));
+      await held.promise;
+    }
+    return page;
+  };
+
+  const columns: LoadedColumn[] = Object.keys(stored).map((value) => ({
+    column: columnFor(value),
+    key: ["records", "list", value],
+  }));
+  const stops = columns.map(({ column, key }) =>
+    new InfiniteQueryObserver(queryClient, {
+      getNextPageParam: (last: RecordPage) => last.nextCursor ?? undefined,
+      initialPageParam: undefined,
+      queryFn: () => read(column.value ?? ""),
+      queryKey: key,
+    }).subscribe(() => null),
+  );
+  await ticks();
+
+  const saves: Save[] = [];
+  const save = (input: Save["input"]) => {
+    const answer = Promise.withResolvers<{ record: WrittenRecord }>();
+    saves.push({
+      fail: () => answer.reject(new Error("503")),
+      input,
+      saved: () => {
+        const stage = String(input.values.stage);
+        for (const [value, ids] of Object.entries(stored)) {
+          stored[value] =
+            value === stage ? [...ids, input.recordId] : ids.filter((id) => id !== input.recordId);
+        }
+        answer.resolve({ record: { ...cardIn(input.recordId, stage), readBack: true } });
+      },
+    });
+    return answer.promise;
+  };
+
+  const orpc = new Proxy(fakeHost().orpc, {
+    get: (_utils, namespace) =>
+      namespace === "records"
+        ? {
+            update: {
+              mutationOptions: (options: MutationOptions) => ({
+                ...options,
+                mutationFn: save,
+                mutationKey: ["records", "update"],
+              }),
+            },
+          }
+        : undefined,
+  });
+
+  const moves: ReturnType<typeof useMoveCard>[] = [];
+  const Probe = () => {
+    moves.push(
+      useMoveCard({
+        columns,
+        compare,
+        groupBy: { id: "stage" },
+        object: { id: "deals" },
+        onMoved: () => null,
+      }),
+    );
+    return null;
+  };
+  renderToString(
+    <QueryClientProvider client={queryClient}>
+      <PluginHostContext value={fakeHost({ orpc })}>
+        <Probe />
+      </PluginHostContext>
+    </QueryClientProvider>,
+  );
+  const [move] = moves;
+  assert.ok(move);
+
+  const keyOf = (value: string) => columns.find(({ column }) => column.value === value)?.key ?? [];
+  const pagesOf = (value: string) => queryClient.getQueryData<ColumnPages>(keyOf(value));
+
+  return {
+    /** The columns' cards, as the board shows them. */
+    board: () =>
+      Object.fromEntries(
+        columns.map(({ column }) => [
+          column.value,
+          pagesOf(column.value ?? "")?.pages.flatMap((page) => page.rows.map((row) => row.id)) ??
+            null,
+        ]),
+      ),
+    close: () => {
+      for (const stop of stops) {
+        stop();
+      }
+      queryClient.clear();
+    },
+    fetches: (value: string) => fetches.get(value) ?? 0,
+    finishFirstRead: async (value: string) => {
+      firstReads.get(value)?.();
+      await ticks();
+    },
+    isFetching: (value: string) => queryClient.isFetching({ queryKey: keyOf(value) }) > 0,
+    move: async (recordId: string, to: string) => {
+      move(recordId, columnFor(to));
+      await ticks();
+    },
+    saves,
+    settle: async (answer: () => void) => {
+      answer();
+      await ticks();
+    },
+    state,
+    totals: () =>
+      Object.fromEntries(
+        columns.map(({ column }) => [
+          column.value,
+          pagesOf(column.value ?? "")?.pages[0]?.total?.count ?? null,
+        ]),
+      ),
+  };
+};
+
+const answerOf = (board: { saves: Save[] }, recordId: string) => {
+  const save = board.saves.find(({ input }) => input.recordId === recordId);
+  assert.ok(save, `${recordId} was written`);
+  return save;
+};
+
+describe("a failed move", () => {
+  test("puts a lone card back at its place, with both totals", async () => {
+    const board = await openBoard({ lead: ["c1", "c2", "c3"], won: [] });
+    await board.move("c2", "won");
+    assert.deepEqual(board.board(), { lead: ["c1", "c3"], won: ["c2"] });
+    assert.deepEqual(board.totals(), { lead: 2, won: 1 });
+
+    board.state.down = true;
+    await board.settle(answerOf(board, "c2").fail);
+    assert.deepEqual(board.board(), { lead: ["c1", "c2", "c3"], won: [] });
+    assert.deepEqual(board.totals(), { lead: 3, won: 0 });
+    board.close();
+  });
+
+  test("two cards leaving one column both fail: each goes back, once", async () => {
+    const board = await openBoard({ lead: ["c1", "c2"], won: [] });
+    await board.move("c1", "won");
+    await board.move("c2", "won");
+    board.state.down = true;
+    await board.settle(answerOf(board, "c1").fail);
+    await board.settle(answerOf(board, "c2").fail);
+    assert.deepEqual(board.board().won, []);
+    assert.deepEqual(board.board().lead?.toSorted(), ["c1", "c2"]);
+    assert.deepEqual(board.totals(), { lead: 2, won: 0 });
+    board.close();
+  });
+
+  test("leaves the other move's card alone, whichever answers first", async () => {
+    const failsFirst = await openBoard({ lead: ["c1", "c2"], won: [] });
+    await failsFirst.move("c1", "won");
+    await failsFirst.move("c2", "won");
+    failsFirst.state.down = true;
+    await failsFirst.settle(answerOf(failsFirst, "c1").fail);
+    await failsFirst.settle(answerOf(failsFirst, "c2").saved);
+    assert.deepEqual(failsFirst.board(), { lead: ["c1"], won: ["c2"] });
+    failsFirst.close();
+
+    const savesFirst = await openBoard({ lead: ["c1", "c2"], won: [] });
+    await savesFirst.move("c1", "won");
+    await savesFirst.move("c2", "won");
+    savesFirst.state.down = true;
+    await savesFirst.settle(answerOf(savesFirst, "c2").saved);
+    await savesFirst.settle(answerOf(savesFirst, "c1").fail);
+    assert.deepEqual(savesFirst.board(), { lead: ["c1"], won: ["c2"] });
+    assert.deepEqual(savesFirst.totals(), { lead: 1, won: 1 });
+    savesFirst.close();
+  });
+
+  test("two moves through one column: no card shows twice", async () => {
+    const bothFail = await openBoard({ lead: ["c1"], lost: [], won: ["c2"] });
+    await bothFail.move("c1", "won");
+    await bothFail.move("c2", "lost");
+    bothFail.state.down = true;
+    await bothFail.settle(answerOf(bothFail, "c1").fail);
+    await bothFail.settle(answerOf(bothFail, "c2").fail);
+    assert.deepEqual(bothFail.board(), { lead: ["c1"], lost: [], won: ["c2"] });
+    bothFail.close();
+
+    const oneSaved = await openBoard({ lead: ["c1"], lost: [], won: ["c2"] });
+    await oneSaved.move("c1", "won");
+    await oneSaved.move("c2", "lost");
+    oneSaved.state.down = true;
+    await oneSaved.settle(answerOf(oneSaved, "c2").saved);
+    await oneSaved.settle(answerOf(oneSaved, "c1").fail);
+    assert.deepEqual(oneSaved.board(), { lead: ["c1"], lost: ["c2"], won: [] });
+    oneSaved.close();
+  });
+
+  test("a card a later move took on stays where that move put it", async () => {
+    const board = await openBoard({ lead: ["c1"], lost: [], won: [] });
+    await board.move("c1", "won");
+    await board.move("c1", "lost");
+    const [first, second] = board.saves;
+    assert.ok(first && second);
+    board.state.down = true;
+    await board.settle(second.saved);
+    await board.settle(first.fail);
+    assert.deepEqual(board.board(), { lead: [], lost: ["c1"], won: [] });
+    board.close();
+  });
+
+  test("takes back the count of a card that landed past the loaded ones", async () => {
+    const board = await openBoard(
+      { lead: ["c90"], won: ["c1", "c2"] },
+      { compare: compareRows([{ attributeId: "amount", direction: "asc" }]), more: ["won"] },
+    );
+    await board.move("c90", "won");
+    assert.deepEqual(board.board(), { lead: [], won: ["c1", "c2"] });
+    assert.deepEqual(board.totals(), { lead: 0, won: 28 });
+    board.state.down = true;
+    await board.settle(answerOf(board, "c90").fail);
+    assert.deepEqual(board.board(), { lead: ["c90"], won: ["c1", "c2"] });
+    assert.deepEqual(board.totals(), { lead: 1, won: 27 });
+    board.close();
+  });
+
+  test("reads the columns it touched again, once the last move has settled", async () => {
+    const board = await openBoard({ lead: ["c1", "c2"], lost: ["c3"], won: [] });
+    await board.move("c1", "won");
+    await board.move("c2", "won");
+    await board.settle(answerOf(board, "c1").fail);
+    assert.equal(board.fetches("lead"), 1, "a read now would drop the move still in flight");
+    assert.deepEqual(board.board(), { lead: ["c1"], lost: ["c3"], won: ["c2"] });
+
+    await board.settle(answerOf(board, "c2").saved);
+    assert.equal(board.fetches("lead"), 2);
+    assert.equal(board.fetches("won"), 2);
+    assert.equal(board.fetches("lost"), 1, "a column it didn't touch stays");
+    assert.deepEqual(board.board(), { lead: ["c1"], lost: ["c3"], won: ["c2"] });
+    board.close();
+  });
+});
+
+describe("a move that saves", () => {
+  test("reads no column again: it wrote the two it changed", async () => {
+    const board = await openBoard({ lead: ["c1"], won: [] });
+    await board.move("c1", "won");
+    await board.settle(answerOf(board, "c1").saved);
+    assert.deepEqual(board.board(), { lead: [], won: ["c1"] });
+    assert.equal(board.fetches("lead"), 1);
+    assert.equal(board.fetches("won"), 1);
+    board.close();
+  });
+});
+
+describe("a move onto a column still loading", () => {
+  test("leaves its first load running, then reads it again: that load predates the write", async () => {
+    const board = await openBoard({ lead: ["c1"], won: [] }, { unread: ["won"] });
+    assert.equal(board.isFetching("won"), true);
+    await board.move("c1", "won");
+    assert.equal(board.isFetching("won"), true, "nothing would start it again");
+
+    await board.finishFirstRead("won");
+    assert.deepEqual(board.board(), { lead: [], won: [] });
+
+    await board.settle(answerOf(board, "c1").saved);
+    assert.deepEqual(board.board(), { lead: [], won: ["c1"] });
+    assert.equal(board.fetches("won"), 2);
+    board.close();
+  });
+
+  test("drops a first load the move outlasted: it would answer from before the write", async () => {
+    const board = await openBoard({ lead: ["c1"], won: [] }, { unread: ["won"] });
+    await board.move("c1", "won");
+    await board.settle(answerOf(board, "c1").saved);
+    assert.deepEqual(board.board(), { lead: [], won: ["c1"] });
+    assert.equal(board.fetches("won"), 2);
+    board.close();
+  });
+
+  test("still loads it when the move fails", async () => {
+    const board = await openBoard({ lead: ["c1"], won: [] }, { unread: ["won"] });
+    await board.move("c1", "won");
+    await board.settle(answerOf(board, "c1").fail);
+    assert.deepEqual(board.board(), { lead: ["c1"], won: [] });
+    board.close();
+  });
+});
