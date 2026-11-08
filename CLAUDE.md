@@ -103,14 +103,24 @@ not (a refusal means the caller's reads are out of date), and returns the refetc
 mutation's own `onSuccess` runs first, and the mutation stays pending until its reads land (a
 confirm dialog awaiting it stays up meanwhile; a delete that leaves the page closes it in its
 `onSuccess`). The host's `applyAgentCalls` (`orpc/agent-calls.ts`, by procedure path) applies the
-same declarations to an agent's writes: the seam the copilot is to call when a tool call finishes
-(nothing calls it yet). A failure is an error toast unless the mutation shows it itself
+same declarations to an agent's writes: the copilot calls it when a dataembed tool call finishes
+(`plugins/copilot/src/copilot-writes.ts`). A failure is an error toast unless the mutation shows it itself
 (`meta: { errorToast: false }`). So a mutation's own options declare only what is its own
 (navigation, its toast, an optimistic row with `meta.updated`, dropping a deleted entity's reads
 its page still shows) and never call `invalidateQueries`; only a refresh that no write causes is
 made where it happens. Keys are always the partial-match `.key()` (a family, or one entity's
 reads: `.key({ input: { dataSource } })`), never `queryKey({ input })` and never everything. Every
 write is a mutation (`orpc.<ns>.<proc>.mutationOptions()`): a raw `.call()` would bypass the cache.
+
+### Copilot threads
+
+A thread is an agent session (`packages/service/src/agent/sessions.ts`): the `agent` namespace
+starts, steers and deletes it, for people only. The browser reads what it says only from the relay
+(`/api/agent/[workspace]/threads/[threadId]/events`, SSE of the contract's `ThreadEvent`, history
+then live, resumed by `Last-Event-ID`), never from the platform. Every session gets its MCP URL
+(`AGENT_MCP_ORIGIN` or the app's, + `/api/mcp`) and its token in its own vault at create; the token
+is rotated before every message, and a delete tombstones the row first and purges after the
+response.
 
 ## Commands
 

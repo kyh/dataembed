@@ -12,7 +12,9 @@ export const copilotTurnedOff: Check = {
 
     await toggle.click();
     await shown(dock);
-    await shown(dock.getByRole("status").filter({ hasText: "The copilot isn't available yet." }));
+    await shown(
+      dock.getByRole("status").filter({ hasText: "AI isn't available on this deployment yet" }),
+    );
     await page.getByRole("switch", { exact: true, name: "Turn off Copilot" }).click();
     await shown(toast(page, "Copilot turned off"));
     await gone(dock);
