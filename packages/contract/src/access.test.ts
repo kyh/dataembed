@@ -144,7 +144,14 @@ describe("access", () => {
       for (const target of access.invalidates) {
         const [namespace = "", procedure, ...rest] = target.split(".");
         assert.ok(namespace in contract && rest.length === 0, `${path}: ${target}`);
-        if (procedure !== undefined) {
+        if (procedure === undefined) {
+          assert.ok(
+            declared.some(
+              (one) => one.access.kind === "read" && one.path.startsWith(`${namespace}.`),
+            ),
+            `${path}: ${target} has no reads`,
+          );
+        } else {
           assert.equal(accessAt([namespace, procedure])?.kind, "read", `${path}: ${target}`);
         }
       }

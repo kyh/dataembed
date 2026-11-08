@@ -19,7 +19,7 @@ import { humanize } from "@repo/contract/text";
 import { nameKey } from "@repo/contract/workspace/display-name";
 import { and, eq } from "@repo/db";
 import { db } from "@repo/db/drizzle-client";
-import { activity, attribute, crmObject, view } from "@repo/db/drizzle-schema";
+import { attribute, crmObject, view } from "@repo/db/drizzle-schema";
 import postgres from "postgres";
 
 import type { DdlColumn, DdlTable } from "../datasource/postgres/ddl";
@@ -33,6 +33,7 @@ import type { SqlQuery } from "../datasource/postgres/sql";
 import { isPluginEnabled } from "../plugins/installation-store";
 import { registeredFieldType } from "../plugins/registry";
 import type { WorkspaceContext } from "../workspace/workspace-context";
+import { insertActivity } from "./activity-log";
 import type { AttributeRow, DataSourceRow, ObjectRow } from "./dto";
 import { toAttribute, toCrmObject } from "./dto";
 import { badRequest, conflict, forbidden } from "./errors";
@@ -328,17 +329,17 @@ const logSchemaChange = async (
   objectId: string | null,
 ) => {
   try {
-    await db.insert(activity).values({
-      actor: workspace.actor,
-      kind: "schema_changed",
-      objectId,
-      organizationId: workspace.organizationId,
-      payload: {
-        statements: plan.statements.map((query) => query.text),
-        summary: plan.summary,
+    await insertActivity(db, workspace, [
+      {
+        body: {
+          kind: "schema_changed",
+          statements: plan.statements.map((query) => query.text),
+          summary: plan.summary,
+        },
+        objectId,
+        recordId: null,
       },
-      userId: workspace.userId,
-    });
+    ]);
   } catch (error) {
     console.warn(`[schema] couldn't log "${plan.summary}"`, error);
   }

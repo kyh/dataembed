@@ -20,7 +20,7 @@ export const schemaContract = {
       }),
       access({
         callers: "agents",
-        invalidates: ["dataSources", ...SCHEMA_READS, "views", "workspace.get"],
+        invalidates: ["activity", "dataSources", ...SCHEMA_READS, "workspace.get"],
         irreversible: true,
         kind: "write",
         scope: "admin",
