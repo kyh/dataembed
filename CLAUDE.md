@@ -79,7 +79,8 @@ session token (`dea_`, only its own workspace, checked against its live `agent_s
 `context.workspace` and enforces the declared access before input validation. Agent tools hide
 `workspace` and fill in the credential's. An `irreversible` call by anything but a session is held
 there (`agent/approval-requests.ts`): a sealed `pending_approval` row and a `PENDING_APPROVAL`
-error; `approvals.approve` (any admin) replays it as the asker through `feature-routers.ts`. Every page of a workspace
+error; `approvals.approve` (any admin) replays it as the asker through `feature-routers.ts`, and only
+the asker (the key, the grant, or the very agent session) reads what it answered. Every page of a workspace
 sits below its slug (`apps/web/src/app/(app)/[workspace]`): links are built with the slug
 (`@repo/contract/workspace/workspace-paths`), and every call passes it (`workspace` from the
 page's params, `useWorkspaceSlug()` in a component, `host.slug` in a plugin), a page's prefetch
@@ -98,8 +99,8 @@ them). Customer SQL runs only through `sql.query` (`sql-console.ts`), DDL only t
 
 Mutations go through oRPC or the better-auth client — never Next Server Actions. What a write
 changes is declared in the contract, on its procedure's access meta: `invalidates` names the reads
-it may change, as a namespace (`"records"`) or a read procedure (`"objects.get"`; `access.test.ts`
-holds it to one), and `leavesWorkspace` marks a write that takes the person out of the workspace. A
+it may change, as a namespace that has reads (`"records"`) or a read procedure (`"objects.get"`;
+`access.test.ts` holds it to one), and `leavesWorkspace` marks a write that takes the person out of the workspace. A
 write without `invalidates` doesn't compile. The query client's MutationCache (`query-client.ts`)
 applies them once, for every mutation, by the mutation key oRPC sets, when it settles, failed or
 not (a refusal means the caller's reads are out of date), and returns the refetches' promise: the
@@ -154,7 +155,8 @@ policy `always_allow`): dataembed is the gate, so an irreversible call waits as 
 plugin action starts a job with `ctx.agent.startJob` and answers `{ kind: "job" }`; the host sets
 its budget (`agent/budgets.ts`), it acts as the person who ran the action with that call's scope,
 and no automation starts one. Its progress is the records its session's activity entries name.
-The webhook and the agent cron trust no payload: they read the session from the platform and sync
+Cron routes answer through `serveCron` (`cron.ts`: the bearer, one 401). The webhook and the agent
+cron trust no payload: they read the session from the platform and sync
 the row (`agent/session-state.ts`). A finished job's session is deleted; a removed member's and a
 leaver's are retired; a deleted workspace's are deleted before it is, or the delete is refused.
 

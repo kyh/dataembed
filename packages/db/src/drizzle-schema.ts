@@ -97,7 +97,7 @@ export const dataSource = pgTable.withRLS(
     organizationId: organizationId(),
     /**
      * Set on the workspace's sample database (a schema and role of dataembed's sample server,
-     * `sample/*`): when its schema was last rebuilt. Null for a database people connected.
+     * `sample/*`): when it was built. Null for a database people connected.
      */
     sampleResetAt: timestamp("sample_reset_at", { withTimezone: true }),
     schemas: text("schemas")

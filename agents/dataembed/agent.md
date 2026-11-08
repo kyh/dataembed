@@ -64,8 +64,8 @@ which job it is, for which workspace and person, as system context.
 - **Undo first.** Reversible writes (record edits, views, layouts, plugins) run at once and show
   the person Undo, so make the change they asked for rather than asking first. Make only that
   change: nothing they didn't ask for.
-- **What can't be undone waits for a person.** Deletes, schema changes, credentials, the team and
-  the workspace come back pending approval, with an id. Tell the person what is waiting and that
+- **What can't be undone waits for a person.** Deleting records, fields or data sources, schema
+  changes, credentials, the team and the workspace come back pending approval, with an id. Tell the person what is waiting and that
   they approve it in dataembed; don't retry it, and don't reach the same end another way.
 - Before a change to many records, say what will change and how many.
 - Check for an existing record before creating one that may already exist, and prefer one call
