@@ -5,8 +5,8 @@ import { objectRefSchema } from "./ref-schema";
 import { jsonObjectSchema } from "./value-schema";
 
 /**
- * Core attribute types. Plugins add their own as `<pluginId>/<type>` (e.g. `ai-enrich/ai`);
- * those are always overlay-stored.
+ * Core attribute types. Plugins add their own as `<pluginId>/<type>`; those are always
+ * overlay-stored.
  */
 export const CORE_ATTRIBUTE_TYPES = [
   "text",

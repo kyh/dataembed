@@ -2,7 +2,7 @@
  * Plugin and contribution ids: the one place that says how they are spelled and parsed. A core
  * plugin's type contributions (field types, view types, data-source kinds) are bare product
  * vocabulary (`text`, `table`, `postgres`); every other contribution id is
- * `<pluginId>/<localId>` (`core-record/fields`, `kanban/board`, `ai-enrich/ai`).
+ * `<pluginId>/<localId>` (`core-record/fields`, `kanban/board`).
  */
 import { z } from "zod";
 

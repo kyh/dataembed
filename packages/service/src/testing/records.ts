@@ -41,8 +41,9 @@ export const readBackOf = (record: WrittenRecord | undefined) => {
 
 /**
  * An attribute named `label` (text unless `type` says otherwise) on an object with its values in
- * our database only, on a managed object too; returns its id. Stored directly: no field type the app registers is overlay on a
- * managed object, and the record service still reads and writes such values.
+ * our database only, on a managed object too; returns its id. Stored directly: no field type the
+ * app registers is overlay on a managed object, and the record service still reads and writes
+ * such values.
  */
 export const overlayAttribute = async (
   workspace: WorkspaceContext,

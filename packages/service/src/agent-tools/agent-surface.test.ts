@@ -82,9 +82,17 @@ const writeOnlyPaths = (schema: JsonValue | undefined, prefix = ""): string[] =>
   ]),
 ];
 
+/**
+ * Namespaces the contract no longer has: text naming one of their tools fails too, which
+ * namespaces read from the live procedures alone can't catch.
+ */
+const RETIRED_NAMESPACES = ["agent", "ai", "runs"];
 /** Every word that reads like one of our tool names (`records_list`, `workspace_describe`). */
 const NAMESPACES = [
-  ...new Set(procedures.map(({ path }) => toolNameOf([path[0] ?? "", "x"]).slice(0, -2))),
+  ...new Set([
+    ...procedures.map(({ path }) => toolNameOf([path[0] ?? "", "x"]).slice(0, -2)),
+    ...RETIRED_NAMESPACES,
+  ]),
 ];
 const mentionedTools = (text: string) => {
   const pattern = new RegExp(`\\b(?:${NAMESPACES.join("|")})_[a-z_]+\\b`, "gu");

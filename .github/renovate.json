@@ -16,10 +16,6 @@
       "matchPackageNames": ["better-auth", "/^@better-auth\\//"]
     },
     {
-      "groupName": "AI SDK",
-      "matchPackageNames": ["ai", "/^@ai-sdk\\//"]
-    },
-    {
       "groupName": "oRPC",
       "matchPackageNames": ["/^@orpc\\//"]
     },

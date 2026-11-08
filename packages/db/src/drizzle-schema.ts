@@ -196,7 +196,7 @@ export const attribute = pgTable.withRLS(
     /** For column storage, the column's type as its source's kind spells it. */
     sourceType: text("source_type"),
     storage: attributeStorageEnum("storage").notNull(),
-    /** Core type (`text`, `select`, …) or a plugin type (`ai-enrich/ai`). */
+    /** Core type (`text`, `select`, …) or a plugin type (`<pluginId>/<type>`). */
     type: text("type").notNull(),
     updatedAt: updatedAt(),
   },

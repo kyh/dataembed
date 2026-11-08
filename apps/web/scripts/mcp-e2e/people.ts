@@ -55,7 +55,7 @@ export const browserFetch = async (person: Person, path: string, init: RequestIn
 
 /**
  * Signs a new person up (which creates their workspace, set up). Sign-ups are limited to 5 a
- * minute per address: the run's five come from an address of its own (`e2eFetch`).
+ * minute per address: the run's four come from an address of its own (`e2eFetch`).
  */
 export const signUp = async (origin: string, email: string, name: string): Promise<Person> => {
   const person: Person = { cookies: new Map(), email, name, origin };

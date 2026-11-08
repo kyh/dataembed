@@ -52,7 +52,7 @@ export const pluginContract = {
     .meta(
       openapi({
         description:
-          "The plugin actions you can run with plugins_run_action: for an object (on it, its records or an attribute), or without one the workspace-wide ones (web search). Each comes with its target kind and the JSON Schema of its input. Only on, ready plugins' actions offered to agents are listed.",
+          "The plugin actions you can run with plugins_run_action: for an object (on it, its records or an attribute), or without one the workspace-wide ones. Each comes with its target kind and the JSON Schema of its input. Only on, ready plugins' actions offered to agents are listed.",
         summary: "List plugin actions",
       }),
       access(browse),

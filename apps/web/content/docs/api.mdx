@@ -119,16 +119,14 @@ curl -X POST https://<your-dataembed>/api/v1/records/create \
 
 Updates of a view's or a field's `config` are merged into what is stored: `{"filter":{"join":"or"}}` keeps the view's conditions and columns, and `{"plugin":{"prompt":"…"}}` keeps the rest of an AI field's settings. Lists replace as a whole. A view's `type` switches it, and `options` are its type's own, kept per type: a board needs `{"type":"kanban/board","options":{"groupBy":"stage"}}`. `workspace.describe` lists the view types the workspace has on, with their options.
 
-Run a plugin action — here the web search plugin's read-only search:
+Run a plugin action — `plugins.listActions` lists them, each with its input:
 
 ```bash
 curl -X POST https://<your-dataembed>/api/v1/plugins/runAction \
   -H "Authorization: Bearer de_your_api_key" \
   -H "Content-Type: application/json" \
-  -d '{"pluginId":"web-search","actionId":"web-search","input":{"query":"open-source CRM"}}'
-# → { "kind": "result", "data": [...], "message": "…" }  or, for long actions,
-# → { "kind": "run", "run": { "id": "…", "status": "queued", ... } }  — then runs.get with
-#   { "runId": "…", "waitSeconds": 20 } answers once the run settles, or after 20 seconds
+  -d '{"pluginId":"<plugin>","actionId":"<action>","input":{}}'
+# → { "kind": "result", "data": …, "message": "…" }
 ```
 
 ## Values

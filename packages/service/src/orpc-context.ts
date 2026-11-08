@@ -19,8 +19,8 @@ import { isOAuthToken } from "./oauth/oauth-auth";
  * `Authorization: Bearer` is never looked up as a session, so a script's key never inherits a
  * browser's cookie, and a bearer that isn't a valid API key is refused (`rejected`) rather than
  * falling back to the cookie. `copilot` and `oauth` never come from these requests: the copilot's
- * tools call the router in-process for the person its verified agent token names, and the MCP
- * server for the app an OAuth access token names (OAuth tokens are for `/api/mcp` only).
+ * tools call the router in-process for the person it acts for, and the MCP server for the app an
+ * OAuth access token names (OAuth tokens are for `/api/mcp` only).
  */
 export type RequestPrincipal =
   | { kind: "anonymous" }

@@ -56,4 +56,4 @@ export const FieldValueView = ({
 };
 
 /** A field's value as plugin UI shows it (`useHost().components.FieldValue`). */
-export const FieldValue = (props: FieldValueProps) => <FieldValueView {...props} />;
+export const FieldValue = FieldValueView;
